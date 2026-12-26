@@ -1,4 +1,208 @@
 {
-  "routes": {},
-  "tools": {}
+  "routes": {
+    "DELETE /v1/actions/{id}": {
+      "class": "own",
+      "why": "The action is deleted under the caller's own identity or one of their agents'; another provider in the query is refused before any action is looked up."
+    },
+    "DELETE /v1/agents/v2/connectors/{id}": {
+      "class": "elsewhere",
+      "suite": "e2e-agent-connectors.ts",
+      "why": "A connector exists only while a daemon holds a tunnel; that suite has another owner ask for one and expects 404."
+    },
+    "DELETE /v1/operator-services/{id}/me": {
+      "class": "public",
+      "why": "The id is an entry of the operator's setting, the same for every account, and the switch it turns is the caller's own."
+    },
+    "DELETE /v1/teams/ai-tools/invitations/{program}": {
+      "class": "own",
+      "why": "The program is a word such as claude-desktop, looked up among the invitations of the caller's own account."
+    },
+    "GET /v1/agents/me/handbook/surface/{role}": {
+      "class": "public",
+      "why": "The role is one of the tool surfaces the node serves, and the page is the node's own text."
+    },
+    "GET /v1/agents/me/handbook/{module}": {
+      "class": "public",
+      "why": "The module is a chapter of the node's own handbook, the same for everybody who reads it."
+    },
+    "GET /v1/agents/verify/info/{userCode}": {
+      "class": "elsewhere",
+      "suite": "e2e-stranger-work.ts",
+      "why": "The code is made by the call itself and differs every time, so the suite asks it beside the kinds: an unlisted agent's name and a new one answer alike."
+    },
+    "GET /v1/operator-services/{id}/accounts": {
+      "class": "operator",
+      "why": "The accounts a service covers are read by the operator, an agent of theirs, or the service's own credential agent."
+    },
+    "GET /v1/refinery/runs/{id}": {
+      "class": "elsewhere",
+      "suite": "e2e-refinery.ts",
+      "why": "A run needs a connected mailbox and an AI provider; that suite makes one and expects 404 for another owner."
+    },
+    "GET /v1/specs/{name}": {
+      "class": "public",
+      "why": "The name is a specification document of the node itself, served to everybody."
+    },
+    "PATCH /v1/agents/v2/connectors/{id}": {
+      "class": "elsewhere",
+      "suite": "e2e-agent-connectors.ts",
+      "why": "A connector exists only while a daemon holds a tunnel; that suite has another owner rename one and expects 404."
+    },
+    "POST /v1/a2a/directory": {
+      "class": "public",
+      "why": "The interface of the public directory card: every message is answered with the list of agents the card already shows."
+    },
+    "POST /v1/actions": {
+      "class": "own",
+      "why": "The action is published under the caller's own identity, and its id is compared with the caller's own actions only."
+    },
+    "POST /v1/agents/device-authorize": {
+      "class": "elsewhere",
+      "suite": "e2e-stranger-work.ts",
+      "why": "Every answer carries codes of its own, so the suite asks it beside the kinds: an unlisted agent's name and a new one answer alike."
+    },
+    "POST /v1/agents/import": {
+      "class": "own",
+      "why": "The bundle's owner must be the caller, and the name is looked up among the caller's own agents."
+    },
+    "POST /v1/agents/v2/agent-proposals": {
+      "class": "own",
+      "why": "The proposal is stored for the caller's own account; the agent name and the connector are looked up in that account."
+    },
+    "POST /v1/agents/v2/basic-agents": {
+      "class": "own",
+      "why": "The call names nothing: it makes the node's basic agents for the caller's own account."
+    },
+    "POST /v1/agents/v2/enrol": {
+      "class": "elsewhere",
+      "suite": "e2e-agent-v2.ts",
+      "why": "It answers only a daemon that holds a tunnel; that suite has another owner's daemon ask for a grant and compares the answer with a grant nobody has."
+    },
+    "POST /v1/operator-services/{id}/me": {
+      "class": "public",
+      "why": "The id is an entry of the operator's setting, the same for every account, and the switch it turns is the caller's own."
+    },
+    "POST /v1/operator/notify-owner": {
+      "class": "operator",
+      "why": "The call takes the operator or the node's fleet key, and everybody else is refused before the account is looked up."
+    },
+    "POST /v1/schedules": {
+      "class": "own",
+      "why": "The agent a schedule names is looked up under the caller's own account, and an extension or a connection of another account answers as one that is not there (services/schedule/write.ts, kind-input.ts)."
+    },
+    "POST /v1/work": {
+      "class": "elsewhere",
+      "suite": "e2e-stranger-work.ts",
+      "why": "The answer carries a tracking code inside an address, so the suite asks it beside the kinds: a private action and a made-up one answer alike."
+    },
+    "POST /v1/work/request": {
+      "class": "elsewhere",
+      "suite": "e2e-stranger-work.ts",
+      "why": "The answer carries a tracking code inside an address, so the suite asks it beside the kinds: a private action and a made-up one answer alike."
+    },
+    "PUT /v1/actions/{id}": {
+      "class": "own",
+      "why": "The action is looked up under the caller's own identity, so the same id of another provider is not found."
+    },
+    "PUT /v1/agents/v2/connectors/{id}/programs/{hash}": {
+      "class": "elsewhere",
+      "suite": "e2e-connector-programs.ts",
+      "why": "A program is reported by a connected daemon; that suite has another owner decide on one and expects 404."
+    },
+    "PUT /v1/operator-services/{id}/accounts/{account}": {
+      "class": "operator",
+      "why": "The switch for one account is the operator's or their agent's, and everybody else is refused before the account is looked up."
+    },
+    "PUT /v1/operator/build-request": {
+      "class": "operator",
+      "why": "The call takes the operator or the node's fleet key, and everybody else is refused before the request is looked up."
+    }
+  },
+  "tools": {
+    "aimeat_agent_activity": {
+      "class": "own",
+      "why": "It takes a number of days and a step, and reads the calling agent's own activity."
+    },
+    "aimeat_agent_basics_request": {
+      "class": "own",
+      "why": "It takes a note, and asks the caller's own owner for the node's basic agents."
+    },
+    "aimeat_agent_capabilities_report": {
+      "class": "own",
+      "why": "The agent stores what it says of itself; a tool server it names is looked up among those it may use, and a hidden one counts as an unknown one."
+    },
+    "aimeat_agent_propose": {
+      "class": "own",
+      "why": "The proposal is stored for the caller's own account; the agent name and the connector are looked up in that account."
+    },
+    "aimeat_agents_list": {
+      "class": "own",
+      "why": "It takes a run mode as a filter, and lists the agents of the caller's own account."
+    },
+    "aimeat_board_create": {
+      "class": "own",
+      "why": "The board is made for the caller, and the addresses in allowed_gaiis are stored as they were sent, with none looked up."
+    },
+    "aimeat_hello_test": {
+      "class": "elsewhere",
+      "suite": "e2e-stranger-work.ts",
+      "why": "Only the action request names an agent, and the suite asks it beside the kinds; the other actions are about the caller's own test."
+    },
+    "aimeat_onboarding_confirm_directives_read": {
+      "class": "own",
+      "why": "A step of the calling agent's own introduction; it names nothing of another account."
+    },
+    "aimeat_onboarding_confirm_skill_installed": {
+      "class": "own",
+      "why": "A step of the calling agent's own introduction; it names nothing of another account."
+    },
+    "aimeat_onboarding_declare_services": {
+      "class": "own",
+      "why": "A step of the calling agent's own introduction; it names nothing of another account."
+    },
+    "aimeat_onboarding_identify_platform": {
+      "class": "own",
+      "why": "A step of the calling agent's own introduction; it names nothing of another account."
+    },
+    "aimeat_operator_ai_config": {
+      "class": "own",
+      "why": "It takes a budget and models, and writes the AI settings of the caller's own account."
+    },
+    "aimeat_organism_create": {
+      "class": "own",
+      "why": "It makes a new organism with a new id for the caller's account, and names no organism that is there."
+    },
+    "aimeat_organism_import": {
+      "class": "own",
+      "why": "The bundle becomes a new organism of the caller with a new id; the ids inside it are not looked up."
+    },
+    "aimeat_organism_list": {
+      "class": "own",
+      "why": "It takes a visibility as a filter, over the public organisms and the ones the caller's account is a member of."
+    },
+    "aimeat_refinery_run": {
+      "class": "own",
+      "why": "The prefix names a definition in the caller's own memory (services/refinery/pipeline.ts loadDefinition)."
+    },
+    "aimeat_refinery_status": {
+      "class": "own",
+      "why": "The run is looked up with the caller's own account beside its id, and a run of another account is NOT_FOUND (services/refinery/runs.ts getRun)."
+    },
+    "aimeat_schedule_list": {
+      "class": "own",
+      "why": "It takes a level of detail, and lists the schedules of the caller's own account."
+    },
+    "aimeat_schedule_report_internal": {
+      "class": "own",
+      "why": "The entries are stored as the calling agent's own memory record, and none is looked up."
+    },
+    "aimeat_team_setup": {
+      "class": "own",
+      "why": "It makes new teams of the caller; whether an address it invites has an account is not told."
+    },
+    "aimeat_tools_find": {
+      "class": "own",
+      "why": "It takes words, and ranks the tools of the caller's own session."
+    }
+  }
 }
