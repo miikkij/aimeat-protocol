@@ -31,6 +31,8 @@
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.83.1 — 2026-12-26 — form({ from, id }) with an id the app gives to everybody stores the person's own record, and a
+ *     form opened on somebody else's record is still refused (security review portion 56).
  *   v0.84.0 — 2026-12-26 — Texts in several languages, several choices, times, months, zones, local times, objects and
  *     lines of the model; the workspace of a new record; a refusal inside a line or an object stands at the field that shows it.
  *   v0.83.0 — 2026-12-25 — editRecord() hands over values() and setValues(), so one field can fill others.
@@ -309,7 +311,10 @@ export function boundForm(spec) {
   const id = spec.rec ? spec.rec.id : spec.id;
   /** What the app gives a new record, with "today" written out so its control shows the day. */
   const given = function () { return col.dated ? col.dated(spec.values || {}) : spec.values || {}; };
-  const held = function () { return (id && col.get(id)) || spec.rec || (col.fresh ? col.fresh(given()) : given()); };
+  const isMine = function (/** @type {any} */ rec) { return !col.owns || col.owns(rec); };
+  /** The record the id names. An id the app gives to everybody (a poll) may find the answer of somebody else: that one is not what the form fills in. */
+  const there = function () { const rec = id && col.get(id); return rec && (String(rec.id) === String(id) || isMine(rec)) ? rec : null; };
+  const held = function () { return there() || spec.rec || (col.fresh ? col.fresh(given()) : given()); };
   let asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
   /** The workspace the record is in or goes to, '' while nobody has said it. @type {any} */
   let drawn = null;
@@ -326,7 +331,7 @@ export function boundForm(spec) {
   };
 
   /** The record as the form was drawn with it: what differs from it at the end is what the person changed. */
-  const drawnFrom = function () { const rec = id && col.get(id); return rec ? Object.assign({}, rec) : null; };
+  const drawnFrom = function () { const rec = there(); return rec && isMine(rec) ? Object.assign({}, rec) : null; };
   let opened = drawnFrom();
   const same = function (/** @type {any} */ a, /** @type {any} */ b) { return JSON.stringify(a == null || a === '' ? null : a) === JSON.stringify(b == null || b === '' ? null : b); };
 
@@ -389,7 +394,8 @@ export function boundForm(spec) {
       if (id) next.id = id;
       /** @type {any} */
       let saved;
-      try { saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next); } catch (e) {
+      // A form opened on a record changes that one, and nobody else's becomes the person's own.
+      try { saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next, spec.rec ? { change: true } : undefined); } catch (e) {
         // The server needs more than the form asked: the fields it names are added and what is filled in stays.
         const names = asked.map(function (/** @type {any} */ f) { return f.name || f; });
         const more = (/** @type {any} */ (e).ask || []).filter(function (/** @type {string} */ n) { return col.fields[n] && names.indexOf(n) < 0; });

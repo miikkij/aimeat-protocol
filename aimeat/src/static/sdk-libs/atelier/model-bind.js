@@ -21,6 +21,7 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.83.1 — 2026-12-26 — What an action asks is saved as a change of the record it stands on (`{ change: true }`).
  *   v0.84.0 — 2026-12-26 — A place takes one field of an object by `cash.date`; Undo puts back one language or one value of an object.
  *   v0.83.0 — 2026-12-25 — A step that the app's server code refuses for a missing field opens a form for it and is then taken.
  *   v0.82.0 — 2026-12-25 — An action's `when` is a function, a condition's name or `{ field: value }`, as everywhere else; a
@@ -247,7 +248,7 @@ function askingAction(col, a, mine, change, ask) {
             const values = Object.assign({}, next);
             delete values.id;
             if (a.run) return ownStep(col, function () { return a.run(rec, values); });
-            return col.save(Object.assign({}, change(rec), values, { id: rec.id }));
+            return col.save(Object.assign({}, change(rec), values, { id: rec.id }), { change: true });
           },
         });
       });

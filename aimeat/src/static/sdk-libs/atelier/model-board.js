@@ -11,6 +11,7 @@
  * @structure boundKanban(spec, draw)
  * @usage AIMEAT.atelier.kanban({ target: '#work', from: model.task, by: 'state', fields: { sub: 'who' }, add: true });
  * @version-history
+ *   v0.83.1 — 2026-12-26 — A ref to a record of a public kind finds its column by the id the record is listed under.
  *   v0.82.0 — 2026-12-25 — The first 30 cards of a column are drawn, and a button shows the next ones (`page`); the badge has
  *     the tone the model gives it.
  *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen card.
@@ -43,7 +44,12 @@ export function boundKanban(spec, draw) {
   const conf = Object.assign({}, spec);
   const col = conf.from;
   const by = function () { return conf.by && col.fields[conf.by] ? conf.by : stageField(col, conf.by); };
-  const keyOf = function (/** @type {any} */ rec) { const v = rec[by()]; return v == null || v === '' ? NONE : String(v); };
+  const keyOf = function (/** @type {any} */ rec) {
+    const v = rec[by()];
+    if (v == null || v === '') return NONE;
+    const def = col.fields[by()];
+    return def && def.type === 'ref' ? col.model[def.to].idOf(v) : String(v);
+  };
 
   /** How many cards each column draws, and the cards moved or added here, which are drawn wherever they stand. @type {Map<string, number>} */
   const drawnTo = new Map();

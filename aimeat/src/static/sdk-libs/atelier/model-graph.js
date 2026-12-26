@@ -9,6 +9,7 @@
  * @structure layout(nodes, edges) → { nodes with x and y, frame } · boundGraph(spec, draw)
  * @usage AIMEAT.atelier.graph({ target: '#who', from: [{ from: model.item }, { from: model.loan, between: ['item', 'who'] }] });
  * @version-history
+ *   v0.83.1 — 2026-12-26 — A ref to a record of a public kind leads to the id the record is listed under.
  *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen node.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -146,7 +147,7 @@ export function boundGraph(spec, draw) {
       const v = rec[name];
       if (!def || v == null || v === '') return null;
       if (def.type === 'ref') {
-        const id = def.to + '/' + v;
+        const id = def.to + '/' + col.model[def.to].idOf(v);
         // A kind that no source names is still drawn when a line leads to it.
         if (!nodes.has(id) && !kinds.has(def.to) && col.text(rec, name)) nodes.set(id, { id: id, label: col.text(rec, name), tone: 'plain', rec: col.model[def.to].get(v), source: { from: col.model[def.to] } });
         return nodes.has(id) ? id : null;

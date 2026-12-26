@@ -12,6 +12,7 @@
  *   model.loan.tally({ by: 'category' }).groups          // [{ key, label, value, count, tone }]
  *   model.sale.tally({ by: 'day', step: 'month', sum: 'price', last: 6 })
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Refs to one record of a public kind are one group, also when its maker's page wrote another id.
  *   v1.1.0 — 2026-12-26 — Groups by several choices, by a text in several languages, by a month and by a local day; a
  *     figure of a value inside an object (`sum: 'cash.amount'`).
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -113,7 +114,9 @@ function groupsOf(col, by, rec) {
   // What the page shows is what makes the group: two records that read the same are one.
   if (def.languages || def.fields) { const text = plainText(def, v); return [{ key: text, label: text || say('unset'), tone: null }]; }
   const o = known(v);
-  return [{ key: String(v), label: col.text(rec, by) || String(v), tone: (o && o.tone) || null }];
+  // One record of a public kind has another id for its maker than for the others, so a ref to it is held under both.
+  const to = def.type === 'ref' && col.model[def.to];
+  return [{ key: to ? to.idOf(v) : String(v), label: col.text(rec, by) || String(v), tone: (o && o.tone) || null }];
 }
 
 /**

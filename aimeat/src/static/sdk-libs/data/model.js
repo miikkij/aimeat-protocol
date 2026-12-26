@@ -33,6 +33,8 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.6.0 — 2026-12-26 — In a public kind a save with an id that only other people hold makes the person's own record
+ *     (model-claim.js), and save() takes `{ change: true }` (security review portion 56).
  *   v1.5.0 — 2026-12-26 — Fields with parts: a text in several languages, lines, an object, several choices, local
  *     times; a change names only the part it changes. Places beside the main workspace, a memory record per
  *     record, who holds a record and whether the person may save.
@@ -70,6 +72,7 @@ import { viewOf } from './model-view.js';
 import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
 import { troubleOf, saveError } from './model-trouble.js';
 import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore, savedByApp } from './model-stores.js';
+import { claimed, besideMine } from './model-claim.js';
 import { rowStore } from './model-rows.js';
 import { appRef } from '../_core/app-ref.js';
 import { heldLang } from '../_core/lang.js';
@@ -219,10 +222,16 @@ export class Collection {
     return o.sort ? orderOf(out, fields, o.sort, (rec, name) => this.text(rec, name)) : out;
   }
 
-  /** One record, or null. @param {string} id */
+  /** One record, or null. In a public kind also by the id its app gave it, while one person alone has a record under it. @param {string} id */
   get(id) {
-    const r = this.stored.get(String(id));
+    const r = this.stored.get(this.idOf(id));
     return r ? toView(r, this.fields) : null;
+  }
+
+  /** The id under which a record is listed: a ref, or a link, may hold the one its maker sees. @param {any} id @returns {string} */
+  idOf(id) {
+    const k = String(id);
+    return this.store.named && !this.stored.has(k) ? this.store.named(k) : k;
   }
 
   /**
@@ -479,20 +488,25 @@ export class Collection {
    * the field. A date field takes "today" and a datetime field "now". Answers the record as it now is.
    * `by` says who wrote it when it is not the signed-in person: `{ by: 'ai', who, source }`, for a kind that
    * declares `writers`. A field with parts takes one of them: `{ name: { en: 'House' } }` is one language, `{ cash:
-   * { amount: 5 } }` one value of an object; `lines` are given whole.
-   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, as?: (origin: any, stored: any, rows: any[]) => any }} [by]
+   * { amount: 5 } }` one value of an object; `lines` are given whole. In a public kind each person has a record of
+   * their own under an id (model-claim.js), and `{ change: true }` says that the save changes a record that is
+   * there: somebody else's is refused with NOT_YOURS.
+   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, change?: boolean, as?: (origin: any, stored: any, rows: any[]) => any }} [by]
    */
   async save(rec, by) {
-    const id = rec.id ? String(rec.id) : this.raw.key && keyParts(this.raw.key).one ? ONLY : newId();
-    if (this.store.guarded && (this.asks || this.store.whole || (by && by.as))) return this.saveGuarded(id, rec, by);
-    const change = this.change(id, rec, Array.from(this.stored.values()), by);
+    const own = this.store.claim ? await claimed(this, rec, by)
+      : { id: rec.id ? String(rec.id) : this.raw.key && keyParts(this.raw.key).one ? ONLY : newId(), rec: rec, isNew: false };
+    const id = own.id;
+    if (this.store.guarded && (this.asks || this.store.whole || (by && by.as))) return this.saveGuarded(id, own.rec, by, own.isNew);
+    const old = own.isNew ? undefined : this.stored.get(id);
+    const change = this.change(id, own.rec, Array.from(this.stored.values()).filter(function (r) { return !own.isNew || String(r.id) !== id; }), by);
     if (!change.patch) return change.next;
-    const old = this.stored.get(id);
     const whole = applyPatch(old || {}, change.patch);
     const about = { patch: wholeMoney(this.fields, change.patch, whole), before: old || null, move: takenMove(this, old ? toView(old, this.fields) : null, change.next) };
     const here = this.sameTurn();
     const answer = await this.byServer(this.store.save(id, change.patch, whole, !old, about));
     if (!here()) return Object.assign({}, change.next);
+    if (own.isNew) besideMine(this);
     // Server code that does not say what it stored may have changed more than was sent, so all is read again.
     if (this.byApp && !(answer && typeof answer === 'object' && answer.id)) {
       await this.model.reload();
@@ -548,9 +562,9 @@ export class Collection {
     return { next: next, patch: more ? Object.assign(patch, more) : patch };
   }
 
-  /** @private @param {string} id @param {any} rec @param {any} [by] */
-  async saveGuarded(id, rec, by) {
-    const old = this.stored.get(id) || null;
+  /** @private @param {string} id @param {any} rec @param {any} [by] @param {boolean} [isNew]  what is listed under the id is somebody else's */
+  async saveGuarded(id, rec, by, isNew) {
+    const old = (!isNew && this.stored.get(id)) || null;
     // Only what the person changed goes on the newest record.
     const shown = old ? toView(old, this.fields) : null;
     /** @type {any} */
@@ -647,9 +661,11 @@ export class Collection {
 
   /** Delete a record, given itself or its id. Answers the record that was there. @param {any} rec */
   async remove(rec) {
-    const id = String(rec && typeof rec === 'object' ? rec.id : rec);
+    const given = String(rec && typeof rec === 'object' ? rec.id : rec);
+    const id = this.idOf(given);
     const old = this.get(id);
-    if (!old) return null;
+    // An id that names no record of the list itself may still find somebody else's: that one is not meant here.
+    if (!old || (id !== given && !this.owns(old))) return null;
     const here = this.sameTurn();
     await this.byServer(this.store.remove(id, old));
     if (!here()) return old;

@@ -10,6 +10,7 @@
  *   AIMEAT.atelier.schedule({ target: '#week', from: model.booking, fields: { start: 'starts', end: 'ends' }, add: true });
  *   AIMEAT.atelier.schedule({ target: '#rooms', from: model.booking, by: 'room' });
  * @version-history
+ *   v0.83.1 — 2026-12-26 — A ref to a record of a public kind finds its row by the id the record is listed under.
  *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen record.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -121,8 +122,11 @@ export function boundSchedule(spec, draw) {
     grid.appendChild(el('div', { class: 'ak-week__row ak-week__row--head', role: 'row' }, [el('span', { class: 'ak-week__corner', role: 'columnheader' }, col.fields[conf.by] ? col.fields[conf.by].label : '')].concat(days.map(function (d) {
       return el('span', { class: 'ak-week__dayname' + (d === today() ? ' ak-week__dayname--today' : ''), role: 'columnheader' }, calendar(d, { weekday: 'short', day: 'numeric', month: 'numeric' }));
     }))));
+    const def = col.fields[conf.by];
+    // A ref to a record of a public kind may hold the id its maker sees: the row is the record it is listed as.
+    const to = def && def.type === 'ref' ? col.model[def.to] : null;
     lines(rows).forEach(function (line) {
-      const mine = rows.filter(function (r) { return String(r[conf.by] || '') === line.id; });
+      const mine = rows.filter(function (r) { const v = r[conf.by]; return (v && to ? to.idOf(v) : String(v || '')) === line.id; });
       const pieces = mine.flatMap(function (r) { return piecesOf(r, days); });
       grid.appendChild(el('div', { class: 'ak-week__row', role: 'row' }, [el('span', { class: 'ak-week__name', role: 'rowheader' }, line.label)].concat(days.map(function (d, i) {
         const cell = el('div', { class: 'ak-week__cell' + (d === today() ? ' ak-week__cell--today' : ''), role: 'cell' }, pieces.filter(function (p) { return p.day === i; })

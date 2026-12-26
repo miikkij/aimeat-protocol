@@ -19,6 +19,7 @@
  *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
  * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `patterns` (atelier-layers.ts)
  * @version-history
+ *   v1.6.2 — 2026-12-26 — A poll in a `public` kind: one id for everybody, one answer each.
  *   v1.7.0 — 2026-12-26 — Texts in several languages, lines and objects inside a record, several choices, times and
  *     months, places beside the main workspace, a memory key per record, and tools of the app's own extension.
  *   v1.6.1 — 2026-12-26 — `onChange` and `layout` of lineItems in the catalogue.
@@ -133,7 +134,7 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '```html\n<script type="application/json" id="aimeat-model">\n' + ATELIER_MODEL_EXAMPLE + '\n</script>\n```\n\n'
   + '- **A kind is one sort of record**, and the answers of the data map questions decide its `store`: `mine` (each person their own), '
   + '`team` (one set in a workspace the members share; load aimeat-organism.js, and `AIMEAT.atelier.workspacePicker(Object.assign({ target: box }, model.workspace()))` lets the person choose or make the workspace), '
-  + '`public` (everybody reads all, each person changes their own) or `app` (your own extension keeps the records, because a rule must hold for everyone). `why` is one sentence on that choice; the owner reads it on the app\'s page, so write it in every language of the app.\n'
+  + '`public` (everybody reads all, each person changes their own; in a poll every person saves under the same id, such as `poll1`, each has one answer, and `_givenId` says the id that the answers share) or `app` (your own extension keeps the records, because a rule must hold for everyone). `why` is one sentence on that choice; the owner reads it on the app\'s page, so write it in every language of the app.\n'
   + '- **What a group already has in a workspace, and what it gathers in large numbers**, is a `team` kind too, and the components, the rules and the figures are the same for all of it:\n'
   + '  - `"rows": true` keeps the records in a row table: customers, deals, activities, readings, a log, anything that may pass some hundreds of records. The table is read once and after that only what changed. Without `rows` each record keeps its earlier versions, which suits the few that people write with care. '
   + '`"rows": { "by": ["state", "who"], "at": "day", "days": 90 }` also names at most three fields that an agent can search by, the date field that says when a record happened, and how many last days the app reads. Load aimeat-rows.js and add `organism:rows` to `aimeat-scopes`.\n'

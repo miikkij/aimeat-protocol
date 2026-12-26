@@ -6,7 +6,8 @@
  *   mine    the signed-in person's own memory: one record `<app>.<kind>` = { items: { <id>: rec } },
  *           readable by the person and their agents. A change goes as a merge patch of the one item,
  *           so two open tabs, or a tab and an AI, do not write over each other.
- *   public  the same record, public: every user keeps their own, and a list reads everybody's.
+ *   public  the same record, public: every user keeps their own, and a list reads everybody's. An id that the
+ *           app gives to everybody (a poll) is one record for each person who saves under it.
  *   team    a workspace of an organism: one space per kind (a row table for a kind with `rows`, in
  *           model-rows.js), the workspace the app remembers
  *           (AIMEAT.organism.recall, chosen in the kit's workspacePicker). A record goes whole, so each
@@ -15,6 +16,9 @@
  * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains } · savedByApp
  * @usage const store = mineStore(data, 'lent-items', 'loan'); await store.list();
  * @version-history
+ *   v1.4.0 — 2026-12-26 — In a public kind a save with an id that only others hold makes the person's own record
+ *     under it, whatever number of people have one. Such a record is `<maker>@@<id>` for the others from the first
+ *     one on, and says the app's id in `_givenId` (security review portion 56).
  *   v1.4.0 — 2026-12-26 — Who holds a record (`writer`) and whether the person may save here (`mayWrite`), for a
  *     space of a workspace. teamPlace() takes how its workspace is found, for a place beside the main one.
  *   v1.3.1 — 2026-12-26 — What one person read or began to save in a workspace, their own record or the public one is
@@ -32,6 +36,7 @@
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { applyPatch, say } from './model-fields.js';
+import { UUID } from './model-refs.js';
 import { accountNow } from '../_core/account-change.js';
 
 /**
@@ -56,6 +61,12 @@ import { accountNow } from '../_core/account-change.js';
  * @property {(rec: any) => boolean} [owns]  whether the signed-in person may change the record
  * @property {(rec: any) => string} [writer]  the account that holds the record, '' when the store does not know
  * @property {(workspace?: string) => Promise<boolean|null>} [mayWrite]  whether the person may save here, null when it cannot be asked
+ * @property {(id: string, change: boolean) => { id: string, isNew: boolean, given: boolean }} [claim]
+ *   for a kind where each person keeps their own records: whose record a save with this id is about. Answers the
+ *   person's own, or that a new one is made (`given`: it is stored with the id as the app's); throws NOT_YOURS for
+ *   somebody else's. `change`: the call says that it changes a record that is there
+ * @property {(id: string) => string} [named]  the id the record is listed under, for the id its app gave it or its whole one
+ * @property {() => any[]} [others]  the records of other people as they are listed now
  */
 
 /**
@@ -110,20 +121,44 @@ function stillFor(who) {
   if (myName() !== who) throw Object.assign(new Error(say('moved')), { code: 'RECORD_CHANGED' });
 }
 
-/** Between the maker's name and the id, in the id of a record whose own id somebody else uses too. */
+/** Between the maker's name and the id, in the id of another person's record whose id the app gave. */
 const OF = '@@';
+/** Such an id: the maker's full name, then the id. */
+const OF_MAKER = /^([^@]+@[^@]+)@@([^]+)$/;
 
 /**
- * The records of other people beside the person's own, each id one record. An id is what its writer
- * chose, so a stranger can use the id of another person's record. The person's own record keeps its id.
- * Two strangers with one id and different content both get `<maker>@@<id>`: nobody can say here who had
- * it first, and a link to the id must not open the other one's text. The same content twice is one record.
- * @param {any[]} mine  rows @param {{ owner: string, rows: any[] }[]} others @returns {any[]} rows
+ * The id the app gave, beside the record's own: what records of several people under one id have in common.
+ * It is stored in a record that is made with an id from the app, and only said of an older one when it is
+ * read. A field of a model starts with a letter, so none has this name.
  */
-function besideOwn(mine, others) {
+export const GIVEN = '_givenId';
+
+/** Whether a record was stored as one that each person has their own of. @param {any} r */
+const isGiven = (r) => r[GIVEN] === r.id;
+
+/** A record as it is read, with the id its app gave. @param {any} r */
+const noted = (r) => (isGiven(r) || UUID.test(r.id) ? r : Object.assign({}, r, { [GIVEN]: r.id }));
+
+/** What is known of the person's own record: its text as read, '' once this page changed it, and isGiven(). @typedef {{ text: string, given: boolean }} Own */
+
+/** @param {any[]} rows  as stored @returns {Map<string, Own>} */
+const ownOf = (rows) => new Map(rows.map(function (r) { return [r.id, { text: JSON.stringify(r), given: isGiven(r) }]; }));
+
+/**
+ * The records of other people beside the person's own, each id one record. The person's own keeps its id.
+ * A record made with an id the app gave is `<maker>@@<id>` for everybody else, however many people have one
+ * under that id: each is its maker's, also when two say the same.
+ * A record from before `_givenId`, or one whose id the library made, keeps its plain id while it is the only
+ * one with it. An id is what its writer chose, so a stranger can use the id of another person's record: two
+ * with one id and different content both get `<maker>@@<id>`, because nobody can say here who had it first,
+ * and a link to the id must not open the other one's text. The same content twice is one record: link()
+ * makes such copies.
+ * @param {Map<string, Own>} own @param {{ owner: string, rows: any[] }[]} others @returns {any[]} rows
+ */
+function besideOwn(own, others) {
   /** @type {Map<string, string>} */
-  const seen = new Map(mine.map(function (r) { return [r.id, JSON.stringify(r)]; }));
-  const twice = new Set(seen.keys());
+  const seen = new Map(Array.from(own.entries()).map(function (e) { return [e[0], e[1].text]; }));
+  const twice = new Set(own.keys());
   /** @type {Set<string>} */
   const same = new Set();
   const all = others.flatMap(function (o) { return o.rows.map(function (r) { return { owner: o.owner, rec: r, text: JSON.stringify(r) }; }); });
@@ -134,12 +169,15 @@ function besideOwn(mine, others) {
   });
   return all.flatMap(function (x) {
     const id = x.rec.id;
-    if (!twice.has(id) && id.indexOf(OF) < 0) {
-      if (same.has(id)) return [];
-      same.add(id);
-      return [x.rec];
+    if (!isGiven(x.rec)) {
+      if (!twice.has(id) && id.indexOf(OF) < 0) {
+        if (same.has(id)) return [];
+        same.add(id);
+        return [noted(x.rec)];
+      }
+      if (own.has(id) && seen.get(id) === x.text) return [];
     }
-    return seen.get(id) === x.text && mine.some(function (r) { return r.id === id; }) ? [] : [Object.assign({}, x.rec, { id: x.owner + OF + id })];
+    return [Object.assign({}, x.rec, { id: x.owner + OF + id, [GIVEN]: id })];
   });
 }
 
@@ -220,33 +258,70 @@ export function mineStore(data, app, kind) {
 export function publicStore(data, app, kind) {
   const key = app + '.' + kind;
   const rec = collectionRecord(data, key, 'public');
-  /** @type {Set<string>} */
-  let own = new Set();
-  /** What the others keep, as last read: a rule sees it beside the person's own newest records. @type {any[]} */
+  /** @type {Map<string, Own>} */
+  let own = new Map();
+  /** What the others keep, as last read: a rule sees it beside the person's own newest records. @type {{ owner: string, rows: any[] }[]} */
+  let others = [];
+  /** The same as they are listed. @type {any[]} */
   let theirs = [];
+  /** An id the app gave → the id of the only listed record with it, or null where there are several. @type {Map<string, string|null>} */
+  let only = new Map();
+  /** The person's own records deleted in this page, by person and id: what Undo gives back. @type {Map<string, boolean>} */
+  const gone = new Map();
+  const goneKey = function (/** @type {string} */ id) { return myName() + '\n' + id; };
+  const listTheirs = function () {
+    theirs = besideOwn(own, others);
+    only = new Map();
+    theirs.forEach(function (r) { if (r[GIVEN]) only.set(r[GIVEN], only.has(r[GIVEN]) ? null : r.id); });
+  };
   const isTheirs = function (/** @type {string} */ id) { return !own.has(id) && theirs.some(function (r) { return r.id === id; }); };
-  // A change of another person's record would be a copy in the person's own, under that record's id.
-  const ownOnly = function (/** @type {string} */ id) {
-    if (isTheirs(id)) throw Object.assign(new Error(say('notYours')), { code: 'NOT_YOURS' });
+  const me = function () { return data.me || myName(); };
+  /** The person's own record's id where the id names them as its maker. @param {string} id */
+  const plain = function (id) {
+    const m = own.has(id) ? null : OF_MAKER.exec(id);
+    return m && m[1] === me() ? m[2] : id;
+  };
+  /** @param {Record<string, any>} patches  by id, what was stored of the person's own records */
+  const saved = function (patches) {
+    Object.keys(patches).forEach(function (id) {
+      const was = own.get(id);
+      own.set(id, { text: '', given: patches[id][GIVEN] === id || (!!was && was.given) });
+    });
+    listTheirs();
   };
   return {
     async list() {
       // The person's own record is read beside the public ones, so they see it also when they made it private.
       const read = await Promise.all([data.list({ prefix: key }), data.discover(key, { limit: 200, includeMine: false })]);
-      const me = data.me || myName();
       const rows = function (/** @type {any[]} */ found) { return found.filter(function (r) { return r.key === key; }); };
-      const mine = rows((read[0] && read[0].items) || []).filter(function (r) { return r.visibility === 'public' || !r.owner_gaii || r.owner_gaii === me; });
+      const mine = rows((read[0] && read[0].items) || []).filter(function (r) { return r.visibility === 'public' || !r.owner_gaii || r.owner_gaii === me(); });
       const from = new Set(mine.map(function (r) { return r.owner_gaii; }));
       const items = mine.flatMap(function (r) { return rowsOf(r.value); });
-      own = new Set(items.map(function (i) { return i.id; }));
-      theirs = besideOwn(items, rows(read[1]).filter(function (r) { return !from.has(r.owner_gaii); }).map(function (r) { return { owner: String(r.owner_gaii), rows: rowsOf(r.value) }; }));
-      return items.concat(theirs);
+      own = ownOf(items);
+      others = rows(read[1]).filter(function (r) { return !from.has(r.owner_gaii); }).map(function (r) { return { owner: String(r.owner_gaii), rows: rowsOf(r.value) }; });
+      listTheirs();
+      return items.map(noted).concat(theirs);
     },
+    claim(asked, change) {
+      const id = plain(asked);
+      if (own.has(id)) return { id: id, isNew: false, given: false };
+      const back = gone.get(goneKey(id));
+      // The id of somebody else's record, or one that the library made for theirs, is no id the app gives to
+      // everybody. A plain one that the app gave them is refused only when the call says that it is a change.
+      if (OF_MAKER.test(id) || (isTheirs(id) && back === undefined && (change || UUID.test(id) || id.indexOf(OF) >= 0))) {
+        throw Object.assign(new Error(say('notYours')), { code: 'NOT_YOURS' });
+      }
+      return { id: id, isNew: true, given: back === undefined || back };
+    },
+    named(id) {
+      const at = plain(id);
+      return at !== id ? (own.has(at) ? at : id) : own.has(id) ? id : only.get(id) || id;
+    },
+    others: function () { return theirs; },
     async save(id, patch) {
-      ownOnly(id);
       const who = myName();
       await rec.save(id, patch);
-      if (myName() === who) own.add(id);
+      if (myName() === who) saved({ [id]: patch });
     },
     /** What link() changes in every record at once: each person's own part is theirs to write. */
     async saveAll(patches) {
@@ -256,17 +331,31 @@ export function publicStore(data, app, kind) {
       if (!Object.keys(mine).length) return;
       const who = myName();
       await rec.saveAll(mine);
-      if (myName() === who) Object.keys(mine).forEach(function (id) { own.add(id); });
+      if (myName() === who) saved(mine);
     },
     async guarded(id, make) {
-      ownOnly(id);
-      const beside = function (/** @type {any[]} */ rows) { return rows.concat(theirs.filter(function (t) { return !rows.some(function (r) { return r.id === t.id; }); })); };
+      // The id is the person's own from here on, so a record of somebody else is never the one that is changed.
+      const beside = function (/** @type {any[]} */ rows) {
+        const now = ownOf(rows);
+        if (!now.has(id)) now.set(id, { text: '', given: false });
+        return rows.map(noted).concat(besideOwn(now, others));
+      };
       const who = myName();
-      const mine = await rec.guarded(id, function (rows) { return make(beside(rows)); });
-      if (myName() === who) own.add(id);
+      /** @type {any} */
+      let patch = null;
+      const mine = await rec.guarded(id, function (rows) { patch = make(beside(rows)); return patch; });
+      if (myName() === who) saved({ [id]: patch || {} });
       return beside(mine);
     },
-    remove: rec.remove,
+    async remove(id) {
+      const who = myName();
+      const at = goneKey(id);
+      const was = own.get(id);
+      await rec.remove(id);
+      if (!was) return;
+      gone.set(at, was.given);
+      if (myName() === who) { own.delete(id); listTheirs(); }
+    },
     domains: function () { return ['memory']; },
     files: function () { return { visibility: 'public' }; },
     owns: function (r) { return own.has(r.id); },

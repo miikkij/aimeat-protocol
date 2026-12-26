@@ -14,6 +14,7 @@
  * @usage col.items({ where: 'late' }); col.sign(rec, ['late', 'state']); col.moves(rec);
  * @version-history
  *   v1.1.0 — 2026-12-25 — takenMove: which step a change takes, for the app's server code that saves the kind.
+ *   v1.0.1 — 2026-12-26 — A ref to a record of a public kind is compared by the id the record is listed under.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { holds } from '../_core/condition.js';
@@ -58,6 +59,13 @@ function conditionAt(col, name) {
   return found;
 }
 
+/** The record with its refs as the ids that the records they point at are listed under here: a public one has another id for its maker. @param {any} col @param {any} rec @param {string[]} refs */
+function byListedId(col, rec, refs) {
+  const out = Object.assign({}, rec);
+  refs.forEach(function (n) { if (rec[n]) out[n] = col.model[col.fields[n].to].idOf(rec[n]); });
+  return out;
+}
+
 /** @param {any} col @param {any} where @returns {((rec: any) => boolean)|null} */
 export function whereOf(col, where) {
   if (where == null || where === true) return null;
@@ -66,7 +74,10 @@ export function whereOf(col, where) {
     const all = /** @type {((rec: any) => boolean)[]} */ (where.map(function (w) { return whereOf(col, w); }).filter(Boolean));
     return function (rec) { return all.every(function (fn) { return fn(rec); }); };
   }
-  if (typeof where === 'object') return function (rec) { return holds(where, rec); };
+  if (typeof where === 'object') {
+    const refs = Object.keys(where).filter(function (n) { return col.fields[n] && col.fields[n].type === 'ref' && col.model[col.fields[n].to]; });
+    return function (rec) { return holds(where, refs.length ? byListedId(col, rec, refs) : rec); };
+  }
   const not = String(where).charAt(0) === '!';
   const c = conditionAt(col, not ? String(where).slice(1) : String(where));
   const fn = whereOf(col, c.when) || function () { return true; };

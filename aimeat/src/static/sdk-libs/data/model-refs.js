@@ -6,6 +6,8 @@
  *   putAllOf(col, patches)
  * @usage usedBy(model.item, item);   // every loan of the thing
  * @version-history
+ *   v1.0.1 — 2026-12-26 — usedBy() finds a ref to a record of a public kind under either of its two ids
+ *     (security review portion 56).
  *   v1.0.0 — 2026-12-26 — Moved out of model.js.
  */
 import { applyPatch, toStored } from './model-fields.js';
@@ -47,9 +49,10 @@ export async function putAllOf(col, patches) {
 
 /** The records of any kind that point at this one, of the kinds read so far. @param {any} col @param {any} rec @returns {any[]} */
 export function usedBy(col, rec) {
-  const id = String(rec && typeof rec === 'object' ? rec.id : rec);
+  // A ref may hold the id its maker sees, so both sides are read as the id the record is listed under.
+  const id = col.idOf(rec && typeof rec === 'object' ? rec.id : rec);
   return usersOf(col).flatMap(function (u) {
-    return u.from.items({ where: function (/** @type {any} */ r) { return u.by.some(function (f) { return String(r[f]) === id; }); } });
+    return u.from.items({ where: function (/** @type {any} */ r) { return u.by.some(function (f) { return col.idOf(r[f]) === id; }); } });
   });
 }
 
