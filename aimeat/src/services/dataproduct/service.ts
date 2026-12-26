@@ -30,7 +30,7 @@
  *   without the error's own words, which can name a private source (failureForReaders). A run after a source
  *   change that fails also tells the owner, once until it succeeds again (tellChangeRunFailed).
  * @structure DataProductCtx · DataProductAnswer · defineProduct · getProduct · listProducts · deleteProduct
- *   · previewProductAnswer · runStored · tellChangeRunFailed
+ *   · previewProductAnswer · runStored · tellChangeRunFailed · RunFacts · runFactsOf · putRunFactsBack
  * @usage
  *   const out = await defineProduct(ctx, name, body);
  *   if (!out.ok) return render(out.status, out.code, out.message);
@@ -39,6 +39,8 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-26 — runFactsOf and putRunFactsBack: a caller that takes a run back writes the definition's earlier
+ *     lastRun and column snapshot back, on the record's version (security review U5, decision 7).
  *   2026-12-24 — DataProductCtx.fetched: a define and the run after it read a web address once.
  *   2026-12-23 — define refuses a schedule the clock would refuse before it stores anything, and the old
  *     schedule goes only after the new one is stored (security review portion 40, C4).
@@ -390,6 +392,35 @@ async function recordRun(deps: SourceDeps, ownerGhii: string, name: string, run:
             if (!cur) return UNCHANGED;
             return { ...cur, lastRun: run, ...(remember ?? {}) };
         }, { tag: 'dataproduct' });
+}
+
+/** What a run records on a definition: its `lastRun` and the column snapshot of its sources. */
+export type RunFacts = Pick<DataProductDefinition, 'lastRun' | 'sourceShapes'>;
+
+/** The run facts definition `name` holds now, read before a run whose outcome its caller may take back; null with no definition. */
+export async function runFactsOf(deps: Pick<SourceDeps, 'storage'>, ownerGhii: string, name: string): Promise<RunFacts | null> {
+    const def = asDefinition((await deps.storage.getMemory(ownerGhii, dataProductKey(name)))?.value);
+    return def ? { ...(def.lastRun ? { lastRun: def.lastRun } : {}), ...(def.sourceShapes ? { sourceShapes: def.sourceShapes } : {}) } : null;
+}
+
+/**
+ * Write back the run facts `earlier` of definition `name` after a run its caller took back (services/reuse:
+ * a take refused after the copy, security review U5, decision 7), on the record's version. Only while the
+ * definition still records the run that was taken back (`runAt`, its lastRun.at): a later run, an edit's
+ * own facts and a definition deleted meanwhile stay as they are. A fact absent before is removed.
+ */
+export async function putRunFactsBack(deps: Pick<SourceDeps, 'storage'>, ownerGhii: string, name: string, earlier: RunFacts, runAt: string): Promise<boolean> {
+    let wrote = false;
+    await updateRecord(deps.storage, ownerGhii, dataProductKey(name), v => asDefinition(v),
+        cur => {
+            wrote = false;
+            if (!cur || cur.lastRun?.at !== runAt) return UNCHANGED;
+            const { lastRun, sourceShapes, ...rest } = cur;
+            void lastRun; void sourceShapes;
+            wrote = true;
+            return { ...rest, ...(earlier.lastRun ? { lastRun: earlier.lastRun } : {}), ...(earlier.sourceShapes ? { sourceShapes: earlier.sourceShapes } : {}) };
+        }, { tag: 'dataproduct' });
+    return wrote;
 }
 
 /**

@@ -14,6 +14,9 @@
  * @structure importFromFolder(deps, caller, id, input, space, opts)
  * @usage return importFromFolder(deps, caller, id, input, space.data, opts);
  * @version-history
+ *   2026-12-26 — A take refused after the copy removes what this import made new: the stored file, or the
+ *     product and package of a table; what an earlier import made stays, and a file it stored at the same key
+ *     is written back as it was (security review U5, decision 7, hint u008).
  *   2026-12-26 — The audience is read again after the file arrived too, with the licence (security review
  *     portion 70, F-d8c66553dd).
  *   v1.0.1 — 2026-12-25 — The terms are read again after the file arrived and before it is written.
@@ -26,7 +29,9 @@ import { fileIdOf, type FileEntry } from '../../folder-share/contract.js';
 import { folderFilesOf, type FolderRow } from '../../folder-share/lists.js';
 import { isTable, mediaTypeOf } from '../../folder-share/rules.js';
 import { readFile } from '../../folder-share/transfer.js';
-import { writeStorageFile } from '../../stored-files/write.js';
+import { removeStorageFile, writeStorageFile } from '../../stored-files/write.js';
+import { emitChange } from '../../event-bus.js';
+import type { StorageFileRecord } from '../../../storage/interface.js';
 import { tableFileLimits } from '../../table-file/contract.js';
 import { cut, refuse, type ItemId, type ReuseDeps, type ReuseResult } from '../contract.js';
 import { folderFileOf, folderPage, folderTerms, openFolder } from './folders.js';
@@ -96,7 +101,8 @@ export async function importFromFolder(
             : refuse(422, 'NOT_ROWS', `The file is ${kind.not}, not a table.`);
         if (copied.ok) {
             const taken = await takeMaterial(deps, caller, take, opts);
-            if (!taken.ok) return taken;
+            // Refused after the copy (the terms changed meanwhile): what this import made new goes (decision 7).
+            if (!taken.ok) { await copied.data.undo(); return taken; }
             const done = await finish(deps, caller, input, space, item, terms, taken.data.receipt, copied.data.table, file, [file]);
             return done.ok ? { ok: true, data: { ...done.data, file: at, ...(copied.data.publish_request ? { publish_request: copied.data.publish_request } : {}) } } : done;
         }
@@ -106,6 +112,19 @@ export async function importFromFolder(
     return storeFile(deps, caller, input, space, { item, entry, file, fileId, bytes: got.data, take, opts });
 }
 
+/**
+ * Write back a stored file as it was read: its bytes, type, readers, tags, provenance and time. Where the
+ * bytes are kept (the database or an object store) is the storage's choice, as on any write, so the
+ * location fields of the read are not carried. Not asked against the quota: the account held the file a
+ * moment ago, and the refused write is what replaced it.
+ */
+async function putBack(deps: ReuseDeps, file: StorageFileRecord): Promise<void> {
+    const { rowVersion, blobRef, storeChoice, ...row } = file;
+    void rowVersion; void blobRef; void storeChoice;
+    await deps.storage.createStorageFile(row);
+    emitChange('files', file.ownerGaii);
+}
+
 async function storeFile(
     deps: ReuseDeps, caller: CallerContext, input: ImportInput, space: { name: string; namespace: string },
     f: { item: { id: string; title: string; description: string; maker: string; address: string; terms: ReturnType<typeof folderTerms> }; entry: FileEntry; file: ImportedFile; fileId: string; bytes: Buffer; take: Parameters<typeof takeMaterial>[2]; opts: ImportOptions },
@@ -113,12 +132,21 @@ async function storeFile(
     const media = mediaTypeOf(f.entry.p);
     // The person's own storage, as the receipt is theirs: an agent brought it in, and nobody's AI made it.
     const key = `materials/${input.ws}/${f.fileId}/${keyName(f.entry.p)}`;
+    // A file an earlier import stored at this key is that import's: read whole before the write, so a refused
+    // take puts it back as it was. It is the person's own file at this key, which a project takes at most
+    // storageMaxFileSizeMb of, the limit the new bytes are held under too.
+    const earlier = await deps.storage.getStorageFile(caller.ownerGhii, key);
     const stored = await writeStorageFile(deps, caller.ownerGhii, {
         key, data: f.bytes, mimeType: media, visibility: 'workspace', workspaceRef: `${input.organism_id}/${input.ws}`,
     });
     if (!stored.ok) return passed(stored);
     const taken = await takeMaterial(deps, caller, f.take, f.opts);
-    if (!taken.ok) return taken;
+    if (!taken.ok) {
+        // Refused after the write (the terms changed meanwhile): the new file goes, and an earlier one comes back (decision 7).
+        if (earlier) await putBack(deps, earlier);
+        else await removeStorageFile(deps, caller.ownerGhii, key);
+        return taken;
+    }
     const { receipt } = taken.data;
     const url = pubEmbedUrl(caller.ownerGhii, key);
     const w = wordsFor(input);

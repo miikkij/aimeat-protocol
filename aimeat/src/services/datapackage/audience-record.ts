@@ -47,7 +47,7 @@
  *   a share, a sale, a data product source or the Dataspace catalogue decides on the record without
  *   reading the pointer itself; the pointer it hands back is for display fields only.
  * @structure AUDIENCE_RECORD_PREFIX · DATAPACKAGE_AUDIENCE_STEP_KEY · audienceRecordKey ·
- *   recordPackageAudience · recordVersionFactsOnce · recordPackageWithdrawal · recordPublicConfirmation · PublicConfirmation ·
+ *   recordPackageAudience · recordVersionFactsOnce · recordPackageWithdrawal · forgetRecordedVersion · recordPublicConfirmation · PublicConfirmation ·
  *   publicConfirmationOf · DATAPACKAGE_POINTER_STATE_STEP_KEY · pointerStateInForce · TrustedAudience ·
  *   trustedAudienceOf · trustedPackageOf · RecordedAudience · recordedAudiencesOf · packageNamespaces ·
  *   recordDatapackageAudiencesOnce
@@ -55,6 +55,8 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-26 — forgetRecordedVersion: the entry of a version a refused write made and its caller deleted goes
+ *     (security review U5, decision 7).
  *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-23 — `history`: what a data product's collected history was made of (the audience of its days and
  *     its personal columns), written with the version, so it outlives the product's definition.
@@ -307,6 +309,25 @@ export async function recordPackageWithdrawal(storage: Storage, ownerGhii: strin
         return cur && !cur.withdrawnAt ? { ...cur, withdrawnAt } : UNCHANGED;
     }, { tag: 'datapackage-audience', ttlHours: null });
     return out;
+}
+
+/**
+ * Remove the entry of version `contentHash` from the record of `name`, for a version a refused write
+ * published and its caller deleted (./purge.ts returnToVersionBefore). The version the record stands on
+ * keeps its entry, and a record without the entry is left as it is. Answers whether this call removed it.
+ */
+export async function forgetRecordedVersion(storage: Storage, ownerGhii: string, name: string, contentHash: string): Promise<boolean> {
+    let removed = false;
+    await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
+        removed = false;
+        const at = bare(contentHash);
+        if (!cur || !(at in cur.versions) || bare(cur.current) === at) return UNCHANGED;
+        const { [at]: gone, ...versions } = cur.versions;
+        void gone;
+        removed = true;
+        return { ...cur, versions };
+    }, { tag: 'datapackage-audience', ttlHours: null });
+    return removed;
 }
 
 /** The pointer fields a trusted read looks at: the version and audience it names and its withdrawal mark. */

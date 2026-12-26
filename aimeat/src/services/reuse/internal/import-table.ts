@@ -8,12 +8,16 @@
  * @structure copyTable(deps, caller, opts, input, item, file, terms, title, loaded)
  * @usage const copied = await copyTable(deps, caller, opts, input, item, file, terms, title);
  * @version-history
+ *   2026-12-26 — copyTable answers `undo`, which takes back the product and the package it made new, and
+ *     moves a package that stood before back to its earlier version, for a take refused after the copy
+ *     (security review U5, decision 7, hint u008).
  *   v1.0.0 — 2026-12-24 — Extracted from ./import.ts. New: `loaded`, for a file no address on the web has.
  */
 import { logger } from '../../../utils/logger.js';
 import type { CallerContext } from '../../caller-context.js';
 import { creditLine, type ReuseTerms } from '../../datapackage/reuse-terms.js';
-import { defineProduct, deleteProduct, getProduct, runStored, type DataProductCtx } from '../../dataproduct/service.js';
+import { packageBefore, removeNewPackage, returnToVersionBefore } from '../../datapackage/purge.js';
+import { defineProduct, deleteProduct, getProduct, putRunFactsBack, runFactsOf, runStored, type DataProductCtx } from '../../dataproduct/service.js';
 import { datastorePart, surveyDatastore } from '../../dataproduct/datastore.js';
 import type { FetchedFile } from '../../dataproduct/source-url.js';
 import { TableFileError, type TableSurvey } from '../../table-file/contract.js';
@@ -45,11 +49,16 @@ async function partFromPublisher(datastore: string, filter: string | undefined, 
     }
 }
 
-/** Read one file into a data package the organism reads. `loaded`: its bytes, when no address on the web has them. */
+/**
+ * Read one file into a data package the organism reads. `loaded`: its bytes, when no address on the web has them.
+ * `undo` takes back what this call made new, for a take refused after it (security review U5, decision 7):
+ * the product's definition when no earlier import made it, and the package when its pointer was not stored
+ * before. A package that stood before goes back to the version it stood on, and a version this run made goes.
+ */
 export async function copyTable(
     deps: ReuseDeps, caller: CallerContext, opts: ImportOptions, input: ImportInput,
     item: { id: string; title: string; description: string; maker: string; address?: string; terms: ReuseTerms }, file: CatalogueFile, terms: ReuseTerms, title: string, loaded?: FetchedFile,
-): Promise<ReuseResult<{ table: Table; publish_request?: unknown }>> {
+): Promise<ReuseResult<{ table: Table; publish_request?: unknown; undo: () => Promise<void> }>> {
     const readers = `organism:${input.organism_id}`;
     const part = partOf(input);
     const name = packageName(item.title, `${file.url}\n${input.sheet ?? ''}\n${readers}${part ? `\n${part}` : ''}`);
@@ -60,6 +69,10 @@ export async function copyTable(
     // What the person changed on the product after an earlier import (its name, its schedule) is theirs.
     const before = await getProduct(ctx, name);
     if (!before.ok && before.code !== 'NOT_FOUND') return passed(before);
+    // The package may stand without the product (the person deleted the product and kept its package).
+    const packageThen = await packageBefore(deps, caller.ownerGhii, name);
+    // What the earlier import's run recorded on the product, written back when this run is taken back.
+    const runThen = before.ok ? await runFactsOf(deps, caller.ownerGhii, name) : null;
     const attempt = async (url: string): Promise<ReuseResult<Awaited<ReturnType<typeof runStored>> & { ok: true }>> => {
         const made = before.ok ? before : await defineProduct(ctx, name, {
             title: cut(title, 200), description: cut(item.description || item.title, 2000), visibility: readers, keywords: [COPY_KEYWORD],
@@ -84,5 +97,12 @@ export async function copyTable(
     const run = tried.data;
     const table = await tableOfPackage(deps, caller, `pkg:${caller.owner}/${name}`, readers);
     if (!table) return refuse(500, 'IMPORT_UNREADABLE', 'The table was stored and could not be read back.');
-    return { ok: true, data: { table, ...(run.data.publish_request ? { publish_request: run.data.publish_request } : {}) } };
+    const undo = async (): Promise<void> => {
+        if (!before.ok) await deleteProduct(ctx, name);
+        else if (runThen) await putRunFactsBack(deps, caller.ownerGhii, name, runThen, run.data.last_run.at);
+        if (!packageThen.pointer) await removeNewPackage(deps, caller.ownerGhii, name, packageThen.record);
+        // The package stood before: it goes back to the version it stood on, and a version this run made goes.
+        else await returnToVersionBefore(deps, caller.ownerGhii, name, packageThen);
+    };
+    return { ok: true, data: { table, ...(run.data.publish_request ? { publish_request: run.data.publish_request } : {}), undo } };
 }

@@ -36,6 +36,8 @@
  * @structure importMaterial(deps, caller, input, opts) · fileTerms
  * @usage const out = await importMaterial(deps, caller, { id: 'avoindata:hinnat', organism_id, ws, purpose: 'City newsletter' }, {});
  * @version-history
+ *   2026-12-26 — A take refused after a catalogue's table was copied removes the product and the package the
+ *     copy made new (security review U5, decision 7, hint u008).
  *   v1.2.0 — 2026-12-24 — The receipt keeps the project.
  *   v1.1.0 — 2026-12-24 — `filter` and `columns`, a file past the size limit by its publisher's datastore,
  *     the values that add up others, and refusals that say what to do next.
@@ -142,7 +144,8 @@ async function bringIn(deps: ReuseDeps, caller: CallerContext, input: ImportInpu
             continue;
         }
         const taken = await takeMaterial(deps, caller, take, opts);
-        if (!taken.ok) return taken;
+        // Refused after the copy (the terms changed meanwhile): what this import made new goes (decision 7).
+        if (!taken.ok) { await copied.data.undo(); return taken; }
         const others = files.filter(f => f.url !== file.url && tableFormat(f)).map(f => ({ title: f.title || f.format, format: f.format, url: f.url }));
         const done = await finish(deps, caller, input, space.data, item, fileTerms(item.terms, file), taken.data.receipt, copied.data.table, file, files);
         if (!done.ok) return done;

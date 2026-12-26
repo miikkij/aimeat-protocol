@@ -32,6 +32,8 @@
  *   and a pointer with the withdrawal mark cleared brings no package back. The withdrawal is recorded
  *   on the record and on the pointer. A purge deletes the package's sale terms record too.
  * @version-history
+ *   2026-12-26 — The purge block and removeCatalogueEntry moved to ./purge.ts unchanged, so an import refused
+ *     after it wrote removes a package it made with the same code (security review U5, decision 7, hint u008).
  *   2026-12-24 — The hooks run for every withdrawal, not one on sale alone (content reuse).
  *   2026-12-23 — runLatestHooks comes from ./latest-hooks.ts.
  *   2026-12-23 — Two withdrawals at the same moment go on with one date, so a paid part left is owed and told
@@ -57,23 +59,21 @@
  */
 import type { StoreDeps } from './store.js';
 import { parseRef } from './store.js';
-import { catalogueKeyRoot } from './version-audience.js';
 import { runLatestHooks } from './latest-hooks.js';
 import { datapackageReadable, fileVisibilityOf, type DatapackageReader } from './audience.js';
 import { trustedPackageOf, recordPackageWithdrawal } from './audience-record.js';
-import { saleTermsOf, deleteSaleTerms } from './sale-terms-record.js';
-import { latestKey, packageKeyRoot, validateName, type LatestPointer } from './contract.js';
+import { saleTermsOf } from './sale-terms-record.js';
+import { latestKey, validateName, type LatestPointer } from './contract.js';
+import { purgePackageFiles, removeCatalogueEntry } from './purge.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { invalidateDatasetFacts } from './catalogue-facts.js';
 import { endSharesListed, packageOfPattern } from '../parties/shares.js';
 import { noticeWithdrawn } from './share-notices.js';
 import { emitPackageChange } from './contract.js';
 import { listEntitlementsByProvider } from '../metered/entitlements.js';
 import { datapackageCoordinate } from '../exchange/datapackage.js';
-import { forgetPackageVersions } from '../exchange/package-versions.js';
 import { tellPaidProductEnded, type PaidLeftRow } from '../exchange/product-ended.js';
 
 /** The caller facts a withdrawal is decided on (services/caller-context.ts CallerContext). */
@@ -163,19 +163,7 @@ export async function withdrawPackage(
     const catalogueRemoved = await removeCatalogueEntry(deps, ownerGhii, pointer.packageId || packageId);
 
     let filesDeleted = 0;
-    if (opts.purge) {
-        // Every stored file of the package, the pointer last, so a failure part way leaves a pointer
-        // that still says withdrawn rather than versions with no pointer.
-        const root = `${packageKeyRoot(name)}/`;
-        const files = (await storage.listStorageFiles(ownerGhii)).filter(f => f.key.startsWith(root));
-        const pointerKey = latestKey(name);
-        for (const f of files.filter(x => x.key !== pointerKey)) if (await storage.deleteStorageFile(ownerGhii, f.key)) filesDeleted++;
-        if (await storage.deleteStorageFile(ownerGhii, pointerKey)) filesDeleted++;
-        forgetPackageVersions(ownerGhii, name);
-        // The package is gone, so are its sale terms; a later publish of the name starts off the market.
-        await deleteSaleTerms(storage, ownerGhii, name);
-        logger.info('datapackage: purged', { package: packageId, files: filesDeleted });
-    }
+    if (opts.purge) filesDeleted = await purgePackageFiles(deps, ownerGhii, name, packageId);
     // The record's mark is the one the reads decide on (a record with a mark keeps its own); the
     // pointer's is for a reader of the file, and is written again when something cleared it.
     // From here on its date is the withdrawal's: of two withdrawals at the same moment both go on with the
@@ -217,18 +205,4 @@ export async function withdrawPackage(
     emitPackageChange(ownerGhii, name);
     if (catalogueRemoved) emitChange('memory');
     return { ok: true, packageId, name, withdrawnAt, purged: opts.purge, alreadyWithdrawn: (!!earlier || withdrawnAt !== asked) && !opts.purge, filesDeleted, catalogueRemoved, sharesEnded, paidContracts };
-}
-
-/** Remove the package's catalogue manifest and its per-resource entries. True when anything was removed. */
-async function removeCatalogueEntry(deps: StoreDeps, ownerGhii: string, packageId: string): Promise<boolean> {
-    const root = catalogueKeyRoot(packageId);
-    const manifest = await deps.storage.getMemory(ownerGhii, `${root}/manifest`);
-    if (!manifest) return false;
-    const entries = ((manifest.value as { entries?: Array<{ key?: unknown }> } | undefined)?.entries ?? [])
-        .map(e => e.key).filter((k): k is string => typeof k === 'string' && k.startsWith(`${root}/`));
-    for (const key of entries) await deps.storage.deleteMemory(ownerGhii, key, ownerGhii);
-    await deps.storage.deleteMemory(ownerGhii, `${root}/manifest`, ownerGhii);
-    // The node-wide package listing (./catalogue-facts.ts) is cached; this package leaves it now.
-    invalidateDatasetFacts();
-    return true;
 }
