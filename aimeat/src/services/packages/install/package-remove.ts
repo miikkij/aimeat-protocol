@@ -27,6 +27,8 @@
  *   const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, id, { removeComponents: true });
  *   const left = await takeBackParts({ storage, config }, ownerGhii, { groupId, instanceId }, registered);
  * @version-history
+ *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
+ *     consumer accounts phase 3).
  *   2026-12-26 — takeBackParts: the one rollback of an install and an update, with the records of an app
  *     it made (security review portion 60).
  *   v1.0.0 — 2026-12-05 — Moved out of routes/instances/manage.ts, with the refusal for a package
@@ -40,6 +42,7 @@ import { deleteComponent } from '../../component/registrar.js';
 import { emitChange } from '../../event-bus.js';
 import { forgetApproval } from './package-approvals.js';
 import { dependentsOf } from './package-dependencies.js';
+import { refuseOtherAccountsInstance } from './instance-known-to.js';
 
 export type PackageRemoveResult =
     | { ok: true; componentsRemoved: number }
@@ -59,7 +62,7 @@ export async function removePackageInstance(
     const { storage } = deps;
     const instance = await storage.getInstance(id);
     if (!instance) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Instance not found: ${id}` };
-    if (instance.owner !== caller.owner) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the instance owner can remove it' };
+    if (instance.owner !== caller.owner) return refuseOtherAccountsInstance(storage, caller.owner, id, 'Only the instance owner can remove it');
 
     if (!opts.skipDependents) {
         const dependents = await dependentsOf(storage, instance);

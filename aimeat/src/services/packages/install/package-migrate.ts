@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
+ *     consumer accounts phase 3).
  *   2026-12-26 — An update keeps whether the parts of a cortex take its visibility (registrar.ts
  *     `replacedCortex`).
  *   2026-12-26 — An update whose account is erased while it runs takes back every part it registered
@@ -110,6 +112,7 @@ import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWrite
 import { operatorServiceWholeRefusal } from '../../operator-services/write-fence.js';
 import { planInstanceUpdate } from './package-update-plan.js';
 import { forkedUpdateRefusal } from './package-managed.js';
+import { refuseOtherAccountsInstance } from './instance-known-to.js';
 import { packageCapabilities, widenedItems, CODE_COMPONENT_TYPES } from './package-capabilities.js';
 import { approvedItems, codeInstallRefusal, recordApproval, INSTALL_CODE_SCOPE } from './package-approvals.js';
 import { grantApprovedAppScopes } from './package-update-grants.js';
@@ -349,7 +352,7 @@ async function migrateNow(
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Instance not found: ${instanceId}` };
     }
     if (instance.owner !== owner) {
-        return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the instance owner can apply migrations' };
+        return refuseOtherAccountsInstance(storage, owner, instanceId, 'Only the instance owner can apply migrations');
     }
     const forked = forkedUpdateRefusal(instance);
     if (forked) return forked;

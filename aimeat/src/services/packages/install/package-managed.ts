@@ -40,6 +40,8 @@
  *   const refused = await managedChangeRefusal(storage, ownerName, 'app', filename, 'code');
  *   if (refused) return { refusal: refused };
  * @version-history
+ *   2026-12-26 — Fork and change answer another account's install as one that does not exist
+ *     (instance-known-to.ts; consumer accounts phase 3).
  *   2026-12-17 — INSTALL_LABEL_MAX: the rename's 200-character limit, which the install asks too
  *     (security review portion 28, F-aa491e61ce).
  *   v1.2.0 — 2026-10-05 — setPackageInstance: turning automatic updates on takes the owner in person or
@@ -51,6 +53,7 @@
 import type { Storage, PackageComponentType, PackageInstanceRecord } from '../../../storage/interface.js';
 import { emitChange } from '../../event-bus.js';
 import { INSTALL_CODE_SCOPE } from './package-approvals.js';
+import { refuseOtherAccountsInstance } from './instance-known-to.js';
 
 /** The longest name an install may have, at install and at a rename alike. */
 export const INSTALL_LABEL_MAX = 200;
@@ -156,7 +159,7 @@ export async function forkPackageInstance(
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Instance not found: ${instanceId}` };
     }
     if (instance.owner !== caller.owner) {
-        return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the instance owner can fork it' };
+        return refuseOtherAccountsInstance(storage, caller.owner, instanceId, 'Only the instance owner can fork it');
     }
     if (instance.mode !== 'managed') {
         return {
@@ -190,7 +193,7 @@ export async function setPackageInstance(
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Instance not found: ${instanceId}` };
     }
     if (instance.owner !== caller.owner) {
-        return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the instance owner can change it' };
+        return refuseOtherAccountsInstance(storage, caller.owner, instanceId, 'Only the instance owner can change it');
     }
     const updates: Partial<PackageInstanceRecord> = {};
     if (input.label !== undefined) {

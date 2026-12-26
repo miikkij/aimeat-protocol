@@ -19,6 +19,8 @@
  *   import { planInstanceUpdate } from './package-update-plan.js';
  *   const out = await planInstanceUpdate({ storage }, caller, instanceId);
  * @version-history
+ *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
+ *     consumer accounts phase 3).
  *   2026-12-17 — The latest version is planned only when the owner may see it (package-read.ts
  *     packageVisibleTo), the rule an install asks; otherwise 404 as for no version (F-8e652a7094).
  *   v1.3.0 — 2026-12-05 — A new version that names a package in `expects.packages` the installed one did
@@ -36,6 +38,7 @@ import type {
 } from '../../../storage/interface.js';
 import { fetchComponentContent, computeHash } from '../../component/registrar.js';
 import { forkedUpdateRefusal } from './package-managed.js';
+import { refuseOtherAccountsInstance } from './instance-known-to.js';
 import { purchaseRefusal } from '../sale/package-account-entitlement.js';
 import { expectsOf } from '../compose/package-expects.js';
 import { packageVisibleTo } from '../compose/package-read.js';
@@ -82,7 +85,7 @@ export async function planInstanceUpdate(
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Instance not found: ${instanceId}` };
     }
     if (instance.owner !== caller.owner) {
-        return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the instance owner can check for updates' };
+        return refuseOtherAccountsInstance(storage, caller.owner, instanceId, 'Only the instance owner can check for updates');
     }
     const forked = forkedUpdateRefusal(instance);
     if (forked) return forked;

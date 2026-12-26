@@ -28,6 +28,7 @@
  *   - Phase 4: an app asks for a new permission; the owner's update approves it on the app's grant
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-update-widening
  * @version-history
+ *   2026-12-26 — The other account's update answers 404, as for an install that does not exist.
  *   v1.1.0 — 2026-12-12 — Phase 4: the owner's update approves an app's new permission on its grant
  *     (package-update-grants.ts), and another account on C is refused the owner's update (403) with
  *     the grant unmoved, so the suite now refuses a second principal and left the denial exemptions.
@@ -313,7 +314,7 @@ await test('FAILURE: another account on C cannot apply the owner\'s update, and 
     await publishVersion('v6, the app asks storage:read too', [csm('v6'), extension(), appPart('memory:read organism:write storage:read')]);
     await checkByRoute();
     const up = await C.json(`/v1/instances/${instanceId}/update`, { method: 'POST', headers: auth(other.token), body: '{}' });
-    assert(up.status === 403, `another account is refused the owner's update (403): ${up.status} ${JSON.stringify(up.body)}`);
+    assert(up.status === 404 && up.body.error?.code === 'NOT_FOUND', `another account's update answers as for an install that does not exist (404): ${up.status} ${JSON.stringify(up.body)}`);
     assert(JSON.stringify((await appGrant())?.scopes) === before, `the grant did not move: ${JSON.stringify((await appGrant())?.scopes)}`);
 });
 

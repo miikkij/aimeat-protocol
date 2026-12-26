@@ -17,6 +17,7 @@
  *   - Phase 5: the fork, and what a forked install may and may not do
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-managed
  * @version-history
+ *   2026-12-26 — Another account's fork answers 404, as for an install that does not exist.
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 1).
  *   2026-12-15 — Rule 2b: after the refused update of a forked install the served app still holds
  *     the owner's own code.
@@ -415,7 +416,7 @@ await test("Another owner cannot fork someone else's install", async () => {
     const { status, body } = await json(`/v1/instances/${managedId}/fork`, {
         method: 'POST', headers: authed(stranger.token), body: '{}',
     });
-    assert(status === 403, `expected 403, got ${status} ${JSON.stringify(body)}`);
+    assert(status === 404 && body.error?.code === 'NOT_FOUND', `expected 404, as for an install that does not exist, got ${status} ${JSON.stringify(body)}`);
     const kept = await json(`/v1/instances/${managedId}`, { headers: authed(installer.token) });
     assert(kept.body.data.mode === 'managed', `the install after the refusal: ${kept.body.data.mode}`);
 });

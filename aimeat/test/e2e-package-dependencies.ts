@@ -33,6 +33,7 @@
  *   - Phase 5: each install of a set has its own core copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-dependencies
  * @version-history
+ *   2026-12-26 — Another account's removal of the install answers 404, as for one that does not exist.
  *   2026-12-15 — Rule 2b: the refused removal leaves the copy listed, the two removals read back gone,
  *     and the refused install of a set package adds no install.
  *   v1.1.0 — 2026-12-05 — Which copy: the set install's own, the named one or the only one; a choice is
@@ -304,9 +305,9 @@ await test('Another owner installing a public package whose core is private to a
     assert((await instancesOf(bobToken, aGroup)).length === 0 && (await instancesOf(bobToken, coreGroup)).length === 0, 'bob has no install of either');
 });
 
-await test('Another owner cannot remove alice\'s core install (403 FORBIDDEN), and it stays', async () => {
+await test('Another owner cannot remove alice\'s core install (404, as one that does not exist), and it stays', async () => {
     const r = await json(`/v1/instances/${coreInstance}`, { method: 'DELETE', headers: authed(bobToken), body: JSON.stringify({ removeComponents: true }) });
-    expectRefusal(r, 403, 'FORBIDDEN');
+    expectRefusal(r, 404, 'NOT_FOUND');
     assert(await extensionExists(aliceToken, coreExt), 'the core extension is still installed');
     assert((await instancesOf(aliceToken, coreGroup)).some(i => i.id === coreInstance), 'the core install is still there');
 });
