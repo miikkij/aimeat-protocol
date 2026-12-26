@@ -17,6 +17,7 @@
  *   await again();                                               // after the backup's rows are in
  *   await keepRevocationsSqlite(incomingPath, presentPath, { nodeId });
  * @version-history
+ *   v2.2.0 — 2026-12-26 — KeepOptions.onLeft: what the restore leaves different (security review portion 61b).
  *   v2.1.0 — 2026-12-26 — KeepOptions.opens: a data key that the restore writes over.
  *   v2.0.0 — 2026-12-25 — Every ended right is kept, not only access tokens and personal access tokens.
  *   v1.0.0 — 2026-12-24 — Initial: a restore does not bring a revoked token back to use.
@@ -26,6 +27,7 @@ import type pg from 'pg';
 import Database from 'better-sqlite3';
 import { applyPresentRights, readPresentRights, SAME_HISTORY, type PresentRights, type RestoreHistory } from './ended-rights-apply.js';
 import type { Opens } from './ended-rights.js';
+import type { RestoreLeft } from './restore-left.js';
 import { pgRights, sqliteRights } from './rights-db.js';
 
 export interface KeepOptions {
@@ -33,8 +35,10 @@ export interface KeepOptions {
   nodeId: string;
   /** What the two have in common. Without it the backup is one of the replaced database itself. */
   history?: RestoreHistory;
-  /** Given when the restore writes a data key over: does a present sealed value open afterwards. */
+  /** Does a sealed value open with the data keys the server has after the restore. */
   opens?: Opens;
+  /** Told what the restore leaves different. Not called when the present database could not be read. */
+  onLeft?: (left: RestoreLeft | null) => void;
 }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -52,7 +56,7 @@ export async function keepRevocationsPg(c: pg.ClientBase, opts: KeepOptions): Pr
         [tokens.map(t => t.id), tokens.map(t => t.tokenHash), tokens.map(t => t.expiresAt)]);
     }
     // The tables are new ones now, so their columns are asked for again.
-    await applyPresentRights(pgRights(c), opts.nodeId, present, opts.history ?? SAME_HISTORY, opts.opens);
+    opts.onLeft?.(await applyPresentRights(pgRights(c), opts.nodeId, present, opts.history ?? SAME_HISTORY, opts.opens));
   };
 }
 
@@ -80,7 +84,7 @@ export async function keepRevocationsSqlite(incoming: string, present: string, o
       const put = db.prepare('INSERT OR IGNORE INTO revoked_tokens (token_hash, expires_at) VALUES (?, ?)');
       for (const t of tokens) put.run(t.token_hash, t.expires_at);
     }
-    if (rights) await applyPresentRights(sqliteRights(db), opts.nodeId, rights, opts.history ?? SAME_HISTORY, opts.opens);
+    if (rights) opts.onLeft?.(await applyPresentRights(sqliteRights(db), opts.nodeId, rights, opts.history ?? SAME_HISTORY, opts.opens));
     db.exec('COMMIT');
     // The file is renamed into place next, so nothing of it may stay in a log beside it.
     db.pragma('wal_checkpoint(TRUNCATE)');

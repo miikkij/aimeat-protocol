@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A restore that writes the backup's data key over the present one: a secret sealed with the
  *   present key opens with nothing afterwards, so the backup's stands in its place
- *   (services/node-backup/restore.ts presentSecretOpens, storage/backup/ended-rights-apply.ts), on SQLite,
+ *   (services/node-backup/restore.ts secretOpens, storage/backup/ended-rights-apply.ts), on SQLite,
  *   and on PostgreSQL when DATABASE_URL is set.
  *
  *   Attack on the use: the data key was replaced after the backup; a person with two-step sign-in signs in
@@ -15,6 +15,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/node-backup-replaced-data-key.test.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/node-backup-replaced-data-key.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A present secret that opens with no key gives way to the backup's also when this restore writes no key.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -221,23 +222,25 @@ describe.each(kinds)('a restore that writes the data key over on %s', (kind) => 
         });
     });
 
-    it('nothing changes when no key is written over', async () => {
+    it('no key is written over: a secret that opens is the present one, and one that opens with nothing gives way to a backup\'s that opens', async () => {
         const [key, totp] = [newKey(), newKey()];
-        const secret = newSecret();
+        const [secret, secretOfBob] = [newSecret(), newSecret()];
         // The same key, then the data key of today added to a server that ran on the older one.
         for (const [before, after] of [[{ key }, { key }], [{ totp }, { key, totp }]] as Array<[Keys, Keys]>) {
             let s = await server(kind, before);
-            await on(s, async st => { await person(st, 'alice', seal(s, newSecret())); await person(st, 'bob', seal(s, newSecret())); });
+            const lost = `v2:${'0'.repeat(24)}:${'0'.repeat(32)}:00`;
+            await on(s, async st => { await person(st, 'alice', seal(s, newSecret())); await person(st, 'bob', seal(s, secretOfBob)); await person(st, 'carol', `${lost}11`); });
             const file = await backup(s);
             s = setKeys(s, after);
-            const lost = `v2:${'0'.repeat(24)}:${'0'.repeat(32)}:00`;
-            await on(s, async st => { await change(st, 'alice', { totpSecret: seal(s, secret), totpBackupCodes: [code('new')] }); await change(st, 'bob', { totpSecret: lost }); });
+            await on(s, async st => { await change(st, 'alice', { totpSecret: seal(s, secret), totpBackupCodes: [code('new')] }); for (const name of ['bob', 'carol']) await change(st, name, { totpSecret: lost }); });
             s = await restore(s, file);
             await on(s, async st => {
                 const alice = await st.getGHII(A);
                 expect(signsIn(s, alice, secret)).toBe(true);
                 expect(alice?.totpBackupCodes).toEqual([code('new')]);
-                expect((await st.getGHII(ghii('bob')))?.totpSecret).toBe(lost);
+                expect(signsIn(s, await st.getGHII(ghii('bob')), secretOfBob)).toBe(true);
+                // Neither side's opens, so there is nothing to win: the present one stays.
+                expect((await st.getGHII(ghii('carol')))?.totpSecret).toBe(lost);
             });
         }
     });

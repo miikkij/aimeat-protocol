@@ -16,9 +16,11 @@
  *   NOT HERE, BECAUSE IT OPENS NOTHING BY ITSELF: OAuth clients and their approvals, registrations at
  *   outside providers, trusted issuers (no endpoint ends one), pending approvals.
  *   NOT HERE, BECAUSE IT LASTS MINUTES: nonces, one-time keys and claims.
- * @structure NODE_ITSELF · RightContext · SealedValues · Opens · Right · isOn · RIGHTS
+ * @structure NODE_ITSELF · RightContext · SealedValues · Opens · Narrower · Right · isOn · RIGHTS
  * @usage for (const right of RIGHTS) …
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A used invitation stays used; `narrower`: permissions, switches and stops when nothing says
+ *     which side is newer (security review portion 61b).
  *   v1.1.0 — 2026-12-26 — `sealed`: which values are sealed with the data key, for a restore that writes it over.
  *   v1.0.0 — 2026-12-25 — Initial: a restore keeps every ended right ended.
  */
@@ -37,18 +39,23 @@ export interface RightContext {
 }
 
 /**
- * Values sealed with the data key. When the restore writes that key over, a present one may open with
- * nothing afterwards; then the backup's stand in their place, together with what describes them.
+ * Values sealed with the data key. When a present one opens with no key the server has after the restore and
+ * the backup's do, the backup's stand in their place, together with what describes them.
  */
 export interface SealedValues {
   secrets: string[];
   with?: string[];
+  /** The column with the outside address the secrets are for. */
+  address?: string;
   /** The backup's belong to what is in force now. When not, the present ones go in and open nothing. */
   fits?(backup: Row, present: Row): boolean;
 }
 
-/** Does a sealed value of the replaced database open with the keys the server has after the restore. */
+/** Does a sealed value of either database open with the keys the server has after the restore. */
 export type Opens = (value: string, at: { table: string; column: string; row: Row }) => boolean;
+
+/** list: what both allow. switch: on when both have it on. mark: one that either side has counts. */
+export type Narrower = 'list' | 'switch' | 'mark';
 
 export interface Right {
   /** The table's name on PostgreSQL and on SQLite. */
@@ -64,8 +71,8 @@ export interface Right {
   where?: string;
   /** When the right came to be. A row without this is as old as the backup. */
   born?: string;
-  /** The replaced database says that this right is ended. */
-  over?(row: Row): boolean;
+  /** The replaced database says that this right is ended. `stands`: the account of this name comes back as the one it is now. */
+  over?(row: Row, stands: (name: string) => boolean): boolean;
   /** Ended counts whoever the account is: the key is random, so the row is the same one. */
   anyAccount?: boolean;
   /** Written over the backup's when the right is ended. */
@@ -76,6 +83,8 @@ export interface Right {
   sealed?: SealedValues;
   /** When the values above were last changed. */
   since?: string[];
+  /** The columns where the narrower of the two values counts when nothing says which side is newer. */
+  narrower?: Record<string, Narrower>;
   /** What becomes of a right that is in the backup and no longer in the replaced database. */
   gone: 'delete' | 'keep' | ((row: Row, c: RightContext) => Row | Promise<Row>);
   /** A right the backup does not know goes in as well. */
@@ -98,7 +107,9 @@ export function whenMs(v: Value | undefined): number {
 }
 
 /** A secret for an outside address goes to that address only, and only when the backup has one for each of today's. */
-const sameAddress = (url: string, secrets: string[]) => (backup: Row, present: Row): boolean => backup[url] === present[url] && secrets.every(k => !present[k] || !!backup[k]);
+const secretsFor = (address: string, secrets: string[]): SealedValues => ({
+  secrets, address, fits: (backup, present) => backup[address] === present[address] && secrets.every(k => !present[k] || !!backup[k]),
+});
 
 /** A session the backup does not know goes in, ended or not: a token whose session has no row counts as signed in. */
 const stillCounts = (r: Row, c: RightContext) => isOn(r.revoked) || whenMs(r.expiresAt) > Date.parse(c.at);
@@ -123,6 +134,7 @@ export const RIGHTS: Right[] = [
   {
     tables: ['Owner', 'owners'], key: ['name'], account: r => text(r.name), gone: 'keep',
     over: r => r.disabledAt !== null && r.disabledAt !== undefined, end: ['disabledAt', 'disabledBy'], now: ['disabledAt', 'disabledBy', 'roles'],
+    narrower: { roles: 'list' },
   },
   {
     tables: ['Ghii', 'ghiis'], key: ['ghii'], ...by('ownerName'), gone: 'keep', since: ['updatedAt'],
@@ -145,6 +157,7 @@ export const RIGHTS: Right[] = [
   {
     tables: ['PersonalAccessToken', 'personal_access_tokens'], key: ['id'], ...by('owner'), born: 'createdAt',
     over: r => isOn(r.revoked), anyAccount: true, end: ['revoked'], now: ['expiresAt', 'scopes', 'grantOwner', 'grantOperator', 'readOwnerData'], gone: (_, c) => ({ revoked: c.db.flag(true) }),
+    narrower: { scopes: 'list', grantOwner: 'switch', grantOperator: 'switch', readOwnerData: 'switch' },
   },
   { tables: ['PushSubscription', 'push_subscriptions'], key: ['ownerName', 'endpoint'], ...by('ownerName'), born: 'createdAt', gone: 'delete' },
   { tables: ['PersonalPushSubscription', 'personal_push_subscriptions'], key: ['id'], ...by('ownerName'), born: 'createdAt', gone: 'delete' },
@@ -154,7 +167,8 @@ export const RIGHTS: Right[] = [
     tables: ['Agent', 'agents'], key: ['gaii'], ...by('owner'), born: 'createdAt', since: ['credentialsValidAfter', 'createdAt'],
     now: ['publicKey', 'pqPublicKey', 'pqPinnedAt', 'credentialsValidAfter', 'identityVersion', 'cardJws', 'cardIssuedAt', 'enrolledAt', 'defaultScopes', 'clearance', 'stoppedAt', 'stoppedBy',
       'webhookUrl', 'webhookSecret', 'webhookEnabled'],
-    sealed: { secrets: ['webhookSecret'], fits: sameAddress('webhookUrl', ['webhookSecret']) },
+    sealed: secretsFor('webhookUrl', ['webhookSecret']),
+    narrower: { defaultScopes: 'list', clearance: 'mark', stoppedAt: 'mark', stoppedBy: 'mark' },
     // Removed and connected again under its name: a token of the agent that was removed is older than the new one.
     change: (backup, present, set) => {
       const made = whenMs(present.createdAt);
@@ -166,7 +180,7 @@ export const RIGHTS: Right[] = [
   },
   {
     tables: ['AgentV2PushConfig', 'agent_v2_push_configs'], key: ['id'], ...by('owner'), born: 'createdAt', gone: 'delete', now: ['disabledAt', 'url', 'token', 'authSchemes', 'authCredentials'], since: ['updatedAt'],
-    sealed: { secrets: ['token', 'authCredentials'], with: ['authSchemes'], fits: sameAddress('url', ['token', 'authCredentials']) },
+    sealed: { ...secretsFor('url', ['token', 'authCredentials']), with: ['authSchemes'] },
   },
   { tables: ['BoardSubscription', 'board_subscriptions'], key: ['id'], ...by('gaii'), born: 'createdAt', gone: 'delete' },
   { tables: ['AgentEnrolmentGrant', 'agent_enrolment_grants'], key: ['id'], ...by('owner'), born: 'createdAt', gone: 'delete', over: r => r.usedAt !== null && r.usedAt !== undefined, end: ['usedAt', 'usedBy'], now: ['expiresAt'] },
@@ -175,10 +189,12 @@ export const RIGHTS: Right[] = [
   {
     tables: ['AppGrant', 'app_grants'], key: ['grantId'], ...by('owner'), born: 'createdAt', since: ['scopesFixedAt', 'lastUsedAt'],
     over: r => isOn(r.revoked), end: ['revoked'], now: ['scopes', 'ownerAddedScopes', 'scopesFixedAt', 'refreshTokenHash', 'spendCapMorsels'], gone: (_, c) => ({ revoked: c.db.flag(true), refreshTokenHash: null }),
+    narrower: { scopes: 'list', ownerAddedScopes: 'list' },
   },
   {
     tables: ['EcosystemApp', 'ecosystem_apps'], key: ['geai'], ...by('owner'), born: 'createdAt',
     over: r => text(r.status) !== 'active', end: ['status'], now: ['publicKey', 'scopes', 'dataAreas', 'capabilityApprovals'], gone: () => ({ status: 'revoked' }),
+    narrower: { scopes: 'list', dataAreas: 'list' },
   },
   {
     tables: ['AppParty', 'app_parties'], key: ['uid'], ...by('ownerGhii'), born: 'createdAt', since: ['updatedAt'],
@@ -198,7 +214,13 @@ export const RIGHTS: Right[] = [
     // Closed shares are removed after a while, so one that is gone was closed.
     gone: (_, c) => ({ status: 'revoked', ciphertext: null, e2eKeys: null, depositTokenHash: null, codeHash: null, codeSalt: null, revokedAt: c.at, updatedAt: c.at }),
   },
-  { tables: ['Invitation', 'invitations'], key: ['id'], ...by('invitedBy'), born: 'createdAt', over: statusIn('cancelled', 'expired'), end: ['status'], now: ['expiresAt'], gone: () => ({ status: 'cancelled' }) },
+  {
+    // Used counts too: a code key that was used is no password any more (services/key-credentials.ts). When the
+    // restore takes away the account that used it, that person may use it again.
+    tables: ['Invitation', 'invitations'], key: ['id'], ...by('invitedBy'), born: 'createdAt', anyAccount: true,
+    over: (r, stands) => ['cancelled', 'expired'].includes(text(r.status)) || (text(r.acceptedBy) !== '' && stands(text(r.acceptedBy))),
+    end: ['status', 'acceptedAt', 'acceptedBy'], now: ['expiresAt'], gone: () => ({ status: 'cancelled' }),
+  },
   { tables: ['ContactConsent', 'contact_consents'], key: ['ownerGhii', 'contactId'], ...by('ownerGhii'), over: r => r.state === 'blocked', end: ['state', 'updatedAt'], gone: 'keep' },
   {
     tables: ['OutboundContact', 'outbound_contacts'], key: ['id'], ...by('ownerGhii'), gone: 'keep',
@@ -209,11 +231,12 @@ export const RIGHTS: Right[] = [
   // ── What the server may do elsewhere in a person's name ──
   {
     tables: ['Connection', 'connections'], key: ['id'], ...by('principal'), born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['credential', 'credentialShape', 'scopes', 'expiresAt', 'status', 'lastError', 'updatedAt'],
-    sealed: CREDENTIAL,
+    sealed: CREDENTIAL, narrower: { scopes: 'list' },
   },
   {
     tables: ['ConnectionDelegation', 'connection_delegations'], key: ['id'], account: () => NODE_ITSELF, through: { column: 'connectionId', table: 'Connection' },
     born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['enabled', 'moderation', 'fixed', 'perUserLimit', 'updatedAt'],
+    narrower: { enabled: 'switch' },
   },
   { tables: ['McpUserCredential', 'mcp_user_credentials'], key: ['serverId', 'ownerGhii'], ...by('ownerGhii'), born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['credential', 'expiresAt', 'status', 'lastError', 'updatedAt'], sealed: CREDENTIAL },
   {
@@ -229,6 +252,7 @@ export const RIGHTS: Right[] = [
     tables: ['FederationPeer', 'federation_peers'], key: ['nodeId'], ...nodeItself, born: 'addedAt', gone: 'delete',
     now: ['status', 'publicKey', 'pqPublicKey', 'pqPinnedAt', 'expiresAt', 'depeerGraceEnd', 'shareCatalogue', 'replicateMemory', 'allowRouting', 'allowMessaging', 'allowBroadcast', 'allowSettlement',
       'supportUpstream', 'allowFederatedAuth', 'federationAuthScopes'],
+    narrower: { shareCatalogue: 'switch', replicateMemory: 'switch', allowRouting: 'switch', allowMessaging: 'switch', allowBroadcast: 'switch', allowSettlement: 'switch', allowFederatedAuth: 'switch', federationAuthScopes: 'list' },
   },
   {
     tables: ['SsoConnection', 'sso_connections'], key: ['id'], ...nodeItself, born: 'createdAt', since: ['updatedAt'], gone: 'delete',

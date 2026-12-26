@@ -14,6 +14,8 @@
  * @structure RestoreError · frameSource · peekRestore · checkRestore · restoreNode · runPendingRestore · restoreFromFile
  * @usage const done = await restoreNode(config, { path, password, envFile, writeEnvTo });
  * @version-history
+ *   v1.1.3 — 2026-12-26 — Every present secret is asked whether it opens after the restore, and a restore notes
+ *     what it left different (history.ts; security review portion 61b).
  *   v1.1.2 — 2026-12-26 — A present secret whose data key the restore writes over gives way to the backup's.
  *   v1.1.1 — 2026-12-25 — A restore on the command line withdraws the one that waits for the next start.
  *   v1.1.0 — 2026-12-25 — Every ended right stays ended, and a waiting restore refuses another file than the checked one.
@@ -31,10 +33,11 @@ import { getSoftwareVersion, versionAtLeast } from '../../utils/version.js';
 import { backupKeyFor, openBackup, readBackupHeader, type BackupFrame, type BackupHeader } from './container.js';
 import { createBackup, verifyBackup } from './create.js';
 import { receiveFiles } from './files.js';
-import { historyWith, noteRestore, readRestores } from './history.js';
+import { historyWith, noteRestore, readLeft, readRestores } from './history.js';
 import { backupDir, backupFileName, backupPath, clearPending, isMadeHere, keepNewestSafetyCopies, readPending, writeRestoreNote, type RestoreNote } from './folder.js';
 import { applyKeyFile, applySettings, DATA_KEYS, planSettings, type BackupSettings, type SettingsPlan } from './settings.js';
 import type { Opens } from '../../storage/backup/ended-rights.js';
+import type { RestoreLeft } from '../../storage/backup/restore-left.js';
 import { pushSecretContext, webhookSecretContext } from '../agent/outbound-secrets.js';
 import { opensWithKeysOf } from '../encryption.js';
 
@@ -141,7 +144,7 @@ export interface RestoreDone {
   settings: BackupSettings;
 }
 
-/** What a bound value of the replaced database was sealed for; the others are not bound. */
+/** What a bound value was sealed for; the others are not bound. */
 const contextOf: Record<string, (row: Record<string, unknown>) => string> = {
   'Agent.webhookSecret': r => webhookSecretContext(String(r.gaii)),
   'AgentV2PushConfig.token': r => pushSecretContext(String(r.id), 'token'),
@@ -149,14 +152,14 @@ const contextOf: Record<string, (row: Record<string, unknown>) => string> = {
 };
 
 /**
- * Whether a sealed value of the replaced database opens with the data keys this server has after the
- * restore. Undefined when the plan writes none of its present data keys over: then nothing is lost.
+ * Whether a sealed value opens with the data keys this server has after the restore. Asked whether or not
+ * this restore writes a key over: the operator may have set the backup's key before it, and a restore that
+ * was cut off may have written it already.
  */
-function presentSecretOpens(plan: SettingsPlan, env: Env): Opens | undefined {
-  if (!DATA_KEYS.some(name => env[name] && plan.write[name] !== undefined)) return undefined;
-  const after = (name: typeof DATA_KEYS[number]) => plan.write[name] ?? env[name] ?? null;
-  const keys = { encryptionKey: after('AIMEAT_ENCRYPTION_KEY'), encryptionKey1: after('AIMEAT_ENCRYPTION_KEY_1'), totpSecretEncryptionKey: after('AIMEAT_TOTP_ENCRYPTION_KEY') };
-  return (value, at) => opensWithKeysOf(value, keys, contextOf[`${at.table}.${at.column}`]?.(at.row) ?? null);
+function secretOpens(plan: SettingsPlan, env: Env, config: AimeatConfig): Opens {
+  const set = { AIMEAT_ENCRYPTION_KEY: config.encryptionKey, AIMEAT_ENCRYPTION_KEY_1: config.encryptionKey1, AIMEAT_TOTP_ENCRYPTION_KEY: config.totpSecretEncryptionKey };
+  const [encryptionKey, encryptionKey1, totpSecretEncryptionKey] = DATA_KEYS.map(name => plan.write[name] ?? env[name] ?? set[name] ?? null);
+  return (value, at) => opensWithKeysOf(value, { encryptionKey, encryptionKey1, totpSecretEncryptionKey }, contextOf[`${at.table}.${at.column}`]?.(at.row) ?? null);
 }
 
 /** Restore. The node must not run on this database. */
@@ -193,7 +196,9 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
     }
   }
 
-  const keep = { nodeId: header.node_id, history: historyWith(readRestores(config), check.past), opens: presentSecretOpens(plan, env) };
+  let left: RestoreLeft | null = null;
+  const history = historyWith(readRestores(config), check.past, { made_here: check.made_here, left: readLeft(config) });
+  const keep = { nodeId: header.node_id, history, opens: secretOpens(plan, env, config), onLeft: (l: RestoreLeft | null) => { left = l; } };
   const undo: Array<() => void> = [];
   const settingsIn = () => {
     undo.push(applyKeyFile(check.key_file, config, header.node_id));
@@ -240,7 +245,7 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
     } else throw new Error(`the backup holds a database this version does not know: ${db.value.t}`);
     // The backup is in its place: what fails from here on takes nothing back.
     undo.length = 0;
-    try { noteRestore(config, check.past); } catch (err) { logger.warn('restore: the list of restores was not written, so the next restore may end access made before this one', { error: String(err) }); }
+    try { noteRestore(config, check.past, left); } catch (err) { logger.warn('restore: the list of restores was not written, so the next restore may end access made before this one', { error: String(err) }); }
     await keepNewestSafetyCopies(config).catch((err: unknown) => logger.warn('restore: the older copies of what was replaced were not removed', { error: String(err) }));
     return { header, safety_copy: safety, set_aside: aside, tables: result.tables, rows: result.rows, tables_kept: result.kept_tables, env_file: Object.keys(plan.write).length ? opts.envFile ?? opts.writeEnvTo : null, plan, settings };
   } catch (err) {

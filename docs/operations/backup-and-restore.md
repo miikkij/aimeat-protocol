@@ -59,6 +59,7 @@ account that both the present database and the backup have (the same name, made 
 | An agent that was removed or got a new key | The agent and what it wrote are there again. Its old key and its tokens do not work until its owner connects it again |
 | An account the operator stopped, an operator role that was taken away | It stays so. When nobody would be left as an operator, the backup's operators are operators again, and the log says it |
 | A consent, a shared secret, a contact who was blocked or asked for no more mail, a cancelled invitation | It stays ended |
+| An invitation or an invitation code that was used | It stays used. When the account that used it is not in the backup, the invitation can be used again |
 | A connection to an outside service, a backup computer, a receiver's address, an outside party, a link invitation | A removed one is not in use. An attached MCP server that was removed is there again, switched off |
 | A federation peer, a single sign-on connection | A removed one is not there, and the present keys and permissions are in force |
 
@@ -68,8 +69,9 @@ content (a hidden app is visible again when the backup is older than the hiding)
 restore, and take away again what must not be there.
 
 When the server's [data key](key-rotation.md) was replaced after the backup, the restore writes the
-backup's key over the present one. A two-step secret or a credential for an outside service that only the
-present key opens is then the backup's again, and the server's log says how many. A person who set up
+backup's key over the present one. A two-step secret or a credential for an outside service that no key
+of the server opens after the restore is then the backup's again, and the server's log says how many. It
+is the same when you set the backup's key back yourself before the restore. A person who set up
 two-step sign-in after that backup sets it up again, and a webhook or delivery target whose address
 changed since sends nothing until its secret is set again.
 
@@ -77,9 +79,14 @@ A name that was erased and taken again is another account. The earlier account c
 has it, and the later holder's sessions end. So do the tokens of every agent under that name, and the
 earlier holder connects those agents again.
 
-Going back to the copy the restore made (`before-restore-…`) loses nothing that was made in between: the
-server keeps a list of its restores in the backup folder (`restores.json`) and in every backup, and does
-not take what it never had for something that ended.
+Going back to the copy the restore made (`before-restore-…`) loses nothing that was made in between, and
+brings back no access that somebody ended after the restore. What only the restore changed is again as in
+the copy: an attached MCP server or a two-step sign-in that the restore switched off is on. A backup
+you made on this server before that restore works the same way. For this the server keeps two files in
+the backup folder. `restores.json` lists its restores, and is in every backup too. `restore-left.json`
+says what they left different, with checksums in place of names and values, and is in no backup. Keep both when
+you move the backup folder. Without them the server cannot tell which side is newer: it then takes the
+narrower of the two for the operator role, permissions and stopped agents, and the log says so.
 
 **A new machine.** Install the node, set the database (`DATABASE_URL`, or `AIMEAT_SQLITE_PATH` for
 SQLite), and run `aimeat restore <file>` before the first start, then `aimeat start`. It is the same

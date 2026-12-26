@@ -41,6 +41,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { suitePort } from './helpers/free-port.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 import { assert, BASE as RUNNER_BASE, finish, test } from './helpers/harness.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { openPspSecret } from '../src/commerce/psp-secrets.js';
@@ -364,7 +365,7 @@ try {
         }
         rmSync(join(first.home, 'backups', cut));
         const after = await view(first, op);
-        assert(JSON.stringify(after.backups.map((b: any) => b.id).sort()) === JSON.stringify(before) && !after.restore_waiting, 'the list of backups changed');
+        assert(sameJson(after.backups.map((b: any) => b.id).sort(), before) &&!after.restore_waiting, 'the list of backups changed');
     });
 
     await test('On a new machine the file gives the same server: the old session, the file and the sealed secret', async () => {

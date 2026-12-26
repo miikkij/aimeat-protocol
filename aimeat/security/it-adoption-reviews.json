@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:04826fe5f06cec388859229a"
+      "digest": "sha256:89f6483c47e921b5bce7f80b"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-26",
@@ -145,7 +145,7 @@
         "aimeat/src/services/datapackage/retention.ts",
         "aimeat/src/services/agent/outbound-secrets.ts"
       ],
-      "digest": "sha256:6ee1ac925b34bd076b9cb170"
+      "digest": "sha256:a9b9bc621c258588db66126a"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-24",
@@ -224,7 +224,7 @@
         "aimeat/src/server-bootstrap/bus-relay-start.ts",
         "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:121864977d1ca88e2a7d383a"
+      "digest": "sha256:822eaf4c0cd464f386316889"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-26",
@@ -603,13 +603,13 @@
       "aimeat/src/services/agent/stop-report.ts": "088aa6c579975318"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "9d5befd6bed00ce5",
+      "docs/operations/backup-and-restore.md": "6dab1af03cbf1e72",
       "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
       "aimeat/src/services/encryption.ts": "1268928a1d755471",
       "docs/operations/database-high-availability.md": "364da33fcd28ddcc",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "67f34a9c35acae12",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "c755d75e66b08432",
-      "aimeat/src/storage/backup/ended-rights.ts": "696b8a79aa22ebfb"
+      "aimeat/src/storage/backup/ended-rights.ts": "432b27dd6e37beae"
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
