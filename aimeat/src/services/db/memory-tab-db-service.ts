@@ -13,6 +13,9 @@
  * @structure MemoryTabService.overview(reader, ownerName, ownerGhii) → { agents, memory, files, consents, groups, organisms }
  * @usage const m = await createMemoryTabService(config, storage).overview(readerFor({ storage, config }, req.auth), owner, `${owner}@${nodeId}`);
  * @version-history
+ *   2026-12-26 — The consents are listAccountConsents', the list GET /v1/consent and the Data Wallet show: the
+ *     ones the account's agents gave were missing here (security review portion 73, coherence C3). `organisms`
+ *     says that the route applies the member-list rule to its records (F-924d222497).
  *   v1.6.0 — 2026-11-10 — `filesLimit` and `filesExcludePrefix` (additive): the first files and the count
  *     of all of them, not every file (365 kB of the page's 515 kB at 1 700 files).
  *   v1.5.0 — 2026-11-10 — `summary` (additive): the memory section carries the cover's summary
@@ -29,7 +32,7 @@
  *   v1.0.0 — 2026-07-16 — Phase 4: fold the Memory tab's 6-request fan-out into one composite (meta-only memory).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { LegacyMemoryAdapter } from '../../storage/adapter/legacy-memory-adapter.js';
 import { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
@@ -39,6 +42,7 @@ import { metaRowView, summarizeMemory, type MemorySummary } from './memory-tab-s
 import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { agentRecordView } from '../agent/record-view.js';
+import { listAccountConsents } from '../consent/write.js';
 import { choiceIdOf } from '../file-store/file-store-resolver.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
 
@@ -48,7 +52,8 @@ export interface MemoryTabOverview {
   files: { files: Array<Record<string, unknown>>; total: number; max_file_size_bytes: number };
   consents: { consents: Array<Record<string, unknown>>; total: number };
   groups: { groups: unknown[] };
-  organisms: { organisms: unknown[] };
+  /** The records as stored, member lists included: the route answers them through organismsSeenBy. */
+  organisms: { organisms: OrganismRecord[] };
 }
 
 export class MemoryTabService {
@@ -76,7 +81,7 @@ export class MemoryTabService {
       const [allMeta, filesByOwner, consents, ownedGroups, memberGroups, organisms] = await Promise.all([
         this.memoryDb.listOwnerScopeMeta(ownerName, {}),
         this.storage.listStorageFilesForOwners(gaiis),
-        this.storage.listConsents(ownerGhii),
+        listAccountConsents(this.storage, ownerGhii),
         this.storage.listSharingGroups(ownerGhii),
         this.storage.listSharingGroupsByMember(ownerGhii),
         this.storage.listOrganisms({ member: ownerName }),

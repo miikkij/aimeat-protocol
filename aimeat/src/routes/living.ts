@@ -11,6 +11,8 @@
  * @structure POST /v1/living/author — the owner, or their agent holding ai:use; returns { template, model }
  * @usage app.use(livingRouter(config, storage))
  * @version-history
+ *   2026-12-26 — GET /v1/living-docs answers its organisms through organismsSeenBy, the member-list rule of
+ *     GET /v1/organisms (security review portion 73, F-924d222497).
  *   v1.3.1 — 2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl).
  *   v1.3.0 — 2026-11-19 — POST /v1/living/author hands the caller to the service and admits the
  *     owner's agent or ecosystem app holding ai:use, planned and capped as that agent (the MCP tool
@@ -34,6 +36,7 @@ import { authorLivingTemplate } from '../services/living/author.js';
 import { scanOwnerDue } from '../services/living/pulse.js';
 import { createLivingDocsService } from '../services/db/living-docs-db-service.js';
 import { readerFor } from '../services/classification/reader.js';
+import { organismsSeenBy } from '../services/organism/operations/privacy.js';
 
 export function livingRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -45,7 +48,7 @@ export function livingRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/living-docs', requireAuth(), requireRole('owner'), async (req, res) => {
     const owner = req.auth!.owner as string;
     const data = await livingDocsDb.overview(readerFor({ storage, config }, req.auth), owner);
-    res.json(success(config.nodeId, data));
+    res.json(success(config.nodeId, { ...data, organisms: await organismsSeenBy(storage, data.organisms, req.auth) }));
   });
 
   // POST /v1/living/author — design a living-document template from a description. The owner pays;

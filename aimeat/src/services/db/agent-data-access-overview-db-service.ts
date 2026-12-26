@@ -10,15 +10,26 @@
  *   /v1/memory?agent= read loaded every value). Single-master: the Data Access subtab mount only. The
  *   individual endpoints stay for interactive re-fetch (value expand, live-update).
  *
- * @structure AgentDataAccessOverviewService.overview(agentGaii, owner, agentName) → { directives, memory_keys, skill_links }
- * @usage const ov = await createAgentDataAccessOverviewService(storage, config).overview(gaii, owner, name);
+ * @structure AgentDataAccessOverviewService.overview(agentGaii, owner, agentName, caller) → { directives, memory_keys, skill_links }
+ * @usage const ov = await createAgentDataAccessOverviewService(storage, config).overview(gaii, owner, name, { reader, readsMemory });
  * @version-history
+ *   2026-12-26 — The two memory lists follow the rules of GET /v1/memory: empty for a caller without
+ *     memory:read, and a record the caller's classification reader does not show is left out (security review
+ *     portion 73, coherence C4).
  *   v1.0.0 — 2026-07-16 — Phase 4: fold the Data Access subtab's 3 reads into one composite (memory = meta-only).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { getAgentSkillLinks } from '../skill/agent-links.js';
+import { memoryTarget } from '../classification/labels.js';
+import type { ContentReader } from '../classification/reader.js';
+
+/** Who asks: the reader the caller's memory list goes through, and whether the caller holds memory:read. */
+export interface DataAccessCaller {
+  reader: ContentReader;
+  readsMemory: boolean;
+}
 
 export interface AgentDataAccessOverview {
   directives: {
@@ -35,15 +46,18 @@ export class AgentDataAccessOverviewService {
   /**
    * The Data Access subtab mount for one agent in a single read scope: the directives-derived memory areas
    * + resources, the agent's memory keys (metadata only), and its skill links. Mirrors the leaves the tab
-   * consumes from GET /directives, GET /v1/memory?agent=, and GET /skills/links respectively.
+   * consumes from GET /directives, GET /v1/memory?agent=, and GET /skills/links respectively. The last two
+   * need memory:read on their own endpoints, so both are empty for a caller without it.
    */
-  overview(agentGaii: string, owner: string, agentName: string): Promise<AgentDataAccessOverview> {
+  overview(agentGaii: string, owner: string, agentName: string, caller: DataAccessCaller): Promise<AgentDataAccessOverview> {
     return runInReadScope(async () => {
-      const [directives, metaRows, skillLinks] = await Promise.all([
+      const [directives, allMeta, skillLinks] = await Promise.all([
         this.storage.getAgentDirectives(agentGaii),
-        this.storage.listMemoryMeta(agentGaii, {}),
-        getAgentSkillLinks(this.storage, this.config, owner, agentName),
+        caller.readsMemory ? this.storage.listMemoryMeta(agentGaii, {}) : [],
+        caller.readsMemory ? getAgentSkillLinks(this.storage, this.config, owner, agentName) : [],
       ]);
+      // The same classification reader GET /v1/memory passes: a key it does not show is not named here.
+      const metaRows = await caller.reader.show(allMeta, r => memoryTarget(r.ownerGaii, r.key));
 
       return {
         directives: {

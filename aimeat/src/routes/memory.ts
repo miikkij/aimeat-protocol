@@ -7,6 +7,8 @@
  *   under src/routes/memory/ (crud, bulk, federation, files, key); this file wires
  *   them onto one router in registration order (Express matches top-to-bottom).
  * @version-history
+ *   2026-12-26 -- GET /v1/memory/tab and GET /v1/notebook answer their organisms through organismsSeenBy, the
+ *     member-list rule of GET /v1/organisms (security review portion 73, F-924d222497).
  *   v1.15.1 -- 2026-11-10 -- GET /v1/memory/tab takes files_limit and files_exclude_prefix (additive).
  *   v1.15.0 -- 2026-11-10 -- GET /v1/memory/tab takes summary=true and today_from (additive): the cover's
  *     summary instead of every key row (services/db/memory-tab-summary.ts).
@@ -54,6 +56,7 @@ import { success } from '../middleware/envelope.js';
 import { createMemoryTabService } from '../services/db/memory-tab-db-service.js';
 import { createNotebookService } from '../services/db/notebook-db-service.js';
 import { readerFor } from '../services/classification/reader.js';
+import { organismsSeenBy } from '../services/organism/operations/privacy.js';
 import { createMemoryDbService } from '../services/db/index.js';
 import type { StatsCollector } from '../services/stats.js';
 import type { MemoryRouteCtx } from './memory/shared.js';
@@ -100,7 +103,8 @@ export function memoryRouter(config: AimeatConfig, storage: Storage, stats?: Sta
         filesLimit: req.query.files_limit !== undefined ? Math.min(1000, Math.max(0, parseInt(req.query.files_limit as string, 10) || 0)) : undefined,
         filesExcludePrefix: typeof req.query.files_exclude_prefix === 'string' && req.query.files_exclude_prefix ? req.query.files_exclude_prefix : undefined,
       });
-    res.json(success(config.nodeId, data));
+    const organisms = await organismsSeenBy(storage, data.organisms.organisms, req.auth);
+    res.json(success(config.nodeId, { ...data, organisms: { ...data.organisms, organisms } }));
   });
 
   // GET /v1/notebook — the Notebook tab mount in one call: inbox notes (server-side notebook.inbox.
@@ -110,7 +114,8 @@ export function memoryRouter(config: AimeatConfig, storage: Storage, stats?: Sta
   router.get('/v1/notebook', requireAuth(), requireRole('owner'), async (req, res) => {
     const owner = req.auth!.owner as string;
     const data = await notebookDb.overview(readerFor({ storage, config }, req.auth), owner, `${owner}@${config.nodeId}`);
-    res.json(success(config.nodeId, data));
+    const organisms = await organismsSeenBy(storage, data.organisms.organisms, req.auth);
+    res.json(success(config.nodeId, { ...data, organisms: { ...data.organisms, organisms } }));
   });
 
   // Registration order is load-bearing (Express matches top-to-bottom): more-specific literal paths

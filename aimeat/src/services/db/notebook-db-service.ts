@@ -12,6 +12,8 @@
  * @structure NotebookService.overview(reader, ownerName, ownerGhii) → { inbox, settings, organisms }
  * @usage const nb = await createNotebookService(storage).overview(readerFor({ storage, config }, req.auth), owner, `${owner}@${nodeId}`);
  * @version-history
+ *   2026-12-26 — `organisms` is typed as the stored records it holds, and says that the route applies the
+ *     member-list rule to them (security review portion 73, F-924d222497).
  *   2026-11-13 — visibilityToZone is imported from utils/visibility-words.ts, where it lives, and not
  *     through the re-export in routes/memory/shared.ts (structure programme 2026-11, unit 4).
  *   v1.1.0 — 2026-09-29 — TARGET-082 V4: takes the caller's ContentReader; the inbox records pass
@@ -19,7 +21,7 @@
  *     configuration and is read as it was.
  *   v1.0.0 — 2026-07-16 — Phase 4: fold the Notebook tab's 3 reads into one composite (inbox = prefix scan).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { visibilityToZone } from '../../utils/visibility-words.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -31,7 +33,8 @@ const INBOX_PREFIX = 'notebook.inbox.';
 export interface NotebookOverview {
   inbox: Array<Record<string, unknown>>;
   settings: Record<string, unknown>;
-  organisms: { organisms: unknown[] };
+  /** The records as stored, member lists included: the route answers them through organismsSeenBy. */
+  organisms: { organisms: OrganismRecord[] };
 }
 
 export class NotebookService {

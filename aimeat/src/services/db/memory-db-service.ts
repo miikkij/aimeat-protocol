@@ -21,6 +21,8 @@
  * @version-history
  *   2026-12-26 — writeMany fails an entry whose lifetime would delete it at once (utils/memory-lifetime.ts;
  *     security review U8, C3), and restores a backup's lifetime as it was (`restoring`).
+ *   2026-12-26 — writeMany measures an entry against the entry of the same key before it in the batch, and an
+ *     entry that waits for the owner (`waits`) frees no room (security review portion 73, F-9eb24b659e).
  *   v1.0.0 — 2026-07-15 — Phase 0 scaffolding: owner-scope + core memory ops on the new stack.
  */
 import type { MemoryRecord } from '../../storage/interface.js';
@@ -66,6 +68,11 @@ export interface BulkWriteOptions {
   /** Per-item schema/write-guard validation (injected by the route so the memory service stays free of
    *  the schema domain). Returning `{valid:false}` fails just that item — the batch continues. */
   validate?: (key: string, value: unknown) => Promise<{ valid: boolean }>;
+  /**
+   * Whether `prepare` takes this entry out of the batch, so nothing of it is stored now. It is held to
+   * the quota like any entry, and what it would replace still counts for the entries after it.
+   */
+  waits?: (item: BulkWriteItem, existing: MemoryRecord | undefined) => boolean;
   /** Prepare metadata only for accepted rows, using the existing batched read. */
   prepare?: (records: MemoryRecord[], existing: ReadonlyMap<string, MemoryRecord>) => Promise<void>;
 }
@@ -132,6 +139,8 @@ export class MemoryDbService {
     const existingByKey = new Map(existingRows.map(r => [r.key, r]));
     let runningBytes = await this.repo.sumBytesForOwner(ownerGaii);
     let runningKeys = await this.repo.countForOwners([ownerGaii]);
+    // What each key accepted so far in this batch holds: the last entry of a key is the one stored.
+    const stagedBytes = new Map<string, number>();
 
     for (const item of items) {
       const key = item.key;
@@ -146,13 +155,15 @@ export class MemoryDbService {
 
       const valueBytes = Buffer.byteLength(JSON.stringify(item.value ?? null), 'utf8');
       if (valueBytes > opts.quota.maxValueSizeBytes) { results.push({ key, status: 'failed', reason: 'value too large' }); continue; }
-      if (!existing && runningKeys >= opts.quota.maxKeysPerOwner) { results.push({ key, status: 'failed', reason: 'key quota reached' }); continue; }
+      const isNewKey = !existing && !stagedBytes.has(key);
+      if (isNewKey && runningKeys >= opts.quota.maxKeysPerOwner) { results.push({ key, status: 'failed', reason: 'key quota reached' }); continue; }
       if (opts.validate) {
         const v = await opts.validate(key, item.value);
         if (!v.valid) { results.push({ key, status: 'failed', reason: 'schema validation failed' }); continue; }
       }
-      const existingBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value ?? null), 'utf8') : 0;
-      const projected = runningBytes - existingBytes + valueBytes;
+      const replacedBytes = stagedBytes.get(key)
+        ?? (existing ? Buffer.byteLength(JSON.stringify(existing.value ?? null), 'utf8') : 0);
+      const projected = runningBytes - replacedBytes + valueBytes;
       // An entry that adds nothing passes, also over the quota, as the single write's does (services/quota.ts).
       if (projected > runningBytes && projected > opts.quota.totalQuotaBytes) { results.push({ key, status: 'failed', reason: 'memory quota exceeded' }); continue; }
 
@@ -170,8 +181,10 @@ export class MemoryDbService {
         ...(item.workspaceRef ? { workspaceRef: item.workspaceRef } : {}),
       });
       results.push({ key, status: existing ? 'updated' : 'created' });
+      if (opts.waits?.(item, existing)) continue;
       runningBytes = projected;
-      if (!existing) runningKeys++;
+      stagedBytes.set(key, valueBytes);
+      if (isNewKey) runningKeys++;
     }
 
     if (staged.length) {

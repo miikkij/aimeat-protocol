@@ -5,6 +5,8 @@
  * @description Commit accepted batch rows with their provenance; restores retain source attribution.
  * @structure writeMemoryBatch · BatchPublishRequest
  * @version-history
+ *   2026-12-26 A row that waits for the owner frees no room for the rows after it: the batch measures with the
+ *     same question (`waitsForOwner`) the rows are held by (security review portion 73, F-9eb24b659e).
  *   1.7.0 2026-12-22 The batch holds the namespace's write lock, and past two quotas the oldest of the bin
  *     goes (services/quota/room.ts; security review portion 34).
  *   1.6.0 2026-12-22 What is in the bin takes no room from the memory quota (Jouni, 2026-12-22).
@@ -68,6 +70,10 @@ export async function writeMemoryBatch(
   const keptBelowPublic: MemoryRecord[] = [];
   // The rows whose record is public already and whose new content waits for the owner (not stored).
   const heldBack: Array<{ before: MemoryRecord; record: MemoryRecord }> = [];
+  // Whether a row is such a one: new content for a record that is public and stays public, by a caller
+  // the publish gate asks the owner about.
+  const waitsForOwner = (before: MemoryRecord | undefined, row: Pick<MemoryRecord, 'value' | 'visibility' | 'tags'>): before is MemoryRecord =>
+    !!caller.publishRequester && before?.visibility === 'public' && row.visibility === 'public' && memoryContentChanges(before, row.value, row.tags);
   // The rows a closed node stored at 'members' instead of public (closed-node-level.ts).
   const lowered: Array<{ key: string } & ClosedNodeWarning> = [];
   // The principal is constant for the request. Do not repeat its model lookup for each row.
@@ -89,6 +95,8 @@ export async function writeMemoryBatch(
       // The batch measures against the kept total, which counts the bin; a deleted record makes room at
       // once, as for a single write (services/quota.ts). What other writes are adding now takes room.
       quota: { ...opts.quota, totalQuotaBytes: totalAtMost },
+      // Asked with the level and the tags writeMany gives the row when the item names none.
+      waits: (item, before) => waitsForOwner(before, { value: item.value, visibility: item.visibility ?? 'private', tags: Array.isArray(item.tags) ? item.tags : [] }),
       prepare: async (records, existing) => {
         // The closed node first (plan V1.6): a row raising a record to public on a node that shows its
         // content to signed-in accounts only is stored at 'members', so the gate below sees no raise.
@@ -115,7 +123,7 @@ export async function writeMemoryBatch(
           // writer's grouped request after the commit (publish-requests/public-update.ts).
           for (const record of [...records]) {
             const before = existing.get(record.key);
-            if (before?.visibility !== 'public' || record.visibility !== 'public' || !memoryContentChanges(before, record.value, record.tags)) continue;
+            if (!waitsForOwner(before, record)) continue;
             heldBack.push({ before, record });
             records.splice(records.indexOf(record), 1);
           }

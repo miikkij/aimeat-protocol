@@ -14,12 +14,14 @@
  * @structure LivingDocsService.overview(reader, ownerName) → { templates, instances, organisms }
  * @usage const ov = await createLivingDocsService(storage).overview(readerFor({ storage, config }, req.auth), ownerName);
  * @version-history
+ *   2026-12-26 — `organisms` is typed as the stored records it holds, and says that the route applies the
+ *     member-list rule to them (security review portion 73, F-924d222497).
  *   v1.1.1 — 2026-11-09 — CONFIG_KEY_RE takes dot-free organism and workspace ids (code scanning alert 1784).
  *   v1.1.0 — 2026-09-29 — TARGET-082 V4: takes the caller's ContentReader instead of the owner GHII; the
  *     template and instance records pass presentMemories before their values are returned.
  *   v1.0.0 — 2026-07-16 — Phase 4: fold the Living Docs tab's 2 duplicate memory scans + organisms into one.
  */
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
@@ -33,7 +35,8 @@ const CONFIG_KEY_RE = /^organism\.([^.]+)\.w\.([^.]+)\.living\.([^.]+)\.latest$/
 export interface LivingDocsOverview {
   templates: unknown[];
   instances: Array<{ loc: { orgId: string; wsId: string; docId: string }; config: unknown; updatedAt: string }>;
-  organisms: unknown[];
+  /** The records as stored, member lists included: the route answers them through organismsSeenBy. */
+  organisms: OrganismRecord[];
 }
 
 export class LivingDocsService {

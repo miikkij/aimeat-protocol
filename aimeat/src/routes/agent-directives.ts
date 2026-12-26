@@ -10,6 +10,9 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-26 — GET /data-access/overview passes the caller's classification reader and whether it holds
+ *     memory:read; without it the memory keys and the skill links are empty (security review portion 73,
+ *     coherence C4).
  *   2026-12-26 — GET passes the caller's roles, so an app gets no learned rules (security review portion 62,
  *     F-62af2023d7).
  *   2026-12-26 — GET reads its layers from services/agent/directive-rules.ts (agentRuleLayers, where the AI-transparency
@@ -75,6 +78,7 @@ import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../s
 import { OwnerAgentDefaultsSchema } from '../models/agent-directives-schemas.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
 import { createAgentDataAccessOverviewService } from '../services/db/agent-data-access-overview-db-service.js';
+import { readerFor } from '../services/classification/reader.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -96,7 +100,10 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
     const target = await agentFromPath(req, res, { config, storage });
     if (!target) return;
     const { agentGaii } = target;
-    const data = await dataAccessDb.overview(agentGaii, req.auth!.owner as string, agentName);
+    const data = await dataAccessDb.overview(agentGaii, req.auth!.owner as string, agentName, {
+      reader: readerFor({ storage, config }, req.auth),
+      readsMemory: callerOf(req, config.nodeId, storage).has('memory:read'),
+    });
     res.json(success(config.nodeId, data));
   });
 

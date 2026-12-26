@@ -17505,7 +17505,7 @@ paths:
         '409':
           description: Nothing needs moving, or no connector is running — and nothing was written
         '502':
-          description: The connector refused or did not finish. Nothing changed.
+          description: ENROL_REFUSED, the connector refused and nothing changed. Or it has not finished (ENROL_FAILED), and may still finish while the grant is open.
 
   /v1/agents/v2/token:
     post:
@@ -67258,7 +67258,7 @@ paths:
         '404': { description: 'NOT_FOUND: no account of that name.' }
         '409': { description: 'ACCOUNT_DISABLED, NOTHING_TO_MIGRATE (none of those agents needs moving) or NO_DAEMON (no connector of the person is connected).' }
         '429': { description: 'RATE_LIMITED: too many wrong admin passwords from this address, as above.' }
-        '502': { description: 'ENROL_FAILED or ENROL_REFUSED: the connector did not finish the move; nothing changed.' }
+        '502': { description: 'ENROL_REFUSED: the connector refused and nothing changed. ENROL_FAILED: it has not finished the move, and may still finish while the grant is open.' }
 
   /v1/admin/owners/{name}:
     delete:
@@ -88196,6 +88196,9 @@ paths:
         x-audience, x-nonce; purpose package-place-purchase), as a claim is signed. Per asked group (at
         most 20): `state` (on_sale, paused, not_sold), `price`, `renewal`, `updates_included_days`, `seller`
         (the seller's details, null until the operator set them) and `held` when the place's node holds it.
+        `held` has `updates_until`, `auto_renew`, `renewable`, `card_kept` and `renews_by`. Only a request
+        signed by the key the package was granted to gets their values; another key gets `renewable` and the
+        rest as null or false.
       tags: [Packages]
       security: []
       requestBody:
@@ -89021,7 +89024,14 @@ paths:
       x-aimeat-scope: { word: 'packages:write', enforcedIn: '4.0.0' }
       operationId: generateMigrationPrompt
       summary: Generate migration prompts
-      description: Generate AI-friendly prompts for migrating customized components to a new package version.
+      description: >-
+        Generate AI-friendly prompts for migrating customized components to a new package version. Data is
+        `{ analyzePrompt, migratePrompt }`. The target is the latest published version, when the account may
+        see it, as for an install. A memory or translation component the owner edited is shown by the rule of
+        GET /v1/memory/{key}: the owner, an app grant and an agent holding memory:read-as-owner get every
+        record, another agent the records open to it, and a caller without memory:read only public ones. When
+        records were left out, data also has `omitted` (how many) and `note` (which permission shows them),
+        and the migration prompt asks for a conflict in place of a merge of that component.
       tags: [Instances]
       security:
         - BearerAuth: []
@@ -89049,7 +89059,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Instance not found
+          description: Instance not found, or no published version this account may see
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -112711,8 +112721,11 @@ paths:
         own unless it holds `consent:read-as-owner`), the audit
         report of the window GROUPED by accessor × target × outcome with only the newest rows
         verbatim (the rows of one group come from GET /v1/consent/audit with `key_prefix`), a
-        permission summary with the consent quota, and the names of every organism and workspace
-        the consents and the audit keys point at. Requires the `consent:manage` scope.
+        permission summary with the consent quota, and the names of the organisms and workspaces
+        the consents and the audit keys point at, as far as the caller may read them: a private
+        organism has a name for its active members, a workspace for the organism's active members,
+        and an agent on the organism's agent list has both. An id without a name is hidden or no
+        longer exists. Requires the `consent:manage` scope.
       security:
         - BearerAuth: []
       parameters:
@@ -112842,7 +112855,9 @@ paths:
       description: |
         Return the automation surface for one of the owner's ecosystem apps: its scheduled
         eco-capability jobs, the automation recipe (or null), the organisms the owner belongs to,
-        and any pending advisories. Requires the `owner` role.
+        and any pending advisories. Requires the `owner` role. Each organism has `member_count` and
+        `members_hidden`; when the organism hides its member list from the caller, `members` and
+        `agentGaiis` are empty, as in GET /v1/organisms.
       security:
         - BearerAuth: []
       parameters:
@@ -116503,7 +116518,9 @@ paths:
         answer is 409 REMINDERS_USED, and within 14 days of the last one 409 REMINDER_TOO_SOON. While
         the reminder's mail is on its way the answer is 409 REMINDER_BEING_SENT. An
         invoice that is not an unpaid invoice past its due date answers 409 NOT_OVERDUE. A body that
-        does not match the schema answers 400 INVALID_REMINDER. Needs `finance:write`. Data is
+        does not match the schema answers 400 INVALID_REMINDER. Needs `finance:write`. When the owner lets
+        reminders go out without approval, a text written by a caller without `outbound:send` still waits
+        for the owner. Data is
         `{ reminder }`, with a hint to send it. 404 NOT_FOUND for an absent or another owner's
         invoice. MCP: aimeat_finance_invoice with action "remind".
       security: [{ BearerAuth: [] }]
@@ -121032,7 +121049,10 @@ paths:
         organisms they are a member of. No memory values are loaded. The individual endpoints stay
         for interactive re-fetches. Owner role only, which is stricter than the endpoints it folds.
         With `summary=true` the memory section includes `summary` (what the page's cover shows) and
-        an empty `items`; `total` and `quota` are the same either way.
+        an empty `items`; `total` and `quota` are the same either way. The consents are those of
+        GET /v1/consent, the ones the account's agents gave included. Each organism has
+        `member_count` and `members_hidden`; when the organism hides its member list from the
+        caller, `members` and `agentGaiis` are empty, as in GET /v1/organisms.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -121183,6 +121203,8 @@ paths:
         The owner's notebook inbox, their notebook settings and the organisms they belong to, in one
         read scope. The inbox is scanned by key prefix across the owner's own identity and their
         agents', newest first, and only the notebook inbox keys are loaded. Owner role only.
+        Each organism has `member_count` and `members_hidden`; when the organism hides its member
+        list from the caller, `members` and `agentGaiis` are empty, as in GET /v1/organisms.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -121678,7 +121700,9 @@ paths:
         The owner's living-document templates, the deployed instances with where each one is stored
         (organism, workspace, document) and when it last changed, and the organisms available as a
         deploy target. Both lists are partitioned server-side from a single owner-memory scan.
-        Owner role only.
+        Owner role only. Each organism has `member_count` and `members_hidden`; when the organism
+        hides its member list from the caller, `members` and `agentGaiis` are empty, as in
+        GET /v1/organisms.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -121917,7 +121941,9 @@ paths:
       description: >-
         What the agent may reach: the memory areas and resources its directives name, its own memory
         keys as metadata only, and the skills linked to it. Memory values are not loaded. The owner,
-        or the agent itself, may read it.
+        or the agent itself, may read it. `memory_keys` and `skill_links` are empty for a caller
+        without `memory:read`, and a key that GET /v1/memory leaves out for the caller because of
+        its classification is left out here too.
       tags: [Agent Directives]
       security:
         - BearerAuth: []

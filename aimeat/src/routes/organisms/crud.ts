@@ -6,6 +6,8 @@
  *   detail, update, delete, join and leave. Extracted from src/routes/organisms.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-26 — The list's member-list rule is organismsSeenBy (services/organism/operations/privacy.ts), which
+ *     the page answers call too; the answer is unchanged (security review portion 73, F-924d222497).
  *   2026-12-15 — DELETE /v1/organisms/:id runs deleteOrganismOp (services/organism/operations/delete-op.ts), the
  *     code aimeat_organism_delete runs; the answers are unchanged.
  *   2026-11-29 — POST /:id/join and /:id/leave take an app session holding organism:join, for its own
@@ -116,7 +118,7 @@ import { OrganismCreateBody, OrganismUpdateBody } from '../../models/write-body-
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, optionalAuth } from '../../auth/middleware.js';
-import { canSeeMembers, redactOrganism, rosterCallerFromAuth } from '../../services/organism/operations/privacy.js';
+import { canSeeMembers, organismsSeenBy, redactOrganism, rosterCallerFromAuth } from '../../services/organism/operations/privacy.js';
 import { showOrganismReadme } from '../../services/organism/operations/readme.js';
 import { teamNamesFor } from '../../services/team/record.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -219,15 +221,14 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
 
     // Roster privacy: per-organism memberVisibility decides whether THIS caller gets the members[]/
     // agentGaiis fields. member_count is pre-redaction (a count is not an identity). The shared anonymous
-    // identity is treated as unauthenticated (rosterCallerFromAuth).
-    const listCaller = await rosterCallerFromAuth(storage, auth);
+    // identity is treated as unauthenticated (organismsSeenBy, which the page answers call too).
+    const seen = await organismsSeenBy(storage, payload as Array<OrganismRecord & { workspace_count?: number }>, auth);
     // A team's names in every language, so the page shows each reader the name in theirs.
     const teamNames = await teamNamesFor(storage, listed);
-    payload = await Promise.all((payload as Array<OrganismRecord & { workspace_count?: number }>).map(async (o) => {
-      const canSee = await canSeeMembers(storage, o, listCaller);
+    payload = seen.map((o) => {
       const team = teamNames.get(o.id);
-      return { ...redactOrganism(o, canSee), member_count: o.members.length, members_hidden: !canSee, ...(team ? { team_names: team } : {}) };
-    }));
+      return { ...o, ...(team ? { team_names: team } : {}) };
+    });
 
     return { organisms: payload, total: payload.length };
   }

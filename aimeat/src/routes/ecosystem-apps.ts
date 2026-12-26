@@ -24,6 +24,8 @@
  * @version-history
  *   2026-12-26 — POST /:userCode/approve answers 404 for a request that waits for another account, as for
  *     one that does not exist.
+ *   2026-12-26 — GET /:app/automation answers its organisms through organismsSeenBy, the member-list rule of
+ *     GET /v1/organisms (security review portion 73, F-924d222497).
  *   2026-12-25 — A hello is stored only while the account it names stands (security review portion 58, C1).
  *   2026-12-25 — GET /pending and the approval say what a removed app of the same name left
  *     (`earlier_data`), and the approval deletes it when the owner asks (services/ecosystem/earlier-data.ts).
@@ -124,6 +126,7 @@ import { registerEcosystemAdvisoryRoutes } from './ecosystem-apps-advisories.js'
 import { registerEcoCapabilityApprovalRoutes } from './ecosystem-apps-capability-approvals.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemories } from '../services/classification/present-memory.js';
+import { organismsSeenBy } from '../services/organism/operations/privacy.js';
 import { ecoHelloProofVerifies, markReturnProven, returnProven, spendReturnProof } from '../services/device-return-proof.js';
 import { reconnectView } from './ecosystem-apps-reconnect.js';
 import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-scopes.js';
@@ -729,7 +732,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     res.json(success(config.nodeId, {
       schedules,
       recipe: recipe ? recipeToApi(recipe) : null,
-      organisms,
+      organisms: await organismsSeenBy(storage, organisms, req.auth),
       advisories,
     }));
   });

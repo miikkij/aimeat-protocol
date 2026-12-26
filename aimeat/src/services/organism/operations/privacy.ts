@@ -13,11 +13,14 @@
  *   who govern it). This is ROSTER privacy only: content attribution (comments, versions,
  *   activity) is deliberately out of scope — writers are visible; read-only members are not.
  * @structure memberVisibilityOf, canSeeMembers, rosterAgentsFor, writesPastAppRules, redactOrganism,
- *   accountabilityRows
+ *   accountabilityRows, organismsSeenBy
  * @usage
  *   const canSee = await canSeeMembers(storage, organism, await rosterCallerFromAuth(storage, req.auth));
  *   res.json({ organism: redactOrganism(organism, canSee), members_hidden: !canSee });
+ *   res.json({ organisms: await organismsSeenBy(storage, organisms, req.auth) });
  * @version-history
+ *   2026-12-26 — organismsSeenBy: the member-list rule for a whole list, moved from GET /v1/organisms, so the
+ *     page answers that carry the caller's organisms ask it too (security review portion 73, F-924d222497).
  *   v1.4.0 — 2026-12-15 — accountabilityRows: the rows a hidden roster still shows, one rule for GET
  *     /v1/organisms/:id/members, aimeat_organism_get, aimeat_organism_members and the organism resource.
  *     The MCP copies had fewer terms than the route (an owner or admin on the organism's lists whose
@@ -141,4 +144,20 @@ export function accountabilityRows<T extends { role: string; ghii: string }>(org
 export function redactOrganism<T extends OrganismRecord>(organism: T, canSee: boolean): T {
   if (canSee) return organism;
   return { ...organism, members: [], agentGaiis: [] };
+}
+
+/**
+ * A list of organism records as this caller may see them: the roster is emptied where canSeeMembers
+ * says no, `member_count` is the true size (a count is not an identity) and `members_hidden` says
+ * which of the two an empty roster is. Every endpoint that answers whole organism records in a list
+ * calls this.
+ */
+export async function organismsSeenBy<T extends OrganismRecord>(
+  storage: Storage, organisms: T[], auth?: OperatorAuth | null,
+): Promise<Array<T & { member_count: number; members_hidden: boolean }>> {
+  const caller = await rosterCallerFromAuth(storage, auth);
+  return Promise.all(organisms.map(async (o) => {
+    const canSee = await canSeeMembers(storage, o, caller);
+    return { ...redactOrganism(o, canSee), member_count: o.members.length, members_hidden: !canSee };
+  }));
 }
