@@ -11,11 +11,12 @@
  *
  *   WHO MAY CHANGE A SETTING is the caller's question, asked before these functions: every setting has the
  *   same permission, for a person and for an agent that holds it. Every setting row is written through
- *   storeConfigValue (check:single-entry rule config-write).
- * @structure ConfigChange · ConfigApplyResult · ConfigWriteDeps · storeConfigValue · valueRefusal · settingChange ·
+ *   storeConfigValue (./store-value.ts; check:single-entry rule config-write).
+ * @structure ConfigChange · ConfigApplyResult · ConfigWriteDeps · valueRefusal · settingChange ·
  *   normalizedChanges(changes) · applyConfigChanges(deps, changes) · ConfigResetResult · resetConfigValue(deps, path)
  * @usage const r = await applyConfigChanges({ config, storage, provenance }, [{ path, value }]);
  * @version-history
+ *   2026-12-26 — storeConfigValue moved to ./store-value.ts, unchanged.
  *   2026-12-24 — The check that let an AI only make a setting stricter is removed with `deps.caller` and the
  *     `refused` answer (security review, item 50.5a; Jouni, 2026-12-24).
  *   2026-12-23 — A change that would leave two-step sign-in required without TOTP, because the other change
@@ -61,7 +62,7 @@ import type { Storage } from '../../storage/interface.js';
 import { provenanceOf, type ConfigProvenance } from './provenance.js';
 import { MUTABLE_CONFIG_MAP, serializeFieldValue, readConfigField, writeConfigField, type ConfigFieldDef } from './schema.js';
 import { isSecretField } from './sealing.js';
-import { sealSettingForStorage } from './at-rest-rows.js';
+import { storeConfigValue } from './store-value.js';
 import { acceptsWrite, rangeKindOf, numericRangeOf, asList } from './schema-validators.js';
 import { syncRateLimitTiers } from './rate-limit-sync.js';
 import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
@@ -86,18 +87,6 @@ export interface ConfigWriteDeps {
      * entry made. Without it their sockets are refused at their next request, the agent being gone.
      */
     closeMcpSessions?: (gaii: string) => number;
-}
-
-/**
- * Store one setting's raw text, a secret row encrypted with the node key (config-at-rest.ts). The one
- * place a setting row is written; the rule checks are the caller's (applyConfigChanges, or
- * `aimeat config import`, which asks acceptsWrite before it). A caller that also changes the running
- * config does both in one inRowTurn (stored-rows.ts).
- */
-export async function storeConfigValue(storage: Pick<Storage, 'setConfigValue'>, config: AimeatConfig, path: string, raw: string): Promise<void> {
-    const text = sealSettingForStorage(path, raw, config);
-    await storage.setConfigValue(path, text);
-    noteStoredRow(config, path, text);
 }
 
 /** Why the setting does not take this value, in the words the Config page shows. */

@@ -17,7 +17,7 @@
  *     stores it (security review portion 50, C1).
  *   v1.3.0 — 2026-12-23 — A value above a stated limit is left out, as the Config page refuses it
  *     (acceptsWrite), and the imported and the skipped settings are named (security review portion 45, C4).
- *   v1.2.1 — 2026-11-04 — Writes through storeConfigValue (services/config-apply.ts), the one writer of a
+ *   v1.2.1 — 2026-11-04 — Writes through storeConfigValue (services/config/store-value.ts), the one writer of a
  *     setting row; the stored text is the same (codebase analysis 2026-11-03, item B4).
  *   v1.2.0 — 2026-10-09 — A secret row is written encrypted with the node key
  *     (services/config-at-rest.ts; secrets audit 2026-10-09, S4b).
@@ -33,7 +33,7 @@ import { loadFileSource } from '../services/config/loader.js';
 import { MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue, serializeFieldValue } from '../services/config/schema.js';
 import { acceptsWrite } from '../services/config/schema-validators.js';
 import { isSealed } from '../services/config/sealing.js';
-import { storeConfigValue } from '../services/config/apply.js';
+import { storeConfigValue } from '../services/config/store-value.js';
 import { createConsulConfigService } from '../services/consul-config.js';
 import { createStorage } from '../storage/storage-factory.js';
 import type { AimeatConfig } from '../config.js';

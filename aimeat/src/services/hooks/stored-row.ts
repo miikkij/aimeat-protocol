@@ -9,12 +9,14 @@
  * @structure writeHookRow(config, storage, key, raw) · storeHookRow(config, storage, key, raw, take)
  * @usage await storeHookRow(config, storage, `hooks.${name}`, JSON.stringify(list), () => { config.extensionHooks[name] = list; });
  * @version-history
+ *   2026-12-26 — storeConfigValue comes from config/store-value.ts, so a hook no longer imports what follows
+ *     a change of settings.
  *   v1.0.0 — 2026-12-23 — Initial: the binding and its choice for a missing action had a write each
  *     (security review portion 50, C4).
  */
 import type { AimeatConfig } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
-import { storeConfigValue } from '../config/apply.js';
+import { storeConfigValue } from '../config/store-value.js';
 import { inRowTurn, noteStoredRow } from '../config/stored-rows.js';
 
 /** The write alone, for a caller that already has its turn (inRowTurn). */

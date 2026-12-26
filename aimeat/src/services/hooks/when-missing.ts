@@ -29,7 +29,7 @@
  * @version-history
  *   2026-12-23 — The row is written by storeHookRow, as the binding is (security review portion 50, C4).
  *   v1.1.0 — 2026-11-19 — Moved from services/hook-when-missing.ts; the row is written through
- *     storeConfigValue (services/config/apply.ts), the one place a setting row is written.
+ *     storeConfigValue (services/config/store-value.ts), the one place a setting row is written.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 2.4).
  */
 import type { AimeatConfig, HookName, HookWhenMissing } from '../../config-types.js';

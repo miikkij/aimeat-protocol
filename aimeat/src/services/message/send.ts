@@ -11,6 +11,8 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-26 -- The question-thread check (help/thread-reply.ts) is a plain import; it was loaded on use to
+ *     avoid an import cycle that is gone. Same behaviour.
  *   2026-12-25 -- A copied file is noted on the message as it is then (storeAttachmentOutcome).
  *   2026-12-25 -- The sender's acceptance of the recipient is stored only while both accounts stand, so the
  *     next holder of an erased name is not accepted (security review, item 51.4a).
@@ -111,6 +113,7 @@ import { emitDmInbound } from './dm-inbound.js';
 import { deliverDirectMessage, logDelivery, type DeliveryCtx } from './delivery.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
+import { noteThreadReply } from '../help/thread-reply.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
 import { checkSendLimit, type SendLimitMark } from './send-limit.js';
 import { boundConversationId } from './thread-binding.js';
@@ -535,9 +538,8 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
 
     // Ask someone who knows: a helper who simply replies in the thread a question opened has answered
     // it. Only a reply into a named thread can be one, and the help service's own sends say so and
-    // are skipped. Loaded on use: services/help/ sends through this file.
+    // are skipped.
     if (!kind && !input.helpHandled && input.conversationId) {
-      const { noteThreadReply } = await import('../help/thread-reply.js');
       await noteThreadReply({ storage, config }, conversationId, senderGhii, body, {
         sentByAgent: input.sentByAgent, inPerson: input.senderInPerson === true && !input.sentByAgent, scopes: input.senderScopes ?? [],
       })

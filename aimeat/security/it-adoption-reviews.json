@@ -306,7 +306,7 @@
       "digest": "sha256:806eb6a256eadd28660943fa"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -336,7 +336,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:324fffd3076f2a4d22758cbd"
+      "digest": "sha256:be7f4ddae4d87d203f8c5d66"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -696,7 +696,7 @@
       "aimeat/src/services/passkeys.ts": "07fe54b24e6f00ab",
       "aimeat/src/middleware/rate-limit.ts": "579dc239e97dc93d",
       "aimeat/src/services/ai-jobs/service.ts": "7353197329db7c92",
-      "aimeat/src/services/config/apply.ts": "aceb29044680efa7",
+      "aimeat/src/services/config/apply.ts": "388ed4b02866e13e",
       "aimeat/src/services/operator/access-audit.ts": "294e11cb81c2b251",
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "5952473a46026164",

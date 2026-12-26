@@ -47,6 +47,7 @@
  * @usage
  *   cd aimeat && pnpm check:import-cycles
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The allowed number of dynamic imports in a cycle is 0: the last one is gone.
  *   v1.0.0 — 2026-12-25 — Initial, after 191 files had collected in one run-time cycle.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -56,8 +57,8 @@ import ts from 'typescript';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
-/** The number of dynamic imports that may close a cycle (rule 2). It may only fall. */
-export const DYNAMIC_IMPORTS_IN_CYCLES = 1;
+/** The number of dynamic imports that may close a cycle (rule 2). It may only fall, so it stays 0. */
+export const DYNAMIC_IMPORTS_IN_CYCLES = 0;
 
 /** The most imports of one component that the failure text's two searches try. */
 const MAX_EDGES_TRIED = 2000;

@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Recording an answer to a question of Ask someone who knows, and the check the message
  *   path runs after every local delivery: a helper who simply replies in the thread a question opened
- *   has answered it. Its own file, importing nothing that sends a message, because
- *   services/message/send.ts loads it and services/help/delivery.ts sends through message-send.ts:
- *   the two in one file made an import cycle.
+ *   has answered it. Its own file, reaching nothing that sends a message, because
+ *   services/message/send.ts imports it and services/help/delivery.ts sends through that file:
+ *   the two in one file made an import cycle (check:import-cycles).
  * @structure updateQuestion · recordAnswer · holdAsDraft · noteThreadReply
  * @version-history
+ *   2026-12-26 — message/send.ts imports this file at its top; it loaded it on use.
  *   v1.1.1 — 2026-12-25 — A draft is kept only while the route is as it was read (security review portion 59,
  *     F-a9ee8e54c3).
  *   v1.1.0 — 2026-12-12 — Only the helper in person answers in the thread freely; an agent's, an app's

@@ -210,7 +210,7 @@ export const RULES: Rule[] = [
   },
   {
     id: 'config-write',
-    label: 'A setting row is written and removed through services/config/apply.ts (applyConfigChanges, storeConfigValue, resetConfigValue), where the rule that an AI may only make a setting stricter is read from the setting\'s row; a write elsewhere skips it, as DELETE did before d1f37bb4a (codebase analysis 2026-11-03, B4)',
+    label: 'A setting row is written and removed through services/config/apply.ts (applyConfigChanges, resetConfigValue) and store-value.ts beside it (storeConfigValue), where the setting\'s own checks are asked; a write elsewhere skips them, as DELETE did before d1f37bb4a (codebase analysis 2026-11-03, B4)',
     pattern: /\.(setConfigValue|deleteConfigValue)\(/,
     skipDirs: ['src/storage/'],
   },

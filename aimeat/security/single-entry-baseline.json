@@ -624,12 +624,16 @@
     },
     "config-write": {
       "src/services/config/apply.ts": {
-        "count": 2,
-        "why": "The one writer and the one reset: storeConfigValue and resetConfigValue, behind the checks of applyConfigChanges and the reset route."
+        "count": 1,
+        "why": "The one reset: resetConfigValue, behind the checks of the reset route."
       },
       "src/services/config/at-rest-rows.ts": {
         "count": 1,
         "why": "The start-up pass that encrypts a secret row stored in plain text: it rewrites the same value sealed, so no setting changes and there is no caller."
+      },
+      "src/services/config/store-value.ts": {
+        "count": 1,
+        "why": "The one writer, storeConfigValue, behind the checks of applyConfigChanges and of `aimeat config import`; moved from apply.ts unchanged."
       },
       "src/services/hooks/stored-row.ts": {
         "count": 1,
