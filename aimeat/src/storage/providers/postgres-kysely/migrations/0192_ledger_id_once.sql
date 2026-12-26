@@ -1,4 +1,4 @@
--- 0189_ledger_id_once.sql
+-- 0192_ledger_id_once.sql
 --
 -- A ledger row's id is written once (security review portion 60).
 --
@@ -20,7 +20,7 @@ BEGIN
   IF repeats = 0 THEN
     EXECUTE 'CREATE UNIQUE INDEX IF NOT EXISTS "Transaction_txId_once" ON "Transaction" ("txId")';
   ELSE
-    RAISE WARNING '0189_ledger_id_once: % ledger ids repeat; the new unique index covers the rows written from now on', repeats;
+    RAISE WARNING '0192_ledger_id_once: % ledger ids repeat; the new unique index covers the rows written from now on', repeats;
     EXECUTE format('CREATE UNIQUE INDEX IF NOT EXISTS "Transaction_txId_once" ON "Transaction" ("txId") WHERE "timestamp" >= %L::timestamp', (now() AT TIME ZONE 'UTC')::timestamp(3));
   END IF;
 END $$;

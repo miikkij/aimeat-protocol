@@ -7,10 +7,12 @@
  *   (services/extension/lifecycle.ts writeExtensionRecord, services/cortex/create-placed.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-name-race.test.ts (DATABASE_URL adds PostgreSQL)
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The setup makes the two accounts an install now holds; no assertion changed.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig } from '../../src/config.js';
 import type { ExtensionRecord, Storage } from '../../src/storage/interface.js';
@@ -32,6 +34,7 @@ describe('two accounts install one free name at the same moment', () => {
     beforeAll(async () => {
         provs.push({ at: 'sqlite', storage: await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) });
         if (PG_URL) provs.push({ at: 'postgres-kysely', storage: await createStorage({ provider: 'postgres-kysely', dbUrl: PG_URL }) });
+        for (const { storage } of provs) for (const name of accounts) await standingAccount(storage, name);
     }, 60_000);
     afterAll(async () => {
         for (const { storage } of provs) {
@@ -40,6 +43,7 @@ describe('two accounts install one free name at the same moment', () => {
             for (const kind of ['extension', 'cortex'] as const) {
                 for (let i = 0; i < 5; i++) for (const n of ['', ...accounts.map(a => `${a}/`)].map(p => `${p}race${i}${s}`)) await storage.deleteReleasedComponentName(kind, n);
             }
+            for (const name of accounts) await storage.deleteOwner(name);
             await (storage as unknown as { close?: () => void | Promise<void> }).close?.();
         }
     });

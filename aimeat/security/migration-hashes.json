@@ -194,7 +194,7 @@
     "0189_component_name_since.sql": "bc68b229c19c0df1b2051cf9b58effadc5d7fad89b3a6e66cbacd79837da05dd",
     "0190_cortex_parts_visibility.sql": "b9371db11bbc9312596764432ad0117351a708dc2e4708a56b053d63f95be4b7",
     "0191_released_name_since.sql": "b35783c7431f15d729cc7067426f6c4d0c226438532382b27d2df4d487c12ebb",
-    "0192_ledger_id_once.sql": "f7c08a295c6a1e0d8929a1c129184dd7ca1686f2485ff83d2739ff2d8cb73ba3",
-    "0193_gallery_erased_names.sql": "badea8079606bea49b41dd88c4db89b28207ef4a7560ec5480e9dbaae2db45ed"
+    "0192_ledger_id_once.sql": "95f7976d942fc3a533ff70419335600ec2638bcfb3e3a64dce3d95b96727e1ba",
+    "0193_gallery_erased_names.sql": "473f4369e8868a18144b63232f06bcc3d3168c4ba092e3e29eca2bb7324697e6"
   }
 }

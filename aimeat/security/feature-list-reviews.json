@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:277434954687a77716902dd8"
+      "digest": "sha256:39c110c012208b00dad92681"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-26",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:d59f93fdc89e55d4081c2d3c"
+      "digest": "sha256:04e188ab1f4ce25c384b171c"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-26",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:f33ee488cf3208b81d564bbb"
+      "digest": "sha256:15c91b8c44d0515c746c9f61"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-26",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:ad75a36b699c9c539f375375"
+      "digest": "sha256:eefbc1cb880215134e701074"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-26",
@@ -1150,7 +1150,7 @@
       "aimeat/src/services/app/dev-grant.ts": "8200deb450373706",
       "aimeat/src/services/app/visitors.ts": "f5372753f77a6423",
       "aimeat/src/routes/apps-backup.ts": "cd3d33858ac2b689",
-      "aimeat/src/routes/app-store.ts": "8846827a0d233827",
+      "aimeat/src/routes/app-store.ts": "06cebeb06c351e1f",
       "aimeat/src/services/dependency-map.ts": "979d442ec72a63b7",
       "aimeat/src/services/app/rollback-ops.ts": "d84aea175e4e9b8b"
     },
@@ -1239,7 +1239,7 @@
       "aimeat/src/services/notifications/answers.ts": "e8bcccb7bd187a61",
       "aimeat/src/services/notifications/create.ts": "ca25f6ab68912bb3",
       "aimeat/src/services/notifications/links.ts": "9d9fbdd92fab0af7",
-      "aimeat/src/services/notifications/localized-notice.ts": "39a1870bc2bb8a5b",
+      "aimeat/src/services/notifications/localized-notice.ts": "8ce9b50088d2d273",
       "aimeat/src/services/notifications/notice-text.ts": "4174caf5436c0a01",
       "aimeat/src/services/notifications/operator-alert-sources.ts": "ffd3479aae7223a2",
       "aimeat/src/services/notifications/operator-alerts.ts": "c17d211b703b9040",
@@ -1351,7 +1351,7 @@
       "aimeat/src/data/compliance-domains.ts": "f922ea0f9f2d6fa1",
       "aimeat/src/services/compliance/domain-floor.ts": "c983d0d5d9584c30",
       "aimeat/src/tool-catalog/definitions/compliance.ts": "5f27c9f73876e7c7",
-      "aimeat/src/services/owner-export/export-sections.ts": "b2e06f08323d0361",
+      "aimeat/src/services/owner-export/export-sections.ts": "a6d20d4f4fe82399",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
       "aimeat/src/routes/ai-provenance.ts": "17ebf6ff0e8a0125",
       "aimeat/src/routes/ai-transparency.ts": "6a18362d82537cd9",

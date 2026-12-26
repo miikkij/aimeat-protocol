@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:e129eec928264fbe982143a5"
+      "digest": "sha256:492f9ff108f64776d7b1e26b"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-24",

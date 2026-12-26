@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The names that accounts erased before 2026-12-25 left in the template gallery: on their
  *   reviews and discussions beside the pseudonym, and on their listings. An erasure replaces them itself
- *   now (storage/erased-account-records.ts). The Postgres twin is migration 0190_gallery_erased_names.sql.
+ *   now (storage/erased-account-records.ts). The Postgres twin is migration 0193_gallery_erased_names.sql.
  * @structure nameErasedInGallery(db)
  * @usage nameErasedInGallery(db);   // schema.ts, at each start
  * @version-history

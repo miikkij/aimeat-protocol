@@ -2,7 +2,7 @@
  * @file test/unit/gallery-repair-second-holder.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The repair of names that earlier erasures left in the template gallery (migration 0190 and
+ * @description The repair of names that earlier erasures left in the template gallery (migration 0193 and
  *   nameErasedInGallery) changes only what names the erased account. A person who holds the released name
  *   now keeps their own listing and their own approval.
  * @usage cd aimeat && pnpm exec vitest run test/unit/gallery-repair-second-holder.test.ts
@@ -42,7 +42,7 @@ async function upgrade(s: Storage, which: string): Promise<void> {
   }
   const { pool } = s as unknown as Pg;
   await pool.query(migration('0138_package_author_after_erasure.sql'));
-  await pool.query(migration('0190_gallery_erased_names.sql'));
+  await pool.query(migration('0193_gallery_erased_names.sql'));
 }
 
 async function call(s: Storage, name: string, roles: string[], method: string, path: string, body?: unknown): Promise<{ status: number; body: { data?: { listing?: { id: string } }; error?: { code?: string } } }> {

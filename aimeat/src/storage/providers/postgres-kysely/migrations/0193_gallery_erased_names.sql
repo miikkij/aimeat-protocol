@@ -1,4 +1,4 @@
--- 0190_gallery_erased_names.sql
+-- 0193_gallery_erased_names.sql
 -- An erasure now replaces the bare name on a gallery listing, on a review and on a discussion
 -- (storage/erased-account-records.ts; security review portion 60, F-3169997f0c). These statements do the
 -- same for accounts erased before this version, on evidence only: the review or the discussion already

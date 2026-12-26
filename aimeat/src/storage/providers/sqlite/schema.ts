@@ -903,7 +903,7 @@ export function initializeSchema(db: Database.Database): void {
   moveActionsAndWorkToFullIdentity(db);
   // Tasks made from the work of requesters erased before the erasure reached them (Postgres 0183).
   renameErasedRequestersInTasks(db);
-  nameErasedInGallery(db); // names left in the template gallery by earlier erasures (Postgres 0190)
+  nameErasedInGallery(db); // names left in the template gallery by earlier erasures (Postgres 0193)
   settleOncePerTrackingCode(db);
   // One debit row per outbound settlement (Postgres 0166).
   settleOutOncePerTrackingCode(db);

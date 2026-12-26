@@ -7,13 +7,18 @@
  *   placeCortexInstall), and another install can take that name in between. The insert is the check that
  *   cannot be raced: a cortex it refuses is placed once more by the same rule, so two accounts that
  *   install one free name at the same moment both get one, as writeExtensionRecord does for extensions.
- * @structure createPlacedCortex(deps, installer, ext) → the record and its notice, or the refusal
- * @usage const made = await createPlacedCortex(deps, { owner, operator }, ext);
+ *
+ *   The insert holds the installing account (services/account/late-write.ts): one erased meanwhile stores
+ *   nothing, and AccountGoneError is thrown to the caller, which frees the reserved name `ext.name`.
+ * @structure createPlacedCortex(deps, installer, ext, accounts) → the record and its notice, or the refusal
+ * @usage const made = await createPlacedCortex(deps, { owner, operator }, ext, accounts);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The insert holds the installing account (security review portion 60).
  *   v1.0.0 — 2026-12-26 — Initial (consumer accounts phase 1, row 3).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { CortexExtensionRecord, Storage } from '../../storage/interface.js';
+import type { AccountsNow } from '../account/late-write.js';
 import { placeCortexInstall, type Installer } from '../component/address.js';
 import { cortexInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
 import { newCortexMark } from './parts.js';
@@ -27,13 +32,13 @@ export type CreatedCortex =
 
 /** Insert `ext` under the name it has. Sets `ext.name` when it was placed again. */
 export async function createPlacedCortex(
-  deps: { storage: Storage; config: AimeatConfig }, installer: Installer, ext: CortexExtensionRecord,
+  deps: { storage: Storage; config: AimeatConfig }, installer: Installer, ext: CortexExtensionRecord, accounts: AccountsNow,
 ): Promise<CreatedCortex> {
   const { storage, config } = deps;
   let notice: string | null = null;
   for (let attempt = 0; attempt < PLACE_ATTEMPTS; attempt++) {
     try {
-      return { ok: true, record: await storage.createCortexExtension({ ...ext, ...newCortexMark(config) }), notice };
+      return { ok: true, record: await accounts.write(() => storage.createCortexExtension({ ...ext, ...newCortexMark(config) })), notice };
     } catch (err) {
       if (!(err as Error).message?.includes('already exists')) throw err;
     }

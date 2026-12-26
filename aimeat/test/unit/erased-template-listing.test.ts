@@ -130,7 +130,7 @@ describe.each(names)('the gallery after its publisher\'s account is erased: %s',
     const bobsBefore = await s.getTemplateListing(his);
     for (let again = 0; again < 2; again++) {
       if (which === 'sqlite') nameErasedInGallery((s as unknown as { db: Parameters<typeof nameErasedInGallery>[0] }).db);
-      else await (s as unknown as { pool: { query(q: string): Promise<unknown> } }).pool.query(readFileSync(new URL('../../src/storage/providers/postgres-kysely/migrations/0190_gallery_erased_names.sql', import.meta.url), 'utf8'));
+      else await (s as unknown as { pool: { query(q: string): Promise<unknown> } }).pool.query(readFileSync(new URL('../../src/storage/providers/postgres-kysely/migrations/0193_gallery_erased_names.sql', import.meta.url), 'utf8'));
       expect(await s.getTemplateListing(hers)).toMatchObject({ packageAuthor: pseudonym, publishedBy: pseudonym, publishedByGhii: pseudonym, proposedBy: pseudonym, title: 'Tables' });
       expect(await s.getTemplateListing(his)).toEqual(bobsBefore);
       for (const id of [hers, his]) {

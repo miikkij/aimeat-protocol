@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A ledger row's id is written once, on both providers (security review portion 60;
- *   Postgres migration 0189, SQLite the primary key of transactions). Two callers read the id as what
+ *   Postgres migration 0192, SQLite the primary key of transactions). Two callers read the id as what
  *   refuses the second write: the refund of a pacing pack (commerce/pacing-pack.ts), which two reports
  *   can reach at one moment, and the restore of a backup (services/node-admin/restore.ts), which counts
  *   a refused id as a row that is already there.
