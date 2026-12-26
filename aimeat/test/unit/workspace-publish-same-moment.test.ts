@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Two publishes of one workspace record at the same moment, single and in a batch
- *   (services/organism/gate.ts, publish-store.ts). A publish read the record, decided, and wrote the published
+ *   (services/workspace/operations/gate.ts, publish-store.ts). A publish read the record, decided, and wrote the published
  *   copy with no condition, so what it had decided on could be gone: a named version was answered ok
  *   twice, an append-only record was replaced, two people's first publishes removed each other's copy, and
  *   a draft saved meanwhile went with the one that was published.
@@ -23,7 +23,7 @@ import { now, NODE, people, twoProviders, type People, type TestStorage } from '
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { MemoryRecord, OrganismRecord, Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { createOrganismGate } from '../../src/services/organism/gate.js';
+import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
 import { writeWorkspaceRecord } from '../../src/services/workspace/write.js';
 
 requirePostgresWhenAsked('workspace-publish-same-moment');

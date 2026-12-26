@@ -14,7 +14,7 @@
  *   const title = firstHeading(markdown) ?? fallback;
  * @version-history
  *   v1.0.0 — 2026-12-26 — Extracted from services/librarian.ts and services/structure/overview.ts, which
- *     each held firstHeading, and services/organism/approval-context.ts (security review portion 63).
+ *     each held firstHeading, and services/organism/operations/approval-context.ts (security review portion 63).
  */
 
 const SPACE = /\s/;

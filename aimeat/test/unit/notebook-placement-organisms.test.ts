@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The placement context of the notebook AI (services/notebook/classify.ts) names an agent only
- *   the organisms that admit it, as every other list of organisms does (services/organism/agent-access.ts).
+ *   the organisms that admit it, as every other list of organisms does (services/place/agent-access.ts).
  *   The owner, an agent the organism lists and any agent of an organism that takes every member's agents
  *   get the context they got.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/notebook-placement-organisms.test.ts

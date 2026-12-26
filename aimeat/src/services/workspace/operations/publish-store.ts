@@ -1,5 +1,5 @@
 /**
- * @file src/services/organism/publish-store.ts
+ * @file src/services/workspace/operations/publish-store.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Storing what a publish decided, only while the records it decided on are still the stored
@@ -28,14 +28,14 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 65, coherence C1). BatchPublishItemResult moved
  *     here from gate.ts, which exports it on.
  */
-import type { AimeatConfig } from '../../config.js';
-import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
-import { logger } from '../../utils/logger.js';
-import { riskBackFromBin } from '../content/risk-bin.js';
-import { emitChange } from '../event-bus.js';
-import { casPause } from '../record-cas.js';
-import { fresherRec } from './record-helpers.js';
+import type { AimeatConfig } from '../../../config.js';
+import type { MemoryRecord, Storage } from '../../../storage/interface.js';
+import { ownerGhiiOf } from '../../../utils/gaii.js';
+import { logger } from '../../../utils/logger.js';
+import { riskBackFromBin } from '../../content/risk-bin.js';
+import { emitChange } from '../../event-bus.js';
+import { fresherRec } from '../../place/record-helpers.js';
+import { casPause } from '../../record-cas.js';
 
 /** What publishDraftsBatch decided for one id. `code` says why a record failed: NO_DRAFT (nothing to
  *  publish), INVALID (the locked schema or the space's write guard), EXISTS (createOnly), VERSION_CONFLICT

@@ -22,7 +22,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { MemoryRecord, OrganismRecord, Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { writeWorkspaceRecord } from '../../src/services/workspace/write.js';
-import { appendToDocument } from '../../src/services/workspace/doc-edit.js';
+import { appendToDocument } from '../../src/services/workspace/operations/doc-edit.js';
 
 requirePostgresWhenAsked('workspace-first-draft-together');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

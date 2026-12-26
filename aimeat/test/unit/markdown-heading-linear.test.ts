@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The first heading of a text as its name, in a search hit (services/librarian.ts), in the
  *   structure overview (services/structure/overview.ts) and as a section's name in the approval inbox
- *   (services/organism/approval-context.ts): reading it costs time in proportion to the line, and it is
+ *   (services/organism/operations/approval-context.ts): reading it costs time in proportion to the line, and it is
  *   the heading the pattern before it gave.
  * @usage cd aimeat && pnpm exec vitest run test/unit/markdown-heading-linear.test.ts
  * @version-history
@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { titleOf } from '../../src/services/librarian.js';
 import { entryTitle } from '../../src/services/structure/overview.js';
-import { sectionChange } from '../../src/services/organism/approval-context.js';
+import { sectionChange } from '../../src/services/organism/operations/approval-context.js';
 
 /** Many spaces, then a character a line can hold and `.` does not match. */
 const slowLine = (spaces: number): string => `# a${' '.repeat(spaces)}\u2028b`;

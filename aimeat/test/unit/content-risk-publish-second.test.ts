@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 65, coherence C1).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createOrganismGate } from '../../src/services/organism/gate.js';
+import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
 import { markText } from '../../src/services/content/risk-core.js';
 import { getRiskMarks } from '../../src/services/content/risk-store.js';
 import { riskTextOf } from '../../src/services/content/risk-text.js';

@@ -26,7 +26,7 @@
  *     2. A pattern under `organism.<id>.` is set by whoever may write that organism's meta
  *        namespace (an organism admin or creator), a workspace's meta namespace (its creator or an
  *        organism admin) or the member's own namespace (that member), asked with the same rule the
- *        memory write asks (services/organism/namespace-access.ts). A wildcard organism or
+ *        memory write asks (services/place/namespace-access.ts). A wildcard organism or
  *        workspace id is the operator's. The same standing keeps a lock that is there: when its holder
  *        manages the organism or the workspace no more (left, removed, an admin made a member), the lock
  *        is the place's (keepsPlaceLock). It governs on, its holder does not remove it, and whoever
