@@ -19,6 +19,7 @@ import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -476,7 +477,7 @@ await test('19b. A store place\'s default reaches a connector that attached befo
         assert(allowed.status === 200, `after the re-attach the default must apply, got ${allowed.status}`);
         // The fresh mint adds nothing, so it asks for nothing: a connector does not loop on this frame.
         await getToken(gaii, key);
-        assert((await t.waitForScopesChanged(500)) === null, 'a mint that adds no word must send no frame');
+        assert((await wholeWait(() => t.waitForScopesChanged(500))) === null, 'a mint that adds no word must send no frame');
     } finally {
         await setPlan('');
         await t.close();
@@ -558,7 +559,7 @@ await test('21. Erasing an account closes its agent\'s tunnel socket and its ope
   const first = await newAccountWithHelper(name);
   const t = await TunnelClient.connect(BASE, first.agent);
   const stream = await openMcpStream(first.agent);
-  assert(!(await stream.endedWithin(500)), 'the MCP notification stream is open before the erasure');
+  assert(!(await wholeWait(() => stream.endedWithin(500))), 'the MCP notification stream is open before the erasure');
   const erased = await json(`/v1/owners/${encodeURIComponent(name)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${first.owner}` } });
   assert(erased.status === 200, `erasure status ${erased.status}`);
 

@@ -16,6 +16,7 @@
  *   The first owner on the runner's emptied database is the operator.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-a1d-twin-shapes
  * @version-history
+ *   2026-12-26 — A wait for silence keeps its time (helpers/whole-wait.ts).
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — Initial (portion 17 coherence remarks 8, 18, 19, 21). On the old code: 8a answered
@@ -26,6 +27,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { ON_CLI } from './helpers/surface.js';
 import { BASE, assert, json, test, finish } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now().toString(36).slice(-6);
@@ -164,7 +166,7 @@ await test('21a. aimeat_admin_organism_owner_add emits `organisms`, and bob hold
     const stream = await openStream(op.token);
     try {
         // The organism's own creation may still be on its way: wait it out, then listen for the repair.
-        await stream.waitFor('organisms', 1500);
+        await wholeWait(() => stream.waitFor('organisms', 1500));
         stream.reset();
         const r = await callTool(repairMcp, 'aimeat_admin_organism_owner_add', { organism_id: orgId, ghii: bob.name });
         assert(!r.isError && (r.data.owners as string[]).includes(bob.name), `repair: ${r.text.slice(0, 300)}`);

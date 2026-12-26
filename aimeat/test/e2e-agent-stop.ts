@@ -19,6 +19,7 @@
  *     6. the same over MCP, as the person's chat AI.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-stop
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   v1.3.0 — 2026-10-17 — 6c: an agent without agent:write is offered stop and start (permission
  *     ask, mcp/permission-ask-gate.ts), and a call is refused SCOPE_DENIED with the allow address.
  *   v1.2.0 — 2026-10-11 — 4b and 5a hold what a live fleet found the day this shipped: a direct
@@ -34,6 +35,7 @@ import { TunnelClient } from './helpers/tunnel-harness.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -296,7 +298,7 @@ await test('4b. A new task, a new message and a direct message push nothing down
   const dm = await json('/v1/messages', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: worker.gaii, body: 'Said in a direct message while stopped', subject: 'Stopped' }) });
   assert(dm.status === 201, `dm ${dm.status}: ${JSON.stringify(dm.body)}`);
   dmWhileStoppedId = dm.body.data.message.id;
-  const d = await tunnel.waitForDeliver(700);
+  const d = await wholeWait(() => tunnel.waitForDeliver(700));
   assert(d === null, `a delivery reached a stopped agent: ${d?.kind}`);
 });
 
@@ -313,7 +315,8 @@ await test('5a. The chat AI starts it: the direct message that waited is deliver
   // for the tasks. On 2026-10-11 a live fleet measured a second wake that started a worker for nothing.
   const frames: any[] = [];
   for (let i = 0; i < 6; i++) {
-    const f = await tunnel.waitForDeliver(500);
+    // The first frame must come; the one after the last never does.
+    const f = frames.length === 0 ? await tunnel.waitForDeliver(500) : await wholeWait(() => tunnel.waitForDeliver(500));
     if (!f) break;
     frames.push(f);
   }
@@ -338,7 +341,7 @@ await test('5b. One backlog follows the start: the released tasks as running, an
   const messages = ((bl!.payload as any).messages ?? []) as any[];
   assert(messages.some(m => m.id === messageId), `the first waiting message is in it (${messages.length} messages)`);
   assert(messages.length === 2, `both waiting messages: ${messages.length}`);
-  const second = await tunnel.waitForBacklog(600);
+  const second = await wholeWait(() => tunnel.waitForBacklog(600));
   assert(second === null, 'a second backlog arrived');
 });
 

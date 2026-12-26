@@ -19,6 +19,7 @@
  *   listed, open to anyone and with no access code. An unlisted or signed-in-only new app, and an
  *   unlisted fork, are not announced; making the app public announces it once.
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   2026-12-15 — Rule 2b: after owner A's refused PUT the operator reads visibility.content_access unchanged.
  *   v1.1.0 — 2026-10-21 — The owner's agent without storage:read reads the owner's members data package on
  *     the closed node, and gets 403 on a private one (secaudit 2026-10 v41, capability-loss review).
@@ -29,6 +30,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { assert, finish, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:28712';
 const stamp = Date.now();
@@ -378,13 +380,13 @@ await test('An unlisted new app is not announced; listing it announces it once, 
     const p = await publishApp(f);
     assert(p.status === 201, `publish: ${show(p)}`);
     await setConfig('apps.default_listing', 'listed');
-    assert((await settledFeed(f, 1)).length === 0, 'the unlisted app is not in the feed');
+    assert((await wholeWait(() => settledFeed(f, 1))).length === 0, 'the unlisted app is not in the feed');
     const l = await patchApp(f, { listing: 'listed' });
     assert(l.status === 200 && l.body.data.listing === 'listed', `list: ${show(l)}`);
     assert((await settledFeed(f, 1)).length === 1, 'announced once when listed');
     assert((await patchApp(f, { listing: 'unlisted' })).status === 200, 'unlist');
     assert((await patchApp(f, { listing: 'listed' })).status === 200, 'list again');
-    assert((await settledFeed(f, 2)).length === 1, 'still announced once');
+    assert((await wholeWait(() => settledFeed(f, 2))).length === 1, 'still announced once');
 });
 
 await test('A signed-in-only new app is not announced; opening it to anyone announces it once', async () => {
@@ -392,7 +394,7 @@ await test('A signed-in-only new app is not announced; opening it to anyone anno
     const f = `cn-signedin-${tag}.html`;
     assert((await publishApp(f)).status === 201, 'publish');
     await setConfig('apps.default_access', 'anyone');
-    assert((await settledFeed(f, 1)).length === 0, 'the signed-in app is not in the feed');
+    assert((await wholeWait(() => settledFeed(f, 1))).length === 0, 'the signed-in app is not in the feed');
     const o = await patchApp(f, { open_to: 'anyone' });
     assert(o.status === 200, `open: ${show(o)}`);
     assert((await settledFeed(f, 1)).length === 1, 'announced once when opened to anyone');
@@ -404,7 +406,7 @@ await test('An app with an access code is not announced; an update of it is not 
     assert((await settledFeed(f, 1)).length === 1, 'the public app is announced');
     assert((await patchApp(f, { access_code: `code${tag}` })).status === 200, 'set a code');
     assert((await publishApp(f)).status === 201, 'update');
-    assert((await settledFeed(f, 2)).length === 1, 'the update of a coded app is not announced');
+    assert((await wholeWait(() => settledFeed(f, 2))).length === 1, 'the update of a coded app is not announced');
 });
 
 await test('An unlisted fork is not announced', async () => {
@@ -414,7 +416,7 @@ await test('An unlisted fork is not announced', async () => {
     const f = await call(`/v1/apps/${encodeURIComponent(A.name)}/${encodeURIComponent(source)}/fork`, { token: A.token, body: { new_filename: forkName } });
     await setConfig('apps.default_listing', 'listed');
     assert(f.status === 201, `fork: ${show(f)}`);
-    assert((await settledFeed(forkName, 1)).length === 0, 'the unlisted fork is not in the feed');
+    assert((await wholeWait(() => settledFeed(forkName, 1))).length === 0, 'the unlisted fork is not in the feed');
 });
 
 await test('Cleanup: every setting back to its code default', async () => {

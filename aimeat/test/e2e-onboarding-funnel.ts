@@ -14,6 +14,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-onboarding-funnel
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   2026-12-25 — The operator role is asserted before the operator tests.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-15 — Audit M018 (a real uxtest-* account is activated and still excluded) and
@@ -28,6 +29,7 @@ import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -117,7 +119,7 @@ await test('A SECOND publish does not move the marker (write-once)', async () =>
         }),
     }));
     assert(r.status === 201, `second publish ${r.status}`);
-    const moved = await changedWithin(tokenApp, before);
+    const moved = await wholeWait(() => changedWithin(tokenApp, before));
     assert(moved === null, `marker moved: ${JSON.stringify(before)} → ${JSON.stringify(moved)}`);
 });
 
@@ -144,7 +146,7 @@ await test('An AGENT write activates its owner with kind=agent', async () => {
         body: JSON.stringify({ key: 'onboarding.hello_mcp', value: { ok: true }, visibility: 'private' }),
     }));
     assert(marker.status === 201, `hello_mcp write ${marker.status}`);
-    const activated = await changedWithin(tokenAgent, null);
+    const activated = await wholeWait(() => changedWithin(tokenAgent, null));
     assert(activated === null, `an onboarding.* marker write must not activate the account: ${JSON.stringify(activated)}`);
 
     // A real write does.

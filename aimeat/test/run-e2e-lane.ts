@@ -21,9 +21,12 @@
  *       that exits while the suite runs makes the suite red with NODE DIED.
  *     - SKIPS ARE COUNTED (P1-04, F7b-01). The suite's `K skipped` is read and shown in its own
  *       column; a suite with no test case is red (scripts/lib/e2e-results.ts decides the verdicts).
- * @structure SuiteResult · suiteTimeLimitMs() · NO_RUNNER_NODE_BASE · runLane() · midnightJobsWaitMs() · runTest() · endTree()
+ * @structure SuiteResult · suiteTimeLimitMs() · suitePreloads() · NO_RUNNER_NODE_BASE · runLane() · midnightJobsWaitMs() · runTest() · endTree()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   v1.9.0 -- 2026-12-26 -- On a developer's machine a slow suite is not a red one (Jouni, 2026-12-26): the
+ *     waits inside it go on past their limits (helpers/patient-waits-load.mjs) and the suite itself has no
+ *     time limit; a line every 15 minutes names a suite that still runs. GitHub keeps both limits.
  *   v1.8.0 -- 2026-12-24 -- Every suite starts with helpers/confirm-own-erasure.ts: the password a person
  *     types to delete their own account, for the suites that erase what they made as their last step.
  *   v1.7.0 -- 2026-12-22 -- Every suite starts with helpers/fetch-after-block.ts: a suite whose process
@@ -55,6 +58,7 @@ import { acquirePortLocks, portsListenedOn, releasePortLocks, suiteOwnPorts } fr
 import { classify, parseResults } from '../scripts/lib/e2e-results.js';
 import { failedTestLines } from '../scripts/lib/e2e-github-report.js';
 import { discardNodeLogOnClose, nodeLogPath, nodeLogTail } from './helpers/runner-node-log.js';
+import { PAST_ITS_LIMIT } from './helpers/patient-waits.js';
 
 export interface SuiteResult {
     name: string; passed: number; failed: number; skipped: number; total: number; time: string; exitCode: number;
@@ -88,10 +92,21 @@ const SUITE_TIME_LIMIT_MS: Record<string, number> = {
     'e2e-connect-cli': 45 * 60_000,
 };
 
-export function suiteTimeLimitMs(name: string): number {
-    const env = Number(process.env.AIMEAT_E2E_SUITE_TIMEOUT_MS);
-    if (Number.isFinite(env) && env > 0) return Math.max(env, SUITE_TIME_LIMIT_MS[name] ?? 0);
+/** Infinity on a developer's machine, where only AIMEAT_E2E_SUITE_TIMEOUT_MS sets one. Never give it to setTimeout. */
+export function suiteTimeLimitMs(name: string, env: NodeJS.ProcessEnv = process.env): number {
+    const asked = Number(env.AIMEAT_E2E_SUITE_TIMEOUT_MS);
+    if (Number.isFinite(asked) && asked > 0) return Math.max(asked, SUITE_TIME_LIMIT_MS[name] ?? 0);
+    if (env.GITHUB_ACTIONS !== 'true') return Infinity;
     return SUITE_TIME_LIMIT_MS[name] ?? DEFAULT_SUITE_TIME_LIMIT_MS;
+}
+
+/**
+ * What Node loads before a suite. patient-waits-load comes before tsx, see its header; GitHub's machines
+ * run one thing at a time and keep the limits written in the suites.
+ */
+export function suitePreloads(env: NodeJS.ProcessEnv = process.env): string[] {
+    const patient = env.GITHUB_ACTIONS === 'true' ? [] : ['./test/helpers/patient-waits-load.mjs'];
+    return [...patient, 'tsx', './test/helpers/fetch-after-block.ts', './test/helpers/confirm-own-erasure.ts'].flatMap((x) => ['--import', x]);
 }
 
 export interface LaneOptions {
@@ -258,6 +273,8 @@ export async function runLane(lane: number, targets: RunnerTarget | RunnerTarget
                 console.log(`${tag}${verdict.mark} ${name}  ${parsed.passed}/${parsed.total}${parsed.skipped ? `, ${parsed.skipped} skipped` : ''} in ${elapsed}s, anonymous mode ${anonymous}${verdict.note ? `  ${verdict.note}` : ''}`);
                 // A green suite's output is what the summary already says; a red one's is the point.
                 if (verdict.red) console.log(output.trimEnd());
+                // Except a wait that went past its limit: on a quiet machine it waits for nothing (helpers/whole-wait.ts).
+                else for (const line of output.split('\n')) if (line.includes(PAST_ITS_LIMIT)) console.log(line.trimEnd());
             } else if (verdict.red && verdict.note) {
                 console.log(`  ${verdict.note}`);
             }
@@ -339,7 +356,7 @@ export function runTest(suitePath: string, name: string, target: RunnerTarget, s
         // environment, so any pin it cannot see is a place where the two can disagree about what is
         // being tested: e2e-x402-testnet skips when the off-chain double is in use, could not see
         // that it was, and so ran its real-network acceptance cases against the double.
-        const child = spawn('node', ['--import', 'tsx', '--import', './test/helpers/fetch-after-block.ts', '--import', './test/helpers/confirm-own-erasure.ts', suitePath], {
+        const child = spawn('node', [...suitePreloads(), suitePath], {
             env: { ...process.env, ...pinnedEnv(target, name), ...perSuiteCoverageEnv(name), E2E_BASE: baseUrl ?? target.baseUrl },
             stdio: ['ignore', 'pipe', 'pipe'],
             cwd: process.cwd(),
@@ -363,7 +380,9 @@ export function runTest(suitePath: string, name: string, target: RunnerTarget, s
 
         const limitMs = suiteTimeLimitMs(name);
         let timedOut = false;
-        const timer = setTimeout(() => {
+        const startedAt = Date.now();
+        const stillRuns = setInterval(() => console.log(`  … ${name} still runs after ${Math.round((Date.now() - startedAt) / 60_000)} min.`), DEFAULT_SUITE_TIME_LIMIT_MS);
+        const timer = limitMs === Infinity ? undefined : setTimeout(() => {
             timedOut = true;
             const line = `\n✗ ${name} reached its time limit of ${Math.round(limitMs / 60_000)} min and was ended with every process it started (AIMEAT_E2E_SUITE_TIMEOUT_MS changes the limit).\n`;
             output += line;
@@ -374,6 +393,7 @@ export function runTest(suitePath: string, name: string, target: RunnerTarget, s
         child.on('close', (code) => {
             running.delete(child);
             clearTimeout(timer);
+            clearInterval(stillRuns);
             settle({ output, exitCode: timedOut ? 124 : code ?? 1, timedOut });
         });
     });

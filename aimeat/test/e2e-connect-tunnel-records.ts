@@ -9,6 +9,7 @@
 // 8b-8d (secaudit 2026-10, r48): a cancel marker pushes task.cancelled only for a task of its own
 // account; another account's marker pushes nothing, and a same-owner coordinator agent's still does.
 // @version-history
+//   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
 //   2026-12-01 — Test 9: an identity re-attached on the same socket (a credential renewal) still receives the record push.
 //   2026-11-15 — Audit M267: tests 3 and 6 end their silence window with a push that must arrive inside the same window.
 
@@ -17,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -134,7 +136,7 @@ await test('3. A record UPDATE pushes op:updated; a DRAFT write pushes nothing',
   // A DRAFT write must NOT push (drafts are working copies, not contract triggers).
   const dr = await writeRecord(A.token, 'rec2.draft', { id: 'rec2', title: 'Draft only' });
   assert(dr.status === 201, `draft write ${dr.status}`);
-  const none = await t.waitForDeliver(800);
+  const none = await wholeWait(() => t.waitForDeliver(800));
   assert(none === null, `draft must not push, but got ${JSON.stringify(none?.payload)}`);
   // The silence counts only if a push arrives within the same 800 ms on this socket, and it is the
   // published record, not a late draft push.
@@ -169,7 +171,7 @@ await test('3b. An agent whose only engagement in the workspace is retired gets 
   assert(retired.status === 200 && retired.body.data.engagement.state === 'retired', `retire ${retired.status}: ${JSON.stringify(retired.body.error)}`);
   const w1 = await writeRecord(A.token, 'eng1', { id: 'eng1', title: 'While retired' });
   assert(w1.status === 201, `write ${w1.status}`);
-  const none = await t.waitForDeliver(1000);
+  const none = await wholeWait(() => t.waitForDeliver(1000));
   assert(none === null, `a retired engagement must get no record push, but got ${JSON.stringify(none?.payload)}`);
 
   // The subscription was kept: nothing has to subscribe again for the push to come back.
@@ -255,7 +257,7 @@ await test("6. A write produces NO record push to B's agent (no read ⇒ no push
   assert(((ack?.payload as any)?.accepted ?? []).length === 1, `only ${WS2} is accepted: ${JSON.stringify(ack?.payload)}`);
   const w = await writeRecord(A.token, 'rec3', { id: 'rec3', title: 'Owner-only' });
   assert(w.status === 201, `write ${w.status}`);
-  const leaked = await t.waitForDeliver(1000);
+  const leaked = await wholeWait(() => t.waitForDeliver(1000));
   assert(leaked === null, `B's agent must receive NO record push, but got ${JSON.stringify(leaked?.payload)}`);
   const w2 = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.w.${WS2}.${SPACE}.rec3b`, value: { id: 'rec3b' }, visibility: 'private' }) });
   assert(w2.status === 201, `write in ${WS2}: ${w2.status} ${JSON.stringify(w2.body.error)}`);
@@ -349,11 +351,11 @@ await test('8b. A marker another account writes listing A\'s task pushes NO task
   const t = await TunnelClient.connect(BASE, aAgent.token);
   await t.waitForBacklog(1000);
   await writeMarker(B.token, `agents.cancel.task.r48-${Date.now()}`, [taskId]);
-  const d = await t.waitForDeliver(1500);
+  const d = await wholeWait(() => t.waitForDeliver(1500));
   assert(d === null, `another account's marker must not cancel A's task, got ${JSON.stringify(d)}`);
   // The same holds for the other account's agent writing into its own namespace.
   await writeMarker(bAgent.token, `agents.cancel.run.r48-${Date.now()}`, [taskId]);
-  const d2 = await t.waitForDeliver(1500);
+  const d2 = await wholeWait(() => t.waitForDeliver(1500));
   assert(d2 === null, `another account's agent marker must not cancel A's task, got ${JSON.stringify(d2)}`);
   const still = await json(`/v1/agents/recbota/tasks/${taskId}`, { headers: auth(A.token) });
   assert(still.body?.data?.task?.status === 'queued', `A's task is untouched, got ${still.body?.data?.task?.status}`);
@@ -387,7 +389,7 @@ await test('8d. A run marker of the owner listing its own task and a foreign one
   await writeMarker(A.token, `agents.cancel.run.mixed-${Date.now()}`, [foreign, own]);
   const d = await ta.waitForDeliver(2000);
   assert(d !== null && (d!.payload as any)?.id === own, `A's agent is told about its own task, got ${JSON.stringify(d)}`);
-  const leak = await tb.waitForDeliver(1500);
+  const leak = await wholeWait(() => tb.waitForDeliver(1500));
   assert(leak === null, `B's agent hears nothing from A's marker, got ${JSON.stringify(leak)}`);
   await ta.close();
   await tb.close();
@@ -585,8 +587,8 @@ await test('9b. An identity attached on ANOTHER socket does not carry its subscr
 
     const w = await writeRecord(A.token, 'moved1', { id: 'moved1', title: 'After the move' });
     assert(w.status === 201, `write ${w.status}`);
-    const on2 = await hub2.waitForDeliver(2000);
-    const on1 = await hub1.waitForDeliver(500);
+    const on2 = await wholeWait(() => hub2.waitForDeliver(2000));
+    const on1 = await wholeWait(() => hub1.waitForDeliver(500));
     assert(!(on2?.agent === mover.gaii && on2?.kind === 'workspace.record'), `the moved identity got a record it never subscribed to on socket 2: ${JSON.stringify(on2)}`);
     assert(!(on1?.agent === mover.gaii), `socket 1 still got a push for the identity that left it: ${JSON.stringify(on1)}`);
   } finally {

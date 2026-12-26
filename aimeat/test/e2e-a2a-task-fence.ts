@@ -16,12 +16,14 @@
  *   the account holder reads every turn.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=a2a-task-fence
  * @version-history
+ *   2026-12-26 — A wait for silence keeps its time (helpers/whole-wait.ts).
  *   2026-12-16 -- Another account's owner is refused 403 on the task, and the turn list is read back.
  *   2026-12-16 -- Initial (F-ddd27dc3a2, F-2f84610792, coherence C2; security review portion 21).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { BASE, test, assert, json as harnessJson, finish } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 /** A REST call as `token`. */
 const json = (path: string, token: string, opts: RequestInit = {}) =>
@@ -182,7 +184,7 @@ async function run(): Promise<void> {
         const after = await json(`/v1/agents/v2/tasks/${id}`, agent.token);
         assert(after.status === 401, `the revoked token is refused on REST, got ${after.status}`);
         await cancel(id);
-        await s.waitFor(2, 3000);
+        await wholeWait(() => s.waitFor(2, 3000));
         s.close();
         assert(s.frames.length === 1, `no frame after the revoke, got ${s.frames.length}: ${JSON.stringify(s.frames.slice(1)).slice(0, 300)}`);
         const owner = await json(`/v1/agents/v2/tasks/${id}`, alice.token);

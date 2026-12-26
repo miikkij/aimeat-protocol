@@ -33,6 +33,7 @@
  *   so on a SQLite run the suite is skipped with that reason.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-two-process-bus
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   2026-12-26 — A start has no time limit on a developer's machine (helpers/start-limit.ts).
  *   v1.2.0 — 2026-11-08 — Cases 7-11: tunnel revocations across processes and a lost registry event
  *     (secaudit2026nov08 round 14); cases 1-6 unchanged.
@@ -53,6 +54,7 @@ import { audienceProof } from '../src/services/signed-node-request.js';
 import { presenceSignString } from '../src/services/presence.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 const PORTS = { A: 28761, B: 28762 } as const;
 const NODE_ID = 'aimeat-two-process-bus-001';
@@ -200,7 +202,7 @@ try {
         assert(del.status === 200 && del.body.data?.deleted === true, `emergency removal on A: ${del.status} ${short(del.body)}`);
         const removedAt = Date.now();
         let after = await presence();
-        while (after.status === 200 && Date.now() - removedAt < 1_000) { await sleep(50); after = await presence(); }
+        await wholeWait(async () => { while (after.status === 200 && Date.now() - removedAt < 1_000) { await sleep(50); after = await presence(); } });
         expectRefusal(after, 403, 'FORBIDDEN');
         const list = await json('B', '/v1/federation/peers', { token: op.token });
         assert(list.status === 200 && !(list.body.data?.peers ?? []).some((p: any) => p.node_id === peerId), `B's peer list still names the peer: ${short(list.body.data?.peers)}`);
@@ -293,7 +295,7 @@ try {
             assert((dropped.rowCount ?? 0) >= 2, `the listening connections of A and B: ${dropped.rowCount} dropped`);
             const droppedAt = Date.now();
             let reg = await register(`busgap${stamp}a`);
-            for (let i = 0; reg.status === 201 && Date.now() - droppedAt < 15_000; i++) { await sleep(250); reg = await register(`busgap${stamp}b${i}`); }
+            await wholeWait(async () => { for (let i = 0; reg.status === 201 && Date.now() - droppedAt < 15_000; i++) { await sleep(250); reg = await register(`busgap${stamp}b${i}`); } });
             expectRefusal(reg, 403, 'REGISTRATION_CLOSED');
             const listening = await admin.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND query = 'LISTEN aimeat_bus'`);
             assert(listening.rows[0].n >= 2, `A and B listen again: ${listening.rows[0].n}`);
@@ -320,7 +322,7 @@ try {
     async function noDeliverAfter(owner: RegisteredOwner, agent: string, tunnel: TunnelClient): Promise<void> {
         const t = await json('A', `/v1/agents/${agent}/tasks`, { method: 'POST', token: owner.token, body: JSON.stringify({ title: 'After the revocation', description: 'x', status: 'queued' }) });
         assert(t.status === 201, `task on A: ${t.status} ${short(t.body)}`);
-        const d = await tunnel.waitForDeliver(2_000);
+        const d = await wholeWait(() => tunnel.waitForDeliver(2_000));
         assert(d === null, `the tunnel on B still got a deliver frame after the revocation on A: ${short(d)}`);
     }
 

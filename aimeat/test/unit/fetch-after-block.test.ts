@@ -9,13 +9,14 @@
  *   A connection the server resets with no block before it still fails, with the preload too.
  * @usage cd aimeat && pnpm exec vitest run test/unit/fetch-after-block.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-26 — The list of preloads is suitePreloads(), read from the lane itself.
  *   v1.0.1 — 2026-12-24 — The lane loads helpers/confirm-own-erasure.ts as well.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { suitePreloads } from '../run-e2e-lane.js';
 
 const ROOT = resolve(__dirname, '../..');
 const PRELOAD = './test/helpers/fetch-after-block.ts';
@@ -70,7 +71,9 @@ describe('a request right after the process stood still', () => {
     }, 60_000);
 
     it('is what the runner starts every suite with', () => {
-        const lane = readFileSync(resolve(ROOT, 'test/run-e2e-lane.ts'), 'utf8');
-        expect(lane).toMatch(/spawn\('node', \['--import', 'tsx', '--import', '\.\/test\/helpers\/fetch-after-block\.ts', '--import', '\.\/test\/helpers\/confirm-own-erasure\.ts', suitePath\]/);
+        const own = ['--import', 'tsx', '--import', PRELOAD, '--import', './test/helpers/confirm-own-erasure.ts'];
+        expect(suitePreloads({ GITHUB_ACTIONS: 'true' })).toEqual(own);
+        // The loader that raises the wait limits has to be registered before tsx.
+        expect(suitePreloads({})).toEqual(['--import', './test/helpers/patient-waits-load.mjs', ...own]);
     });
 });

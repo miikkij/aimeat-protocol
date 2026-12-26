@@ -20,6 +20,7 @@
  *   Each assertion reads a field or a behaviour that did not exist before WP9c (`on` was not a schedule
  *   field, and nothing ran on a change).
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   v1.1.0 — 2026-11-01 — A published record of a workspace records space runs the product built from it (WP9c, lead's addition).
  *   v1.0.0 — 2026-11-01 — Initial (WP9c).
  */
@@ -30,6 +31,7 @@ import type { AddressInfo } from 'node:net';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -122,7 +124,7 @@ async function main() {
 
     await test('on change: B writing a key of the same name in its own account runs nothing of A', async () => {
         assert((await putMemory(B.token, 'dpc.towns', [{ town: 'Vaasa', n: 9 }])).status === 201, 'B memory');
-        const moved = await newVersion(A.token, N('mem'), memHash, 15_000);
+        const moved = await wholeWait(() => newVersion(A.token, N('mem'), memHash, 15_000));
         assert(moved === null, `A's product ran on B's write: ${moved}`);
     });
 

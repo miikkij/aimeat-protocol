@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -246,7 +247,7 @@ await test('9. Another owner cannot start this agent\'s task, and nothing is pus
   await t.waitForBacklog(1500);
   const r = await json(`/v1/agents/${agentName}/tasks/${taskId}/start`, { method: 'POST', headers: { Authorization: `Bearer ${strangerToken}` } });
   assert(r.status === 403, `a second owner is refused, got ${r.status}`);
-  const d = await t.waitForDeliver(500);
+  const d = await wholeWait(() => t.waitForDeliver(500));
   assert(d === null, `nothing is pushed for a refused Start, got ${JSON.stringify(d)}`);
   await t.close();
   await json(`/v1/owners/${encodeURIComponent(strangerName)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${strangerToken}` } });

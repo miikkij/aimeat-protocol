@@ -21,6 +21,7 @@
  *   /v1/connect/tunnel, answering the node's enrolment offer with signed cards.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connector-move-stream
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   2026-12-15 — Initial, moved out of e2e-agent-connectors.ts (written the same day), which stays
  *     under the 800-line limit.
  */
@@ -31,6 +32,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { openListenStream } from './helpers/mcp-listen.js';
 import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ENROL_CAPABILITY = 'aimeat.agents.enrol';
@@ -177,7 +179,7 @@ try {
         let moved = false;
         let backStatus = 0;
         try {
-            assert(!(await stream.ended(300)), 'the stream is open before the move');
+            assert(!(await wholeWait(() => stream.ended(300))), 'the stream is open before the move');
             const r = await move('stay-up', SPAWN_ONLY);
             moved = r.status === 200;
             assert(r.status === 200, `move ${r.status}: ${JSON.stringify(r.body?.error)}`);
@@ -194,7 +196,7 @@ try {
         const freshToken = tokenOf(fresh);
         assert(fresh.status === 200 && typeof freshToken === 'string', `token with the new key ${fresh.status}: ${JSON.stringify(fresh.body?.error)}`);
         const again = await openListenStream(BASE, freshToken);
-        try { assert(!(await again.ended(1000)), 'the stream the new key opened stays open'); } finally { await again.cancel(); }
+        try { assert(!(await wholeWait(() => again.ended(1000))), 'the stream the new key opened stays open'); } finally { await again.cancel(); }
     });
 
     await test('the key from before the move is refused, and the agent stays where it was moved', async () => {

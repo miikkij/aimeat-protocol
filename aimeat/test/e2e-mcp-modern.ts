@@ -19,6 +19,7 @@
  *   (mcp/principal-bus.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-modern
  * @version-history
+ *   2026-12-26 — A wait for silence keeps its time (helpers/whole-wait.ts).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the memory:read agent's refused write is read back as absent.
  *   v1.1.0 — 2026-11-21 — resources/list_changed per owner: red before the fix (the second owner's
@@ -30,6 +31,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, toolNames, type McpAgent } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 const MODERN = '2026-07-28';
 
@@ -312,7 +314,7 @@ await test("A listen stream hears resources/list_changed for its own new key and
         // stream owner's own write began; reading until the own one arrives therefore reads both.
         assert(await bobStream.read(LIST_CHANGED, 5000) === 'seen', `the stream owner's own new key was not heard: ${bobStream.text().slice(-300)}`);
         assert(countOf(bobStream.text(), LIST_CHANGED) === 1, `the second owner's stream heard ${countOf(bobStream.text(), LIST_CHANGED)} list changes for one own new key: the first owner's write reached it`);
-        await aliceStream.read('\u0000never', 1000);
+        await wholeWait(() => aliceStream.read('\u0000never', 1000));
         assert(countOf(aliceStream.text(), LIST_CHANGED) === 1, `the first owner's stream heard ${countOf(aliceStream.text(), LIST_CHANGED)} list changes: the second owner's write reached it`);
     } finally {
         await aliceStream.close();

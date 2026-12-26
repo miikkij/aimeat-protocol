@@ -27,6 +27,7 @@
  *   - Off again, a new attack adds no finding, and the refusal log keeps only the /24 network (G4).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   v1.1.0 — 2026-12-24 — 14 holds the kept severity of an attack from a known source, 14b the lowered one of
  *     unusual use, 14c the settings changes (security review, items 49.2 and 49.3).
  *   v1.0.1 — 2026-12-24 — The node's port is in the suites' fixed band; it was the runner's port plus 7000.
@@ -43,6 +44,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
 import { assert, finish, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 import {
   accountTakeover, credentialSpraying, crossAccessProbing, exploitPaths, hit, idEnumeration, knownMonitor,
   massRegistration, ownAutomationRefused, passwordGuessing, pathScanning, rateLimitFlood, type Sim,
@@ -231,7 +233,7 @@ async function main() {
       assert(st.every(s => s === 403), `refused: ${st.join(',')}`);
       const [f] = await findingsOf(operator.token, 'uw-own-automation-refused', x => x.actor === bobAgent.gaii);
       assert(f && f.class === 'harmless' && f.severity === 'info', `own automation: ${short(f)}`);
-      const probing = await findingsOf(operator.token, 'uw-cross-access-probing', x => x.actor === bobAgent.gaii, 500);
+      const probing = await wholeWait(() => findingsOf(operator.token, 'uw-cross-access-probing', x => x.actor === bobAgent.gaii, 500));
       assert(probing.length === 0, `no probing finding for one repeated target: ${short(probing)}`);
     });
 

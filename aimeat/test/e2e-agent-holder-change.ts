@@ -24,11 +24,13 @@
  *   on a WebSocket to /v1/connect/tunnel, answering the node's enrolment offer with signed cards.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-holder-change
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   2026-12-16 — Initial (security review portion 18, F-86b592ac49, coherence C3).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 import {
     openDaemon, keysByAgent, mintWith, tokenOf, until, mcpOauthCredential, mcpInitialize, mcpCall, refreshMcp,
     startWebhook, type McpOauthCredential,
@@ -115,7 +117,7 @@ try {
     await test('a move ends the delivery targets the first machine registered: a turn no longer reaches its address', async () => {
         const gaii = gaiiOf('roamer');
         assert((await targetsOf(gaii)).length === 0, `the owner sees no target left for roamer, got ${JSON.stringify(await targetsOf(gaii))}`);
-        assert(await sendAndCount(gaii, 'after the move', 'machine-a', 1500) === 0, 'a turn sent after the move must not reach the first machine\'s address');
+        assert(await wholeWait(() => sendAndCount(gaii, 'after the move', 'machine-a', 1500)) === 0, 'a turn sent after the move must not reach the first machine\'s address');
     });
 
     await test('use kept: the new key mints at once, opens an MCP session, and one new consent connects the AI again', async () => {

@@ -33,6 +33,7 @@
  *   behind the server's back (helpers/seed-password.ts seedSignInLink).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-code-key-first-sign-in
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   v1.4.1 — 2026-12-24 — The account is erased with its new password, which the erasure asks for now.
  *   v1.4.0 — 2026-12-21 — A code under 20 characters does not sign in alone and still signs in with the
  *     username; the mint answers key_alone. The key-alone codes are 20 characters or more.
@@ -52,6 +53,7 @@ import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { sign } from '../src/auth/keypair.js';
 import { openListenStream } from './helpers/mcp-listen.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 const STAMP = `${Date.now() % 1_000_000}${Math.floor(Math.random() * 100)}`;
 
@@ -287,7 +289,7 @@ await test('the first sign-in closes the open MCP stream of an agent key from be
     assert(proved.status === 200 && typeof proved.body.data?.token === 'string', `verify-email ${proved.status}: ${JSON.stringify(proved.body?.error)}`);
     const stream = await openListenStream(BASE, proved.body.data.token as string);
     try {
-        assert(!(await stream.ended(300)), 'the stream is open before the first sign-in');
+        assert(!(await wholeWait(() => stream.ended(300))), 'the stream is open before the first sign-in');
         const first = await login(holder, code);
         assert(first.status === 200 && first.body.data.key_credentials?.agent_keys_ended === 1, `first sign-in ${first.status}: ${JSON.stringify(first.body?.data?.key_credentials ?? first.body?.error)}`);
         assert(await stream.ended(3000), 'the agent\'s open MCP stream from before the first sign-in is still open');
@@ -299,7 +301,7 @@ await test('the first sign-in closes the open MCP stream of an agent key from be
     const minted = await agentTokenWith(entered.body.data.agent.gaii, entered.body.data.agent_private_key);
     assert(minted.status === 200, `the new agent key mints a token: ${minted.status}`);
     const again = await openListenStream(BASE, minted.body.data.token as string);
-    try { assert(!(await again.ended(1000)), 'the stream the new key opened stays open'); } finally { await again.cancel(); }
+    try { assert(!(await wholeWait(() => again.ended(1000))), 'the stream the new key opened stays open'); } finally { await again.cancel(); }
 });
 
 await test('kept: a holder with no agent key from before the first sign-in is told of none', async () => {

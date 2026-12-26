@@ -22,12 +22,14 @@
  *   THIS SUITE OPENS A REAL TUNNEL, as e2e-agent-holder-change does: the test is the connector.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-push-registrant
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   2026-12-16 — The unchanged-list read compares with sameJson, not JSON text (check:json-text-compare).
  *   2026-12-16 — Initial (security review portion 19).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 import { sameJson } from './helpers/same-json.js';
 import { openDaemon, keysByAgent, keyFromBase64, mintWith, tokenOf, until, mcpInitialize, mcpCall, startWebhook } from './helpers/enrol-daemon.js';
 
@@ -117,7 +119,7 @@ try {
         const left = await labelsOf(rotor);
         assert(JSON.stringify(left) === JSON.stringify(['owner-for-rotor', 'seat-for-rotor']), `only the owner's and the sibling's targets stay, got ${JSON.stringify(left)}`);
         assert(!(await labelsOf(seat.gaii)).includes('rotor-for-seat'), `the old key's target for the sibling is gone: ${JSON.stringify(await labelsOf(seat.gaii))}`);
-        assert(await sendAndCount(rotor, 'after the rekey', 'rotor-own', 1500) === 0, 'a turn no longer reaches the old key\'s address');
+        assert(await wholeWait(() => sendAndCount(rotor, 'after the rekey', 'rotor-own', 1500)) === 0, 'a turn no longer reaches the old key\'s address');
         assert(hook.received.some(x => x.body?.token === 'owner-for-rotor' && x.body?.message?.parts?.[0]?.text === 'after the rekey'), 'the owner\'s target hears the turn');
     });
 

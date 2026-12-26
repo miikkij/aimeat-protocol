@@ -30,6 +30,7 @@
  *   test/e2e-two-process-bus.ts run with it on.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-single-process-lease
  * @version-history
+ *   2026-12-26 — The waits that prove nothing comes, or how soon it does, keep their time (helpers/whole-wait.ts).
  *   v1.0.0 -- 2026-11-05 -- Initial (codebase analysis 2026-11-03, decision 6a of 2026-11-05).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -40,6 +41,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, counts, finish, test } from './helpers/harness.js';
+import { wholeWait } from './helpers/whole-wait.js';
 
 const PORT_A = 28871;
 const PORT_B = 28872;
@@ -210,13 +212,13 @@ try {
     await test('1. A process of a new name runs the @activate schedules at its start while the previous lease stands', async () => {
         const began = Date.now();
         let runs = runsBefore;
-        while (runs <= runsBefore && Date.now() - began < AT_ONCE_MS) { await sleep(500); runs = await runsOf(BASE_B, scheduleId); }
+        await wholeWait(async () => { while (runs <= runsBefore && Date.now() - began < AT_ONCE_MS) { await sleep(500); runs = await runsOf(BASE_B, scheduleId); } });
         assert(runs > runsBefore, `the @activate schedule did not run on B (runs ${runsBefore} before, ${runs} after ${Math.round((Date.now() - readyAt) / 1000)} s)`);
         assert(!logs.B.includes('another node process ran the'), 'B says another node process ran the @activate jobs');
     });
 
     await test('2. The same process takes the previous process\'s queued AI job at once, and fails the one that was running', async () => {
-        const endQueued = await waitFor(BASE_B, idQueued, ['done', 'failed', 'cancelled'], AT_ONCE_MS);
+        const endQueued = await wholeWait(() => waitFor(BASE_B, idQueued, ['done', 'failed', 'cancelled'], AT_ONCE_MS));
         const tookMs = Date.now() - readyAt;
         assert(endQueued.state === 'done', `the queued job ended ${endQueued.state} ${JSON.stringify(endQueued.error)}`);
         const endRunning = await waitFor(BASE_B, idRunning, ['done', 'failed', 'cancelled'], 10_000);
