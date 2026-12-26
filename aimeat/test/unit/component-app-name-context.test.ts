@@ -11,6 +11,7 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-app-name-context.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An app that moved means its author's own by the author's dates.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,7 +22,7 @@ import { loadConfig } from '../../src/config.js';
 import { newAppId } from '../../src/utils/app-id.js';
 import type { AppRecord, CortexExtensionRecord, ExtensionRecord, Storage } from '../../src/storage/interface.js';
 import type { AppManifest } from '../../src/storage/types/apps.js';
-import { findExtension, readExtensionFile, readExtensionMemory } from '../../src/services/component/address.js';
+import { cortexMeantInPage, findExtension, readExtensionFile, readExtensionMemory } from '../../src/services/component/address.js';
 import { appNameContext, appNamesSince, nameReaderOfRequest } from '../../src/services/component/app-name-context.js';
 import { useComponentNaming } from '../../src/services/component/name-context.js';
 import { withOwnLibraries } from '../../src/services/component/page-libraries.js';
@@ -132,6 +133,35 @@ describe('the date an app\'s plain names are judged by', () => {
             expect(await inApp(a, `${ann}/${filename}`), `${at}: ${filename}`).toBe(stored);
         }
         expect(await appNamesSince(a.deps, ann, 'old-copy.html'), `${at}: a copy of the copy too`).toBe(day(2));
+    }));
+
+    it('an app that moved goes on meaning its author\'s own beside the platform\'s, by the author\'s dates', () => each(async (a) => {
+        const { storage, at, op, ann, bea, n } = a;
+        await storage.createExtension(ext(n, op));
+        await storage.createCortexExtension(cortex(n, op));
+        await publish(storage, ann, 'old.html', day(2));
+        await storage.createExtension(ext(`${ann}/${n}`, ann, day(5)));
+        await storage.createCortexExtension(cortex(`${ann}/${n}`, ann, day(5)));
+        await publish(storage, ann, 'new.html', day(9));
+        const copied = await storage.getAppByOwnerName(ann, 'new.html');
+        const fork = await forkApp(storage, config, { source: copied!, callerOwner: bea, callerGhii: ghii(bea), callerGaii: ghii(bea), newFilename: 'copy.html', publishGate: undefined } as never);
+        expect('refusal' in fork ? fork.refusal : null, at).toBeNull();
+        await transfer(storage, ann, bea, 'old.html');
+        await transfer(storage, ann, bea, 'new.html');
+        // The new owner's own install changes neither.
+        await storage.createExtension(ext(`${bea}/${n}`, bea, day(8)));
+        const read = (app: string): Promise<string | null> =>
+            readExtensionMemory(storage, `ext:${n}`, appNameContext(a.deps, app, null), stored => Promise.resolve(stored));
+        for (const visitor of [null, ann, bea, op]) {
+            expect(await inApp(a, `${bea}/new.html`, visitor), `${at}: made after the author's install, for ${visitor}`).toBe(`${ann}/${n}`);
+            expect(await inApp(a, `${bea}/old.html`, visitor), `${at}: made before it, for ${visitor}`).toBe(n);
+        }
+        expect(await read(`${bea}/new.html`), `${at}: its memory`).toBe(`ext:${ann}/${n}`);
+        expect(await read(`${bea}/old.html`), `${at}: the older one's memory`).toBe(`ext:${n}`);
+        const page = async (file: string): Promise<string | null> => (await cortexMeantInPage(storage, n, appNameContext(a.deps, `${bea}/${file}`, null)!))?.name ?? null;
+        expect(await page('new.html'), `${at}: its library`).toBe(`${ann}/${n}`);
+        expect(await page('old.html'), `${at}: the older one's library stays as written`).toBeNull();
+        expect(await inApp(a, `${bea}/copy.html`), `${at}: a copy by another account keeps the platform's`).toBe(n);
     }));
 
     it('another account\'s app, copied: the platform\'s where there is one, else the account it came from', () => each(async (a) => {

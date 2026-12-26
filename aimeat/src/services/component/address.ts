@@ -41,6 +41,10 @@
  *   withOwnerFields · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-26 — In an app that moved to another account, a plain name beside a plain record means the
+ *     author's own where the app was made after the author took it (findForCode, cortexMeantInPage). A
+ *     cortex asked for in full, `<owner>/<name>`, meets the plain record its account holds, so one
+ *     account no longer installs one cortex twice under one full name (placeInstall).
  *   2026-12-26 — An answer adds `stored_name` beside `owner` and `full_name` (nameFieldsOf): a page could
  *     not name the memory area or the scheduler's rows of an extension stored as `<owner>/<name>`.
  *   2026-12-26 — A plain name another account takes between the reads of one placement puts the new cortex
@@ -204,21 +208,34 @@ async function findForCaller<T extends Named>(look: NameLook<T>, caller: string 
 }
 
 /** Does a plain name in this code mean its owner's own record, before anything else is asked? */
-async function meansOwn(code: NameContext, bare: Named | null, own: Named): Promise<boolean> {
+async function meansOwn(code: Pick<NameContext, 'writtenAt'>, bare: Named | null, own: Named): Promise<boolean> {
   if (bare ? tookNameAfter(bare, own) : !own.nameSince) return true;
   return !!own.nameSince && isAfter(await code.writtenAt(), own.nameSince);
 }
 
 /**
+ * The own record of the account that wrote this code, where a plain name in it meant that one beside the
+ * plain record `bare` before the code moved to its present owner. Null for code that never moved, for a
+ * copy, and for a name the author took under their own after they wrote the code.
+ */
+async function authorsOwn<T extends Named>(look: NameLook<T>, code: NameContext, bare: T): Promise<T | null> {
+  const author = code.origin ? (await code.origin()).author : undefined;
+  if (!author || author.owner === code.owner) return null;
+  const theirs = await ownRecord(look, author.owner);
+  return theirs && await meansOwn(author, bare, theirs) ? theirs : null;
+}
+
+/**
  * A plain name written in code. The bare record first, as for a caller, with one addition: in code
  * created after its owner took the name under their own, it means the owner's own. Code older than that
- * is answered as if the owner had none, so an install moves nothing that was published before it.
+ * is answered as if the owner had none, so an install moves nothing that was published before it. An app
+ * that moved to another account goes on meaning its author's by the same dates.
  */
 async function findForCode<T extends Named>(look: NameLook<T>, code: NameContext): Promise<T | null> {
   const bare = await look.get(look.address);
   const own = await ownRecord(look, code.owner);
   if (own && await meansOwn(code, bare, own)) return own;
-  if (bare || look.address.includes('/') || look.address.includes('@')) return bare ?? own;
+  if (bare || look.address.includes('/') || look.address.includes('@')) return (bare && await authorsOwn(look, code, bare)) ?? bare ?? own;
   // No bare record. The accounts the code came from are asked before anybody else's: a copy of an app,
   // or an app that moved to another account, goes on reaching what it was written against.
   const origin = code.origin ? await code.origin() : null;
@@ -246,13 +263,16 @@ async function findForCode<T extends Named>(look: NameLook<T>, code: NameContext
  * The cortex a plain library address in an app's page (`/v1/cortex/<name>/libs/...`) means where that
  * address does not answer it by itself, or null: the page is then right as it is. The address is one for
  * everybody and is answered without a caller, so this names only the owner's own cortex in an app made
- * after it was installed, and, where the address reaches nothing, the one of the account the app came
- * from. An own cortex from before `nameSince` was never reached by its plain address beside another one.
+ * after it was installed, the author's own in an app that moved to another account, and, where the
+ * address reaches nothing, the one of the account the app came from. An own cortex from before `nameSince` was never reached by its plain address beside another one.
  */
 export async function cortexMeantInPage(storage: Storage, name: string, code: NameContext): Promise<CortexExtensionRecord | null> {
   const look = cortexLook(storage, name);
   const own = await ownRecord(look, code.owner);
-  if (own?.nameSince && await meansOwn(code, await look.get(name), own)) return own;
+  const bare = await look.get(name);
+  if (own?.nameSince && await meansOwn(code, bare, own)) return own;
+  const authors = bare ? await authorsOwn(look, code, bare) : null;
+  if (authors) return authors;
   if (!code.origin || await findForCaller(look, null, 'call')) return null;
   for (const account of (await code.origin()).accounts) {
     const theirs = await ownRecord(look, account);
@@ -465,6 +485,10 @@ async function placeInstall<T extends Named>(
     const held = await heldUnderPlainName(kind, get, by, askedName);
     if (held) return { existing: held, name: held.name, shortName, notice: null };
     if (await get(askedName)) return newPlace(storage, kind, by, namespacedName(by.owner, askedName), shortName);
+  } else if (parts.owner === by.owner && !(await get(askedName))) {
+    // The account's plain record already has this full name: a second one would share its exact address.
+    const plain = await get(shortName);
+    if (plain && holds(plain.installedBy, by.owner)) return { existing: plain, name: plain.name, shortName, notice: null };
   }
   const placed = await installNameFor(storage, kind, by, askedName);
   const existing = await get(placed.name);
@@ -655,6 +679,11 @@ async function readByMeaning<T>(
     if (isCode(who) ? await meansOwn(who, bare, own) : bare && tookNameAfter(bare, own)) {
       return (await read(own.name)) ?? (writtenToo ? read(name) : null);
     }
+  }
+  if (isCode(who)) {
+    const bare = await look.get(name);
+    const authors = bare ? await authorsOwn(look, who, bare) : null;
+    if (authors) return (await read(authors.name)) ?? (writtenToo ? read(name) : null);
   }
   const written = await read(name);
   if (written !== null) return written;

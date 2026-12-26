@@ -19,6 +19,7 @@
  *   const ext = await findExtension(storage, 'weather', writtenByOwner(cap.registeredBy, cap.createdAt));
  *   useComponentNaming(() => config.extensionComponentNames);   // at start
  * @version-history
+ *   v1.1.0 — 2026-12-26 — CodeOrigin.author: who wrote code that moved to another account, and when.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { ComponentNaming } from '../../config/extension-load.js';
@@ -28,6 +29,8 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 export interface CodeOrigin {
   accounts: string[];
   createdAt: string | null;
+  /** Set for code its author wrote and gave to another account: whose it was, and the date its names are judged by. */
+  author?: Pick<NameContext, 'owner' | 'writtenAt'>;
 }
 
 /** The account a plain name written in code is read for, and what else decides it. */

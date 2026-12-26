@@ -13,8 +13,9 @@
  *   exact address the same caller may use, and what the caller may do there is decided from the session.
  *
  *   WHEN THE APP WAS WRITTEN is its stable id's date, which a republish does not change. An app another
- *   account wrote (a transfer, a fork) has no such date: its plain names meant the platform's there, so
- *   they never move to an extension its new owner has. A fork of the owner's own app keeps the original's
+ *   account wrote (a transfer, a fork) has no such date, so its plain names never move to an extension its
+ *   new owner has. A transferred app states its author and the author's date (`origin.author`), so a name
+ *   that meant the author's own there goes on meaning it (Jouni, 2026-12-26). A fork states none. A fork of the owner's own app keeps the original's
  *   date (`manifest.forkedFrom.namesSince`, services/app/lifecycle.ts forkApp).
  *
  *   A NAME A LIBRARY WRITES is its installer's, and a call from the page does not say which file it came
@@ -24,6 +25,7 @@
  *   const who = await nameReaderOfRequest({ storage, config }, req, req.params.name);
  *   const ext = await findExtension(storage, req.params.name, who);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A transferred app states its author and the date the author's names are judged by.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -118,11 +120,15 @@ async function readAppFacts(deps: Deps, owner: string, filename: string): Promis
     const source = await storage.getAppIdentityByName(next.owner, next.filename);
     next = source ? await forkSourceOf(storage, source) : null;
   }
-  // The code is the owner's own only when they made the app and did not copy it from somebody else.
-  const own = author === owner && (!fork || fork.owner === author);
+  // The code is its first owner's own only when they made the app and did not copy it from somebody else.
+  const authored = !fork || fork.owner === author;
+  const since = fork?.namesSince !== undefined ? fork.namesSince : id.createdAt;
   return {
-    writtenAt: !own ? null : fork?.namesSince !== undefined ? fork.namesSince : id.createdAt,
-    origin: { accounts: [...new Set(accounts)].filter(a => a !== owner), createdAt: id.createdAt },
+    writtenAt: authored && author === owner ? since : null,
+    origin: {
+      accounts: [...new Set(accounts)].filter(a => a !== owner), createdAt: id.createdAt,
+      ...(authored && author !== owner ? { author: { owner: author, writtenAt: () => Promise.resolve(since) } } : {}),
+    },
   };
 }
 

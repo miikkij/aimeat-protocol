@@ -16,6 +16,8 @@
  *   moved app go on reaching what they were written against.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-own-and-platform-names
  * @version-history
+ *   v1.2.0 — 2026-12-26 — An app that moved goes on calling its author's own beside the platform's, and one
+ *     account does not install one library under its plain and its full name.
  *   v1.1.0 — 2026-12-26 — The lists and the details answer `owner`, `full_name` and `stored_name`, and the
  *     operator switches off and removes one of two of a name while the other stays.
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -324,6 +326,38 @@ async function part(mode: Mode): Promise<void> {
                 const got = await inApp(`${carol.name}/${file}`, HELD, visitor);
                 assert(got === ann.name, `${file} for ${who}: ${got}`);
             }
+        }
+    });
+
+    await test('an app made after its author\'s own install goes on calling the author\'s when it moves to another account', async () => {
+        const app = f('gift');
+        await publish(ann, app, N, LIB);
+        const id = (await storage.getAppIdentityByName(ann.name, app))!.appId;
+        ok(await send(ann, 'POST', `/v1/apps/${id}/transfer`, { to: carol.name }), 'offer the app');
+        ok(await send(carol, 'POST', `/v1/apps/${id}/transfer/accept`, {}), 'carol takes it');
+        for (const [who, visitor] of all) {
+            const got = await inApp(`${carol.name}/${app}`, N, visitor);
+            assert(got === ann.name, `${app} for ${who}: ${got}`);
+        }
+        const lib = await libraryOf(`${carol.name}/${app}`);
+        assert(lib.who === ann.name, `its library: ${short(lib)}`);
+        const plain = await direct(carol, N);
+        assert(plain === op.name, `outside the app the plain name stays the platform's: ${plain}`);
+    });
+
+    await test('an account that holds a library under the plain name does not install it again under the full one', async () => {
+        const full = `${op.name}/${LIB}`;
+        const install = (by: Person, name: string) => send(by, 'POST', '/v1/cortex', { manifest: cxManifest(name, '2.0.0'), libs: { 'v.js': "window.WHO = 'twice';" } });
+        for (const name of [LIB, full]) {
+            const again = await install(op, name);
+            assert(again.status === 409 && String(again.body.error?.message).includes('already installed'), `${name}: ${again.status} ${short(again.body)}`);
+        }
+        const listed = ok(await send(op, 'GET', '/v1/cortex?limit=500'), 'the operator\'s list').body.data;
+        const mine = (listed.extensions ?? listed.items ?? listed).filter((c: any) => c.full_name === full);
+        assert(mine.length === 1 && mine[0].version === '1.0.0', `one record under ${full}: ${short(mine)}`);
+        for (const address of [LIB, full]) {
+            const js = await (await fetch(`${BASE}/v1/cortex/${address}/libs/v.js`)).text();
+            assert(js.includes(op.name), `${address} keeps its bytes: ${js.slice(0, 80)}`);
         }
     });
 

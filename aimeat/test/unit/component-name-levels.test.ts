@@ -10,6 +10,7 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-name-levels.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — One account does not hold one cortex under its plain and its full name.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -143,6 +144,22 @@ describe('where an install lands', () => {
         if (!there) await storage.createCortexExtension(cortex(shipped, 'system@node'));
         expect((await placeCortexInstall(storage, { owner: bea }, cortex(shipped, bea))).takenByOther, `${at}: ${shipped}`).toBe(true);
         if (!there) await storage.deleteCortexExtension(shipped);
+    }));
+
+    it('a cortex its account holds under the plain name is not installed again under the full name', () => each(async ({ storage, at, op, ann, bea, n }) => {
+        await storage.createCortexExtension(cortex(n, ann));
+        for (const asked of [n, `${ann}/${n}`]) {
+            const place = await placeCortexInstall(storage, { owner: ann }, { name: asked });
+            expect([place.existing?.name, place.name, place.takenByOther], `${at}: ${asked}`).toEqual([n, n, false]);
+        }
+        const other = await placeCortexInstall(storage, { owner: bea }, { name: `${bea}/${n}` });
+        expect([other.existing, other.name], `${at}: another account's own`).toEqual([null, `${bea}/${n}`]);
+        // Two that one account installed before the rule: each is still met by its own name.
+        await storage.createCortexExtension(cortex(`${ann}/${n}`, ann, day(3)));
+        for (const asked of [n, `${ann}/${n}`]) {
+            expect((await placeCortexInstall(storage, { owner: ann }, { name: asked })).existing?.name, `${at}: ${asked}, installed twice before`).toBe(asked);
+        }
+        expect((await placeCortexInstall(storage, { owner: op, operator: true }, { name: `${op}/${n}` })).name, at).toBe(`${op}/${n}`);
     }));
 
     it('the date is stored once: an update of the record keeps it', () => each(async ({ storage, at, ann, n }) => {
