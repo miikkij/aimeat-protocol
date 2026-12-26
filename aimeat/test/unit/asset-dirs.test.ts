@@ -10,12 +10,13 @@
  *   fails on the candidate list this replaced.
  * @usage pnpm test -- asset-dirs
  * @version-history
+ *   2026-12-26 — Every caller in src/ passes a folder one level under src/.
  *   v1.0.0 -- 2026-09-08 -- Initial, with the four layouts.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, normalize, relative, sep } from 'node:path';
 import { assetDirCandidates, resolveAssetDir } from '../../src/server-bootstrap/asset-dirs.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aimeat-asset-dirs-'));
@@ -74,6 +75,24 @@ describe('asset tree resolution, per install layout', () => {
         const root = layout('bare', ['dist/src/server-bootstrap']);
         const serverDir = join(root, 'dist', 'src', 'server-bootstrap');
         expect(resolveAssetDir('static', serverDir, elsewhere)).toBeUndefined();
+    });
+});
+
+describe('the callers', () => {
+    // The candidates count two folders up from the caller, to the package root. A module that lies
+    // deeper and passes its own folder finds the tree in a checkout and nothing in a built node.
+    it('each pass a folder one level under src/', () => {
+        const src = join(import.meta.dirname, '..', '..', 'src');
+        const seen: string[] = [];
+        for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
+            const text = readFileSync(join(src, file), 'utf8');
+            for (const [, up] of text.matchAll(/resolveAssetDir\('\w+',\s*(join\()?(?:dirname\(fileURLToPath\(import\.meta\.url\)\)|__dirname)/g)) {
+                const base = relative(src, normalize(join(src, dirname(file), up ? '..' : '.')));
+                seen.push(`${file.split(sep).join('/')}: ${base.split(sep).length}`);
+            }
+        }
+        expect(seen.length).toBeGreaterThan(8);
+        expect(seen.filter(s => !s.endsWith(': 1'))).toEqual([]);
     });
 });
 

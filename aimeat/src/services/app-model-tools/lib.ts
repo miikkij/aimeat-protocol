@@ -8,6 +8,8 @@
  * @structure ModelCollection · ModelCalls · modelLib()
  * @usage const { nodeModel } = await modelLib(); const model = nodeModel(block, calls, null);
  * @version-history
+ *   2026-12-26 — A built node finds the static tree: it was looked for one folder too deep, so every tool
+ *     of a data model answered 502 there.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { dirname, join } from 'node:path';
@@ -80,7 +82,8 @@ let lib: Promise<ModelLib> | null = null;
 /** The library, loaded once (src/static in a checkout, dist/static in a package). */
 export function modelLib(): Promise<ModelLib> {
   lib ??= (async () => {
-    const dir = resolveAssetDir('static', dirname(fileURLToPath(import.meta.url)), process.cwd());
+    // The candidates are counted from a folder one level under src/, and this one lies a level deeper.
+    const dir = resolveAssetDir('static', join(dirname(fileURLToPath(import.meta.url)), '..'), process.cwd());
     if (!dir) throw new Error('The static tree is not on this node, so the data library cannot be loaded.');
     return await import(pathToFileURL(join(dir, 'sdk-libs', 'data', 'model-node.js')).href) as ModelLib;
   })();
