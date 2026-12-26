@@ -27,7 +27,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { loadServedProvenance, type ServedProvenance } from '../ai/provenance-marks.js';
-import { appReadRefusal, type AppReader } from './read-gate.js';
+import type { AppReader } from './read-gate.js';
+import { appReadRefusal } from './stranger-gate.js';
 
 /** A refusal, with the HTTP status the REST route answers and the code both surfaces carry. */
 export interface AppVersionsRefusal {

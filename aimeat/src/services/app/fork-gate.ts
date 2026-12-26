@@ -46,7 +46,8 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { appIsPaced, appToll } from './pacing.js';
 import { currentAppRow } from './served-protection.js';
-import { signInGateOf, accountAppReader, codedFromStranger } from './read-gate.js';
+import { signInGateOf, accountAppReader } from './read-gate.js';
+import { codedFromStranger } from './stranger-gate.js';
 import { appCodeMatches } from './access-code.js';
 import { hasLicenseUnderAnyName } from './transfer/former-names.js';
 
@@ -98,7 +99,7 @@ export async function forkSourceFor(
     // refuses (an app opened to one organism, and the caller not in it) is refused here as well.
     if (audience && !isOperator) return { ok: false, refusal: { gate: 'audience', account: audience.account } };
     // An unlisted app behind a code that is not open for forking is a missing one to a caller who does
-    // not know it (read-gate.ts codedFromStranger). One its owner opened for forking asks its code below.
+    // not know it (stranger-gate.ts codedFromStranger). One its owner opened for forking asks its code below.
     if (!isOperator && !sameOwner && !source.forkable) {
         const unknown = await codedFromStranger(storage, source, current, accountAppReader(caller.auth, caller.owner));
         return { ok: false, refusal: { gate: unknown ? 'missing' : 'not-forkable' } };
