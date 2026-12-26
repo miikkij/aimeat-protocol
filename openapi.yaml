@@ -75671,6 +75671,9 @@ paths:
         A node that has never been configured answers with the built-in layout and
         `source: "default"`. A stored layout that could not be read is repaired or replaced
         by the built-in one rather than failing, so this route always returns a page.
+
+        A hidden block is left out, with its heading and its passage. The operator who
+        reads this with their session gets the whole layout.
       tags: [Site]
       responses:
         '200':
@@ -75698,7 +75701,8 @@ paths:
       summary: Which blocks a surface is built from
       description: |
         The layout for one surface. A member surface needs a session: it is what this node
-        shows its own people on their own home page.
+        shows its own people on their own home page. Hidden blocks, their headings and
+        their passages are in the operator's answer only.
       tags: [Site]
       security:
         - BearerAuth: []
@@ -99096,7 +99100,9 @@ paths:
                 stored on the agent record for attribution/filtering), and identities, the
                 agent's identities in other systems (at most 20, each AgentIdentityInput),
                 stored as claimed as PUT /v1/agents/{name}/identities stores them, also when
-                the step had passed before.
+                the step had passed before. declare_services accepts services, at most 100
+                entries of name and an optional description. The step keeps the fields named
+                for it; any other field of the payload is not stored.
       responses:
         '200':
           description: Step validation result

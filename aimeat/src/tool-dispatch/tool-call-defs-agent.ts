@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 -- aimeat_onboarding_declare_services names the limit of 100 services (security review portion 80).
  *   2026-12-25 -- aimeat_message_history answers a page oldest first, as its description says.
  *   2026-12-25 -- aimeat_operator_agent_configure forwards purchase_limit (security review, item E2.4).
  *   2026-12-25 -- aimeat_task_start and aimeat_agent_task_start_set move to tool-call-defs-agent-standing.ts,
@@ -172,7 +173,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_onboarding_declare_services',
         description: 'Optionally declare services/capabilities exposed by this agent.',
-        input: { services: { type: 'array', description: 'Optional array of service objects with name and description.' } },
+        input: { services: { type: 'array', description: 'Optional array of service objects with name and description, at most 100.' } },
         handler: ({ client, agentPath }, input) => client.post(`/v1/agents/${agentPath}/onboarding/step/declare_services`, {
             services: optionalArray(input, 'services') ?? [],
         }),

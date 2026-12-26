@@ -22,7 +22,9 @@
  *                                                     version over it when that differs ('update'),
  *                                                     else nothing ('current')
  *     the stored record does NOT match the fingerprint → somebody changed it on this node: leave it,
- *                                                     and say so in the log ('keep-edited')
+ *                                                     and say so in the log ('keep-edited'); when it
+ *                                                     equals this build's version, take the fingerprint
+ *                                                     ('adopt'): a start ended before writing it
  *     the record is held by another principal        → the same ('keep-edited'): a schema lock or a
  *                                                     registration that names a person is theirs
  *     no fingerprint (seeded before this existed)    → adopt it when it already equals this build's
@@ -56,6 +58,8 @@
  *   const action = await seedStamped(storage, { store: 'profile-schema', name: keyPattern, shipped,
  *     read: async () => ..., write: async (content, action, live) => ... });
  * @version-history
+ *   v1.0.1 -- 2026-12-26 -- A record equal to this build under an older stamp is adopted: a start that ended
+ *     before the stamp was written ended the record's updates (security review portion 80).
  *   v1.0.0 -- 2026-11-21 -- Initial: the skill seeder's fingerprint rule for every create-if-missing
  *     seed (docs/pitfalls.md §88, now deleted).
  */
@@ -73,7 +77,7 @@ export type StampedSeedAction =
   | 'create'
   /** Unchanged since the seed wrote it, and this build ships a different version: written over. */
   | 'update'
-  /** Seeded before stamps existed and equal to this build's version: the stamp is written, nothing else. */
+  /** Equal to this build's version, with no stamp or with the stamp of an earlier one: the stamp is written, nothing else. */
   | 'adopt'
   /** Unchanged and already this build's version. */
   | 'current'
@@ -111,7 +115,9 @@ export function decideStampedSeed(live: string | null, stamp: string | null, shi
   if (live === null) return 'create';
   if (evidence.heldByOther) return 'keep-edited';
   if (stamp === null) return live === shipped ? 'adopt' : evidence.untouchedWithoutStamp ? 'update' : 'keep-unknown';
-  if (live !== stamp) return 'keep-edited';
+  // Another content than the stamp's that equals this build's: a start that ended between the record
+  // and its stamp, or a person who wrote the same. Nothing is lost by taking the stamp either way.
+  if (live !== stamp) return live === shipped ? 'adopt' : 'keep-edited';
   return live === shipped ? 'current' : 'update';
 }
 

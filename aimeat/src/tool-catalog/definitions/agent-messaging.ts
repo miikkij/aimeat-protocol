@@ -5,6 +5,7 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_onboarding_declare_services takes at most 100 services (security review portion 80).
  *   2026-12-25 — aimeat_agents_list and aimeat_agent_basics_get drop scopeEnforcedFrom: agent:read applies.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_agent_identities takes "remove", and aimeat_agent_description_set writes another
@@ -123,6 +124,7 @@ import { LinkSchema } from '../input-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { AgentIdentityListSchema } from '../../models/agent-identity-schemas.js';
 import { AgentDirectivesInputSchema } from '../../models/agent-directives-schemas.js';
+import { MAX_DECLARED_SERVICES } from '../../models/agent-onboarding-schemas.js';
 import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere, connectorOnly } from './types.js';
@@ -200,10 +202,10 @@ export const agentMessagingTools = [
         visibility: agentEverywhere,
         annotations: { title: 'Declare Agent Services', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['agent', 'service'],
-        input: { services: { type: 'array', description: 'Optional array of service objects with name and description.', zod: z.array(z.object({
+        input: { services: { type: 'array', description: 'Optional array of service objects with name and description, at most 100.', zod: z.array(z.object({
             name: z.string().max(INPUT_LIMITS.name).describe('Service name'),
             description: z.string().max(INPUT_LIMITS.description).optional().describe('Short service description'),
-        })) } },
+        })).max(MAX_DECLARED_SERVICES) } },
     },
     {
         name: 'aimeat_agent_capabilities_report',

@@ -32,6 +32,8 @@
  *   MIN_CRON_GAP_MS · MAX_SUBSCRIPTIONS_PER_WRITER · isDue · windowOf · recipientsOf · ReportMemo ·
  *   buildReport · runReportSubscriptions
  * @version-history
+ *   v1.3.2 — 2026-12-26 — A report is stored only for a reader with an account on this node at the send
+ *     (`accountSince` of notify; security review portion 80).
  *   v1.3.1 — 2026-12-23 — A cron cadence's next time is looked for in the next 50 years only
  *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.3.0 — 2026-12-11 — A cron cadence waits an hour between sends, one writer's due
@@ -383,6 +385,9 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
         // Past the writer's share of this run the subscription stays due and is built on the next run.
         const share = built.get(writerGhii) ?? 0;
         if (share >= MAX_SUBSCRIPTIONS_PER_WRITER) continue;
+        // Read before the readers are: a reader whose account is erased while the report is built gets
+        // no notice, and neither does a later holder of the name.
+        const accountSince = new Date().toISOString();
         const to = await recipientsOf(storage, config, writerGhii, sub);
         if (!to.ok) { if (sub.lastSkip !== to.reason) await stamp(storage, rec, { lastSkip: to.reason, lastSkipDetail: undefined }); continue; }
         built.set(writerGhii, share + 1);
@@ -398,6 +403,7 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
             body: report.text,
             link: '/v1/profile?tab=reports',
             i18n: { key: report.i18nKey, vars: report.vars },
+            accountSince,
           });
         }
         sent++;

@@ -26,6 +26,8 @@
  * @structure siteLayoutRouter(config, storage)
  * @usage Mounted from siteRouter() so it inherits the site family's LB guard.
  * @version-history
+ *   v1.5.0 — 2026-12-26 — The layout reads leave a hidden block, its heading and its passage out for
+ *     everyone but the operator (resolveFor; security review portion 80).
  *   v1.4.0 — 2026-12-25 — PUT /v1/site/layout/:surface answers `replaced_version`.
  *   v1.3.0 — 2026-11-14 — The import keeps the home's stored `contentsMenu` when the paste leaves it
  *     out (SurfaceLayoutService.keepContentsMenu), as a save does.
@@ -130,9 +132,19 @@ export function siteLayoutRouter(config: AimeatConfig, storage: Storage, require
         };
     }
 
+    /**
+     * The surface as this caller may read it. A block the operator hid is on no page, so its heading
+     * and its passage go to the operator only; the page itself never drew it.
+     */
+    async function resolveFor(req: Parameters<RequestHandler>[0], surface: SurfaceId) {
+        const resolved = await svc.resolve(surface);
+        if (req.auth && await svc.callerIsOperator(req.auth)) return resolved;
+        return { ...resolved, layout: SurfaceLayoutService.withoutHidden(resolved.layout) };
+    }
+
     // GET /v1/site/layout/portal — public: the SPA reads this before anyone has signed in.
-    router.get('/v1/site/layout/portal', async (_req, res) => {
-        const resolved = await svc.resolve('portal');
+    router.get('/v1/site/layout/portal', async (req, res) => {
+        const resolved = await resolveFor(req, 'portal');
         // A visitor is not the audience for a repair note; the operator reads those in the admin tab.
         res.json(success(config.nodeId, { ...await readLayoutBody(resolved), problems: [] }));
     });
@@ -141,8 +153,7 @@ export function siteLayoutRouter(config: AimeatConfig, storage: Storage, require
     router.get('/v1/site/layout/:surface', requireAuth(), async (req, res) => {
         const surface = surfaceOf(req, res);
         if (!surface) return;
-        const resolved = await svc.resolve(surface);
-        res.json(success(config.nodeId, await readLayoutBody(resolved)));
+        res.json(success(config.nodeId, await readLayoutBody(await resolveFor(req, surface))));
     });
 
     // PUT /v1/site/layout/:surface — store a layout. Refuses in full or writes in full.

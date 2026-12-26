@@ -25,6 +25,8 @@
  *   import { recordFirstMcpCall } from './funnel.js';
  *   void recordFirstMcpCall(storage, config, owner, platform);   // fire-and-forget at MCP init
  * @version-history
+ *   2026-12-26 — The AI detection record keeps one earlier reading, without the readings before it, and
+ *     names of at most 200 characters (security review portion 80).
  *   2026-12-23 — The reminder in Spanish and in the approved words; its ChatGPT line is the setup table's.
  *   2026-12-02 — The reminder's checklist says Claude needs Pro or higher (Solo walk C13).
  *   2026-11-30 — FIRST_MCP_CALL_KEY is ONBOARDING_KEYS.firstMcpCall, so home/state.ts reads it without
@@ -289,6 +291,19 @@ export interface AiDetection {
 /** The stored AI detection record, as far as the ordering below reads it. */
 type StoredAiDetection = { source?: string; client?: string | null; has_paid_plan?: boolean; meets_conditions?: boolean; [field: string]: unknown };
 
+/** The kept length of a model, vendor or app name read off a pasted page: well past any real one. */
+const MAX_AI_NAME = 200;
+
+/** A name as it is stored: a value that is not a text stays as it is. */
+function nameOf<T>(value: T): T | string {
+    return typeof value === 'string' ? value.slice(0, MAX_AI_NAME) : value;
+}
+
+/** A stored reading as it is kept beside the one that replaced it: its own fields, no reading before it. */
+function oneReading(stored: StoredAiDetection): StoredAiDetection {
+    return Object.fromEntries(Object.entries(stored).filter(([field]) => field !== 'superseded').map(([field, value]) => [field, nameOf(value)]));
+}
+
 export async function recordAiModelDetected(
     storage: Storage, config: AimeatConfig, owner: string, detection: AiDetection,
 ): Promise<void> {
@@ -319,15 +334,16 @@ export async function recordAiModelDetected(
         if (prev && !detection.supersedes && !refines && !answers && !(detection.source === 'asked' && prev.source !== 'asked')) return UNCHANGED;
         const now = new Date().toISOString();
         return {
-                model: detection.model, vendor: detection.vendor, client: detection.client,
+                model: nameOf(detection.model), vendor: nameOf(detection.vendor), client: nameOf(detection.client),
                 mcp: detection.mcp, source: detection.source, at: now,
-                ...(detection.unknownClient ? { unknown_client: detection.unknownClient } : {}),
-                ...(detection.resolvedClient ? { resolved_client: detection.resolvedClient } : {}),
+                ...(detection.unknownClient ? { unknown_client: nameOf(detection.unknownClient) } : {}),
+                ...(detection.resolvedClient ? { resolved_client: nameOf(detection.resolvedClient) } : {}),
                 ...(typeof detection.hasPaidPlan === 'boolean' ? { has_paid_plan: detection.hasPaidPlan } : {}),
                 ...(typeof detection.meetsConditions === 'boolean' ? { meets_conditions: detection.meetsConditions } : {}),
                 // What the page said, kept when the person's answer supersedes it — the gap
-                // between the two IS the measure of how much a model's self-report is worth.
-                ...(prev ? { superseded: prev } : {}),
+                // between the two IS the measure of how much a model's self-report is worth. The one
+                // earlier reading only: with its own `superseded` in it, the record held every paste.
+                ...(prev ? { superseded: oneReading(prev) } : {}),
         };
         }, { tag: 'onboarding-funnel' });
     } catch (err) {

@@ -9,6 +9,8 @@
  *   - validateStep(stepId, agentGaii, storage, body?) -- validates a single step
  *   - checkAutoSteps(agentGaii, onboarding, storage) -- checks all auto-validatable steps
  * @version-history
+ *   2026-12-26 -- A confirmed step stores the fields its schema names, not the whole request body
+ *     (security review portion 80).
  *   2026-12-16 -- validateAcceptTestTask starts the test task only while it is still queued (storage
  *     updateAgentTaskIf; security review portion 19, C3).
  *   v1.0.0 -- 2026-05-23 -- Initial creation for Agent Integration Phase B
@@ -120,7 +122,7 @@ function validateInstallSkill(body?: Record<string, unknown>): StepValidationRes
   return {
     passed: true,
     validationMethod: 'api_call',
-    details: body,
+    details: result.data as Record<string, unknown>,
   };
 }
 
@@ -138,10 +140,12 @@ async function validateCapabilities(agentGaii: string, storage: Storage): Promis
 }
 
 function validateReadDirectives(body?: Record<string, unknown>): StepValidationResult {
+  // The automatic check calls this with no body and records no details.
+  const parsed = body && STEP_SCHEMAS.read_directives!.safeParse(body);
   return {
     passed: true,
     validationMethod: 'api_call',
-    details: body,
+    details: parsed?.success ? parsed.data as Record<string, unknown> : undefined,
   };
 }
 
@@ -416,7 +420,7 @@ function validateDeclareServices(body?: Record<string, unknown>): StepValidation
   return {
     passed: true,
     validationMethod: 'api_call',
-    details: body ?? { services: [] },
+    details: result.data as Record<string, unknown>,
   };
 }
 

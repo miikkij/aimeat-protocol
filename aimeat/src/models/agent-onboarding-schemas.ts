@@ -9,6 +9,7 @@
  *   - Step-specific confirmation schemas (IdentifyPlatformSchema, etc.)
  *   - createDefaultSteps() -- factory for fresh onboarding step list
  * @version-history
+ *   2026-12-26 — declare_services takes at most MAX_DECLARED_SERVICES entries (security review portion 80).
  *   2026-12-14 — The set_avatar how-to example sends visibility 'private' (third walk, 14.12).
  *   2026-12-13 — capability_test, an optional step in every flow (order 18): one finished run of
  *     aimeat_hello_test. The full flow has 18 steps, task-runner 9, workstation 6.
@@ -421,11 +422,14 @@ export const ReadDirectivesSchema = z.object({
   confirmed: z.boolean().optional().default(true),
 });
 
+/** The services one agent declares in its onboarding, at most. */
+export const MAX_DECLARED_SERVICES = 100;
+
 export const DeclareServicesSchema = z.object({
   services: z.array(z.object({
     name: z.string().min(1).max(100),
     description: z.string().max(10_000).optional(),
-  })).default([]),
+  })).max(MAX_DECLARED_SERVICES, `An agent declares at most ${MAX_DECLARED_SERVICES} services. Put related ones together in one entry, and describe the rest as offers.`).default([]),
 });
 
 export const STEP_SCHEMAS: Partial<Record<OnboardingStepId, z.ZodType>> = {

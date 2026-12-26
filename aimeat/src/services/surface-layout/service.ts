@@ -27,6 +27,9 @@
  *   const svc = new SurfaceLayoutService(config, storage);
  *   const { layout, degraded } = await svc.resolve('home');
  * @version-history
+ *   v1.6.0 — 2026-12-26 — A passage named by the node belongs to one surface (ownPassages): two surfaces
+ *     with a block of the same key wrote and read one record. withoutHidden(): the layout as its readers
+ *     get it; the record of a passage in a hidden portal block is stored 'owner' (security review portion 80).
  *   v1.5.0 — 2026-12-25 — A write answers `replacedVersion`, read from the write itself: a second read of the
  *     history named another writer's version when two set the page at the same moment. The write is
  *     conditioned on the version it read, so two at the same moment each archive and name their own.
@@ -54,7 +57,7 @@ import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenan
 import type { DeclaredProvenance } from '../ai/provenance.js';
 import { SITE_OWNER_GAII, SiteError } from '../site.js';
 import { defaultLayout } from './registry.js';
-import type { ResolvedLayout, SurfaceId, SurfaceLayout } from './types.js';
+import type { ResolvedLayout, SurfaceBlockInstance, SurfaceId, SurfaceLayout } from './types.js';
 import { SURFACE_IDS } from './types.js';
 import { MAX_FREEFORM_BYTES, SLUG_RE, parseLayout, refuseMarkup, validateLayout } from './validate.js';
 import { freeformKey, layoutKey } from './keys.js';
@@ -69,6 +72,8 @@ export interface PreparedLayout {
     layout: SurfaceLayout;
     /** Block key → the words that belong behind it. */
     bodies: Record<string, string>;
+    /** The block keys whose storage name the submission left to this service. commit() chooses it. */
+    unnamed: string[];
 }
 
 /**
@@ -169,6 +174,21 @@ export class SurfaceLayoutService {
         return { ...parsed, source: 'stored' };
     }
 
+    /**
+     * The layout as the readers of the page get it: without the blocks the operator hid, their
+     * headings, and the references to their passages. Whoever arranges the page reads it whole.
+     */
+    static withoutHidden(layout: SurfaceLayout): SurfaceLayout {
+        const shown = new Set<string>();
+        const keep = (list: SurfaceBlockInstance[]): SurfaceBlockInstance[] => list.filter(b => !b.hidden).map(b => {
+            shown.add(b.key);
+            return b.children ? { ...b, children: keep(b.children) } : b;
+        });
+        const blocks = keep(layout.blocks);
+        if (!layout.freeform) return { ...layout, blocks };
+        return { ...layout, blocks, freeform: Object.fromEntries(Object.entries(layout.freeform).filter(([key]) => shown.has(key))) };
+    }
+
     /** The words behind the free-form blocks in a layout, keyed by the block's own key. */
     async readFreeform(layout: SurfaceLayout): Promise<Record<string, string>> {
         return (await this.readFreeformWithProvenance(layout)).text;
@@ -256,7 +276,7 @@ export class SurfaceLayoutService {
         changedBy: string,
         source: SurfaceLayout['meta']['source'],
     ): PreparedLayout {
-        const bodies = this.extractInlineBodies(submission);
+        const { bodies, unnamed } = this.extractInlineBodies(submission);
         // `v` is passed through rather than forced: a submission written against a schema this node
         // does not know must be REFUSED, and stamping 1 over it would accept a shape nobody checked.
         // The rule itself lives in validateLayout, so every door gives the same answer.
@@ -269,22 +289,26 @@ export class SurfaceLayoutService {
         for (const [blockKey, body] of Object.entries(bodies)) {
             refuseMarkup(body, `the free-form block "${blockKey}"`);
         }
-        return { surface, layout, bodies };
+        return { surface, layout, bodies, unnamed };
     }
 
     /** Write what prepare() already accepted. Nothing here can refuse; refuseProvenance() runs first. */
     async commit(prepared: PreparedLayout, changedBy: string, provenance?: PassageProvenance): Promise<ResolvedLayout> {
-        const { surface, layout, bodies } = prepared;
+        const { surface, bodies } = prepared;
+        const layout = await this.ownPassages(prepared);
         // The portal is served to anyone without a session (GET /v1/site/layout/portal), so its
         // passages are public; the member surfaces are read signed in. Stored as 'owner' whatever
         // the surface, a portal passage's provenance record could never be resolved by a visitor.
-        const visibility = surface === 'portal' ? 'public' : 'owner';
+        // A passage in a hidden block is on no page yet, so its record is not public either.
+        const shown = SurfaceLayoutService.withoutHidden(layout).freeform ?? {};
         for (const [blockKey, body] of Object.entries(bodies)) {
             const ref = layout.freeform?.[blockKey]?.ref;
             if (!ref) continue;
+            const visibility = surface === 'portal' && shown[blockKey] ? 'public' : 'owner';
             await this.putMemory(freeformKey(ref), body, visibility, ['site', 'freeform'],
                 await this.provenanceIdFor(body, provenance, visibility));
         }
+        await this.followPortalBlocks(layout);
         const replacedVersion = await this.putMemory(layoutKey(surface), JSON.stringify(layout), 'public', ['site', 'layout']);
         await this.log('layout_set', `Set the ${surface} layout (${layout.blocks.length} blocks)`, changedBy);
         emitChange('site');
@@ -301,7 +325,8 @@ export class SurfaceLayoutService {
         await this.refuseProvenance(1, provenance);
         // Public when the portal, which anyone reads without a session, shows this passage.
         const portal = await this.resolve('portal');
-        const onPortal = portal.source === 'stored' && Object.values(portal.layout.freeform ?? {}).some(e => e.ref === slug);
+        const onPortal = portal.source === 'stored'
+            && Object.values(SurfaceLayoutService.withoutHidden(portal.layout).freeform ?? {}).some(e => e.ref === slug);
         const visibility = onPortal ? 'public' : 'owner';
         await this.putMemory(freeformKey(slug), body, visibility, ['site', 'freeform'],
             await this.provenanceIdFor(body, provenance, visibility));
@@ -347,6 +372,7 @@ export class SurfaceLayoutService {
             surface,
             this.config,
         );
+        await this.followPortalBlocks(candidate);
         await this.putMemory(layoutKey(surface), JSON.stringify(candidate), 'public', ['site', 'layout']);
         await this.log('layout_restore', `Restored the ${surface} layout to version ${version}`, changedBy);
         emitChange('site');
@@ -355,13 +381,58 @@ export class SurfaceLayoutService {
 
     // ── Internal ──
 
+    /** A portal block hidden or shown with no change to its words: its passage's record follows it. */
+    private async followPortalBlocks(layout: SurfaceLayout): Promise<void> {
+        if (layout.surface !== 'portal') return;
+        const shown = SurfaceLayoutService.withoutHidden(layout).freeform ?? {};
+        for (const [blockKey, { ref }] of Object.entries(layout.freeform ?? {})) {
+            const visibility = shown[blockKey] ? 'public' : 'owner';
+            const kept = await this.storage.getMemory(SITE_OWNER_GAII, freeformKey(ref));
+            if (!kept || typeof kept.value !== 'string' || kept.visibility === visibility) continue;
+            await this.putMemory(freeformKey(ref), kept.value, visibility, ['site', 'freeform'], kept.aiProvenanceId);
+        }
+    }
+
+    /**
+     * The layout with a storage name for every passage whose submission gave none: the name this
+     * surface's block has now, else the block key's own slug while nothing is stored under it, else the
+     * slug with the surface in front. Never a name that another surface or another block uses: a block
+     * key is unique in one layout only, and by its slug alone the words for the members' home were
+     * served on the front page. A name that the submission gives stays, so sharing is still possible.
+     */
+    private async ownPassages(prepared: PreparedLayout): Promise<SurfaceLayout> {
+        const { surface, layout, unnamed } = prepared;
+        if (!layout.freeform || unnamed.length === 0) return layout;
+        const refsOf = async (s: SurfaceId) => (await this.resolve(s)).layout.freeform ?? {};
+        const taken = new Set(Object.entries(layout.freeform).filter(([key]) => !unnamed.includes(key)).map(([, e]) => e.ref));
+        for (const other of SURFACE_IDS) {
+            if (other === surface) continue;
+            for (const entry of Object.values(await refsOf(other))) taken.add(entry.ref);
+        }
+        const present = await refsOf(surface);
+        const isFree = async (ref: string) => !(await this.storage.getMemory(SITE_OWNER_GAII, freeformKey(ref)));
+        const freeform = { ...layout.freeform };
+        for (const key of unnamed) {
+            const own = present[key]?.ref;
+            const slug = slugFor(key);
+            const named = `${surface}-${slug}`.slice(0, 64).replace(/-+$/, '');
+            const ref = own && !taken.has(own) ? own
+                : !taken.has(slug) && await isFree(slug) ? slug
+                    : !taken.has(named) ? named : `p${randomBytes(4).toString('hex')}`;
+            taken.add(ref);
+            freeform[key] = { ref, format: 'markdown' };
+        }
+        return { ...layout, freeform };
+    }
+
     /**
      * Pull `body` off the blocks it arrived on and leave a reference in its place. One paste from an
      * AI carries the words inside the block, which is the right shape to write and the wrong shape
      * to store.
      */
-    private extractInlineBodies(submission: LayoutSubmission): Record<string, string> {
+    private extractInlineBodies(submission: LayoutSubmission): { bodies: Record<string, string>; unnamed: string[] } {
         const bodies: Record<string, string> = {};
+        const unnamed: string[] = [];
         const freeform: Record<string, { ref: string; format: 'markdown' }> = { ...(submission.freeform ?? {}) };
         const strip = (list: unknown[] | undefined): void => {
             for (const item of list ?? []) {
@@ -373,13 +444,13 @@ export class SurfaceLayoutService {
                 if (!key) continue;
                 bodies[key] = inst.body;
                 delete inst.body;
-                if (!freeform[key]) freeform[key] = { ref: slugFor(key), format: 'markdown' };
+                if (!freeform[key]) { freeform[key] = { ref: slugFor(key), format: 'markdown' }; unnamed.push(key); }
             }
         };
         strip(submission.blocks);
         // Also pick up bodies for entries that already carried a ref, so an edit-in-place still writes.
         submission.freeform = Object.keys(freeform).length ? freeform : submission.freeform;
-        return bodies;
+        return { bodies, unnamed };
     }
 
     /**
