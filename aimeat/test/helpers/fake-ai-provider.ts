@@ -42,6 +42,7 @@
  *   // … point the node at provider.baseUrl and drive it …
  *   await provider.close();
  * @version-history
+ *   2026-12-26 -- write() reads a body only from a reply that has one; the type checker reads this file now.
  *   v1.6.0 -- 2026-10-27 -- `sse-partial`: a stream that stops after its first frames, dropped by the
  *     provider or held until releaseHeld() writes the rest; a request records `aborted` when the caller
  *     closed it before the reply ended (secaudit2026oct26).
@@ -407,7 +408,7 @@ export async function startFakeAiProvider(port: number): Promise<FakeAiProvider>
             'Cache-Control': 'no-cache',
             'Connection': 'keep-alive',
         });
-        res.end(reply.body);
+        res.end('body' in reply ? reply.body : undefined);
     };
 
     const server: Server = createServer((raw, res) => {
