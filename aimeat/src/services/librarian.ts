@@ -16,6 +16,8 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-26 — The public scope reads every level the node serves as public, so a node that shows its content
+ *     to signed-in accounts only finds what was published there at 'members' (security review U5, decision 8).
  *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
  *   2026-12-26 — The public scope has no hit from the records of an app that is closed to the searcher
  *     (services/app/tools-manifest-reach.ts); `session` says who searches.
@@ -72,6 +74,7 @@ import { withoutFlagHiddenMemory } from './moderation-flags.js';
 import { riskReaderOfContent, type RiskReader } from './content/risk-read.js';
 import { heldRecords, keyHasQuery } from './content/risk-titles.js';
 import { withoutHiddenToolManifests, type ManifestReader } from './app/tools-manifest-reach.js';
+import { publicLevelsServed } from './closed-node-level.js';
 
 export interface LibrarianHit {
   key: string;
@@ -203,7 +206,12 @@ export async function librarianSearch(
   let raw;
   let ownersSearched: number;
   if (opts.scope === 'public') {
-    raw = await storage.searchText(opts.query, { visibility: 'public', keyPrefix: opts.keyPrefix, limit });
+    // The levels this node serves as the public copy: on a node that shows its content to signed-in
+    // accounts only, a public write is stored at 'members' (services/closed-node-level.ts), as discovery
+    // reads it (discovery/internal/sources/memory-source.ts).
+    raw = (await Promise.all(publicLevelsServed(config).map(visibility =>
+      storage.searchText(opts.query, { visibility, keyPrefix: opts.keyPrefix, limit }))))
+      .flat().sort((a, b) => b.score - a.score).slice(0, limit);
     ownersSearched = -1;   // public: the whole node, not a counted owner set
   } else {
     let ownerGaiis: string[];
