@@ -428,7 +428,7 @@ await test('REFUSED: carol\'s agent without consent is refused by the resource a
     const s = await openSession(BASE, outsider.token, 'u2b-board-res-out');
     const body = await mcpRpc(s, 'resources/read', { uri: `aimeat://boards/${encodeURIComponent(brBoard)}` });
     const text = String(body?.result?.contents?.[0]?.text ?? JSON.stringify(body?.error ?? body));
-    assert(!text.includes(BR_TITLE) && text === 'Board not found', `resource: ${text.slice(0, 300)}`);
+    assert(!text.includes(BR_TITLE) && text.startsWith('NOT_FOUND: Board not found.'), `resource: ${text.slice(0, 300)}`);
 });
 
 // ─── JOIN-PRIVATE ───

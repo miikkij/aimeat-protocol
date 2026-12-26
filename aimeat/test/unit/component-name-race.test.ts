@@ -69,6 +69,32 @@ describe('two accounts install one free name at the same moment', () => {
         return out.ok ? where(out.value.record.name, 'warnings' in out.value ? out.value.warnings : undefined, owner, name) : JSON.stringify(out);
     };
 
+    // The moment is one between two reads of one placement, so it is made here on each of them.
+    for (const [what, install, read] of [['an extension', extension, 'getExtension'], ['a cortex', cortex, 'getCortexExtension'], ['a cortex by PUT', cortexPut, 'getCortexExtension']] as const) {
+        it(`${what}: a name the other account takes after any read of the placement`, async () => {
+            for (const { at, storage } of provs) {
+                for (let n = 1; n <= 4; n++) {
+                    const name = `between${n}${read === 'getExtension' ? 'e' : what.length}${s}`;
+                    let reads = 0;
+                    const slow = new Proxy(storage, {
+                        get(target, prop) {
+                            const value = (target as unknown as Record<PropertyKey, unknown>)[prop];
+                            if (typeof value !== 'function') return value;
+                            if (prop !== read) return value.bind(target);
+                            return async (asked: string) => {
+                                const found = await value.call(target, asked);
+                                if (asked === name && ++reads === n) expect(await install(storage, accounts[0], name), `${at}: the first one`).toBe('plain');
+                                return found;
+                            };
+                        },
+                    });
+                    const second = await install(slow, accounts[1], name);
+                    if (reads >= n) expect(second, `${at}: after read ${n}`).toBe('own, and told');
+                }
+            }
+        }, 60_000);
+    }
+
     for (const [what, install] of [['an extension', extension], ['a cortex', cortex], ['a cortex by PUT', cortexPut]] as const) {
         it(`${what}: each gets one`, async () => {
             const kind = { 'an extension': '', 'a cortex': '', 'a cortex by PUT': 'put' }[what];

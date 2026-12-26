@@ -11,6 +11,7 @@
  *   import { registerOrganismsTools } from './organisms.js';
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-26 — The organism-details resource answers a missing or hidden organism with NOT_FOUND and the next step.
  *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-25 — aimeat_organism_members gives each agent `mcp_connected`, and its mcp_last_seen only as
  *     its owner shows their presence to the caller (services/presence.ts hiddenAgents).
@@ -239,7 +240,7 @@ export function registerOrganismsTools(
             const shown = await organismShownTo(storage, id, { owner: getOwnerName() });
             // Only somebody with a relation to a private organism reads that it is private (known-to.ts).
             if (!shown.ok && !(await knownOrganism(storage, id, { principal: agentGaii, owner: getOwnerName(), auth: caller().auth }))) {
-                return { contents: [{ uri: uri.toString(), text: ORGANISM_NOT_FOUND }] };
+                return resourceRefusal(uri, 'NOT_FOUND', `${ORGANISM_NOT_FOUND}. Search the organisms you can join, or list your own, to find its id.`);
             }
             if (!shown.ok) {
                 return resourceRefusal(uri, 'FORBIDDEN', 'This organism is private and you are not a member of it yet. '

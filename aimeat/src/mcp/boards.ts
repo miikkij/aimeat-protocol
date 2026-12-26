@@ -11,6 +11,7 @@
  *   import { registerBoardsTools } from './boards.js';
  *   registerBoardsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-26 — The board-posts resource answers a missing board with NOT_FOUND and the next step.
  *   2026-12-24 — aimeat_board_list gives a board's reader list to the callers GET /v1/boards gives it to
  *     (security review, item 32.5; Jouni, 2026-12-24).
  *   2026-12-24 — aimeat_board_rules_set takes visibility and remove_post_id, so an agent changes and
@@ -203,7 +204,8 @@ export function registerBoardsTools(
             // GET /v1/boards/:id/posts and aimeat_board_read run. The resource keeps its own refusal.
             const read = await boardPostsPage({ storage, config }, { reader: anonymous ? undefined : agentGaii, viewer: agentGaii, auth: caller().auth },
                 boardId, { limit: 50 });
-            if ('missing' in read) return { contents: [{ uri: uri.toString(), text: 'Board not found' }] };
+            // One sentence for a board that is missing and for one the caller may not know of.
+            if ('missing' in read) return resourceRefusal(uri, 'NOT_FOUND', 'Board not found. List the boards you can read to find its id.');
             if ('refusal' in read) {
                 // A missing permission is said as the rule says it; the others keep the resource's sentence.
                 if (read.refusal.code === 'SCOPE_DENIED') return resourceRefusal(uri, read.refusal.code, read.refusal.message);

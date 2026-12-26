@@ -12,12 +12,13 @@
  * @structure resourceRefusal(uri, code, message)
  * @usage if (!canSeeBoard(board)) return resourceRefusal(uri, 'ACCESS_DENIED', 'This board is not shared with you. …');
  * @version-history
+ *   2026-12-26 — ResourceRefusal is a type alias, which a resource callback with several answers accepts.
  *   2026-10-15 — Initial (feature-list audit #186).
  */
 
-export interface ResourceRefusal {
+export type ResourceRefusal = {
   contents: [{ uri: string; text: string }];
-}
+};
 
 /** `code` is the envelope error code the REST route answers; `message` says what happened and what to do next. */
 export function resourceRefusal(uri: URL | string, code: string, message: string): ResourceRefusal {

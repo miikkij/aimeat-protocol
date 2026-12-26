@@ -58,13 +58,15 @@ function refusalCode(text: string): string {
 }
 
 describe('MCP resources refuse with a code and a next step', () => {
-  it('board-posts: a board not shared with the caller', async () => {
-    const { mcp, resources } = recordingServer();
-    const storage = storageWith({ getBoard: { id: 'b1', name: 'Private', visibility: 'private', ownerGaii: `mallory@${NODE}`, allowedGaiis: [] } });
-    registerBoardsTools(mcp, storage, config, () => AGENT, noop, noop, [], caller);
-    const read = resources.get('board-posts')!;
-    const out = await read(new URL('aimeat://boards/b1'), { boardId: 'b1' });
-    expect(refusalCode(out.contents[0]!.text)).toBe('ACCESS_DENIED');
+  it('board-posts: a private board of a stranger answers as a missing one', async () => {
+    const read = async (answers: Record<string, unknown>): Promise<string> => {
+      const { mcp, resources } = recordingServer();
+      registerBoardsTools(mcp, storageWith(answers), config, () => AGENT, noop, noop, [], caller);
+      return (await resources.get('board-posts')!(new URL('aimeat://boards/b1'), { boardId: 'b1' })).contents[0]!.text;
+    };
+    const hidden = await read({ getBoard: { id: 'b1', name: 'Private', visibility: 'private', ownerGaii: `mallory@${NODE}`, allowedGaiis: [] } });
+    expect(refusalCode(hidden)).toBe('NOT_FOUND');
+    expect(hidden).toBe(await read({}));
   });
 
   it('chat-instance: another owner\'s instance', async () => {
@@ -83,11 +85,16 @@ describe('MCP resources refuse with a code and a next step', () => {
     expect(refusalCode(out.contents[0]!.text)).toBe('ACCESS_DENIED');
   });
 
-  it('organism-details: a private organism the caller is not a member of', async () => {
-    const { mcp, resources } = recordingServer();
-    const storage = storageWith({ getOrganism: { id: 'o1', name: 'Closed', visibility: 'private', type: 'team', members: ['mallory'] } });
-    registerOrganismsTools(mcp, storage, config, () => AGENT, noop, noop, [], caller);
-    const out = await resources.get('organism-details')!(new URL('aimeat://organisms/o1'), { id: 'o1' });
-    expect(refusalCode(out.contents[0]!.text)).toBe('FORBIDDEN');
+  it('organism-details: a private organism answers a stranger as a missing one, and one who asked to join why it is closed', async () => {
+    const read = async (answers: Record<string, unknown>): Promise<string> => {
+      const { mcp, resources } = recordingServer();
+      registerOrganismsTools(mcp, storageWith({ listJoinRequests: [], ...answers }), config, () => AGENT, noop, noop, [], caller);
+      return (await resources.get('organism-details')!(new URL('aimeat://organisms/o1'), { id: 'o1' })).contents[0]!.text;
+    };
+    const closed = { getOrganism: { id: 'o1', name: 'Closed', visibility: 'private', type: 'team', owners: ['mallory'], admins: [], members: ['mallory'], agentGaiis: [] } };
+    const hidden = await read(closed);
+    expect(refusalCode(hidden)).toBe('NOT_FOUND');
+    expect(hidden).toBe(await read({}));
+    expect(refusalCode(await read({ ...closed, listJoinRequests: [{ ghii: 'alice', status: 'pending' }] }))).toBe('FORBIDDEN');
   });
 });

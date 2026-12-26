@@ -621,7 +621,7 @@ await test('18. Read non-existent organism resource', async () => {
     const { body } = await mcpRpc('resources/read', {
         uri: 'aimeat://organisms/nonexistent-organism',
     }, 115);
-    assert(body.result?.contents?.[0]?.text === 'Organism not found', `text: ${body.result?.contents?.[0]?.text}`);
+    assert(body.result?.contents?.[0]?.text?.startsWith('NOT_FOUND: Organism not found.'), `text: ${body.result?.contents?.[0]?.text}`);
 });
 
 // ─── Cleanup ───

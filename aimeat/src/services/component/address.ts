@@ -41,6 +41,8 @@
  *   extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-26 — A plain name another account takes between the reads of one placement puts the new cortex
+ *     under `<owner>/<name>`, as a name it held before does; it answered 403.
  *   2026-12-26 — The account of an installer is read with localAccountOf. An uninstall keeps the date a
  *     namespaced record took its name, and a reinstall by its account takes it back (releaseName), so an
  *     app published in between goes on reaching its owner's own. An operator's update of a plain name
@@ -452,6 +454,8 @@ async function placeInstall<T extends Named>(
   }
   const placed = await installNameFor(storage, kind, by, askedName);
   const existing = await get(placed.name);
+  // Another account can take the plain name after the reads above: the same rule holds for it then.
+  if (existing && !parts && !staysInTheWay(kind, existing, by)) return newPlace(storage, kind, by, namespacedName(by.owner, askedName), shortName);
   if (existing) return { existing, name: existing.name, shortName, notice: null };
   return { ...await newPlace(storage, kind, by, placed.name, shortName, placed.reclaimed), ...(parts ? { notice: null } : {}) };
 }

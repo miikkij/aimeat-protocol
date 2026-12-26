@@ -715,7 +715,7 @@ await test('17. Read non-existent board resource', async () => {
     const { body } = await mcpRpc('resources/read', {
         uri: 'aimeat://boards/nonexistent-board',
     }, 116);
-    assert(body.result?.contents?.[0]?.text === 'Board not found', `text: ${body.result?.contents?.[0]?.text}`);
+    assert(body.result?.contents?.[0]?.text?.startsWith('NOT_FOUND: Board not found.'), `text: ${body.result?.contents?.[0]?.text}`);
 });
 
 // ─── Phase 7: Board Deletion ───
@@ -729,7 +729,7 @@ await test('18. Delete board', async () => {
     const result = JSON.parse(body.result.content[0].text);
     assert(result.deleted === true, 'deleted');
     const gone = await mcpRpc('resources/read', { uri: `aimeat://boards/${boardId}` }, 119);
-    assert(gone.body.result?.contents?.[0]?.text === 'Board not found', `the deleted board opens: ${gone.body.result?.contents?.[0]?.text}`);
+    assert(gone.body.result?.contents?.[0]?.text?.startsWith('NOT_FOUND: Board not found.'), `the deleted board opens: ${gone.body.result?.contents?.[0]?.text}`);
 });
 
 await test('19. Delete non-existent board fails', async () => {
