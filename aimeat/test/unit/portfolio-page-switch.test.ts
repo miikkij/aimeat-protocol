@@ -93,6 +93,21 @@ describe('a page made before the first agent', () => {
     expect((await put(person, { enabled: false })).status).toBe(200);
     expect(await visit('dave')).toBe(404);
   });
+
+  it('switched off and on again keeps who may open it when two records were on', async () => {
+    // Several people: the two records can be written in the same millisecond, and each order must hold.
+    for (const name of ['nina', 'olga', 'pete', 'quin', 'rosa']) {
+      const { person } = await pageThenAgent(name);
+      const at = new Date().toISOString();
+      await node.storage.setMemory({ key: KEY, ownerGaii: gaiiOf('helper', name), value: { access: 'signed-in', enabled: true }, visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at } as never);
+      const seen = [await visit(name)];
+      expect((await put(person, { enabled: false })).status).toBe(200);
+      seen.push(await visit(name));
+      expect((await put(person, { enabled: true })).status).toBe(200);
+      seen.push(await visit(name));
+      expect([name, ...seen]).toEqual([name, 401, 404, 401]);
+    }
+  });
 });
 
 it('the first settings of a person with an agent are stored under that agent, as before', async () => {

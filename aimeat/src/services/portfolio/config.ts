@@ -22,6 +22,11 @@
  *   portfolioSwitchState · switchPortfolioOnUnlessTurnedOff
  * @usage await mergePortfolioConfig(storage, await portfolioWriteGaii(storage, owner, nodeId), { enabled: true });
  * @version-history
+ *   v1.4.0 — 2026-12-26 — savePortfolioConfig: a settings write changes the record the page is served
+ *     from, and a switch-off every record that is on; the reads answer from the same record
+ *     (heldPortfolioConfig). A page made before the first agent stayed public after its owner switched
+ *     it off (security review portion 64, F-0b03867589). A switch-off keeps who may open the page also
+ *     when two records were on.
  *   v1.5.0 — 2026-12-26 — Each field keeps the time of its choice, so a copied switch never counts as newer
  *     than the owner's own, and a record written after the settings write stays as it is.
  *   v1.4.0 — 2026-12-26 — portfolioConfigInForce: one answer from all the owner's settings records, used
