@@ -21,6 +21,8 @@
  *   const out = await postNeed({ storage, config }, { requesterGaii, requesterOwner, description, appId, ... });
  *   const bid = await placeBid({ storage }, { needId, bidderGhii, bidderOwner, ext, action, ... });
  * @version-history
+ *   2026-12-26 — The refusal of another account's app does not say whether that account has it
+ *     (consumer accounts phase 3).
  *   v1.2.1 — 2026-12-25 — postNeed refuses a budget in morsels without asking the node's version.
  *   v1.2.0 — 2026-12-24 — A need may name no app: a search for material that found nothing becomes one
  *     (services/reuse/, content reuse).
@@ -37,6 +39,7 @@ import {
   matchOfferings, presentOffering, resolveExtActionPricing,
 } from './market.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
+import { appDisplayName } from '../app/app-ref.js';
 import { findExtension } from '../component/address.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { moneyPriceOf } from './accept.js';
@@ -96,7 +99,8 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
   const holder = i.appId?.includes('/') ? i.appId.split('/')[0]! : i.requesterOwner;
   if (holder !== i.requesterOwner && await storage.getOwner(holder)) {
     return { ok: false, status: 403, code: 'NOT_YOUR_APP',
-      message: `"${i.appId}" names an app of the account ${holder}. Post the need for an app of your own: sellers read there who asks for the data.` };
+      // Named without `.html`, which the node adds only to a name that exists.
+      message: `"${appDisplayName(i.appId ?? '')}" names an app of the account ${holder}. Post the need for an app of your own: sellers read there who asks for the data.` };
   }
   if ((await listNeeds(storage, { openOnly: true, owner: i.requesterOwner })).length >= MARKET_LIMITS.openNeedsPerAccount) {
     return { ok: false, status: 409, code: 'TOO_MANY_NEEDS',

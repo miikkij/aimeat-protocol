@@ -24,6 +24,8 @@
  *   risk-settings.ts), changed by the same people with the same word; `locked` makes its values a floor
  *   for the layers under it.
  * @version-history
+ *   2026-12-26 — A private organism the caller has no relation to is answered as an unknown one, also when
+ *     the request names a workspace (consumer accounts phase 3).
  *   2026-12-23 — risk_in_force names the person who pays for the model now, or says why nobody does
  *     (`model_skipped`), by the rule the check itself uses (security review portion 41).
  *   v1.1.1 — 2026-12-23 — A change asks the read gate before it writes, and a workspace creator who was
@@ -35,6 +37,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { CallerContext } from '../../caller-context.js';
+import { knownOrganism } from '../../place/known-to.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { checkRiskLayer, lenientRiskLayer, resolveRisk, RiskSettingsError } from './risk-settings.js';
 import type { RiskLayer, ResolvedRisk } from '../risk-types.js';
@@ -105,7 +108,7 @@ function checkTarget(t: { organismId?: unknown; ws?: unknown }): { org: string; 
 /** The shared fingerprint settings of a workspace or an organism. Any member who may read it. */
 export async function sharedSettingsFor(deps: Deps, caller: CallerContext, target: { organismId?: unknown; ws?: unknown }): Promise<SharedProfileSettings> {
   const { org, ws } = checkTarget(target);
-  const organism = await deps.storage.getOrganism(org);
+  const organism = await knownOrganism(deps.storage, org, { principal: caller.principal, owner: caller.owner, auth: caller.auth });
   if (!organism) throw new ContentError('NOT_FOUND', 404, `Organism not found: ${org}`);
   if (ws) {
     const d = await decideWorkspaceRead(deps.storage, deps.config, organism, caller.auth.sub, caller.owner, caller.principal, ws);
