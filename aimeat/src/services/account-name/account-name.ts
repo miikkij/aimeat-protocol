@@ -26,6 +26,7 @@
  *   const refusal = accountNameRefusal(config, name);          // a sentence, or null
  *   if (await accountNameTaken(storage, config, name)) …       // NAME_TAKEN
  * @version-history
+ *   v1.0.1 — 2026-12-27 — The digits at the end of a word are cut in one pass (code scanning #1976).
  *   v1.0.0 — 2026-12-26 — Initial (consumer accounts phase 4).
  */
 import { createHmac } from 'node:crypto';
@@ -44,10 +45,16 @@ const SERVICE_WORDS = new Set([
   'soporte', 'ayuda', 'seguridad', 'facturacion', 'oficial',
 ]);
 
+/** The word without the digits at its end: `support2` reads as `support`. */
+function withoutEndDigits(word: string): string {
+  let end = word.length;
+  while (end > 0 && word[end - 1] >= '0' && word[end - 1] <= '9') end -= 1;
+  return word.slice(0, end);
+}
+
 function looksLikeTheService(name: string): boolean {
   if (name.includes('aimeat')) return true;
-  // `support2` reads as `support`.
-  return name.split('-').some(part => SERVICE_WORDS.has(part.replace(/\d+$/, '')));
+  return name.split('-').some(part => SERVICE_WORDS.has(withoutEndDigits(part)));
 }
 
 /** Why a new account may not have this name, as a sentence, or null when it may. Says nothing about whether it is free. */
