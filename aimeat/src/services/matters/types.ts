@@ -32,6 +32,13 @@ export const MAX_ITEMS = 40;
 export const MAX_RECORD_CHARS = 400_000;
 /** Matters one person may start in 24 hours, their AIs' included. */
 export const STARTS_PER_DAY = 20;
+/**
+ * Matters one starter may hold with one other person that the person has not joined: still invited,
+ * or said no to (a no ends the matter and keeps it in the list's reads until its time ends). The other
+ * person's list shows 100 (view.ts LIST_MAX), so a starter cannot fill it past what it shows
+ * (security review portion 69, F-e95baaa12b).
+ */
+export const UNANSWERED_WITH_ONE = 100;
 /** An open matter nobody touched for this many days is named as quiet in the list. */
 export const QUIET_DAYS = 21;
 /** A matter is deleted this long after its last change. The agreement stays in each person's memory. */

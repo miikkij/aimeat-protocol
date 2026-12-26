@@ -19,9 +19,12 @@
  *   own data export must not show it, so the reference is the node's: `matters.unsent.<name>.<id>` in the
  *   service namespace of `system@<node>`. It ends when the draft is sent, removed or expired.
  * @structure mayWrite · mayAgree · byOf · personIn · otherOf · mineOf · openMatter · changeMatter ·
- *   tellPages · sameAccount · createMatter · sendDraft · removeDraft · setNote · listMine · startedBy ·
- *   eraseFromMatters
+ *   tellPages · sameAccount · createMatter · sendDraft · removeDraft · setNote · listMine ·
+ *   refuseUnansweredWith · startedBy · eraseFromMatters
  * @version-history
+ *   v1.1.0 — 2026-12-26 — refuseUnansweredWith: one starter holds at most UNANSWERED_WITH_ONE matters with one
+ *     person that the person has not joined, so another member cannot grow a person's list without bound
+ *     (security review portion 69, F-e95baaa12b).
  *   v1.0.1 — 2026-12-23 — An erasure finds the drafts that name the account, passes over a person erased
  *     before, and no write beside it puts a matter back (change-prover).
  *   v1.0.0 — 2026-12-23 — Initial.
@@ -33,7 +36,7 @@ import { MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE } from '../../utils/scope-cove
 import { localAccountName } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import {
-  MatterRefusal, isMatterId, CLOSED_TTL_HOURS, DRAFT_TTL_HOURS, MAX_RECORD_CHARS, OPEN_TTL_HOURS,
+  MatterRefusal, isMatterId, CLOSED_TTL_HOURS, DRAFT_TTL_HOURS, MAX_RECORD_CHARS, OPEN_TTL_HOURS, UNANSWERED_WITH_ONE,
   type Matter, type MatterBy, type MatterDeps, type MatterMine, type MatterPerson,
 } from './types.js';
 
@@ -258,6 +261,22 @@ export async function listMine(storage: Storage, ghii: string): Promise<Array<{ 
     const me = x?.matter.people.find(p => p.ghii === ghii);
     return !!x && !!me && me.state !== 'declined' && me.state !== 'left' && !hiddenFrom(x.matter, ghii);
   });
+}
+
+/**
+ * Refuse a new matter that would reach `other` when `starter` already holds UNANSWERED_WITH_ONE with
+ * them that they have not joined: still invited, or said no to. Each such matter is one read of the
+ * other person's list and home page until its time ends, so one member could otherwise grow another's
+ * list by 20 a day for a year (security review portion 69, F-e95baaa12b). A draft reaches nobody and
+ * is not counted. It reads the starter's own matters, one list read.
+ */
+export async function refuseUnansweredWith(storage: Storage, starter: string, other: Pick<MatterPerson, 'ghii' | 'name'>): Promise<void> {
+  const held = (await matters(storage).list(starter)).filter(({ value: m }) => m.state !== 'draft'
+    && m.people[0]?.ghii === starter && m.people[1]?.ghii === other.ghii
+    && (m.people[1].state === 'invited' || m.people[1].state === 'declined')).length;
+  if (held >= UNANSWERED_WITH_ONE) {
+    throw new MatterRefusal(429, 'TOO_MANY_UNANSWERED', `${other.name} has not joined ${held} of the matters you started with them, or said no to them. Wait until they answer one, or settle what you need in a matter they are in.`);
+  }
 }
 
 /** The matters one person started, for the counts of a team (work.ts teamWorkDigest). */

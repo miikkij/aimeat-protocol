@@ -23,6 +23,9 @@
  * @structure startMatter · joinMatter · leaveMatter · addPoints · answerPoint · withdrawPoint · propose ·
  *   sendWork · agree · returnProposal · setTaskDone · writeNote
  * @version-history
+ *   v1.1.0 — 2026-12-26 — startMatter and sendWork refuse 429 TOO_MANY_UNANSWERED when the starter already holds
+ *     UNANSWERED_WITH_ONE matters with the other person that they have not joined (store.ts refuseUnansweredWith;
+ *     security review portion 69, F-e95baaa12b).
  *   v1.0.1 — 2026-12-23 — An agreement's copy never stays in an account erased meanwhile, and work that is
  *     not ready is refused before the other person gets any record of it (change-prover).
  *   v1.0.0 — 2026-12-23 — Initial.
@@ -36,7 +39,7 @@ import { updateMemoryRecord } from '../record-cas.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { notify } from '../notify.js';
 import {
-  byOf, changeMatter, createMatter, mayAgree, mayWrite, openMatter, otherOf, personIn, removeDraft, sameAccount, sendDraft, setNote,
+  byOf, changeMatter, createMatter, mayAgree, mayWrite, openMatter, otherOf, personIn, refuseUnansweredWith, removeDraft, sameAccount, sendDraft, setNote,
 } from './store.js';
 import { readyToSend, whyOf, workOf } from './work.js';
 import {
@@ -143,6 +146,8 @@ export async function startMatter(deps: MatterDeps, caller: CallerContext, body:
   const starter = await deps.storage.getGHIIByOwner(caller.owner);
   if (!starter) throw new MatterRefusal(403, 'ACCOUNT_REQUIRED', 'A shared matter is between two people who have an account on this node.');
   await notBlocked(deps, caller.ownerGhii, other.ghii, who);
+  // A draft reaches nobody until it is sent, and sendWork asks the same then.
+  if (!work || sends) await refuseUnansweredWith(deps.storage, caller.ownerGhii, { ghii: other.ghii, name: who });
 
   const at = new Date().toISOString();
   const by = byOf(caller, at);
@@ -327,6 +332,7 @@ export async function sendWork(deps: MatterDeps, caller: CallerContext, id: stri
   if (given) readyToSend(given);
   const to = otherOf(before, caller.ownerGhii);
   await notBlocked(deps, caller.ownerGhii, to.ghii, to.name);
+  await refuseUnansweredWith(deps.storage, caller.ownerGhii, to);
   let sentNow = false;
   const m = await sendDraft(deps, before, () => changeMatter(deps, caller.ownerGhii, id, (live, at) => {
     sentNow = false;
