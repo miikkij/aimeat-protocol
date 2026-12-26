@@ -224,7 +224,7 @@
         "aimeat/src/server-bootstrap/bus-relay-start.ts",
         "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:d61fa0dc685f6a96051e9015"
+      "digest": "sha256:121864977d1ca88e2a7d383a"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-26",
@@ -235,7 +235,7 @@
       "digest": "sha256:cf8e64ab696678a49a56541e"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat-desktop/src-tauri/src/claude_desktop.rs",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -260,7 +260,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:eacfa78186c15de2779e11f1"
+      "digest": "sha256:9b0828ad95ec5f294de59ed5"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-25",
@@ -603,13 +603,13 @@
       "aimeat/src/services/agent/stop-report.ts": "088aa6c579975318"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "f67201b77af663e9",
+      "docs/operations/backup-and-restore.md": "9d5befd6bed00ce5",
       "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
-      "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
+      "aimeat/src/services/encryption.ts": "1268928a1d755471",
       "docs/operations/database-high-availability.md": "364da33fcd28ddcc",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "67f34a9c35acae12",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "c755d75e66b08432",
-      "aimeat/src/storage/backup/ended-rights.ts": "456e9d3ca1a06944"
+      "aimeat/src/storage/backup/ended-rights.ts": "696b8a79aa22ebfb"
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
@@ -629,7 +629,7 @@
       "aimeat/src/services/config/schema-mcp-gateway.ts": "50adac9d16c0a96d",
       "aimeat/src/services/receivers/receive.ts": "2f22a6c714c874fa",
       "aimeat/src/services/receivers/contract.ts": "542f6f5fa4053a06",
-      "aimeat/src/services/organism-join-requests/requests.ts": "7240964c6d10bc19",
+      "aimeat/src/services/organism-join-requests/requests.ts": "606631dcc811d2f0",
       "aimeat/src/static/app-sw-offline.js": "10c63a48adecda7d",
       "aimeat/src/static/sdk-libs/auth/last-identity.js": "3e4540b4bd217809",
       "aimeat/src/static/sdk-libs/offline/store.js": "77522d716415d121",

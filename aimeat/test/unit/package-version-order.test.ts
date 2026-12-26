@@ -8,6 +8,7 @@
  *   clock went back an hour. On SQLite and, when DATABASE_URL is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-version-order.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The author has an account.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 61b, D6).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +29,8 @@ describe.each(names)('%s: the version published last is the latest', which => {
     async function group() {
         const deps = { storage: storageOf(which), config };
         const caller = { owner: `alice${randomUUID().slice(0, 8)}` };
+        // A version is stored only for an author who has an account.
+        await deps.storage.createOwner({ name: caller.owner, displayName: caller.owner, publicKey: 'pk', roles: ['owner'], createdAt: new Date().toISOString() });
         const made = await createPackageGroup(deps, caller, { name: 'kit', components: [{ id: 'a', type: 'memory', label: 'a', content: '{"a":0}' }] });
         if (!made.ok) throw new Error(made.message);
         const groupId = made.package.packageGroupId;

@@ -1,6 +1,6 @@
 # 11 Backup and recovery
 
-> Checked against AIMEAT node 4.9.0 (commit cc0a512b6) on 2026-12-26. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 76eef7892) on 2026-12-26. Maintained with the code: see the README for how.
 
 This page is for the sysadmin who owns backups and the continuity planner who sets recovery targets. It says how the node backs itself up into one file, lists what must be backed up for a node to come back as the same node, gives the procedure in short, proposes RTO and RPO values for the organisation to decide, and describes the restore test. The commands for each storage backend are in [Backup and restore](../operations/backup-and-restore.md), which stays the single home for them.
 
@@ -113,7 +113,7 @@ The repository records one exercised restore, on 2026-10-12 on SQLite with a san
 - During a database failover, writes fail and the node does not retry them; a read is retried once, and only one built by the node's query builder outside a transaction (`aimeat/src/storage/providers/postgres-kysely/read-retry.ts`).
 - The node knows one database address (`DATABASE_URL`), sends no read to a replica, and does not support a connection pooler in transaction mode in that address ([Database high availability](../operations/database-high-availability.md#a-connection-pooler)).
 - A restore brings back data that people erased after the backup was taken, an erased account with the access it had, memberships and sharing that were ended after it, and content an operator had hidden. The record of a removed agent comes back too, without its key and its tokens.
-- Access that ended after the backup was taken stays ended when `aimeat restore` or the Maintenance page puts the backup back over the server where it ended: sessions, access tokens, app permissions, agents' keys, consents, secret shares, passkeys, stopped accounts, federation peers and single sign-on connections; and the present password is in force. The whole list is in [Backup and restore](../operations/backup-and-restore.md) ("What stays ended"). On an empty machine, and with the database's own tools, all of it works again until it is ended there (`aimeat/src/storage/backup/ended-rights.ts`).
+- Access that ended after the backup was taken stays ended when `aimeat restore` or the Maintenance page puts the backup back over the server where it ended: sessions, access tokens, app permissions, agents' keys, consents, secret shares, passkeys, stopped accounts, federation peers and single sign-on connections; and the present password is in force. When the data key was replaced after the backup, the restore writes the backup's key over it, and a two-step secret or an outside service's credential that only the present key opens is the backup's again; the server's log counts them. The whole list is in [Backup and restore](../operations/backup-and-restore.md) ("What stays ended"). On an empty machine, and with the database's own tools, all of it works again until it is ended there (`aimeat/src/storage/backup/ended-rights.ts`).
 
 ## Open questions
 

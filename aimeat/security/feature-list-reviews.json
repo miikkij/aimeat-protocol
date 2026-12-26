@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:290844f1cccc4274ea877502"
+      "digest": "sha256:844df42b2ecc5f105a03d3a1"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-26",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:35bbc55d2519f96f17dbec3a"
+      "digest": "sha256:33d4e249326c2634e8e77c3b"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-26",
@@ -363,7 +363,7 @@
       "digest": "sha256:2d8a48a00bec25f22bdeaebb"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:a4ae7c1169ac971f86243411"
+      "digest": "sha256:f9f2151a0f4cb140d27304fa"
     },
     "20. Security": {
       "reviewedOn": "2026-12-25",
@@ -893,13 +893,13 @@
       "aimeat/src/services/sso/ema/scopes.ts": "15e5675327cb965a",
       "aimeat/src/services/sso/ema/trust.ts": "13eb44dfcde59b33",
       "aimeat/src/services/sso/identity-keys.ts": "58d17e74e0c687d9",
-      "aimeat/src/services/sso/membership.ts": "95170077624cf9e0",
+      "aimeat/src/services/sso/membership.ts": "c163fffc638e6414",
       "aimeat/src/services/sso/organism-binding.ts": "9f72c3f7e4e48263",
       "aimeat/src/services/sso/overview.ts": "f976ff6775d1f0f2",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
       "aimeat/src/services/sso/scim-groups.ts": "17a385c6fa50c05f",
       "aimeat/src/routes/ghii/login-link-open.ts": "d3dd358acd305ec5",
-      "aimeat/src/routes/ghii/login-link-second-factor.ts": "c5493aabd27d56c9",
+      "aimeat/src/routes/ghii/login-link-second-factor.ts": "1c516392431450f5",
       "aimeat/src/routes/ghii/login-two-step.ts": "e934befe4f46c284",
       "aimeat/src/routes/registration-invites.ts": "93d40f7243646f8f",
       "aimeat/src/routes/verification.ts": "5629f22abbbc5ee0",
@@ -998,7 +998,7 @@
       "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "44f8583d1ae0c280",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
-      "aimeat/src/services/organism-join-requests/requests.ts": "7240964c6d10bc19",
+      "aimeat/src/services/organism-join-requests/requests.ts": "606631dcc811d2f0",
       "aimeat/src/routes/organisms/membership.ts": "bcce33a2dcee9ebb",
       "aimeat/src/routes/organisms/workspace-rows.ts": "b4735988cee693d2",
       "aimeat/src/routes/organisms/intake.ts": "33118db80b8218a7",
@@ -1058,7 +1058,7 @@
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "8e7e378f47cb620e",
       "aimeat/src/routes/agents/stop-start.ts": "8829e84ce0001169",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "ffdb0e1348811e0e",
-      "aimeat/src/routes/agent-webhook.ts": "f602fb55b4916f8a",
+      "aimeat/src/routes/agent-webhook.ts": "ac49abf1e80261f8",
       "aimeat/src/routes/agent-telemetry.ts": "b738315ff1d86e96",
       "aimeat/src/routes/connect-tunnel.ts": "537a868bfc4b94fe",
       "aimeat/src/services/basic-agents.ts": "fd280b0ade062a5a"

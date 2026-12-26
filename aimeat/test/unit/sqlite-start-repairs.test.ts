@@ -9,6 +9,7 @@
  *   public. Each repair also runs on a database an earlier version left with the rows it repairs.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sqlite-start-repairs.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The membership row that stays has the role the organism's own lists give.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 61b: F-7cc6533253, F-c2a7edaf2e).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -16,9 +17,12 @@ import type Database from 'better-sqlite3';
 import DatabaseCtor from 'better-sqlite3';
 import { initializeSchema } from '../../src/storage/providers/sqlite/schema.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
-import type { Storage } from '../../src/storage/interface.js';
-import { loadConfig } from '../../src/config.js';
+import type { Storage, OrganismMembershipRecord, OrganismRecord } from '../../src/storage/interface.js';
+import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { subscribeToBoard, CALLBACK_FAILURES_MAX } from '../../src/services/boards/subscriptions.js';
+import { removeOrganismOwner } from '../../src/services/organism/ownership.js';
+import { checkOrganismNamespaceAccess } from '../../src/services/organism/namespace-access.js';
+import { people, NODE as KIT_NODE, type TestStorage } from './erasure-test-kit.js';
 
 const T1 = '2026-01-01T10:00:00.000Z';
 const T2 = '2026-01-02T10:00:00.000Z';
@@ -88,6 +92,89 @@ describe('a database an earlier version left', () => {
     expect((db.prepare('SELECT id FROM organism_memberships ORDER BY id').all() as { id: string }[]).map(r => r.id))
       .toEqual(['b2', 'c2', 'd2', 'e1', 'e2']);
     expect(() => add.run('e3', 'choir', 'erin', 'member', 'active', T3)).toThrow(/UNIQUE/);
+  });
+
+  describe('two membership rows of a person in an organism that is there', () => {
+    let s: TestStorage;
+    let sdb: Database.Database;
+    beforeEach(async () => {
+      s = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as TestStorage;
+      sdb = (s as unknown as { db: Database.Database }).db;
+    });
+    afterEach(() => s.close());
+
+    const organism = async (id: string, lists: { creatorGhii: string; owners: string[]; admins: string[]; members: string[] }) => {
+      await s.createOrganism({
+        id, name: 'Choir', description: 'x', type: 'project', interests: [], createdBy: lists.creatorGhii, ...lists,
+        agentGaiis: [], boardId: `b-${id}`, joinPolicy: 'approval_required', maxMembers: 10, visibility: 'public',
+        moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
+        memoryNamespace: `organism.${id}`, createdAt: T1, updatedAt: T1,
+      } as OrganismRecord);
+    };
+    const row = (id: string, organismId: string, ghii: string, role: string, status: string, joinedAt: string) =>
+      s.createMembership({ id, organismId, ghii, role, status, joinedAt } as OrganismMembershipRecord);
+    const rows = () => sdb.prepare('SELECT id, role, status FROM organism_memberships ORDER BY id').all();
+
+    it('a person taken off the owners and the admins does not get a manager\'s rights back', async () => {
+      const p = await people(s);
+      const config = { nodeId: KIT_NODE } as AimeatConfig;
+      await organism('choir', { creatorGhii: p.alice, owners: [p.alice], admins: [], members: [p.alice] });
+      await row('row-alice', 'choir', p.alice, 'creator', 'active', T1);
+
+      // What an earlier version left of a sign-in at the moment a person was made an owner.
+      sdb.exec('DROP INDEX ux_organism_memberships_organism_ghii');
+      await row('row-sign-in', 'choir', p.bob, 'member', 'active', T1);
+      await row('row-owner', 'choir', p.bob, 'creator', 'active', T2);
+      await s.addOrganismOwnerName('choir', p.bob);
+
+      // Off the owners, then off the admins (DELETE /v1/organisms/:id/admins/:ghii).
+      expect(await removeOrganismOwner(s, config, (await s.getOrganism('choir'))!, p.bob)).toMatchObject({ ok: true });
+      await s.updateMembership((await s.getMembership('choir', p.bob))!.id, { role: 'member' });
+      await s.changeOrganismAdmins('choir', { remove: p.bob });
+      expect(await s.getOrganism('choir')).toMatchObject({ owners: [p.alice], admins: [] });
+
+      const bob = { principal: p.bobGhii, owner: p.bob, roles: ['owner'], scopes: [] } as never;
+      const writesMeta = () => checkOrganismNamespaceAccess({ storage: s, config }, bob, 'organism.choir.meta.rules', 'write');
+      expect(await writesMeta()).toMatchObject({ status: 403 });
+      initializeSchema(sdb); // the next start of the server
+      expect((await s.listMembers('choir')).filter(m => m.ghii === p.bob)).toHaveLength(1);
+      expect((await s.getMembership('choir', p.bob))?.role).toBe('member');
+      expect(await writesMeta()).toMatchObject({ status: 403 });
+    });
+
+    it('a creator, an admin and a member each keep their role', async () => {
+      await organism('choir', { creatorGhii: 'alice', owners: ['alice', 'dave'], admins: ['bob'], members: ['alice', 'bob', 'carol', 'dave', 'erin'] });
+      await organism('band', { creatorGhii: 'carol', owners: [], admins: [], members: ['carol'] }); // written before `owners`
+      sdb.exec('DROP INDEX ux_organism_memberships_organism_ghii');
+      // The older row holds the role that is no longer, or not yet, the person's.
+      for (const [name, older, newer] of [['alice', 'member', 'creator'], ['bob', 'member', 'admin'], ['carol', 'admin', 'member'], ['dave', 'member', 'member']] as const) {
+        await row(`choir-${name}-1`, 'choir', name, older, 'active', T1);
+        await row(`choir-${name}-2`, 'choir', name, newer, 'active', T2);
+      }
+      await row('band-carol-1', 'band', 'carol', 'member', 'active', T1);
+      await row('band-carol-2', 'band', 'carol', 'member', 'active', T2);
+      await row('choir-erin', 'choir', 'erin', 'admin', 'active', T1); // one row only: not the repair's to change
+      initializeSchema(sdb);
+      expect(rows()).toEqual([
+        { id: 'band-carol-1', role: 'creator', status: 'active' },
+        { id: 'choir-alice-2', role: 'creator', status: 'active' },
+        { id: 'choir-bob-2', role: 'admin', status: 'active' },
+        { id: 'choir-carol-1', role: 'member', status: 'active' },
+        { id: 'choir-dave-1', role: 'creator', status: 'active' },
+        { id: 'choir-erin', role: 'admin', status: 'active' },
+      ]);
+      initializeSchema(sdb);
+      expect(rows()).toHaveLength(6);
+    });
+
+    it('a block stands over a seat, whatever the role of the other row', async () => {
+      await organism('choir', { creatorGhii: 'alice', owners: ['alice'], admins: [], members: ['alice'] });
+      sdb.exec('DROP INDEX ux_organism_memberships_organism_ghii');
+      await row('b1', 'choir', 'bob', 'admin', 'active', T1);
+      await row('b2', 'choir', 'bob', 'member', 'banned', T2);
+      initializeSchema(sdb);
+      expect(rows()).toEqual([{ id: 'b2', role: 'member', status: 'banned' }]);
+    });
   });
 
   describe('page files', () => {
