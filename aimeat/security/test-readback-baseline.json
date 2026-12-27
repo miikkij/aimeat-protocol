@@ -403,7 +403,7 @@
     "e2e-app-ai-path": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/apps (2), POST /v1/memory.",
       "rows": {
-        "write-no-readback :: POST /v1/apps": 2,
+        "write-no-readback :: POST /v1/apps": 1,
         "write-no-readback :: POST /v1/memory": 1
       }
     },

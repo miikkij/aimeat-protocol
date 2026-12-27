@@ -716,7 +716,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:7e482357ab012fc1129fb9fc",
+      "digest": "sha256:fe83a179f63b35081738a217",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -1049,7 +1049,7 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "09ba21d0ad6d8856",
       "aimeat/src/services/builder/app-prompt.ts": "bcb2b04076b457ed",
-      "aimeat/src/services/app/publish.ts": "a8e5480c12835d86",
+      "aimeat/src/services/app/publish.ts": "ffe453ca5c023cf6",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "9c49248db9fe8741",

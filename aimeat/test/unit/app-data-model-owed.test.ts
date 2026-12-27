@@ -19,7 +19,6 @@ import { publishApp } from '../../src/services/app/publish.js';
 import { forkApp } from '../../src/services/app/lifecycle.js';
 import { mayKeepData, modelGap } from '../../src/services/app/internal/data-model-owed.js';
 import { buildNotesDeclared, NO_MODEL_MIN } from '../../src/services/design-book-record/build-notes.js';
-import { OWNER_NOTES_PREFIX } from '../../src/services/design-book-record/reasons.js';
 
 const stores: SqliteStorage[] = [];
 afterEach(() => { for (const s of stores.splice(0)) s.close(); });
