@@ -104,7 +104,8 @@ import {
 import { isNodeReservedPart } from '../place/record-key.js';
 import { wsPattern, wsRoleOf } from '../place/roles.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
-import { keepDecisions, keepPlaceFiles, rewriteBinnedRow, rewriteRowOnVersion } from './operations/place-files.js';
+import { keepPlaceFiles } from './operations/place-files.js';
+import { keepDecisions, rewriteBinnedRow, rewriteRowOnVersion } from './row-rewrite.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

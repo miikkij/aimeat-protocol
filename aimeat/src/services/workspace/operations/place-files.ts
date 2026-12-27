@@ -36,12 +36,11 @@
  *   reuse: the next holder of the name could put a file behind it. At an erasure, an address of the
  *   erased account whose file did not move is rewritten to the erasure's pseudonym for the same
  *   reason, so it points at nobody.
- * @structure rewriteRow(storage, rec, patch) · rewriteRowOnVersion(storage, rec, patchOf, changed) ·
- *   rewriteBinnedRow(storage, rec, patchOf, changed) ·
- *   keepDecisions(deps, changed, last) · keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym }) ·
- *   filesSharedPlacesUse(storage, who)
+ * @structure keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym }) · filesSharedPlacesUse(storage, who)
  * @usage await keepPlaceFiles({ storage, config }, who, orgId, { ownRowKeys, pseudonym });   // from place-held.ts, after the rows moved
  * @version-history
+ *   2026-12-27 — The rewrite of a row in place moved to ../row-rewrite.ts, which services/team imports too; no
+ *     behaviour change.
  *   2026-12-27 — rewriteBinnedRow: the same for a record in the bin, which stays there (security review portion 80).
  *   2026-12-25 — Both scans page by the last row read, so a record another writer deletes between two pages
  *     hides no other record (security review portion 59, F-bc9dc1a667).
@@ -64,10 +63,10 @@ import { logger } from '../../../utils/logger.js';
 import { decodeUriSegment } from '../../../utils/uri-decode.js';
 import { organismNamespace, isOrganismNamespace } from '../../place/own-namespace.js';
 import { bindFileToWorkspace } from '../../record-files.js';
-import { keepDecisionOverNodeWrite, type NodeWrite } from '../../content/risk-node-write.js';
+import type { NodeWrite } from '../../content/risk-node-write.js';
 import { fileTarget } from '../../classification/labels.js';
 import { nodeTarget } from '../../file-store/file-store-resolver.js';
-import { CAS_ATTEMPTS } from '../../record-cas.js';
+import { keepDecisions, rewriteRowOnVersion } from '../row-rewrite.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 interface Who { name: string; ghii: string; identities: string[] }
@@ -131,72 +130,6 @@ function mapStrings(value: unknown, fn: (s: string, path: string[]) => string, p
   if (depth > 10 || !value || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map((v, i) => mapStrings(v, fn, [...path, String(i)], depth + 1));
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, mapStrings(v, fn, [...path, k], depth + 1)]));
-}
-
-/**
- * Rewrite a row in place: the same content with another writer tag, another address or a pseudonym
- * in an identity field. setMemory archives the value it replaces when the key is trackable; that
- * entry is not an earlier version of the content (and at an erasure it would keep the name), so it
- * is taken out again.
- */
-export async function rewriteRow(storage: Storage, rec: MemoryRecord, patch: { value?: unknown; tags?: string[] }): Promise<void> {
-  await storage.setMemory({ ...rec, ...patch });
-  if (rec.trackable) await storage.deleteMemoryHistoryVersion(rec.ownerGaii, rec.key, rec.version);
-}
-
-/**
- * rewriteRow on the version the row was read at. `patchOf` makes the change from the row as it is
- * (null: nothing to change); when another write lands between the read and this write, the row is
- * read again and `patchOf` runs on it, so that write is kept and the change is made on top of it.
- * keepPlaceFiles reads every record before it moves the files, which can take a while, and wrote the
- * value it had read back over a member's edit made meanwhile (coherence review 2026-12-13, C6).
- * Answers whether the row was rewritten; false when it is gone, needs no change, or other writes
- * came first every time. A value that changed is put into `changed`, for keepDecisions.
- */
-export async function rewriteRowOnVersion(
-  storage: Storage, rec: MemoryRecord, patchOf: (cur: MemoryRecord) => { value?: unknown; tags?: string[] } | null, changed: NodeWrite[],
-): Promise<boolean> {
-  let cur: MemoryRecord | null = rec;
-  for (let attempt = 0; attempt < CAS_ATTEMPTS && cur; attempt++) {
-    const patch = patchOf(cur);
-    if (!patch) return false;
-    if (await storage.setMemoryIfVersion({ ...cur, ...patch }, cur.version)) {
-      if (cur.trackable) await storage.deleteMemoryHistoryVersion(cur.ownerGaii, cur.key, cur.version);
-      if ('value' in patch && JSON.stringify(patch.value) !== JSON.stringify(cur.value)) {
-        changed.push({ subject: { kind: 'memory', owner: cur.ownerGaii, key: cur.key }, before: cur.value, after: patch.value });
-      }
-      return true;
-    }
-    cur = await storage.getMemory(rec.ownerGaii, rec.key);
-  }
-  if (cur) logger.warn('place-files: other writes overtook every rewrite of a record; its addresses were left as they are', { key: rec.key });
-  return false;
-}
-
-/**
- * rewriteRowOnVersion for a record in the deleted-memory bin: it stays there, deleted when and by whom it
- * was. One that was restored between the read and this write is rewritten as the live record it is again.
- */
-export async function rewriteBinnedRow(
-  storage: Storage, rec: MemoryRecord, patchOf: (cur: MemoryRecord) => { value?: unknown; tags?: string[] } | null, changed: NodeWrite[],
-): Promise<boolean> {
-  const patch = patchOf(rec);
-  if (!patch) return false;
-  if (await storage.rewriteBinnedMemory({ ...rec, ...patch })) return true;
-  const live = await storage.getMemory(rec.ownerGaii, rec.key);
-  return live ? rewriteRowOnVersion(storage, live, patchOf, changed) : false;
-}
-
-/** How many changed values wait in memory before their content risk decisions are taken along. */
-const DECISIONS_PAGE = 50;
-
-/**
- * An address or an identity field changed in these rows and no words did: what a person decided on
- * their content risk marks stays (services/content/risk-node-write.ts). One write per page of rows;
- * `last` for what is left.
- */
-export async function keepDecisions(deps: Deps, changed: NodeWrite[], last = false): Promise<void> {
-  if (changed.length && (last || changed.length >= DECISIONS_PAGE)) await keepDecisionOverNodeWrite(deps, changed.splice(0));
 }
 
 /** A key the organism does not hold yet: the same key, else the key with a short random part before its extension. */

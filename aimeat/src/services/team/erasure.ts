@@ -50,7 +50,7 @@ import type { AimeatConfig } from '../../config.js';
 import { TEAM_WS, teamKitFor, teamTypeOf } from '../../data/team-kit.js';
 import { renameInAiPermissions } from '../ai-permission/record.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
-import { keepDecisions, rewriteBinnedRow, rewriteRowOnVersion } from '../workspace/operations/place-files.js';
+import { keepDecisions, rewriteBinnedRow, rewriteRowOnVersion } from '../workspace/row-rewrite.js';
 import { literacyKey } from './onboarding.js';
 import { accountEndKey, addressOfEndKey, dropEndDay, holderOfAddress, holderOfDay } from './end-day.js';
 import { sameAccount } from './matters-read.js';

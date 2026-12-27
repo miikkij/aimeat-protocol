@@ -5268,11 +5268,10 @@
       "reads": {
         "listMemoryMeta": 1,
         "listAllMemory": 2,
-        "getMemory": 2,
         "listStorageFiles": 1,
         "getStorageFileMeta": 1
       },
-      "why": "2026-12-27 (security review portion 80): rewriteBinnedRow reads a record that was restored beside an erasure, to rewrite it as the live one it is; nothing is shown. 2026-12-25 (security review portion 53): filesSharedPlacesUse lists the same records for the same file references before a home move removes the person's files from the old home; it answers only whether a file of the person is used, and nothing is shown or sent. Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
+      "why": "2026-12-25 (security review portion 53): filesSharedPlacesUse lists the same records for the same file references before a home move removes the person's files from the old home; it answers only whether a file of the person is used, and nothing is shown or sent. Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent."
     },
     "src/services/workspace/operations/public-collectors.ts": {
       "reads": {
@@ -5340,6 +5339,12 @@
         "listMemoryKeysByPrefix": 1
       },
       "why": "The batch delete's key-only scan and its value-scan fallback, moved unchanged from services/workspace/tool-ops.ts on 2026-10-16 (max-file-lines): they find the addresses a delete removes, and no value reaches the caller."
+    },
+    "src/services/workspace/row-rewrite.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Moved out of operations/place-files.ts on 2026-12-27, the node's own read at an erasure, a leave or a move of files: a record is read again when another write came first, to rewrite it on the version it holds, and one that was restored beside the erasure is rewritten as the live one it is. Nothing is shown or sent."
     },
     "src/services/workspace/tool-ops.ts": {
       "reads": {

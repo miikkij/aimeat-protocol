@@ -22,6 +22,7 @@ import { randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { sameJson } from '../helpers/same-json.js';
 
 const SQLITE_PATH = `./test/.conformance-quota-sums-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
@@ -119,12 +120,12 @@ describe('the sums a quota reads, on both providers', () => {
       const again = await s.rewriteBinnedMemory(next);
       const live = await s.rewriteBinnedMemory({ ...(await s.getMemory(who, 'live'))!, value: { x: 'z' } });
       const now = (await s.listDeletedMemory(who))[0]!;
-      const same = JSON.stringify({ ...now, value: 0, tags: 0, version: 0 }) === JSON.stringify({ ...was, value: 0, tags: 0, version: 0 });
+      const same = sameJson({ ...now, value: 0, tags: 0, version: 0 }, { ...was, value: 0, tags: 0, version: 0 });
       const bytes = await s.binnedMemoryBytes(who) === Buffer.byteLength(JSON.stringify(next.value));
       const inBin = (await s.searchText(`harbour${p}`, { ownerGaiis: [who] })).length;
       await s.restoreMemory(who, 'gone');
       return {
-        wrong, done, again, live, same, bytes, inBin, version: now.version, tags: now.tags, stored: JSON.stringify(now.value) === JSON.stringify(next.value),
+        wrong, done, again, live, same, bytes, inBin, version: now.version, tags: now.tags, stored: sameJson(now.value, next.value),
         found: (await s.searchText(`harbour${p}`, { ownerGaiis: [who] })).map(h => h.record.key), untouched: JSON.stringify((await s.getMemory(who, 'live'))!.value).length,
       };
     });

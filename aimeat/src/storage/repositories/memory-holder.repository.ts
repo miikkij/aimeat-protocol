@@ -97,7 +97,7 @@ export interface MemoryHolderRepository {
    * version. The row stays in the bin, deleted when and by whom it was, and keeps every other field and its
    * time; a write through setMemory would bring it back. No earlier version is kept of what it replaces.
    * False when that row is not in the bin at that version: restored, purged or written meanwhile. For the
-   * erasure only (services/workspace/operations/place-files.ts rewriteBinnedRow).
+   * erasure only (services/workspace/row-rewrite.ts rewriteBinnedRow).
    */
   rewriteBinnedMemory(record: MemoryRecord): Promise<boolean>;
 }

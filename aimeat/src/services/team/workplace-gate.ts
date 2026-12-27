@@ -37,6 +37,7 @@ import {
   askedWorkplace, clearWorkplace, noteWorkplaceAsk, setWorkplace, WORKPLACE_MOVED, workplaceRefusal, workplaceVersion,
   type WorkplaceCaller, type WorkplaceOutcome,
 } from '../agent/workplace.js';
+import { agentSessionCaller } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
 import { gateIn, TEAM_GATE_ACTIONS, type TeamGateRefusal } from './gate-hold.js';
 
@@ -119,5 +120,6 @@ async function applyOnce(deps: Deps, approval: PendingApprovalRecord): Promise<W
   const ask = present?.organismId === approval.organismId ? askedWorkplace(present, approval.id) : undefined;
   const asks = approval.actor.includes('#') ? await storage.getAgent(approval.actor) : true;
   if (!ask || !asks) return NOT_ANY_MORE;
-  return write(deps, { principal: approval.actor, ownerName, roles: ['agent'], scopes: [] }, agentName, ask.to, version);
+  const asker = agentSessionCaller(approval.actor, ownerName, [], config.nodeId, storage);
+  return write(deps, { principal: asker.principal, ownerName, roles: [...asker.roles], scopes: [...asker.scopes] }, agentName, ask.to, version);
 }
