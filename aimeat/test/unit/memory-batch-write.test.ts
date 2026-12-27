@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Batch provenance and I/O contracts on both real providers.
  * @version-history
+ *   2026-12-27 — A batch reads the account's own limits once, whatever its size (consumer accounts phase 6).
  *   2026-10-16 — A run that asks for PostgreSQL and has no DATABASE_URL fails here instead of passing on SQLite alone (QA audit P4-02).
  *   1.0.0 2026-09-27 Accepted rows, constant lookup counts and rollback.
  */
@@ -52,7 +53,11 @@ describe.each(names)('%s batch writes', name => {
       expect(result.created).toBe(1000);
       expect(result.failed).toBe(1);
       expect(reads.mock.calls.length).toBe(before.batch);
-      expect(singleReads.mock.calls.length).toBe(before.single);
+      // The account's own limits are read once for the whole batch (services/quota-record/own-limits.ts), never
+      // once per record. The control writes under another node's name, which has no limits here.
+      const single = singleReads.mock.calls.map(([, key]) => key);
+      expect(single.filter(key => key === 'account-limits.limits')).toHaveLength(1);
+      expect(single.filter(key => key !== 'account-limits.limits')).toHaveLength(before.single);
       expect(agentReads).toHaveBeenCalledTimes(1);
       const stored = await storage.getMemoryByKeys!(principal, items.map(item => item.key));
       expect(stored).toHaveLength(1000);
