@@ -4027,6 +4027,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner-scope read helper; each caller that hands a value on is listed and checked on its own."
     },
+    "src/services/owner/internal/erasure-extension-records.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listAllMemory": 1
+      },
+      "why": "2026-12-27 (security review portion 84), the node's own read: account erasure reads the records extensions keep in their own namespaces (ext:<name>), page by page, to put the erasure's pseudonym in place of the erased account's identity, and reads one such record again to write it on its version. Nothing is shown or sent."
+    },
     "src/services/owner/internal/names-left-registry.ts": {
       "reads": {
         "listAllMemoryByKeyShape": 2
