@@ -15,6 +15,7 @@
  *   const connectOff = watchSocketSwitch(connectWss, config, 'connectTunnel');
  *   if (connectOff(socket)) return;
  * @version-history
+ *   2026-12-27 — The interval says why it is per process (check:process-local). No code change.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion U8, F-1effbe60ec).
  */
 import type { Duplex } from 'node:stream';
@@ -40,6 +41,7 @@ export function watchSocketSwitch(
   wss: Pick<WebSocketServer, 'clients' | 'once'> | null, config: Partial<AimeatConfig>, feature: SwitchedFeature,
 ): (socket: Duplex) => boolean {
   if (!wss || featureOff(config, feature)) return () => false;
+  // process-local: nothing breaks; each process reads the switch and closes the sockets it holds itself.
   const timer = setInterval(() => {
     if (wss.clients.size === 0) return;
     const off = featureOff(config, feature);

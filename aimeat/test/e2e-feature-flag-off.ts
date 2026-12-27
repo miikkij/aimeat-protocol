@@ -15,6 +15,7 @@
  *   the next request on REST and over MCP is refused with the setting's name, the extension the node ships
  *   and an installed library still answer, and turning a feature on again waits for the next start.
  * @version-history
+ *   2026-12-27 — The shipped extension's answer while extensions are off is held to its own refusal code.
  *   2026-12-26 — A feature turned off on a running node (security review portion U8, F-869a10c7e8, F-1effbe60ec).
  *     With the extended features off, files in memory still answer.
  *   2026-12-15 — Rule 2b: after the second owner's refused delete the first owner's session still reads.
@@ -184,7 +185,8 @@ await test('A feature turned off on a running node is off from the next request,
         // Kept: the node's own extension answers (its own refusal of an address nobody allowed), and an
         // installed library is still served.
         const own = await rest('/v1/ext/living-hooks/send', { url: 'https://not-allowed.example/x' });
-        assert(own.status !== 503 && own.status !== 404, `the shipped extension: ${own.status} ${short(own.body)}`);
+        // The action ran: an extension's own refusal is in the `data` of a 200.
+        expectRefusal({ status: own.status, body: own.body.data }, 200, 'ALLOWLIST_REFUSED');
         assert(await libStatus() === 200, 'the installed library is still served');
 
         const on = await save('extensions.enabled', true);
