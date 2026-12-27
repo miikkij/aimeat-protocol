@@ -28,6 +28,7 @@
  * @structure TIILITAIVAS_ID · TIILITAIVAS_COLOURS · styleTokens · SHAPES · themeCss · tiilitaivasTheme
  * @usage import { tiilitaivasTheme, TIILITAIVAS_ID } from './tiilitaivas.js';
  * @version-history
+ *   v1.0.2 — 2026-12-27 — Sets --danger-figure too, so a figure of a loss keeps this theme's red.
  *   v1.0.1 — 2026-12-03 — Header: Selkeä is the default theme, and the AIMEAT theme is named Poster.
  *   v1.0.0 — 2026-11-04 — Initial, from tiilitaivas.json v1.0.
  */
@@ -102,7 +103,7 @@ const modeVariables = (c: Colours): string => `
   --accentDecor: ${c.accentDecor}; --focus: ${c.focus}; --shadow: ${c.shadow};
   --success: ${c.success}; --success-fg: ${c.success}; --success-bg: ${c.successBg}; --success-border: ${c.success};
   --warn: ${c.warning}; --warn-fg: ${c.warning}; --warn-bg: ${c.warningBg}; --warn-border: ${c.warning};
-  --danger: ${c.danger}; --danger-fg: ${c.danger}; --danger-bg: ${c.dangerBg}; --danger-border: ${c.danger};`;
+  --danger: ${c.danger}; --danger-fg: ${c.danger}; --danger-figure: ${c.danger}; --danger-bg: ${c.dangerBg}; --danger-border: ${c.danger};`;
 
 /** The theme CSS, its colours from TIILITAIVAS_COLOURS so a hex is written once. */
 function themeCss(): string {

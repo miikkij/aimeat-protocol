@@ -12,6 +12,7 @@
    @usage Loaded first in spa.html <head>; the theme is toggled by /js/theme.js
      which flips the data-theme attribute on <html>.
    @version-history
+     v1.51.0 — 2026-12-27 — --danger-fg of the light theme from #DC2626 to #B91C1C: 5.3:1 on its tint, where the old red read 3.95, and 6.5:1 on white (Jouni, 2026-12-27). --danger-figure keeps the old red for a figure strip, which can stand on ink.
      v1.50.0 — 2026-12-24 — --series-0 to --series-4: the colours of a chart that compares things. 0 is the whole, 1 to 4 the chosen ones, --series-lit the one part of a bar that is lifted out (the sun), in both themes checked for colour-blind separation and contrast against every ground of the default theme.
      v1.49.0 — 2026-12-20 — --text-dim from #6B7280 to #646B78, which reads 4.9:1 on the quiet surface (#F3F4F6) where the old grey read 4.39. --accent-text: the accent as the colour of words. #C13A2E on the light page (5.1:1 on the paper, where #E8564A measured 3.4:1 and small words need 4.5:1, WCAG 1.4.3), the accent itself in dark, and in a palette or a custom style that style's own accent. Fills, frames, the wordmark and large words keep --accent (Jouni, 2026-12-20).
      v1.48.0 — 2026-10-25 — --text-2xs from .68rem (10.9px) to .6875rem (11px), the smallest text a page may show; every part that reads it (the time, the tooltip, the thread list…) follows (Jouni: library sizes).
@@ -359,7 +360,8 @@
      meaning across themes; only these tint surfaces flip. */
   --success-bg: #D1FAE5; --success-fg: #047857; --success-border: #A7F3D0;
   --warn-bg: #FEF3C7;    --warn-fg: #B45309;    --warn-border: #FDE68A;
-  --danger-bg: #FEE2E2;  --danger-fg: #DC2626;  --danger-border: #FECACA;
+  --danger-bg: #FEE2E2;  --danger-fg: #B91C1C;  --danger-border: #FECACA;
+  --danger-figure: #DC2626;  /* the red of a figure in a strip, which a theme may draw on an ink ground */
   --info-bg: #EFF6FF;    --info-fg: #1D4ED8;    --info-border: #BFDBFE;
   --purple-bg: #F5F3FF;  --purple-fg: #6D28D9;  --purple-border: #DDD6FE;
 
@@ -501,6 +503,7 @@
   --success-bg: rgba(16, 185, 129, 0.16); --success-fg: #6EE7B7; --success-border: rgba(16, 185, 129, 0.32);
   --warn-bg: rgba(245, 158, 11, 0.16);    --warn-fg: #FCD34D;    --warn-border: rgba(245, 158, 11, 0.32);
   --danger-bg: rgba(239, 68, 68, 0.16);   --danger-fg: #FCA5A5;  --danger-border: rgba(239, 68, 68, 0.34);
+  --danger-figure: #FCA5A5;
   --info-bg: rgba(59, 130, 246, 0.16);    --info-fg: #93C5FD;    --info-border: rgba(59, 130, 246, 0.32);
   --purple-bg: rgba(139, 92, 246, 0.18);  --purple-fg: #C4B5FD;  --purple-border: rgba(139, 92, 246, 0.34);
 

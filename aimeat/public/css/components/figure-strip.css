@@ -10,6 +10,7 @@
  *   Drawn by components/FigureStrip.js.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.8.2 — 2026-12-27 — A figure of a loss reads --danger-figure and keeps its red: the darker --danger-fg reads 2.64:1 on a strip drawn on ink.
  *   v1.8.1 — 2026-12-20 — "Of how many" and a dim figure fade the strip's own colour (opacity .72) in
  *     place of the paper's grey, which read at 2.67:1 on a strip drawn on ink.
  *   v1.8.0 — 2026-12-06 — .og-strip--narrow: the two-to-a-row layout for a strip whose own box is too
@@ -53,7 +54,7 @@
 .og-strip b.og-strip-word { font-size: 1.5rem; text-transform: var(--shape-case-heading); }
 .og-strip b.og-strip-warn { color: var(--warn-fg); }
 .og-strip b.og-strip-fine { color: var(--success-fg); }
-.og-strip b.og-strip-danger { color: var(--danger-fg); }
+.og-strip b.og-strip-danger { color: var(--danger-figure); }
 /* "Of how many": the part of a figure after the slash, smaller (formerly knowledge-poster.css .kp-of).
    It and a dim figure fade the strip's own colour instead of taking the paper's grey: on
    a strip drawn on ink the grey read at 2.67:1 (WCAG asks 3:1 for large text, 4.5:1 for small). */
