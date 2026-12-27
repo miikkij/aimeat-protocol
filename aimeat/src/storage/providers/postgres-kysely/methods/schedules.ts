@@ -6,6 +6,7 @@
  *   cron scheduler + the agents-card next-run + execution history. Translated 1:1 from the Prisma
  *   implementation. Replaces the listScheduledJobs startup-compat placeholder.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-25 — incrementScheduledRunCount: runCount + 1 in one UPDATE (security review portion 61a, coherence C4).
  *     deleteExecutionLogsOfJob, for the erasure (coherence Q2).
  *   v1.2.0 — 2026-10-05 — createdByApp (migration 0094): the app grant that made a schedule, so it
@@ -76,7 +77,7 @@ export const scheduleMethods = {
     if (filter?.enabled !== undefined) q = q.where('enabled', '=', filter.enabled);
     if (filter?.ownerScope !== undefined) q = q.where('ownerScope', '=', filter.ownerScope);
     if (filter?.agentGaii !== undefined) q = q.where('agentGaii', '=', filter.agentGaii);
-    return (await q.execute()).map(toJob);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toJob);
   },
   async updateScheduledJob(this: PostgresKyselyStorage, id: string, updates: Partial<ScheduledJobRecord>): Promise<ScheduledJobRecord | null> {
     const data: Record<string, unknown> = {};

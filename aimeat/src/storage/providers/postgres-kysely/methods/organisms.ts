@@ -7,6 +7,7 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — listOrganisms reads one page of a list without a city, interest or member filter with LIMIT
  *     and OFFSET, in one order; getOrganismsByIds reads many organisms in one query (security review U4-16).
  *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
@@ -367,10 +368,10 @@ export const organismMethods = {
     let q = this.db.selectFrom('OrganismMembership').selectAll().where('organismId', '=', organismId);
     if (opts?.role) q = q.where('role', '=', opts.role);
     if (opts?.status) q = q.where('status', '=', opts.status);
-    return (await q.execute()).map(toMember);
+    return (await q.orderBy('joinedAt').orderBy('id').execute()).map(toMember);
   },
   async listMembershipsByGhii(this: PostgresKyselyStorage, ghii: string): Promise<OrganismMembershipRecord[]> {
-    return (await this.db.selectFrom('OrganismMembership').selectAll().where('ghii', '=', ghii).execute()).map(toMember);
+    return (await this.db.selectFrom('OrganismMembership').selectAll().where('ghii', '=', ghii).orderBy('joinedAt').orderBy('id').execute()).map(toMember);
   },
   async updateMembership(this: PostgresKyselyStorage, id: string, updates: Partial<OrganismMembershipRecord>): Promise<OrganismMembershipRecord | null> {
     const data: Record<string, unknown> = {};
@@ -415,7 +416,7 @@ export const organismMethods = {
   async listJoinRequests(this: PostgresKyselyStorage, organismId: string, opts?: { status?: string }): Promise<JoinRequestRecord[]> {
     let q = this.db.selectFrom('JoinRequest').selectAll().where('organismId', '=', organismId);
     if (opts?.status) q = q.where('status', '=', opts.status);
-    return (await q.execute()).map(toJoin);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toJoin);
   },
   async listJoinRequestsForOrgs(this: PostgresKyselyStorage, organismIds: string[], opts: { status?: string; limit: number }): Promise<Record<string, JoinRequestRecord[]>> {
     if (organismIds.length === 0) return {};
@@ -510,7 +511,7 @@ export const organismMethods = {
   },
   async listOverduePendingApprovals(this: PostgresKyselyStorage, nowIso: string): Promise<PendingApprovalRecord[]> {
     const rows = await this.db.selectFrom('PendingApproval').selectAll().where('status', '=', 'pending')
-      .where('deadline', 'is not', null).where('deadline', '<', new Date(nowIso)).execute();
+      .where('deadline', 'is not', null).where('deadline', '<', new Date(nowIso)).orderBy('createdAt').orderBy('id').execute();
     return rows.map(toApproval);
   },
 };

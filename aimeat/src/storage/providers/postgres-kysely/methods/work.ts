@@ -6,6 +6,7 @@
  *   inbox/sent + the owner delete/usage cascades. Translated 1:1 from the Prisma implementation; the
  *   flat cost columns fold back into the nested `cost` object. Replaces the listWorkBy* placeholders.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-24 — listWorkToForget, setWorkForgetAsk and forgetWorkParty (work-forget.ts; Jouni, 2026-12-24).
  *   2026-12-24 — Work round-trips deliveredAt, when the provider delivered (migration 0181).
  *   2026-12-23 — listUnsettledWorkNodes; appendWorkStep brings no name or words of an erased party back (security
@@ -151,10 +152,10 @@ export const workMethods = {
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
   async listWorkByProvider(this: PostgresKyselyStorage, gaii: string): Promise<WorkRecord[]> {
-    return (await this.db.selectFrom('Work').selectAll().where('providerGaii', '=', gaii).execute()).map(toWork);
+    return (await this.db.selectFrom('Work').selectAll().where('providerGaii', '=', gaii).orderBy('createdAt').orderBy('id').execute()).map(toWork);
   },
   async listWorkByRequester(this: PostgresKyselyStorage, gaii: string): Promise<WorkRecord[]> {
-    return (await this.db.selectFrom('Work').selectAll().where('requesterGaii', '=', gaii).execute()).map(toWork);
+    return (await this.db.selectFrom('Work').selectAll().where('requesterGaii', '=', gaii).orderBy('createdAt').orderBy('id').execute()).map(toWork);
   },
   async countPendingWorkByProviders(this: PostgresKyselyStorage, providerGaiis: string[], statuses: string[]): Promise<number> {
     if (providerGaiis.length === 0 || statuses.length === 0) return 0;
@@ -164,11 +165,11 @@ export const workMethods = {
   },
   async listWorkByProviders(this: PostgresKyselyStorage, gaiis: string[]): Promise<WorkRecord[]> {
     if (gaiis.length === 0) return [];
-    return (await this.db.selectFrom('Work').selectAll().where('providerGaii', 'in', gaiis).execute()).map(toWork);
+    return (await this.db.selectFrom('Work').selectAll().where('providerGaii', 'in', gaiis).orderBy('createdAt').orderBy('id').execute()).map(toWork);
   },
   async listWorkByRequesters(this: PostgresKyselyStorage, gaiis: string[]): Promise<WorkRecord[]> {
     if (gaiis.length === 0) return [];
-    return (await this.db.selectFrom('Work').selectAll().where('requesterGaii', 'in', gaiis).execute()).map(toWork);
+    return (await this.db.selectFrom('Work').selectAll().where('requesterGaii', 'in', gaiis).orderBy('createdAt').orderBy('id').execute()).map(toWork);
   },
   async listAllWork(this: PostgresKyselyStorage, limit = 10000): Promise<WorkRecord[]> {
     return (await this.db.selectFrom('Work').selectAll().orderBy('createdAt', 'desc').limit(Math.min(limit, 10000)).execute()).map(toWork);

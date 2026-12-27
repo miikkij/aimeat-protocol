@@ -8,6 +8,7 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-25 — updateInvitationIf takes `unused` beside a status: acceptedBy IS NULL too (security review portion 61a, coherence C1).
  *   2026-12-23 — lockDispute (FOR UPDATE), listDisputesPage and the reading options of getDisputeAuditLog (security review portion 43).
  *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
@@ -225,7 +226,7 @@ export const disputeMethods = {
     const workItems = await this.db.selectFrom('Work').select('trackingCode').where('providerGaii', '=', gaii).execute();
     const tcs = workItems.map(w => w.trackingCode);
     if (tcs.length === 0) return [];
-    const rows = await this.db.selectFrom('Dispute').selectAll().where('trackingCode', 'in', tcs).execute();
+    const rows = await this.db.selectFrom('Dispute').selectAll().where('trackingCode', 'in', tcs).orderBy('createdAt').orderBy('id').execute();
     return rows.map(toDispute);
   },
   async listAllDisputes(this: PostgresKyselyStorage, limit = 10000): Promise<DisputeRecord[]> {

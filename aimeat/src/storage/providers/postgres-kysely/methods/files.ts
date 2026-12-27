@@ -7,6 +7,7 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — A file's size is read, summed and written through ../stored-file-size.ts, so a file of
  *     2 GiB or more is recorded (migration 0204).
  *   2026-12-26 — storageFileMaxBytes: the largest value PostgreSQL takes.
@@ -185,7 +186,7 @@ export const fileMethods = {
   async listStorageFiles(this: PostgresKyselyStorage, ownerGaii: string): Promise<StorageFileRecord[]> {
     const rows = await this.db.selectFrom('StorageFile')
       .select(META_COLUMNS)
-      .where('ownerGaii', '=', ownerGaii).execute();
+      .where('ownerGaii', '=', ownerGaii).orderBy('createdAt').orderBy('id').execute();
     return rows.map(r => toRecord(r, Buffer.alloc(0)));
   },
 
@@ -204,7 +205,7 @@ export const fileMethods = {
     if (ownerGaiis.length === 0) return out;
     const rows = await this.db.selectFrom('StorageFile')
       .select(META_COLUMNS)
-      .where('ownerGaii', 'in', ownerGaiis).execute();
+      .where('ownerGaii', 'in', ownerGaiis).orderBy('createdAt').orderBy('id').execute();
     for (const r of rows) (out[r.ownerGaii] ??= []).push(toRecord(r, Buffer.alloc(0)));
     return out;
   },

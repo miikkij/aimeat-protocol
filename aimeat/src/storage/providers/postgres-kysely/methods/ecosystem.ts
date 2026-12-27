@@ -8,6 +8,7 @@
  *   Prisma implementation. jsonb columns (dataAreas/capabilities/automation/setup/validationResult/
  *   appCredentials/trigger/agents) go through the `jsonb()` helper on write and cast back on read.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-25 — cleanupExpiredEcoAuth takes every request past its time, answered or not;
  *     deleteRemovedEcosystemAppData (security review portion 54).
  *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31). Parity with the SQLite repo.
@@ -233,7 +234,7 @@ export const ecosystemMethods = {
     return Number(r.numDeletedRows ?? 0) > 0;
   },
   async listAutomationRecipesByOwner(this: PostgresKyselyStorage, owner: string): Promise<EcoAutomationRecipe[]> {
-    return (await this.db.selectFrom('EcoAutomationRecipe').selectAll().where('owner', '=', owner).execute()).map(toAutomationRecipe);
+    return (await this.db.selectFrom('EcoAutomationRecipe').selectAll().where('owner', '=', owner).orderBy('createdAt').orderBy('id').execute()).map(toAutomationRecipe);
   },
   async takeAgentOffAutomationRecipes(this: PostgresKyselyStorage, owner: string, agent: string): Promise<number> {
     // `jsonb - text` takes every element equal to the text out of an array of strings.

@@ -7,6 +7,7 @@
  *   operator notification templates (NotificationTemplate, keyed by (templateId, locale)). The plain
  *   PushSubscription table lives in the node domain. Translated to match the Prisma provider.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-10-16 — listNotificationTemplates by template id and locale, as on SQLite (QA audit D4-04).
  *   v1.0.0 — 2026-07-15 — Phase 5: notifications on Postgres+Kysely.
  */
@@ -56,7 +57,7 @@ export const notificationMethods = {
     return r ? toPush(r) : null;
   },
   async listPersonalPushSubscriptions(this: PostgresKyselyStorage, personalNodeId: string): Promise<PersonalPushSubscriptionRecord[]> {
-    return (await this.db.selectFrom('PersonalPushSubscription').selectAll().where('personalNodeId', '=', personalNodeId).execute()).map(toPush);
+    return (await this.db.selectFrom('PersonalPushSubscription').selectAll().where('personalNodeId', '=', personalNodeId).orderBy('createdAt').orderBy('id').execute()).map(toPush);
   },
   async updatePersonalPushSubscription(this: PostgresKyselyStorage, id: string, updates: Partial<PersonalPushSubscriptionRecord>): Promise<boolean> {
     const data: Record<string, unknown> = {};

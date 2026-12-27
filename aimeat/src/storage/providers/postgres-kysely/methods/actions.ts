@@ -8,6 +8,7 @@
  *   (input/output schema, perUnit, semantic) round-trip through jsonb, and the (actionId, providerGaii)
  *   unique key is enforced by an explicit existence check on create (ACTION_EXISTS).
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   v1.3.0 — 2026-12-25 — visibility: listActions leaves a private action out unless `includePrivate`.
  *   v1.2.0 — 2026-10-11 — The column pricingBaseMorsels maps to pricing.tollMorsels, the pacing amount
  *     per use (a morsel is pacing, not a price). The column keeps its name; no migration. A write
@@ -73,7 +74,7 @@ export const actionMethods = {
     let q = this.db.selectFrom('Action').selectAll();
     if (!opts?.includePrivate) q = q.where('visibility', 'is distinct from', 'private');
     if (opts?.category) q = q.where('category', '=', opts.category);
-    let results = (await q.execute()).map(toAction);
+    let results = (await q.orderBy('createdAt').orderBy('id').execute()).map(toAction);
     if (opts?.search) {
       const term = opts.search.toLowerCase();
       results = results.filter(a =>
@@ -90,7 +91,7 @@ export const actionMethods = {
     return Number(r.numDeletedRows ?? 0) > 0;
   },
   async listActionsByProvider(this: PostgresKyselyStorage, gaii: string): Promise<ActionRecord[]> {
-    return (await this.db.selectFrom('Action').selectAll().where('providerGaii', '=', gaii).execute()).map(toAction);
+    return (await this.db.selectFrom('Action').selectAll().where('providerGaii', '=', gaii).orderBy('createdAt').orderBy('id').execute()).map(toAction);
   },
   async countActionsForProviders(this: PostgresKyselyStorage, providerGaiis: string[]): Promise<number> {
     if (providerGaiis.length === 0) return 0;

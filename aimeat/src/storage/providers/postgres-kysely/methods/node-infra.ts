@@ -11,6 +11,7 @@
  *   - nodeInfraMethods: push-subscription upsert+CRUD, trusted-issuer create/list, nonce CRUD + expiry
  *     sweep, realtime-room create/get/update/delete, site-change-log append + cursor-paginated list
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   v1.8.0 — 2026-12-24 — A push device's sessionId (migration 0185; security review, item 32.1).
  *   v1.7.0 — 2026-12-23 — A trusted issuer's credentialTypes (migration 0178; security review portion 51,
  *     F-64acf4a30d).
@@ -145,7 +146,7 @@ export const nodeInfraMethods = {
     return Number(r.numDeletedRows ?? 0);
   },
   async listPushSubscriptions(this: PostgresKyselyStorage): Promise<PushSubscriptionRecord[]> {
-    return (await this.db.selectFrom('PushSubscription').selectAll().execute()).map(toPushSub);
+    return (await this.db.selectFrom('PushSubscription').selectAll().orderBy('createdAt').orderBy('id').execute()).map(toPushSub);
   },
 
   // ── Trusted issuers (federation / OIDC verifiers) ──
@@ -160,7 +161,7 @@ export const nodeInfraMethods = {
   async listTrustedIssuers(this: PostgresKyselyStorage, opts?: { type?: string }): Promise<TrustedIssuerRecord[]> {
     let q = this.db.selectFrom('TrustedIssuer').selectAll();
     if (opts?.type) q = q.where('type', '=', opts.type);
-    return (await q.execute()).map(toTrustedIssuer);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toTrustedIssuer);
   },
   // ── Verification nonces (EUDIW/FTN/OIDC state tracking) ──
   async createVerificationNonce(this: PostgresKyselyStorage, record: VerificationNonceRecord): Promise<VerificationNonceRecord> {

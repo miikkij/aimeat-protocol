@@ -6,6 +6,7 @@
  *   validateMemoryWrite (findApplicableSchema runs on EVERY write). Which lock governs a key is decided by
  *   the shared schema-lock-find.ts, so both backends answer alike and read nothing once the locks are cached.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — setOrganismSchemas, the size of each lock (`bytes`), and lists without the schemas
  *     (`heads`); findApplicableSchema is storage/schema-lock-find.ts (security review portion 72).
  *   2026-12-25 — setAccountSchemas writes 500 rows to a statement: with one statement a lock, an account
@@ -179,24 +180,24 @@ export const schemaMethods = {
   async listSchemas(this: PostgresKyselyStorage, prefix?: string, opts?: { heads: true }): Promise<SchemaRecord[]> {
     if (opts?.heads) {
       const rows = await this.db.selectFrom('SchemaLock').select([...HEAD, hasSemantic, bytes])
-        .$if(!!prefix, q => q.where('keyPattern', 'like', `${prefix}%`)).execute();
+        .$if(!!prefix, q => q.where('keyPattern', 'like', `${prefix}%`)).orderBy('keyPattern').orderBy('id').execute();
       // A caller that asks for heads gets the type without the schema (SchemaRepository).
       return rows.map(headOf) as SchemaRecord[];
     }
     let q = this.db.selectFrom('SchemaLock').selectAll();
     if (prefix) q = q.where('keyPattern', 'like', prefix + '%');
-    return (await q.execute()).map(toSchema);
+    return (await q.orderBy('keyPattern').orderBy('id').execute()).map(toSchema);
   },
 
   async listAccountSchemas(this: PostgresKyselyStorage, account: string, prefix?: string, opts?: { heads: true }): Promise<SchemaRecord[]> {
     if (opts?.heads) {
       const rows = await this.db.selectFrom('AccountSchemaLock').select(['account', ...HEAD, hasSemantic, bytes]).where('account', '=', account)
-        .$if(!!prefix, q => q.where('keyPattern', 'like', `${prefix}%`)).execute();
+        .$if(!!prefix, q => q.where('keyPattern', 'like', `${prefix}%`)).orderBy('keyPattern').orderBy('applyTo').execute();
       return rows.map(headOf) as SchemaRecord[];
     }
     let q = this.db.selectFrom('AccountSchemaLock').selectAll().where('account', '=', account);
     if (prefix) q = q.where('keyPattern', 'like', prefix + '%');
-    return (await q.execute()).map(toAccountSchema);
+    return (await q.orderBy('keyPattern').orderBy('applyTo').execute()).map(toAccountSchema);
   },
 
   // Runs on EVERY write, and reads nothing once the locks are cached.

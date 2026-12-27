@@ -7,6 +7,7 @@
  *   and the boards API. Translated 1:1 from the Prisma implementation. The business key is `boardId`
  *   (record.id), `postId` for posts.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   v1.5.1 — 2026-12-25 — updatePostExpiry moves the replies too, and createReply takes the end time of the
  *     post it answers as it is stored (security review portion 59, F-8134503f71 and F-8c20e2bf9f).
  *   v1.5.0 — 2026-12-22 — Security review portion 32: listReplies is paged and answers live rows,
@@ -88,7 +89,7 @@ export const boardMethods = {
     }
     if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
     if (opts?.ownerGaii) q = q.where('ownerGaii', '=', opts.ownerGaii);
-    return (await q.execute()).map(toBoard);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toBoard);
   },
   async countBoardsOfAccount(this: PostgresKyselyStorage, ownerGhii: string): Promise<number> {
     const suffix = `#${ownerGhii}`;
@@ -322,10 +323,10 @@ export const boardMethods = {
     return r ? toSub(r) : null;
   },
   async listBoardSubscriptions(this: PostgresKyselyStorage, boardId: string): Promise<BoardSubscriptionRecord[]> {
-    return (await this.db.selectFrom('BoardSubscription').selectAll().where('boardId', '=', boardId).execute()).map(toSub);
+    return (await this.db.selectFrom('BoardSubscription').selectAll().where('boardId', '=', boardId).orderBy('createdAt').orderBy('id').execute()).map(toSub);
   },
   async listSubscriptionsByAgent(this: PostgresKyselyStorage, gaii: string): Promise<BoardSubscriptionRecord[]> {
-    return (await this.db.selectFrom('BoardSubscription').selectAll().where('gaii', '=', gaii).execute()).map(toSub);
+    return (await this.db.selectFrom('BoardSubscription').selectAll().where('gaii', '=', gaii).orderBy('createdAt').orderBy('id').execute()).map(toSub);
   },
   async createBoardCallback(this: PostgresKyselyStorage, sub: BoardSubscriptionRecord, account: string, max: number): Promise<BoardSubscriptionRecord | 'full' | null> {
     // The board's row is locked for the count, so a second subscription waits and counts this one.

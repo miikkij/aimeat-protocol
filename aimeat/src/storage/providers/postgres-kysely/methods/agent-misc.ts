@@ -10,6 +10,7 @@
  *   countEntriesReferencingGroup sums Memory + StorageFile rows carrying the group id — identical
  *   to the Prisma count.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — recordActivity holds a full counter at the column's largest value and the daily read sums
  *     past it (F-f83fcfa1df); appendDeliveryLog can ask for the agent the delivery was for
  *     (F-138024cf3e). Security review portion 73.
@@ -325,7 +326,7 @@ export const sharingGroupMethods = {
 
   async listSharingGroupsByMember(this: PostgresKyselyStorage, identifier: string): Promise<SharingGroupRecord[]> {
     // JSON member arrays aren't filtered in SQL (parity with Mongo) — load all, filter in memory.
-    const rows = await this.db.selectFrom('SharingGroup').selectAll().execute();
+    const rows = await this.db.selectFrom('SharingGroup').selectAll().orderBy('createdAt').orderBy('id').execute();
     return rows
       .filter(r => {
         const members = r.members as unknown as Array<{ identifier: string }>;

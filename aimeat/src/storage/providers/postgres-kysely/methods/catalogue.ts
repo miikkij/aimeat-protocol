@@ -6,6 +6,7 @@
  *   Content Service Manifest, MSM = MCP Service Manifest; both keyed by unique `name`. Backs the CSM/MSM
  *   registration + the startup template seeding. Translated to match the Prisma provider.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — replaceCsmVersion joins a transaction the caller holds (security review portion 65).
  *   2026-12-25 — createMsm answers MSM_NAME_TAKEN on a unique violation, as SQLite does (security review
  *     portion 60, C6).
@@ -72,7 +73,7 @@ export const catalogueMethods = {
   async listCsms(this: PostgresKyselyStorage, opts?: { serviceType?: string }): Promise<CsmRecord[]> {
     let q = this.db.selectFrom('Csm').selectAll();
     if (opts?.serviceType) q = q.where('serviceType', '=', opts.serviceType);
-    return (await q.execute()).map(toCsm);
+    return (await q.orderBy('registeredAt').orderBy('id').execute()).map(toCsm);
   },
   async deleteCsm(this: PostgresKyselyStorage, name: string): Promise<boolean> {
     return this.db.transaction().execute(async (trx) => {
@@ -136,7 +137,7 @@ export const catalogueMethods = {
   async listMsms(this: PostgresKyselyStorage, opts?: { category?: string }): Promise<MsmRecord[]> {
     let q = this.db.selectFrom('Msm').selectAll();
     if (opts?.category) q = q.where('category', '=', opts.category);
-    return (await q.execute()).map(toMsm);
+    return (await q.orderBy('registeredAt').orderBy('id').execute()).map(toMsm);
   },
   async updateMsm(this: PostgresKyselyStorage, name: string, updates: Partial<MsmRecord>): Promise<MsmRecord | null> {
     const data: Record<string, unknown> = {};

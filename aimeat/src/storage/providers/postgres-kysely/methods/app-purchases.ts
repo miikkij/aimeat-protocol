@@ -6,6 +6,7 @@
  *   purchase receipt a buyer holds for a paid app, plus the license-validity check the fork/download gate
  *   uses. Translated 1:1 from the SQLite/Prisma implementations — appManifest is a jsonb column.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-25 — The two purchase lists read the receipt columns only, one page a call (security review portion 60, F-0346e883b7).
  *   2026-12-20 — listSingleLicenseVersions: the versions bought with a single licence, without the content.
  *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
@@ -113,7 +114,7 @@ export const appPurchaseMethods = {
     let q = this.db.selectFrom('AppPurchase').select('appVersionNumber').distinct()
       .where('sellerGaii', '=', sellerGaii).where('appFilename', '=', filename).where('licenseType', '=', 'single');
     if (purchasedUntil) q = q.where('purchasedAt', '<=', new Date(purchasedUntil));
-    const rows = await q.execute();
+    const rows = await q.orderBy('appVersionNumber').execute();
     return rows.map(r => Number(r.appVersionNumber));
   },
 };

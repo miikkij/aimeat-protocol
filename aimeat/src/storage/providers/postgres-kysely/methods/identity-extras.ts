@@ -6,6 +6,7 @@
  *   Postgres+Kysely backend — the parts of the identity repository not in methods/identity.ts.
  *   Translated 1:1 from the Prisma provider.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-25 — spendTotpBackupCode (security review portion 53).
  *   2026-10-27 — reserveEmailVerificationAttempt (secaudit2026oct26, password-reset-attempt-cap-read-then-write).
  *   v1.2.1 — 2026-10-23 — getActiveEmailVerification reads with LIMIT 1 (check:unbounded-lists).
@@ -55,7 +56,7 @@ export const identityExtraMethods = {
     if (opts?.ownerName) q = q.where('ownerName', '=', opts.ownerName);
     if (opts?.platform) q = q.where('platform', '=', opts.platform);
     if (opts?.ghii) q = q.where('ghii', '=', opts.ghii);
-    return (await q.execute()).map(toChat);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toChat);
   },
   async updateChatInstance(this: PostgresKyselyStorage, id: string, updates: Partial<ChatInstanceRecord>): Promise<ChatInstanceRecord | null> {
     const data: Record<string, unknown> = {};

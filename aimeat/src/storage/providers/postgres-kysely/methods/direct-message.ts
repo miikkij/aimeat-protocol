@@ -9,6 +9,7 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 — eraseNamedPlaces takes the erasure's pseudonym, for the names in other people's records
  *     (security review portion 59, C3).
@@ -214,7 +215,7 @@ export const directMessageMethods = {
   },
 
   async listDirectMessageCopies(this: PostgresKyselyStorage, id: string): Promise<DirectMessageRecord[]> {
-    const rows = await this.db.selectFrom('DirectMessage').selectAll().where('mid', '=', id).execute();
+    const rows = await this.db.selectFrom('DirectMessage').selectAll().where('mid', '=', id).orderBy('createdAt').orderBy('id').execute();
     return rows.map(toDirectMessageRecord);
   },
 

@@ -8,6 +8,7 @@
  *   queue (with best-effort mailboxUsedBytes accounting), and the genesis-peer registry. Translated
  *   1:1 from the Prisma (Mongo) provider against the same tables.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   v1.7.0 — 2026-12-22 — createMailboxItemWithinQuota(): one conditional add of the size and the insert in
  *     one transaction. A delete takes away the size of the rows it deleted, so two deletes of one item
  *     subtract once (security review portion 37, F-d955a71de0).
@@ -160,7 +161,7 @@ export const federationMethods = {
       } as any)).execute();
   },
   async listFederationPeers(this: PostgresKyselyStorage): Promise<FederationPeerRecord[]> {
-    return (await this.db.selectFrom('FederationPeer').selectAll().execute()).map(toFederationPeer);
+    return (await this.db.selectFrom('FederationPeer').selectAll().orderBy('addedAt').orderBy('nodeId').execute()).map(toFederationPeer);
   },
   async getFederationPeer(this: PostgresKyselyStorage, nodeId: string): Promise<FederationPeerRecord | null> {
     const r = await this.db.selectFrom('FederationPeer').selectAll().where('nodeId', '=', nodeId).limit(1).executeTakeFirst();
@@ -199,7 +200,7 @@ export const federationMethods = {
   async listPeeringRequests(this: PostgresKyselyStorage, status?: string): Promise<PeeringRequestRecord[]> {
     let q = this.db.selectFrom('PeeringRequest').selectAll();
     if (status) q = q.where('status', '=', status);
-    return (await q.execute()).map(toPeeringRequest);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toPeeringRequest);
   },
   async updatePeeringRequest(this: PostgresKyselyStorage, id: string, updates: Partial<PeeringRequestRecord>): Promise<PeeringRequestRecord | null> {
     try {
@@ -245,7 +246,7 @@ export const federationMethods = {
   async listPersonalNodes(this: PostgresKyselyStorage, opts?: { status?: string }): Promise<PersonalNodeRecord[]> {
     let q = this.db.selectFrom('PersonalNode').selectAll();
     if (opts?.status) q = q.where('status', '=', opts.status);
-    return (await q.execute()).map(toPersonalNode);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toPersonalNode);
   },
   async updatePersonalNode(this: PostgresKyselyStorage, nodeId: string, updates: Partial<PersonalNodeRecord>): Promise<PersonalNodeRecord | null> {
     try {
@@ -364,7 +365,7 @@ export const federationMethods = {
   async listGenesisPeers(this: PostgresKyselyStorage, opts?: { status?: string }): Promise<GenesisPeerRecord[]> {
     let q = this.db.selectFrom('GenesisPeer').selectAll();
     if (opts?.status) q = q.where('status', '=', opts.status);
-    return (await q.execute()).map(toGenesisPeer);
+    return (await q.orderBy('createdAt').orderBy('id').execute()).map(toGenesisPeer);
   },
   async updateGenesisPeer(this: PostgresKyselyStorage, id: string, updates: Partial<GenesisPeerRecord>): Promise<GenesisPeerRecord | null> {
     try {

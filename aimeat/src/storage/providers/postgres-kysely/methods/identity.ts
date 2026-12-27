@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — deleteOwner takes the account's GHII, for an account without a profile (security review portion 59).
  *   2026-12-25 — An agent's empty permission list is read as empty, and createAgent stores no list when it
  *     is given none, both as on SQLite; updateGHII stores `semantic` (security review portion 58, C5).
@@ -176,7 +177,7 @@ export const identityMethods = {
     return r ? toOwnerRecord(r) : null;
   },
   async listOwners(this: PostgresKyselyStorage): Promise<OwnerRecord[]> {
-    return (await this.db.selectFrom('Owner').selectAll().execute()).map(toOwnerRecord);
+    return (await this.db.selectFrom('Owner').selectAll().orderBy('createdAt').orderBy('id').execute()).map(toOwnerRecord);
   },
   async countOwners(this: PostgresKyselyStorage): Promise<number> {
     const r = await this.db.selectFrom('Owner').select(eb => eb.fn.countAll().as('n')).executeTakeFirst();
@@ -298,7 +299,7 @@ export const identityMethods = {
     return out;
   },
   async listAgents(this: PostgresKyselyStorage): Promise<AgentRecord[]> {
-    return (await this.db.selectFrom('Agent').selectAll().execute()).map(toAgentRecord);
+    return (await this.db.selectFrom('Agent').selectAll().orderBy('createdAt').orderBy('id').execute()).map(toAgentRecord);
   },
   async listAgentsNamed(this: PostgresKyselyStorage, names: readonly string[], limit: number): Promise<AgentRecord[]> {
     if (names.length === 0) return [];
@@ -460,7 +461,7 @@ export const identityMethods = {
       ]));
     }
     if (opts?.level !== undefined) query = query.where('verificationLevel', '>=', opts.level);
-    return (await query.execute()).map(toGHIIRecord);
+    return (await query.orderBy('createdAt').orderBy('id').execute()).map(toGHIIRecord);
   },
   async updateGHII(this: PostgresKyselyStorage, ghii: string, updates: GHIIPatch): Promise<GHIIRecord | null> {
     try {

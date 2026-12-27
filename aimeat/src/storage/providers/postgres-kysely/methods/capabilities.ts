@@ -8,6 +8,7 @@
  *   cost/examples/tags JSON columns) are stored as JSONB, so the increment/trust mutators are
  *   read-modify-write on the JSON blob — identical semantics to the Prisma (Mongo/PG) implementation.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-25 — ofAccount is exported: the extension instances of an account are read by it too.
  *   2026-12-22 — An account's calls and vouches are listed and removed, old log rows are removed by age,
  *     and a source ref two rows name answers the node's own row first; the statistics keep whose
@@ -235,7 +236,7 @@ export const capabilityMethods = {
   },
 
   async listCapabilitiesBySourceType(this: PostgresKyselyStorage, sourceType: string): Promise<CapabilityRecord[]> {
-    const rows = await this.db.selectFrom('Capability').selectAll().where('sourceType', '=', sourceType).execute();
+    const rows = await this.db.selectFrom('Capability').selectAll().where('sourceType', '=', sourceType).orderBy('createdAt').orderBy('id').execute();
     return rows.map(toCapability);
   },
 

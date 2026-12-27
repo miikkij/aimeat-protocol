@@ -10,6 +10,7 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — findGatedApps: the apps that open for some people only, by their `access` or a code.
  *   2026-12-26 — findOperatorHiddenApps is findClosedApps: the apps only their owner opens too, with the
  *     reason. A listing leaves those apps out for everyone but their owner (ownerOnlyLeftOut).
@@ -405,7 +406,7 @@ export const appMethods = {
   },
 
   async listAppDraftFilenames(this: PostgresKyselyStorage, ownerGaii: string): Promise<string[]> {
-    const rows = await this.db.selectFrom('AppDraft').select('filename').where('ownerGaii', '=', ownerGaii).execute();
+    const rows = await this.db.selectFrom('AppDraft').select('filename').where('ownerGaii', '=', ownerGaii).orderBy('filename').execute();
     return rows.map(r => r.filename);
   },
 

@@ -6,6 +6,7 @@
  *   package reviews (KnowledgeReview). Translated 1:1 from the Prisma implementation. findBrokenLinks
  *   walks one namespace's links and checks both endpoints via getMemory.
  * @version-history
+ *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-13 — listLinksOfIdentities and listReviewsByOperator: the rows an account erasure deletes,
  *     read for the account's data export.
  *   2026-12-13 — unbindReviewsOfSubjects: an erased account's reviews stay for the operator, unbound.
@@ -57,7 +58,7 @@ export const knowledgeMethods = {
     else if (dir === 'incoming' || !outgoing) q = q.where('target', '=', key);
     else q = q.where(eb => eb.or([eb.and([eb('source', '=', key), eb('ownerGaii', '=', owner!)]), eb('target', '=', key)]));
     if (opts?.relation) q = q.where('relation', '=', opts.relation);
-    return (await q.execute()).map(toLink);
+    return (await q.orderBy('linkedAt').orderBy('id').execute()).map(toLink);
   },
   async deleteLink(this: PostgresKyselyStorage, source: string, target: string, sourceOwner: string): Promise<boolean> {
     if (sourceOwner === UNPLACED_LINK_OWNER) return false;
@@ -89,7 +90,7 @@ export const knowledgeMethods = {
       .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute()).map(toLink);
   },
   async listUnplacedLinks(this: PostgresKyselyStorage): Promise<MemoryLinkRecord[]> {
-    return (await this.db.selectFrom('KnowledgeLink').selectAll().where('ownerGaii', '=', UNPLACED_LINK_OWNER).execute()).map(toLink);
+    return (await this.db.selectFrom('KnowledgeLink').selectAll().where('ownerGaii', '=', UNPLACED_LINK_OWNER).orderBy('linkedAt').orderBy('id').execute()).map(toLink);
   },
   async updateUnplacedLink(this: PostgresKyselyStorage, source: string, target: string, change: { sourceOwner?: string; linkedBy?: string }): Promise<boolean> {
     const set: { ownerGaii?: string; linkedBy?: string } = {};

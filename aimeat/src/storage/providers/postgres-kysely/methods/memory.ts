@@ -622,7 +622,7 @@ export const memoryMethods = {
   async listMemoryKeysByPrefix(this: PostgresKyselyStorage, keyPrefix: string): Promise<{ ownerGaii: string; key: string }[]> {
     const rows = await applyArchive(
       this.db.selectFrom('Memory').select(['ownerGaii', 'key']).where('key', 'like', likePrefix(keyPrefix)),
-    ).execute() as Array<{ ownerGaii: string; key: string }>;
+    ).orderBy('key').orderBy('ownerGaii').execute() as Array<{ ownerGaii: string; key: string }>;
     return rows.map(r => ({ ownerGaii: r.ownerGaii, key: r.key }));
   },
 
