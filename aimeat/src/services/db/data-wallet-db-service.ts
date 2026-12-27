@@ -19,6 +19,8 @@
  * @structure DataWalletService.overview(ownerGaii, auditDays?, entryLimit?, opts?) → { consents, audit, permSummary, names }
  * @usage const ov = await createDataWalletService(storage).overview(resolve(req), 30);
  * @version-history
+ *   2026-12-27 — An agent gets no name of an organism that does not admit it (organismsAdmitting), whoever its
+ *     owner is there (security review portion 72/73, 73-2).
  *   2026-12-26 — The names follow the rules of the organism's own endpoints: an organism's name where GET
  *     /v1/organisms/:id shows it to the caller, its workspaces' names to an active member and to an agent on
  *     its agent list. A consent may name any organism id (security review portion 73, F-296ccce43f).
@@ -51,6 +53,7 @@ import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { groupConsentAudit, bucketConsentAudit, organismIdsIn, type AuditGroup, type AuditBucket } from '../consent/audit-groups.js';
 import { CONSENT_QUOTA, accountConsentHolders, isExtensionPermission, listAccountConsents } from '../consent/write.js';
 import { consentAuditOf } from '../consent/consent-read.js';
+import { organismsAdmitting } from '../place/agent-access.js';
 import { localAccountOf } from '../../utils/gaii.js';
 
 export interface DataWalletOverview {
@@ -189,12 +192,18 @@ export class DataWalletService {
    * read them: an id in a consent or in the trail is no proof of membership. A private organism has a
    * name for its active members (GET /v1/organisms/:id), a workspace for the active members (GET
    * /v1/organisms/:id/workspaces), and an agent on the organism's agent list has both. An organism
-   * that is hidden or no longer exists, or one without a registry, is absent; the page falls back to
-   * the id.
+   * that does not admit the calling agent (organismsAdmitting) gives it no name, though its owner is a
+   * member; the owner in person has the names. An organism that is hidden or no longer exists, or one
+   * without a registry, is absent; the page falls back to the id.
    */
-  private async namesFor(orgIds: string[], principal: string): Promise<DataWalletOverview['names']> {
+  private async namesFor(asked: string[], principal: string): Promise<DataWalletOverview['names']> {
     const organisms: Record<string, string> = {};
     const workspaces: Record<string, Record<string, string>> = {};
+    if (asked.length === 0) return { organisms, workspaces };
+    // Only an agent can be barred, so a person's page needs no read of the whole organisms.
+    const orgIds = principal.includes('#')
+      ? organismsAdmitting(await this.storage.getOrganismsByIds(asked), principal).map(o => o.id)
+      : asked;
     if (orgIds.length === 0) return { organisms, workspaces };
     const account = localAccountOf(principal);
     // The names and the memberships in one query each: each organism read whole was 51 queries at 51

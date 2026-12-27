@@ -8,9 +8,12 @@
  *   folded into one tag), a token's level in words, the rows of section 02 built from the grants and
  *   the tokens with the filters that turn them, dates, the crumb and the rail links.
  * @structure x · n · dateWord · timeWord · daysAgo · scopeSentence · rightsInWords · rightGroups ·
- *   familyWord · familyHeading · levelOf · presetOf · rightsLine · levelWords · keyRows · crumb · pageLinks
+ *   familyWord · familyHeading · levelOf · presetOf · rightsLine · levelWords · keyRows ·
+ *   ownConsents · agentConsents · giverName · crumb · pageLinks
  * @usage import { x, keyRows, rightsInWords } from './frame.js';
  * @version-history
+ *   v1.5.0 — 2026-12-27 — ownConsents, agentConsents and giverName: the overview gives the consents the
+ *     person's agents gave too (security review portion 73, 73-5).
  *   v1.4.0 — 2026-12-05 — The token form's words: levelOf, presetOf (a key made from a preset is tagged
  *     with it in the list), rightsLine (what a token opens, one sentence, before and after it is made);
  *     familyWord falls back to the agent editor's name for a family
@@ -251,6 +254,30 @@ export function filterRows(rows, filter, now = Date.now()) {
     case 'spend': return rows.filter((r) => r.canSpend);
     default: return rows;
   }
+}
+
+/* ── The consents: the person's own, and those their agents gave ────────────────────────────── */
+
+/** Under whom a consent is filed: `holder`, absent from a server older than 2026-12-27 (its rows are all the person's). */
+const holderOf = (c) => String(c?.holder || '');
+
+/** The consents the person gave: the servers that may sign them in and those this one acts on are read from these. */
+export const ownConsents = (consents) =>
+  (consents || []).filter((c) => !holderOf(c).includes('#') && !holderOf(c).startsWith('organism:'));
+
+/**
+ * The consents in force that an agent, a token or an app of the person gave to its own data. The reach
+ * `auth` is a sign-in permission only on the person's own consent, and the words of a grant read it as
+ * one; on an agent's it opens the data like any other, so it is given here as `federation`.
+ */
+export const agentConsents = (consents) => (consents || [])
+  .filter((c) => holderOf(c).includes('#') && c.status === 'active')
+  .map((c) => (c.scope === 'auth' ? { ...c, scope: 'federation' } : c));
+
+/** Who gave it, as the page prints it: a token's label, else the agent's or the app's own name. */
+export function giverName(holder, tokens) {
+  const label = (tokens || []).find((tk) => tk.gaii === holder)?.label;
+  return label || String(holder || '').split('#')[0].replace(/^eco:/, '');
 }
 
 /* ── The crumb and the rail, as data for SettingsPage (components/SettingsPage.js) ─────────── */

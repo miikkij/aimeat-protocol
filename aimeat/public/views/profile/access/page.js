@@ -27,6 +27,8 @@
  *   tokenFold · secAccounts · secMcp · secSecrets · hostAskSwitch · secretFold · secGroups · secAddresses · secRoads
  * @usage import { renderPage } from './access/page.js';
  * @version-history
+ *   v1.44.0 -- 2026-12-27 -- Section 02 lists the permissions the person's agents gave, each with the agent's
+ *     name and Withdraw, when there are any (security review portion 73, 73-5).
  *   v1.43.0 -- 2026-12-25 -- With connections switched off, the accounts the server still holds are
  *     listed with Disconnect, and the accounts' closed row says how many posts wait for the person's
  *     answer (security review, decisions of portions 53 and 54).
@@ -141,7 +143,7 @@ import { McpServersSection } from '../access-tab/mcp-servers.js';
 import { SharingGroupsSection } from '../access-tab/sharing-groups.js';
 import { SharesIncomingSection } from '../access-tab/shares-incoming.js';
 import { x, n, dateWord, crumb, pageLinks, FILTERS, filterRows, scopeSentence, familyHeading, levelOf, rightsLine } from './frame.js';
-import { keyRow, secretRow, sessionsBlock, federationBlock, actBlock } from './rows.js';
+import { keyRow, agentConsentsBlock, secretRow, sessionsBlock, federationBlock, actBlock } from './rows.js';
 import { homeSub, homeDoors, homeBlock } from './home.js';
 
 /** The line a form says after it acted ({ text, error } or nothing). */
@@ -353,6 +355,11 @@ function secKeys(ctx) {
           <//>` : null}
         ${ctx.baseHolders ? html`<${Box}><b>${x('whyBaseTitle')}</b> ${x('whyBase', { n: ctx.baseHolders, total: ov.appGrants.total })} ${ov.base_package.map(scopeSentence).join('; ')}.<//>` : null}`
       : html`<${Note} kind="quiet"><b>${x('keysEmptyTitle')}</b> ${x('keysEmptyBody')}<//>`}
+      ${ctx.agentConsents.length ? html`
+        <${Space} above="large">
+          <${Note}>${x('agentConsentsHint')}<//>
+          ${agentConsentsBlock(ctx)}
+        <//>` : null}
       ${receiversLine(ctx)}
       <${Space} above="large">${tokenFold(ctx)}<//>
     <//>`;

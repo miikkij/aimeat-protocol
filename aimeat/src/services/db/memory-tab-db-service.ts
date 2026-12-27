@@ -13,6 +13,7 @@
  * @structure MemoryTabService.overview(reader, ownerName, ownerGhii) → { agents, memory, files, consents, groups, organisms }
  * @usage const m = await createMemoryTabService(config, storage).overview(readerFor({ storage, config }, req.auth), owner, `${owner}@${nodeId}`);
  * @version-history
+ *   2026-12-27 — A consent says its `holder`, as GET /v1/consent does (security review portion 73, 73-5).
  *   2026-12-26 — The consents are listAccountConsents', the list GET /v1/consent and the Data Wallet show: the
  *     ones the account's agents gave were missing here (security review portion 73, coherence C3). `organisms`
  *     says that the route applies the member-list rule to its records (F-924d222497).
@@ -122,7 +123,7 @@ export class MemoryTabService {
       const consentRows = consents.map(c => ({
         id: c.id, data_pattern: c.dataPattern, recipient: c.recipient, purpose: c.purpose,
         scope: c.scope, expires: c.expires, status: c.status, granted_at: c.grantedAt,
-        revoked_at: c.revokedAt, metadata: c.metadata,
+        revoked_at: c.revokedAt, metadata: c.metadata, holder: c.ownerGaii,
       }));
 
       // groups (mirrors GET /v1/groups owner branch: owned + member-of, deduped by id).

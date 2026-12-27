@@ -23,6 +23,9 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v3.4.0 — 2026-12-27 — The permissions the person's agents gave are listed with the agent's name and can
+ *     be withdrawn here (withdrawConsent); the servers list reads the person's own consents only
+ *     (security review portion 73, 73-5).
  *   v3.3.0 — 2026-12-25 — An address that names a section (`&section=ac-accounts`) opens it and scrolls to
  *     it, as on the Data Wallet page (security review, decisions of portions 53 and 54).
  *   v3.2.1 — 2026-12-14 — Taking a right away from an app says it stops at once when the node answers
@@ -73,7 +76,8 @@ import { swallowed } from '/js/swallowed.js';
 import { apiGet, apiPost, apiPut, apiDelete, apiPatch } from '/js/api.js';
 import { getNodeUrl, passkeySupported, addPasskey } from '/js/services/auth.js';
 import { renderPage } from './access/page.js';
-import { x, keyRows, filterRows, dateWord, levelOf } from './access/frame.js';
+import { x, keyRows, filterRows, dateWord, levelOf, ownConsents, agentConsents } from './access/frame.js';
+import { x as wallet, targetWords, grantWords, roleWord } from './data-wallet/frame.js';
 import { scrollToSection } from '/components/Rail.js';
 import { refusalMessage } from '/js/refusal-words.js';
 import { useHome } from './access/home.js';
@@ -253,13 +257,15 @@ export default function AccessTab({ session, showToast }) {
   const basePackage = ov?.base_package || [];
   const baseHolders = useMemo(() => rows.filter((r) => r.kind === 'app' && r.base).length, [rows]);
   const fed = useMemo(() => {
-    const active = (ov?.consent?.consents || []).filter((c) => c.scope === 'auth' && c.status === 'active');
+    // The person's own: a permission an agent gave to its own data lets no server sign the person in.
+    const active = ownConsents(ov?.consent?.consents).filter((c) => c.scope === 'auth' && c.status === 'active');
     // `_act`: this server may act for the person on another server (federation phase 3). It is not a
     // sign-in consent, and it is listed on its own row.
     const auth = active.filter((c) => c.data_pattern !== '_act');
     const act = active.filter((c) => c.data_pattern === '_act' && String(c.recipient).startsWith('node:'));
     return { all: auth.some((c) => c.recipient === '*'), wildcard: auth.find((c) => c.recipient === '*') || null, nodes: auth.filter((c) => c.recipient !== '*'), act };
   }, [ov]);
+  const fromAgents = useMemo(() => agentConsents(ov?.consent?.consents), [ov]);
 
   /* ── Handlers ──────────────────────────────────────────────────────────────────────────────── */
 
@@ -420,6 +426,22 @@ export default function AccessTab({ session, showToast }) {
     setBusy(false);
   };
 
+  /** Withdraw a permission one of the person's agents gave, in the Data Wallet's words and with its question. */
+  const withdrawConsent = (c) => {
+    const { who, role } = grantWords(c, {});
+    const target = targetWords(c.data_pattern, {});
+    confirm(wallet('confirmRevoke', { who: who.name, target: `${target.title} · ${target.sub}`, role: roleWord(role) }), async () => {
+      setBusy(c.id);
+      try {
+        const r = await apiDelete('/v1/consent/' + encodeURIComponent(c.id));
+        if (r?.ok === false) throw r;
+        toast(wallet('revoked', { who: who.name }));
+        await load();
+      } catch (e) { toast(errText(e, wallet('revokeFailed')), true); }
+      setBusy(false);
+    }, { danger: true });
+  };
+
   // The token form: a fold in section 02. Thirty days is the default; "never" is a choice.
   const setForm = (patch) => setFormState((f) => ({ ...f, ...patch }));
   const toggleForm = (open) => {
@@ -565,7 +587,7 @@ export default function AccessTab({ session, showToast }) {
   };
 
   const ctx = {
-    session, ov, failed, rows, basePackage, baseHolders, fed, filter, openKey, shownKeys, form, created, formMsg, spendDraft, fedInput, keyShown, busy,
+    session, ov, failed, rows, basePackage, baseHolders, fed, agentConsents: fromAgents, withdrawConsent, filter, openKey, shownKeys, form, created, formMsg, spendDraft, fedInput, keyShown, busy,
     secrets, secretsFailed, secretForm, secretMsg, replaceName, replaceValue, hostDraft, mcpCount, receivers,
     setSecretForm, toggleSecretForm, openReplace, setReplaceValue, setHostDraft, writeSecret, deleteSecret, saveSecretHost, withdrawApproval,
     hostAsk, setHostAsk, moreOpen, setMoreOpen, home,

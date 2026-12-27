@@ -9,9 +9,11 @@
  *   sessions by device and by agent; the servers allowed to verify the person's identity; and one
  *   secret from the vault — its name, the spelling an extension writes into a header, what names it
  *   today, and the write-only field that replaces its value.
- * @structure keyRow · keyOpen · secretRow · sessionsBlock · federationBlock
+ * @structure keyRow · keyOpen · agentConsentsBlock · secretRow · sessionsBlock · federationBlock · actBlock
  * @usage import { keyRow, secretRow, sessionsBlock, federationBlock } from './rows.js';
  * @version-history
+ *   v1.22.0 -- 2026-12-27 -- agentConsentsBlock: the permissions the person's agents gave, in the words of the
+ *     Data Wallet, each with Withdraw (security review portion 73, 73-5).
  *   v1.21.1 -- 2026-12-14 -- An app's open key says a right taken away stops at once (open.appliesNow):
  *     the node now takes it from the app's live token on its next request. It said "within N minutes".
  *   v1.21.0 -- 2026-12-13 -- actBlock: the servers this one may act on for the person (federation phase 3).
@@ -58,7 +60,8 @@
 import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
-import { x, n, dateWord, timeWord, rightGroups } from './frame.js';
+import { x, n, dateWord, timeWord, rightGroups, giverName } from './frame.js';
+import { x as wallet, targetWords, grantWords, roleWord } from '../data-wallet/frame.js';
 import { List, Row, Name, Desc, Who, Num, When, Cell, Doors, Panel } from '/components/List.js';
 import { Action } from '/components/Action.js';
 import { Label } from '/components/Mark.js';
@@ -123,6 +126,25 @@ function keyOpen(ctx, row) {
             <${Action} small disabled=${busy} onClick=${() => ctx.setSpendCap(row, ctx.spendDraft[row.id])}>${x('spend.set')}<//>
             ${row.spent > 0 ? html`<${Action} small soft disabled=${busy} onClick=${() => ctx.setSpendCap(row, null, true)}>${x('spend.reset')}<//>` : null}`} />` : null}
     <//>`;
+}
+
+/* ── 02: the permissions the person's agents gave ────────────────────────────────────────────── */
+
+/** One row per permission in force: who gave it, which data it opens, to whom and for what, and since when. */
+export function agentConsentsBlock(ctx) {
+  const tokens = ctx.ov.accessTokens?.tokens;
+  return html`
+    <${List} cols="name-desc-when-doors" dense>${ctx.agentConsents.map((c) => {
+      const target = targetWords(c.data_pattern, {});
+      const { who, role } = grantWords(c, {});
+      return html`
+      <${Row} key=${c.id}>
+        <${Name}>${giverName(c.holder, tokens)}<//>
+        <${Desc} sub=${`${who.name} · ${roleWord(role)}`}>${target.title === c.data_pattern ? target.title : `${target.title} · ${target.sub}`}<//>
+        <${When}>${dateWord(c.granted_at)}<//>
+        <${Doors}><${Action} small row disabled=${ctx.busy === c.id} onClick=${() => ctx.withdrawConsent(c)}>${ctx.busy === c.id ? wallet('revoking') : wallet('revoke')}<//><//>
+      <//>`;
+    })}<//>`;
 }
 
 /* ── 04: one secret ─────────────────────────────────────────────────────────────────────────── */

@@ -20,6 +20,8 @@
  *   summarizeSessions(sessions, ownerName, currentSessionId, now) — pure, unit-tested
  * @usage const access = await createAccessTabService(storage, config).overview(owner, `${owner}@${nodeId}`, req.auth.sessionId);
  * @version-history
+ *   v2.4.0 — 2026-12-27 — The consents are listAccountConsents', as on the Memory page: the ones the
+ *     person's agents gave were missing. Each row says its `holder` (security review portion 73, 73-5).
  *   v2.3.0 — 2026-12-25 — The connected accounts are listed while connections are switched off, with
  *     `enabled: false`, and `waiting_posts` counts the posts that wait for the person's answer
  *     (security review, decisions of portions 53 and 54).
@@ -47,6 +49,7 @@ import { presetsFor, tokenScopeFamilies, type TokenPreset, type TokenScopeFamily
 import { buildOutboundProviders, listProviderMeta, type OutboundProvider } from '../connections/providers.js';
 import { listOwnConnections, listAgentsConnections, toPublicClient } from '../connections/access.js';
 import { countHeldPosts } from '../connections/waiting-posts.js';
+import { listAccountConsents } from '../consent/write.js';
 
 // Each older section's payload mirrors its source endpoint's response `.data` exactly.
 export interface AccessOverview {
@@ -176,7 +179,7 @@ export class AccessTabService {
   overview(ownerName: string, ownerGhii: string, currentSessionId?: string, opts: { isOperator?: boolean } = {}): Promise<AccessOverview> {
     return runInReadScope(async () => {
       const [consents, owner, appGrantsListed, pats, ownedGroups, memberGroups, defaults, ghiiRecord, passkeys, sessions] = await Promise.all([
-        this.storage.listConsents(ownerGhii),
+        listAccountConsents(this.storage, ownerGhii),
         this.storage.getOwner(ownerName),
         listActiveAppGrants(this.storage, ownerName),
         this.storage.listPats(ownerName),
@@ -188,14 +191,18 @@ export class AccessTabService {
         this.storage.listActiveSessions(ownerName),
       ]);
 
-      // ── consent (mirrors GET /v1/consent) ──
+      // ── consent: the rows of GET /v1/consent, `holder` naming who gave each one. The person's own are all
+      // here; of those their agents gave, the ones in force, because the page answers who has access now
+      // and the Data Wallet keeps the history (Jouni, 2026-12-27) ──
+      const now = new Date().toISOString();
+      const listed = consents.filter(c => c.ownerGaii === ownerGhii || (c.status === 'active' && !(c.expires && c.expires <= now)));
       const consent = {
-        consents: consents.map(c => ({
+        consents: listed.map(c => ({
           id: c.id, data_pattern: c.dataPattern, recipient: c.recipient, purpose: c.purpose,
           scope: c.scope, expires: c.expires, status: c.status, granted_at: c.grantedAt,
-          revoked_at: c.revokedAt, metadata: c.metadata,
+          revoked_at: c.revokedAt, metadata: c.metadata, holder: c.ownerGaii,
         })),
-        total: consents.length,
+        total: listed.length,
       };
 
       // ── app-grants: GET /v1/app-grants's own list (services/app/grant-list.ts), so a grant given to an

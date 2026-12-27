@@ -5,9 +5,11 @@
  * @description Which organism and workspace names GET /v1/data-wallet gives beside the consents: the
  *   organism's name where GET /v1/organisms/:id shows the organism to the caller, the names of its
  *   workspaces to its members, as GET /v1/organisms/:id/workspaces. Route on real storage.
- * @structure outsiders · members · an agent on the organism's agent list · what is read for 50 organisms
+ * @structure outsiders · members · an agent on the organism's agent list · an organism that admits only the
+ *   agents on its list · what is read for 50 organisms
  * @usage cd aimeat && pnpm exec vitest run test/unit/data-wallet-names.test.ts
  * @version-history
+ *   2026-12-27 — An organism that admits only listed agents (security review portion 72/73, 73-2).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 73, F-296ccce43f).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -110,6 +112,34 @@ describe('the names in the Data Wallet', () => {
   it('use kept: an agent on the agent list of the organism gets them too, and its owner outside it does not', async () => {
     expect((await wallet('scout')).names).toEqual({ organisms: { [PRIVATE]: 'Quiet' }, workspaces: { [PRIVATE]: { ws1: 'Plans of Quiet' } } });
     expect((await wallet('dave')).names.organisms).toEqual({ [PUBLIC]: 'Open' });
+  });
+
+  it('an organism that admits only listed agents: another agent of a member gets no name of it, the listed one and the member do', async () => {
+    const [PICKY, PICKY_PUBLIC, ANY] = [randomUUID(), randomUUID(), randomUUID()];
+    const [LISTED, OTHER] = [`listed#frank@${NODE}`, `other#frank@${NODE}`];
+    await storage.createOwner({ name: 'frank', displayName: 'frank', publicKey: 'pk', roles: ['owner'], createdAt: at });
+    await storage.createGHII({ ghii: `frank@${NODE}`, username: 'frank', nodeId: NODE, ownerName: 'frank', displayName: 'frank', verificationLevel: 0, totpEnabled: false, createdAt: at, updatedAt: at });
+    for (const gaii of [LISTED, OTHER]) {
+      const name = gaii.split('#')[0]!;
+      await storage.createAgent({ name, owner: 'frank', gaii, publicKey: 'pk', trustScore: 50, morselBalance: 0, capabilities: [], defaultScopes: [], createdAt: at, lastSeen: at } as never);
+      CALLERS[name] = { sub: gaii, owner: 'frank', roles: ['agent'], scopes: ['consent:manage'] };
+    }
+    CALLERS.frank = { sub: 'frank', owner: 'frank', roles: ['owner'], scopes: [] };
+    await organism(PICKY, 'Picky', 'private', [LISTED]);
+    await organism(PICKY_PUBLIC, 'Picky open', 'public', [LISTED]);
+    await organism(ANY, 'Any', 'private');
+    for (const id of [PICKY, PICKY_PUBLIC]) await storage.updateOrganism(id, { agentAccess: 'listed' });
+    for (const id of [PICKY, PICKY_PUBLIC, ANY]) await member(id, 'frank');
+    for (const holder of [`frank@${NODE}`, LISTED, OTHER]) await consentsOn(holder, [PICKY, PICKY_PUBLIC, ANY]);
+
+    const all = {
+      organisms: { [PICKY]: 'Picky', [PICKY_PUBLIC]: 'Picky open', [ANY]: 'Any' },
+      workspaces: { [PICKY]: { ws1: 'Plans of Picky' }, [PICKY_PUBLIC]: { ws1: 'Plans of Picky open' }, [ANY]: { ws1: 'Plans of Any' } },
+    };
+    expect((await wallet('other')).names).toEqual({ organisms: { [ANY]: 'Any' }, workspaces: { [ANY]: { ws1: 'Plans of Any' } } });
+    // Use kept: the person sees their own organisms, and so does the agent the organism admits.
+    expect((await wallet('frank')).names).toEqual(all);
+    expect((await wallet('listed')).names).toEqual(all);
   });
 
   it('a member of 50 organisms: the memberships are one read and no organism is read by itself', async () => {

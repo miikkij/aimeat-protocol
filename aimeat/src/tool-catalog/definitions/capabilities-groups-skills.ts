@@ -5,6 +5,8 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-27 — aimeat_consent_list and aimeat_access_list name `holder`, who gave each consent (security
+ *     review portion 73, 73-5).
  *   2026-12-26 — aimeat_skill_update says what a change does to the kept older versions (security review
  *     portion 62).
  *   2026-12-25 — aimeat_skill_list drops scopeEnforcedFrom: memory:read applies.
@@ -310,7 +312,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_consent_list',
-        description: 'List the consent records you hold (data pattern, recipient, purpose, scope, expiry, and status including revoked ones): an agent sees the consents it granted itself; with consent:read-as-owner, which no wildcard includes, it sees every consent of its owner\'s account, the owner\'s own and the other agents\', as the owner does. Use to review who has been authorized before granting more (aimeat_consent_grant) or revoking (aimeat_consent_revoke).',
+        description: 'List the consent records you hold (data pattern, recipient, purpose, scope, expiry, status including revoked ones, and `holder`, the account or the agent that gave it): an agent sees the consents it granted itself; with consent:read-as-owner, which no wildcard includes, it sees every consent of its owner\'s account, the owner\'s own and the other agents\', as the owner does. Use to review who has been authorized before granting more (aimeat_consent_grant) or revoking (aimeat_consent_revoke).',
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Consents', readOnlyHint: true },
@@ -323,7 +325,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_access_list',
-        description: "Who holds a key to your owner's account, and how far each key reaches, in one answer: the apps that act in their name with the rights each one has, the tokens they minted (label, level, expiry, last use; never the token itself), the accounts connected at other services, and the sign-in state (password set, two-step on or off, passkeys, the open sessions by device and by agent). The same read the Access page shows. Read-only: nothing here revokes; the person does that on the page. Needs account:security, which no wildcard includes — the owner ticks it per agent.",
+        description: "Who holds a key to your owner's account, and how far each key reaches, in one answer: the apps that act in their name with the rights each one has, the tokens they minted (label, level, expiry, last use; never the token itself), the consents they and their agents gave (`holder` says who), the accounts connected at other services, and the sign-in state (password set, two-step on or off, passkeys, the open sessions by device and by agent). The same read the Access page shows. Read-only: nothing here revokes; the person does that on the page. Needs account:security, which no wildcard includes — the owner ticks it per agent.",
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Access: Who Holds a Key', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

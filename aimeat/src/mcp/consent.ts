@@ -11,6 +11,8 @@
  *   import { registerConsentTools } from './consent.js';
  *   registerConsentTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-27 — aimeat_consent_list says each consent's `holder`, as GET /v1/consent does (security
+ *     review portion 73, 73-5).
  *   2026-12-26 — The consent-record resource answers a missing id with a code and a next step.
  *   2026-11-14 — aimeat_consent_list and the consent-record resource list through listConsentsFor
  *     (services/consent/consent-read.ts), as GET /v1/consent does: an agent sees the consents it gave
@@ -237,6 +239,8 @@ export function registerConsentTools(
                         status: c.status,
                         granted_at: c.grantedAt,
                         revoked_at: c.revokedAt,
+                        // Who gave it: the account, or the agent of it that the consent is filed under.
+                        holder: c.ownerGaii,
                     }))),
                 }],
             };

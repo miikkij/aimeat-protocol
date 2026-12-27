@@ -13,6 +13,8 @@
  *   - GET /v1/consent/audit: pending consent-audit buffer entries
  *
  * @version-history
+ *   2026-12-27 — GET /v1/consent says each consent's `holder`: the account, or the agent of it that gave
+ *     the consent (security review portion 73, 73-5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-13 — POST /v1/consent answers a PUBLISH_REQUESTED refusal with publish_request beside the
  *     error, as aimeat_consent_grant does; the status and the code stay (coherence review C6).
@@ -176,6 +178,7 @@ export function consentRouter(config: AimeatConfig, storage: Storage, stats?: St
                 granted_at: c.grantedAt,
                 revoked_at: c.revokedAt,
                 metadata: c.metadata,
+                holder: c.ownerGaii,
             })),
             total: consents.length,
         }));
