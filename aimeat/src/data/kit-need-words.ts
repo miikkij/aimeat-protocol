@@ -15,6 +15,7 @@
  * @structure KIT_NEED_WORDS — component → { words, model } · KIT_DOES — component of the data model → what it does
  * @usage KIT_NEED_WORDS.kanban.words // ['kanban', 'board', …]
  * @version-history
+ *   v1.0.2 — 2026-12-27 — introduction and helpMenu.
  *   v1.0.1 — 2026-12-26 — sheetGrid. table() takes rows and no collection of the data model, so it is not marked as one
  *     that does and is not offered for a need of the model: records() with a table layout is.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-perusta-koosteille).
@@ -98,9 +99,12 @@ export const KIT_NEED_WORDS: Record<string, KitNeed> = {
   graph: { words: ['relations', 'network of', 'mind map', 'family tree', 'dependencies', 'suhteet', 'miellekartta', 'sukupuu', 'riippuvuudet', 'relaciones', 'mapa mental'], model: true },
   handbook: { words: ['handbook', 'help pages', 'user guide', 'käsikirja', 'ohjesivut', 'käyttöohje', 'manual'] },
   handoff: { words: ['copy a prompt', 'own ai chat', 'paste the answer', 'kopioi prompti', 'copiar el prompt'] },
+  app: { words: ['app bar', 'top bar', 'header', 'app name', 'app mark', 'yläpalkki', 'sovelluksen nimi', 'sovelluksen merkki', 'barra superior', 'nombre de la aplicación'] },
+  helpMenu: { words: ['help button', 'help menu', 'what is new', 'ohje-nappi', 'ohjevalikko', 'mitä uutta', 'botón de ayuda', 'novedades'] },
   health: { words: ['service status', 'system health', 'palvelujen tila', 'estado del sistema'] },
   importer: { words: ['import', 'from excel', 'from a spreadsheet', 'csv', 'bring in my', 'tuoda', 'tuonti', 'excelistä', 'taulukosta', 'importar', 'desde excel'], model: true },
   intakeForm: { words: ['sign up', 'signs up', 'rsvp', 'ilmoittautua', 'ilmoittautuvat', 'ilmoittaudu', 'inscribirse', 'inscriben', 'public form', 'sign-up form', 'registration form', 'julkinen lomake', 'ilmoittautumislomake', 'ilmoittautuminen', 'formulario público', 'inscripción'] },
+  introduction: { words: ['introduction', 'first visit', 'what this app is', 'who it is for', 'esittely', 'ensimmäinen käynti', 'kenelle se on', 'presentación de la aplicación', 'primera visita'] },
   joinRequest: { words: ['ask for access', 'join the team', 'pyydä pääsyä', 'liittyä tiimiin', 'solicitar acceso'] },
   kanban: { words: ['columns', 'in progress', 'task board', 'pipeline', 'move from state', 'sarakkeissa', 'sarakkeet', 'sarakkeesta', 'tilasta toiseen', 'columnas', 'kanban', 'board', 'drag cards', 'columns by state', 'taulu', 'työtaulu', 'tablero'], model: true },
   lightbox: { words: ['full size picture', 'full-screen picture', 'kuva suurena', 'kuva koko näytöllä', 'imagen a pantalla completa'] },

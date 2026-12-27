@@ -181,6 +181,8 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'ORNAMENTS (0.67.0): ornament(el, id, opts)', title: 'Ornaments and fingerprint', what: 'Animated SVG ornaments and ornament sets round an element, and the fingerprint drawing of a content profile.' },
     { at: 'THE MOMENTS (0.73.0, all additions', title: 'Stops, proposals and handoffs', what: 'Designed states for a missing sign-in, permission or setting, a proposal to approve, and a sentence for an AI.' },
     { at: 'TWO FRAMES for app(): frame:', title: 'Page frames and finding parts', what: 'The stage frame for one working surface, the reading frame, and find(use) to pick a component by its use.' },
+    { at: 'THE BAR (0.85.0)', title: 'The bar with the app\'s colour, mark and pattern', what: 'What every app\'s bar shows, and the mark, motto and pattern an app chooses for it.' },
+    { at: 'EXPLAINING THE APP (0.85.0)', title: 'An introduction and one Help button', what: 'A page on what the app is and who it is for, a first-visit card, and one Help button for the tour, guide, news and feedback.' },
   ],
   'aimeat-living': [
     { at: 'FORMULAS ARE SPREADSHEET FORMULAS.', title: 'Formulas and units', what: 'Formula syntax and functions, and how units are carried, checked and converted.' },

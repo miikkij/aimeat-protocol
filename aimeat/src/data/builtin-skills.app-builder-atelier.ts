@@ -13,6 +13,7 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-27 -- Step 3 names the introduction, the one Help button, the group-card navigation, and the bar's mark and motto (kit 0.85.0). Additive.
  *   2026-12-26 -- Step 3 names the grid for many rows (sheetGrid, kit 0.84.0). Additive, in the same line.
  *   2026-12-25 -- The research step asks part_matches for each thing the app does (sections parts). Additive.
  *   2026-12-25 -- Step 3 names the other views that take a kind as `from` (kit 0.80.0). Additive, in the same line.
@@ -527,7 +528,7 @@ changed after you fetched it says so.
    it on screen first). It also collects every element with \`data-ak-help="<id>"\` with
    \`data-ak-help-title\` and \`data-ak-help-text\`, so help written on the control is a chapter that
    points at it. \`app({ help: book })\` puts its button in the header. A guided tour (on a yes) is the
-   page's \`#aimeat-tour\` block, 3–5 steps over the same help ids: its format is in the kit's TOUR text.
+   page's \`#aimeat-tour\` block, 3–5 steps over the same help ids: its format is in the kit's TOUR text. \`app({ introduction })\` draws the introduction page and a first-visit card, and gathers it, the tour, the guide, \`news\` and feedback behind one Help button. \`app({ nav: 'side', navStyle: 'cards' })\` draws grouped pages as cards, with an \`icon\` name per entry and icons in the phone's bar. Give every app its \`mark\` (what it is about: 'calendar', 'people', 'money' and so on) and its \`motto\` (two to five words under the name): \`app({ title, mark, motto })\` draws the bar in the app's own colour with that mark and a pattern, so write no rules for the bar's ground or the title's colour.
    What kind of material a document is, the node's fingerprint of it, is \`fingerprint({ target,
    view: 'panel'|'row'|'seal'|'barcode', data: { profile, sections }, onSection })\`: coloured
    stripes per section with the marks + ~ ? x, the seal, the trust bar and three quadrants. The app

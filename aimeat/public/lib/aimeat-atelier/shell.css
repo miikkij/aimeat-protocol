@@ -508,6 +508,16 @@
   touch-action: manipulation;
 }
 .ak-bottomnav__item--active { color: var(--ak-accent-text); font-weight: 650; }
+.ak-bottomnav[data-ak-variant~='icons'] .ak-bottomnav__item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-width: 0; min-height: 56px; padding: 6px 2px; font-size: 0.8125rem; line-height: 1.25;
+}
+.ak-bottomnav__mark { position: relative; display: inline-flex; min-height: 20px; }
+.ak-bottomnav__count {
+  position: absolute; left: 13px; top: -8px; box-sizing: border-box; min-width: 20px; padding: 1px 5px; border-radius: 999px;
+  background: var(--ak-sidenav-wait, color-mix(in oklab, var(--ak-warn) 28%, var(--ak-surface)));
+  color: var(--ak-ink); font-size: 0.75rem; font-weight: 700; line-height: 1.5; text-align: center;
+}
 
 /* ── Density: the compact preference, over the tokens ─────────────────────────────────────────
    One class, and everything that reads the pad/gap tokens tightens with it. The touch minimum

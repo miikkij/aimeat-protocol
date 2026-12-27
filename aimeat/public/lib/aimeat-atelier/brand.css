@@ -1,0 +1,162 @@
+/*
+ * @file aimeat-atelier/brand.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The bar in the app's own colour (shell-brand.js): its ground, the tile with the mark,
+ *   the name in two weights, the words under it, the pattern, and the controls on the colour.
+ *
+ *   THE GROUND IS WORKED OUT FROM THE ACCENT. On a light page it is a deeper shade of the accent, and a
+ *   light accent (a yellow) stays as it is with dark words. On a dark page it is a dark shade. The
+ *   words are white or near black by the ground's lightness, so they are readable on any accent.
+ *   An app that wants another ground sets --ak-bar-bg, and the words follow.
+ *
+ *   The class weighs nothing (:where), so an app's own rule for .ak-app__bar still wins, and
+ *   shell-brand.js then puts the plain bar back.
+ * @structure tokens · bar · mark · name · art · controls · narrow
+ * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
+ * @version-history
+ *   v0.85.0 — 2026-12-27 — Initial.
+ */
+
+/* ── The colours ──────────────────────────────────────────────────────────────────────────── */
+/* A browser without relative colours takes the accent and its own ink. */
+:where(.ak-app__bar--colour) {
+  --ak-bar-ground: var(--ak-bar-bg, var(--ak-accent));
+  --ak-bar-words: var(--ak-bar-ink, var(--ak-accent-ink));
+  --ak-bar-last: var(--ak-bar-tint, var(--ak-bar-words));
+}
+@supports (color: oklch(from red l c h)) {
+  :where(.ak-app__bar--colour) {
+    --ak-bar-ground: var(--ak-bar-bg, oklch(from var(--ak-accent) calc(min(l * 0.87, 0.47) + clamp(0, (l - 0.76) * 1000, 1) * (l - min(l * 0.87, 0.47))) calc(c * 0.92) h));
+    --ak-bar-words: var(--ak-bar-ink, oklch(from var(--ak-bar-ground) clamp(0.17, (0.57 - l) * 1000, 1) 0 h));
+    --ak-bar-last: var(--ak-bar-tint, oklch(from var(--ak-bar-ground) clamp(0.3, (0.57 - l) * 1000, 0.9) min(c, 0.07) h));
+  }
+  :where(:root[data-theme='dark'] .ak-app__bar--colour, [data-ak-look='terminal'] .ak-app__bar--colour, [data-ak-look='stage'] .ak-app__bar--colour, [data-ak-look='lounge'] .ak-app__bar--colour) {
+    --ak-bar-ground: var(--ak-bar-bg, oklch(from var(--ak-accent) 0.33 min(c, 0.12) h));
+  }
+}
+
+/* ── The bar ──────────────────────────────────────────────────────────────────────────────── */
+.ak-app__bar:where(.ak-app__bar--colour) {
+  min-height: 62px;
+  box-sizing: border-box;
+  background: var(--ak-bar-ground);
+  color: var(--ak-bar-words);
+  border-bottom: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ak-app__bar--colour > .ak-app__brand {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-content: center;
+  column-gap: 14px;
+  row-gap: 0;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+/* ── The mark on its tile ─────────────────────────────────────────────────────────────────── */
+.ak-app__mark {
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: min(calc(var(--ak-radius) * 1.05), 14px);
+  background: var(--ak-bar-words);
+  color: var(--ak-bar-ground);
+}
+.ak-app__mark > svg { width: 100%; height: 100%; }
+.ak-app__mark > .ak-icon { width: 66%; height: 66%; }
+.ak-app__mark-letter { font-family: var(--ak-font-display); font-weight: var(--ak-weight-display); font-size: 1.5rem; line-height: 1; }
+.ak-app__bar--colour .ak-app__logo { grid-row: 1 / span 2; width: 44px; height: 44px; }
+
+/* ── The name and the words under it ──────────────────────────────────────────────────────── */
+.ak-app__bar--colour .ak-app__title {
+  font-size: var(--ak-bar-name-size, 1.4375rem);
+  line-height: 1.2;
+}
+.ak-app__name { font-weight: var(--ak-bar-name-weight, 500); }
+.ak-app__name--last { font-weight: var(--ak-weight-display); color: var(--ak-bar-last); }
+.ak-app__name--last:first-child { color: inherit; }
+.ak-app__tagline {
+  grid-column: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.ak-app__tagline[hidden], .ak-app--hero-titled .ak-app__tagline { display: none; }
+/* Without words under it the name stands in the middle of the tile. */
+.ak-app__title:has(+ .ak-app__tagline[hidden]) { grid-row: 1 / span 2; }
+
+/* ── The pattern: the free ground between the name and the controls, faded in from the name ── */
+.ak-app__art {
+  position: relative;
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 0;
+  container-type: inline-size;
+  margin-block: -8px; /* the bar's own padding; shell-brand.js sets it when an app changed that */
+  overflow: hidden;
+  pointer-events: none;
+  /* No border is drawn: its colour is what shell-brand.js compares the bar's ground with. */
+  border: 0 solid var(--ak-bar-ground);
+  color: var(--ak-bar-words);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 min(90px, 60%));
+  mask-image: linear-gradient(90deg, transparent, #000 min(90px, 60%));
+}
+.ak-app__art > svg { position: absolute; right: 0; top: 0; height: 100%; width: auto; aspect-ratio: 500 / 72; opacity: var(--ak-bar-art, 0.3); -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%); mask-image: linear-gradient(90deg, transparent, #000 35%); }
+/* A strip too narrow to show the pattern shows none of it. */
+@container (max-width: 56px) { .ak-app__art > svg { display: none; } }
+.ak-app__art-hollow { fill: var(--ak-bar-ground); }
+
+/* ── The controls on the colour ───────────────────────────────────────────────────────────── */
+.ak-app__bar--colour > .ak-app__art ~ .ak-help__button,
+.ak-app__bar--colour > .ak-app__art ~ .ak-tour__button,
+.ak-app__bar--colour > .ak-app__art ~ .ak-handbook__button,
+.ak-app__bar--colour > .ak-app__art ~ .ak-app__weather,
+.ak-app__bar--colour > .ak-app__art ~ .ak-app__motion {
+  margin-left: 0;
+  background: transparent;
+  color: var(--ak-bar-words);
+  border-color: color-mix(in oklab, var(--ak-bar-words) 60%, transparent);
+}
+.ak-app__bar--colour > .ak-app__art ~ .ak-help__button:hover,
+.ak-app__bar--colour > .ak-app__art ~ .ak-tour__button:hover,
+.ak-app__bar--colour > .ak-app__art ~ .ak-handbook__button:hover { border-color: var(--ak-bar-words); }
+.ak-app__bar--colour > .ak-app__art ~ .ak-help__button[aria-expanded='true'],
+.ak-app__bar--colour > .ak-app__art ~ .ak-app__weather[aria-pressed='true'],
+.ak-app__bar--colour > .ak-app__art ~ .ak-app__motion[aria-pressed='true'] {
+  background: color-mix(in oklab, var(--ak-bar-words) 20%, transparent);
+  border-color: var(--ak-bar-words);
+}
+.ak-app__bar--colour > :focus-visible { outline-color: var(--ak-bar-words); }
+/* The account control has a ground of its own (aimeat-auth), which is frame enough on a colour. */
+.ak-app__bar--colour .ak-app__pill { --aimeat-pill-radius: min(var(--ak-radius-sm), 10px); }
+.ak-app__bar--colour .ak-app__pill .aimeat-auth-wrap:not(.aimeat-open) > .aimeat-auth-pill,
+.ak-app__bar--colour .ak-app__pill .aimeat-auth-compact { border-color: transparent; }
+
+/* ── The mark on the sign-in card ─────────────────────────────────────────────────────────── */
+.ak-app__mark--card { width: 64px; height: 64px; margin: 0 auto 14px; background: var(--ak-accent); color: var(--ak-accent-ink); border-radius: min(calc(var(--ak-radius) * 1.4), 20px); }
+
+/* ── Narrow ───────────────────────────────────────────────────────────────────────────────── */
+/* The name takes the room it needs, then two rows, and the pattern what is left. The bar itself goes to two
+   rows only on a phone, when the longest word does not fit beside the controls (signed out). */
+@media (max-width: 800px) {
+  .ak-app__bar--colour { column-gap: 10px; }
+  .ak-app__bar--colour > .ak-app__brand { column-gap: 10px; grid-template-columns: auto auto; justify-content: start; flex: 1000 1 auto; width: min-content; min-width: min-content; max-width: max-content; }
+  .ak-app__bar.ak-app__bar--colour > .ak-app__brand > .ak-app__title { font-size: 1.125rem; line-height: 1.1; min-width: min-content; white-space: normal; overflow: visible; }
+}
+@media (max-width: 640px) {
+  .ak-app__bar--colour { column-gap: 8px; }
+  .ak-app__bar--colour .ak-app__mark, .ak-app__bar--colour .ak-app__logo { width: 36px; height: 36px; }
+  .ak-app__bar--colour .ak-app__mark-letter { font-size: 1.25rem; }
+  .ak-app__bar--colour .ak-app__title { grid-row: 1 / span 2; }
+  .ak-app__bar--colour .ak-app__tagline { display: none; }
+}

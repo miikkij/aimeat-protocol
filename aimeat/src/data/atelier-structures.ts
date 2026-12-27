@@ -233,7 +233,7 @@ ${sel} .ak-mosaic__units--grid > .ak-mosaic__unit:not([class*='ak-mosaic__unit--
     summary: 'The PRINTED LETTER: the bar and the hero are a masthead on the paper with the double rule under each (3 px of ink, a gap, 1 px of ink), cards are paper ruled in ink, lists are rows between rules, a field is one ink underline, the loud action is an ink slab with paper words, and the page keeps light form controls in dark mode.',
     css: (sel) => `
 ${sel} { color-scheme: light; }
-${sel} .ak-app__bar {
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -241,7 +241,7 @@ ${sel} .ak-app__bar {
   box-shadow: none;
   padding-bottom: 16px;
 }
-${sel} .ak-app__bar::after,
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour))::after,
 ${sel} .ak-hero:not(.ak-hero--image)::after {
   content: '';
   position: absolute;
@@ -254,7 +254,7 @@ ${sel} .ak-hero:not(.ak-hero--image)::after {
   border-bottom: 1px solid var(--ak-ink);
   pointer-events: none;
 }
-${sel} .ak-app__bar::after { left: var(--ak-pad); right: var(--ak-pad); }
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour))::after { left: var(--ak-pad); right: var(--ak-pad); }
 ${sel} .ak-app__title { letter-spacing: 0.01em; }
 ${sel} .ak-hero:not(.ak-hero--image) {
   min-height: unset;
@@ -330,13 +330,13 @@ ${sel} a:hover { color: var(--ak-accent-text); }`,
     id: 'operator-console',
     summary: 'The MACHINE ROOM: a solid bar on a hairline with its title set wide in capitals, the hero as a square plate on a hairline with two accent corner brackets, letter-spaced capital labels, outlined actions that fill with the accent when touched, and rows between dashed rules.',
     css: (sel) => `
-${sel} .ak-app__bar {
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
-${sel} .ak-app__title {
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__title {
   font-size: 0.85rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;

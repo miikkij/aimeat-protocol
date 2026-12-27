@@ -31,6 +31,8 @@
  *   import { INTRODUCTION_QUESTION, ATELIER_INTRODUCTION_SECTION } from './app-build/build-introduction-step.js';
  *   full += buildDataMapStep('atelier') + INTRODUCTION_QUESTION + ATELIER_STRUCTURE_STEP;
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The kit draws the introduction and one Help button (kit 0.85.0): two bullets at the start of
+ *     the section. Additive.
  *   v1.0.0 — 2026-11-07 — Initial: the introduction question and section, and the clean design in
  *     every proposal.
  */
@@ -62,6 +64,8 @@ export const ATELIER_INTRODUCTION_HEADING = 'An introduction, when the owner ask
 /** How the introduction is built. In the body, so it is part of the spec token. */
 export const ATELIER_INTRODUCTION_SECTION = '## ' + ATELIER_INTRODUCTION_HEADING + '\n\n'
   + 'Build it only when the interview said so, at the scope it agreed. It is the first thing a new person reads, so lead with what they get, not with how the app is made.\n'
+  + '- **The kit draws a full one.** Give the shell the words: `app({ introduction: { title, lead, stages: [{ title, text, colour }], audiences: [{ title, text }], goodFor: [], notFor: [], prompts: [], openLabel, onOpenApp, welcome: { title, text, points: [{ who, text }] } } })`. The page opens over the app, also from the sign-in card before anyone has signed in; `stages` is how one thing moves through the app, and `welcome` is a short card on a first visit. Leave out the parts the app has nothing true to say in. A view of your own, as below, is for an introduction that needs a diagram, a picture or a part this page does not have (`parts: { before, after }` puts your own markup in it).\n'
+  + '- **One Help button.** With `introduction` the bar gets one Help button that gathers what the app has: the introduction, the tour, the guide (`help: handbook(…)`), what is new (`news: [{ date, title, text }]`, newest first, only changes a user notices) and feedback, which shows when the owner takes feedback on the app. Make the tour and the guide when the interview said so; with either and no introduction, `helpMenu: true` gathers them the same way.\n'
   + '- **Where it goes.** A short one is a `section` at the top of the first screen while the person has nothing saved yet. A full one is a view of its own, first in the navigation (a tab, or an entry of `app({ nav: \'side\' })`), opened first while the person has nothing saved and reachable from the navigation at all times. Never a second header or a page outside the app.\n'
   + '- **What it says, in this order** (a short one keeps a sentence or two of each): what the app is, in one paragraph; who it is for; how it is used, in numbered steps; how to start with their own AI; what it is good for, as three to five real uses. Write facts the app has, the same as its text about the app (`aimeat_app_manage` action `settings`, `about`), and nothing it does not do.\n'
   + '- **Diagrams** are written as ```mermaid fences in markdown and drawn by the kit\'s `doc` block with `rich: true` (`AIMEAT.atelier.doc({ target, title, markdown, rich: true })`, which uses the page\'s colours); load `aimeat-markdown.js` beside the kit, because without it the block shows the text as written. A flow of how the app is used, or of where the data goes, is usually the one worth drawing; keep a diagram to a few boxes, with labels in the page\'s language. **A picture** follows the imagery rule (part `look`): at most one without asking, generated with `aimeat_image_generate` and kept in storage, never a data: address.\n'

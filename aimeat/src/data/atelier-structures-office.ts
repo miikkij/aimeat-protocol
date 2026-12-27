@@ -48,6 +48,8 @@ ${sel} {
   --ak-binder-on-board: ${BINDER_COLOURS.onBoard.dark};
 }
 ${sel} .ak-app__bar {
+  --ak-bar-bg: var(--ak-binder-board);
+  --ak-bar-ink: var(--ak-binder-on-board);
   background: var(--ak-binder-board);
   color: var(--ak-binder-on-board);
   backdrop-filter: none;
@@ -56,7 +58,7 @@ ${sel} .ak-app__bar {
   box-shadow: none;
 }
 ${sel} .ak-app__title { color: var(--ak-binder-on-board); letter-spacing: -0.02em; }
-${sel} .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
 ${sel} .ak-app__bar .ak-app__tagline { color: var(--ak-binder-on-board); }
 ${sel} .ak-app__frame { background: var(--ak-binder-board); gap: 0; padding: 0 var(--ak-pad) var(--ak-pad) calc(var(--ak-pad) * 1.5); }
 ${sel} .ak-app__side { padding-top: calc(var(--ak-pad) * 2); }
@@ -152,7 +154,7 @@ ${sel} .ak-statrow__tile { background: transparent; border: 0; border-top: 2px s
     id: 'highlighter',
     summary: 'The HIGHLIGHTER: no cards at all. Black words on the page under heavy rules, a giant heading, and one marker colour on a <mark> that always means the same thing: this came from a machine and nobody has accepted it yet.',
     css: (sel) => `
-${sel} .ak-app__bar {
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -221,14 +223,14 @@ ${sel} ::selection { background: var(--ak-mark); color: var(--ak-mark-ink); }`,
     id: 'command-room',
     summary: 'The COMMAND ROOM: a working screen for many rows. A slim bar on a hairline, a tight side column, flat panels joined by hairlines, table heads in small capitals, figures in tabular numerals. On a wide screen the controls sit lower; on a phone they keep their full touch height.',
     css: (sel) => `
-${sel} .ak-app__bar {
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-surface);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-bottom: var(--ak-line-w) solid var(--ak-line);
   box-shadow: none;
 }
-${sel} .ak-app__title { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.02em; }
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__title { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.02em; }
 ${sel} .ak-section {
   background: var(--ak-surface);
   border: var(--ak-line-w) solid var(--ak-line);
@@ -292,7 +294,7 @@ ${sel} .ak-statrow__value { font-family: var(--ak-font-mono); font-weight: 500; 
     id: 'annual-report',
     summary: 'The ANNUAL REPORT: one band of the company colour across the top, a numbered table of contents as the side navigation, a serif heading over rules, no cards, and a very large figure in the hero\'s kicker for a chapter number.',
     css: (sel) => `
-${sel} .ak-app__bar {
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -300,7 +302,7 @@ ${sel} .ak-app__bar {
   border-bottom: var(--ak-line-w) solid var(--ak-ink);
   box-shadow: none;
 }
-${sel} .ak-app__title { font-family: var(--ak-font); font-size: 0.875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__title { font-family: var(--ak-font); font-size: 0.875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 ${sel} .ak-sidenav { gap: 0; counter-reset: ak-report-toc; }
 ${sel} .ak-sidenav__group { gap: 0; }
 ${sel} .ak-sidenav__heading { padding: 14px 0 6px; color: var(--ak-ink); font-weight: 700; letter-spacing: 0.1em; }
@@ -385,6 +387,9 @@ ${sel} .ak-list__row {
     summary: 'The COMPANY BAR: the bar is filled with the company\'s own colour, with words worked out to stay readable on it. Neutral greys everywhere else, headings in the colour, and the chosen page tinted with it. Made for a style kit with one brand colour.',
     css: (sel) => `
 ${sel} .ak-app__bar {
+  --ak-bar-bg: var(--ak-accent);
+  --ak-bar-ink: var(--ak-accent-ink);
+  --ak-bar-tint: var(--ak-accent-ink);
   background: var(--ak-accent);
   color: var(--ak-accent-ink);
   backdrop-filter: none;
@@ -394,7 +399,7 @@ ${sel} .ak-app__bar {
 }
 ${sel} .ak-app__title,
 ${sel} .ak-app__bar .ak-app__tagline { color: var(--ak-accent-ink); }
-${sel} .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
+${sel} .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
 ${sel} .ak-sidenav__item { color: var(--ak-ink); }
 ${sel} .ak-sidenav__item--active,
 ${sel} .ak-sidenav__item--active:hover {

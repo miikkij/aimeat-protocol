@@ -57,6 +57,13 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.85.0 — 2026-12-27 — THE FRAME THAT EXPLAINS THE APP. sideNav({ variant: 'cards' }) and app({ navStyle: 'cards' })
+ *     draw the side menu's groups as cards with icons; introduction() is the page that says what the app is and who it
+ *     is for, with a first-visit card; helpMenu() is the one Help button that gathers the introduction, the tour, the
+ *     guide, the news and feedback; icon() gives the kit's line icons. An app that asks for none of them is as it was.
+ *     app({ mark, motto, pattern, bar }) draws the top bar in the app's own colour, with a mark, the name in two
+ *     weights and a few words under it. An app gets the coloured bar without a change; one that dressed its own bar,
+ *     or passes bar: 'plain', keeps the plain one (Jouni, 2026-12-27).
  *   v0.84.0 — 2026-12-26 — THE CHART A FINANCE PAGE NEEDS. chart() has a full form: named stacks beside each other,
  *     line styles, gaps, bands, numbered marks, steps of unequal length, a visible title and caption, a legend that
  *     hides and shows a series, onPick, reading with the arrow keys, the figures as a table, fixed light colours on
@@ -555,6 +562,9 @@ import { personPicker } from './person-picker.js';
 import { workspacePicker } from './workspace-picker.js';
 import { board } from './board.js';
 import { handbook } from './handbook.js';
+import { introduction } from './introduction.js';
+import { helpMenu } from './help-menu.js';
+import { icon, ICON_NAMES } from './nav-icons.js';
 import { fingerprint, FINGERPRINT_SAMPLE } from './fingerprint.js';
 import { requestPanel } from './request-panel.js';
 import { shelf } from './shelf.js';
@@ -604,7 +614,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.84.0',
+  version: '0.85.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -713,6 +723,8 @@ const atelier = {
   // ── An app's own manual from its header: contents, chapters from the app and the page, a
   //    search, every word per language, and the place a chapter names marked in the app ──
   handbook,
+  // ── What the app is and who it is for, and the bar's one Help button that gathers all of it ──
+  introduction, helpMenu, icon, ICON_NAMES,
 
   // ── The fingerprint: what kind of material an item is and what it rests on (seal, barcode,
   //    trust bar, quadrant views), from the node's content profile; FINGERPRINT_SAMPLE is a real one ──

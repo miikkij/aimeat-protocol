@@ -24,6 +24,8 @@
  *   import { renderCustomisation, renderLiving, renderPatterns } from './atelier-recipe.js';
  *   body += renderCustomisation() + renderLiving(base) + renderPatterns();
  * @version-history
+ *   v1.14.0 — 2026-12-27 — The variants line names menu (`roomy`) and sideNav (`cards`), and the token count says a
+ *     hundred and seventeen (kit 0.85.0).
  *   v1.13.0 — 2026-12-26 — The variants line names sheetGrid, and the token count says a hundred and one (kit 0.84.0).
  *   v1.12.0 — 2026-12-26 — The variants line names composer, conditionEditor, importer and lineItems,
  *     and the token count says ninety-eight (their five).
@@ -105,10 +107,11 @@ export function renderCustomisation(): string {
     + 'rating, aiTask, aiChat and requestPanel; `plain` on detail, doc and board; `fill` on board; '
     + '`dense` on tabs, bottomNav, segmented, members, workspacePicker, workflowInput and handbook; '
     + '`dense` and `plain` on fingerprint; `inline` on ask, propose and handoff; `pill` on tabs; '
-    + '`quiet` on section; `ghost` on stateButton; `table` on members and workspaceTeam. An unknown name '
+    + '`quiet` on section; `ghost` on stateButton; `table` on members and workspaceTeam; '
+    + '`cards` on sideNav; `icons` on bottomNav; `roomy` on menu. An unknown name '
     + 'is refused with a console line naming the real ones.\n'
     + '4. **Per-component tokens.** `--ak-list-aside-size`, `--ak-stat-figure-size`, '
-    + '`--ak-card-aspect`, `--ak-hero-title-size` and a hundred and one more, each defaulting to the '
+    + '`--ak-card-aspect`, `--ak-hero-title-size` and a hundred and seventeen more, each defaulting to the '
     + 'value the component already had. Set one on YOUR OWN element and exactly that part '
     + 'changes, in every look and both modes.\n\n'
     + 'A statRow tile and a figure also take `unit` (what the number is measured in) and '

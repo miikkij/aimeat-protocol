@@ -153,6 +153,8 @@ describe('the customisation section is held to describe-data.js', () => {
       'ninety-seven': 97, 'ninety-eight': 98, 'ninety-nine': 99,
       // The row grid added three on 2026-12-26.
       'a hundred': 100, 'a hundred and one': 101,
+      // The side menu's cards, the help menu and the introduction added ten on 2026-12-27.
+      'a hundred and eleven': 111, 'a hundred and seventeen': 117,
     };
     const said = [...text.matchAll(/and ((?:thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:-[a-z]+)?|a hundred(?: and [a-z]+)?) more/g)].map((m) => WORDS[m[1]]);
     expect(said.length).toBe(1);

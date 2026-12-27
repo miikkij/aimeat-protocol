@@ -110,7 +110,7 @@ describe('the kirjapaino look', () => {
     const sel = `[data-ak-look='${LOOK}']`;
     const block = css.slice(css.indexOf(`/* structure: press-rule`), css.indexOf('/* ', css.indexOf(`/* structure: press-rule`) + 3));
     expect(block).toContain(`${sel} { color-scheme: light; }`);
-    expect(block).toContain(`${sel} .ak-app__bar::after`);
+    expect(block).toContain(`${sel} .ak-app__bar:where(:not(.ak-app__bar--colour))::after`);
     expect(block).toMatch(/border-top: 3px solid var\(--ak-ink\);\s*border-bottom: 1px solid var\(--ak-ink\);/);
     expect(block).toMatch(/\.ak-btn--primary \{\s*background: var\(--ak-ink\);\s*color: var\(--ak-surface\);/);
     // Only this look wears it.

@@ -1170,7 +1170,7 @@
 }
 /* structure: press-rule — The PRINTED LETTER: the bar and the hero are a masthead on the paper with the double rule under each (3 px of ink, a gap, 1 px of ink), cards are paper ruled in ink, lists are rows between rules, a field is one ink underline, the loud action is an ink slab with paper words, and the page keeps light form controls in dark mode. */
 [data-ak-look='kirjapaino'] { color-scheme: light; }
-[data-ak-look='kirjapaino'] .ak-app__bar {
+[data-ak-look='kirjapaino'] .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1178,7 +1178,7 @@
   box-shadow: none;
   padding-bottom: 16px;
 }
-[data-ak-look='kirjapaino'] .ak-app__bar::after,
+[data-ak-look='kirjapaino'] .ak-app__bar:where(:not(.ak-app__bar--colour))::after,
 [data-ak-look='kirjapaino'] .ak-hero:not(.ak-hero--image)::after {
   content: '';
   position: absolute;
@@ -1191,7 +1191,7 @@
   border-bottom: 1px solid var(--ak-ink);
   pointer-events: none;
 }
-[data-ak-look='kirjapaino'] .ak-app__bar::after { left: var(--ak-pad); right: var(--ak-pad); }
+[data-ak-look='kirjapaino'] .ak-app__bar:where(:not(.ak-app__bar--colour))::after { left: var(--ak-pad); right: var(--ak-pad); }
 [data-ak-look='kirjapaino'] .ak-app__title { letter-spacing: 0.01em; }
 [data-ak-look='kirjapaino'] .ak-hero:not(.ak-hero--image) {
   min-height: unset;
@@ -1330,13 +1330,13 @@
   --ak-err:        #de5f55;
 }
 /* structure: operator-console — The MACHINE ROOM: a solid bar on a hairline with its title set wide in capitals, the hero as a square plate on a hairline with two accent corner brackets, letter-spaced capital labels, outlined actions that fill with the accent when touched, and rows between dashed rules. */
-[data-ak-look='tdr'] .ak-app__bar {
+[data-ak-look='tdr'] .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
-[data-ak-look='tdr'] .ak-app__title {
+[data-ak-look='tdr'] .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__title {
   font-size: 0.85rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1508,6 +1508,8 @@
   --ak-binder-on-board: #e6eeee;
 }
 [data-ak-look='mappi'] .ak-app__bar {
+  --ak-bar-bg: var(--ak-binder-board);
+  --ak-bar-ink: var(--ak-binder-on-board);
   background: var(--ak-binder-board);
   color: var(--ak-binder-on-board);
   backdrop-filter: none;
@@ -1516,7 +1518,7 @@
   box-shadow: none;
 }
 [data-ak-look='mappi'] .ak-app__title { color: var(--ak-binder-on-board); letter-spacing: -0.02em; }
-[data-ak-look='mappi'] .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
+[data-ak-look='mappi'] .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
 [data-ak-look='mappi'] .ak-app__bar .ak-app__tagline { color: var(--ak-binder-on-board); }
 [data-ak-look='mappi'] .ak-app__frame { background: var(--ak-binder-board); gap: 0; padding: 0 var(--ak-pad) var(--ak-pad) calc(var(--ak-pad) * 1.5); }
 [data-ak-look='mappi'] .ak-app__side { padding-top: calc(var(--ak-pad) * 2); }
@@ -1666,7 +1668,7 @@
   --ak-accent-text:  color-mix(in oklab, var(--ak-accent) 60%, var(--ak-ink));
 }
 /* structure: highlighter — The HIGHLIGHTER: no cards at all. Black words on the page under heavy rules, a giant heading, and one marker colour on a <mark> that always means the same thing: this came from a machine and nobody has accepted it yet. */
-[data-ak-look='korostus'] .ak-app__bar {
+[data-ak-look='korostus'] .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1785,14 +1787,14 @@
   --ak-line:       #3d4653;
 }
 /* structure: command-room — The COMMAND ROOM: a working screen for many rows. A slim bar on a hairline, a tight side column, flat panels joined by hairlines, table heads in small capitals, figures in tabular numerals. On a wide screen the controls sit lower; on a phone they keep their full touch height. */
-[data-ak-look='komento'] .ak-app__bar {
+[data-ak-look='komento'] .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-surface);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-bottom: var(--ak-line-w) solid var(--ak-line);
   box-shadow: none;
 }
-[data-ak-look='komento'] .ak-app__title { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.02em; }
+[data-ak-look='komento'] .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__title { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.02em; }
 [data-ak-look='komento'] .ak-section {
   background: var(--ak-surface);
   border: var(--ak-line-w) solid var(--ak-line);
@@ -1907,7 +1909,7 @@
   --ak-accent-text:  color-mix(in oklab, var(--ak-accent) 60%, var(--ak-ink));
 }
 /* structure: annual-report — The ANNUAL REPORT: one band of the company colour across the top, a numbered table of contents as the side navigation, a serif heading over rules, no cards, and a very large figure in the hero's kicker for a chapter number. */
-[data-ak-look='vuosikertomus'] .ak-app__bar {
+[data-ak-look='vuosikertomus'] .ak-app__bar:where(:not(.ak-app__bar--colour)) {
   background: var(--ak-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1915,7 +1917,7 @@
   border-bottom: var(--ak-line-w) solid var(--ak-ink);
   box-shadow: none;
 }
-[data-ak-look='vuosikertomus'] .ak-app__title { font-family: var(--ak-font); font-size: 0.875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+[data-ak-look='vuosikertomus'] .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__title { font-family: var(--ak-font); font-size: 0.875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 [data-ak-look='vuosikertomus'] .ak-sidenav { gap: 0; counter-reset: ak-report-toc; }
 [data-ak-look='vuosikertomus'] .ak-sidenav__group { gap: 0; }
 [data-ak-look='vuosikertomus'] .ak-sidenav__heading { padding: 14px 0 6px; color: var(--ak-ink); font-weight: 700; letter-spacing: 0.1em; }
@@ -2045,6 +2047,9 @@
 }
 /* structure: company-bar — The COMPANY BAR: the bar is filled with the company's own colour, with words worked out to stay readable on it. Neutral greys everywhere else, headings in the colour, and the chosen page tinted with it. Made for a style kit with one brand colour. */
 [data-ak-look='konserni'] .ak-app__bar {
+  --ak-bar-bg: var(--ak-accent);
+  --ak-bar-ink: var(--ak-accent-ink);
+  --ak-bar-tint: var(--ak-accent-ink);
   background: var(--ak-accent);
   color: var(--ak-accent-ink);
   backdrop-filter: none;
@@ -2054,7 +2059,7 @@
 }
 [data-ak-look='konserni'] .ak-app__title,
 [data-ak-look='konserni'] .ak-app__bar .ak-app__tagline { color: var(--ak-accent-ink); }
-[data-ak-look='konserni'] .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
+[data-ak-look='konserni'] .ak-app__bar:where(:not(.ak-app__bar--colour)) .ak-app__pill .aimeat-auth-wrap { display: inline-flex; padding: 4px 6px; background: var(--ak-surface); border-radius: var(--ak-radius-sm); }
 [data-ak-look='konserni'] .ak-sidenav__item { color: var(--ak-ink); }
 [data-ak-look='konserni'] .ak-sidenav__item--active,
 [data-ak-look='konserni'] .ak-sidenav__item--active:hover {

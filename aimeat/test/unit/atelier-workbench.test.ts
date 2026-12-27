@@ -75,8 +75,8 @@ describe('the workbench frame', () => {
     expect(pillSeen.className).toBe('ak-app__pill');
   });
 
-  it('keeps the bar exactly as it was when no logo is given', () => {
-    const a = mountApp({});
+  it('keeps the bare title for bar: plain without a logo', () => {
+    const a = mountApp({ bar: 'plain' });
     const bar = a.el.querySelector('.ak-app__bar');
     expect(bar.querySelector('.ak-app__brand')).toBeNull();
     expect(bar.firstElementChild.classList.contains('ak-app__title')).toBe(true);

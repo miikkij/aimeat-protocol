@@ -56,6 +56,8 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.85.0 — 2026-12-27 — help.css joins the imports (the introduction, the first-visit card, the Help button and its
+ *     panels), brand.css (the bar in the app's own colour, with its mark, name and pattern), workbench.css draws the side menu's cards, and menu.css entries with an icon and a second line.
  *   v0.84.0 — 2026-12-26 — chart.css joins the imports: the full chart, with its series colours --ak-cs-1 to 8.
  *   v0.84.0 — 2026-12-26 — sheet-grid.css joins the imports, with its two tokens in the contract.
  *   v0.84.0 — 2026-12-26 — events.css joins the imports: the week, the month and the day list that draw repeats, several
@@ -487,6 +489,8 @@
 @import url('./aimeat-atelier/board.css');
 @import url('./aimeat-atelier/handbook.css');
 @import url('./aimeat-atelier/tour.css');
+@import url('./aimeat-atelier/help.css');
+@import url('./aimeat-atelier/brand.css');
 @import url('./aimeat-atelier/controls.css');
 @import url('./aimeat-atelier/menu.css');
 @import url('./aimeat-atelier/island.css');

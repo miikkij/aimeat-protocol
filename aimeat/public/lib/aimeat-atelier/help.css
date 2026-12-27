@@ -1,0 +1,203 @@
+/*
+ * @file aimeat-atelier/help.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What explains an app: the introduction page that opens over it, the card of a first
+ *   visit (introduction.js), the bar's one Help button and its two side panels, the news and the
+ *   feedback (help-menu.js). The page is laid out by its own width, so it reads the same in a narrow
+ *   window beside an editor as on a phone.
+ * @structure .ak-help__button · .ak-help__panel · .ak-introduction · .ak-welcome
+ * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
+ * @version-history
+ *   v0.85.0 — 2026-12-27 — Initial.
+ */
+
+/* ── The bar's Help button ────────────────────────────────────────────────────────────────── */
+.ak-help__button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: var(--ak-touch);
+  min-height: var(--ak-touch);
+  padding: 0 14px;
+  border: var(--ak-line-w) solid var(--ak-line);
+  border-radius: 8px;
+  background: var(--ak-surface);
+  color: var(--ak-ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ak-help__button[hidden] { display: none; }
+.ak-help__button:hover { border-color: var(--ak-accent); }
+.ak-help__button[aria-expanded='true'] { background: color-mix(in oklab, var(--ak-accent) 14%, var(--ak-surface)); }
+.ak-help__button:focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 2px; }
+.ak-app__bar > .ak-help__button { flex: none; margin-left: auto; }
+.ak-app__bar > .ak-help__button:not([hidden]) ~ .ak-app__motion,
+.ak-app__bar > .ak-help__button:not([hidden]) ~ .ak-app__weather { margin-left: 0; }
+/* The app's name comes before the word on the button, and on a phone before the less-motion switch, which is then an
+   entry of the menu. */
+@media (max-width: 800px) {
+  .ak-help__button { padding: 0; }
+  .ak-help__word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 760px) {
+  .ak-app__bar > .ak-help__button:not([hidden]) ~ .ak-app__motion { display: none; }
+}
+@media (max-width: 640px) {
+  .ak-app__bar:has(> .ak-help__button:not([hidden])) { gap: 8px; }
+  .ak-app__bar:has(> .ak-help__button:not([hidden])) .ak-app__title { font-size: min(1.0625rem, var(--ak-text-title)); min-width: 0; }
+}
+
+/* ── The side panels: the news and the feedback ───────────────────────────────────────────── */
+.ak-help__panel .ak-drawer__panel { width: min(var(--ak-help-panel-w, 25rem), 100vw); box-sizing: border-box; padding: 18px 20px; overflow-y: auto; }
+.ak-help__panel .ak-drawer__title { font-size: 1.375rem; font-weight: var(--ak-weight-display); }
+.ak-help__panel .ak-drawer__body { overflow-wrap: anywhere; }
+.ak-help__news { list-style: none; margin: 0; padding: 0; }
+.ak-help__news li { padding: 14px 0; border-bottom: var(--ak-line-w) solid var(--ak-line); }
+.ak-help__date { font-size: 0.875rem; color: var(--ak-ink-dim); }
+.ak-help__news h3 { margin: 2px 0 4px; font: 650 1.0625rem/1.35 var(--ak-font); }
+.ak-help__news p { margin: 0; font-size: 1rem; line-height: 1.5; }
+.ak-help__feedback { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ak-help__feedback label { font-weight: 650; }
+.ak-help__text { width: 100%; box-sizing: border-box; min-height: 150px; padding: 12px; resize: vertical; }
+.ak-help__hint, .ak-help__said { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--ak-ink-dim); }
+.ak-help__said { color: var(--ak-err-text); font-size: 0.9375rem; }
+.ak-help__said:empty { display: none; }
+
+/* Beside Sign in on the sign-in card. */
+.ak-empty__actions > .ak-btn + .ak-btn { margin-inline-start: 10px; }
+
+/* ── The introduction: a whole page over the app ──────────────────────────────────────────── */
+.ak-introduction {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: auto;
+  background: var(--ak-surface);
+  color: var(--ak-ink);
+  font-family: var(--ak-font);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.ak-introduction:not([open]) { display: none; }
+.ak-introduction__in { box-sizing: border-box; max-width: var(--ak-introduction-w, 73.75rem); margin: 0 auto; padding-inline: clamp(16px, 6vw, 72px); }
+.ak-introduction__band {
+  padding: 26px 0 60px;
+  background: var(--ak-introduction-band, var(--ak-accent));
+  color: var(--ak-introduction-band-ink, var(--ak-accent-ink));
+}
+.ak-introduction__back {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ak-introduction .ak-introduction__back:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+.ak-introduction__title {
+  max-width: 820px;
+  margin: 26px 0 16px;
+  font-family: var(--ak-font-display);
+  font-weight: max(var(--ak-weight-display), 700);
+  font-size: clamp(2rem, 5.6vw, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ak-introduction__lead { max-width: 720px; margin: 0; font-size: clamp(1.0625rem, 2vw, 1.25rem); }
+.ak-introduction__body { display: flex; flex-direction: column; gap: 56px; padding-block: 52px calc(56px + var(--ak-chrome-bottom, 0px)); container-type: inline-size; }
+.ak-introduction__h2 { margin: 0 0 16px; font-family: var(--ak-font-display); font-weight: var(--ak-weight-display); font-size: clamp(1.375rem, 3vw, 1.625rem); line-height: 1.2; }
+.ak-introduction__section h3 { margin: 0 0 6px; font: 700 1.1875rem/1.3 var(--ak-font-display); }
+.ak-introduction__section p { margin: 0; }
+.ak-introduction__section .ak-introduction__text { margin: -6px 0 16px; }
+.ak-introduction ul, .ak-introduction ol { list-style: none; margin: 0; padding: 0; }
+
+/* How one thing moves through the app: a line of rings, lying down when there is room. */
+.ak-introduction__stages { display: flex; flex-direction: column; }
+.ak-introduction__stage { position: relative; display: flex; gap: 14px; padding-bottom: 18px; }
+.ak-introduction__stage:last-child { padding-bottom: 0; }
+.ak-introduction__ring {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 6px solid var(--ak-introduction-stage, var(--ak-accent));
+  border-radius: 50%;
+  background: var(--ak-surface);
+}
+.ak-introduction__stage:not(:last-child)::before { content: ''; position: absolute; left: 11px; top: 14px; bottom: -14px; width: 6px; background: var(--ak-line); }
+.ak-introduction__stagewords { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ak-introduction__stagewords b { font-size: 1.0625rem; font-weight: 700; line-height: 1.6; }
+.ak-introduction__stagewords span { font-size: 0.9375rem; line-height: 1.4; color: var(--ak-ink-dim); }
+@container (min-width: 840px) {
+  .ak-introduction__stages { display: grid; grid-template-columns: repeat(var(--ak-introduction-n), minmax(0, 1fr)); }
+  .ak-introduction__stage { flex-direction: column; gap: 8px; padding: 0 12px 0 0; }
+  .ak-introduction__stage:not(:last-child)::before { left: 14px; right: -14px; top: 11px; bottom: auto; width: auto; height: 6px; }
+}
+.ak-introduction__audiences { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 24px 36px; }
+.ak-introduction__fits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 36px; }
+.ak-introduction__fits ul { display: flex; flex-direction: column; gap: 12px; }
+.ak-introduction__fits li, .ak-welcome__points li { display: flex; gap: 12px; font-size: 1.0625rem; line-height: 1.4; }
+.ak-introduction__fit--check .ak-icon, .ak-welcome__points .ak-icon { color: var(--ak-ok); }
+.ak-introduction__fit--cross .ak-icon { color: var(--ak-err); }
+.ak-introduction__prompts { display: flex; flex-direction: column; gap: 10px; }
+.ak-introduction__prompts li { display: flex; align-items: center; gap: 16px; box-sizing: border-box; min-height: 60px; padding: 7px 8px 7px 18px; border-radius: 10px; background: var(--ak-bg); }
+.ak-introduction__prompts li > span { flex: 1; min-width: 0; font-size: 1.0625rem; }
+.ak-introduction__prompts .ak-btn { flex: none; min-width: 7rem; }
+.ak-introduction__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.ak-introduction__actions .ak-btn { min-height: 48px; padding-inline: 22px; font-size: 1.0625rem; }
+.ak-introduction__fits > div, .ak-introduction__audiences > div { min-width: 0; }
+@container (max-width: 520px) {
+  .ak-introduction__prompts li { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+  .ak-introduction__actions .ak-btn { flex: 1 1 100%; }
+}
+
+/* ── The card of a first visit ────────────────────────────────────────────────────────────── */
+.ak-welcome {
+  box-sizing: border-box;
+  width: min(37.5rem, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  overflow: auto;
+  background: var(--ak-surface);
+  color: var(--ak-ink);
+  font-family: var(--ak-font);
+  box-shadow: var(--ak-elev-2);
+}
+.ak-welcome::backdrop { background: oklch(from var(--ak-ink) min(l, 1 - l) c h / 0.58); }
+.ak-welcome__panel { padding: clamp(22px, 5vw, 34px) clamp(20px, 5vw, 36px); }
+.ak-welcome__title { margin: 0 0 10px; font-family: var(--ak-font-display); font-weight: max(var(--ak-weight-display), 700); font-size: clamp(1.5rem, 4.4vw, 1.875rem); line-height: 1.2; }
+.ak-welcome__title:focus, .ak-welcome__title:focus-visible { outline: none; }
+.ak-welcome__text { margin: 0 0 20px; font-size: 1.0625rem; line-height: 1.4; }
+.ak-welcome__points { list-style: none; margin: 0 0 26px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ak-welcome__points li { font-size: 1rem; }
+.ak-welcome__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ak-welcome__actions .ak-btn { min-height: 46px; padding-inline: 18px; }
+.ak-welcome__start { appearance: none; min-height: 46px; padding: 0 10px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ak-welcome__start:focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 2px; border-radius: 4px; }

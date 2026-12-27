@@ -35,6 +35,7 @@
  *   AIMEAT.atelier.legalLinks({ target: host });
  *   AIMEAT.atelier.auditTrail({ target: host, org, ws, space: 'event' });
  * @version-history
+ *   v0.85.0 — 2026-12-27 — The call through the session moved to session-relay.js; no other change.
  *   2026-11-28 — Comment only: auditTrail's and marksSwitches' JSDoc name the two approvals and the
  *     settings route by their names; the text is served as the kit reference.
  *   v0.39.0 — 2026-08-30 — THE SAMPLE STATES: `sample: true`, or any prop still carrying a
@@ -50,6 +51,7 @@ import { el, clear, resolve, enter } from './dom.js';
 import { form } from './form.js';
 import { emptyState, skeleton } from './state.js';
 import { appRef } from './mosaic-layout.js';
+import { sessionFetch } from './session-relay.js';
 import { tc } from './commercial-i18n.js';
 
 const LAW_URL = 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj#art_50';
@@ -471,13 +473,6 @@ export function marksSwitches(spec) {
   let marks = null;
   let busyNow = false;
 
-  function sessionFetch(path, opts) {
-    if (session && typeof session.fetch === 'function') return session.fetch(path, opts).then(function (r) {
-      return r && typeof r.json === 'function' ? r.json() : r;
-    });
-    return Promise.reject(new Error('no session'));
-  }
-
   function switchRow(key) {
     const on = marks[key] !== false;
     return el('div', { class: 'ak-com-marks__row' }, [
@@ -488,7 +483,7 @@ export function marksSwitches(spec) {
           if (busyNow || sample) return;
           busyNow = true; render();
           const next = {}; next[key] = !on;
-          sessionFetch('/v1/apps/' + encodeURIComponent(ref.filename), {
+          sessionFetch(session, '/v1/apps/' + encodeURIComponent(ref.filename), {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ marks: next }),
           }).then(function (res) {
             busyNow = false;
@@ -524,7 +519,7 @@ export function marksSwitches(spec) {
     if (!ref || !session) return;
     const who = ownerPart(session.ghii || session.gaii);
     if (!who || who !== ownerPart(ref.owner)) return;
-    sessionFetch('/v1/apps?limit=200').then(function (res) {
+    sessionFetch(session, '/v1/apps?limit=200').then(function (res) {
       const apps = (res && res.data && res.data.apps) || [];
       for (const a of apps) {
         if (a.filename === ref.filename) {

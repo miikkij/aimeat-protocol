@@ -180,6 +180,100 @@
   color: var(--ak-ink-dim);
 }
 
+/* ── sideNav in cards (variant: 'cards'; app({ navStyle: 'cards' })) ──────────────────────── */
+/* Each group is a card on the page, its heading a real heading in the group's own colour. The root's
+   attribute is repeated so a look that dresses the plain column does not half-dress the cards. */
+.ak-icon { flex: none; display: block; }
+.ak-app--navcards {
+  --ak-sidenav-w: 15.5rem;
+  --ak-sidenav-inset: 16px;
+}
+.ak-app--navcards .ak-app__frame { justify-content: flex-start; gap: 32px; padding: 0 32px 0 var(--ak-sidenav-inset); background: none; }
+/* The column scrolls, so it cuts what stands outside it: the room at its sides is for a focus ring and the tour's frame. */
+.ak-app--navcards .ak-app__side { margin-inline: -8px; padding: 16px 8px var(--ak-chrome-bottom); }
+.ak-app--navcards .ak-app__main { padding-top: 28px; }
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] { gap: 14px; }
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__group {
+  gap: 0;
+  padding: 8px;
+  background: var(--ak-surface);
+  background-image: var(--ak-surface-image);
+  border: var(--ak-line-w) solid var(--ak-line);
+  border-radius: 12px;
+}
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__group[data-ak-group] { padding-top: 12px; }
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__heading {
+  padding: 0 12px 6px;
+  font-family: var(--ak-font-display);
+  font-size: 1.0625rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ak-sidenav[data-ak-variant='cards'] [data-ak-group='1'] > .ak-sidenav__heading { color: var(--ak-sidenav-group-1, var(--ak-accent-text)); }
+.ak-sidenav[data-ak-variant='cards'] [data-ak-group='2'] > .ak-sidenav__heading { color: var(--ak-sidenav-group-2, color-mix(in oklab, var(--ak-spectrum-3) 50%, var(--ak-ink))); }
+.ak-sidenav[data-ak-variant='cards'] [data-ak-group='3'] > .ak-sidenav__heading { color: var(--ak-sidenav-group-3, var(--ak-ink-dim)); }
+.ak-sidenav[data-ak-variant='cards'] [data-ak-group='4'] > .ak-sidenav__heading { color: var(--ak-sidenav-group-4, color-mix(in oklab, var(--ak-spectrum-2) 50%, var(--ak-ink))); }
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item {
+  gap: 12px;
+  width: 100%;
+  min-height: var(--ak-touch);
+  margin: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ak-ink);
+  font-size: 1rem;
+  font-weight: 400;
+}
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item::before { content: none; }
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item:hover { background: color-mix(in oklab, var(--ak-accent) 7%, var(--ak-surface)); }
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item--active,
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item--active:hover {
+  background: color-mix(in oklab, var(--ak-accent) 14%, var(--ak-surface));
+  box-shadow: none;
+  color: color-mix(in oklab, var(--ak-accent) 45%, var(--ak-ink));
+  font-weight: 650;
+}
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__count {
+  box-sizing: border-box;
+  min-width: 26px;
+  padding: 1px 8px;
+  border: var(--ak-line-w) solid var(--ak-line);
+  border-radius: 999px;
+  background: var(--ak-surface);
+  color: var(--ak-ink);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.6;
+  text-align: center;
+}
+.ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__count--wait {
+  border-color: transparent;
+  background: var(--ak-sidenav-wait, color-mix(in oklab, var(--ak-warn) 28%, var(--ak-surface)));
+}
+/* Beside a narrow page the column gives some of its width back, and an entry some of its room, before a word is cut. */
+@media (max-width: 960px) {
+  .ak-app--navcards .ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item { gap: 9px; padding-inline: 8px; }
+  .ak-app--navcards .ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__heading { padding-inline: 8px; }
+  .ak-app--navcards { --ak-sidenav-w: 13.75rem; --ak-sidenav-inset: 12px; }
+  .ak-app--navcards .ak-app__frame { gap: 20px; padding-right: 20px; }
+}
+@media (max-width: 760px) {
+  .ak-app--navcards .ak-app__frame { padding: 0 var(--ak-pad); }
+  .ak-app--navcards .ak-app__main { padding-top: var(--ak-pad); }
+}
+/* The phone's Menu sheet: the same cards on the page's own ground. */
+.ak-dialog--navcards .ak-dialog__panel { background: var(--ak-bg); background-image: none; }
+@media (max-width: 640px) {
+  .ak-dialog--navcards { width: 100vw; max-width: 100vw; }
+  .ak-dialog--navcards .ak-dialog__panel { border-inline: 0; border-radius: 16px 16px 0 0; }
+}
+.ak-dialog--navcards .ak-dialog__head { align-items: center; }
+
 /* ── The cards the pieces share ───────────────────────────────────────────────────────────── */
 .ak-band, .ak-setgroup, .ak-progress, .ak-choices__card, .ak-choices__panel {
   background: var(--ak-surface);

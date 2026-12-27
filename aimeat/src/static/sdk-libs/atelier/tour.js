@@ -47,6 +47,7 @@
  *   AIMEAT.atelier.app({ title: 'Errands', tour: tr });   // its own button in the header, and the invitation
  *   AIMEAT.atelier.tour({ steps: [{ target: '#a', text: 'Here' }] }).start();   // the form the kit has always taken
  * @version-history
+ *   v0.85.0 — 2026-12-27 — ownerAllowsInvite() and choose(), for the introduction and the Help menu.
  *   2026-12-23 — The approved vocabulary in Spanish.
  *   v0.76.1 — 2026-12-20 — A place as tall as the window with less room than the card's width on
  *     both sides (a whole view in the middle of the page) got the card at the top edge over it. The
@@ -181,7 +182,7 @@ export function markTourSeen(def) {
 }
 
 /** The owner's switch for the invitation, as the node wrote it into #aimeat-app-ref. */
-function ownerAllowsInvite() {
+export function ownerAllowsInvite() {
   const ref = /** @type {any} */ (appRef());
   return !(ref && ref.tourInvite === false);
 }
@@ -653,6 +654,8 @@ export function tour(spec) {
     point: point,
     invite: invite,
     button: button,
+    /** Asks which tour, when there are several (the help menu's entry). @param {HTMLElement} from the button that opened it */
+    choose: choose,
     /** The tours this handle holds, in the language in force: for the aide, an agent or a test. */
     list: function () {
       return tours.map(function (def) {

@@ -12,6 +12,7 @@
  */
 @supports not (color: color-mix(in oklab, red, blue)) {
   .ak-app__motion[aria-pressed='true'] { background: var(--color-base-300, #d7dce4); border-color: var(--ak-line) }
+  .ak-bottomnav__count { background: var(--ak-sidenav-wait, var(--color-base-300, #d7dce4)) }
   .ak-empty--error { border-color: var(--ak-line) }
   .ak-empty__mark-a { background: var(--color-base-300, #d7dce4) }
   .ak-empty__mark-b { background: var(--color-base-300, #d7dce4) }
@@ -245,6 +246,11 @@
   .ak-sidenav__item { color: var(--ak-ink) }
   .ak-sidenav__item:hover { background: transparent }
   .ak-sidenav__item--active, .ak-sidenav__item--active:hover { box-shadow: 0 1px 2px transparent }
+  .ak-sidenav[data-ak-variant='cards'] [data-ak-group='2'] > .ak-sidenav__heading { color: var(--ak-sidenav-group-2, var(--ak-spectrum-3)) }
+  .ak-sidenav[data-ak-variant='cards'] [data-ak-group='4'] > .ak-sidenav__heading { color: var(--ak-sidenav-group-4, var(--ak-spectrum-2)) }
+  .ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item:hover { background: var(--ak-surface) }
+  .ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item--active, .ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__item--active:hover { background: var(--color-base-300, #d7dce4); color: var(--ak-ink) }
+  .ak-sidenav[data-ak-variant='cards'][data-ak-part] .ak-sidenav__count--wait { background: var(--ak-sidenav-wait, var(--color-base-300, #d7dce4)) }
   .ak-band__bar, .ak-progress__bar { background: var(--ak-surface) }
   button.ak-checkgrid__tile:hover { border-color: var(--ak-line) }
   .ak-checkgrid__tile--todo, .ak-checkgrid__tile--fail { border-color: var(--ak-line) }
@@ -284,8 +290,13 @@
   .ak-shelf__kind { background: transparent }
   .ak-handbook__entry[aria-current="true"] { background: var(--color-base-300, #d7dce4) }
   .ak-tour__spot { box-shadow: 0 0 0 100vmax transparent }
+  .ak-help__button[aria-expanded='true'] { background: var(--color-base-300, #d7dce4) }
+  .ak-app__bar--colour > .ak-app__art ~ .ak-help__button, .ak-app__bar--colour > .ak-app__art ~ .ak-tour__button, .ak-app__bar--colour > .ak-app__art ~ .ak-handbook__button, .ak-app__bar--colour > .ak-app__art ~ .ak-app__weather, .ak-app__bar--colour > .ak-app__art ~ .ak-app__motion { border-color: transparent }
+  .ak-app__bar--colour > .ak-app__art ~ .ak-help__button[aria-expanded='true'], .ak-app__bar--colour > .ak-app__art ~ .ak-app__weather[aria-pressed='true'], .ak-app__bar--colour > .ak-app__art ~ .ak-app__motion[aria-pressed='true'] { background: transparent }
   .ak-toggle { border: var(--ak-line-w) solid var(--color-base-300, #d7dce4); background: var(--color-base-300, #d7dce4) }
   .ak-input--range::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--ak-accent) var(--ak-range-fill, 0%), var(--color-base-300, #d7dce4) var(--ak-range-fill, 0%)) }
+  .ak-menu[data-ak-variant='roomy'] .ak-ink { background: var(--color-base-300, #d7dce4) }
+  .ak-menu[data-ak-variant='roomy']:not([data-ak-ink]) .ak-menu__item--on { background: var(--color-base-300, #d7dce4) }
   .ak-island[data-ak-tone='ok'] { background: var(--color-base-300, #d7dce4) }
   .ak-island[data-ak-tone='err'] { background: var(--color-base-300, #d7dce4) }
   .ak-ask__sample { border: 1px dashed var(--ak-line) }
@@ -361,5 +372,6 @@
   .ak-fx-vignette::after { background: radial-gradient( ellipse farthest-corner at center, transparent calc(var(--ak-fx-vignette-size, 0.75) * 70%), var(--ak-ink) 100% ) }
   .ak-fx__band { background: var(--ak-ink); box-shadow: 0 0 0 1px var(--ak-spectrum-2) }
   .ak-handbook::backdrop { background: var(--ak-ink) }
+  .ak-welcome::backdrop { background: var(--ak-ink) }
   [data-ak-look='aurora'] { --ak-spectrum-2: var(--ak-accent); --ak-spectrum-3: var(--ak-accent) }
 }

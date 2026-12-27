@@ -17,13 +17,14 @@
  * @fork tabs A row of buttons; copy .ak-tabs* out of shell.css and you give up the view transition.
  * @parts bottomNav root · item
  * @slots bottomNav item(entry)
- * @variants bottomNav dense
+ * @variants bottomNav dense · icons
  * @use section layout
  * @use tabs navigate · pick
  * @use bottomNav navigate
  * @tokens bottomNav --ak-chrome-bottom
  * @fork bottomNav Copy .ak-bottomnav* out of shell.css; the chrome reserve is the shell's.
  * @version-history
+ *   v0.85.0 — 2026-12-27 — bottomNav variant `icons`: an entry's icon above its word, and the count of what waits.
  *   v0.68.1 — 2026-11-02 — Moved out of shell.js unchanged, except that a bottom-bar entry with
  *     `action: true` runs its pick without moving the mark or the view.
  */
@@ -33,6 +34,7 @@ import { viewSwap } from './arrive.js';
 import { partEl, slotInto, applyVariant, hasPart, partValue } from './parts-model.js';
 import { ink } from './ink.js';
 import { keepInView } from './scroll-edge.js';
+import { icon } from './nav-icons.js';
 
 /** A navigation entry's own words, or whatever the app declared for that part — a string, a
  *  node, or an array of both. The kit's label is the default, never the ceiling. */
@@ -168,18 +170,30 @@ export function tabs(spec) {
 /**
  * The bottom navigation bar — fixed above the node's chrome strip (the stylesheet reserves
  * var(--aimeat-chrome-bottom), so it never sits under the injected controls). A pick runs inside
- * the kit's screen transition, the same as a tab.
+ * the kit's screen transition, the same as a tab. With variant 'icons' an entry's `icon` stands above
+ * its word, and an entry with `tone: 'warn'` shows its `count`: what waits for the person.
  * @param {{
- *   target?: string|Element, items: Array<{ id: string, label: string, action?: boolean, onPick?: (item: any) => void }>,
- *   value?: string, transition?: 'fade'|'wipe'|'curtain'|'zoom'|'iris'|'slide',
+ *   target?: string|Element, items: Array<{ id: string, label: string, icon?: any, count?: any, tone?: string, action?: boolean, onPick?: (item: any) => void }>,
+ *   value?: string, variant?: string, transition?: 'fade'|'wipe'|'curtain'|'zoom'|'iris'|'slide',
  * }} spec
  * @returns {{ el: HTMLElement, set: (patch: { value?: string, items?: any[] }) => void, destroy: () => void }}
  */
 export function bottomNav(spec) {
   const state = { items: spec.items || [], value: spec.value || '' };
   const root = el('nav', { class: 'ak-root ak-bottomnav', 'data-ak-part': 'root' });
-  applyVariant(root, spec, ['dense']);
+  applyVariant(root, spec, ['dense', 'icons']);
   if (spec.target) resolve(spec.target).appendChild(root);
+  const withIcons = /\bicons\b/.test(String(spec.variant || ''));
+  /** @param {any} item */
+  function face(item) {
+    const words = tabLabel(spec, 'item', item);
+    if (!withIcons) return words;
+    const waits = item.tone === 'warn' && item.count != null && item.count !== '';
+    return [
+      el('span', { class: 'ak-bottomnav__mark' }, [icon(item.icon), waits ? el('span', { class: 'ak-bottomnav__count', text: String(item.count) }) : null]),
+      el('span', { class: 'ak-bottomnav__word' }, words),
+    ];
+  }
 
   function render() {
     clear(root);
@@ -205,7 +219,7 @@ export function bottomNav(spec) {
             }, { kind: spec.transition, node: root });
           },
         },
-      }, tabLabel(spec, 'item', item)));
+      }, face(item)));
     }
   }
   render();

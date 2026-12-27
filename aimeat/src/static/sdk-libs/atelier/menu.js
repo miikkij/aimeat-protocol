@@ -15,7 +15,8 @@
  *   closes and goes on from there. A menu without an anchor gives the focus back to what had it
  *   before the menu opened. A pointer down anywhere outside closes. Nothing here fetches.
  * @structure placeAt · openMotion · closeMotion · menu · contextMenu · popover · tooltip
- * @parts menu root · item · label · hint · separator · ink
+ * @parts menu root · item · icon · label · sub · hint · separator · ink
+ * @variants menu roomy
  * @parts popover root · body
  * @parts tooltip root
  * @use tooltip explain · open
@@ -29,6 +30,8 @@
  *   AIMEAT.atelier.contextMenu(row, { items: [...], onPick(id) {} });
  *   AIMEAT.atelier.tooltip(button, 'Copy link');
  * @version-history
+ *   v0.85.0 — 2026-12-27 — An entry may have an `icon` (nav-icons.js) and a second line (`sub`), and `variant: 'roomy'`
+ *     gives such entries their room.
  *   v0.84.0 — 2026-12-26 — A menu opened at a point gives the focus back to where it was, and wears the look of
  *     that place; Tab goes on from the button or the place. The menu scrolls only when the window is too low for it.
  *   v0.70.0 — 2026-11-21 — `onPick` runs only for an entry without its own `run`; a menu that gave
@@ -41,6 +44,8 @@ import { el, resolve, motionOff, wearLook } from './dom.js';
 import { springFrames } from './motion.js';
 import { paceOf } from './arrive.js';
 import { ink } from './ink.js';
+import { icon } from './nav-icons.js';
+import { applyVariant } from './parts-model.js';
 
 /** The gap between the anchor and what opens from it. */
 const GAP = 6;
@@ -118,7 +123,7 @@ function outside(nodes, close) {
 }
 
 /**
- * @typedef {{ id: string, label: string, hint?: string, danger?: boolean, disabled?: boolean,
+ * @typedef {{ id: string, label: string, sub?: string, icon?: string|Node, hint?: string, danger?: boolean, disabled?: boolean,
  *   run?: () => void }} MenuItem
  */
 
@@ -128,7 +133,7 @@ function outside(nodes, close) {
  * An entry with its own `run` runs that and nothing else; `onPick` hears the entries without one
  * (`pickAlways: true` makes it hear every pick, as before 0.70.0).
  * @param {{ anchor?: string|Element, items: Array<MenuItem|'-'>, onPick?: (id: string, item: MenuItem) => void,
- *   align?: 'start'|'end', label?: string, pickAlways?: boolean }} spec
+ *   align?: 'start'|'end', label?: string, pickAlways?: boolean, variant?: 'roomy' }} spec
  * @returns {{ open: (at?: { x: number, y: number }, fromKeys?: boolean) => void, close: (focusBack?: boolean) => void,
  *   isOpen: () => boolean, set: (patch: { items?: Array<MenuItem|'-'> }) => void, destroy: () => void }}
  */
@@ -197,6 +202,7 @@ export function menu(spec) {
   }
   function build() {
     const root = el('div', { class: 'ak-root ak-menu', role: 'menu', 'data-ak-part': 'root', 'aria-label': s.label || null, tabindex: '-1', on: { keydown: onKey } });
+    applyVariant(root, s, ['roomy']);
     items.forEach(function (it) {
       if (it === '-') { root.appendChild(el('div', { class: 'ak-menu__sep', role: 'separator', 'data-ak-part': 'separator' })); return; }
       root.appendChild(el('button', {
@@ -212,7 +218,11 @@ export function menu(spec) {
           },
         },
       }, [
-        el('span', { class: 'ak-menu__label', 'data-ak-part': 'label', text: it.label }),
+        it.icon ? el('span', { class: 'ak-menu__icon', 'data-ak-part': 'icon' }, icon(it.icon, 22)) : null,
+        it.sub ? el('span', { class: 'ak-menu__words' }, [
+          el('span', { class: 'ak-menu__label', 'data-ak-part': 'label', text: it.label }),
+          el('span', { class: 'ak-menu__sub', 'data-ak-part': 'sub', text: it.sub })])
+          : el('span', { class: 'ak-menu__label', 'data-ak-part': 'label', text: it.label }),
         it.hint ? el('span', { class: 'ak-menu__hint', 'data-ak-part': 'hint', text: it.hint }) : null,
       ]));
     });

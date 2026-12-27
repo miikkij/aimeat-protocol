@@ -27,9 +27,10 @@
  *           onChange: show });
  *         AIMEAT.atelier.statusBand({ target: a.main, title: 'Ready', text: 'Five of five done.',
  *           progress: { value: 5, total: 5 }, action: { label: 'Run a batch', onClick: run } });
- * @parts sideNav root · group · item · dot · label · count · foot
+ * @parts sideNav root · group · item · icon · dot · label · count · foot
  * @slots sideNav item(entry) · foot()
- * @tokens sideNav --ak-sidenav-w · --ak-sidenav-main
+ * @variants sideNav cards
+ * @tokens sideNav --ak-sidenav-w · --ak-sidenav-main · --ak-sidenav-group-1 · --ak-sidenav-group-2 · --ak-sidenav-group-3 · --ak-sidenav-group-4 · --ak-sidenav-wait
  * @fork sideNav Copy .ak-sidenav* out of workbench.css; you give up the grouping, the counts and the view transition.
  * @use sideNav navigate · count
  * @parts statusBand root · head · words · title · text · actions · bar · fill · body · after
@@ -63,6 +64,8 @@
  * @fork callout A tinted box with an icon; copy .ak-callout* out of workbench.css.
  * @use callout notify · explain
  * @version-history
+ *   v0.4.0 — 2026-12-27 — sideNav takes `variant: 'cards'`: each group is a card with its heading in the group's own
+ *     colour, and an entry takes an `icon`. Without the variant the column is as it was.
  *   v0.3.1 — 2026-12-23 — A progress bar has a name for a screen reader: the title or label beside it.
  *   v0.3.0 — 2026-11-21 — choiceCards: `value: null` or `allowNone: true` starts with no card chosen
  *     (the first was always chosen), and `keepKicker: true` keeps an item's own kicker on the chosen card.
@@ -74,7 +77,8 @@
 import { el, clear, resolve, enter, countUp, attention } from './dom.js';
 import { viewSwap } from './arrive.js';
 import { t } from './i18n.js';
-import { slotInto, partValue } from './parts-model.js';
+import { slotInto, partValue, applyVariant } from './parts-model.js';
+import { icon } from './nav-icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -137,16 +141,21 @@ function stateWords(state) {
  * `rail` nav mode is a different thing: it projects mosaic blocks, this lists the app's pages.)
  * @param {{
  *   target?: string|Element, label?: string, value?: string,
- *   items: Array<{ id: string, label: string, count?: number|string, tone?: string, group?: string,
- *     onPick?: (item: any) => void }>,
+ *   items: Array<{ id: string, label: string, icon?: string|Node, count?: number|string, tone?: string,
+ *     group?: string, onPick?: (item: any) => void }>, variant?: 'cards',
  *   onChange?: (id: string, item: any) => void,
  *   transition?: 'fade'|'wipe'|'curtain'|'zoom'|'iris'|'slide', parts?: any,
  * }} spec
+ *   `variant: 'cards'` draws each group as a card, with its heading in the group's own colour (the
+ *   tokens --ak-sidenav-group-1 to -4, in the order of the groups); entries without a group share a card
+ *   without a heading. `icon` is a name of nav-icons.js, path data, or a node. In the cards a count on an
+ *   entry with `tone: 'warn'` stands out, because it waits for the person.
  * @returns {{ el: HTMLElement, set: (patch: { value?: string, items?: any[] }) => void, destroy: () => void }}
  */
 export function sideNav(spec) {
   const state = { items: spec.items || [], value: spec.value || (spec.items && spec.items[0] ? spec.items[0].id : '') };
   const root = el('nav', { class: 'ak-root ak-sidenav', 'data-ak-part': 'root', 'aria-label': spec.label || null });
+  const cards = applyVariant(root, spec, ['cards']) === 'cards';
   if (spec.target) resolve(spec.target).appendChild(root);
 
   function pick(item) {
@@ -163,11 +172,13 @@ export function sideNav(spec) {
     clear(root);
     let group = null;
     let list = null;
+    let named = 0;
     for (const item of state.items) {
       const g = item.group || '';
       if (list === null || g !== group) {
         group = g;
-        list = el('div', { class: 'ak-sidenav__group', 'data-ak-part': 'group', role: 'group', 'aria-label': g || null },
+        list = el('div', { class: 'ak-sidenav__group', 'data-ak-part': 'group', role: 'group', 'aria-label': g || null,
+          'data-ak-group': cards && g ? String((named++ % 4) + 1) : null },
           g ? el('div', { class: 'ak-sidenav__heading', 'aria-hidden': 'true', text: g }) : null);
         root.appendChild(list);
       }
@@ -182,10 +193,11 @@ export function sideNav(spec) {
         'data-ak-noguard': true,
         on: { click: function () { pick(item); } },
       }, given !== undefined ? given : [
-        item.tone ? el('span', { class: 'ak-sidenav__dot ak-tone--' + toneOf(item.tone), 'data-ak-part': 'dot', 'aria-hidden': 'true' }) : null,
+        item.icon ? el('span', { class: 'ak-sidenav__icon', 'data-ak-part': 'icon' }, icon(item.icon)) : null,
+        item.tone && !cards ? el('span', { class: 'ak-sidenav__dot ak-tone--' + toneOf(item.tone), 'data-ak-part': 'dot', 'aria-hidden': 'true' }) : null,
         el('span', { class: 'ak-sidenav__label', 'data-ak-part': 'label', text: item.label }),
         item.count != null && item.count !== ''
-          ? el('span', { class: 'ak-sidenav__count' + (item.tone ? ' ak-tone-text--' + toneOf(item.tone) : ''), 'data-ak-part': 'count', text: String(item.count) })
+          ? el('span', { class: 'ak-sidenav__count' + (cards && item.tone === 'warn' ? ' ak-sidenav__count--wait' : '') + (item.tone && !cards ? ' ak-tone-text--' + toneOf(item.tone) : ''), 'data-ak-part': 'count', text: String(item.count) })
           : null,
       ]));
     }

@@ -26,6 +26,9 @@
  * @usage  const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  *         a.main.appendChild(view);   // the main element is yours to fill
  * @version-history
+ *   v0.85.0 — 2026-12-27 — `navStyle: 'cards'`, `introduction`, `news` and `helpMenu` (shell-help.js), with one Help
+ *     button in the bar. The logo and the phone's bar moved to shell-nav.js, to keep this file under 800 lines.
+ *     The bar has the app's own colour, `mark`, `pattern` and `tagline` (shell-brand.js), for every app.
  *   v0.78.0 — 2026-12-23 — The app's name is the page's level-1 heading while the page has no h1 (app-heading.js).
  *   v0.77.0 — 2026-12-21 — The sign-in card has its own button: Sign in (or Review and allow, for a
  *     new permission), which opens the node's window with AIMEAT.auth.signIn(). `signInWhy` gives the
@@ -116,61 +119,10 @@ import { section, tabs, bottomNav } from './shell-parts.js';
 export { section, tabs, bottomNav };
 import { margins } from './margins.js';
 import { motionLabel, motionIcon, motionIsLess } from './shell-motion.js';
-import { tour, hasTourBlock } from './tour.js';
+import { shellHelp } from './shell-help.js';
+import { phoneBar, MENU_ID } from './shell-nav.js';
+import { shellBrand } from './shell-brand.js';
 import { frameOf, stageFrame } from './shell-frames.js';
-
-/** How long after the first screen the tour's invitation waits, so it does not land on a moving page. */
-const TOUR_INVITE_MS = 700;
-
-/** The longest inline logo drawn: a 64px WebP is 1 to 3 kB of base64, a photograph is not a logo. */
-const LOGO_INLINE_MAX = 8192;
-
-/**
- * The app's own mark beside its name: an https URL (or a same-origin path) to a square image, or a
- * SMALL inline image (a data:image URI of at most LOGO_INLINE_MAX characters). The inline form is
- * the one that reaches every node the app is installed on, because a package carries the app's
- * file and not the owner's storage. A larger data: URI, or one that is not an image, is refused
- * like the hero refuses one: a picture that size belongs in storage.
- * @param {any} src
- * @returns {HTMLElement|null}
- */
-function logoEl(src) {
-  if (typeof src !== 'string' || !src.trim()) return null;
-  if (/^\s*data:/i.test(src) && (!/^\s*data:image\//i.test(src) || src.length > LOGO_INLINE_MAX)) {
-    console.warn('[atelier] app({ logo }) refuses this data: URI; an inline logo is a data:image of at most '
-      + LOGO_INLINE_MAX + ' characters, anything larger goes to storage as a URL.');
-    return null;
-  }
-  // The name stands beside it, so the image is decoration to a screen reader.
-  return el('img', { class: 'ak-app__logo', src: src, alt: '', width: '32', height: '32', decoding: 'async' });
-}
-
-/**
- * The entries the phone's bottom bar carries when the app runs the side navigation: the
- * top-level pages (entries without a group), plus any entry that says `bottom: true`. An entry
- * saying `bottom: false` is left out. A bar of eight is not a bar.
- * @param {any[]} items
- */
-function bottomEntries(items) {
-  const chosen = items.filter(function (it) { return it.bottom === true || (it.bottom !== false && !it.group); });
-  // Every entry grouped and none marked for the bar would leave a phone with no navigation.
-  return chosen.length ? chosen : items.slice(0, 3);
-}
-
-/** The id of the kit's own Menu entry at the end of the phone's bar. */
-const MENU_ID = 'ak-menu';
-
-/**
- * The phone's bar for a side-navigation app: its entries, then the kit's Menu entry when the bar
- * leaves any page out, so no page is out of reach on a phone. An app that already carries its own
- * `more` entry in the bar has answered this itself and keeps its answer.
- * @param {any[]} items @param {() => void} openMenu
- */
-function phoneBar(items, openMenu) {
-  const bar = bottomEntries(items);
-  if (bar.length === items.length || bar.some(function (it) { return it.id === 'more'; })) return bar;
-  return bar.concat([{ id: MENU_ID, label: t('menu'), action: true, onPick: openMenu }]);
-}
 
 /** How often the boot poll looks for a session the silent login produced without an event. */
 const BOOT_POLL_MS = 300;
@@ -198,6 +150,8 @@ const MODE_BUTTON = '#aimeat-mode-switch button[data-mode]';
  * @property {import('./ambient.js').AmbientHandle|null} ambient  the layer behind the frame (null after `ambient: false`)
  * @property {{ el: HTMLElement }|null} weather  the bar's weather switch
  * @property {AppTourHandle|null} tour  the app's tour (tour.js), handed over or made from #aimeat-tour
+ * @property {{ open: () => void, close: () => void }|null} introduction  the app's introduction (introduction.js)
+ * @property {{ open: () => void, close: () => void, news: () => void, feedback: () => void, set: (patch: any) => void }|null} helpMenu  the bar's one Help button
  * @property {() => void} destroy
  */
 
@@ -233,13 +187,13 @@ function ambientSpec(want) {
 /**
  * The app shell.
  * @param {{
- *   target?: string|Element, title: string|(() => string), tagline?: string|(() => string),
+ *   target?: string|Element, title: string|(() => string), tagline?: string|(() => string), motto?: string|(() => string),
  *   look?: string, footer?: string|(() => string),
- *   logo?: string, help?: { button: () => HTMLElement },
- *   tour?: false | AppTourHandle,
+ *   logo?: string, mark?: string|Node, pattern?: string, bar?: 'colour'|'plain', help?: { button: () => HTMLElement },
+ *   tour?: false | AppTourHandle, introduction?: any, news?: any, helpMenu?: boolean|object,
  *   navItems?: Array<{ id: string, label: string, count?: number|string, tone?: string,
  *     group?: string, bottom?: boolean, onPick?: (item: any) => void }>,
- *   nav?: 'bottom'|'side', navValue?: string, navLabel?: string,
+ *   nav?: 'bottom'|'side', navStyle?: 'cards', navValue?: string, navLabel?: string,
  *   frame?: 'pages'|'stage'|'reading', controls?: boolean|{ title?: string, open?: boolean },
  *   requireLogin?: boolean, signInWhy?: string|(() => string),
  *   ambient?: AmbientWish, motion?: boolean, margins?: string|false,
@@ -254,11 +208,27 @@ function ambientSpec(want) {
  *   function form is read again on every language change, so the bar and the footer follow the
  *   language switch with no listener in the app; plain words stay as they were given until
  *   `set({ title })`.
+ *   `navStyle: 'cards'` draws the side column's groups as cards, each heading in its own colour and each
+ *   entry with its `icon` (nav-icons.js names, or path data); the phone's Menu shows the same cards.
+ *   `introduction` ({ title, lead, audiences, … }, introduction.js) says what the app is and who it is
+ *   for: on the sign-in card, on a card at the first visit, and in the help menu. `news` is the list of
+ *   changes ({ date, title, text }, newest first). Either of them, or `helpMenu: true`, gives the bar ONE
+ *   Help button that gathers the introduction, the tour, the guide (`help`), the news and feedback to
+ *   the author; without them the tour and the guide keep their own buttons.
  *   `margins` puts one of the node's margin figures ('a'..'h', margins.js) on the empty sides of a
  *   wide frame; the person's own home choice is the app's to read and hand to margins().
  *   `logo` is the app's own square mark (an https or storage URL, or a data:image of at most 8192
- *   characters, the one form a package carries to a customer node), drawn at 32 px
- *   before the title. `nav: 'side'` puts `navItems` in a left column beside a capped content
+ *   characters, the one form a package carries to a customer node), drawn before the title in the
+ *   place of `mark`.
+ *   THE BAR has the app's own colour, a tile with its mark, the name with its last word emphasised, the
+ *   `motto` under it, and a pattern (shell-brand.js). `motto` is a few words, 'From wish to production';
+ *   without it the `tagline` stands there when it is at most 48 characters. `mark` is what
+ *   the app is about: 'pipeline', 'chart', 'calendar', 'home', 'list', 'people', 'money', 'chat', 'book',
+ *   'map', 'box', 'mail', 'health', 'music', 'image', 'game', 'food', 'tools', 'nature' or 'shield' (brand-art.js),
+ *   which gives the pattern too; or a nav-icons.js name, path data on a 24 grid, or a node. `pattern` names
+ *   another one ('waves', 'rings', 'steps', 'none'). Without them the tile has the name's first letter.
+ *   An app whose own styles or elements changed the bar keeps the plain bar; `bar: 'colour'` or `'plain'`
+ *   decides it. `nav: 'side'` puts `navItems` in a left column beside a capped content
  *   column (the workbench layout); an entry may carry a `count`, a `tone` dot and a `group`
  *   heading, and on a phone the column becomes the bottom bar with the ungrouped entries (or
  *   those marked `bottom: true`), ending in a Menu that opens every entry in a sheet.
@@ -299,7 +269,7 @@ export function app(spec) {
     }
   }
 
-  const heading = el('span', { class: 'ak-app__title', id: titleId, text: words(state.title) });
+  const heading = el('span', { class: 'ak-app__title', id: titleId });
   const stopHeading = appHeading(heading);
   const pill = el('span', { class: 'ak-app__pill', id: 'login' });
 
@@ -324,26 +294,16 @@ export function app(spec) {
   };
   window.addEventListener('ak-motion', syncMotion);
 
-  // The logo and the name travel together as one brand cluster; without a logo the bar keeps the
-  // markup it always had. The pill is not part of this and is not moved.
-  const logo = logoEl(spec.logo);
-  const brand = logo ? el('span', { class: 'ak-app__brand' }, [logo, heading]) : heading;
-  // The app's handbook, when it has one (handbook.js): its button stands before the motion switch.
-  const helpBtn = spec.help && typeof spec.help.button === 'function' ? spec.help.button() : null;
-  // The app's tour (tour.js): the one the app hands over, else the one its page declares in
-  // #aimeat-tour, so writing that block is all an app does to have the button and the invitation.
-  // `tour: false` is the way out.
-  const appTour = spec.tour === false ? null
-    : (spec.tour && typeof spec.tour.button === 'function' ? spec.tour : (hasTourBlock() ? tour() : null));
-  const tourBtn = appTour ? appTour.button() : null;
-  const bar = el('header', { class: 'ak-app__bar' }, [brand, tourBtn, helpBtn, motionBtn, pill]);
-  // The invitation comes once the app has drawn its first screen, never over the sign-in card.
-  let invited = false;
-  function offerTour() {
-    if (invited || !appTour) return;
-    invited = true;
-    setTimeout(function () { appTour.invite(); }, TOUR_INVITE_MS);
-  }
+  // The mark, the name and the words under it travel together, and the pattern takes the ground that is
+  // free after them (shell-brand.js). The pill is not part of this and is not moved.
+  const brand = shellBrand(spec, heading);
+  const nameTheApp = function () { brand.paint(words(state.title), words(spec.motto != null ? spec.motto : spec.tagline)); };
+  nameTheApp();
+  let booted = false;
+  // What explains the app (shell-help.js): one Help button, or the tour's and the guide's own.
+  const help = shellHelp(spec, { booted: function () { return booted; }, signIn: openSignIn, root: function () { return root; } });
+  const bar = el('header', { class: 'ak-app__bar' }, [brand.el, brand.art, ...help.buttons, motionBtn, pill]);
+  brand.join(bar);
 
   // THE THEME OPENS AS AN IRIS. The light/dark control is not the shell's: it travels inside
   // the account pill and flips <html data-theme> the instant it is clicked, which is one frame
@@ -392,7 +352,7 @@ export function app(spec) {
     : null;
 
   const root = el('div', {
-    class: 'ak-root ak-app' + (sideMode ? ' ak-app--sidenav' : '') + (framed ? ' ak-app--' + framed : ''),
+    class: 'ak-root ak-app' + (sideMode ? ' ak-app--sidenav' : '') + (spec.navStyle === 'cards' ? ' ak-app--navcards' : '') + (framed ? ' ak-app--' + framed : ''),
     'data-ak-look': state.look,
     'data-ak-frame': framed,
     'aria-labelledby': titleId,
@@ -438,6 +398,7 @@ export function app(spec) {
           target: host,
           value: current,
           label: spec.navLabel,
+          variant: spec.navStyle,
           // The sheet closes before the page changes, so the change is seen, not covered.
           items: allItems.map(function (it) {
             return Object.assign({}, it, { onPick: function () { if (menuSheet) menuSheet.close('pick'); it.onPick(it); } });
@@ -446,6 +407,7 @@ export function app(spec) {
       },
       onClose: function () { menuSheet = null; },
     });
+    if (spec.navStyle === 'cards') menuSheet.el.classList.add('ak-dialog--navcards');
   }
   /** Build the navigation from its first entries: the side column in side mode, and the bar. */
   function mountNav(rawItems, value) {
@@ -454,10 +416,10 @@ export function app(spec) {
     allItems = items;
     current = first;
     if (sideMode && sideHost) {
-      side = sideNav({ target: sideHost, items: items, value: first, label: spec.navLabel });
+      side = sideNav({ target: sideHost, items: items, value: first, label: spec.navLabel, variant: spec.navStyle });
     }
     barItems = sideMode ? phoneBar(items, openMenu) : items;
-    nav = bottomNav({ items: barItems, value: sideMode ? barValue(first) : value });
+    nav = bottomNav({ items: barItems, value: sideMode ? barValue(first) : value, variant: spec.navStyle === 'cards' ? 'icons' : undefined });
     root.appendChild(nav.el);
     root.classList.add('ak-app--bottomnav');
   }
@@ -475,6 +437,7 @@ export function app(spec) {
 
   const mount = resolve(spec.target, document.body);
   mount.appendChild(root);
+  brand.check();
   // A full-frame app owns the page: without this the browser's default body margin leaves an
   // 8px gutter around the frame (found by the first real-browser run — no preflight resets it
   // on this track, because the kit is the only stylesheet).
@@ -510,6 +473,8 @@ export function app(spec) {
   /** Which designed state is showing, so leaving one for the content is a move rather than a
    *  replacement (a skeleton or a loading line giving way to the real screen). */
   let shownState = null;
+  /** @type {any} What the shown state was given, for drawing the sign-in card again in another language. */
+  let shownWith = null;
 
   /**
    * Show one designed state (or clear them all with 'none'/'ready'). The states are the kit's,
@@ -521,6 +486,7 @@ export function app(spec) {
     const o = opts || {};
     const leaving = shownState;
     shownState = kind;
+    shownWith = opts;
     if (statusCard) { statusCard.destroy(); statusCard = null; }
     clear(statusHost);
     if (kind === 'none' || kind === 'ready') {
@@ -570,6 +536,16 @@ export function app(spec) {
       hint: chosen.hint,
       action: kind === 'error' && o.onRetry ? { label: t('retry'), onClick: o.onRetry } : signInAction,
     });
+    const sign = kind === 'signin' ? brand.signInMark() : null;
+    const spot = sign && statusCard.el.querySelector('.ak-empty__mark');
+    if (sign && spot) spot.replaceWith(sign);
+    // What the app is can be read before signing in.
+    const about = kind === 'signin' ? help.signInButton() : null;
+    if (about) {
+      const row = /** @type {HTMLElement} */ (statusCard.el.querySelector('.ak-empty__actions'));
+      row.hidden = false;
+      row.appendChild(about);
+    }
   }
 
   /** Whether the page's auth library can open the node's sign-in window. */
@@ -592,7 +568,6 @@ export function app(spec) {
   // resolves asynchronously and may never fire onLogin, so a poll is the only boot that always
   // catches the session. Booting is once; logout re-arms it.
   const requireLogin = spec.requireLogin !== false;
-  let booted = false;
   let readySaid = false;   // requireLogin off: onReady has run, so a later session goes to onSession
   let pollTimer = null;
   let graceTimer = null;
@@ -619,7 +594,7 @@ export function app(spec) {
       root.classList.remove('ak-app--gate');
       status('none');
       if (spec.onReady) spec.onReady(session);
-      offerTour();
+      help.ready();
     }
   }
 
@@ -638,6 +613,7 @@ export function app(spec) {
             booted = false;
             root.classList.add('ak-app--gate');
             status('signin');
+            help.gone();
           }
           if (spec.onLogout) spec.onLogout();
           if (requireLogin) armPoll();
@@ -670,7 +646,7 @@ export function app(spec) {
       status('none');
       if (spec.onReady) spec.onReady(a && a.getSession ? a.getSession() : null);
       readySaid = true;
-      offerTour();
+      help.ready();
       return;
     }
     status('loading');
@@ -698,8 +674,9 @@ export function app(spec) {
   }
 
   const stopLang = i18n.onChange(function () {
-    heading.textContent = words(state.title);
+    nameTheApp();
     if (footer) footer.textContent = words(spec.footer);
+    if (shownState === 'signin') status('signin', shownWith);
     motionBtn.setAttribute('title', motionLabel());
     motionBtn.setAttribute('aria-label', motionLabel());
   });
@@ -720,7 +697,7 @@ export function app(spec) {
      *    quiet?: boolean, ambient?: AmbientWish }} patch */
     set(patch) {
       if (!patch) return;
-      if (patch.title != null) { state.title = patch.title; heading.textContent = words(state.title); }
+      if (patch.title != null) { state.title = patch.title; nameTheApp(); }
       // The ambient follows the same door as the constructor: false switches the layer to
       // none, a preset or a wish overrides the look, null hands the decision back to it.
       if ('ambient' in patch) {
@@ -729,7 +706,7 @@ export function app(spec) {
       }
       if (patch.look != null && patch.look !== state.look) {
         state.look = patch.look;
-        const dress = function () { root.setAttribute('data-ak-look', state.look); };
+        const dress = function () { root.setAttribute('data-ak-look', state.look); brand.check(); };
         // A LOOK is the whole surface changing its mind at once: face, colours, corners and
         // pace. Seen half-done it reads as a page breaking, so the halves close over it, the
         // attribute changes behind them, and they part on the new look. `quiet: true` is the way
@@ -778,14 +755,17 @@ export function app(spec) {
     get ambient() { return sky; },
     get weather() { return weatherCtl; },
     /** The app's tour (tour.js): the one it handed over or the one its #aimeat-tour made; null without. */
-    get tour() { return appTour; },
+    get tour() { return help.tour; },
+    /** The app's introduction (introduction.js), or null. */
+    get introduction() { return help.introduction; },
+    /** The bar's one Help button and its menu (help-menu.js), or null when the app did not ask for it. */
+    get helpMenu() { return help.menu; },
 
     destroy() {
       stopLang();
       stopHeading();
-      // A tour the shell made is the shell's to end; one the app handed over stays the app's.
-      if (appTour && appTour !== spec.tour && typeof appTour.destroy === 'function') appTour.destroy();
-      else if (tourBtn) tourBtn.remove();
+      brand.destroy();
+      help.destroy();
       window.removeEventListener('ak-motion', syncMotion);
       root.removeEventListener('ak-ambient-preset', syncWeather);
       if (sky) sky.destroy();

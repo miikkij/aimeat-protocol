@@ -21,9 +21,10 @@
  *
  *   The page is an inner page: SettingsPage, Section and List with data and no class of its own,
  *   so the node's theme (Selkeä by default) draws it like every other inner page (Jouni, 2026-12-13).
- * @structure parseFeedbackPath · contextNow · statusMark · FeedbackItem · default export AppFeedback
+ * @structure parseFeedbackPath · prefilledText · contextNow · statusMark · FeedbackItem · default export AppFeedback
  * @usage routed at /v1/feedback/<owner>/<file> by spa.html; served by routes/portal.ts
  * @version-history
+ *   v1.2.0 -- 2026-12-27 -- The form starts with the words an app's own feedback panel sent along (`#text=`).
  *   v1.1.0 -- 2026-12-13 -- Built from the inner-page components in place of the showroom parts, and
  *     css/views/app-feedback.css removed, so the theme's look reaches the page.
  *   v1.0.0 -- 2026-12-12 -- Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
@@ -79,6 +80,14 @@ function browserWords(ua) {
   return [name, os].filter(Boolean).join(', ');
 }
 
+/** The words an app's own feedback panel sent along in the address, as `#text=…`; '' when there are none. */
+export function prefilledText(hash) {
+  const m = /^#text=(.*)$/s.exec(String(hash || ''));
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]).slice(0, 4000); }
+  catch (err) { swallowed('app-feedback: prefilled text', err); return ''; }
+}
+
 /** What goes with the words: the live version, where the person was, their language and browser. */
 export function contextNow(version) {
   const from = new URLSearchParams(window.location.search).get('from') || '';
@@ -119,11 +128,16 @@ export default function AppFeedback({ navigate }) {
   const [failed, setFailed] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [kind, setKind] = useState('bug');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => prefilledText(typeof window !== 'undefined' ? window.location.hash : ''));
   const [withContext, setWithContext] = useState(true);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState(null);
   const [aiOpen, setAiOpen] = useState(false);
+
+  // The words are in the form now: they leave the address, so the browser's history does not keep them.
+  useEffect(() => {
+    if (/^#text=/.test(window.location.hash)) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
 
   useEffect(() => {
     const read = () => { try { setSignedIn(!!getSession()); } catch (err) { swallowed('app-feedback: session', err); } };
