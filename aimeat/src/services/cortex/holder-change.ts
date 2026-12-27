@@ -113,6 +113,8 @@ export interface CortexHolderChange {
 
 type Deps = { storage: Storage; config: AimeatConfig };
 const nodeOwner = (config: AimeatConfig) => `system@${config.nodeId}`;
+/** App label mappings read in one page by heldOnBareAppHost. */
+const SITES_PAGE = 200;
 
 async function readChange(storage: Storage, config: AimeatConfig, name: string): Promise<{ row: MemoryRecord | null; change: CortexHolderChange | null }> {
     const row = await storage.getMemory(nodeOwner(config), HOLDER_CHANGE_KEY(name));
@@ -338,9 +340,15 @@ async function heldOnBareAppHost(
     if (!appHost || !from || !URL.canParse(from) || new URL(from).hostname.toLowerCase() !== appHost) return false;
     const waiting = Object.keys(change.owners).filter(o => !change.owners[o].allowed);
     if (waiting.length === 0) return false;
-    const labelled = new Set((await deps.storage.listSubdomainSites())
-        .filter(s => s.enabled && s.kind === 'app').map(s => s.target));
-    const onHost = waiting.filter(o => change.owners[o].apps.some(a => !labelled.has(a)));
+    // The labels are read a page at a time, and only until every app of the waiting owners has one.
+    const unlabelled = new Set(waiting.flatMap(o => change.owners[o].apps));
+    for (let after: string | undefined; unlabelled.size > 0;) {
+      const page = await deps.storage.listSubdomainSitesPage({ ...(after ? { after } : {}), limit: SITES_PAGE });
+      for (const s of page) if (s.enabled && s.kind === 'app') unlabelled.delete(s.target);
+      if (page.length < SITES_PAGE) break;
+      after = page[page.length - 1].subdomain;
+    }
+    const onHost = waiting.filter(o => change.owners[o].apps.some(a => unlabelled.has(a)));
     for (const o of onHost) void askAgainIfDue(deps, name, o);
     return onHost.length > 0;
 }
