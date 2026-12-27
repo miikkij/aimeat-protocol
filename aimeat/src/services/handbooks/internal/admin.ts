@@ -46,6 +46,7 @@
  *   v1.57.0 -- 2026-12-14 -- Merging two networks: aimeat_network_agreement hand_over and retire (federation phase 4, 4.5).
  *   v1.56.0 -- 2026-12-14 -- Network agreements: aimeat_network_agreement (federation phase 4, 4.4).
  *   v1.55.0 -- 2026-12-13 -- Networks of nodes: the members behind, and the network's AIMEAT group (federation phase 3).
+ *   v1.54.1 -- 2026-12-27 -- An account that only reads: aimeat_admin_account_read_only and _state.
  *   v1.54.0 -- 2026-12-13 -- Account lifecycle: aimeat_admin_owner_delete erases an account already deactivated.
  *   v1.53.0 -- 2026-12-13 -- Networks of nodes: aimeat_federation_network, what runs on the hub and what on
  *     the joining node (federation phase 1).
@@ -617,6 +618,12 @@ owner's own decision is somebody else's to decide, and the refusal names who can
 (memory, files, agents, schedules, extensions, apps, new people in a day, AI per month) and which of the
 numbers are its own. \`aimeat_admin_account_limits_set\` gives it a larger or a smaller one, and null gives it
 the server's setting again. Nothing the account has is deleted. The person sees the change in their history.
+
+**An account that only reads.** \`aimeat_admin_account_read_only\` with on: true keeps one account read only:
+the person signs in, reads, exports, ends a subscription and deletes the account, and nothing acting in the
+account's name writes. The reason you give is what the person reads. on: false lets it write again.
+\`aimeat_admin_account_state\` says whether an account is active, read_only, closed or deleted. To stop
+sign-in too, deactivate the account (below).
 
 **Sharing groups (owner governance).** \`aimeat_group_list\` · \`aimeat_group_get\` ·
 \`aimeat_group_create\` · \`aimeat_group_add_member\` · \`aimeat_group_remove_member\`. Groups back

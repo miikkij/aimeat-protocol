@@ -62,7 +62,7 @@ export interface StartRunOpts {
  * metric shows (a partner's intake logged a case as started on exactly that, 2026-09-09). With
  * `refused`, nothing started either: a trigger's start found its saver gone or short of a word, and
  * `runId` is the refusal's record, or empty when the account is deactivated and the start was only
- * skipped (services/account/deactivated.ts), or a paid loop or fan-out has no maxCostUsd (cost-guards.ts), or a
+ * skipped (services/account/paused.ts), or a paid loop or fan-out has no maxCostUsd (cost-guards.ts), or a
  * check key cannot be built from this start's variables (start-keys.ts; by hand that one is an `error`).
  * `code` names an error a door answers with its own code: COST_CAP_REQUIRED for that last case by hand.
  */

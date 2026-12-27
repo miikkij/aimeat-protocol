@@ -14,6 +14,7 @@
  *
  * @version-history
  *   2026-12-29 — POST /v1/releases/check is parsed at 128 kB.
+ *   2026-12-27 — Mounts the read-only account guard after the usage watch (consumer accounts phase 7).
  *   2026-12-23 — The raw body is kept beside a relay claim too, whose digest covers it (security review portion 46).
  *   2026-12-23 — The raw body is kept for a network member's whole-request signature too (security review portion 47).
  *   2026-12-23 — ConfigSources carries the config files the start could not read (`unreadFiles`), for the
@@ -110,6 +111,7 @@ import { trailRecorder } from './middleware/trail-recorder.js';
 import { refusalRecorder } from './middleware/refusal-recorder.js';
 import { usageWatchRecorder } from './middleware/usage-watch-recorder.js';
 import { usageWatchGuard } from './middleware/usage-watch-guard.js';
+import { accountReadOnlyGuard } from './middleware/account-read-only-guard.js';
 import { httpsSignInOnly } from './middleware/https-sign-in.js';
 import { subdomainMiddleware } from './middleware/subdomain.js';
 import { appDomainRedirect } from './middleware/app-domain-redirect.js';
@@ -366,6 +368,10 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // slowed caller, an account limited to reading. After optionalAuth, so a signed-in person is told
   // apart from an unsigned request; after the trail recorder, so a refused write is in the trail.
   app.use(usageWatchGuard(config.nodeId));
+
+  // An account the operator keeps read only writes nothing (middleware/account-read-only-guard.ts). After the
+  // trail recorder, so a refused write is in the trail.
+  app.use(accountReadOnlyGuard(config.nodeId, () => storageForCors));
 
   // Rewrite /v1/agents/me/... to /v1/agents/{agentName}/... when the caller is an
   // agent. The handbook tells agents to use "/me/" everywhere; this middleware

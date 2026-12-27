@@ -16,6 +16,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/node-backup-ended-rights.test.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/node-backup-ended-rights.test.ts
  * @version-history
+ *   2026-12-27 — The newer read-only state holds after a restore (consumer accounts phase 7).
  *   v1.1.0 — 2026-12-26 — A move to a new machine that already has an account of the same name.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -233,6 +234,24 @@ describe.each(kinds)('after a restore on a running server on %s', (kind) => {
         await on(s, st => session(st, 's-after', 'alice', gaii('removed')));
         await new Promise(done => setTimeout(done, 5));
         expect(await works(s, await tokenOf('alice', 's-after', gaii('removed')))).toBe(true);
+    });
+
+    it('an account kept read only since the backup is read only after the restore, and one let write again writes', async () => {
+        const s = await server(kind);
+        await on(s, async st => {
+            await person(st, 'alice'); await person(st, 'bob');
+            await st.updateOwner('bob', { readOnlyAt: '2026-01-02T00:00:00.000Z', readOnlyBy: 'shop', readOnlyReason: 'The invoice is open.' });
+        });
+        const file = await backup(s);
+        await on(s, async st => {
+            await st.updateOwner('alice', { readOnlyAt: new Date().toISOString(), readOnlyBy: 'shop', readOnlyReason: 'The invoice is open.' });
+            await st.updateOwner('bob', { readOnlyAt: null, readOnlyBy: null, readOnlyReason: null });
+        });
+        await restore(s, file);
+        await on(s, async st => {
+            expect(await st.getOwner('alice')).toMatchObject({ readOnlyBy: 'shop', readOnlyReason: 'The invoice is open.' });
+            expect(await st.getOwner('bob')).toMatchObject({ readOnlyAt: null, readOnlyBy: null, readOnlyReason: null });
+        });
     });
 
     it('an account the operator stopped stays stopped, a role taken away stays away, and one operator is left', async () => {

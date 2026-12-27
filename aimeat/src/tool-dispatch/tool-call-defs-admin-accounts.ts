@@ -8,6 +8,7 @@
  * @structure adminAccountCliTools[] -- each a proxy over the route that does the work
  * @usage import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
  * @version-history
+ *   2026-12-27 -- aimeat_admin_account_state and aimeat_admin_account_read_only (consumer accounts phase 7).
  *   2026-12-27 -- aimeat_admin_account_limits and aimeat_admin_account_limits_set (consumer accounts phase 6).
  *   v1.0.1 -- 2026-12-25 -- The profile's two paths are written where they are called, for check:field-reach.
  *   v1.0.0 -- 2026-12-24 -- Extracted from tool-call-defs-core.ts (max-file-lines).
@@ -25,6 +26,16 @@ export const adminAccountCliTools: ConnectCliToolDefinition[] = [
         // → PUT /v1/admin/owners/:name/limits
         name: 'aimeat_admin_account_limits_set',
         handler: ({ client }, input) => client.put(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/limits`, { limits: input.limits }),
+    },
+    {
+        // → GET /v1/admin/owners/:name/state
+        name: 'aimeat_admin_account_state',
+        handler: ({ client }, input) => client.get(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/state`),
+    },
+    {
+        // → PUT /v1/admin/owners/:name/read-only
+        name: 'aimeat_admin_account_read_only',
+        handler: ({ client }, input) => client.put(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/read-only`, { on: input.on, reason: optionalString(input, 'reason') }),
     },
     {
         name: 'aimeat_admin_owner_disable',

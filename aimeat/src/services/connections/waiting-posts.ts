@@ -21,6 +21,8 @@
  *   answersFor · listWaitingPosts · readWaitingPost · waitingPostFile · countHeldPosts
  * @usage const out = await listWaitingPosts({ storage, config }, caller, { limit: 50 });
  * @version-history
+ *   2026-12-27 — A post stops with ACCOUNT_READ_ONLY while an account it needs is read only (consumer accounts
+ *     phase 7).
  *   2026-12-26 — A post names the app its channel belongs to now, after a move (security review portion 76).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
@@ -31,7 +33,8 @@ import type { ConnectionRecord, DelegationRecord, PublishAttempt, PublishStatus 
 import { isGEAI, ownerGhiiOf } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { stableStringify } from '../../utils/stable-json.js';
-import { deactivatedSince } from '../account/deactivated.js';
+import { accountPauseOf } from '../account/paused.js';
+import { ACCOUNT_READ_ONLY } from '../account/read-only.js';
 import { askerKind, type AskerKind } from '../permission/approval-standard.js';
 import type { CallerContext } from '../caller-context.js';
 import { fileTarget } from '../classification/labels.js';
@@ -92,8 +95,8 @@ async function makerStop(
   if (!actor.isOwner && !scopeIsCovered(actor.scopes, 'connections:use')) {
     return { code: 'MAKER_NOT_ALLOWED', reason: `${makerName(publisher)} no longer has the permission to publish (connections:use).` };
   }
-  const off = await deactivatedSince(storage, publisher) ?? await deactivatedSince(storage, connection.principal);
-  if (off) return { code: 'ACCOUNT_DEACTIVATED', reason: `An account this post belongs to was deactivated on ${off}.` };
+  const off = await accountPauseOf(storage, publisher) ?? await accountPauseOf(storage, connection.principal);
+  if (off) return { code: off.state === 'deactivated' ? 'ACCOUNT_DEACTIVATED' : ACCOUNT_READ_ONLY, reason: `An account this post belongs to ${off.is}.` };
   if (!delegation) return null;
   const refusal = await publisherRefusal(deps, publisher, delegation, connection);
   return refusal ? { code: 'MAKER_NOT_ALLOWED', reason: `This post cannot be sent: ${refusal}.` } : null;

@@ -12,6 +12,8 @@
  * @structure SWEEP_MS · sweepGoals() · sweepOne() · scheduleGoalSweep()
  * @usage scheduleGoalSweep({ storage, config });   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-27 -- A goal waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   2026-12-26 -- The sweep reads every goal key, page by page (storage/memory-pages.ts
  *     eachMemoryMetaPage), not the first 5000 (security review portion 71, F-adeeedabc0).
  *   v1.6.2 -- 2026-12-23 -- The next round's time is looked for in the next 50 years only
@@ -46,7 +48,7 @@ import { checkModelWorks, settleModelJob } from './internal/goals-model.js';
 import { settleModelReadAsks } from './goals-model-reach.js';
 import { settleModelSpendAsks } from './goals-model-spend.js';
 import { onAiJobFinished } from '../ai-jobs/finished-listeners.js';
-import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { claimedSweep } from '../process-lease.js';
 import { eachMemoryMetaPage } from '../../storage/memory-pages.js';
 import { GOAL_PREFIX, MAX_ATTEMPTS, MODEL_TAKER, goalSettled, type GoalRecord } from './goals-types.js';
@@ -106,9 +108,9 @@ export async function sweepOne(deps: GoalDeps, ownerGhii: string, goal: GoalReco
   // A proposal waits for the owner's yes: nothing in it moves, and it does not expire on its own.
   if (goalSettled(goal.status) || goal.status === 'proposed') return;
   // The sweep acts in the account's name with no token, as a schedule fire does: while the account is
-  // deactivated the goal waits as it is (no round, no model work, no expiry), and the first sweep after
-  // reactivation moves it on (services/account/deactivated.ts; secaudit2026oct26).
-  if (await deactivatedAccountSkip(deps.storage, ownerGhii)) return;
+  // deactivated or read only the goal waits as it is (no round, no model work, no expiry), and the first
+  // sweep after that moves it on (services/account/paused.ts; secaudit2026oct26).
+  if (await pausedAccountSkip(deps.storage, ownerGhii)) return;
   const ended = (goal.endsAt && Date.parse(goal.endsAt) <= now) || (goal.renewBy && Date.parse(goal.renewBy) <= now);
   if (ended) {
     // A taken work ends with the goal, and so does its task and the coordinator's wake task: a task
@@ -174,7 +176,7 @@ export function scheduleGoalSweep(deps: GoalDeps): void {
   onAiJobFinished(async job => {
     // A job that finished is recorded on its work; the goal moves on only for an active account.
     const settled = await settleModelJob(deps, job);
-    if (settled && !(await deactivatedAccountSkip(deps.storage, settled.ownerGhii))) await advanceGoal(deps, settled.ownerGhii, settled.goalId);
+    if (settled && !(await pausedAccountSkip(deps.storage, settled.ownerGhii))) await advanceGoal(deps, settled.ownerGhii, settled.goalId);
   });
   // One node process per round (process-lease.ts); a round's start is also marked on the goal's version.
   const run = claimedSweep(deps.storage, deps.config, 'goals', SWEEP_MS,

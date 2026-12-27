@@ -11,6 +11,7 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-27 — aimeat_admin_owner_delete sent again answers `already_deleted` (consumer accounts phase 7).
  *   2026-12-27 — aimeat_admin_owner_delete takes `apps`, what happens to the account's apps (consumer accounts phase 5).
  *   2026-12-25 — aimeat_admin_owner_delete answers `provider_access_left` (security review, decisions of
  *     portions 53 and 54).
@@ -200,7 +201,7 @@ export function registerAdminSsoTools(
       if (!r.ok) return toolError(r.code, r.message);
       emitChange('owners');
       emitChange('ghii');
-      return text({ deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, provider_access_left: r.accessLeft, ...erasedChatNote(r.deletionLog) });
+      return text({ deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, provider_access_left: r.accessLeft, ...(r.alreadyDeleted ? { already_deleted: true } : {}), ...erasedChatNote(r.deletionLog) });
     });
 
   mcp.registerTool('aimeat_admin_totp_reset', { description: descriptionFor('aimeat_admin_totp_reset'),

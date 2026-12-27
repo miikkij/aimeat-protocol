@@ -10,6 +10,7 @@
  *     starts after them were refused.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-timer-and-index-writes.test.ts
  * @version-history
+ *   2026-12-27 — The account's state is read from account/paused.ts.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 40, change prover round 1).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -48,7 +49,7 @@ describe('a schedule that may run once', () => {
       if (typeof v !== 'function') return v;
       if (p !== 'getOwner') return v.bind(t);
       return async (...a: unknown[]) => {
-        if (/deactivatedAccountSkip/.test(new Error().stack ?? '') && ++asked === 2) await hold;
+        if (/accountPauseOf/.test(new Error().stack ?? '') && ++asked === 2) await hold;
         return (v as (...x: unknown[]) => unknown).apply(t, a);
       };
     } });

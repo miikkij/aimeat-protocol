@@ -16,10 +16,11 @@
  *   function" is therefore total, where matching on arity would break the first time a new overload
  *   appeared.
  * @structure
- *   - wrapToolHandler(register, principal) -- returns a registrar that times and records each call
+ *   - wrapToolHandler(register, principal, storage?) -- returns a registrar that times and records each call
  * @usage
  *   patchable.tool = wrapToolHandler(gatedTool, () => agentGaii);
  * @version-history
+ *   2026-12-27 — A writing tool in the name of a read-only account is refused (consumer accounts phase 7).
  *   2026-12-23 — What a limited account may call is asked of usage-watch-record/open-routes.ts, which the REST
  *     guard asks too (security review portion 49, coherence C3).
  *   2026-12-23 — The request context names the running tool, so an act noted inside it says which tool
@@ -55,7 +56,8 @@ import { noteStandingUse } from '../services/ai-standing/use.js';
 import { requiredScopesForTool } from '../tool-catalog/scopes.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { noteCurrentTool } from '../utils/request-context.js';
-import type { UsageActorKind } from '../storage/interface.js';
+import type { Storage, UsageActorKind } from '../storage/interface.js';
+import { readOnlyRefusal, toolOpenWhenReadOnly } from '../services/account/read-only.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
 import { answerTextChars } from '../models/answer-budget.js';
 import { toolOnlyReads } from '../services/usage-watch-record/open-routes.js';
@@ -133,9 +135,10 @@ export function scopeDeniedWords(value: unknown): string[] {
 /**
  * Wrap a tool registrar so every handler it registers is timed and recorded. `register` is the
  * already-scope-gated registrar, so a tool this agent may not see is never wrapped and never
- * counted — a filtered tool was not called, it was not offered.
+ * counted — a filtered tool was not called, it was not offered. With `storage` a read-only account's
+ * writing tools are refused; every MCP session passes it (mcp/tool-registrar.ts).
  */
-export function wrapToolHandler(register: AnyFn, principal: () => string): AnyFn {
+export function wrapToolHandler(register: AnyFn, principal: () => string, storage?: Pick<Storage, 'getOwner'>): AnyFn {
   return (...args: unknown[]) => {
     const name = args[0] as string;
     const last = args.length - 1;
@@ -151,7 +154,9 @@ export function wrapToolHandler(register: AnyFn, principal: () => string): AnyFn
       try {
         // A step of the usage watch that holds this caller (services/usage-watch-record/steps-enforce.ts):
         // a limited account keeps the read-only tools and its export; a blocked act is refused alone.
-        const held = watchHoldFor(gaii, name);
+        // An account the operator keeps read only is asked after it (services/account/read-only.ts).
+        const held = watchHoldFor(gaii, name)
+          ?? (storage && !toolOpenWhenReadOnly(name) ? await readOnlyRefusal(storage, gaii) : null);
         if (held) {
           outcome = 'refused';
           reason = held.code;

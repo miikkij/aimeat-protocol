@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-27 — setOwnerReadOnly: an account that reads and writes nothing (consumer accounts phase 7).
  *   2026-12-27 — getOwnerLimits and setOwnerLimits: the limits of one account.
  *   2026-12-26 — approveTemplate sends the listing's updatedAt as it was read (security review portion 63).
  *   2026-12-24 — getGhiiProfile and clearGhiiProfile; deleteGhii goes, nothing called it (security review, item 45.1).
@@ -117,6 +118,8 @@ export const eraseOwner      = (name) => apiDelete(`/v1/admin/owners/${encodeURI
 export const getOwnerLimits  = (name) => apiGet(`/v1/admin/owners/${encodeURIComponent(name)}/limits`).then((r) => r.data);
 /** `limits`: a number is the account's own, null gives it the server's setting again. */
 export const setOwnerLimits  = (name, limits) => apiPut(`/v1/admin/owners/${encodeURIComponent(name)}/limits`, { limits });
+/** Keep an account read only, or let it write again. The person reads `reason`; an empty one is not sent. */
+export const setOwnerReadOnly = (name, on, reason) => apiPut(`/v1/admin/owners/${encodeURIComponent(name)}/read-only`, { on, ...(reason ? { reason } : {}) });
 
 // ── Organism ownership: the operator's break-glass over an organism nobody inside can repair ──
 export const getAdminOrganisms   = (archived) => apiGet(`/v1/admin/organisms${archived ? '?archived=include' : ''}`);

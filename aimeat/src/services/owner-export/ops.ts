@@ -27,6 +27,7 @@
  *   less a reserve, and the operator's limit on all waiting exports together.
  * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · cancelExportAskedBy · resolveDownload
  * @version-history
+ *   2026-12-27 — EXPORT_RUNNING names the export there is (consumer accounts phase 7).
  *   2026-12-23 — The download, the disk limit and the removal look in every export folder that was in
  *     use, not only the one the setting names now (security review portion 50, F-34e806e9c1).
  *   2026-12-23 — ExportComputer: a computer the person approved plans, starts, reads and removes its own
@@ -62,9 +63,9 @@ export interface ExportDeps { storage: Storage; config: AimeatConfig }
 /** An approved computer, as its verified key names it (auth/credential-strategies.ts 'backup-computer'). */
 export interface ExportComputer { kind: 'backup-computer'; owner: string; principal: string }
 export type ExportCaller = CallerContext | ExportComputer;
-type Outcome = { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string };
+type Outcome = { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
-const refuse = (status: number, code: string, message: string): Outcome => ({ ok: false, status, code, message });
+const refuse = (status: number, code: string, message: string, details?: Record<string, unknown>): Outcome => ({ ok: false, status, code, message, ...(details ? { details } : {}) });
 /** Kept free on the disk beside what an export is estimated to take. */
 const DISK_RESERVE = 1024 * 1024 * 1024;
 /** What the account section itself is counted as before a start (its lists are small). */
@@ -160,6 +161,13 @@ export async function exportPlanFor(deps: ExportDeps, c: ExportCaller, name: str
   };
 }
 
+/** The refusal of a second export, with the one there is, so a caller whose first call got no answer can go on with it. */
+async function alreadyRunning(deps: ExportDeps, job: ExportJob | null, a: Allowed): Promise<Outcome> {
+  const which = job ? ` It is ${job.id}, ${job.state}.` : '';
+  return refuse(409, 'EXPORT_RUNNING', `An export of this account is already waiting or being written.${which} Wait for it, or cancel it first.`,
+    job ? { export: await jobView(deps, job, a) } : undefined);
+}
+
 /** POST …/exports { parts? }: queue an export of the chosen parts. */
 export async function startExportFor(deps: ExportDeps, c: ExportCaller, name: string, body: unknown): Promise<Outcome> {
   const a = await allowed(deps, c, name, 'start');
@@ -168,9 +176,7 @@ export async function startExportFor(deps: ExportDeps, c: ExportCaller, name: st
   if (!parts) return refuse(400, 'INVALID_INPUT', `parts is a list of: ${EXPORT_PARTS.join(', ')}.`);
   const { storage, config } = deps;
   const prior = await readExportJob(storage, a.ghii);
-  if (prior && (prior.state === 'queued' || prior.state === 'running')) {
-    return refuse(409, 'EXPORT_RUNNING', 'An export of this account is already waiting or being written. Wait for it, or cancel it first.');
-  }
+  if (prior && (prior.state === 'queued' || prior.state === 'running')) return alreadyRunning(deps, prior, a);
   if (prior?.state === 'ready' && a.onlyBy && prior.requested_by !== a.onlyBy) {
     return refuse(409, 'OTHER_EXPORT', 'This account has a finished export this computer did not ask for. Download or remove it on the Data Wallet page first.');
   }
@@ -204,7 +210,7 @@ export async function startExportFor(deps: ExportDeps, c: ExportCaller, name: st
     requested_at: new Date().toISOString(), estimate, estimate_bytes: bytes, folder: `${folderOwner}/${id}`, attempts: 0,
   };
   if (!await claimExportJob(storage, job, prior?.id ?? null)) {
-    return refuse(409, 'EXPORT_RUNNING', 'An export of this account is already waiting or being written. Wait for it, or cancel it first.');
+    return alreadyRunning(deps, await readExportJob(storage, a.ghii), a);
   }
   // A finished export is replaced: its files go now, not with the sweep.
   if (prior?.state === 'ready') await removeExportFolder(config, prior.folder, await exportRoots(storage, config));

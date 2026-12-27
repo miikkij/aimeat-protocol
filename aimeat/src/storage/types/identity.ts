@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — OwnerRecord.readOnlyAt, readOnlyBy and readOnlyReason (consumer accounts phase 7).
  *   2026-12-26 — AgentEnrolmentGrantRecord.approvedByPat, and createdBy names an operator who pressed
  *     (security review portion 73, F-0137bd5d27).
  *   2026-12-25 — AgentRecord.webhookSecret holds the sealed form (services/agent-messages/outbound-secrets.ts;
@@ -78,6 +79,16 @@ export interface OwnerRecord {
    * accounts carrying ITS id here — this field is what refuses connection B access to A's people.
    */
   managedBy?: string | null;
+  /**
+   * Set while the operator keeps the account read only (ISO timestamp): the person signs in, reads and
+   * exports, and nothing acting in the account's name writes (services/account/read-only.ts). Its own
+   * state beside `disabledAt`: closing and opening the account leaves it as it is. Null/absent = writes.
+   */
+  readOnlyAt?: string | null;
+  /** The operator, or their agent, who set it. Cleared with it. */
+  readOnlyBy?: string | null;
+  /** What the person reads as the reason when a write is refused. Cleared with it. */
+  readOnlyReason?: string | null;
 }
 
 /**

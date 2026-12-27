@@ -45,7 +45,7 @@ export interface JobRunResult {
  *              already executing
  *   stopped  — skipped: the agent the schedule gives work to is stopped (services/agent/stop.ts).
  *              Nothing is queued for later; the next run happens at its time once it is started.
- *              Also: the account the job acts for is deactivated (services/account/deactivated.ts);
+ *              Also: the account the job acts for is deactivated or read only (services/account/paused.ts);
  *              the next run happens at its time once the account is reactivated
  *   limited  — skipped by a constraint (daily_limit / max_runs / budget), or because the owner's other
  *              AI calls in flight hold the rest of today's AI budget (schedule/fire-work.ts)

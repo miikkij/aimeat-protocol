@@ -12,6 +12,7 @@
  * @structure registerOwnerExportJobRoutes(router, config, storage)
  * @usage registerOwnerExportJobRoutes(router, config, storage);
  * @version-history
+ *   2026-12-27 — EXPORT_RUNNING carries the export there is in `details` (consumer accounts phase 7).
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import { open, stat } from 'node:fs/promises';
@@ -54,9 +55,9 @@ function diskReader(path: string): StoredFileReader {
 
 export function registerOwnerExportJobRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const deps = { storage, config };
-  const send = (res: Response, out: { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string }) => {
+  const send = (res: Response, out: { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> }) => {
     if (out.ok) res.status(out.status ?? 200).json(success(config.nodeId, out.data));
-    else res.status(out.status).json(error(config.nodeId, out.code, out.message));
+    else res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
   };
   const name = (req: Request) => String(req.params.name ?? '');
 

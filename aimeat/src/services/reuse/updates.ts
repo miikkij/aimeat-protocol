@@ -25,6 +25,8 @@
  * @usage const out = await updateMaterial(deps, caller, { receipt: 'use-…' });
  * @version-history
  *   2026-12-29 — A folder's file is found by the ids kept beside its list (security review portion 90).
+ *   2026-12-27 — The search for updates waits while its account is read only, as while it is deactivated
+ *     (account/paused.ts) (consumer accounts phase 7).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — A package or folder whose maker's name an account registered after the receipt is no new
  *     version of the material: an update answers NOT_FOUND and the round fetches and tells nothing
@@ -37,7 +39,7 @@ import { fileVersion } from '../folder-share/contract.js';
 import { folderFileById } from '../folder-share/lists.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { nameHeldSince } from '../account/instance.js';
 import { isOrganismMember } from '../audience.js';
 import { callerFromAuth, type CallerContext } from '../caller-context.js';
@@ -315,7 +317,7 @@ async function roundOfMaterial(deps: ReuseDeps, person: CallerContext, receipts:
 async function roundOfAccount(deps: ReuseDeps, ownerGhii: string, round: Round): Promise<void> {
     if (!await deps.storage.getOwner(localAccountName(ownerGhii))) return;
     // Nothing is switched off: the fetching goes on when the account is active again.
-    if (await deactivatedAccountSkip(deps.storage, ownerGhii)) return;
+    if (await pausedAccountSkip(deps.storage, ownerGhii)) return;
     const person = asPerson(deps, ownerGhii);
     const materials = new Map<string, Receipt[]>();
     for (const r of await listReceipts(deps.storage, ownerGhii)) materials.set(r.material.id, [...(materials.get(r.material.id) ?? []), r]);

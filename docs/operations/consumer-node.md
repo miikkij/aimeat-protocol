@@ -118,9 +118,9 @@ operator's name and password. Then sign in and:
 Nobody can register, and no invitation makes an account. The operator makes each account with an
 **install set**, or the operator's AI does it with the tool `aimeat_admin_install_set`.
 
-**Once: publish the package that says what every new account starts with.** It may be empty. It must be
-`public`, because the node reads it as the customer, so put nothing secret in it: its name, its text and
-its author can be read by anybody.
+**Once: publish the package that says what every new account starts with.** It may be empty. Keep it
+`private`: the node reads it with the rights of the operator who applies the set. The packages it lists in
+`packages` are installed by the customer, so each of those must be one the customer may read.
 
 ```bash
 TOKEN=<the operator's token>
@@ -133,7 +133,7 @@ curl -X POST https://example.org/v1/packages -H "Authorization: Bearer $TOKEN" \
   "name": "customer-account",
   "description": "What every customer account starts with",
   "category": "utility",
-  "visibility": "public",
+  "visibility": "private",
   "components": [{
     "id": "install-bundle", "type": "memory", "label": "Install bundle", "dependencies": [],
     "content": "{\"spec\":\"aimeat.install-bundle/1\",\"name\":\"Customer account\",\"packages\":[],\"organisms\":[],\"agents\":[]}"
@@ -185,6 +185,17 @@ customer reads the change in their account history. `ai_monthly_usd` is what the
 cost your key in a calendar month. The customer's own daily AI budget, 1 USD unless they change it, holds
 beside it.
 
+**To keep a customer from changing anything without closing the account**, for example while a bill is open,
+choose "Set to read only" in the same menu, or call:
+
+```bash
+curl -X PUT https://example.org/v1/admin/owners/alice/read-only -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"on":true,"reason":"Your invoice of 1 December is open."}'
+```
+
+The customer signs in, reads and exports, and reads your reason when a change is refused. `{"on":false}` lets
+the account write again.
+
 **To stop an account**, use the admin page or `POST /v1/admin/owners/<name>/disable`. It ends the customer's
 sessions at once and deletes nothing.
 
@@ -198,7 +209,7 @@ Make two test accounts with two addresses of your own, and check each line:
 | As the second customer: `GET /v1/ghii/username-available?name=<the first customer>` | 403. The node does not tell which names exist |
 | As the first customer, make a board and give no visibility | the board is `private` |
 | As the second customer, open the list of boards and the contacts | nothing of the first customer. The operator may be there, because the welcome message comes from the operator |
-| As the operator: `GET /v1/admin/exposure` | what is public on the whole node, by kind. On a new node: the package of step 6 and what you published yourself |
+| As the operator: `GET /v1/admin/exposure` | what is public on the whole node, by kind. On a new node: only what you published yourself |
 
 Two calls still tell a program that does not sign in whether an exact account name is in use:
 `POST /v1/ecosystem-apps/hello`, with which an outside app asks that person for a connection, and
@@ -246,9 +257,32 @@ The limits every account starts with are in the same table of [the adoption pack
   With `AIMEAT_EXT_INSTALL_ROLE=operator` only the operator's account does, so every extension on the
   node is one you have checked.
 
+## The calls of a program that sells accounts
+
+A shop makes and holds the accounts with an agent of the operator that has the permissions
+`operator:admin` and `memory:write`. Every call can be sent again when no answer came: the second one
+changes nothing.
+
+| The shop does | Call | The same call again |
+|---|---|---|
+| Makes an account | `POST /v1/install-sets/apply` (step 6) | makes nothing twice |
+| Asks where an account is | `GET /v1/admin/owners/{name}/state`: `active`, `read_only`, `closed` or `deleted` | the same answer |
+| Sets the bought limits | `PUT /v1/admin/owners/{name}/limits` | the same limits |
+| Holds an account | `PUT /v1/admin/owners/{name}/read-only` with `{"on":true,"reason":"…"}` | `changed: false` |
+| Lets it write again | the same address with `{"on":false}` | `changed: false` |
+| Starts an export for the customer | `POST /v1/owners/{name}/exports` | 409 `EXPORT_RUNNING` with the export that runs in `details.export`. The customer downloads the file; the shop gets no download link |
+| Closes and opens an account | `POST /v1/admin/owners/{name}/disable` and `/enable` | stays closed, or open |
+| Deletes a closed account | `DELETE /v1/admin/owners/{name}` | `already_deleted: true` |
+
+- **The order when a customer stops paying:** read only, then the customer has time to export, then closed,
+  then deleted. A deletion cannot be undone, and the name is not given to anybody again.
+- **An operator's own account** cannot be read only. The answer is 409 `CONFLICT`.
+- **After a restore of the whole node from a backup**, let the shop read the state of every account and send
+  its calls again. The backup does not know what was made, limited or paid after it was taken.
+
 ## What the node does not do yet
 
 | Not there | Until then |
 |---|---|
-| A shop that makes, stops and renews accounts by itself | The operator, or a program with an operator agent's `operator:admin` scope, applies the sets and the limits of step 6 |
+| A shop: a page where people buy, and payments | Your own shop sends the calls above |
 | Restoring one customer's data from a backup | The customer exports their own data in the account settings |

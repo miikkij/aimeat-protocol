@@ -7,7 +7,7 @@
  *   WHY. Deactivation ends every credential, and background work carries none: until 2026-10-25 a
  *   deactivated account's schedules, workflow triggers and unattended extension runs went on acting
  *   in its name (secaudit2026oct22, owner-deactivation:background-work-keeps-acting). Each of the three
- *   now asks the account first (services/account/deactivated.ts) and skips with a sentence that names
+ *   now asks the account first (services/account/paused.ts) and skips with a sentence that names
  *   the deactivation; nothing is deleted.
  *
  *   With the real SQLite store: a scheduled job of the account runs, is skipped after deactivation
@@ -16,6 +16,7 @@
  *   somebody waits for (servesWaitingCaller) is not.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-deactivated-skip.test.ts
  * @version-history
+ *   2026-12-27 -- The same work waits for a read-only account (consumer accounts phase 7).
  *   v1.0.0 -- 2026-10-25 -- Initial (secaudit2026oct22).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -32,7 +33,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { Scheduler } from '../../src/services/scheduler.js';
 import { refuseTriggerStart } from '../../src/services/workflow-authority/trigger-authority.js';
 import { runExtensionActionAsSystem } from '../../src/services/extension/system-run.js';
-import { deactivatedAccountSkip } from '../../src/services/account/deactivated.js';
+import { pausedAccountSkip } from '../../src/services/account/paused.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { ScheduledJobRecord, Storage } from '../../src/storage/interface.js';
 import type { WorkflowDef } from '../../src/models/workflow-schemas.js';
@@ -61,12 +62,42 @@ afterAll(async () => {
 const deactivate = () => storage.updateOwner(OWNER, { disabledAt: new Date().toISOString(), disabledBy: 'op' } as never);
 const reactivate = () => storage.updateOwner(OWNER, { disabledAt: null, disabledBy: null } as never);
 
-describe('deactivatedAccountSkip', () => {
+describe('pausedAccountSkip', () => {
     it('answers null for an active account, an unknown name and a system identity', async () => {
-        expect(await deactivatedAccountSkip(storage, GHII)).toBeNull();
-        expect(await deactivatedAccountSkip(storage, `nobody@${NODE}`)).toBeNull();
-        expect(await deactivatedAccountSkip(storage, `system@${NODE}`)).toBeNull();
-        expect(await deactivatedAccountSkip(storage, undefined)).toBeNull();
+        expect(await pausedAccountSkip(storage, GHII)).toBeNull();
+        expect(await pausedAccountSkip(storage, `nobody@${NODE}`)).toBeNull();
+        expect(await pausedAccountSkip(storage, `system@${NODE}`)).toBeNull();
+        expect(await pausedAccountSkip(storage, undefined)).toBeNull();
+    });
+});
+
+/** The operator keeps the account read only (services/account/read-only.ts): its background work waits as well. */
+describe('the background work of a read-only account', () => {
+    it('a job, a trigger and an unattended extension run wait, and go on when the account writes again', async () => {
+        const now = new Date().toISOString();
+        const job: ScheduledJobRecord = {
+            id: `test:read-only-${randomUUID()}`, name: 'the account\'s job', type: 'core', coreHandler: 'count',
+            cron: '0 0 1 1 *', enabled: true, createdBy: GHII, ownerScope: GHII, createdAt: now, updatedAt: now,
+        };
+        await storage.createScheduledJob(job);
+        let ran = 0;
+        const s = new Scheduler({ nodeId: NODE } as never, storage);
+        s.registerCoreHandler('count', async () => { ran++; });
+        const def = { id: 'wf-read-only', createdBy: GHII, savedBy: { kind: 'owner', id: GHII }, steps: [] } as unknown as WorkflowDef;
+        const deps = { storage, config: { nodeId: NODE } as never };
+        await storage.updateOwner(OWNER, { readOnlyAt: now, readOnlyBy: 'shop' });
+        const skipped = await s.triggerNow(job.id);
+        expect(skipped).toMatchObject({ code: 'stopped', detail: expect.stringMatching(/account "pauser" has been read only since/) });
+        expect((await refuseTriggerStart(deps, GHII, def))?.reason).toMatch(/read only/);
+        await expect(runExtensionActionAsSystem(deps, {
+            extensionName: 'no-such-ext', actionId: 'go', callerGaii: `scheduler@${NODE}`, ownerName: OWNER,
+            storageOwnerGhii: GHII, logLabel: 'test', producerKind: 'extension',
+        })).rejects.toMatchObject({ code: 'ACCOUNT_READ_ONLY' });
+        expect(ran).toBe(0);
+        await storage.updateOwner(OWNER, { readOnlyAt: null, readOnlyBy: null });
+        expect((await s.triggerNow(job.id)).code).toBe('ran');
+        expect(await refuseTriggerStart(deps, GHII, def)).toBeNull();
+        expect(ran).toBe(1);
     });
 });
 

@@ -35,6 +35,8 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-27 — A bundle on this node need not be public: the operator who applies the set may read it
+ *     (consumer accounts phase 7).
  *   2026-12-26 — No set is planned or applied while the operator has packages turned off
  *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — The plan's expects check asks for the set's owner, as the install does (package-expects.ts).
@@ -139,7 +141,6 @@ import { RECORD_SPEC, appliedRecordKey, ownerRecordPrefix } from '../install-set
 import { getPackageFor } from '../packages/compose/package-read.js';
 import { planPackageConfig, missingConfigMessage, splitBundleHostDefaults, openHostOffers, hostOfferProblem } from '../packages/compose/package-config.js';
 import { ownCopyGroupId, isCopyFrom } from '../packages/peer/package-own-copy.js';
-import { localAccountOf } from '../../utils/gaii.js';
 import { expectsMissingMessage, missingExpects, type PackageExpects } from '../packages/compose/package-expects.js';
 import { createOrganismRecord } from '../organism/lifecycle.js';
 import { provisionWorkspace, checkWorkspaceManifest, type ProvisionWorkspaceInput } from '../workspace/provision.js';
@@ -155,7 +156,7 @@ import { claimRun, finishRun, releaseRun, type RunClaim } from './internal/set-r
 import { writeAppWorkspaceLinks, type AppWorkspaceLink } from '../app/workspaces.js';
 import { grantInstalledApps, landingPath, type AppGrantStep } from '../install-set/set-grants.js';
 import { recordOperatorAction } from '../operator-record/access-audit.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { accountsNow } from '../account/late-write.js';
 import { htmlFilenameOf } from '../app-record/app-ref.js';
 import { exampleRowProblems, writeExampleRows, rowHash, type ExampleRows } from '../install-set/set-examples.js';
@@ -373,10 +374,13 @@ export async function installedInstanceOf(storage: Storage, owner: string, group
  * `installSet` lets the pull reach the repository with package federation off (package-pull.ts). Only
  * the operator's and the start-up apply pass it; an owner's own bundle install (install-bundle-owner.ts)
  * does not, so its pulls meet the federation switch like any other pull (secaudit 2026-10-10, I18).
+ *
+ * `readAs` is a second account whose reading rights count, for a package on this node: the operator who
+ * applies a set may read its bundle, so the bundle need not be public to every account here.
  */
 export async function reach(
     deps: ApplyDeps, owner: string, remote: { nodeId: string; repository?: boolean } | null, groupId: string,
-    opts: { preview: boolean; installSet: boolean; version?: string },
+    opts: { preview: boolean; installSet: boolean; version?: string; readAs?: string | null },
 ): Promise<{ ok: true; local: PackageRecord | null; components: PackageComponent[]; version: string; expects?: PackageExpects } | { ok: false; message: string }> {
     const { preview, installSet, version } = opts;
     const localGroup = setGroupOnNode(groupId, owner, !!remote);
@@ -395,7 +399,8 @@ export async function reach(
             return { ok: true, local: null, components: out.parsed.components as PackageComponent[], version: out.upstream.version, ...(out.parsed.expects ? { expects: out.parsed.expects } : {}) };
         }
     }
-    const local = await getPackageFor(deps.storage, localGroup, owner);
+    const local = await getPackageFor(deps.storage, localGroup, owner)
+        ?? (opts.readAs && !remote ? await getPackageFor(deps.storage, localGroup, opts.readAs) : null);
     if (!local) return { ok: false, message: `${groupId}: NOT_FOUND: no published version you may install.` };
     return { ok: true, local, components: local.components, version: local.version };
 }
@@ -491,7 +496,10 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
     if (!linked.ok) return linked;
     const ctx: ApplyDeps = { ...deps, peers: linked.peers };
 
-    const reached = await reach(ctx, ownerName, remote, shape.value.bundle.groupId, { preview, installSet: true, version: shape.value.bundle.version });
+    // The bundle only says what is installed, so the applier's right to read it is enough. The packages in it
+    // are the owner's own installs, and their updates are read as the owner, so each is one the owner may install.
+    const readAs = input.startup ? null : localAccountOf(input.appliedBy);
+    const reached = await reach(ctx, ownerName, remote, shape.value.bundle.groupId, { preview, installSet: true, version: shape.value.bundle.version, readAs });
     if (!reached.ok) return { ok: false, status: remote ? 502 : 404, code: 'BUNDLE_UNAVAILABLE', message: `The bundle could not be read. ${reached.message}` };
     const parsedBundle = bundleOfComponents(reached.components);
     if (!parsedBundle) return { ok: false, status: 400, code: 'NOT_A_BUNDLE', message: `${shape.value.bundle.groupId} is a package, and it has no install bundle (a memory component with spec "aimeat.install-bundle/1").` };

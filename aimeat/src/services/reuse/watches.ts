@@ -24,6 +24,8 @@
  *   2026-12-29 — The matching is in ./internal/match-news.ts, for folders of a hundred thousand files, and one
  *     folder is told once a day (security review portion 90).
  *   2026-12-28 — A search that another server sent here is saved on this server only (security review portion 89).
+ *   2026-12-27 — A watch waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.1 — 2026-12-25 — The searches of a deactivated account wait.
  *   v1.0.0 — 2026-12-24 — Initial (tell me when it is found).
@@ -33,7 +35,7 @@ import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
-import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import type { CallerContext } from '../caller-context.js';
 import { termsOfLicence, usesNotGiven, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { purposeQuery } from '../text-match/purpose-match.js';
@@ -174,8 +176,8 @@ async function everyWatch(deps: Store): Promise<Array<{ ownerGhii: string; watch
         const watches = ownerGhii ? live(r.value as unknown as Kept) : [];
         return ownerGhii && watches.length ? [{ ownerGhii, watches }] : [];
     });
-    // A deactivated account's searches wait, and go on when it is active again.
-    const off = await Promise.all(all.map(a => deactivatedAccountSkip(deps.storage, a.ownerGhii)));
+    // A deactivated or read-only account's searches wait, and go on when it is active again.
+    const off = await Promise.all(all.map(a => pausedAccountSkip(deps.storage, a.ownerGhii)));
     return all.filter((_, i) => !off[i]);
 }
 

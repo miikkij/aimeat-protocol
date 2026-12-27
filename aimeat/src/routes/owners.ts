@@ -15,6 +15,7 @@
  *     (APP_NOT_FOUND), and takes a receiver written with this server's id (security review portion 88).
  *   2026-12-28 — With visibility.hide_accounts_from_strangers on, the public profile and the trust route answer a
  *     stranger as for a name nobody has (services/known/account.ts; security review portion 87).
+ *   2026-12-27 — A repeated delete of an account answers `already_deleted` (consumer accounts phase 7).
  *   2026-12-27 — GET /v1/owners/:name and the trust route answer for a closed account as for a name nobody
  *     has (consumer accounts phase 5).
  *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
@@ -416,13 +417,14 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     // `accessLeft`: with the accounts for the person, without them for an operator (connections/end-at-provider.ts).
-    const answer = (agentsDeleted: number, deletionLog: string[], accessLeft: Array<Partial<AccessLeft>>): void => {
+    const answer = (agentsDeleted: number, deletionLog: string[], accessLeft: Array<Partial<AccessLeft>>, alreadyDeleted = false): void => {
       res.json(success(config.nodeId, {
         deleted: true,
         owner: name,
         agents_deleted: agentsDeleted,
         deletion_log: deletionLog,
         provider_access_left: accessLeft,
+        ...(alreadyDeleted ? { already_deleted: true } : {}),
         ...erasedChatNote(deletionLog),
       }));
       emitChange('owners');
@@ -432,7 +434,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     // the person's confirmation from the operator's body (services/owner/operator-erase.ts, coherence C1).
     if (!own) {
       const r = await eraseOwnerByOperator(storage, config, name, req.auth!.owner, resolveIdentity(req.auth!, config.nodeId), { activeToo: true, apps: choices });
-      if (r.ok) answer(r.agentsDeleted, r.deletionLog, r.accessLeft);
+      if (r.ok) answer(r.agentsDeleted, r.deletionLog, r.accessLeft, r.alreadyDeleted);
       else res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
       return;
     }

@@ -1426,7 +1426,7 @@
     "node:aimeat-team-work": {
       "aimeat/src/services/team/proposals.ts": "42a48b6a16cdb3c8",
       "aimeat/src/services/team-record/proposals-store.ts": "60a6575f3158bc11",
-      "aimeat/src/services/team/start-message.ts": "88e46caeb676ce79",
+      "aimeat/src/services/team/start-message.ts": "a84eec2eeef9df32",
       "aimeat/src/services/team-record/start-store.ts": "952b3242528f6ae8"
     },
     "node:aimeat-app-builder-atelier-2": {

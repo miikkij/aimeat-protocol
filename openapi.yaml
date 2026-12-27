@@ -3889,6 +3889,26 @@ components:
         set_by: { type: string, nullable: true, description: Who set the account's own numbers last. }
         set_at: { type: string, format: date-time, nullable: true }
 
+    AccountState:
+      type: object
+      description: The state of one account, as the operator reads it.
+      properties:
+        owner: { type: string }
+        state:
+          type: string
+          enum: [active, read_only, closed, deleted]
+          description: >-
+            active writes. read_only signs in, reads and exports, and nothing acting in its name writes.
+            closed does not sign in; an account that is closed and read only answers closed, with
+            read_only_at set. deleted is answered only on a node that keeps the names of deleted accounts.
+        created_at: { type: string, format: date-time, nullable: true }
+        read_only_at: { type: string, format: date-time, nullable: true }
+        read_only_by: { type: string, nullable: true, description: Who set it. }
+        read_only_reason: { type: string, nullable: true, description: The reason the person reads when a change is refused. }
+        closed_at: { type: string, format: date-time, nullable: true }
+        closed_by: { type: string, nullable: true }
+        changed: { type: boolean, description: 'In the answer of a change only. false: the account was in this state already, and nothing was written.' }
+
     DisputeChainCheck:
       type: object
       description: >-
@@ -14890,7 +14910,8 @@ paths:
         gets one). An export that has run `storage.export_turn_minutes` while another waits pauses,
         is `queued` again at the back of the queue and continues from where it stopped on its next
         turn; an export alone in the queue keeps running. Answers 202 with the export and its
-        place in the queue, counted in that order. 409 EXPORT_RUNNING when one of this account already waits or runs; 507
+        place in the queue, counted in that order. 409 EXPORT_RUNNING when one of this account already
+        waits or runs, with that export in `details.export`; 507
         EXPORT_TOO_LARGE, before anything is written, when its size does not fit the free disk or the
         operator's limit on all waiting exports. A new export replaces a finished one. The account
         holder, their agents (memory:write) and the operator ask. MCP: aimeat_account_export { action: start }.
@@ -68418,6 +68439,89 @@ paths:
         '403': { description: Operator role required }
         '404': { description: 'NOT_FOUND: no account of that name.' }
 
+  /v1/admin/owners/{name}/state:
+    get:
+      operationId: adminOwnerState
+      summary: The state of one account (operator)
+      description: |
+        Where one account is: active, read_only, closed or deleted, since when and set by whom. A
+        program that sells accounts asks here after a call that gave no answer. A deleted account is
+        `deleted` on a node that keeps the names of deleted accounts (`AIMEAT_PROTECT_ACCOUNT_NAMES`),
+        elsewhere 404 like a name nobody had. An operator JWT, or the operator's agent holding
+        `operator:admin` (`aimeat_admin_account_state`). Since 2026-12-27.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AccountState' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: Operator role required }
+        '404': { description: 'NOT_FOUND: no account of that name.' }
+
+  /v1/admin/owners/{name}/read-only:
+    put:
+      operationId: adminOwnerReadOnly
+      summary: Keep one account read only, or let it write again (operator)
+      description: |
+        With `on: true` the person signs in, reads, exports, ends a subscription and deletes the account.
+        Every other write in the account's name is refused with 403 ACCOUNT_READ_ONLY (the reason in
+        `details.operator_reason`), over REST and MCP,
+        for the person, their agents and their apps, and its schedules and workflows wait. Nothing is
+        deleted, and what other people do with the account goes on. `on: false` lifts it. Sending the
+        same call again changes nothing and answers `changed: false`. Closing and opening the account
+        leaves this state as it is. Each change is written to the person's account history
+        (`operator_acted`), the operator's usage stream and the SIEM export. An operator JWT, or the
+        operator's agent holding `operator:admin` (`aimeat_admin_account_read_only`). Since 2026-12-27.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              additionalProperties: false
+              properties:
+                on: { type: boolean }
+                reason: { type: string, maxLength: 300, description: 'What the person reads when a change is refused. Left out, the reason already there stays.' }
+      responses:
+        '200':
+          description: The state after the call
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AccountState' }
+        '400': { description: 'VALIDATION_ERROR: no `on`, an unknown field or a reason over 300 characters. Nothing was changed.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: Operator role required }
+        '404': { description: 'NOT_FOUND: no account of that name.' }
+        '409': { description: 'CONFLICT: the account runs this node, and an operator''s account is not kept read only.' }
+
   /v1/admin/owners/{name}:
     delete:
       operationId: adminOwnerDelete
@@ -68431,6 +68535,8 @@ paths:
         cannot erase their own account here. When the node keeps legal records only with the
         person's own confirmation (apps.legal_records "export-and-consent"), the answer is 409
         LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. The act writes the operator trail.
+        On a node that keeps the names of deleted accounts, the same call sent again answers 200 with
+        `already_deleted: true`.
       tags: [Admin]
       parameters:
         - name: name
@@ -116782,6 +116888,14 @@ paths:
                                 paid_contracts_stopped:
                                   type: boolean
                                   description: The operator stopped what the closed account's buyers had already paid for; false while the account is in use.
+                                read_only_at:
+                                  type: string
+                                  nullable: true
+                                  description: Since when the account is read only; null while it writes.
+                                read_only_reason:
+                                  type: string
+                                  nullable: true
+                                  description: The operator's reason, which the person reads when a change is refused.
                                 managed_by:
                                   type: string
                                   nullable: true

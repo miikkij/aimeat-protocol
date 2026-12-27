@@ -17,6 +17,7 @@
  *   peerActRefusal; the person's side (hasNodeAuthConsent and its parts) is in auth-consent-read.ts
  * @usage if (!await peerMayActFor(storage, peer, ghii)) refuse(signInConsentRefusal(ghii, peer.nodeId, config.nodeId));
  * @version-history
+ *   2026-12-27 — Asks deactivatedSince: a read-only account still signs in at its peers (consumer accounts phase 7).
  *   v1.3.1 — 2026-12-23 — The person's side moved to auth-consent-read.ts unchanged, and is exported here as before.
  *   v1.3.0 — 2026-12-13 — ACT_CONSENT_PATTERN: the consent that lets the home node act for the person on
  *     another node (federation phase 3) has the reach `auth` too, and isNodeAuthConsent does not count
@@ -37,7 +38,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { coerceTier, tierCeiling } from '../federation-record/tiers.js';
-import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { deactivatedSince } from '../account/deactivated.js';
 import { hasNodeAuthConsent } from './auth-consent-read.js';
 
 export { ACT_CONSENT_PATTERN, authConsentEnded, hasNodeAuthConsent, isNodeAuthConsent } from './auth-consent-read.js';
@@ -67,7 +68,7 @@ export async function peerMayActFor(storage: Storage, peer: Pick<PeerInfo, 'tier
 export async function accountDisabledRefusal(
     storage: Pick<Storage, 'getOwner'>, ghii: string, thisNodeId: string,
 ): Promise<{ code: 'ACCOUNT_DISABLED'; message: string } | null> {
-    if (!await deactivatedAccountSkip(storage, ghii)) return null;
+    if (!await deactivatedSince(storage, ghii)) return null;
     return {
         code: 'ACCOUNT_DISABLED',
         message: `This account has been deactivated. ${ghii} is switched off on ${thisNodeId}, so no other server reads or saves their records here until the operator reactivates the account. Nothing was changed.`,

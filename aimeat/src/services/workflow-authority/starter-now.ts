@@ -24,6 +24,8 @@
  *   const now = await starterNow(storage, { ownerGhii, principal, inPerson, startedAt }, TERMS);
  *   if ('stop' in now) { … now.stop … }
  * @version-history
+ *   2026-12-27 — The work waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   v1.1.0 — 2026-12-24 — `held`: an app's present permissions beside `scopes`, for work that may go on
  *     without one of them (a content scan without the AI model).
  *   v1.0.0 — 2026-12-23 — Initial: moved from decide/internal/run-starter.ts for the refinery batch too, with the
@@ -34,7 +36,7 @@ import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { isGEAI, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { deactivatedAccountOf } from '../account/deactivated.js';
+import { accountPauseOf } from '../account/paused.js';
 import { saverAuthority, type SaverNow } from './trigger-authority.js';
 
 /** Who started the work, and when. */
@@ -80,8 +82,9 @@ export async function starterAuthority(storage: Storage, s: Omit<WorkStarter, 'i
 
 export async function starterNow(storage: Storage, starter: WorkStarter, terms: StarterTerms): Promise<StarterNow> {
   try {
-    if (await deactivatedAccountOf(storage, starter.ownerGhii)) {
-      return { stop: `The account was deactivated, so nothing more was sent. ${terms.after.reactivated}`, gone: false };
+    const pause = await accountPauseOf(storage, starter.ownerGhii);
+    if (pause) {
+      return { stop: `The account ${pause.state === 'deactivated' ? 'was deactivated' : 'is read only'}, so nothing more was sent. ${terms.after.reactivated}`, gone: false };
     }
     if (starter.inPerson || (!starter.appRef && starter.principal === starter.ownerGhii)) return { scopes: null };
     const now = await starterAuthority(storage, starter);

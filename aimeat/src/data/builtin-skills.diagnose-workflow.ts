@@ -8,6 +8,7 @@
  * @usage import { DIAGNOSE_WORKFLOW_SKILL_ENTRY } from './builtin-skills.diagnose-workflow.js';
  * @version-history
  *   v1.0.1 — 2026-12-28 — What CLASSIFIED on an ai step means (security review portion 89).
+ *   v1.1.0 — 2026-12-27 — Step 3: an account the operator keeps read only waits as a deactivated one does.
  *   v1.0.0 — 2026-12-27 — Moved out of builtin-skills.ts unchanged, which was at its line limit.
  */
 /** The shape of a BuiltinSkill, named here rather than imported so this file closes no import cycle
@@ -92,7 +93,8 @@ metadata:
    the deactivation, its workflow triggers start nothing, and nothing is deleted: they run again at
    their next time after the account is reactivated. A workflow run already going dispatches no
    further step while the account is deactivated, and its goals start no round; both go on after
-   reactivation. While the operator has extensions switched off (\`AIMEAT_EXTENSIONS_ENABLED\`), a
+   reactivation. An account the operator keeps read only waits in the same way, with a message that
+   says so, until the operator lets it write again (\`ACCOUNT_READ_ONLY\`). While the operator has extensions switched off (\`AIMEAT_EXTENSIONS_ENABLED\`), a
    schedule of an extension the node does not ship is logged as skipped with outcome \`stopped\` and a
    message that names the setting, and it runs again at its next time when extensions are on; a
    workflow step that calls such an extension fails with \`FEATURE_DISABLED\`. A schedule

@@ -7,6 +7,7 @@
  *   refused with the reason (F-19cbc959ce), and one account's slow check holds no other account (F-f9eb198438).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-sweep-round.test.ts
  * @version-history
+ *   2026-12-27 -- The account's state is read from account/paused.ts.
  *   v1.1.0 -- 2026-12-23 -- An entry of the active-run index whose run is over or gone is removed.
  *   v1.0.0 -- 2026-12-23 -- Initial.
  */
@@ -23,9 +24,9 @@ vi.mock('../../src/services/ai/completion.js', async importOriginal => ({
   }),
 }));
 const away = vi.hoisted(() => ({ on: false }));
-vi.mock('../../src/services/account/deactivated.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../../src/services/account/deactivated.js')>(),
-  deactivatedAccountSkip: async () => (away.on ? 'the account is deactivated' : null),
+vi.mock('../../src/services/account/paused.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/services/account/paused.js')>(),
+  pausedAccountSkip: async () => (away.on ? 'the account is deactivated' : null),
 }));
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';

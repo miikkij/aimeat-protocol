@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines. Idempotent (IF NOT EXISTS); applied in numeric order so
  *   the on-disk DDL order is byte-for-byte unchanged from the original single exec block.
  * @version-history
+ *   2026-12-27 — owners.readOnlyAt, readOnlyBy and readOnlyReason (migration 0210).
  *   v1.11.0 — 2026-12-25 — account_schema_locks (migration 0188).
  *   v1.10.0 — 2026-12-24 — push_subscriptions.sessionId (migration 0185; security review, item 32.1).
  *   v1.9.0 — 2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
@@ -38,7 +39,10 @@ export function applySchemaTables1(db: Database.Database): void {
       createdAt      TEXT NOT NULL,
       disabledAt     TEXT,               -- deactivated when set (BR-04); NULL = active
       disabledBy     TEXT,               -- operator name or sso:<connection id>
-      managedBy      TEXT                -- SSO connection id owning this account's lifecycle (SCIM)
+      managedBy      TEXT,               -- SSO connection id owning this account's lifecycle (SCIM)
+      readOnlyAt     TEXT,               -- the operator keeps the account read only when set; NULL = it writes
+      readOnlyBy     TEXT,               -- the operator, or their agent, who set it
+      readOnlyReason TEXT                -- what the person reads when a write is refused
     );
 
     -- ── Agents ──

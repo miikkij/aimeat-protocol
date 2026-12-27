@@ -9,7 +9,7 @@
  *   runGate: the job's ACCOUNT and its STARTER as they are now, not as they were at the start.
  *     - A deactivated account's job waits. It stays queued with a sentence that names the deactivation
  *       (`waiting`), nothing is paid and nothing is written, and it runs after the operator reactivates
- *       the account, as a schedule of that account waits (services/account/deactivated.ts). Until
+ *       the account, as a schedule of that account waits (services/account/paused.ts). Until
  *       2026-11-08 a restart or a takeover ran such a job, paid the provider and wrote its answer.
  *     - A job an agent (or a scoped access token) started runs with the starter's CURRENT permissions:
  *       a starter that is gone ends the job with a reason before the provider is called, and a starter
@@ -37,6 +37,8 @@
  *   if (gate.action === 'wait') ...; if (gate.action === 'end') ...; if (gate.action === 'drop') ...; entry.job = gate.job;
  *   if (!await stillHeld(deps, entry.job)) ...stop without paying...
  * @version-history
+ *   2026-12-27 -- A job waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   2026-12-23 -- The starter is read by workflow-authority/starter-now.ts, as other background work reads it: a new
  *     agent under the name of the removed one that started the job does not run it (coherence review of
  *     portion 42, C3).
@@ -60,7 +62,7 @@ import { intersectScopes } from '../../../auth/effective-scopes.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 
 import type { BudgetHeldError } from '../../ai/budget-hold.js';
-import { deactivatedAccountOf } from '../../account/deactivated.js';
+import { accountPauseOf } from '../../account/paused.js';
 import { starterAuthority } from '../../workflow-authority/starter-now.js';
 import type { SaverNow } from '../../workflow-authority/trigger-authority.js';
 import { allowAddressFor } from '../../permission-ask.js';
@@ -133,15 +135,15 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 export async function runGate(deps: GateDeps, job: AiJobRecord): Promise<RunGate> {
     // A failed read runs the job as before, with a log line: the gate never turns a storage hiccup
     // into a refusal.
-    const off = await deactivatedAccountOf(deps.storage, job.owner).catch((err: unknown) => {
+    const off = await accountPauseOf(deps.storage, job.owner).catch((err: unknown) => {
         logger.warn('[ai-jobs] the account state could not be read; the job runs', { jobId: job.id, error: String(err) });
         return null;
     });
     if (off) {
         return {
             action: 'wait',
-            reason: `The account "${off.name}" was deactivated on ${off.since}, so this job waits in the queue and nothing is spent. `
-                + 'Nothing is deleted: it runs after the operator reactivates the account.',
+            reason: `The account "${off.name}" ${off.is}, so this job waits in the queue and nothing is spent. `
+                + `Nothing is deleted: it runs after ${off.until}.`,
         };
     }
     // Asked only of an account that is not deactivated; a failed read runs the job as before.

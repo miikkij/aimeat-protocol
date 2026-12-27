@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-27 — Owner readOnlyAt, readOnlyBy and readOnlyReason (migration 0210) (consumer accounts phase 7).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-27 — countAgents counts no agent of a closed account and none decided against (consumer accounts phase 5).
  *   2026-12-26 — deleteOwner takes the account's GHII, for an account without a profile (security review portion 59).
@@ -90,6 +91,7 @@ function toOwnerRecord(r: Selectable<Owner>): OwnerRecord {
   return {
     name: r.name, displayName: r.displayName ?? undefined, publicKey: r.publicKey, roles: r.roles ?? [], createdAt: iso(r.createdAt),
     disabledAt: isoOpt(r.disabledAt) ?? null, disabledBy: r.disabledBy ?? null, managedBy: r.managedBy ?? null,
+    readOnlyAt: isoOpt(r.readOnlyAt) ?? null, readOnlyBy: r.readOnlyBy ?? null, readOnlyReason: r.readOnlyReason ?? null,
   };
 }
 
@@ -171,6 +173,7 @@ export const identityMethods = {
       name: owner.name, displayName: owner.displayName ?? null, publicKey: owner.publicKey,
       roles: owner.roles ?? [], createdAt: new Date(owner.createdAt),
       disabledAt: owner.disabledAt ? new Date(owner.disabledAt) : null, disabledBy: owner.disabledBy ?? null, managedBy: owner.managedBy ?? null,
+      readOnlyAt: owner.readOnlyAt ? new Date(owner.readOnlyAt) : null, readOnlyBy: owner.readOnlyBy ?? null, readOnlyReason: owner.readOnlyReason ?? null,
     }).returningAll().execute();
     return toOwnerRecord(row);
   },
@@ -229,6 +232,9 @@ export const identityMethods = {
     if (updates.disabledAt !== undefined) data.disabledAt = updates.disabledAt === null ? null : new Date(updates.disabledAt);
     if (updates.disabledBy !== undefined) data.disabledBy = updates.disabledBy;
     if (updates.managedBy !== undefined) data.managedBy = updates.managedBy;
+    if (updates.readOnlyAt !== undefined) data.readOnlyAt = updates.readOnlyAt === null ? null : new Date(updates.readOnlyAt);
+    if (updates.readOnlyBy !== undefined) data.readOnlyBy = updates.readOnlyBy;
+    if (updates.readOnlyReason !== undefined) data.readOnlyReason = updates.readOnlyReason;
     if (Object.keys(data).length === 0) return this.getOwner(name);
     const rows = await this.db.updateTable('Owner').set(data).where('name', '=', name).returningAll().execute();
     return rows[0] ? toOwnerRecord(rows[0]) : null;

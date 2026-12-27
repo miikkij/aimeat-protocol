@@ -20,6 +20,7 @@
  * @structure usageWatchGuard(nodeId)
  * @usage app.use(optionalAuth(...)); app.use(usageWatchGuard(config.nodeId));
  * @version-history
+ *   2026-12-27 — Which paths are MCP endpoints moved to mcp-endpoints.ts.
  *   v1.1.0 — 2026-12-23 — A blocked network can still sign in (security review portion 49, F-321ad9ae7a).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  *   v1.0.2 — 2026-12-17 — The caller is named by resolveIdentity, so an owner session is its GHII, not the bare name.
@@ -27,13 +28,10 @@
  */
 import type { Request, Response, NextFunction } from 'express';
 import { error } from './envelope.js';
-import { routePathKey } from './route-path-key.js';
+import { isMcpEndpoint } from './mcp-endpoints.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { isSignInRoute } from '../services/usage-watch-record/open-routes.js';
 import { accountHold, actionHold, holdMessage, isReadingRequest, slowFor, sourceBlock } from '../services/usage-watch-record/steps-enforce.js';
-
-/** The MCP endpoints, the purpose surfaces /v2/mcp/<role> included: their calls are held per tool in the tool wrapper. */
-const MCP_PATHS = ['/v1/mcp', '/mcp', '/v2/mcp'];
 
 export function usageWatchGuard(nodeId: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
@@ -50,8 +48,8 @@ export function usageWatchGuard(nodeId: string) {
         return;
       }
     }
-    const key = routePathKey(req.path);
-    if (signedIn && !MCP_PATHS.some(p => key === p || key.startsWith(`${p}/`))) {
+    // MCP calls are held per tool in the tool wrapper.
+    if (signedIn && !isMcpEndpoint(req.path)) {
       if (!isReadingRequest(req.method, req.path, req.body)) {
         const hold = accountHold(account);
         if (hold) {

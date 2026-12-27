@@ -39,6 +39,8 @@
  * @structure toolRegistrar(register, deps)
  * @usage const measuredTool = toolRegistrar(originalTool, { scopes: () => scopes, principal: () => agentGaii, storage, config });
  * @version-history
+ *   2026-12-27 — The tool wrapper gets the storage: it refuses a write for a read-only account (consumer accounts
+ *     phase 7).
  *   2026-12-25 — The deferred-scope notice is gone: every word a tool names is enforced.
  *   2026-12-25 — The others' text notice (mcp/others-text-notice.ts), nearest the SDK.
  *   2026-12-25 — The organism agent gate gets the config, roles and scopes of the call (consumer accounts
@@ -96,7 +98,7 @@ export function toolRegistrar(register: AnyFn, deps: ToolRegistrarDeps): AnyFn {
   const stepped = withErrorNextStep(noticed);
   const limited = withAreaRateLimit(stepped, { principal: deps.principal, roles: deps.roles });
   const faulted = withToolFault(limited, { storage: deps.storage, config: deps.config, principal: deps.principal });
-  const gated = withOrganismAgentGate(wrapToolHandler(faulted, deps.principal), deps.principal, deps.storage, { config: deps.config, roles: deps.roles, scopes: deps.scopes });
+  const gated = withOrganismAgentGate(wrapToolHandler(faulted, deps.principal, deps.storage), deps.principal, deps.storage, { config: deps.config, roles: deps.roles, scopes: deps.scopes });
   const forwarded = withMemberNodeForward(gated, { principal: deps.principal, scopes: deps.scopes, config: deps.config });
   return withAppRefInput(forwarded, deps.principal, { storage: deps.storage, config: deps.config });
 }

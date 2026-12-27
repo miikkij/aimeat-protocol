@@ -385,3 +385,4 @@ e2e-closed-account-files
 e2e-closed-account-market
 e2e-account-limits
 e2e-own-limits
+e2e-shop-account-calls

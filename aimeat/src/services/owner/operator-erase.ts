@@ -23,6 +23,8 @@
  *   2026-12-28 — A choice for a file name that is no app of the account (APP_NOT_FOUND) and a receiver no
  *     account here has the name of (APP_RECEIVER_NOT_FOUND) are refused before anything is written
  *     (security review portion 88).
+ *   2026-12-27 — A call sent again answers that the account is deleted, where the node keeps the names of
+ *     deleted accounts (consumer accounts phase 7).
  *   2026-12-25 — The answer names the providers that did not end the node's access to a connected account
  *     (security review, decisions of portions 53 and 54).
  *   2026-12-23 — The last active operator is not erased: 409 CONFLICT (operators.ts keepAnotherOperator;
@@ -35,6 +37,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { accountNameRetired } from '../account-name/account-name.js';
 import { eraseOwner } from './erasure.js';
 import { LastOperatorError } from '../operators.js';
 import { LegalRecordsConsentRequired } from '../app/transfer/erasure-apps.js';
@@ -49,6 +52,8 @@ export type OperatorEraseResult =
     ok: true; agentsDeleted: number; deletionLog: string[];
     /** The providers that did not end the node's access. The operator is not told which account it was. */
     accessLeft: ReturnType<typeof withoutAccounts>;
+    /** The account was deleted before this call: a call sent again. Known only on a node that keeps the names of deleted accounts. */
+    alreadyDeleted?: true;
   }
   | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
@@ -65,7 +70,10 @@ export async function eraseOwnerByOperator(
     return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'You cannot erase your own account here. Delete it from your own account page.' };
   }
   const owner = await storage.getOwner(target);
-  if (!owner) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Owner not found: ${target}` };
+  if (!owner) {
+    if (await accountNameRetired(storage, config, target)) return { ok: true, agentsDeleted: 0, deletionLog: [], accessLeft: [], alreadyDeleted: true };
+    return { ok: false, status: 404, code: 'NOT_FOUND', message: `Owner not found: ${target}` };
+  }
   if (!owner.disabledAt && !opts.activeToo) {
     return {
       ok: false, status: 409, code: 'ACCOUNT_ACTIVE',

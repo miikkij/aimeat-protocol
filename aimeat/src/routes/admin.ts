@@ -12,6 +12,8 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-27 -- Mounts admin/account-state.ts; the list has `read_only_at`; a repeated delete answers
+ *     `already_deleted` (consumer accounts phase 7).
  *   2026-12-27 -- Mounts admin/account-limits.ts: the limits of one account (consumer accounts phase 6).
  *   2026-12-27 — DELETE /v1/admin/owners/:name takes `apps`, what happens to the account's apps (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
@@ -140,6 +142,7 @@ import { adminMonitoringRouter } from './admin/monitoring.js';
 import { adminAgentsRouter } from './admin/agents.js';
 import { adminOwnerConnectorRouter } from './admin/owner-connector.js';
 import { adminAccountLimitsRouter } from './admin/account-limits.js';
+import { adminAccountStateRouter } from './admin/account-state.js';
 import { adminMaintenanceRouter } from './admin/maintenance.js';
 import { adminEconomyRouter } from './admin/economy.js';
 import { adminMemoryRouter } from './admin/memory.js';
@@ -551,6 +554,8 @@ export function adminRouter(
             disabled_at: o.disabledAt ?? null,
             disabled_by: o.disabledBy ?? null,
             paid_contracts_stopped: !!o.disabledAt && stoppedFor.get(o.name) === o.disabledAt,
+            read_only_at: o.readOnlyAt ?? null,
+            read_only_reason: o.readOnlyReason ?? null,
             managed_by: o.managedBy ?? null,
             home_ghii: o.managedBy?.startsWith('federation:') ? homeGhiiOf.get(o.name) ?? null : null,
         }));
@@ -621,7 +626,7 @@ export function adminRouter(
         }
         emitChange('owners');
         emitChange('ghii');
-        res.json(success(config.nodeId, { deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, provider_access_left: r.accessLeft, ...erasedChatNote(r.deletionLog) }));
+        res.json(success(config.nodeId, { deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, provider_access_left: r.accessLeft, ...(r.alreadyDeleted ? { already_deleted: true } : {}), ...erasedChatNote(r.deletionLog) }));
     });
 
     // DELETE /v1/admin/owners/:name/totp — take two-step sign-in off an account, without a code.
@@ -709,6 +714,7 @@ export function adminRouter(
     router.use(adminAgentsRouter(config, storage));
     router.use(adminOwnerConnectorRouter(config, storage));
     router.use(adminAccountLimitsRouter(config, storage));
+    router.use(adminAccountStateRouter(config, storage));
     router.use(adminMaintenanceRouter(config, storage, maintenanceCache));
     router.use(adminEconomyRouter(config, storage));
     router.use(adminMemoryRouter(config, storage));

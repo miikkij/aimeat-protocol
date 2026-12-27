@@ -22,10 +22,12 @@
  * @structure
  *   - OwnersTab({ data, session, reload, switchPage }) — the three sections
  *   - OwnerRow — one row of the list, its chips and its doors
- *   - askGrant / askRevoke / askDisable / askEnable — the question each act asks first
+ *   - askGrant / askRevoke / askDisable / askEnable / askReadOnly / askWrite — the question each act asks first
  *   - EraseOwnerDialog (owners-tab.erase.js) — the typed confirmation before an erase
  *
  * @version-history
+ *   v3.6.0 — 2026-12-27 — The row's menu makes an account read only, with a reason the person reads, and lets
+ *     it write again (owners-tab.read-only.js); a mark, a filter and a box say which accounts and what it means.
  *   v3.5.0 — 2026-12-27 — "Limits" in the menu of another account's row opens its limits (owners-tab.limits.js).
  *   v3.4.0 — 2026-12-22 — The deactivate question offers to stop the account's paid contracts too, off by
  *     default (owners-tab.contracts.js), and a deactivated row sets or lifts it later (Jouni, 2026-12-22).
@@ -77,10 +79,11 @@ import { Facts } from '/components/Facts.js';
 import { TextField } from '/components/TextField.js';
 import { Tabs } from '/components/Tabs.js';
 import { Row as Line, Stack } from '/components/Layout.js';
-import { grantRole, revokeRole, disableOwner, enableOwner, eraseOwner } from '/js/services/admin.js';
+import { grantRole, revokeRole, disableOwner, enableOwner, eraseOwner, setOwnerReadOnly } from '/js/services/admin.js';
 import { decorate, summarise, counts, search, FILTERS, PAGE } from './owners-tab.model.js';
 import { HandoverBeforeClose } from './owners-tab.handover.js';
 import { StopContractsChoice } from './owners-tab.contracts.js';
+import { ReadOnlyQuestion } from './owners-tab.read-only.js';
 import { EraseOwnerDialog } from './owners-tab.erase.js';
 import { OwnerLimitsDialog } from './owners-tab.limits.js';
 
@@ -89,8 +92,8 @@ const R = (key, params) => t('dashboard.roster.' + key, params);
 /** The anchor of section 03, which section 01's door scrolls to. */
 const ACTS_ID = 'adm-own-acts';
 
-/** The five chips, keyed by the filter ids FILTERS orders and counts() counts. */
-const FILTER_LABEL = { all: 'fAll', operators: 'fOperators', agents: 'fAgents', quiet: 'fQuiet', off: 'fOff' };
+/** The filter chips, keyed by the filter ids FILTERS orders and counts() counts. */
+const FILTER_LABEL = { all: 'fAll', operators: 'fOperators', agents: 'fAgents', quiet: 'fQuiet', readonly: 'fReadOnly', off: 'fOff' };
 
 /** The day alone. The clock time moves to the row's title, where a date's hour is worth having. */
 const day = (iso) => (iso ? fmtDate(iso) : '—');
@@ -116,7 +119,7 @@ function agentWords(count) {
 }
 
 /** One row: the numeral, the name with its chips, the agent count, the day, the doors. */
-function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onContracts, onErase, onLimits }) {
+function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onContracts, onErase, onLimits, onReadOnly, onWrite }) {
   const doors = [];
   if (row.canGrant) doors.push(html`<${Action} small key="grant" onClick=${() => onGrant(row)}>${R('grantLabel')}<//>`);
   if (row.canRevoke) doors.push(html`<${Action} small key="revoke" onClick=${() => onRevoke(row)}>${R('askRevokeBtn')}<//>`);
@@ -126,9 +129,15 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
   if (row.canRunContracts) doors.push(html`<${Action} small key="run" onClick=${() => onContracts(row, false)}>${R('runContractsBtn')}<//>`);
   if (row.canErase) doors.push(html`<${Action} small key="erase" tone="danger" onClick=${() => onErase(row)}>${R('eraseBtn')}<//>`);
 
+  const menu = [];
+  if (row.canLimit) menu.push({ label: t('accountLimits.button'), run: () => onLimits(row) });
+  if (row.canReadOnly) menu.push({ label: R('readOnlyBtn'), run: () => onReadOnly(row) });
+  if (row.canWrite) menu.push({ label: R('writeBtn'), run: () => onWrite(row) });
+
   const marks = html`
     ${row.you && html`<${Mark} tone="sun">${R('you').toLowerCase()}<//>`}
     ${row.operator && html`<${Mark} tone="coral">${R('operator').toLowerCase()}<//>`}
+    ${row.readOnlyAt && html`<${Mark} tone="coral" title=${row.readOnlyReason ? R('readOnlyChipWhy', { reason: row.readOnlyReason }) : dt(row.readOnlyAt)}>${R('readOnlyChip', { date: day(row.readOnlyAt) })}<//>`}
     ${row.disabledAt && html`<${Mark} tone="coral" title=${dt(row.disabledAt)}>${R('offChip', { date: day(row.disabledAt) })}<//>`}
     ${row.contractsStopped && html`<${Mark} tone="coral" title=${R('contractsChipHint')}>${R('contractsChip')}<//>`}
     ${row.homeGhii
@@ -142,7 +151,7 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
       <${Num} dim=${!row.agents}>${row.agents}<//>
       <${When} title=${dt(row.createdAt)}>${day(row.createdAt)}<//>
       ${doors.length
-    ? html`<${Doors} menu=${row.canLimit ? [{ label: t('accountLimits.button'), run: () => onLimits(row) }] : null}
+    ? html`<${Doors} menu=${menu.length ? menu : null}
       menuLabel=${t('dashboard.ghiiPage.moreActs')}>${doors}<//>`
     : html`<${Cell} meta>${row.you ? R('yours') : ''}<//>`}
     <//>`;
@@ -244,6 +253,19 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
       { title: R(stop ? 'stopContractsBtn' : 'runContractsBtn'), confirmLabel: R(stop ? 'stopContractsBtn' : 'runContractsBtn'), danger: stop });
   }
 
+  function askReadOnly(row) {
+    let reason = '';
+    confirm(html`<${ReadOnlyQuestion} name=${row.name} onReason=${(v) => { reason = v; }} />`,
+      () => act(row.name, () => setOwnerReadOnly(row.name, true, reason.trim()), 'doneReadOnly'),
+      { title: R('readOnlyTitle'), confirmLabel: R('readOnlyBtn'), danger: true });
+  }
+
+  function askWrite(row) {
+    confirm(R(row.disabledAt ? 'askWriteBodyOff' : 'askWriteBody', { name: row.name }),
+      () => act(row.name, () => setOwnerReadOnly(row.name, false), 'doneWrite'),
+      { title: R('writeBtn'), confirmLabel: R('writeBtn') });
+  }
+
   function askEnable(row) {
     confirm(R('askOnBody', { name: row.name }), () => act(row.name, () => enableOwner(row.name), 'doneOn'),
       { title: R('askOnTitle'), confirmLabel: R('askOnBtn') });
@@ -306,7 +328,8 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
               open=${open === row.name}
               onOpen=${() => setOpen(open === row.name ? null : row.name)}
               onGrant=${askGrant} onRevoke=${askRevoke} onDisable=${askDisable} onEnable=${askEnable}
-              onContracts=${askContracts} onErase=${setErasing} onLimits=${setLimiting} />`)}
+              onContracts=${askContracts} onErase=${setErasing} onLimits=${setLimiting}
+              onReadOnly=${askReadOnly} onWrite=${askWrite} />`)}
         <//>
 
         ${found.length > PAGE && html`
@@ -319,6 +342,10 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
           <${SettingBox} label=${R('grantLabel')}>
             <p>${R('grantBody')}</p>
             <p><b>${R('grantRule')}</b></p>
+          <//>
+          <${SettingBox} label=${R('readOnlyBtn')}>
+            <p>${R('readOnlyBody')}</p>
+            <p><b>${R('readOnlyRule')}</b></p>
           <//>
           <${SettingBox} label=${R('offLabel')} irreversible>
             <p>${R('offBody')}</p>

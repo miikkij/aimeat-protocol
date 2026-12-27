@@ -21,6 +21,7 @@
  * @structure decorate · summarise · counts · search · FILTERS · PAGE
  * @usage imported by owners-tab.js; tested by test/unit/owners-tab-model.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-27 — readOnlyAt, canReadOnly, canWrite and the filter `readonly` (consumer accounts phase 7).
  *   v1.3.0 — 2026-12-27 — canLimit: another account's limits are set from its row (consumer accounts phase 6).
  *   v1.2.0 — 2026-12-22 — contractsStopped, canStopContracts and canRunContracts (Jouni, 2026-12-22).
  *   v1.1.0 — 2026-12-13 — A row carries `homeGhii`, the home GHII of a member account (federation phase 2).
@@ -29,7 +30,7 @@
  */
 
 /** The filter chips, in the order the page draws them. */
-export const FILTERS = ['all', 'operators', 'agents', 'quiet', 'off'];
+export const FILTERS = ['all', 'operators', 'agents', 'quiet', 'readonly', 'off'];
 
 /** How many rows the list shows before "Show the rest". */
 export const PAGE = 20;
@@ -81,6 +82,11 @@ export function decorate(owners, me) {
         // The node erases only an account already deactivated, and never yours.
         canErase: !you && !!disabledAt,
         canLimit: !you,
+        // An account that reads and exports and writes nothing. The node refuses it for an operator.
+        readOnlyAt: o.read_only_at || null,
+        readOnlyReason: o.read_only_reason || null,
+        canReadOnly: !you && !operator && !disabledAt && !o.read_only_at,
+        canWrite: !you && !!o.read_only_at,
       };
     })
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
@@ -100,6 +106,7 @@ export function summarise(rows, now = Date.now()) {
     operators: list.filter((r) => r.operator).length,
     withAgents,
     quiet: list.length - withAgents,
+    readonly: list.filter((r) => r.readOnlyAt).length,
     off: list.filter((r) => r.disabledAt).length,
     joinedWeek: list.filter((r) => {
       const t = r.createdAt ? Date.parse(r.createdAt) : NaN;
@@ -113,7 +120,7 @@ export function summarise(rows, now = Date.now()) {
 /** The number behind each filter chip. */
 export function counts(rows) {
   const s = summarise(rows);
-  return { all: s.total, operators: s.operators, agents: s.withAgents, quiet: s.quiet, off: s.off };
+  return { all: s.total, operators: s.operators, agents: s.withAgents, quiet: s.quiet, readonly: s.readonly, off: s.off };
 }
 
 /**
@@ -130,6 +137,7 @@ export function search(rows, filter, query) {
     if (filter === 'operators') return r.operator;
     if (filter === 'agents') return r.agents > 0;
     if (filter === 'quiet') return r.agents === 0;
+    if (filter === 'readonly') return !!r.readOnlyAt;
     if (filter === 'off') return !!r.disabledAt;
     return true;
   });

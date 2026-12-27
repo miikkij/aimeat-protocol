@@ -18,6 +18,8 @@
  *   they do.
  * @structure pickExample · sendStartMessages · setWeeklyStart · runWeeklyStartMessages
  * @version-history
+ *   2026-12-27 — The message waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   v1.2.1 — 2026-12-26 — The weekly sending finds the teams by their stored record, not by the organism's type.
  *   v1.2.0 — 2026-12-26 — The example is never one held or hidden from the receiver's AI; an agent that turns
  *     the weekly sending on waits for a lead as for one sending; a deactivated lead's sending waits
@@ -32,7 +34,7 @@ import type { CallerContext } from '../caller-context.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
 import { parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { readerFor } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
 import { sendDirectMessage } from '../message/send.js';
@@ -287,8 +289,8 @@ async function sendWeek(deps: Deps, organism: OrganismRecord, now: number): Prom
   // The lead whose name the messages carry has to lead the team still.
   if (!team || !by || !isOrganismOwner(organism, by)) return null;
   const lead = await storage.getGHIIByOwner(by);
-  // A deactivated account sends nothing; the setting stays, so the sending goes on when it is active again.
-  if (!lead || await deactivatedAccountSkip(storage, by)) return null;
+  // A deactivated or read-only account sends nothing; the setting stays, so the sending goes on when it is active again.
+  if (!lead || await pausedAccountSkip(storage, by)) return null;
   const sender: Sender = { account: by, ghii: `${by}@${config.nodeId}`, name: lead.displayName || by };
   // The message is made of prompts for the members' own AIs: with none allowed there is nothing to send this week.
   const rule = await chatRule(storage, config, organism.id, Object.values(team.workspaces));

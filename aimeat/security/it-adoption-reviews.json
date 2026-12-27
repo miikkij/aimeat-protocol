@@ -224,7 +224,7 @@
         "aimeat/src/server-bootstrap/bus-relay-start.ts",
         "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:7be4bae1b7f3bc2717c91a40"
+      "digest": "sha256:e5e732fa50140fe57419bce5"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-29",
@@ -582,7 +582,7 @@
       "aimeat/docs/observability-guide.md": "5a6ad0872c6c8ba2",
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",
       "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
-      "aimeat/src/services/node-admin/backup-projection.ts": "ecee0adf72f1ac08",
+      "aimeat/src/services/node-admin/backup-projection.ts": "993cc31afa5a1bdf",
       "aimeat/src/services/node-admin/cors-overview.ts": "38b90bc2e19cc3cb",
       "aimeat/src/services/node-admin/event-targets/service.ts": "ec115f8c3289c342",
       "aimeat/src/services/node-admin/event-targets/store.ts": "ae0ddafa9d5b4414",
@@ -603,7 +603,7 @@
       "docs/operations/database-high-availability.md": "364da33fcd28ddcc",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "67f34a9c35acae12",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "0099b2de06885d95",
-      "aimeat/src/storage/backup/ended-rights.ts": "2601b72f4ced9a28"
+      "aimeat/src/storage/backup/ended-rights.ts": "ff916c048599ef5f"
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",

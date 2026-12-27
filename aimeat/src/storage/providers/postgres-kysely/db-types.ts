@@ -2383,6 +2383,9 @@ export interface Owner {
   managedBy: string | null;
   name: string;
   publicKey: string;
+  readOnlyAt: Timestamp | null;
+  readOnlyBy: string | null;
+  readOnlyReason: string | null;
   roles: string[] | null;
 }
 

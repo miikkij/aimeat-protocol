@@ -52,6 +52,7 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-27 -- A run is refused with ACCOUNT_READ_ONLY for a read-only account (consumer accounts phase 7).
  *   2026-12-26 -- While the operator has extensions turned off a run is refused FEATURE_DISABLED, unless the
  *     extension is one the node ships (feature-switch/shipped.ts; security review portion U8).
  *   2026-12-26 -- ctx.person for the owner when the manifest declares `person_data` (person-data.ts).
@@ -145,7 +146,8 @@ import { getEncryptionKey } from '../encryption.js';
 import { findExtension, extensionHoldersOf } from '../component-address/address.js';
 import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from '../extension-record/secrets.js';
 import type { EmailService } from '../email.js';
-import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { accountPauseOf, pauseSentence } from '../account/paused.js';
+import { ACCOUNT_READ_ONLY } from '../account/read-only.js';
 import { logger } from '../../utils/logger.js';
 import { isPersonDecision, personDecidesText, PERSON_DECIDES } from '../extension-record/decision-mark.js';
 import { wherePersonDecides } from './internal/decision-where.js';
@@ -219,7 +221,7 @@ export interface SystemRunArgs {
      * Somebody is waiting for this run's answer: an app's markdown action for a reader
      * (services/app/format-md.ts) or an AI call through an extension provider. Such a run is not the
      * account's own background work, so a deactivated account does not stop it. Every other run is
-     * refused for a deactivated account, with the sentence of services/account/deactivated.ts.
+     * refused for a deactivated or read-only account, with the sentence of services/account/paused.ts.
      */
     servesWaitingCaller?: boolean;
     /**
@@ -317,13 +319,14 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     const { storage, config, emailService } = deps;
     const { extensionName, actionId, instanceId, ownerName, callerGaii, storageOwnerGhii, logLabel } = args;
 
-    // A deactivated account's background work waits (services/account/deactivated.ts). Thrown like
+    // A deactivated or read-only account's background work waits (services/account/paused.ts). Thrown like
     // every refusal here; the scheduler and the trigger start skip before they reach this point.
     if (!args.servesWaitingCaller) {
-        const paused = await deactivatedAccountSkip(storage, ownerName);
-        if (paused) {
+        const pause = await accountPauseOf(storage, ownerName);
+        if (pause) {
+            const paused = pauseSentence(pause);
             logger.info(`[ext:${extensionName}:${logLabel}] the unattended run of "${actionId}" is skipped. ${paused}`);
-            throw Object.assign(new Error(paused), { code: 'ACCOUNT_DEACTIVATED' });
+            throw Object.assign(new Error(paused), { code: pause.state === 'deactivated' ? 'ACCOUNT_DEACTIVATED' : ACCOUNT_READ_ONLY });
         }
     }
 

@@ -21,11 +21,13 @@
  *   The first operator's account is not asked (routes/setup.ts, routes/admin/setup-register.ts): the
  *   person who sets the node up is the service.
  * @structure accountNameRefusal(config, name) · accountNameTaken(storage, config, name) ·
- *   retireAccountName(storage, config, name)
+ *   accountNameRetired(storage, config, name) · retireAccountName(storage, config, name)
  * @usage
  *   const refusal = accountNameRefusal(config, name);          // a sentence, or null
  *   if (await accountNameTaken(storage, config, name)) …       // NAME_TAKEN
  * @version-history
+ *   v1.1.0 — 2026-12-27 — accountNameRetired(): the operator's program asks whether an account is deleted
+ *     already (consumer accounts phase 7).
  *   v1.0.1 — 2026-12-27 — The digits at the end of a word are cut in one pass (code scanning #1976).
  *   v1.0.0 — 2026-12-26 — Initial (consumer accounts phase 4).
  */
@@ -73,6 +75,15 @@ async function hashOf(storage: Storage, nodeId: string, name: string): Promise<s
   return createHmac('sha256', await pseudonymKey(storage, nodeId)).update(`account-name\u0000${name}`).digest('hex').slice(0, 32);
 }
 
+/** Whether an account of this name was deleted while the node kept the names. Without the setting nothing is kept, and the answer is no. */
+export async function accountNameRetired(
+  storage: Storage, config: Pick<AimeatConfig, 'protectAccountNames' | 'nodeId'>, name: string,
+): Promise<boolean> {
+  if (!config.protectAccountNames) return false;
+  const hash = await hashOf(storage, config.nodeId, name);
+  return hashesIn((await storage.getMemory(`system@${config.nodeId}`, recordKey(hash)))?.value).includes(hash);
+}
+
 /**
  * Whether a new account cannot have this name because an account has it, or had it when it was deleted.
  * The owner table is read first: a deletion removes the account and keeps the name in one transaction,
@@ -81,10 +92,7 @@ async function hashOf(storage: Storage, nodeId: string, name: string): Promise<s
 export async function accountNameTaken(
   storage: Storage, config: Pick<AimeatConfig, 'protectAccountNames' | 'nodeId'>, name: string,
 ): Promise<boolean> {
-  if (await storage.getOwner(name)) return true;
-  if (!config.protectAccountNames) return false;
-  const hash = await hashOf(storage, config.nodeId, name);
-  return hashesIn((await storage.getMemory(`system@${config.nodeId}`, recordKey(hash)))?.value).includes(hash);
+  return !!await storage.getOwner(name) || accountNameRetired(storage, config, name);
 }
 
 /**

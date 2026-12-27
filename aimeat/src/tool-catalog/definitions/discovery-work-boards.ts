@@ -17,6 +17,7 @@
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_admin_incident_resolve names the incident type erased_account_names (security
  *     review portion 59).
+ *   2026-12-27 — aimeat_admin_owner_delete says what already_deleted means (consumer accounts phase 7).
  *   2026-12-25 — aimeat_admin_owner_delete names the services that did not end this server's access (security
  *     review, decisions of portions 53 and 54).
  *   2026-12-25 — aimeat_admin_agents: actions "anchor" and "move_to_key" on one person's connector, with
@@ -637,7 +638,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_owner_delete',
-        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users: one that others use goes to an operator, unless `apps` says "delete", which is right when the account is removed for its content. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. provider_access_left names the services where the person had connected an account and this server could not end its access; the person removes it there. Cannot be undone: confirm the name with the person who asked.',
+        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users: one that others use goes to an operator, unless `apps` says "delete", which is right when the account is removed for its content. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. provider_access_left names the services where the person had connected an account and this server could not end its access; the person removes it there. already_deleted: true says the account was deleted before this call. Cannot be undone: confirm the name with the person who asked.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Erase Deactivated Account', readOnlyHint: false, destructiveHint: true, idempotentHint: false },

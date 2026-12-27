@@ -34,6 +34,8 @@
  *   const refused = await refuseTriggerStart({ storage, config }, ownerGhii, def);
  *   if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
  * @version-history
+ *   2026-12-27 — A trigger waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   2026-12-23 — An agent's words are the ones its requests hold now (agentScopesNow), so a scheduled run of
  *     an operator service's agent reads nothing private after that read ended (security review portion 49).
  *   2026-12-23 -- runRefusedAsOwner starts the definition it compared, not the one stored when the start reads it
@@ -76,7 +78,7 @@ import { readRun, saveRun } from './run-store.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { loc } from './engine-util.js';
 import { missingStepScopes } from './step-authority.js';
-import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { openItemLink } from '../notifications/links.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowSaver } from '../../models/workflow-schemas.js';
 
@@ -204,15 +206,15 @@ function refusalReason(saverName: string, missing: string[], gone: boolean): str
  * the one already open) and the owner is told the first time; the answer is that record's id and
  * reason, which is what the caller reports instead of a run.
  *
- * A deactivated account's trigger starts nothing, whoever saved the workflow: the start is skipped
- * with a log sentence that names the deactivation, no refusal record is written and the owner is not
- * told (they cannot sign in), and `runId` is empty. Reactivation lets the next event start it
- * (services/account/deactivated.ts; secaudit2026oct22).
+ * The trigger of a deactivated or read-only account starts nothing, whoever saved the workflow: the
+ * start is skipped with a log sentence that names the state, no refusal record is written, and `runId`
+ * is empty. The next event starts it when the operator has opened the account
+ * (services/account/paused.ts; secaudit2026oct22).
  */
 export async function refuseTriggerStart(
   deps: TriggerAuthorityDeps, ownerGhii: string, def: WorkflowDef,
 ): Promise<{ runId: string; reason: string } | null> {
-  const paused = await deactivatedAccountSkip(deps.storage, ownerGhii);
+  const paused = await pausedAccountSkip(deps.storage, ownerGhii);
   if (paused) {
     logger.info(`workflow "${def.id}": the trigger's start is skipped. ${paused}`);
     return { runId: '', reason: paused };

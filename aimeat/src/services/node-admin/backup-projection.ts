@@ -14,6 +14,7 @@
  * @structure OWNER_FIELDS · AGENT_FIELDS · BACKUP_OMITTED · backupOwner · backupAgent · backupMemories ·
  *   BACKUP_WITHHELD_NOTE · readableBackupMemories
  * @version-history
+ *   2026-12-27 — The read-only state of an account travels in a backup (consumer accounts phase 7).
  *   v1.1.2 — 2026-12-23 — The agent fields that limit an agent travel in a backup: approvedByPat,
  *     taskStartFloor, taskStartAppWaits, credentialsValidAfter, pqPublicKey and pqPinnedAt (security
  *     review portion 45, F-12eda29527).
@@ -30,7 +31,8 @@ import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
 
 /** Owner fields the backup carries. The public key is public; nothing here is a credential. */
-const OWNER_FIELDS = ['name', 'displayName', 'publicKey', 'roles', 'createdAt', 'disabledAt', 'disabledBy', 'managedBy'] as const;
+const OWNER_FIELDS = ['name', 'displayName', 'publicKey', 'roles', 'createdAt', 'disabledAt', 'disabledBy', 'managedBy',
+  'readOnlyAt', 'readOnlyBy', 'readOnlyReason'] as const;
 
 /** Agent fields the backup carries. No webhook URL or secret, no signed card. */
 const AGENT_FIELDS = [

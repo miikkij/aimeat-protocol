@@ -13,6 +13,7 @@
  *   makes a missing DATABASE_URL a failure).
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance-identity-create.test.ts
  * @version-history
+ *   2026-12-27 — The read-only fields of an account (consumer accounts phase 7).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, F-685a2a8653, coherence C5).
  */
 import { describe, it, expect, afterAll } from 'vitest';
@@ -29,6 +30,7 @@ const AT = '2026-01-02T03:04:05.000Z';
 const fullOwner = (name: string): Required<OwnerRecord> => ({
   name, displayName: 'Alice', publicKey: 'pk-owner', roles: ['owner'], createdAt: AT,
   disabledAt: '2026-02-01T00:00:00.000Z', disabledBy: 'opal', managedBy: 'sso-connection',
+  readOnlyAt: '2026-01-20T00:00:00.000Z', readOnlyBy: 'shop#opal@identity-create', readOnlyReason: 'The invoice is open.',
 });
 
 const fullAgent = (owner: string): Required<AgentRecord> => ({
@@ -82,7 +84,7 @@ describe.each(names)('a created identity row holds every field it was given, %s'
     const owner = `carol${randomUUID().slice(0, 8)}`;
     made.push(owner);
     await s.createOwner({ name: owner, publicKey: 'pk', roles: ['owner'], createdAt: AT });
-    expect(await s.getOwner(owner)).toMatchObject({ name: owner, disabledAt: null, disabledBy: null, managedBy: null });
+    expect(await s.getOwner(owner)).toMatchObject({ name: owner, disabledAt: null, disabledBy: null, managedBy: null, readOnlyAt: null, readOnlyBy: null, readOnlyReason: null });
     const gaii = `claude#${owner}@identity-create`;
     await s.createAgent({ name: 'claude', owner, gaii, capabilities: [], publicKey: 'pk', trustScore: 50, morselBalance: 0, createdAt: AT, lastSeen: AT, defaultScopes: ['memory:read'] });
     const back = (await s.getAgent(gaii))!;

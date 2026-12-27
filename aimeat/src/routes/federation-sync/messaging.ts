@@ -5,6 +5,7 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — A peer stores no copy in the name of a read-only account (consumer accounts phase 7).
  *   2026-12-24 — A broadcast stores nothing for an account erased since the list of accounts was read
  *     (security review, item 51.4a).
  *   2026-12-24 — A replica lives 168 hours from its arrival, and the same record sent again starts that time
@@ -150,6 +151,7 @@ import { readPeerOperators } from '../../services/federation/book.js';
 import { messagePreview, conversationIdFor } from '../../utils/messaging.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { peerActRefusal } from '../../services/federation/auth-consent.js';
+import { readOnlyRefusal } from '../../services/account/read-only.js';
 import {
     keepConflictCopy, noteReplicaStored, replicaRoomRefusal, replicaTime, replicateBodyRefusal, takeBroadcast, takeReplicate, type IntakeRefusal,
 } from '../../services/federation/replica-intake.js';
@@ -263,7 +265,9 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         const person = `${account.toLowerCase()}@${config.nodeId}`;
         // A deactivated account is acted for by nobody, as the sign-in verify refuses it; asked after
         // the consent, so a peer without one learns nothing about the account (secaudit2026oct26).
-        return peerActRefusal(storage, { ...peer, nodeId: sourceNode }, person, config.nodeId);
+        return await peerActRefusal(storage, { ...peer, nodeId: sourceNode }, person, config.nodeId)
+            // A copy is a write in the account's name, so a read-only account takes none.
+            ?? readOnlyRefusal(storage, person);
     };
 
     // POST /v1/federation/replicate — Receive replicated memory from a peer node

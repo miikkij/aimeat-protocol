@@ -16,6 +16,7 @@
  *   import { refusalText } from '/js/refusal-words.js';
  *   catch (e) { showToast(refusalText(e, 'contacts.refusal.', 'contacts.refusal.addFailed'), true); }
  * @version-history
+ *   v1.4.0 — 2026-12-27 — A read-only account's refusal says the operator's reason (details.operator_reason).
  *   v1.3.0 — 2026-12-26 — quotaFullText says a full archive too (quota.memory_archived_mb; Jouni, 2026-12-26).
  *   v1.2.0 — 2026-12-22 — A call refused over a saved AI key that is held (details.reason KEY_HELD) is said
  *     in refusal.KEY_HELD, not in the words of a missing key.
@@ -46,12 +47,16 @@ export function refusalCode(err) {
 /**
  * The name a refusal has among the words: its code, or KEY_HELD when the refused call had a saved AI
  * key the node does not send because the address of its provider changed (error.details.reason). The
- * code is a missing key's then, and its words tell the person to add a key they have.
+ * code is a missing key's then, and its words tell the person to add a key they have. A read-only
+ * account's refusal has words of its own when the operator gave a reason (error.details.operator_reason).
  * @param {string} code
  * @param {any} details
  * @returns {string}
  */
-export const refusalWordCode = (code, details) => (details?.reason === 'KEY_HELD' ? 'KEY_HELD' : code);
+export const refusalWordCode = (code, details) => {
+  if (details?.reason === 'KEY_HELD') return 'KEY_HELD';
+  return code === 'ACCOUNT_READ_ONLY' && details?.operator_reason ? 'ACCOUNT_READ_ONLY_REASON' : code;
+};
 
 /** The refusal's details, from an `ok: false` envelope or from what api.js threw. */
 const detailsOf = (err) => err?.error?.details ?? err?.response?.error?.details;

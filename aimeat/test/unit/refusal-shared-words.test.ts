@@ -11,6 +11,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const WORDS: Record<string, string> = {
+    'refusal.ACCOUNT_READ_ONLY': 'Your account is read only.',
+    'refusal.ACCOUNT_READ_ONLY_REASON': 'Your account is read only. Reason: {operator_reason}',
     'refusal.NO_IMAGE_MODEL': 'No image model is chosen yet. Choose one on the AI models page.',
     'refusal.generic': 'The action failed. Try again.',
     'page.saveFailed': 'Saving failed.',
@@ -50,6 +52,14 @@ describe('api.js says a refusal in the shared words for its code', () => {
         const unfilled: any = await api('/v1/example', { method: 'POST' }).catch((e: unknown) => e);
         expect(unfilled.message).toBe('At most 50 rows.');
         expect(refusalMessage(unfilled)).toBe('At most 50 rows.');
+    });
+    it('says why the operator keeps an account read only, when a reason was given', async () => {
+        const saidFor = async (details?: unknown) => {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refused('ACCOUNT_READ_ONLY', 'This account has been read only since 2026-12-27.', details)));
+            return ((await api('/v1/example', { method: 'POST' }).catch((e: unknown) => e)) as Error).message;
+        };
+        expect(await saidFor({ operator_reason: 'The invoice is open.' })).toBe('Your account is read only. Reason: The invoice is open.');
+        expect(await saidFor()).toBe('Your account is read only.');
     });
     it('keeps the server sentence for a code with no words', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refused('NOT_FOUND', 'Workspace ws-1 not found.')));

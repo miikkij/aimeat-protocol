@@ -26,7 +26,7 @@
  *
  *   A run whose account is deactivated dispatches nothing (waits()): its steps stay as they are, the
  *   run is not ended, and a tick after reactivation dispatches them, as a schedule of that account
- *   waits (services/account/deactivated.ts). A run deleted since it was read or saved (its holder's
+ *   waits (services/account/paused.ts). A run deleted since it was read or saved (its holder's
  *   erasure) dispatches nothing either; this is asked before every dispatch, one run read each.
  *
  *   THE NODE'S JUDGE COSTS A WORD TOO. A workflow with `llm.approved` costs ai:use at its start, and its checks
@@ -41,6 +41,8 @@
  *   if (await gate.refuses(step, now)) { ...stop the tick, persist the run... }
  *   await gate.tell(deps, ownerGhii);   // after the refused run is saved
  * @version-history
+ *   2026-12-27 — A run waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   v1.5.0 — 2026-12-23 — askFirst: the run's principal and its account are asked before each judge call too, and a
  *     dispatch asks for ai:use when the workflow's checks spend it, and for the read of a loop's `while`
  *     (security review portion 39, F-52b550b562, F-7ceb6034d2). A refused run skips a step that waits for its doer
@@ -60,7 +62,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { localAccountName } from '../../../utils/gaii.js';
-import { deactivatedAccountSkip } from '../../account/deactivated.js';
+import { pausedAccountSkip } from '../../account/paused.js';
 import { missingStepScopes, saverFromCaller, type WorkflowCaller } from '../../workflow-authority/step-authority.js';
 import { saverOfDef, saverAuthority, openInFlightRefusal, type SaverNow, type TriggerAuthorityDeps } from '../../workflow-authority/trigger-authority.js';
 import type { WorkflowDef, WorkflowRun, WorkflowSaver, WorkflowStep } from '../../../models/workflow-schemas.js';
@@ -157,10 +159,10 @@ export function dispatchGate(storage: Storage, run: WorkflowRun, ownerGhii?: str
     get waiting() { return waiting; },
     async waits() {
       // Asked once per tick, before the first dispatch. A run in flight acts in the account's name
-      // with no token, as a schedule fire does, so it waits while the account is deactivated
+      // with no token, as a schedule fire does, so it waits while the account is deactivated or read only
       // (secaudit2026oct26, dispatchGate:in-flight-run-ignores-deactivation). A failed owner read
       // dispatches as before, with a log line: the run's principal check below still applies.
-      paused ??= deactivatedAccountSkip(storage, ownerGhii).then(skip => {
+      paused ??= pausedAccountSkip(storage, ownerGhii).then(skip => {
         if (skip) logger.info(`workflow "${run.workflowId}" run ${run.runId}: no step dispatched. ${skip}`);
         return !!skip;
       }, err => {

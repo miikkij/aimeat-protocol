@@ -19,6 +19,8 @@
  *   - startWaitingIfFree(deps, ownerGhii, workflowId) · startOrphans(deps)
  * @usage  imported by engine.ts; TriggerDeps is the engine's storage, config and startRun.
  * @version-history
+ *   2026-12-27 — An event waits while its account is read only, as while it is deactivated (account/paused.ts)
+ *     (consumer accounts phase 7).
  *   v1.4.0 — 2026-12-23 — startWaitingIfFree, which the watchdog also asks when it removes the entry of an ended run.
  *     An event stays while its account is deactivated.
  *   v1.3.0 — 2026-12-05 — A workspace workflow starts no run for a row that existed before the write (RowsAppendedEvent.replacedRowIds): the same row sent twice started two runs.
@@ -37,7 +39,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { RowsAppendedEvent } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { localAccountName } from '../../../utils/gaii.js';
-import { deactivatedAccountSkip } from '../../account/deactivated.js';
+import { pausedAccountSkip } from '../../account/paused.js';
 import { checkOrganismNamespaceAccess } from '../../place/namespace-access.js';
 import { globToRegExp } from '../signal-eval.js';
 import { workflowEvent, rowIdsField, type WorkflowEvent } from './workflow-event.js';
@@ -266,8 +268,8 @@ export async function startWaitingIfFree(deps: TriggerDeps, ownerGhii: string, w
  */
 export function startWaiting(deps: TriggerDeps, ownerGhii: string, workflowId: string): void {
   void (async () => {
-    // A deactivated account starts nothing, and what waits is kept for its reactivation.
-    if (await deactivatedAccountSkip(deps.storage, ownerGhii)) return;
+    // A deactivated or read-only account starts nothing, and what waits is kept for when it may.
+    if (await pausedAccountSkip(deps.storage, ownerGhii)) return;
     const event = await takeWaitingEvent(deps.storage, deps.config.nodeId, ownerGhii, workflowId);
     if (!event) return;
     await deps.startRun(ownerGhii, localAccountName(ownerGhii), workflowId, { mode: 'full-live', event });

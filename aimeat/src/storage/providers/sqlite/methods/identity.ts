@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-27 — Owner readOnlyAt, readOnlyBy and readOnlyReason (consumer accounts phase 7).
  *   2026-12-27 — countAgents counts no agent of a closed account and none decided against (consumer accounts phase 5).
  *   2026-12-26 — deleteOwner takes the account's GHII and erases by it beside the profiles', so an account whose
  *     profile was deleted first leaves no name behind (security review portion 59, change-prover).
@@ -144,8 +145,9 @@ export const identityMethods = {
   async createOwner(this: SqliteStorage, owner: OwnerRecord): Promise<OwnerRecord> {
     try {
       this.db.prepare(
-        `INSERT INTO owners (name, displayName, publicKey, roles, createdAt, disabledAt, disabledBy, managedBy)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO owners (name, displayName, publicKey, roles, createdAt, disabledAt, disabledBy, managedBy,
+           readOnlyAt, readOnlyBy, readOnlyReason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         owner.name,
         owner.displayName ?? null,
@@ -153,6 +155,7 @@ export const identityMethods = {
         JSON.stringify(owner.roles),
         owner.createdAt,
         owner.disabledAt ?? null, owner.disabledBy ?? null, owner.managedBy ?? null,
+        owner.readOnlyAt ?? null, owner.readOnlyBy ?? null, owner.readOnlyReason ?? null,
       );
       return owner;
     } catch (err: unknown) {
@@ -223,7 +226,7 @@ export const identityMethods = {
     const updated = { ...this.deserializeOwner(row), ...namedFields(updates) };
     this.db.prepare(
       `UPDATE owners SET displayName = ?, publicKey = ?, roles = ?, createdAt = ?,
-         disabledAt = ?, disabledBy = ?, managedBy = ? WHERE name = ?`
+         disabledAt = ?, disabledBy = ?, managedBy = ?, readOnlyAt = ?, readOnlyBy = ?, readOnlyReason = ? WHERE name = ?`
     ).run(
       updated.displayName ?? null,
       updated.publicKey,
@@ -232,6 +235,9 @@ export const identityMethods = {
       updated.disabledAt ?? null,
       updated.disabledBy ?? null,
       updated.managedBy ?? null,
+      updated.readOnlyAt ?? null,
+      updated.readOnlyBy ?? null,
+      updated.readOnlyReason ?? null,
       name,
     );
     return updated;
@@ -386,6 +392,9 @@ export const identityMethods = {
       disabledAt: (row.disabledAt as string) ?? null,
       disabledBy: (row.disabledBy as string) ?? null,
       managedBy: (row.managedBy as string) ?? null,
+      readOnlyAt: (row.readOnlyAt as string) ?? null,
+      readOnlyBy: (row.readOnlyBy as string) ?? null,
+      readOnlyReason: (row.readOnlyReason as string) ?? null,
     };
   },
 

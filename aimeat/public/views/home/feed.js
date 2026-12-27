@@ -11,6 +11,7 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-27: the operator set the account to read only, with the reason, or ended that state.
  *   2026-12-27: the operator changed the limits of the account, with each limit and its new number.
  *   2026-12-25: scope_words_kept says it of the person's own tokens for agents too (data.what 'token'),
  *     and of their AI functions (data.what 'function').
@@ -278,6 +279,13 @@ export function line(item) {
       }
       if (d.area === 'account' && d.action === 'disable') return tr('home.feed.operatorAccountDisabled', 'An operator deactivated your account.');
       if (d.area === 'account' && d.action === 'enable') return tr('home.feed.operatorAccountEnabled', 'An operator turned your account back on.');
+      if (d.area === 'account' && d.action === 'read_only') {
+        return (d.reason
+          ? tr('home.feed.operatorAccountReadOnlyReason', 'The operator of this server set your account to read only. You can read, export and delete your data, but not change it. The operator\'s reason: {reason}')
+          : tr('home.feed.operatorAccountReadOnly', 'The operator of this server set your account to read only. You can read, export and delete your data, but not change it.'))
+          .replace('{reason}', () => d.reason || '');
+      }
+      if (d.area === 'account' && d.action === 'writable') return tr('home.feed.operatorAccountWritable', 'The operator of this server ended the read-only state of your account. You can make changes again.');
       if (d.area === 'account' && d.action === 'contracts-stop') return tr('home.feed.operatorContractsStopped', 'An operator stopped the contracts people had paid for in your EXCHANGE listings.');
       if (d.area === 'account' && d.action === 'contracts-run') return tr('home.feed.operatorContractsRun', 'An operator let the contracts people had paid for in your EXCHANGE listings work again.');
       if (d.area === 'role' && d.action === 'grant') return tr('home.feed.operatorRoleGranted', 'An operator gave you the operator role of this installation.');

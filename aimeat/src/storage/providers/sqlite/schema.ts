@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-28 — flags.reporterCouldRead (migration 0209; security review portion 85, A-9).
  *   2026-12-28 — organism_memberships.addedDirectly (migration 0208; security review portion 85, D-1).
+ *   2026-12-27 — owners.readOnlyAt, readOnlyBy and readOnlyReason (migration 0210).
  *   2026-12-26 — schemas.bytes and account_schema_locks.bytes, the size of a schema lock (migration 0205).
  *   2026-12-26 — app_grants.endedByOwnerAt (migration 0202; Jouni, 2026-12-26).
  *   2026-12-26 — packages.archivedFrom and template_listings.proposedEdit (migration 0200; security review
@@ -707,6 +708,10 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('owners', 'disabledAt', 'TEXT');
   safeAddColumn('owners', 'disabledBy', 'TEXT');
   safeAddColumn('owners', 'managedBy', 'TEXT');
+  // The read-only state of an account (mirrors Postgres 0210).
+  safeAddColumn('owners', 'readOnlyAt', 'TEXT');
+  safeAddColumn('owners', 'readOnlyBy', 'TEXT');
+  safeAddColumn('owners', 'readOnlyReason', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_owners_managed_by ON owners(managedBy) WHERE managedBy IS NOT NULL;');
   // The fold's cursor. Both columns predate this change, so it could live in block 1 — it sits here
   // next to the ALTERs it belongs with, which costs nothing and keeps the change readable in one place.

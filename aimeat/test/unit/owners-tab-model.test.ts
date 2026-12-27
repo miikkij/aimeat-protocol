@@ -10,6 +10,7 @@
  *   test/e2e-admin-doors-2.ts; this is the page's fold over the list it already fetches.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owners-tab-model.test.ts
  * @version-history
+ *   2026-12-27 — The read-only state: who can have it, the filter and the count.
  *   2026-12-27 — Whose limits a row may open, and what the limits dialog sends.
  *   2026-12-22 — Stop and lift of a deactivated account's paid contracts.
  *   2026-11-15 — Invented fixture names in place of real account names.
@@ -103,6 +104,23 @@ describe('the doors a row may draw', () => {
   });
 });
 
+describe('the read-only state of an account', () => {
+  type Row = { name: string; canReadOnly: boolean };
+  const rows = decorate([...OWNERS, { name: 'mallory', roles: ['owner'], created_at: DAYS(5), read_only_at: DAYS(1), read_only_reason: 'The invoice is open.' }], 'jouni');
+  const row = (name: string) => rows.find((r: Row) => r.name === name)!;
+
+  it('is offered on an ordinary active account, never on an operator, on your own or on a deactivated one', () => {
+    expect(rows.filter((r: Row) => r.canReadOnly).map((r: Row) => r.name)).toEqual(['anonymous', 'kate', 'heidi']);
+    expect(row('kate')).toMatchObject({ readOnlyAt: null, readOnlyReason: null, canWrite: false });
+  });
+
+  it('is lifted from the row that has it, which the filter finds and counts', () => {
+    expect(row('mallory')).toMatchObject({ readOnlyAt: DAYS(1), readOnlyReason: 'The invoice is open.', canReadOnly: false, canWrite: true });
+    expect(counts(rows).readonly).toBe(1);
+    expect(search(rows, 'readonly', '').map((r: Row) => r.name)).toEqual(['mallory']);
+  });
+});
+
 describe('the paid contracts of a deactivated account (Jouni, 2026-12-22)', () => {
   const at = (paid?: boolean, disabled = true, name = 'trent') => decorate(
     [{ name, created_at: DAYS(30), ...(disabled ? { disabled_at: DAYS(3) } : {}), ...(paid === undefined ? {} : { paid_contracts_stopped: paid }) }], 'jouni')[0]!;
@@ -148,9 +166,9 @@ describe('the filters and the search', () => {
 
   it('counts every chip, and the chips cover the list twice over', () => {
     const c = counts(rows);
-    expect(c).toEqual({ all: 6, operators: 2, agents: 3, quiet: 3, off: 1 });
+    expect(c).toEqual({ all: 6, operators: 2, agents: 3, quiet: 3, readonly: 0, off: 1 });
     expect(c.agents + c.quiet).toBe(c.all);
-    expect(FILTERS).toEqual(['all', 'operators', 'agents', 'quiet', 'off']);
+    expect(FILTERS).toEqual(['all', 'operators', 'agents', 'quiet', 'readonly', 'off']);
   });
 
   it('leaves the rows each chip names', () => {

@@ -19,6 +19,7 @@
  * @structure NODE_ITSELF · RightContext · SealedValues · Opens · Narrower · Right · isOn · RIGHTS
  * @usage for (const right of RIGHTS) …
  * @version-history
+ *   2026-12-27 — The newer read-only state of an account holds after a restore (consumer accounts phase 7).
  *   v1.2.0 — 2026-12-26 — A used invitation stays used; `narrower`: permissions, switches and stops when nothing says
  *     which side is newer (security review portion 61b).
  *   v1.1.0 — 2026-12-26 — `sealed`: which values are sealed with the data key, for a restore that writes it over.
@@ -133,7 +134,8 @@ export const RIGHTS: Right[] = [
   // ── The account and how a person signs in ──
   {
     tables: ['Owner', 'owners'], key: ['name'], account: r => text(r.name), gone: 'keep',
-    over: r => r.disabledAt !== null && r.disabledAt !== undefined, end: ['disabledAt', 'disabledBy'], now: ['disabledAt', 'disabledBy', 'roles'],
+    over: r => r.disabledAt !== null && r.disabledAt !== undefined, end: ['disabledAt', 'disabledBy'],
+    now: ['disabledAt', 'disabledBy', 'roles', 'readOnlyAt', 'readOnlyBy', 'readOnlyReason'],
     narrower: { roles: 'list' },
   },
   {
