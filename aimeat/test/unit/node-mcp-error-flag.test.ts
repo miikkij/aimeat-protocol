@@ -19,6 +19,9 @@
  * @structure One probe: every tool invoked against a storage whose every method throws.
  * @usage pnpm exec vitest run test/unit/node-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-27 — The storage answers with a promise that rejects, as every real one does. It threw in the call
+ *     itself, which left the reads started beside it without a handler, and hid aimeat_secret_host_ask:
+ *     that tool answered a failed read as the node's default.
  *   2026-10-20 — On MCP SDK v2: only registerTool is patched with the chain, as mcp/index.ts does.
  *   2026-10-16 -- Registered through mcp/tool-registrar.ts, the chain mcp/index.ts uses, against a storage
  *     that fails the way the Postgres provider does (dbError: `<method> failed: <driver text>`, with the
@@ -67,8 +70,10 @@ describe('the node MCP says when the work behind a tool failed', () => {
       get(_t, prop) {
         if (typeof prop === 'symbol' || prop === 'then') return undefined;
         // The shape of the Postgres provider's dbError(): a sentence naming the method, the driver
-        // error as cause (storage/providers/postgres-kysely/helpers.ts).
-        return () => {
+        // error as cause (storage/providers/postgres-kysely/helpers.ts). It answers with a promise that
+        // rejects, as every storage method does: a throw in the call itself would leave the reads
+        // started beside it in one Promise.all without a handler, which no real provider causes.
+        return async () => {
           storageCalls++;
           const driver = Object.assign(new Error(DRIVER_TEXT), { code: '42P01', severity: 'ERROR' });
           throw new Error(`${String(prop)} failed: ${DRIVER_TEXT}`, { cause: driver });
