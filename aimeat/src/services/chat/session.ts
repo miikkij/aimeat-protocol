@@ -306,6 +306,7 @@ function openerOf(gaii: string, threadId: string): string {
 }
 
 /** The newest shared-key process from its start to its close; null when none has run since. */
+// process-local: the shared goose process is a child of this process; a second process has its own, which a delete or an erasure here does not end.
 let sharedClient: GooseAcpClient | null = null;
 
 /** Whether the running shared process opened a goose session for an opener that `match` takes. */

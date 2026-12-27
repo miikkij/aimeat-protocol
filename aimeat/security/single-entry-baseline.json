@@ -23,10 +23,6 @@
     },
     "scope-test": {},
     "uncapped-read": {
-      "src/cli/connect/mcp/local-server.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "src/cli/connect/tui/index.ts": {
         "count": 1,
         "why": "UNREVIEWED"

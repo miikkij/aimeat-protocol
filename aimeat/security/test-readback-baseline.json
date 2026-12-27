@@ -875,12 +875,6 @@
         "refusal-no-read :: POST /v1/connections/attempts/{id}/metrics": 1
       }
     },
-    "e2e-connector-command-approval": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: PUT /v1/agents/v2/connectors/{id}/programs/{hash}.",
-      "rows": {
-        "write-no-readback :: PUT /v1/agents/v2/connectors/{id}/programs/{hash}": 1
-      }
-    },
     "e2e-contact-picker": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/contacts/handles (2); R-input: POST /v1/contacts/handles; W-answer: POST /v1/contacts/handles.",
       "rows": {

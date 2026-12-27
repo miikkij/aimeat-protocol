@@ -877,6 +877,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/chat/session.ts :: let :: sharedClient": {
+      "count": 1,
+      "reason": "The shared-key goose process is a child of this process, so only this process can end it after a deleted conversation or an erased account. A second process runs its own shared process, which a delete or an erasure that reaches this process does not end; that one keeps its folder until its own idle end or the node stops (security review U5, decision 6)."
+    },
     "src/services/chat/turns.ts :: map :: running": {
       "count": 1,
       "reason": "The chat agent process that answers a turn is a child of this process, so only this process can stop the turn. With a second process, a Stop or a second message that reaches the other one does not find the turn: the stop has no effect there, and two turns of one conversation may run, each kept in the record (threads.ts writes on the version it read)."
