@@ -70,7 +70,7 @@ import { accountAppReader } from './read-gate.js';
 import { knowsApp } from './stranger-gate.js';
 import { setToolsReadable } from './tools-readable.js';
 import { KEEP_HOT } from '../account/events.js';
-import { isToolForSale } from '../../models/app-tool-schemas.js';
+import { appToolsKey, isToolForSale } from '../../models/app-tool-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 
@@ -176,7 +176,7 @@ export async function toolsReadableBy<T extends { name?: unknown }>(
     app: { ownerName: string; filename: string }, tools: T[], reader: ManifestReader,
 ): Promise<T[]> {
     const shown = await appRecordFor(storage, config,
-        { key: `apps.${app.filename}.tools`, ownerGaii: `${app.ownerName}@${config.nodeId}`, value: { tools } }, reader);
+        { key: appToolsKey(app.filename), ownerGaii: `${app.ownerName}@${config.nodeId}`, value: { tools } }, reader);
     return shown ? (shown.value as { tools: T[] }).tools : [];
 }
 

@@ -49,7 +49,7 @@
 import { createHmac } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { pseudonymKey } from '../../classification/pseudonymise.js';
+import { pseudonymKey } from '../../pseudonym-key.js';
 import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
 import { readNodeCard } from '../../node/card.js';

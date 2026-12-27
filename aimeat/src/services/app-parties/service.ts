@@ -98,7 +98,7 @@ import { deactivatedSince } from '../account/deactivated.js';
 import { accountsNow } from '../account/late-write.js';
 import { appClosedNow } from '../app/access.js';
 import { takeSignInLinkMail } from '../email/sign-in-mail-limit.js';
-import { pseudonymKey } from '../classification/pseudonymise.js';
+import { pseudonymKey } from '../pseudonym-key.js';
 import { appDisplayName } from '../app/app-ref.js';
 import { emailIdentity, maskEmailSigner } from '../docsign/email-party.js';
 

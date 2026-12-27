@@ -22,6 +22,7 @@ type Rule = (
   storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, app: { ownerName: string; filename: string }, tools: Named[], account: string | null,
 ) => Promise<Named[]>;
 
+// process-local: nothing breaks with a second process; every process hands the same function over as it loads.
 let rule: Rule | null = null;
 
 /** Called once by tools-manifest-reach.ts, as it loads. */

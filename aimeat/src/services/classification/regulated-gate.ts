@@ -59,7 +59,8 @@ import { ownerOfScope } from './policy.js';
 import { isLocalModelRef, type ExternalAiCheck } from './external-ai.js';
 import { activeExceptionsFor, recordExceptionUse, type ClassificationException } from './exceptions.js';
 import { recordClassificationAudit } from './audit.js';
-import { protectValue, pseudonymKey, type Protected } from './pseudonymise.js';
+import { pseudonymKey } from '../pseudonym-key.js';
+import { protectValue, type Protected } from './pseudonymise.js';
 import { logger } from '../../utils/logger.js';
 
 /** What makes one piece of content regulated, and the mode that holds for it (compliance/regulated-ai.ts). */

@@ -103,7 +103,7 @@ import { recordOperatorNodeAct } from './operator/access-audit.js';
 import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
 import { keepIncidentFile, SECURITY_QUARANTINE_PREFIX, type NotKept } from './incident/files.js';
 import { countRefused, ownNoticeToday } from './incident/more-refused.js';
-import { pseudonymKey } from './classification/pseudonymise.js';
+import { pseudonymKey } from './pseudonym-key.js';
 import { incidentRenamer } from './usage-watch/person-names.js';
 import { erasedPartyPseudonym } from '../storage/erased-party.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';

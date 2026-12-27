@@ -15,7 +15,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, NODE } from './erasure-test-kit.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { accountNameTaken } from '../../src/services/account-name/account-name.js';
-import { resetPseudonymKey } from '../../src/services/classification/pseudonymise.js';
+import { resetPseudonymKey } from '../../src/services/pseudonym-key.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

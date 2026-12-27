@@ -262,7 +262,11 @@
       "count": 1,
       "reason": "This process's own count writes in flight, so its next request from one address reads its own last outcome; the count itself is in the EphemeralClaim table, which every process sees."
     },
-    "src/services/classification/pseudonymise.ts :: let :: cached": {
+    "src/services/app/tools-readable.ts :: let :: rule": {
+      "count": 1,
+      "reason": "The function tools-manifest-reach.ts hands over as it loads, so the skill check asks its rule without an import cycle. Every process loads the same file and hands over the same function, and no request changes it (2026-12-27)."
+    },
+    "src/services/pseudonym-key.ts :: let :: cached": {
       "count": 1,
       "reason": "The server's pseudonym key, read once from its record under system@<node>; every process reads the same record, so a second process gets the same key."
     },

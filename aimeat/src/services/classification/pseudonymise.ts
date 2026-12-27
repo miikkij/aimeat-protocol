@@ -28,11 +28,12 @@
  *   nothing in it links two records to one person.
  *
  *   COST. One record read per process for the key, kept; the rules are linear regular expressions.
- * @structure PseudonymKind · Protected · pseudonymKey() · protectValue()
+ * @structure PseudonymKind · Protected · protectValue()
  * @usage
- *   const key = await pseudonymKey(storage, nodeId);
+ *   const key = await pseudonymKey(storage, nodeId); // services/pseudonym-key.ts
  *   const { value, counts } = protectValue(record.value, key, 'workspace\u0000organism:o1\u0000ws-1');
  * @version-history
+ *   v1.2.2 — 2026-12-27 — The key's reader is services/pseudonym-key.ts, unchanged.
  *   v1.2.1 — 2026-12-14 — The rules do not read a stand-in in a text: an all-digit stand-in starting
  *     with 0 was read as a Finnish phone number and replaced again.
  *   v1.2.0 — 2026-12-14 — A detail in a property name is replaced (protect) or removed (drop) as in a
@@ -42,9 +43,7 @@
  *   v1.0.0 — 2026-11-21 — Initial (plan doc-mwnnp9xz9814, feature audit item 1.3). In the classification
  *     family, because the content reader (reader.ts through regulated-gate.ts) calls it.
  */
-import { createHmac, randomBytes } from 'node:crypto';
-import type { Storage } from '../../storage/interface.js';
-import { readSystem, updateSystem, UNCHANGED } from './system-record.js';
+import { createHmac } from 'node:crypto';
 
 export type PseudonymKind = 'email' | 'person-id' | 'phone' | 'iban' | 'address' | 'name';
 
@@ -53,8 +52,6 @@ export interface Protected<T> {
   value: T;
   counts: Partial<Record<PseudonymKind, number>>;
 }
-
-const KEY = 'compliance.pseudonym-key';
 
 /** The rules, in the order they run: an address before a phone, so a street number is not read as one. */
 const RULES: ReadonlyArray<{ kind: PseudonymKind; re: RegExp }> = [
@@ -87,20 +84,6 @@ const fold = (k: string) => k.toLowerCase().replace(/[-_\s]/g, '');
 
 /** A value that is a stand-in already: content protected once is not protected again. */
 const STAND_IN = /^\[(?:email|person-id|phone|iban|address|name)-[0-9a-f]{8}\]$/;
-
-// process-local: the server's pseudonym key, read once from its record; every process reads the same record.
-let cached: { nodeId: string; key: Buffer } | null = null;
-
-/** The server's pseudonym key, made on first use. It never leaves this server. */
-export async function pseudonymKey(storage: Storage, nodeId: string): Promise<Buffer> {
-  if (cached?.nodeId === nodeId) return cached.key;
-  const parse = (v: unknown) => (typeof v === 'object' && v && typeof (v as { key?: unknown }).key === 'string' ? (v as { key: string }) : null);
-  const stored = parse((await readSystem(storage, nodeId, KEY))?.value);
-  const hex = stored?.key ?? (await updateSystem(storage, nodeId, KEY, parse,
-    cur => (cur ? UNCHANGED : { key: randomBytes(32).toString('hex') }), null, 'compliance'))!.key;
-  cached = { nodeId, key: Buffer.from(hex, 'hex') };
-  return cached.key;
-}
 
 /** The stand-in of one value in one container. */
 function standIn(kind: PseudonymKind, value: string, key: Buffer, container: string): string {
@@ -165,9 +148,4 @@ export function protectValue<T>(value: T, key: Buffer, container: string, opts: 
     return v;
   };
   return { value: walk(value, null) as T, counts };
-}
-
-/** Test seam: forget the cached key. */
-export function resetPseudonymKey(): void {
-  cached = null;
 }

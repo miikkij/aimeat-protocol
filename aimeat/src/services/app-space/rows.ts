@@ -50,7 +50,7 @@ import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../workspace
 import { checkRowBodies } from '../workspace-rows/row-schema.js';
 import { appSpaceUsage, checkAppSpaceQuota } from './quota.js';
 import { secretFindings } from '../app/generated-code-lint.js';
-import { pseudonymKey } from '../classification/pseudonymise.js';
+import { pseudonymKey } from '../pseudonym-key.js';
 import { emitAppSpaceChange } from '../event-bus.js';
 import { recordSpaceOperatorRead, recordSpaceOperatorRemove } from './audit.js';
 import { withSpaceWriteLock } from './internal/write-lock.js';

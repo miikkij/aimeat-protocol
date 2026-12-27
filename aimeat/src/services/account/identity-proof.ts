@@ -50,7 +50,7 @@ import type { GHIIRecord, Storage, VerificationNonceRecord } from '../../storage
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
 import { recordAdult } from '../adult-assurance.js';
-import { pseudonymKey } from '../classification/pseudonymise.js';
+import { pseudonymKey } from '../pseudonym-key.js';
 import { getEncryptionKey } from '../encryption.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';

@@ -19,7 +19,7 @@ import { createHmac } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { gcmOpen, gcmSeal } from '../../../utils/aes-gcm.js';
-import { pseudonymKey } from '../../classification/pseudonymise.js';
+import { pseudonymKey } from '../../pseudonym-key.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
