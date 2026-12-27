@@ -7,6 +7,7 @@
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-27 — Hiding an app makes its page layout's record private too (security review U4, decision 8).
+ *   2026-12-27 — GET /v1/apps gives an AI the content risk marks of the words another account wrote about its app.
  *   2026-12-26 — Hiding an app makes its data map record private too (security review portion 72, F-3785c13f85).
  *   2026-12-25 — The step that added the 3.x `priceMorsels` mirror to a listed manifest is gone; the answers are unchanged.
  *   2026-12-25 — A negative limit or offset of GET /v1/apps and GET /v1/admin/apps is held to the page
@@ -117,6 +118,8 @@ import { callerOf } from '../../middleware/caller.js';
 import { operatorDeleteApp } from '../../services/app/lifecycle.js';
 import { listedScreenshotUrl } from './open.js';
 import { mayPassAppCode } from '../../services/app/read-gate.js';
+import { appRowsForReader, appWordsOf } from '../../services/app/listing-risk.js';
+import type { AppManifest } from '../../storage/types/apps.js';
 import { listingFactsOf } from '../../services/app/organism-binding/listing.js';
 
 export function registerCatalogueAdminRoutes(
@@ -348,12 +351,20 @@ export function registerCatalogueAdminRoutes(
             }
         }
 
+        // What another account wrote about its app comes to an AI with its content risk marks
+        // (services/app/listing-risk.ts); a person in the browser and a reader with no sign-in get none.
+        const marked = await appRowsForReader<Record<string, unknown>>({ storage, config }, codeCaller, [...result, ...peerApps], row => ({
+            owner: row._peer_node ? `${String(row.owner)}@${String(row._peer_node)}` : String(row.owner),
+            filename: String(row.filename), words: appWordsOf(row.manifest as Partial<AppManifest> | undefined),
+        }));
+
         res.json(success(config.nodeId, {
-            apps: result,
+            ...marked.warning,
+            apps: marked.rows.slice(0, result.length),
             total,
             offset: opts.offset,
             limit: opts.limit,
-            ...(peerApps.length > 0 ? { peer_apps: peerApps } : {}),
+            ...(peerApps.length > 0 ? { peer_apps: marked.rows.slice(result.length) } : {}),
         }));
     });
 

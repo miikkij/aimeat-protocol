@@ -17,6 +17,7 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-27 — A refused input names the fields of an app that opens for some only to a caller who may read them.
  *   2026-12-26 — The invoke answers 404 APP_TOOLS_NOT_FOUND for an app the operator hid, except to its own
  *     account, the operator, a member and a contract holder (security review portion 62, F-6f5f7b3ddc).
  *   2026-12-26 — The tools of an app only its owner opens answer the owner alone, as an app without tools.
@@ -305,7 +306,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     // usage coordinate for a signed-in caller (services/app/tool-input-refusal.ts).
     const toolInput = applyLockedInput(tool, (req.body?.input ?? req.body ?? {}) as Record<string, unknown>);
     const inputCheck = await checkAppToolInputOrRefuse({ storage, config }, {
-      ownerName, filename, tool, input: toolInput,
+      ownerName, filename, tool, input: toolInput, session: signedIn,
       callerGaii: req.auth && !isAnonymousPrincipal(req.auth) ? resolveIdentity(req.auth, config.nodeId) : null,
     });
     if (!inputCheck.ok) {

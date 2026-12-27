@@ -23,6 +23,8 @@
  *   const check = await checkAppToolInputOrRefuse({ storage, config }, { ownerName, filename, tool: toolDef, input, callerGaii });
  *   if (!check.ok) return fail(`INVALID_INPUT: ${check.message}`);
  * @version-history
+ *   2026-12-27 — A refusal names the fields of an app that opens for some only to a caller who may read
+ *     them; whether a call is refused is decided as before.
  *   v1.0.0 — 2026-11-21 — Initial (wish-app-ty-kalujen-skeemavirheet-ly-korjaa-kutsun-yhdell-yrityks).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -30,7 +32,10 @@ import type { Storage } from '../../storage/interface.js';
 import { listSkillsByBinding } from '../skills.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../caller-facts.js';
-import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import type { OperatorAuth } from '../operator/override.js';
+import { tokenOfThisApp } from './record-keys.js';
+import { toolsReadableBy } from './tools-manifest-reach.js';
 import { logger } from '../../utils/logger.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { appDisplayName } from './app-ref.js';
@@ -46,6 +51,8 @@ export interface AppToolInputArgs {
   input: Record<string, unknown>;
   /** The caller's principal, or null for a call without a session. */
   callerGaii: string | null;
+  /** The caller's session, null without one: it decides whether the refusal names the tool's fields. */
+  session: (OperatorAuth & { app?: string }) | null | undefined;
 }
 
 /** The refs of the skills bound to the app that `callerGaii` can load. Empty when the listing fails. */
@@ -71,6 +78,18 @@ async function boundSkillRefs(
 }
 
 /**
+ * May the caller read the fields a refusal names: the rule of the tool manifest itself
+ * (tools-manifest-reach.ts), and the app's own page, which holds a token minted for the app.
+ */
+async function mayReadFields(deps: { storage: Storage; config: AimeatConfig }, args: AppToolInputArgs): Promise<boolean> {
+  const { ownerName, filename, tool, session } = args;
+  if (session && tokenOfThisApp({ roles: [...(session.roles ?? [])], app: session.app }, `${ownerName}/${filename}`)) return true;
+  // An account of another server that shares a name with one here is not that account.
+  const owner = args.callerGaii && session?.federated !== true ? localAccountOf(ownerGhiiOf(args.callerGaii)) : null;
+  return (await toolsReadableBy(deps.storage, deps.config, { ownerName, filename }, [tool], { owner, auth: session })).length > 0;
+}
+
+/**
  * Check an app tool's input. On a refusal, name the skills bound to the app and record the refusal on
  * the tool's usage coordinate; an input that passes reads nothing and records nothing.
  */
@@ -92,6 +111,16 @@ export async function checkAppToolInputOrRefuse(
       outcome: 'refused',
       reason: 'INVALID_INPUT',
     });
+  }
+
+  // The call is decided above; what the refusal tells about the schema is decided by who may read it.
+  if (!await mayReadFields(deps, args)) {
+    return {
+      ok: false, missing: [], violations: [],
+      message: `tool "${args.tool.name}" input does not match its published schema. The app opens only for some people, `
+        + 'so its field names are told to a person who may open the app and to one who has a contract for this tool. '
+        + `Ask the app's owner, ${args.ownerName}.`,
+    };
   }
 
   const skills = await boundSkillRefs(deps, args.ownerName, args.filename, args.callerGaii);

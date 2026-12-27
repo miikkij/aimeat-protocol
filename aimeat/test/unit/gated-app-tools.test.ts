@@ -12,6 +12,8 @@
  * @structure provs · world() · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/gated-app-tools.test.ts
  * @version-history
+ *   2026-12-27 — The holder of a contract in force reads its tool, and a refused call and a skill's check
+ *     name the fields only to a person who may read them.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -30,6 +32,9 @@ import { librarianSearch } from '../../src/services/librarian.js';
 import { systemReader } from '../../src/services/classification/reader.js';
 import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { applyOwnerSettingsUpdate } from '../../src/services/app/settings.js';
+import { createEntitlement, revokeEntitlement } from '../../src/services/metered/entitlements.js';
+import { checkAppToolInputOrRefuse } from '../../src/services/app/tool-input-refusal.js';
+import { skillToolFieldIssues } from '../../src/services/skill/tool-fields.js';
 
 const SQLITE_PATH = `./test/.gated-tools-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
@@ -167,6 +172,57 @@ describe('the tools of an app that opens for some', () => {
       })).hits.map(h => h.key).sort();
       expect({ name, bob: await found(reader(w.bob)) }).toEqual({ name, bob: ['apps.open.html.tools', 'apps.team.html.tools'] });
       expect({ name, carol: await found(reader(w.carol)) }).toEqual({ name, carol: ['apps.open.html.tools'] });
+    }
+  });
+
+  it('answer the holder of a contract in force with the tools it covers, and nobody after it ends', async () => {
+    for (const { name, storage: s } of provs) {
+      const w = await world(s);
+      const contract = { consumerGaii: `${w.carol}@node`, providerGhii: `${w.alice}@node`, ext: `apptool:${w.alice}/free.html`, action: 'peek' };
+      const read = async (f: string, who = w.carol) => toolsOf(await appRecordFor(s, config, w.recs[f]!, reader(who)));
+      expect({ name, before: await read('free.html') }).toEqual({ name, before: null });
+      await createEntitlement(s, { ...contract, unit: 'money', currency: 'EUR', pricePerCall: 100, capUnits: null, contractRef: 'c', createdBy: w.carol });
+      expect({ name, held: await read('free.html') }).toEqual({ name, held: ['peek'] });
+      const one = await readAppTools({ storage: s, config }, reader(w.carol) as { owner: string; auth: ManifestReader['auth'] }, { appRef: `${w.alice}/free.html`, tool: 'peek' });
+      expect(one).toMatchObject({ ok: true, data: { tool: { name: 'peek' } } });
+      // The contract covers one tool of one app, for one account.
+      expect({ name, other: await read('coded.html') }).toEqual({ name, other: ['buy'] });
+      expect({ name, bob: await read('free.html', w.bob) }).toEqual({ name, bob: null });
+      // The operator hides the app: the contract still reads its tool, as it still calls it.
+      await s.setAppOperatorHidden(`${w.alice}@node`, 'free.html', true);
+      expect({ name, hidden: await read('free.html') }).toEqual({ name, hidden: ['peek'] });
+      await revokeEntitlement(s, contract.consumerGaii, contract.ext, contract.action);
+      expect({ name, ended: await read('free.html') }).toEqual({ name, ended: null });
+    }
+  });
+
+  it('are named by a refused call and by a skill\'s check only to a person who may read them', async () => {
+    for (const { name, storage: s } of provs) {
+      const w = await world(s);
+      const secret = { name: 'peek', description: 'x', action_id: 'ext:x:peek', inputSchema: { type: 'object', required: ['ledgerId'], additionalProperties: false, properties: { ledgerId: { type: 'integer' } } } };
+      for (const f of ['open.html', 'team.html']) await s.setMemory({ ...w.recs[f]!, value: { tools: [secret] } });
+      const call = async (f: string, r: ManifestReader) => checkAppToolInputOrRefuse({ storage: s, config }, {
+        ownerName: w.alice, filename: f, tool: secret, input: { wrong: 1 }, callerGaii: r.owner ? `${r.owner}@node` : null, session: r.auth,
+      });
+      // Refused as before for everybody; the fields are told to the people the app opens for.
+      for (const [who, f, told] of [['alice', 'team.html', true], ['bob', 'team.html', true], ['carol', 'team.html', false], ['carol', 'open.html', true]] as const) {
+        const out = await call(f, reader(w[who]));
+        expect({ name, who, f, ok: out.ok, told: JSON.stringify(out).includes('ledgerId') }).toEqual({ name, who, f, ok: false, told });
+      }
+      const nobody = await call('team.html', NOBODY);
+      expect(nobody).toMatchObject({ ok: false, missing: [], violations: [] });
+      expect(nobody.ok ? '' : nobody.message).toMatch(/opens only for some people/);
+      // The app's own page, opened by somebody with its code, is the app acting on itself.
+      const page = await call('team.html', { owner: w.carol, auth: { sub: w.carol, owner: w.carol, roles: ['app'], scopes: [], app: `${w.alice}/team.html` } as ManifestReader['auth'] });
+      expect(JSON.stringify(page)).toContain('ledgerId');
+      // A right input passes for a caller who may not read the description: only the reading is decided here.
+      expect(await checkAppToolInputOrRefuse({ storage: s, config }, {
+        ownerName: w.alice, filename: 'team.html', tool: secret, input: { ledgerId: 1 }, callerGaii: `${w.carol}@node`, session: reader(w.carol).auth,
+      })).toEqual({ ok: true });
+      const skill = (who: string, f: string) => skillToolFieldIssues(s, config, `app:${w.alice}/${f}`, { 'SKILL.md': 'peek { wrong }' }, `${who}@node`);
+      expect({ name, bob: (await skill(w.bob, 'team.html')).map(i => i.accepted) }).toEqual({ name, bob: [['ledgerId']] });
+      expect({ name, carol: await skill(w.carol, 'team.html') }).toEqual({ name, carol: [] });
+      expect({ name, open: (await skill(w.carol, 'open.html')).map(i => i.field) }).toEqual({ name, open: ['wrong'] });
     }
   });
 

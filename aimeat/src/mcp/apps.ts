@@ -11,6 +11,7 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-27 — aimeat_app_list and aimeat_app_get give the content risk marks of another account's app words.
  *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-26 — aimeat_app_delete with a version that names none answers INVALID_INPUT and deletes nothing;
  *     0 deleted the whole app (security review, decision U3-9).
@@ -177,6 +178,7 @@ import { roadmapGate } from '../services/app/roadmap.js';
 import { draftToPublish } from '../services/app/draft-to-publish.js';
 import { draftNoticeFrom, appViewerStanding, readAppNews } from '../services/app/news.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
+import { appRowsForReader, appWordsOf, appWordsRisk } from '../services/app/listing-risk.js';
 import { resolveAppUrls } from '../services/app/urls.js';
 import { registerAppIndexUi, APP_INDEX_UI_URI, uiToolMeta, appUiAvailable } from './apps-ui.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
@@ -696,11 +698,16 @@ export function registerAppsTools(
                 };
             });
 
+            // The words another account wrote about its app carry their content risk marks (services/app/listing-risk.ts).
+            const marked = await appRowsForReader({ storage, config }, session, result,
+                r => ({ owner: r.owner, filename: r.filename, words: appWordsOf(r) }));
+
             return {
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
-                        apps: result,
+                        ...marked.warning,
+                        apps: marked.rows,
                         total,
                         limit: take,
                         offset: skip,
@@ -747,11 +754,14 @@ export function registerAppsTools(
             // answer as GET /v1/apps/:owner/:filename/news (services/app/news.ts).
             const standing = await appViewerStanding(storage, config, session?.auth ?? null, app);
             const news = await readAppNews(storage, app, standing.builder);
+            const words = await appWordsRisk({ storage, config }, session, [{ owner: app.ownerName, filename: app.filename, words: appWordsOf(manifest) }]);
 
             return {
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
+                        ...(words.warning ? { content_risk_warning: words.warning } : {}),
+                        ...(words.risks[0] ? { content_risk: words.risks[0] } : {}),
                         owner: app.ownerName,
                         filename: app.filename,
                         // The app's stable id: it never changes, and the app space is keyed on it.

@@ -6638,6 +6638,8 @@ components:
       type: object
       description: Catalogue/publish view of an app (latest version), as returned by the apps endpoints.
       properties:
+        content_risk:
+          $ref: '#/components/schemas/ContentRisk'
         owner: { type: string }
         filename: { type: string }
         version_number: { type: integer }
@@ -7477,7 +7479,8 @@ components:
         ContentRisk), in the `content_risk` field of every read answer that returns content to an AI:
         GET /v1/memory/{key}, GET /v1/memory/search, the workspace read, row reads, GET
         /v1/storage/{key}?mode=inline, the comment, board, direct message and agent message reads, the
-        questions and answers of /v1/help, the mail and drive reads, and the matching MCP tools. A
+        questions and answers of /v1/help, the mail and drive reads, the apps of other accounts in GET
+        /v1/apps and GET /v1/discover, and the matching MCP tools. A
         caller that is the account holder in person gets no field. The item itself is never changed by
         a mark. A marked item (`marked: true`, `use: prepare-only`) may only produce a preparation for a person, never an act of its own: an
         outside service that reads AIMEAT content (the SituatedAI Engine, an agent framework) relies on
@@ -37892,7 +37895,9 @@ paths:
         refused, with the code and, for a missing consent, `allow_url`). A call a home node forwarded
         here asks no further. A memory record held from an AI caller for its content risk marks has
         `held` true, the last part of its key as `title` and an empty `description`, and a `q` finds it
-        only when the query is in its key.
+        only when the query is in its key. An `app` entry of another account has `content_risk`
+        (ContentRisk) for an AI reader when its title, description or tags have risk marks, and the
+        answer has `content_risk_warning` when the reader's setting warns.
       tags: [Catalogue]
       security:
         - BearerAuth: []
@@ -46991,7 +46996,7 @@ paths:
         published app you may open that has no manifest answers 200 with publishes_tools false, an empty
         tools list, manifest null and a sentence saying the app publishes no tools. The manifest of an
         app that does not open for you (its access setting, or an access code) holds only the tools its
-        owner sells. A
+        owner sells and the tools your account has a contract in force for. A
         manifest you may not read answers 404 APP_TOOLS_NOT_FOUND with the manifests that owner does
         publish; an unknown tool answers 404 TOOL_NOT_FOUND with the tools there are. The same function
         as the MCP tool `aimeat_app_tools_get`; the CLI and connector tool call this route.
@@ -47457,7 +47462,10 @@ paths:
         paid, the input is checked against the tool's published inputSchema: a mismatch answers
         400 INVALID_INPUT naming every missing field at once (`details.missing`,
         `details.violations`); the message also lists every field the tool accepts with its type
-        and limits, and names the skills bound to the app that the caller can load. A signed-in
+        and limits, and names the skills bound to the app that the caller can load. For an app that
+        opens only for some people the fields are named to a caller who may read the tool's description
+        (GET /v1/commerce/app-tools/{app_id}) and to the app's own page; for anybody else `details.missing`
+        and `details.violations` are empty and the message names whom to ask. A signed-in
         caller's refusal is counted on the tool's own usage coordinate (`refused`, reason
         INVALID_INPUT). A schema that does not compile is not enforced. A tool whose
         backing extension serves an app with access `members-only` answers 403 MEMBERS_ONLY to a
@@ -47486,7 +47494,7 @@ paths:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '400':
-          description: INVALID_INPUT — the input does not match the tool's inputSchema; every missing field is named
+          description: INVALID_INPUT — the input does not match the tool's inputSchema; every missing field is named to a caller who may read the tool's description
         '402':
           description: Priced tool — pay via the checkout (x402-style accepts + checkout item)
         '403':
@@ -52964,7 +52972,8 @@ paths:
         (`open_to: signed-in`) is listed only to a signed-in account of this node, and an app opened
         to one organism only to that organism's members; an app only its owner opens (`open_to: owner`)
         is listed to nobody else. Its owner and an operator see every app, and `total` counts what the
-        caller is shown.
+        caller is shown. For an AI reader an app of another account or another server has `content_risk`
+        when the words its owner wrote (the name, the descriptions, the longer text, the tags) have risk marks.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -53001,6 +53010,7 @@ paths:
                           total: { type: integer }
                           offset: { type: integer }
                           limit: { type: integer }
+                          content_risk_warning: { type: string, description: One line for the reading AI when an app in the answer has risk marks and the reader's setting warns. }
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -89035,9 +89045,10 @@ paths:
         `?removeComponents=true`) its installed components go too, in reverse dependency order,
         and the answer counts them in `componentsRemoved`. A cortex component is uninstalled as
         DELETE /v1/cortex/{name} uninstalls one: an active cortex is taken down first, so the
-        actions, boards, schema locks and prompts its activation made go before the record. The
-        rollback of an install that fails part way removes the components it registered the same
-        way. An install that another of the owner's installs uses as its copy of a package it names in
+        actions, boards, schema locks and prompts its activation made go before the record. The data
+        map of an app component goes with the app; its tool list, with the prices the person set, and its
+        config stay. The rollback of an install that fails part way removes the components it registered
+        the same way. An install that another of the owner's installs uses as its copy of a package it names in
         `expects.packages` is refused with 409 PACKAGE_NEEDED, with or without removeComponents, and
         `error.details.dependents` names those installs ({ id, label, package_group_id }): remove them
         first. Removing an install that names a package leaves that package's install in place.

@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-27 — The short answer of aimeat_discover keeps an entry's content_risk.
  *   2026-12-26 — aimeat_admin_incident_resolve names the incident type erased_account_rows (Jouni, 2026-12-26).
  *   2026-12-26 — aimeat_admin_cors_set names the limits of a list (security review portion 76).
  *   2026-12-26 — aimeat_admin_config and aimeat_admin_config_set say which settings are off at once and on at
@@ -203,7 +204,7 @@ export const discoveryWorkBoardsTools = [
         // On `primitives`: And the pair that reaches everything else.
         surfaces: ['appdev', 'agent', 'service', 'commerce', 'primitives', 'chat'],
         supportsResponseFormat: true,
-        conciseFields: ['type', 'id', 'title', 'segment'],
+        conciseFields: ['type', 'id', 'title', 'segment', 'content_risk'],
         concisePath: 'entries',
         input: {
             mode: { type: 'string', enum: ['map', 'find'], description: '"find" (default) returns entries; "map" returns only facet counts (cheap probe).' },

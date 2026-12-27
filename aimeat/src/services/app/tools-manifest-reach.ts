@@ -32,7 +32,9 @@
  *   answers the people its `access` admits, and behind a code the people with a relation to the app
  *   (stranger-gate.ts knowsApp), because no read here carries the code. Anybody else gets the tools the
  *   owner sells and only those (isToolForSale), so a buyer still finds and calls them; with none for
- *   sale the record is absent. Only the listing changes: a call of a tool is decided where it is made.
+ *   sale the record is absent. The holder of a contract or a grant in force reads the tools it covers,
+ *   for sale or not, also when the operator hid the app (Jouni, 2026-12-27).
+ *   Only the listing changes: a call of a tool is decided where it is made.
  *   A server that the owner named in a federation consent receives the record under that consent
  *   (services/memory/replication.ts federationConsentCovers), which is the owner's own word.
  *
@@ -41,9 +43,12 @@
  *   records of an app that is not closed and the links of an app without a code are decided by their
  *   own rules.
  * @structure appOfToolsKey(key) · appRecordOfKey(key) · toolsManifestHiddenFrom(storage, config, ownerGaii, key, reader) · appRecordFor(storage, config, record, reader) ·
- *   appsKeptFrom(storage, apps, reader) · withoutHiddenToolManifests(storage, rows, reader)
+ *   toolsReadableBy(storage, config, app, tools, reader) · appsKeptFrom(storage, apps, reader) ·
+ *   withoutHiddenToolManifests(storage, rows, reader)
  * @usage const shown = await appRecordFor(storage, config, record, { owner, auth }); if (!shown) return notFound();
  * @version-history
+ *   2026-12-27 — The holder of a contract in force reads the tools it covers, and toolsReadableBy() asks
+ *     the same rule for an answer that names a tool's fields.
  *   2026-12-26 — An app for one organism without a code no longer answers a listed person outside it.
  *   2026-12-26 — The tool manifest of an app that opens for signed-in people, for one organism or with a
  *     code answers those people, and anybody else only with the tools for sale. The reads ask appRecordFor,
@@ -58,9 +63,13 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { GatedApp } from '../../storage/types/app-gates.js';
-import { appClosedNow, mayOpenApp } from './access.js';
+import { isNodeAccount } from '../audience.js';
+import { readEntitlementForCall } from '../metered/entitlements.js';
+import { appClosedNow, appClosureOf, mayOpenApp } from './access.js';
 import { accountAppReader } from './read-gate.js';
 import { knowsApp } from './stranger-gate.js';
+import { setToolsReadable } from './tools-readable.js';
+import { KEEP_HOT } from '../account/events.js';
 import { isToolForSale } from '../../models/app-tool-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
@@ -133,23 +142,59 @@ export async function appsKeptFrom(
     return new Set(kept.flat());
 }
 
-/** A tool manifest with only the tools its owner sells, or null when it has none. */
-function withToolsForSale(value: unknown): Record<string, unknown> | null {
+/** Does the reader's account hold a contract or a grant for this tool that has not ended? A paused or used-up one still stands. */
+async function holdsContract(
+    storage: Storage, nodeId: string, app: { ownerName: string; filename: string }, tool: unknown, reader: ManifestReader,
+): Promise<boolean> {
+    const name = (tool as { name?: unknown }).name;
+    if (typeof name !== 'string' || !reader.owner || !isNodeAccount(reader.auth)) return false;
+    const held = await readEntitlementForCall(storage, `${reader.owner}@${nodeId}`, `apptool:${app.ownerName}/${app.filename}`, name, app.ownerName);
+    return !!held && held.state !== 'revoked';
+}
+
+/**
+ * A tool manifest with only the tools a person the app is closed to may read, or null when there is
+ * none: the ones they hold a contract for, and the ones the owner sells unless `heldOnly`.
+ */
+async function withToolsToRead(
+    storage: Storage, nodeId: string, app: { ownerName: string; filename: string }, value: unknown, reader: ManifestReader, heldOnly: boolean,
+): Promise<Record<string, unknown> | null> {
     const doc = value as { tools?: unknown } | null;
     if (!doc || typeof doc !== 'object' || !Array.isArray(doc.tools)) return null;
-    const tools = doc.tools.filter(t => !!t && typeof t === 'object' && isToolForSale(t));
+    const listed = doc.tools.filter(t => !!t && typeof t === 'object');
+    const shown = await Promise.all(listed.map(async t => (!heldOnly && isToolForSale(t)) || await holdsContract(storage, nodeId, app, t, reader)));
+    const tools = listed.filter((_, i) => shown[i]);
     return tools.length ? { ...doc, tools } : null;
 }
 
 /**
+ * The tools of an app's manifest that `reader` may read the description of, for an answer that names
+ * their fields and is not the record itself: a refused call and a skill's field check. appRecordFor's rule.
+ */
+export async function toolsReadableBy<T extends { name?: unknown }>(
+    storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>,
+    app: { ownerName: string; filename: string }, tools: T[], reader: ManifestReader,
+): Promise<T[]> {
+    const shown = await appRecordFor(storage, config,
+        { key: `apps.${app.filename}.tools`, ownerGaii: `${app.ownerName}@${config.nodeId}`, value: { tools } }, reader);
+    return shown ? (shown.value as { tools: T[] }).tools : [];
+}
+
+// The skill check asks the same rule through tools-readable.ts, which says why it does not import this file.
+setToolsReadable((storage, config, app, tools, account) => toolsReadableBy(storage, { accountEventWindow: KEEP_HOT, ...config }, app, tools,
+    { owner: account, auth: account ? { sub: account, owner: account, roles: ['owner'] } : null }));
+
+/**
  * The record as `reader` may read it: null when it is a record of an app that is closed for it
  * (appClosedFor), the tools for sale when it is the tool manifest of an app that does not open for the
- * reader, and otherwise the record itself. The app's account and the operator read it whole.
+ * reader, and otherwise the record itself. The app's account and the operator read it whole. The holder
+ * of a contract in force also reads the tools it covers, except in an app only its owner opens, whose
+ * tools answer no call from anybody else (services/app-tools/manifest-read.ts).
  */
-export async function appRecordFor(
+export async function appRecordFor<T extends Pick<MemoryRecord, 'key' | 'ownerGaii' | 'value'>>(
     storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>,
-    record: MemoryRecord, reader: ManifestReader,
-): Promise<MemoryRecord | null> {
+    record: T, reader: ManifestReader,
+): Promise<T | null> {
     const named = appRecordOfKey(record.key);
     const ownerName = named ? localAccountName(record.ownerGaii) : '';
     if (!named || !ownerName || reader.owner === ownerName) return record;
@@ -157,8 +202,11 @@ export async function appRecordFor(
     if (!closed && !(named.kind === 'tools' && (await appsKeptFrom(storage, [{ ownerName, filename: named.filename }], reader)).size)) return record;
     if (reader.auth && await operatorOverride(storage, config, reader.auth,
         { ownerOf: record.ownerGaii, area: 'app', action: 'read', subject: `${named.filename} ${named.kind}` })) return record;
-    const value = closed ? null : withToolsForSale(record.value);
-    return value ? { ...record, value } : null;
+    if (named.kind !== 'tools') return null;
+    const app = { ownerName, filename: named.filename };
+    if (closed && (await appClosureOf(storage, app))?.ownerOnly) return null;
+    const value = await withToolsToRead(storage, config.nodeId, app, record.value, reader, closed);
+    return value ? { ...record, value } as T : null;
 }
 
 /**

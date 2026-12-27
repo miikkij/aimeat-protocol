@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-27 — aimeat_discover gives an `app` entry of another account its content_risk.
  *   2026-12-26 — Who sees an action and a hidden agent is asked of one function each (seesAction, agentAddressHidden).
  *   2026-12-25 — aimeat_agent_profile answers an unlisted agent hidden from the caller as a missing one
  *     (visibility.hide_unlisted_agents; consumer accounts phase 1, row 7).
@@ -241,6 +242,7 @@ import { walletStanding } from '../services/wallet/wallet-standing.js';
 import { agentProfileNow } from '../services/agent/profile-read.js';
 import { agentAddressHidden } from '../services/known/agent.js';
 import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
+import { appRowsForReader, discoveredAppWords } from '../services/app/listing-risk.js';
 import { buildDiscoveryRegistry, runDiscovery, computeFacets, leftOutOf, discoveryCaller, DISCOVERY_TYPES, type DiscoveryRequest, type DiscoveryType } from '../services/discovery/index.js';
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
 import { getOwnerScopeMemory } from '../services/owner/memory.js';
@@ -435,7 +437,8 @@ export function registerCoreTools(
             if (mode === 'map') {
                 return jsonContent({ scope: ctx.scope, ...leftOutOf(ctx), total: entries.length, ...computeFacets(entries) });
             }
-            const payload = { entries: entries.slice(0, lim), total: entries.length, scope: ctx.scope, ...leftOutOf(ctx), facets: computeFacets(entries) };
+            const marked = await appRowsForReader({ storage, config }, caller(), entries.slice(0, lim), discoveredAppWords);
+            const payload = { ...marked.warning, entries: marked.rows, total: entries.length, scope: ctx.scope, ...leftOutOf(ctx), facets: computeFacets(entries) };
             return jsonContent(shapeResponse('aimeat_discover', response_format, payload));
         },
     );

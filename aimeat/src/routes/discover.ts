@@ -15,6 +15,7 @@
  *   - GET /v1/discover · GET /v1/discover/facets
  * @usage app.use(discoverRouter(config, storage))
  * @version-history
+ *   2026-12-27 — An `app` entry of another account carries content_risk to an AI (services/app/listing-risk.ts).
  *   2026-12-24 — `uses`: only datasets whose licence gives every named use; an unknown word is a 400.
  *   2026-12-13 — GET /v1/discover asks the nodes where the person has a member account too, three
  *     seconds each, and answers what they found under `other_servers` (federation phase 3, V6).
@@ -61,6 +62,7 @@ import {
   type DiscoveryFilters,
   type DiscoveryType,
 } from '../services/discovery/index.js';
+import { appRowsForReader, discoveredAppWords } from '../services/app/listing-risk.js';
 import { forwardingDeps } from '../services/federation/member-act/forward.js';
 import { discoverOnMemberNodes, type OtherServers } from '../services/federation/member-act/discover.js';
 import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
@@ -194,10 +196,13 @@ export function discoverRouter(config: AimeatConfig, storage: Storage): Router {
       page === 1 ? otherServers(config, req.auth, storage, req.query as Record<string, unknown>, perPage) : Promise.resolve(null),
     ]);
     const start = (page - 1) * perPage;
-    const pageItems = entries.slice(start, start + perPage);
+    // An app's title and description are its owner's words: an AI gets their content risk marks.
+    const reader = req.auth && !isAnonymousPrincipal(req.auth) ? callerFromAuth({ ...req.auth, scopes: req.auth.scopes ?? [] }, config.nodeId, storage) : null;
+    const marked = await appRowsForReader({ storage, config }, reader, entries.slice(start, start + perPage), discoveredAppWords);
 
     res.json(success(config.nodeId, {
-      entries: pageItems,
+      ...marked.warning,
+      entries: marked.rows,
       total: entries.length,
       page,
       per_page: perPage,

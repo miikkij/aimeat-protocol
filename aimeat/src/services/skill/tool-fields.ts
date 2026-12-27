@@ -25,6 +25,7 @@
  * @usage
  *   summary.toolFieldIssues = await skillToolFieldIssues(storage, config, storedBinding, fileTexts);
  * @version-history
+ *   2026-12-27 — The fields of an app that opens for some are named only to a publisher who may read them.
  *   v1.0.3 — 2026-12-26 — callFieldsIn takes an optional `stats` counter of the characters it reads, and
  *     the field-name pattern is the exported FIELD_KEY_RE, so a test counts the work instead of timing it.
  *     No change in what is read.
@@ -38,6 +39,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { toolsReadableByAccount } from '../app/tools-readable.js';
 import { loadPublicToolManifest } from '../app-tools/manifest-read.js';
 import { logger } from '../../utils/logger.js';
 
@@ -143,7 +146,11 @@ export async function skillToolFieldIssues(
   let tools: Array<{ name?: unknown; inputSchema?: Record<string, unknown> }> = [];
   try {
     const manifest = await loadPublicToolManifest(storage, config, owner, filename, reader);
-    if (manifest.state === 'ok') tools = manifest.tools as typeof tools;
+    // An issue names the fields a tool accepts, so it is written only about the tools the publisher may
+    // read the description of (services/app/tools-readable.ts).
+    if (manifest.state === 'ok') {
+      tools = await toolsReadableByAccount(storage, config, { ownerName: owner, filename }, manifest.tools as typeof tools, reader && localAccountOf(reader));
+    }
   } catch (err) {
     // The check is advice on a publish that stands; a failed read leaves it out and says so in the log.
     logger.warn('skill tool fields: manifest not read', { binding, error: String(err) });
