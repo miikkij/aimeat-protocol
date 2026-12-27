@@ -7,6 +7,7 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-27 — AIMEAT_REUSE_CATALOGUES is pinned empty: no suite asks an open data catalogue on the internet.
  *   2026-12-26 — A start has no time limit on a developer's machine (helpers/start-limit.ts): the wait ends when
  *     the node answers or exits. A killed node gets five minutes to go, not five seconds.
  *   2026-12-26 — Each node writes its data exports into a folder of its own database, emptied with it.
@@ -435,6 +436,9 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         // No suite reaches AIMEAT's own package repository, the production default. e2e-package-catalogue
         // names the test node itself as its repository through the admin config, with its own key.
         AIMEAT_PACKAGE_REPOSITORY_URL: process.env.AIMEAT_PACKAGE_REPOSITORY_URL ?? '',
+        // The same for the open data catalogues a material search asks, on by default in production. A catalogue
+        // that answered one search and not the next turned e2e-stranger-lists red. Their reading is unit tested.
+        AIMEAT_REUSE_CATALOGUES: process.env.AIMEAT_REUSE_CATALOGUES ?? '',
 
         // ── Features that are opt-in in production and have to be ON to be provable ──
         // Capability publishing is 'disabled' by default in prod, so every capability assertion in

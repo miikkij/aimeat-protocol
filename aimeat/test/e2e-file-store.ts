@@ -20,6 +20,8 @@
  * @structure main() — own node on block 30500, fake S3 on block 30900
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store.ts
  * @version-history
+ *   2026-12-27 — Content classes are off on the suite's node: the text the node keeps of a file came to a
+ *     store before or after a move, by chance, and was one file more than a test counted.
  *   2026-12-27 — The operator's move into the database keeps a file above the upload limit in its store
  *     (security review portion 59, decision 2).
  *   2026-12-15 — Rule 2b: B's store is read after the refused private-address connect (still none).
@@ -96,6 +98,9 @@ async function startServer(s3: FakeS3): Promise<ChildProcess> {
         // The suite stores small text files in the stores, so they take every file; the default rule
         // (1 MB, video and audio) is proved in e2e-file-store-named.ts and by the file_store.min_mb test below.
         AIMEAT_FILE_STORE_MIN_MB: '0',
+        // With content classes on, the node reads a stored text in the background and stores what it read as
+        // one more file of the owner, some time after the upload answered. The tests count files, so it is off.
+        AIMEAT_CONTENT_CLASS: 'off',
         AIMEAT_FILE_STORE_OWNER_PRIVATE_ORIGINS: s3.url,
         AIMEAT_OWNER_FILE_STORES: 'self',
         AIMEAT_STORAGE_QUOTA_MB: '1',
@@ -128,8 +133,7 @@ async function main() {
     const setConfig = (path: string, value: unknown) => call('/v1/admin/config', { token: op.token, method: 'PUT', body: { changes: [{ path, value }] } });
     const ownStore = { kind: 's3', endpoint: s3.url, bucket: OWN_BUCKET, access_key_id: KEY_ID, secret_access_key: SECRET, takes: { min_mb: 0 } };
     const nodeObjects = () => s3.objects(NODE_BUCKET).filter(k => k.startsWith(NODE_PREFIX));
-    // The node also stores a text derivative of a text file (content classification), so an object is
-    // found by its bytes, not by counting.
+    // The names of the objects are the node's own, so an object is found by its bytes.
     const holding = (bucket: string, body: string) => s3.objects(bucket).filter(k => s3.get(bucket, k)?.body.toString() === body);
     try {
         console.log('\n=== Stored files in an S3 store ===\n');
@@ -173,7 +177,7 @@ async function main() {
             assert(holding(NODE_BUCKET, 'second version').length >= 1, 'the new bytes are not in the bucket');
             const read = await fetch(`${BASE}/v1/storage/notes/one.txt`, { headers: { Authorization: `Bearer ${A.token}` } });
             assert((await read.text()) === 'second version', 'the re-upload does not read back');
-            // The file's own old object is gone; what may hold the old text is the derivative, keyed apart.
+            assert(holding(NODE_BUCKET, text).length === 0, 'the old bytes are still in the bucket');
             const del = await call('/v1/storage/notes/one.txt', { token: A.token, method: 'DELETE' });
             await sleep(500);
             assert(del.status === 200, `delete ${del.status}`);
