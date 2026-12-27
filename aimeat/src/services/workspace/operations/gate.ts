@@ -213,11 +213,11 @@ import { decisionLogPrefix, gateDecisionId, pruneDecisionLog } from './decision-
 import {
   draftToPublish, firstPublishViolations, isFirstOfAnother, lostResult, namedVersionViolations, publishBatchUntilStored, publishUntilStored, storePublishes,
   type BatchAttempt, type BatchPublishItemResult, type LostPublish, type PublishRow,
-} from './publish-store.js';
+} from '../internal/publish-store.js';
 
 export type OrganismGate = ReturnType<typeof createOrganismGate>;
 
-export type { BatchPublishItemResult } from './publish-store.js';
+export type { BatchPublishItemResult } from '../internal/publish-store.js';
 
 /** The closure-bound helpers shared by every organism route group, MCP tool and service. Created once per router. */
 export function createOrganismGate(config: AimeatConfig, storage: Storage) {

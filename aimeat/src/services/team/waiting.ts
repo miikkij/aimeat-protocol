@@ -33,7 +33,7 @@ import { loadWorkspaceContent } from '../workspace/content.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 import { teamDisplayName } from './record.js';
-import { sameAccount } from './matters-read.js';
+import { sameAccount } from './internal/matters-read.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../place/agent-policy.js';
 import { localAccountOf } from '../../utils/gaii.js';

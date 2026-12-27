@@ -32,7 +32,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { agentDirectivesRouter } from '../../src/routes/agent-directives.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
-import { grantsOf } from '../../src/services/team/setup.js';
+import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { readTeamRecord, teamRecordKey, type TeamRecord } from '../../src/services/team/record.js';
 import { teamAgentGate } from '../../src/services/team/action-gate.js';
 import { addOrganismMember } from '../../src/services/invitations.js';

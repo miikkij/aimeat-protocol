@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A restore on a running server keeps every ended right ended (storage/backup/ended-rights.ts,
- *   ended-rights-apply.ts, revocations.ts; services/node-backup/history.ts), on SQLite, and on PostgreSQL
+ *   ended-rights-apply.ts, revocations.ts; services/node-backup/internal/history.ts), on SQLite, and on PostgreSQL
  *   when DATABASE_URL is set. F-0b9e9fca4a and F-9c3f5784a5.
  *
  *   Attack: after the backup a password is changed, a session signed out, an agent removed, a grant, a

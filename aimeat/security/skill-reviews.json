@@ -2,15 +2,15 @@
   "about": "When each skill (node:, project:) and each subagent (agent:, .claude/agents) was last read against the code it describes, and which files that code is. pnpm check:skill-reviews fails when a watched file changes after the review, so whoever changed the code re-reads the skill. Re-stamp after reading with: pnpm check:skill-reviews --record <name>. Reasoning: aimeat/scripts/check-skill-reviews.ts.",
   "skills": {
     "node:aimeat-handover": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-27",
       "watches": [
         "aimeat/src/services/handover/contract.ts",
         "aimeat/src/services/handover/topics.ts",
-        "aimeat/src/services/handover/place.ts",
+        "aimeat/src/services/handover/internal/place.ts",
         "aimeat/src/routes/handover/handover.ts",
         "aimeat/src/tool-catalog/definitions/help.ts"
       ],
-      "digest": "sha256:d93c8ed1bdd78419a624a590"
+      "digest": "sha256:363e2748363e74ae734d90d7"
     },
     "node:aimeat-package-fill": {
       "reviewedOn": "2026-12-27",
@@ -193,14 +193,14 @@
       "note": "What a proposal needs, who approves, the limits, when a rule asks to be looked at again and where an AI reads the rules are decided in these four files."
     },
     "node:aimeat-team-work": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-27",
       "watches": [
         "aimeat/src/services/team/proposals.ts",
         "aimeat/src/services/team/proposals-store.ts",
         "aimeat/src/services/team/start-message.ts",
         "aimeat/src/services/team/start-store.ts"
       ],
-      "digest": "sha256:1725869ed1349264e0b2455b",
+      "digest": "sha256:52ec560669679934e88e74ea",
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {
@@ -586,7 +586,7 @@
       "digest": "sha256:f0ae7e06de6e3f9a2d093bc6"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-27",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -596,7 +596,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:1da1bd5310ffb0b8876b2f6f"
+      "digest": "sha256:ba214d659240a67a767e8bb8"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-27",
@@ -1188,7 +1188,7 @@
     },
     "node:aimeat-agent-capability": {
       "aimeat/src/models/app-tool-schemas.ts": "f901e18c1bc1f564",
-      "aimeat/src/commerce/app-tool-catalog.ts": "7123c44b502c43f4",
+      "aimeat/src/commerce/app-tool-catalog.ts": "6995c2adb9b86460",
       "aimeat/src/services/extension/ctx-contract.ts": "dd8cadd7d4f90d94",
       "aimeat/src/services/connect-tunnel/push.ts": "8d6e5dde19f5f964",
       "aimeat/src/services/workspace-rows/row-service.ts": "3c31d0ea34e85f1c",
@@ -1322,9 +1322,9 @@
       "aimeat/src/tool-catalog/definitions/cultivar.ts": "0087405580f77343"
     },
     "node:aimeat-handover": {
-      "aimeat/src/services/handover/contract.ts": "8719ce3bc65b5fbb",
-      "aimeat/src/services/handover/topics.ts": "32bbe7180493fb9c",
-      "aimeat/src/services/handover/place.ts": "9594856c227b72ff",
+      "aimeat/src/services/handover/contract.ts": "471118335cf3025e",
+      "aimeat/src/services/handover/topics.ts": "388c6bbda8afa595",
+      "aimeat/src/services/handover/internal/place.ts": "3af0aabaea6b3b6f",
       "aimeat/src/routes/handover/handover.ts": "79debab466dcb598",
       "aimeat/src/tool-catalog/definitions/help.ts": "12d202e0f1eeb766"
     },
@@ -1403,9 +1403,9 @@
       "aimeat/src/services/open-items.ts": "d8c88610e0ebf151"
     },
     "node:aimeat-team-work": {
-      "aimeat/src/services/team/proposals.ts": "32d66095efa27c7b",
+      "aimeat/src/services/team/proposals.ts": "b4aeee32f896ae54",
       "aimeat/src/services/team/proposals-store.ts": "96b8180476bf1a2a",
-      "aimeat/src/services/team/start-message.ts": "d16a159e307d0994",
+      "aimeat/src/services/team/start-message.ts": "68a32f3a66bf00ff",
       "aimeat/src/services/team/start-store.ts": "1f71b795a82816af"
     }
   }

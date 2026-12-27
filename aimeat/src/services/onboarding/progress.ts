@@ -41,7 +41,7 @@
  *   v1.0.0 — 2026-08-11 — Extracted after the copied-logic check found the pair.
  */
 import type { Storage, AgentOnboardingRecord, AgentOnboardingStep, AgentRecord } from '../../storage/interface.js';
-import { checkAutoSteps, validateStep } from './validator.js';
+import { checkAutoSteps, validateStep } from './internal/validator.js';
 import { calculateReadiness } from '../readiness-scorer.js';
 import { emitChange } from '../event-bus.js';
 import { recordSelfReportedPlatform } from '../agent/profile-write.js';

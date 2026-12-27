@@ -33,7 +33,7 @@ import { connectForBackup } from '../../src/storage/backup/pg-backup.js';
 import { createBackup, verifyBackup } from '../../src/services/node-backup/create.js';
 import { checkRestore, restoreFromFile, runPendingRestore } from '../../src/services/node-backup/restore.js';
 import { BackupFileError, readBackupHeader, resealBackup, backupKeyFor } from '../../src/services/node-backup/container.js';
-import { captureSettings, isMachineSetting, parseEnvFile, planSettings } from '../../src/services/node-backup/settings.js';
+import { captureSettings, isMachineSetting, parseEnvFile, planSettings } from '../../src/services/node-backup/internal/settings.js';
 import { askRestore, backupsView, startBackup } from '../../src/services/node-backup/desk.js';
 import { addUploadPart, backupDir, finishUpload, listBackups, readPending, readRestoreNote, startUpload, writePending } from '../../src/services/node-backup/folder.js';
 

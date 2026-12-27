@@ -103,7 +103,7 @@ import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
 import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
 import { validatePackageComponents, packageInvalidRefusal } from './internal/package-validate.js';
 import { knowsPackage } from './package-read.js';
-import { liftOwnWithdrawal, liftWithdrawal, operatorWithdrawal, type Withdrawal } from './package-withdrawal-record.js';
+import { liftOwnWithdrawal, liftWithdrawal, operatorWithdrawal, type Withdrawal } from './internal/package-withdrawal-record.js';
 import { generateVersion, nextSeedVersion } from './internal/package-version.js';
 
 /**

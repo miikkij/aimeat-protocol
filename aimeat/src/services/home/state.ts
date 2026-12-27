@@ -73,7 +73,7 @@ import { loadOwnerAgents, loadOwnerOnboardings } from '../db/owner-identity.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
 import { readWelcome, type HomeWelcome } from './welcome.js';
-import { packageStartsFor, type PackageStart } from './package-starts.js';
+import { packageStartsFor, type PackageStart } from './internal/package-starts.js';
 
 /** The connection prerequisite; useful tasks and the optional webpage are available alongside it. */
 export const HOME_STEPS = ['first-agent'] as const;

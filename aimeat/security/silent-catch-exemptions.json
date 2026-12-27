@@ -1,7 +1,7 @@
 {
   "note": "How many silent-catch findings an eslint-disable directive suppresses in each file under src/ and public/. An exemption is a finding somebody chose to keep, so adding one has to be as visible as adding the finding: the gate refuses a file that holds more than its count, and refuses any directive with no reason after `--`. Counted from ESLint's own suppression record, so a block disable counts every finding it covers. Seeded 2026-10-16 with the developer's approval of the W25 acceptance criterion (\"per-line exemptions counted\"); the reasons are on the directives themselves and were not re-read when this was seeded. Removing one lowers its count; the gate names the gain so it can be locked in. Re-seeding forgives the lot.",
   "files": {
-    "src/services/folder-share/scan.ts": {
+    "src/services/folder-share/internal/scan.ts": {
       "count": 2,
       "reason": "2026-12-24: a place that does not exist has no real path, and a file that went away while its folder was read is not in the list. Both answer null, which the caller handles as absent; a folder of thousands of files would fill the log with files that were deleted in time."
     },

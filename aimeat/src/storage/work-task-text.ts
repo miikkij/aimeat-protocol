@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The sentence this server writes into the description of a task it made from a work
  *   request, which names the requester, and the one way to put another name in it. The task bridge
- *   (services/work/task-bridge.ts) composes it, and both storage providers rewrite it when the
+ *   (services/work/internal/task-bridge.ts) composes it, and both storage providers rewrite it when the
  *   requester's account is erased, here or at another server (Jouni, 2026-12-24).
  *
  *   ONLY THE COMPOSED SENTENCE IS READ. The provider can edit the description of their agent's task, and

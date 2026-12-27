@@ -19,7 +19,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { createPackageGroup } from '../../src/services/packages/compose/package-create.js';
 import { installPackage } from '../../src/services/packages/install/package-install.js';
-import { publishTeamSkill } from '../../src/services/team/setup.js';
+import { publishTeamSkill } from '../../src/services/team/internal/setup.js';
 import { createOrganismRecord } from '../../src/services/organism/lifecycle.js';
 import type { RoomWriter } from '../../src/services/quota/room.js';
 

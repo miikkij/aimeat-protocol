@@ -49,7 +49,7 @@ export const ax = (key, vars) => t('apx.' + key, vars);
 
 /** The six files of an export, in the order the summary lists them. */
 const SOURCES = ['ai-decision-reviews', 'organism-approvals', 'team-approvals', 'organism-decision-log', 'workflow-answers', 'action-trail'];
-/** The files that can hold rows when the export is of one organism (services/approvals-export/sources.ts). */
+/** The files that can hold rows when the export is of one organism (services/approvals-export/internal/sources.ts). */
 const ORGANISM_SOURCES = ['organism-approvals', 'team-approvals', 'organism-decision-log'];
 const LOCALES = new Set(['en', 'fi', 'es']);
 

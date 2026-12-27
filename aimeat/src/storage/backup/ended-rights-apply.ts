@@ -26,7 +26,7 @@
  *   WHAT THE REPLACED DATABASE NEVER HELD. When an earlier restore took the server back in time, or the
  *   backup comes from another machine that went on by itself, a right made after the two parted is
  *   missing in the replaced database because it never came there. It is not ended by that. `RestoreHistory`
- *   says when they parted (services/node-backup/history.ts). The other way round it is the same: what the
+ *   says when they parted (services/node-backup/internal/history.ts). The other way round it is the same: what the
  *   replaced database holds from before that moment and the backup lacks was removed on the backup's side.
  *
  *   WHICH SIDE IS NEWER (`Newer`). The replaced database, when it lived on from the backup, and also when

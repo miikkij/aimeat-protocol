@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { blockedIpReason, isLoopbackIp } from '../../src/utils/blocked-ip.js';
-import { checkSmtpHost } from '../../src/services/company/smtp-host-check.js';
+import { checkSmtpHost } from '../../src/services/company/internal/smtp-host-check.js';
 
 const saved = { egress: process.env.AIMEAT_ALLOW_PRIVATE_EGRESS, dev: process.env.AIMEAT_DEV_MODE };
 function publicNode(): void { process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'false'; delete process.env.AIMEAT_DEV_MODE; }

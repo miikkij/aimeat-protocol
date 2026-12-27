@@ -55,8 +55,8 @@
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { chatEnabled } from '../chat/session.js';
-import { HOME_BLOCKS } from './blocks-home.js';
-import { PORTAL_BLOCKS } from './blocks-portal.js';
+import { HOME_BLOCKS } from './internal/blocks-home.js';
+import { PORTAL_BLOCKS } from './internal/blocks-portal.js';
 import type { CapabilityName, SurfaceBlockDef } from './registry-types.js';
 import type { SurfaceId, SurfaceLayout, SurfaceBlockInstance } from './types.js';
 

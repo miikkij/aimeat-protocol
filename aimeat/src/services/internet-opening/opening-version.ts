@@ -27,7 +27,7 @@ import { intakeFormKey, type IntakeFormRef } from '../app/intake-forms.js';
 import { listOpenings, updateOpening, updateOpeners, withEvent, UNCHANGED, type OpeningCtx } from './opening-store.js';
 import { refreshOpenings } from './opening-registry.js';
 import { tellOperators, tellOwner } from './opening-notify.js';
-import { directOpening, openingMode } from './opening-policy.js';
+import { directOpening, openingMode } from './internal/opening-policy.js';
 import { REQUEST_DAYS, REMIND_DAYS, type InternetOpening } from './opening-types.js';
 
 const keys = (forms: IntakeFormRef[]) => new Set(forms.map(intakeFormKey));

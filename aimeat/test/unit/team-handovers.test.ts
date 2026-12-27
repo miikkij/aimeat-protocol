@@ -21,7 +21,7 @@ import { teamSetupForCaller, teamStatusForCaller, teamWaitingForCaller } from '.
 import { proposeToTeam } from '../../src/services/team/proposals.js';
 import { readTeamRecord, updateTeamRecord } from '../../src/services/team/record.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
-import { grantsOf } from '../../src/services/team/setup.js';
+import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { teamWeekRecords } from '../../src/services/team/weekly-report.js';
 import { shareTeamDecision } from '../../src/services/team/share-decision.js';
 import { askUnit, answerTeam } from '../../src/services/team/unit-links.js';

@@ -166,7 +166,7 @@ function getLegacyNodeKeyPath(): string {
 
 /**
  * The files this node's key can be in: its own path, and the old shared file when this node claimed it.
- * For the node backup (services/node-backup/settings.ts), which copies the file and puts it back.
+ * For the node backup (services/node-backup/internal/settings.ts), which copies the file and puts it back.
  */
 export function nodeKeyFiles(config: AimeatConfig): { own: string; legacy: string | null } {
   const legacy = getLegacyNodeKeyPath();

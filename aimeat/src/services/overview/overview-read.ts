@@ -64,7 +64,7 @@ import {
 } from './overview-types.js';
 import {
   dayOf, usageByActor, appUse, providerUse, workspaceActivity, organismsOf, dropUnreadable, ownOfferings, type ActivityReader,
-} from './overview-sources.js';
+} from './internal/overview-sources.js';
 import type { CallerContext } from '../caller-context.js';
 import { appPlaces } from '../data-map/app-places.js';
 import { usesFromIn } from '../federation/member-act/use-from.js';

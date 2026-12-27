@@ -2,7 +2,7 @@
  * @file test/unit/home-package-starts.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description packageStartsFor (src/services/home/package-starts.ts): the start app of each package
+ * @description packageStartsFor (src/services/home/internal/package-starts.ts): the start app of each package
  *   installed for the person, read from the install record's `landing_path`, with the app's shown name
  *   and address. Another owner's record, a record with no landing, a path that is not an app of the
  *   person and an app removed since are left out; the newest install comes first.
@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-12-13 — Initial (wish-omistajan-kotin-kym-paketin-paikalla-paketin-aloitus-ensin-e).
  */
 import { describe, it, expect } from 'vitest';
-import { packageStartsFor } from '../../src/services/home/package-starts.js';
+import { packageStartsFor } from '../../src/services/home/internal/package-starts.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

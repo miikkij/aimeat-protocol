@@ -46,11 +46,11 @@ import { chatLimit, chatRefusal, chatRule } from '../ai-permission/in-short.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { teamAgentGate } from './action-gate.js';
-import { forAiOf, identityOf, isOpenMatter, sameAccount, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
+import { forAiOf, identityOf, isOpenMatter, sameAccount, teamMatters, type TeamMatter, type TeamMatters } from './internal/matters-read.js';
 import { ProposalRefusal, teamOfCaller, teamProposalPath } from './proposals.js';
 import { readTeamRecord, readTeamRecordWithVersion, teamDisplayName, teamOrganisms, writeTeamRecord, type TeamRecord } from './record.js';
 import { giveWeekBack, sentThisWeek, startRecordOf, takeWeek, START_WEEK_MS } from './start-store.js';
-import { startMail, startMessageText, type StartExample, type StartExampleKind, type StartFacts } from './start-text.js';
+import { startMail, startMessageText, type StartExample, type StartExampleKind, type StartFacts } from './internal/start-text.js';
 import { TOOLS_QUESTION_PAGE } from './tools-question.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

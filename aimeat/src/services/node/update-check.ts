@@ -45,7 +45,7 @@ import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { compareVersions } from '../federation/overview.js';
 import { readChangelog, type ChangelogEntry } from '../page/body-live.js';
-import { asReleaseDate, buildNodeUpdatePrompt, type InstallMethod } from './update-prompt.js';
+import { asReleaseDate, buildNodeUpdatePrompt, type InstallMethod } from './internal/update-prompt.js';
 
 const PACKAGE = 'aimeat';
 const DEFAULT_REGISTRY = 'https://registry.npmjs.org';

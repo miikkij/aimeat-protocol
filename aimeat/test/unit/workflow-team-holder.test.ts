@@ -22,7 +22,7 @@ import { getWorkflow, listWorkflows } from '../../src/services/workflow/store.js
 import { holderReads, personalRefusal, tellHolderLeft, usableDefs } from '../../src/services/workflow/team-holder.js';
 import { EARLIER_HOLDERS_MAX, claimTeamEntry, forgetTeamHolder, readTeamEntry, setTeamEntry } from '../../src/services/workflow/team-registry.js';
 import { readTeamWorkflow } from '../../src/services/workflow/team-store.js';
-import { collectApprovalRows } from '../../src/services/approvals-export/sources.js';
+import { collectApprovalRows } from '../../src/services/approvals-export/internal/sources.js';
 import { readActiveRuns } from '../../src/services/workflow/lifecycle.js';
 import { until } from '../helpers/workflow-engine-unit.js';
 import { ORG, TEAM_NODE, WS, questionStep, workflowTeamUnit } from '../helpers/workflow-team-unit.js';

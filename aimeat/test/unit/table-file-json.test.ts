@@ -2,13 +2,13 @@
  * @file test/unit/table-file-json.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The table inside a JSON file (src/services/table-file/json-rows.ts) and what a file from
+ * @description The table inside a JSON file (src/services/table-file/internal/json-rows.ts) and what a file from
  *   the web is by its first bytes (src/services/dataproduct/source-url.ts kindOfBytes).
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: material is taken into a project).
  */
 import { describe, expect, it } from 'vitest';
-import { readTableFile } from '../../src/services/table-file/reader.js';
+import { readTableFile } from '../../src/services/table-file/internal/reader.js';
 import { kindOfBytes } from '../../src/services/dataproduct/source-url.js';
 
 const limits = { maxBytes: 1e8, maxRows: 100, maxChars: 1e7 };

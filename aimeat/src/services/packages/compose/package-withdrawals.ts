@@ -45,7 +45,7 @@ import { emitChange } from '../../event-bus.js';
 import { packageLink } from '../../notifications/links.js';
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import { logger } from '../../../utils/logger.js';
-import { operatorWithdrawal, recordWithdrawal, type Withdrawal } from './package-withdrawal-record.js';
+import { operatorWithdrawal, recordWithdrawal, type Withdrawal } from './internal/package-withdrawal-record.js';
 
 type Fail = { ok: false; status: number; code: string; message: string };
 

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A backup file made before a setting was on the list of one machine's own settings holds
  *   it as an ordinary one. The restore does not write it, and names it for the operator
- *   (services/node-backup/settings.ts, restore.ts).
+ *   (services/node-backup/internal/settings.ts, restore.ts).
  *
  *   Usage: an ordinary setting of the same file is written, and a value this server has stays.
  *   Attack: a file whose settings would start a program or load code here.
@@ -18,12 +18,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { AimeatConfig } from '../../src/config.js';
-import type * as SettingsModule from '../../src/services/node-backup/settings.js';
+import type * as SettingsModule from '../../src/services/node-backup/internal/settings.js';
 
 const OLDER: Record<string, string> = { AIMEAT_MCP_STDIO_ENABLED: 'true', AIMEAT_MCP_STDIO_ALLOWED_COMMANDS: 'npx', NODE_OPTIONS: '--require /tmp/x.js', https_proxy: 'http://p:1' };
 
 // The list as it was when the file was made: these four went into the file as ordinary settings.
-vi.mock('../../src/services/node-backup/settings.js', async (original) => {
+vi.mock('../../src/services/node-backup/internal/settings.js', async (original) => {
     const real = await original<typeof SettingsModule>();
     const captureSettings: typeof real.captureSettings = (config, env, envFile) => {
         const got = real.captureSettings(config, env, envFile);

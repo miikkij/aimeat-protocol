@@ -26,7 +26,7 @@ import { packagesRouter } from '../../src/routes/packages.js';
 import { registerPackageTools } from '../../src/mcp/packages.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
 import { installPackage } from '../../src/services/packages/install/package-install.js';
-import { withdrawnVersions } from '../../src/services/packages/compose/package-withdrawal-record.js';
+import { withdrawnVersions } from '../../src/services/packages/compose/internal/package-withdrawal-record.js';
 import { repositoryListing } from '../../src/services/packages/sale/package-entitlements.js';
 import { NS_PACKAGE_ACCOUNT_SALES, saleKey } from '../../src/services/packages/sale/package-account-entitlement.js';
 import { NS_UPDATE_NOTICES } from '../../src/services/packages/compose/internal/package-notices.js';

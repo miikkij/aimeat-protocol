@@ -18,7 +18,7 @@ vi.mock('node:child_process', async (orig) => ({
 
 import { loadConfig } from '../../src/config.js';
 import { NODE_MODE_DEFAULTS, nodeModeVariables } from '../../src/config/node-mode.js';
-import { captureSettings, planSettings } from '../../src/services/node-backup/settings.js';
+import { captureSettings, planSettings } from '../../src/services/node-backup/internal/settings.js';
 
 let saved: NodeJS.ProcessEnv;
 const bare = () => {

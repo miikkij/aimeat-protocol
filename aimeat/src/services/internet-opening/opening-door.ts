@@ -20,7 +20,7 @@
 import type { CallerContext } from '../caller-context.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { requestOpening, ineligible, checkDays, type OpeningActor, type OpeningResult, type OpeningOutcome } from './opening-service.js';
-import { openingMode } from './opening-policy.js';
+import { openingMode } from './internal/opening-policy.js';
 import type { OpeningCtx } from './opening-store.js';
 import type { InternetOpening } from './opening-types.js';
 

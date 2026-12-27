@@ -73,7 +73,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord } from '../../storage/interface.js';
 import { settlePayment } from '../morsel.js';
-import { createTaskFromWork, keepTaskWithItsWork } from './task-bridge.js';
+import { createTaskFromWork, keepTaskWithItsWork } from './internal/task-bridge.js';
 import { knownWork, workNotFound } from './known-to.js';
 import { isWorkPayload, WORK_METADATA_MAX_BYTES, WORK_OUTPUT_NOT_OBJECT } from './work-payload.js';
 import { emitChange } from '../event-bus.js';

@@ -8,7 +8,7 @@
 // out. Nothing is filtered when the AIMEAT starts: what the person writes in their own .env counts.
 //
 // The server's own backup has the same list as MACHINE_RE in
-// aimeat/src/services/node-backup/settings.ts; a test here compares the two.
+// aimeat/src/services/node-backup/internal/settings.ts; a test here compares the two.
 //
 // 2026-12-26: whether the AIMEAT may start tool programs, and the proxy in front of it, stay as this
 //   computer's own .env has them, as in the server's list.
@@ -170,7 +170,7 @@ mod tests {
 
     /// The names and the endings in the server's own list, read from its source.
     fn servers_list() -> (Vec<String>, Vec<String>) {
-        let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../aimeat/src/services/node-backup/settings.ts")).unwrap();
+        let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../aimeat/src/services/node-backup/internal/settings.ts")).unwrap();
         let line = source.lines().find(|l| l.starts_with("const MACHINE_RE = ")).expect("the server names its list MACHINE_RE").to_string();
         let group = |open: &str| -> Vec<String> {
             let from = line.find(open).unwrap_or_else(|| panic!("no {open} in {line}")) + open.len();

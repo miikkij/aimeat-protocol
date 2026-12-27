@@ -13,7 +13,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { csvCell } from '../../src/utils/csv-cell.js';
 import { billingToCsv, type MonthlyBilling } from '../../src/services/ledger/billing.js';
-import { csvCell as approvalsCell } from '../../src/services/approvals-export/files.js';
+import { csvCell as approvalsCell } from '../../src/services/approvals-export/internal/files.js';
 
 let toCsvBlob: (headers: string[], rows: unknown[][]) => Blob;
 beforeAll(async () => {

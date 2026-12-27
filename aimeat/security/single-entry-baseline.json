@@ -834,7 +834,7 @@
         "count": 2,
         "why": "A scheduled run's task (two code paths); the file dispatches its own webhook and wake (dispatchWebhookEvent, emitDelivery)."
       },
-      "src/services/work/task-bridge.ts": {
+      "src/services/work/internal/task-bridge.ts": {
         "count": 1,
         "why": "The work-market bridge's task for an accepted offer; the file sends its own wake (emitDelivery)."
       },

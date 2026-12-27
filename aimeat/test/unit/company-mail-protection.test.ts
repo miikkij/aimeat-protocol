@@ -18,7 +18,7 @@ import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The server under test answers on this machine; for these tests it is a server somewhere on the internet.
-vi.mock('../../src/services/company/smtp-host-check.js', () => ({
+vi.mock('../../src/services/company/internal/smtp-host-check.js', () => ({
   checkSmtpHost: async () => ({ ok: true, address: '127.0.0.1' }), isListedPrivateHost: () => false,
 }));
 vi.mock('../../src/utils/blocked-ip.js', async (original) => ({ ...(await original<typeof import('../../src/utils/blocked-ip.js')>()), isLoopbackIp: () => false }));

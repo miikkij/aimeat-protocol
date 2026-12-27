@@ -2,7 +2,7 @@
  * @file src/data/team-kit.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a team set up by services/team/setup.ts starts with, in the three languages the
+ * @description What a team set up by services/team/internal/setup.ts starts with, in the three languages the
  *   node ships: three workspaces (shared knowledge, decisions, waiting for a person), the first text
  *   of the team context, and the team skill every member's AI reads to know how the team works.
  *

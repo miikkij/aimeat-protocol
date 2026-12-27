@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The content risk marks of the rows of one answer whose words another account wrote, for a
  *   list the node builds from its own tables and not from stored content: the waiting list of the home
- *   (services/home/waiting-risk.ts) and Ask someone who knows (services/help/internal/risk.ts). The caller says of
+ *   (services/home/internal/waiting-risk.ts) and Ask someone who knows (services/help/internal/risk.ts). The caller says of
  *   each row whether somebody else wrote it. One risk read for all rows. The person in person gets no
  *   field, and a row of the person's own words is left as it is.
  *
@@ -13,7 +13,7 @@
  * @structure WrittenRow · writtenByOther(caller, writer) · withWrittenRisk(deps, caller, rows)
  * @usage const marked = await withWrittenRisk(deps, caller, rows.map(r => ({ row: r, outside: writtenByOther(caller, r.author), ref: `x:${r.id}`, words: [r.text] })));
  * @version-history
- *   v1.0.0 — 2026-12-26 — Moved out of services/home/waiting-risk.ts, for the help inbox too (security
+ *   v1.0.0 — 2026-12-26 — Moved out of services/home/internal/waiting-risk.ts, for the help inbox too (security
  *     review portion 79, lead 6).
  */
 import type { AimeatConfig } from '../../config.js';

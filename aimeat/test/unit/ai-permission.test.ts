@@ -18,7 +18,7 @@ import { agentSessionCaller, callerFromAuth, type CallerContext } from '../../sr
 import { readerFor, systemReader } from '../../src/services/classification/reader.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
-import { grantsOf } from '../../src/services/team/setup.js';
+import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { readTeamRecord, type TeamRecord } from '../../src/services/team/record.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
 import { runWeeklyStartMessages, sendStartMessages, setWeeklyStart } from '../../src/services/team/start-message.js';

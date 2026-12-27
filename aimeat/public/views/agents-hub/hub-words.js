@@ -93,7 +93,7 @@ export function taskWord(status) {
   return w('task.queued', 'Queued');
 }
 
-/** Where a task came from (services/home/agent-work-feed.ts originOf). */
+/** Where a task came from (services/home/internal/agent-work-feed.ts originOf). */
 export function originWord(origin) {
   if (origin === 'schedule') return w('origin.schedule', 'routine');
   if (origin === 'workflow') return w('origin.workflow', 'workflow');

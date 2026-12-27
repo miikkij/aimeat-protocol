@@ -37,7 +37,7 @@ import { memoryTarget } from '../classification/labels.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { recordWriter } from '../place/own-namespace.js';
 import { isOrganismOwner } from '../place/owners.js';
-import { identityOf, latestRecords, matterById, mayReadPlace, withoutHeld, type TeamMatter } from './matters-read.js';
+import { identityOf, latestRecords, matterById, mayReadPlace, withoutHeld, type TeamMatter } from './internal/matters-read.js';
 import { teamOfCaller } from './proposals.js';
 import { readTeamRecord, teamDisplayName, type TeamRecord, type TeamShares } from './record.js';
 import { activeLink, teamUnitPath } from './unit-links.js';

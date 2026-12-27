@@ -26,7 +26,7 @@
  *   THE WHOLE LIST (`all`). The Agents page (canvas K1, 2026-12-12) lists every agent, so `all` lists
  *   every worker and every connected agent, reads each worker's definition, and adds the person's
  *   recent work across all agents and the agents whose last two tasks failed
- *   (services/home/agent-work-feed.ts).
+ *   (services/home/internal/agent-work-feed.ts).
  *
  *   WHAT AN AGENT IS, in the fields the record already has, never in a kind of its own (decision
  *   decision-agentin-tunnukset-ja-hello-integraation-kyvykkyyskoe-viisi-l, ruling 2, 2026-12-13):
@@ -79,7 +79,7 @@ import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { stoppedView } from '../agent/stop-rules.js';
 import { publicCapabilityMap } from '../onboarding/capability-test.js';
-import { readRecentWork, failingAgents, type WorkItem } from './agent-work-feed.js';
+import { readRecentWork, failingAgents, type WorkItem } from './internal/agent-work-feed.js';
 import { isAnchor } from '../agent/anchor.js';
 
 /** How many of the person's newest tasks the whole list reads for `recent` and `failing`. */

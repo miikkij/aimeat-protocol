@@ -44,12 +44,12 @@ import { readerFor } from '../classification/reader.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
-import { forAiOf, isOpenMatter, teamMatters, type TeamMatter } from './matters-read.js';
+import { forAiOf, isOpenMatter, teamMatters, type TeamMatter } from './internal/matters-read.js';
 import { oneLine } from './record.js';
 import { noteTeamAct } from './start-store.js';
 import { teamContextRecord, teamStatusFor } from './status.js';
 import { teamWaitingFor } from './waiting.js';
-import { workLinesFor } from './prompt-work.js';
+import { workLinesFor } from './internal/prompt-work.js';
 import { toolsInShort } from './tools.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

@@ -17,6 +17,8 @@
  * @usage  pnpm check:locales           (exit 1 on any violation)
  *         pnpm check:locales --list    (coverage only, always exit 0)
  * @version-history
+ *   v1.8.1 — 2026-12-27 — The two block files are read from surface-layout/internal/, and a missing
+ *     registry file fails the check instead of being skipped.
  *   v1.8.0 — 2026-11-22 — PICTURE_WORDS gets the pictures the Settings and admin pages used in
  *     place of a name (turned away, käännyttää and torjua for refused, the federation book, rung,
  *     parked, the paste, kylvää, naapuri, tarjoilla, miehistö and the like), with its own baseline
@@ -99,9 +101,9 @@ function missingScopeLabels(en: Record<string, unknown>): string[] {
 function missingBlockWords(en: Record<string, unknown>): string[] {
   const base = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'services', 'surface-layout');
   const out: string[] = [];
-  for (const file of ['blocks-portal.ts', 'blocks-home.ts', 'registry.ts']) {
-    let src: string;
-    try { src = readFileSync(join(base, file), 'utf-8'); } catch { continue; }
+  for (const file of ['internal/blocks-portal.ts', 'internal/blocks-home.ts', 'registry.ts']) {
+    // A registry file that moved fails here: skipping it would leave its blocks unchecked.
+    const src = readFileSync(join(base, file), 'utf-8');
     for (const m of src.matchAll(/^\s{8}id: '([a-z-]+\.[a-z-]+)',$/gm)) {
       const id = m[1];
       for (const word of ['label', 'summary']) {

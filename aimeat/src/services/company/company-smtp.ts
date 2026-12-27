@@ -67,7 +67,7 @@
 import { createTransport } from 'nodemailer';
 import { isIP, Socket } from 'node:net';
 import { isLoopbackIp } from '../../utils/blocked-ip.js';
-import { checkSmtpHost, isListedPrivateHost } from './smtp-host-check.js';
+import { checkSmtpHost, isListedPrivateHost } from './internal/smtp-host-check.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CompanySmtpRecord, CompanySmtpPublic, CompanySmtpAuthMethod } from '../../models/company-smtp-schemas.js';
@@ -119,7 +119,7 @@ export async function setCompanySmtp(
 
   const host = (input.host ?? '').trim();
   if (!host || host.length > 253) throw new CompanyError('INVALID_SMTP', 400, 'host is required');
-  // A private-network host only when the operator listed it (services/company/smtp-host-check.ts).
+  // A private-network host only when the operator listed it (services/company/internal/smtp-host-check.ts).
   const checked = await checkSmtpHost(host, config.companySmtpPrivateHosts);
   if (!checked.ok) throw new CompanyError(checked.code, 400, checked.message);
   const fromAddress = (input.fromAddress ?? '').trim().toLowerCase();

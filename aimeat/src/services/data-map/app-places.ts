@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Where an app keeps its data, read from what the node already has: the app's data map and
  *   the workspaces an install made for it. The one reader of those statements, so the overview
- *   (services/overview/overview-sources.ts), the links between apps and data products
+ *   (services/overview/internal/overview-sources.ts), the links between apps and data products
  *   (services/dataproduct/data-links.ts) and the personal data check of a public package
  *   (services/datapackage/personal-guard.ts) answer the same for one app.
  *
@@ -17,7 +17,7 @@
  * @structure AppPlace · placesOfMap · appIdOfMapKey · statedPlaces · ownDataMaps · appPlaces · familyMatches · namesExtension
  * @usage const places = placesOfMap(map); // [{ organismId, workspaceId }]
  * @version-history
- *   v1.0.0 — 2026-12-22 — Initial. appPlaces moved here from services/overview/overview-sources.ts,
+ *   v1.0.0 — 2026-12-22 — Initial. appPlaces moved here from services/overview/internal/overview-sources.ts,
  *     familyMatches from services/dataproduct/internal/sources-memory.ts and namesExtension from
  *     services/datapackage/personal-guard.ts. appPlaces reads every workspace a row names (it read the
  *     first) and the workspaces an install made.

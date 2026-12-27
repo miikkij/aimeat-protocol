@@ -13,7 +13,7 @@
  *   THE NOTE names, per right (ended-rights.ts), three things. `cells`: a value of the backup that stands
  *   in place of another one, as a digest. `taken`: a row the restore took away. `brought`: an account only
  *   the backup had. Everything else in the database is as somebody left it. Rows, columns and values stand
- *   in it as digests, never as themselves, and it is a private file (services/node-backup/history.ts).
+ *   in it as digests, never as themselves, and it is a private file (services/node-backup/internal/history.ts).
  *
  *   THE NARROWER RIGHT. When nothing says which of two sides is newer, a list of permissions is what both
  *   allow, a switch is on when both have it on, and a stop on either side counts.

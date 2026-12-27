@@ -48,7 +48,7 @@ import { w, isTalkAi, taskWord, originWord, trailLine } from '/views/agents-hub/
 
 const when = (iso) => (iso ? `${dateTime(iso, { dateStyle: 'short', timeStyle: 'short' })} · ${ago(iso)}` : '');
 
-/** Where a task came from, read from its scope rows as services/home/agent-work-feed.ts reads them. */
+/** Where a task came from, read from its scope rows as services/home/internal/agent-work-feed.ts reads them. */
 function originOfTask(task) {
   const names = new Set((task.scope ?? []).map((s) => s?.name));
   if (names.has('schedule')) return 'schedule';

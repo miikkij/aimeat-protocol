@@ -11,7 +11,7 @@
  */
 import { PassThrough } from 'node:stream';
 import { ZipArchive } from 'archiver';
-import type { Parts } from '../../src/services/table-file/xlsx-rows.js';
+import type { Parts } from '../../src/services/table-file/internal/xlsx-rows.js';
 
 export const inline = (ref: string, text: string): string => `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
 

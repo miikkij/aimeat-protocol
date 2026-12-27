@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description One person, however their account name is written: in a team setup (`Bob`), and in the
  *   `for` of a matter that waits (`bob@node`, a name that is in the team no more). Also who sees an
- *   agent's held act in the list of what waits (services/team/setup.ts, changes.ts, waiting.ts,
+ *   agent's held act in the list of what waits (services/team/internal/setup.ts, changes.ts, waiting.ts,
  *   start-message.ts), and which teams a decision is shared with (share-decision.ts, transfer.ts).
  * @usage pnpm exec vitest run test/unit/team-account-names.test.ts
  * @version-history

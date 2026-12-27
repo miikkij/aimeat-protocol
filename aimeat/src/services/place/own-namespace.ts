@@ -9,7 +9,7 @@
  *
  *   WHO WRITES IT. No memory route and no MCP tool resolves a write target to this namespace
  *   (services/write-target.ts answers the caller's own identity or their owner's). The writers are
- *   services/handover/place.ts (a document a member handed over, the workspace that holds those
+ *   services/handover/internal/place.ts (a document a member handed over, the workspace that holds those
  *   documents, the organism's handover state record), the rebuild of a lost workspace
  *   (services/workspace/operations/lost-workspaces.ts), the workspace meta writer,
  *   which writes where the registry copy is held (services/workspace/meta.ts), and

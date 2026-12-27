@@ -159,7 +159,7 @@ describe('an earlier review', () => {
         await review(IN_PERSON, id, { outcome: 'confirmed' });
         const now = (await read(id)).record.review;
         expect(now?.history?.map(h => [h.by, h.outcome])).toEqual([[`checker#${ALICE}`, 'confirmed'], [ALICE, 'overridden']]);
-        const { collectApprovalRows } = await import('../../src/services/approvals-export/sources.js');
+        const { collectApprovalRows } = await import('../../src/services/approvals-export/internal/sources.js');
         const { rows } = await collectApprovalRows({ storage: node.storage, config: node.config }, { reach: 'own', ownerGhii: ALICE, span: {}, maxRows: 100 });
         expect(rows.filter(r => r.source === 'ai-decision-reviews').map(r => r.verdict).sort()).toEqual(['confirmed', 'confirmed', 'overridden']);
     });

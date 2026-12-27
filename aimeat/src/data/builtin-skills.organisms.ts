@@ -37,7 +37,7 @@
  *   2026-11-29 — "Who can see and change what" has an app's own join button: join_apps and
  *     organism:join (services/organism/operations/app-join.ts).
  *   2026-11-14 — A team with people, or several teams at once, is set up with aimeat_team_setup
- *     (services/team/setup.ts).
+ *     (services/team/internal/setup.ts).
  *   2026-11-12 — "Who can see and change what" has asking for access: aimeat_access_request,
  *     aimeat_organism_join_requests, aimeat_organism_join_request_review and access_requests.
  *   2026-11-11 — "Who can see and change what" names aimeat_organism_agent_attach and _detach for the

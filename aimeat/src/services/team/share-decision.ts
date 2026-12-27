@@ -39,7 +39,7 @@ import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { emitChange } from '../event-bus.js';
 import { knownOrganism } from '../place/known-to.js';
 import { readTeamRecord, teamDisplayName } from './record.js';
-import { keepLabel } from './copy-label.js';
+import { keepLabel } from './internal/copy-label.js';
 import { ProposalRefusal } from './proposals.js';
 import type { TeamDoorFailure } from './prompt.js';
 import { heldRecords } from '../content/risk-titles.js';

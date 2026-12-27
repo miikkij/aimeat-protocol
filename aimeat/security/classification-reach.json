@@ -1544,14 +1544,14 @@
       },
       "why": "Reviewed 2026-12-05 (approvals export): the download link of the one ZIP file of the caller's own ready approvals export, minted only for a person in person who still holds the reach's right (an agent gets none). It names the export's file, not a stored file. 2026-12-06: the two key listings count an organism's decision-log records for the page; keys only, no content."
     },
-    "src/services/approvals-export/sources.ts": {
+    "src/services/approvals-export/internal/sources.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1,
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-12-05 (approvals export), the node's own read: an organism's decision-log rows (who, when, a sentence read as a verdict and a kind, the ids it names), and the keys of the workflow definitions of the node, from which only the owner and the workflow id are taken to read each one's answered questions. No record's content goes into the export: a row is the event and its ground, the text of a suggestion in a log sentence is cut, and in the whole node's reach the subject and the note are left empty."
     },
-    "src/services/approvals-export/workflow-answers.ts": {
+    "src/services/approvals-export/internal/workflow-answers.ts": {
       "reads": {
         "getMemory": 2,
         "listMemory": 2
@@ -2225,7 +2225,7 @@
       "reads": {
         "listMemory": 2
       },
-      "why": "Written 2026-12-22, the node's own read: the owner's apps' data map documents (public by definition, tag datamap) and the workspaces an install recorded for an app (tag app-workspaces), from which the organism and workspace ids are taken. The overview keeps only the places its reader is a member of; the links between apps and data products use them to match a product's source and answer no id. The data map read moved here from services/overview/overview-sources.ts and services/dataproduct/consumers.ts."
+      "why": "Written 2026-12-22, the node's own read: the owner's apps' data map documents (public by definition, tag datamap) and the workspaces an install recorded for an app (tag app-workspaces), from which the organism and workspace ids are taken. The overview keeps only the places its reader is a member of; the links between apps and data products use them to match a product's source and answer no id. The data map read moved here from services/overview/internal/overview-sources.ts and services/dataproduct/consumers.ts."
     },
     "src/services/data-map/data-map-access.ts": {
       "reads": {
@@ -3289,7 +3289,7 @@
       },
       "why": "Reviewed 2026-10-25 (agent goals), the node's own read: the minute sweep lists the goal records (agent-goals.*, reserved, written only by services/goals) to return stuck work, end expired goals and start clock rounds. Shown to nobody here."
     },
-    "src/services/handover/place.ts": {
+    "src/services/handover/internal/place.ts": {
       "reads": {
         "getMemory": 3
       },
@@ -3322,7 +3322,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Onboarding marker records."
     },
-    "src/services/home/package-starts.ts": {
+    "src/services/home/internal/package-starts.ts": {
       "reads": {
         "listMemory": 1
       },
@@ -3889,7 +3889,7 @@
       },
       "why": "Moved unchanged from src/routes/agent-onboarding.ts on 2026-11-13 (structure programme 2026-11, unit 4). Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Existence checks on commands, config and tag records; no values are returned."
     },
-    "src/services/onboarding/validator.ts": {
+    "src/services/onboarding/internal/validator.ts": {
       "reads": {
         "getMemory": 2,
         "listMemory": 1
@@ -3976,7 +3976,7 @@
       },
       "why": "Reviewed 2026-11-04 (codebase analysis 2026-11-03, HA 1.5), the node's own read: the stored outbox entries in system@<node> (webhook and mail retries the node itself wrote), listed to resume them at boot and to free this process's claims at shutdown; nothing is handed to a caller."
     },
-    "src/services/overview/overview-sources.ts": {
+    "src/services/overview/internal/overview-sources.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 1
       },
@@ -4096,7 +4096,7 @@
       },
       "why": "Reviewed 2026-10-02, the node's own read: the composer's own tool list for an app they put in a package, copied into the package without prices. Tool names and schemas are the app's interface, not classified content, and the composer reads their own record."
     },
-    "src/services/packages/compose/package-withdrawal-record.ts": {
+    "src/services/packages/compose/internal/package-withdrawal-record.ts": {
       "reads": {
         "getMemory": 1,
         "listMemory": 1
@@ -4854,7 +4854,7 @@
       },
       "why": "Reviewed 2026-12-24, the node's own read, when a receiving team is deleted: the sender's item that names the ended handover is written back as an open matter of its own team, and nothing of it is shown to anyone. The item a caller asks for is read in matters-read.ts."
     },
-    "src/services/team/matters-read.ts": {
+    "src/services/team/internal/matters-read.ts": {
       "reads": {
         "listAllMemory": 1
       },
@@ -5313,7 +5313,7 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors. 2026-12-23: the second read (listAllMemory) loads the same rows by their exact keys when the caller names them, and they pass the same reader."
     },
-    "src/services/workspace/operations/publish-store.ts": {
+    "src/services/workspace/internal/publish-store.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 2
       },

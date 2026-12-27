@@ -34,9 +34,9 @@ import { ExportStopped } from '../owner-export/build.js';
 import { exportFolderPath } from '../owner-export/folders.js';
 import { VolumeWriter, type ExportVolume } from '../owner-export/zip-volumes.js';
 import type { ApprovalsExportResult, ExportJob } from '../owner-export/job-store.js';
-import { cutRows } from './rows.js';
-import { CollectStopped, collectApprovalRows } from './sources.js';
-import { buildExportFiles } from './files.js';
+import { cutRows } from './internal/rows.js';
+import { CollectStopped, collectApprovalRows } from './internal/sources.js';
+import { buildExportFiles } from './internal/files.js';
 
 export interface BuildDeps { storage: Storage; config: AimeatConfig }
 

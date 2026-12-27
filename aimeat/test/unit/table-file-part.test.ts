@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TableAsk } from '../../src/services/table-file/contract.js';
 import { readTable, surveyTable } from '../../src/services/table-file/read-bounded.js';
-import { readTableFile } from '../../src/services/table-file/reader.js';
+import { readTableFile } from '../../src/services/table-file/internal/reader.js';
 import { inline, sheetXml, workbookXml, xlsxOf } from '../helpers/xlsx-parts.js';
 
 const LIMITS = { maxBytes: 1e8, maxRows: 3, maxChars: 1e6 };

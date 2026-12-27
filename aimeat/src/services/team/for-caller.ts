@@ -24,14 +24,14 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
 import { readerFor } from '../classification/reader.js';
-import { parseTeamSetup, planOrApplyTeams, type TeamOutcome } from './setup.js';
+import { parseTeamSetup, planOrApplyTeams, type TeamOutcome } from './internal/setup.js';
 import { teamStatusFor, type TeamStatus } from './status.js';
 import { teamWaitingFor } from './waiting.js';
 import { readUnitView } from './unit-view.js';
 import { waitingIn } from './unit-waiting.js';
 import { handoverWaiting } from './handover-view.js';
 import { toolsInShort } from './tools.js';
-import { teamToDecide, type TeamToDecide } from './to-decide.js';
+import { teamToDecide, type TeamToDecide } from './internal/to-decide.js';
 
 export interface TeamDoorRefusal { ok: false; status: number; code: string; message: string }
 type Deps = { storage: Storage; config: AimeatConfig };

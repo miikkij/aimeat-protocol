@@ -42,7 +42,7 @@ import { accountsNow, AccountGoneError } from '../account/late-write.js';
 import { readOpening, updateOpening, updateOpeners, openersInForce, withEvent, UNCHANGED, type OpeningCtx } from './opening-store.js';
 import { refreshOpenings } from './opening-registry.js';
 import { tellOperators, tellOwner } from './opening-notify.js';
-import { openingMode, directOpening } from './opening-policy.js';
+import { openingMode, directOpening } from './internal/opening-policy.js';
 import { REQUEST_DAYS, type InternetOpening, type OpenersRecord, type OpeningRequest } from './opening-types.js';
 import { managedIntakeForms, intakeFormKey, type IntakeFormRef } from '../app/intake-forms.js';
 

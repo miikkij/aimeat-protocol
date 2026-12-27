@@ -33,7 +33,7 @@ import { teamLang } from '../../data/team-kit.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { readItem, receiversOf, sentItem, takenItemId, teamHandoverPath, workOf } from './handovers.js';
-import { identityOf, isOpenMatter, mayReadPlace } from './matters-read.js';
+import { identityOf, isOpenMatter, mayReadPlace } from './internal/matters-read.js';
 import { ProposalRefusal, teamOfCaller } from './proposals.js';
 import { readTeamRecord, teamDisplayName, type HandoverCheck, type IncomingWork, type TeamRecord } from './record.js';
 import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';

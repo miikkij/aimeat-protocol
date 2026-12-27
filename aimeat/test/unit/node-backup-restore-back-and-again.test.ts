@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description More than one restore on the same server: which side is the newer one
- *   (services/node-backup/history.ts, storage/backup/restore-left.ts, ended-rights-apply.ts), on SQLite,
+ *   (services/node-backup/internal/history.ts, storage/backup/restore-left.ts, ended-rights-apply.ts), on SQLite,
  *   and on PostgreSQL when DATABASE_URL is set.
  *
  *   Attack: a role, a permission, a passkey or a running agent that somebody took away after a restore does
@@ -36,7 +36,7 @@ import { connectForBackup } from '../../src/storage/backup/pg-backup.js';
 import { createBackup } from '../../src/services/node-backup/create.js';
 import { restoreFromFile } from '../../src/services/node-backup/restore.js';
 import { backupDir } from '../../src/services/node-backup/folder.js';
-import { parseEnvFile } from '../../src/services/node-backup/settings.js';
+import { parseEnvFile } from '../../src/services/node-backup/internal/settings.js';
 import { decrypt, encrypt, getEncryptionKey } from '../../src/services/encryption.js';
 import { issueFirstLoginKeyCredentials } from '../../src/services/key-credentials.js';
 import { logger } from '../../src/utils/logger.js';

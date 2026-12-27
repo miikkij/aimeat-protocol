@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import { SlotPool } from '../slot-pool.js';
 import { ContainedWorker } from '../isolation/contained-worker.js';
 import { TableFileError, fileTooLarge, type PreviewRead, type TableAsk, type TableFileLimits, type TableRead, type TableSurvey } from './contract.js';
-import type { FromReader, Job } from './reader.js';
+import type { FromReader, Job } from './internal/reader.js';
 
 export const READ_SECONDS = 120;
 export const READ_MEMORY_MB = 1536;
@@ -35,7 +35,7 @@ export const MAX_WAITING_BYTES = 256 * 1024 * 1024;
 
 // From source (tsx, vitest) the process loads TypeScript through tsx; the built node loads the .js file.
 const FROM_SOURCE = import.meta.url.endsWith('.ts');
-const ENTRY = new URL(FROM_SOURCE ? './reader.ts' : './reader.js', import.meta.url).href;
+const ENTRY = new URL(FROM_SOURCE ? './internal/reader.ts' : './internal/reader.js', import.meta.url).href;
 
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require('node:worker_threads');

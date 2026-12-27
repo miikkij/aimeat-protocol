@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { headerNames } from '../../src/services/table-file/columns.js';
 import { tableFileLimits, type TableAsk, type TableFileLimits } from '../../src/services/table-file/contract.js';
 import { MAX_WAITING_PER_ACCOUNT, readTable } from '../../src/services/table-file/read-bounded.js';
-import { readTableFile } from '../../src/services/table-file/reader.js';
+import { readTableFile } from '../../src/services/table-file/internal/reader.js';
 import { tableRefusal } from '../../src/services/dataproduct/internal/sources-io.js';
 import { TableFileError } from '../../src/services/table-file/contract.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';

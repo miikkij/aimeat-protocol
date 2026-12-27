@@ -117,7 +117,7 @@ export function deriveWorkspaceEvents(readable: MemoryRecord[], manifest: Record
     // recordWriter): the member who left, or the erasure pseudonym of an erased account.
     const writer = recordWriter(r);
     const p = parseGaiiLoose(writer);
-    // A handed-over document is held by the organism itself (services/handover/place.ts): the one
+    // A handed-over document is held by the organism itself (services/handover/internal/place.ts): the one
     // who acted is the member its `handover` field names, and the holder names no account.
     const handedOverBy = (r.value as { handover?: { from?: unknown } } | null | undefined)?.handover?.from;
     events.push({

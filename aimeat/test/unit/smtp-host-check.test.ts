@@ -3,14 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A company's SMTP host against the outbound address rules and the operator's list of
- *   private mail servers (services/company/smtp-host-check.ts; secaudit2026oct22,
+ *   private mail servers (services/company/internal/smtp-host-check.ts; secaudit2026oct22,
  *   sendAsCompany:smtp-host-address-class).
  * @usage cd aimeat && pnpm exec vitest run test/unit/smtp-host-check.test.ts
  * @version-history
  *   2026-10-25 — Initial.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { checkSmtpHost, isListedPrivateHost } from '../../src/services/company/smtp-host-check.js';
+import { checkSmtpHost, isListedPrivateHost } from '../../src/services/company/internal/smtp-host-check.js';
 
 const resolvesTo = (...addresses: string[]) => async () => addresses.map(address => ({ address }));
 const unresolved = async (): Promise<Array<{ address: string }>> => { throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }); };

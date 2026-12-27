@@ -31,7 +31,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { connectForBackup } from '../../src/storage/backup/pg-backup.js';
 import { createBackup } from '../../src/services/node-backup/create.js';
 import { restoreFromFile } from '../../src/services/node-backup/restore.js';
-import { parseEnvFile } from '../../src/services/node-backup/settings.js';
+import { parseEnvFile } from '../../src/services/node-backup/internal/settings.js';
 import { decrypt, encrypt, getEncryptionKey } from '../../src/services/encryption.js';
 import { openPushSecret, openWebhookSecret, sealPushSecret, sealWebhookSecret } from '../../src/services/agent/outbound-secrets.js';
 import { totpConfigOf, validateTotpCode } from '../../src/services/totp.js';

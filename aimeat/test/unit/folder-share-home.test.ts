@@ -27,8 +27,8 @@ vi.mock('node:fs/promises', async (original) => {
 });
 // How many files a folder holds, by the last part of its path; without a number the disk says it.
 const holds = vi.hoisted(() => new Map<string, number>());
-vi.mock('../../src/services/folder-share/scan.js', async (original) => {
-  const scan = await original<typeof import('../../src/services/folder-share/scan.js')>();
+vi.mock('../../src/services/folder-share/internal/scan.js', async (original) => {
+  const scan = await original<typeof import('../../src/services/folder-share/internal/scan.js')>();
   return { ...scan, walkFolder: async (...a: Parameters<typeof scan.walkFolder>) => {
     const list = await scan.walkFolder(...a);
     const n = holds.get(a[0].split(/[\\/]/).pop()!);
@@ -44,7 +44,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { fileIdOf, FileEntrySchema, FOLDERS_PATH, type FileEntry } from '../../src/services/folder-share/contract.js';
 import { cardsFor, changeFolder, endFolder, folderShares, stopFolderWatch } from '../../src/services/folder-share/home.js';
-import { walkFolder } from '../../src/services/folder-share/scan.js';
+import { walkFolder } from '../../src/services/folder-share/internal/scan.js';
 import { answerFolderAsk } from '../../src/services/folder-share/wire.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';

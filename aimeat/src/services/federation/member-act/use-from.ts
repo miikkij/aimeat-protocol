@@ -10,7 +10,7 @@
  *   WRITTEN by the server that runs a forwarded call, once the call ends (act.ts): for each offering the
  *   call used (noted at the metered gate, metered/access.ts, through the call's collector in money.ts),
  *   one more call from the person's home server, with the networks this server shares with that server.
- *   READ by the provider's overview (overview/overview-sources.ts), for the period it shows.
+ *   READ by the provider's overview (overview/internal/overview-sources.ts), for the period it shows.
  *
  *   Record: under the provider's own account, `federation.work.from.<YYYY-MM>` (the reserved prefix
  *   `federation.work.`, so only the node writes it), holding per day, per offering coordinate and per

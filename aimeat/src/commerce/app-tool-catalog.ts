@@ -40,7 +40,7 @@
  *     in SQL), reads their values again only when a manifest changed (publicToolManifestRecords), and
  *     names the operator-hidden apps in one read (now findClosedApps) instead of reading each
  *     manifest's app record with its payload (codebase analysis 2026-11-03, item C7).
- *   2026-10-31 — ownPublicManifests is exported, for the overview's offerings lane (services/overview/overview-sources.ts).
+ *   2026-10-31 — ownPublicManifests is exported, for the overview's offerings lane (services/overview/internal/overview-sources.ts).
  *   2026-10-25 — listPublicAppTools leaves out the tools of an app the operator hid (operatorHidden),
  *     so discover, the commerce feed and catalog, the .well-known card and the merchant files stop
  *     listing them; a manifest for a file the node does not host is unchanged (secaudit2026oct22).

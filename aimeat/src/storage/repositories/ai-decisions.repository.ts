@@ -20,7 +20,7 @@
  *   2026-12-25 — Both lists take `beforeId` beside `before`, so a page boundary inside one millisecond
  *     skips no row (security review portion 61a, F-3ab503a057).
  *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the decisions a person or an agent reviewed, of one
- *     owner or of every owner, in pages (services/approvals-export/sources.ts).
+ *     owner or of every owner, in pages (services/approvals-export/internal/sources.ts).
  *   v1.2.0 — 2026-09-23 — The quality counts also group by provider.
  *   v1.1.0 — 2026-09-20 — aiDecisionStats: the quality counts for a decision rule or an agent.
  *   v1.0.0 — 2026-09-19 — TARGET-080. Initial.

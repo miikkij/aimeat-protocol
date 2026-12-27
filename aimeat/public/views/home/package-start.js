@@ -8,7 +8,7 @@
  *   WHY. On a place the store sold with a package (a family's, a company's, a group's), the package's
  *   start app is where the person sets the package up, and the home did not show it at all. The
  *   install's own record names the start app (GET /v1/home/state `packageStarts`,
- *   src/services/home/package-starts.ts), so this file names no package and no app.
+ *   src/services/home/internal/package-starts.ts), so this file names no package and no app.
  *
  *   It draws nothing on a home with no such install. Composed from library components only; it has
  *   no sheet of its own.

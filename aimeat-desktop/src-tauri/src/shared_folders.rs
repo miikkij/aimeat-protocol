@@ -3,7 +3,7 @@
 // A shared folder stays where it is on the disk. The person picks it in the system's own dialog, and
 // this file writes one note per folder, `<data_dir>/shared-folders/<id>.json`, with the place and the
 // time. The local server gets that directory in AIMEAT_SHARED_FOLDERS_DIR, reads the notes and
-// watches the directory (aimeat/src/services/folder-share/scan.ts). It decides whether a folder can be
+// watches the directory (aimeat/src/services/folder-share/internal/scan.ts). It decides whether a folder can be
 // shared and says why not, and its page is where the person gives the licence and the audience, so
 // picking a folder shares nothing.
 //

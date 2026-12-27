@@ -1,7 +1,7 @@
 /**
  * @file test/unit/node-update-version.test.ts
  * @description The registry's "latest" version reaches the shell commands of the update prompt the
- *   operator's AI runs (services/node/update-prompt.ts), so only a semantic version is taken
+ *   operator's AI runs (services/node/internal/update-prompt.ts), so only a semantic version is taken
  *   (services/node/update-check.ts, secaudit 2026-10, PKG-11). A local stand-in registry answers.
  * @version-history
  *   v1.1.0 — 2026-12-24 — The registry's release date is taken only as a date (security review, item 49.6).

@@ -18,7 +18,7 @@ import { callerFromAuth, type CallerContext } from '../../src/services/caller-co
 import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
 import { proposeToTeam } from '../../src/services/team/proposals.js';
 import { readTeamRecord, updateTeamRecord } from '../../src/services/team/record.js';
-import { grantsOf } from '../../src/services/team/setup.js';
+import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { deleteOrganismRecords } from '../../src/services/organism/lifecycle.js';
 import { answerTeam, askUnit, leaveUnit, organismIdFrom, setUnitShares } from '../../src/services/team/unit-links.js';

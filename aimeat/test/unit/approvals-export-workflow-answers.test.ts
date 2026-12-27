@@ -16,8 +16,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import type { WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
-import { collectApprovalRows } from '../../src/services/approvals-export/sources.js';
-import type { ApprovalRow } from '../../src/services/approvals-export/rows.js';
+import { collectApprovalRows } from '../../src/services/approvals-export/internal/sources.js';
+import type { ApprovalRow } from '../../src/services/approvals-export/internal/rows.js';
 import { setTeamEntry } from '../../src/services/workflow/team-registry.js';
 import { appendRunLog } from '../../src/services/workflow/internal/run-log.js';
 import { keepLogOnly, deleteRun, saveRun } from '../../src/services/workflow/run-store.js';

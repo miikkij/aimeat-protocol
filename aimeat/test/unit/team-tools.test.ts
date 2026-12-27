@@ -17,7 +17,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
 import { readTeamRecord } from '../../src/services/team/record.js';
-import { grantsOf } from '../../src/services/team/setup.js';
+import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { deleteOrganismRecords } from '../../src/services/organism/lifecycle.js';
 import { answerTeam, askUnit } from '../../src/services/team/unit-links.js';

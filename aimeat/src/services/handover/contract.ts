@@ -13,7 +13,7 @@
  *
  *   THE TEAM'S SIDE. A handed-over topic is a document the ORGANISM holds (services/organism/
  *   own-namespace.ts), in a workspace the organism holds too, and one state record,
- *   `organism.<id>.meta.handover`, in the same namespace. services/handover/place.ts writes all three.
+ *   `organism.<id>.meta.handover`, in the same namespace. services/handover/internal/place.ts writes all three.
  * @structure TOPIC_PREFIX · TOPIC_TYPE · TopicStatus · HandoverTopic · topicKey · topicSlugOf ·
  *   parseTopic · isWaiting · STATE_TYPE · PlaceState · PlacePerson · isLineOf · HandedOverRef · HandoverError
  * @usage const topic = parseTopic(record.value);

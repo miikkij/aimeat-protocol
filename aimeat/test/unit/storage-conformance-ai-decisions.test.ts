@@ -6,7 +6,7 @@
  *   written, a review is set on it, and listReviewedAiDecisions answers the reviewed decisions only,
  *   newest decision first, for one owner or for every owner, within its limit and before its cursor.
  *   The approvals export reads its AI decision reviews through that method
- *   (services/approvals-export/sources.ts), so a difference between SQLite and PostgreSQL would be a
+ *   (services/approvals-export/internal/sources.ts), so a difference between SQLite and PostgreSQL would be a
  *   review missing from an auditor's file on one of them.
  *
  *   A run without DATABASE_URL checks SQLite only, and a configured Postgres that does not connect

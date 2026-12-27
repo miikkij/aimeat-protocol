@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The parts of the approvals export that decide what an auditor can trust, driven
  *   without a server:
- *   - the cut at the row limit (services/approvals-export/rows.ts cutRows): the boundary falls
+ *   - the cut at the row limit (services/approvals-export/internal/rows.ts cutRows): the boundary falls
  *     between two times, so the next export asked with `to` = next_to holds exactly what was left out;
  *   - a decision-log sentence becomes a verdict and a kind, and the text of a suggestion is not copied;
  *   - which trail entries are approval acts;
@@ -28,9 +28,9 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { createT } from '../../src/i18n.js';
-import { cutRows, isApprovalAct, kindOfIdentity, readDecisionSummary, type ApprovalRow } from '../../src/services/approvals-export/rows.js';
-import { buildExportFiles, csvCell, csvOf, sha256Hex, type ExportMeta } from '../../src/services/approvals-export/files.js';
-import { collectApprovalRows } from '../../src/services/approvals-export/sources.js';
+import { cutRows, isApprovalAct, kindOfIdentity, readDecisionSummary, type ApprovalRow } from '../../src/services/approvals-export/internal/rows.js';
+import { buildExportFiles, csvCell, csvOf, sha256Hex, type ExportMeta } from '../../src/services/approvals-export/internal/files.js';
+import { collectApprovalRows } from '../../src/services/approvals-export/internal/sources.js';
 import {
   BYTES_PER_RECORD, ROWS_PER_RECORD, archivePrefix, archiveTrimmedDecisions, dropExpiredArchive, readDecisionArchive,
 } from '../../src/services/workspace/operations/decision-archive.js';

@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createT } from '../../src/i18n.js';
-import { buildExportFiles, summaryLines, type ExportMeta } from '../../src/services/approvals-export/files.js';
+import { buildExportFiles, summaryLines, type ExportMeta } from '../../src/services/approvals-export/internal/files.js';
 
 const base: ExportMeta = {
   node: 'node', job: 'apx-1-00000000', madeAt: '2026-11-01T00:00:09.000Z', reach: 'organism', subject: '', maxRows: 100, cut: false, stopped: [],

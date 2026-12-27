@@ -19,7 +19,7 @@ import { readerFor } from '../../src/services/classification/reader.js';
 import { memoryTarget, setLabel } from '../../src/services/classification/labels.js';
 import { HandoverError } from '../../src/services/handover/contract.js';
 import { decideTopic, listOwnTopics, operatorHandover, placeHandover, type DecideInput } from '../../src/services/handover/topics.js';
-import { readPlaceState } from '../../src/services/handover/place.js';
+import { readPlaceState } from '../../src/services/handover/internal/place.js';
 import { hideFromAiOnNode, HIDDEN_LABEL } from './classification-fixtures.js';
 
 let storage: Storage;

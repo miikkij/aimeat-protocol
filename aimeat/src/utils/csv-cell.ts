@@ -19,14 +19,14 @@
  *   WHO USES IT: every CSV the node writes for a person. Three writers do not, because a program reads
  *   their file and the value must arrive as it is: a data package's canonical CSV
  *   (services/datapackage/table.ts), the product feeds (services/visibility/merchant-feed-formats.ts) and
- *   the text of an attached workbook (services/table-file/reader.ts). The browser's own writers keep the same
+ *   the text of an attached workbook (services/table-file/internal/reader.ts). The browser's own writers keep the same
  *   rule: toCsvBlob (public/js/utils.js) and the served library datafile (static/sdk-libs/datafile/write.js).
  * @structure csvText(value) · csvCell(value, { separator, signedNumbers })
  * @usage cells.map((c) => csvCell(c, { separator: ';' })).join(';')
  * @version-history
  *   v1.0.1 — 2026-12-26 — A formula after the list separator of another region is text too (security
  *     review portion 76).
- *   v1.0.0 — 2026-12-23 — Initial: the rule of services/approvals-export/files.ts, now for every export
+ *   v1.0.0 — 2026-12-23 — Initial: the rule of services/approvals-export/internal/files.ts, now for every export
  *     (security review portion 44, F-2e6f36025c, F-14497441a1, F-c4cd985830).
  */
 

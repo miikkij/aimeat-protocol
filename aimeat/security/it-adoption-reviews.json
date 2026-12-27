@@ -62,12 +62,12 @@
       "digest": "sha256:a6977b05e6d0c003a5d852e0"
     },
     "03-shared-responsibility.md": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-27",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/auth/node-keys.ts"
       ],
-      "digest": "sha256:9368bb9980256c5d0ae5a7fd"
+      "digest": "sha256:9605b2023b2a7b2165fd47d5"
     },
     "04-identity-access.md": {
       "reviewedOn": "2026-12-27",
@@ -224,7 +224,7 @@
         "aimeat/src/server-bootstrap/bus-relay-start.ts",
         "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:5bf2a285d78cc8538d831cc7"
+      "digest": "sha256:074e695bbce87549642a272b"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-26",
@@ -358,12 +358,12 @@
       "digest": "sha256:9ca2a39b3dc17dc4b0e4829a"
     },
     "templates/approval-checklist.md": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-27",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/node/update-check.ts"
       ],
-      "digest": "sha256:b7d039029da1d88f7abed9af"
+      "digest": "sha256:5e8536a934c1e020b8f4d74b"
     },
     "templates/organization-profile.md": {
       "reviewedOn": "2026-12-03",
@@ -459,7 +459,7 @@
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
-      "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa"
+      "aimeat/src/auth/node-keys.ts": "77a4b3ff11e282ec"
     },
     "04-identity-access.md": {
       "aimeat/src/routes/federation-peer/network.ts": "39c5a32315cec16f",
@@ -604,7 +604,7 @@
     },
     "11-backup-recovery.md": {
       "docs/operations/backup-and-restore.md": "0251a262bdf8402b",
-      "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
+      "aimeat/src/auth/node-keys.ts": "77a4b3ff11e282ec",
       "aimeat/src/services/encryption.ts": "1268928a1d755471",
       "docs/operations/database-high-availability.md": "364da33fcd28ddcc",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "67f34a9c35acae12",
@@ -679,7 +679,7 @@
     },
     "templates/approval-checklist.md": {
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108",
-      "aimeat/src/services/node/update-check.ts": "7e7dd7c76151259d"
+      "aimeat/src/services/node/update-check.ts": "8c2d1325f1849695"
     },
     "templates/organization-profile.md": {
       "aimeat/src/data/classification-packs.ts": "867f50da2922eb61"

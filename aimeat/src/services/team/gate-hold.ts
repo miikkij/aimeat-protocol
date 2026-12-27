@@ -87,7 +87,7 @@ export async function gateIn(
 }
 
 /**
- * Turning the team's gate off, asked by anything but a lead in person (services/team/changes.ts):
+ * Turning the team's gate off, asked by anything but a lead in person (services/team/internal/changes.ts):
  * held like the acts the gate holds, so the agent the gate holds cannot turn it off with its lead's
  * own permission. Null when the gate is off already or a lead approved this caller's ask.
  */

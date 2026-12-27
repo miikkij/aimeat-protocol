@@ -45,7 +45,7 @@ import {
   type Audience, type FileEntry, type FolderCard, type FolderTerms,
 } from './contract.js';
 import { mediaTypeOf } from './rules.js';
-import { chosenFolders, forgetChosen, hasDesktop, openShared, walkFolder, watchFolder, type ChosenFolder, type FolderFiles } from './scan.js';
+import { chosenFolders, forgetChosen, hasDesktop, openShared, walkFolder, watchFolder, type ChosenFolder, type FolderFiles } from './internal/scan.js';
 
 export interface FolderDeps { config: AimeatConfig; storage: Storage }
 type Refusal = { ok: false; status: number; code: string; message: string };

@@ -17,7 +17,7 @@ import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { proposeToTeam } from '../../src/services/team/proposals.js';
 import { readTeamRecord } from '../../src/services/team/record.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
-import { grantsOf } from '../../src/services/team/setup.js';
+import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { canReadWorkspace } from '../../src/services/access-guard.js';
 import { sendStartMessages } from '../../src/services/team/start-message.js';

@@ -39,7 +39,7 @@ import { emitChange } from '../event-bus.js';
 import { agentBarred } from '../place/agent-access.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
-import { identityOf, matterById, teamMatters } from './matters-read.js';
+import { identityOf, matterById, teamMatters } from './internal/matters-read.js';
 import { readTeamRecord, teamDisplayName, type TeamRecord } from './record.js';
 import {
   allProposals, changeProposals, proposalIdOf, proposalsOf, proposalText, FROM_WORK_PREFIX, MAX_WAITING_PROPOSALS, type TeamProposal,

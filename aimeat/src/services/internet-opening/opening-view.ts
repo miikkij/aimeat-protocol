@@ -16,7 +16,7 @@
 import { resolveAppUrls } from '../app/urls.js';
 import { logger } from '../../utils/logger.js';
 import { listOpenings, readOpening, readOpeners, openersInForce, type OpeningCtx } from './opening-store.js';
-import { openingMode, directOpening } from './opening-policy.js';
+import { openingMode, directOpening } from './internal/opening-policy.js';
 import { REMIND_DAYS, type InternetOpening, type IntakeFormRef, type OpeningRequest } from './opening-types.js';
 
 const formsApi = (forms: IntakeFormRef[] | undefined) => (forms ?? []).map(f => ({ org: f.org, ws: f.ws, form_id: f.formId }));

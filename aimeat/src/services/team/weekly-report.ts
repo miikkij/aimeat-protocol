@@ -30,7 +30,7 @@ import { notify } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
 import { readTeamRecord, teamOrganisms, type TeamRecord } from './record.js';
 import { FROM_WORK_PREFIX } from './proposals-store.js';
-import { isOpenMatter, nameableTo } from './matters-read.js';
+import { isOpenMatter, nameableTo } from './internal/matters-read.js';
 
 const WEEK_MS = 7 * 86_400_000;
 

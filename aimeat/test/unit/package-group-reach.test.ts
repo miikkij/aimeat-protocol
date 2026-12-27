@@ -32,7 +32,7 @@ vi.mock('../../src/services/packages/peer/package-pull.js', async (importOrigina
 
 const { updatePackageGroup, createPackageGroup, addPackageVersion } = await import('../../src/services/packages/compose/package-create.js');
 const { withdrawVersion } = await import('../../src/services/packages/compose/package-withdrawals.js');
-const { withdrawnVersions } = await import('../../src/services/packages/compose/package-withdrawal-record.js');
+const { withdrawnVersions } = await import('../../src/services/packages/compose/internal/package-withdrawal-record.js');
 const { refreshInstalledPackages } = await import('../../src/services/packages/peer/package-upstream-refresh.js');
 
 type TestStorage = Storage & { close(): void | Promise<void> };

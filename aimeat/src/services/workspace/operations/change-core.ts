@@ -78,7 +78,7 @@ import { isPlatformWorkspaceNamespace } from '../write-items.js';
 import { validateMemoryWrite } from '../../schema-validator.js';
 import { readStoredSections, readFormerPlaces, keepFormerPlaces, type Section, type FormerPlaces } from './sections.js';
 import { recordRowAt } from '../../place/record-key.js';
-import { storeSpaceLocks } from '../space-locks.js';
+import { storeSpaceLocks } from '../internal/space-locks.js';
 import { lockRoom, organismLockRefusal } from '../../place/lock-room.js';
 import { lockBytes, lockRowKey } from '../../../storage/schema-lock-size.js';
 import { attachedAsParticipant } from '../../place/agent-access.js';

@@ -134,7 +134,7 @@ import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } f
 import { valueDigest } from '../place/manifest-change.js';
 import { isNodeReservedPart } from '../place/record-key.js';
 import { writeAsHolder } from './holder-write.js';
-import { storeSpaceLocks } from './space-locks.js';
+import { storeSpaceLocks } from './internal/space-locks.js';
 import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
 
 // The read half (who registered a workspace, which copy of a meta record counts, the one reader)

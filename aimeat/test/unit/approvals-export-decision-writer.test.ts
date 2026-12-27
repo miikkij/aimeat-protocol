@@ -18,7 +18,7 @@ import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { memoryRouter } from '../../src/routes/memory.js';
-import { collectApprovalRows } from '../../src/services/approvals-export/sources.js';
+import { collectApprovalRows } from '../../src/services/approvals-export/internal/sources.js';
 import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
 import * as archive from '../../src/services/workspace/operations/decision-archive.js';
 import { ghii, makeRiskWorld, ORG as SEED, type RiskWorld } from '../helpers/content-risk-world.js';

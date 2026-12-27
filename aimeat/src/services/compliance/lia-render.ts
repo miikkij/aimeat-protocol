@@ -23,7 +23,7 @@
  *   v1.2.0 — 2026-12-17 — A test of the node's own register (`node` in the context): the server in place
  *     of the app, the rows recipients and retention, and no AI use or reach row when the facts have none.
  *   v1.1.1 — 2026-12-05 — printable() is exported: the approvals export's PDF summary sets its text
- *     with the same filter (services/approvals-export/summary-pdf.ts).
+ *     with the same filter (services/approvals-export/internal/summary-pdf.ts).
  *   v1.1.0 — 2026-11-14 — An approval by an agent or an app says so beside the approver, and the one who
  *     asked for an owner's approval has a row.
  *   v1.0.0 — 2026-11-13 — Initial.

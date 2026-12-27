@@ -12,7 +12,7 @@
  *
  *   WHAT THE SERVER-WIDE FILE LEAVES EMPTY, AND WHY, is said on the page, in the facts under the
  *   form: the columns subject and reason are empty, because the person who runs the server reads who
- *   decided and when, not what the decision was about (services/approvals-export/sources.ts).
+ *   decided and when, not what the decision was about (services/approvals-export/internal/sources.ts).
  *
  *   The state, the download, the signed checksum and the exports made before are the parts the Data
  *   wallet and an organism's page use (views/profile/data-wallet/approvals-export.js). The export's

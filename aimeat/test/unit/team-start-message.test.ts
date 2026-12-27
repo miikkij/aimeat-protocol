@@ -15,13 +15,13 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { agentSessionCaller, callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
-import { grantsOf } from '../../src/services/team/setup.js';
+import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { readTeamRecord } from '../../src/services/team/record.js';
 import { answeringProposal, proposeToTeam } from '../../src/services/team/proposals.js';
 import { pickExample, runWeeklyStartMessages, sendStartMessages, setWeeklyStart } from '../../src/services/team/start-message.js';
 import { startRecordOf } from '../../src/services/team/start-store.js';
-import { startMail, type StartFacts } from '../../src/services/team/start-text.js';
+import { startMail, type StartFacts } from '../../src/services/team/internal/start-text.js';
 
 const DAY = 86_400_000;
 let storage: Storage;

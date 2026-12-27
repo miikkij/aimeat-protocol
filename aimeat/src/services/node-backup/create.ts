@@ -20,10 +20,10 @@ import { writeSqliteBackup } from '../../storage/backup/sqlite-backup.js';
 import { getSoftwareVersion } from '../../utils/version.js';
 import { PRIVATE_FILE_MODE } from '../../utils/private-file.js';
 import { BACKUP_FORMAT, createBackupWriter, deriveBackupKey, newKdf, openBackup, type BackupHeader } from './container.js';
-import { captureKeyFile, captureSettings } from './settings.js';
+import { captureKeyFile, captureSettings } from './internal/settings.js';
 import { nodeStoresRecord, writeFiles } from './files.js';
 import { backupDir, originMark } from './folder.js';
-import { readRestores } from './history.js';
+import { readRestores } from './internal/history.js';
 
 export type BackupPhase = 'database' | 'files' | 'checking';
 

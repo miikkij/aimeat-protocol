@@ -15,9 +15,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/approvals-export/sources.ts",
+    "from": "src/services/approvals-export/internal/sources.ts",
     "to": "src/services/workspace/operations/decision-archive.ts",
-    "unresolvedTo": "../workspace/operations/decision-archive.js",
+    "unresolvedTo": "../../workspace/operations/decision-archive.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -337,9 +337,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/team/setup.ts",
+    "from": "src/services/team/internal/setup.ts",
     "to": "src/services/organism/operations/shape-apply.ts",
-    "unresolvedTo": "../organism/operations/shape-apply.js",
+    "unresolvedTo": "../../organism/operations/shape-apply.js",
     "dependencyTypes": [
       "local",
       "import"

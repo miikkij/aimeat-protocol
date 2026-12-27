@@ -6,7 +6,7 @@
  *
  *   THE PERSON (listOwnTopics, decideTopic). Their topics are the `handover.<topic>` records under
  *   their own account (services/handover/contract.ts). The decision is theirs alone:
- *   - hand over: the draft becomes the organism's document (services/handover/place.ts), and the
+ *   - hand over: the draft becomes the organism's document (services/handover/internal/place.ts), and the
  *     person's record keeps the title and where it went, without the text;
  *   - keep: the record stays as it is, marked kept; nobody else ever reads it;
  *   - delete: the record goes to the person's memory bin, as any deleted memory record does.
@@ -52,7 +52,7 @@ import {
   HANDOVER_SPACE, HandoverError, TOPIC_PREFIX, isLineOf, isWaiting, parseTopic, topicKey, topicSlugOf,
   type HandedOverRef, type HandoverTopic, type PlaceState, type TopicStatus,
 } from './contract.js';
-import { ensureHandoverWorkspace, readPlaceState, recordPerson, writeHandedOverDocument, type HandoverDeps } from './place.js';
+import { ensureHandoverWorkspace, readPlaceState, recordPerson, writeHandedOverDocument, type HandoverDeps } from './internal/place.js';
 
 /** The account a handover call acts for. */
 export interface HandoverCaller { owner: string; ownerGhii: string; principal: string }

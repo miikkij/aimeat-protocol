@@ -31,7 +31,7 @@
  *   2026-12-15 — Rule 2b: a registration refused from the isolated frame or under a reserved name is read
  *     back as no account (its sign-in answers 401).
  *   v1.4.0 — 2026-12-13 — Phase 1: the owner's home state names the landing app as the package's start
- *     (`packageStarts`, services/home/package-starts.ts), and another account's names none.
+ *     (`packageStarts`, services/home/internal/package-starts.ts), and another account's names none.
  *   v1.3.2 — 2026-12-01 — openInBrowser comes from helpers/open-sign-in-link.ts and presses Sign in after the GET, which no longer spends the link.
  *   v1.3.1 — 2026-10-23 — setupOwner and the repository's vendor use setupOperator, mintAgain the
  *     password sign-in; the reserved-name refusal sends a password, so the name is what it refuses.

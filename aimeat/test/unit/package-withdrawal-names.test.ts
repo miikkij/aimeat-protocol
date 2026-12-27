@@ -21,7 +21,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { ERASED_PARTY_PREFIX } from '../../src/storage/erased-party.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { withdrawVersion } from '../../src/services/packages/compose/package-withdrawals.js';
-import { operatorWithdrawal, type Withdrawal } from '../../src/services/packages/compose/package-withdrawal-record.js';
+import { operatorWithdrawal, type Withdrawal } from '../../src/services/packages/compose/internal/package-withdrawal-record.js';
 import { setPackageVersionStatus } from '../../src/services/packages/compose/package-create.js';
 import { packageRecordsOf, scrubWithdrawalsOfErasedAccounts } from '../../src/services/packages/sale/package-erasure.js';
 import { NODE, now, people, twoProviders } from './erasure-test-kit.js';

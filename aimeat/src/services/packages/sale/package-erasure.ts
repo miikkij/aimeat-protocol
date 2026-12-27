@@ -68,7 +68,7 @@ import { NS_PLACE_PAYMENTS } from './package-place-refund.js';
 import type { PackageOffer } from './package-offer.js';
 import { nameHeldSince } from '../../account/instance.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../../storage/erased-party.js';
-import { allWithdrawals, renameInWithdrawals } from '../compose/package-withdrawal-record.js';
+import { allWithdrawals, renameInWithdrawals } from '../compose/internal/package-withdrawal-record.js';
 
 export interface PackageErasure { sales: number; purchases: number; sellerLists: number; subscriptions: number; holders: number; requests: number; placeBuys: number; offers: number; payments: number; withdrawals: number }
 
