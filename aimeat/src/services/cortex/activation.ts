@@ -6,6 +6,12 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — activationRefusal refuses with 403 RESERVED_KEY a seed-data key only the node writes, one in
+ *     the skill registry and one in an organism space, the rule a package memory component is refused by
+ *     (utils/reserved-keys.ts isReservedServerKey; reservedSeedRefusal; F-dd64cd2dc2). The ontology, prompt,
+ *     action, seed post and seed-data writes are made while the account stands (account.write), as the locks
+ *     and the board were, so an erasure during an activation leaves none of them (F-ef87233456). Security
+ *     review portion 71.
  *   2026-12-26 — The ontologies, prompts and seed-data an activation writes answer to the memory limits of
  *     the principal they are stored under, for the whole set before the first write (activationMemoryCeilings,
  *     services/memory/ceilings.ts), and a refusal is 413 QUOTA_EXCEEDED; activateExtension takes the room for
@@ -96,6 +102,7 @@ import { libraryLockRefusal, lockPlace, storeLocks } from '../schema-lock/place.
 import { lockRoom } from '../place/lock-room.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
+import { isReservedServerKey } from '../../utils/reserved-keys.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 
 // ── Activation Logic ──
@@ -168,6 +175,9 @@ export async function activationRefusal(
   const boardRefusal = await foreignBoardRefusal(ext, storage, gaii);
   if (boardRefusal) return boardRefusal;
 
+  const reserved = reservedSeedRefusal(ext);
+  if (reserved) return reserved;
+
   // The memory the activation writes, asked of the principal it is stored under.
   const memory = await activationMemoryCeilings(ext, config, storage, memoryHolder(ext, gaii, config.nodeId));
   if (!memory.ok) return memoryRefusal(memory.refusal);
@@ -188,6 +198,34 @@ export async function activationRefusal(
 }
 
 type Component = CortexExtensionRecord['components'][number];
+
+/**
+ * 403 RESERVED_KEY when a seed-data entry writes a key the node reads and acts on (utils/reserved-keys.ts
+ * isReservedServerKey, the rule a package's memory component is refused by). The ontology and prompt keys
+ * are the cortex's own (`__cortex__/<name>/…`), so only seed-data can name one. The activation wrote seed
+ * rows straight to storage, so a cortex, and an agent holding cortex:write but not memory:write, wrote a
+ * key that no memory route accepts from it (security review portion 71, F-dd64cd2dc2).
+ */
+function reservedSeedRefusal(ext: Pick<CortexExtensionRecord, 'components'>): BoardWriteRefusal | null {
+  // The rule a package's memory component is refused by (packages/install/package-memory-component.ts):
+  // a key the node trusts, the person's skill registry, whose records the person's AI reads as the node's
+  // own guide, and an organism's namespace, which needs membership.
+  const why = (key: string): string | null => isReservedServerKey(key)
+    ? 'which this node reads to decide what it does'
+    : key.startsWith('skills.') ? 'which is in your skill registry, read by your AI as a guide of this node'
+      : key.startsWith('organism.') ? 'which is in an organism\'s space, written only through its membership' : null;
+  for (const comp of ext.components) {
+    if (comp.type !== 'seed-data') continue;
+    const entry = comp.entries.find(e => why(e.key) !== null);
+    if (!entry) continue;
+    return {
+      ok: false, status: 403, code: 'RESERVED_KEY',
+      message: `This cortex's seed-data writes the key "${entry.key}", ${why(entry.key)}, so a cortex cannot write it. `
+        + 'Nothing was written. Remove that entry, or give it a key of your own.',
+    };
+  }
+  return null;
+}
 
 /** The memory record an ontology component is stored as. */
 function ontologyValue(ext: Pick<CortexExtensionRecord, 'name'>, comp: Extract<Component, { type: 'ontology' }>) {
@@ -506,6 +544,10 @@ async function writeComponents(
 ): Promise<void> {
   const { gaii } = actor;
   const { account, artifacts, place, now } = at;
+  // EVERY WRITE WHILE THE ACCOUNT STANDS. The locks and the board were written under account.write and
+  // nothing else was, so an erasure that committed during the walk left the ontology, prompt, action,
+  // seed posts and seed-data behind, and the next holder of the name held them: the actions and the
+  // `__cortex__/` keys compare by name (security review portion 71, F-ef87233456).
   for (const comp of ext.components) {
     switch (comp.type) {
       // 1. schema: stored above, before the first other write
@@ -519,7 +561,7 @@ async function writeComponents(
       case 'ontology': {
         const ontKey = `__cortex__/${ext.name}/ontology/${comp.name}`;
         const existingOnt = await storage.getMemory(place.owner, ontKey);
-        await storage.setMemory({
+        await account.write(() => storage.setMemory({
           key: ontKey,
           ownerGaii: place.owner,
           // The value activationMemoryCeilings measured.
@@ -530,7 +572,7 @@ async function writeComponents(
           version: existingOnt ? existingOnt.version + 1 : 1,
           createdAt: existingOnt ? existingOnt.createdAt : now,
           updatedAt: now,
-        });
+        }));
         artifacts.ontologyKeys.push(ontKey);
         logger.info(`Cortex activated ontology: ${ontKey}`, { extension: ext.name });
         break;
@@ -540,7 +582,7 @@ async function writeComponents(
       case 'prompt': {
         const promptKey = `__cortex__/${ext.name}/prompts/${comp.name}`;
         const existingPrompt = await storage.getMemory(place.owner, promptKey);
-        await storage.setMemory({
+        await account.write(() => storage.setMemory({
           key: promptKey,
           ownerGaii: place.owner,
           value: promptValue(comp),
@@ -550,7 +592,7 @@ async function writeComponents(
           version: existingPrompt ? existingPrompt.version + 1 : 1,
           createdAt: existingPrompt ? existingPrompt.createdAt : now,
           updatedAt: now,
-        });
+        }));
         artifacts.promptKeys.push(promptKey);
         logger.info(`Cortex activated prompt: ${promptKey}`, { extension: ext.name });
         break;
@@ -560,7 +602,7 @@ async function writeComponents(
       case 'action': {
         const actionId = `cortex-${idStemOf(ext.name)}-${comp.name}`;
         try {
-          await storage.createAction({
+          await account.write(() => storage.createAction({
             id: actionId,
             providerGaii: place.provider,
             ...(place.level === 'owner' ? { visibility: 'private' as const } : {}),
@@ -573,7 +615,7 @@ async function writeComponents(
             tags: ['cortex', ext.name],
             createdAt: now,
             updatedAt: now,
-          });
+          }));
           artifacts.actionIds.push(actionId);
           logger.info(`Cortex activated action: ${actionId}`, { extension: ext.name });
         } catch (e: unknown) {
@@ -618,7 +660,7 @@ async function writeComponents(
           if (comp.seed_posts) {
             for (const seedPost of comp.seed_posts) {
               const postId = `post-${randomBytes(8).toString('hex')}`;
-              await storage.createPost({
+              await account.write(() => storage.createPost({
                 id: postId,
                 boardId,
                 authorGaii: place.owner,
@@ -627,7 +669,7 @@ async function writeComponents(
                 tags: ['cortex', 'seed'],
                 reactions: {},
                 createdAt: now,
-              });
+              }));
             }
           }
 
@@ -647,7 +689,8 @@ async function writeComponents(
       // 6. seed-data
       case 'seed-data': {
         for (const entry of comp.entries) {
-          if (!(await storeSeed(storage, ext.name, entry, place, now))) {
+          // storeSeed reads and writes on the version it read, storage calls only, so the hold may run it again.
+          if (!(await account.write(() => storeSeed(storage, ext.name, entry, place, now)))) {
             logger.info(`Cortex seed key kept as the account has it: ${entry.key}`, { extension: ext.name });
             continue;
           }

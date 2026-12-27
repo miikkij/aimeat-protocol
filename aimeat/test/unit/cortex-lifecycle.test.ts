@@ -7,6 +7,8 @@
  *   an in-memory storage double: the function needs no server.
  * @usage pnpm exec vitest run test/unit/cortex-lifecycle.test.ts
  * @version-history
+ *   2026-12-27 — The activation double answers withAccounts, under which an activation now publishes its
+ *     actions (F-ef87233456). No assertion changed.
  *   2026-12-25 — The install double answers that the installer's account is there; no assertion changed.
  *   2026-12-25 — The activation double answers the account and the agent, which an activation now reads
  *     when it starts. No assertion changed.
@@ -164,6 +166,8 @@ describe('activateCortex and deactivateCortex: a cortex action is keyed on the r
             getAgent: async (gaii: string) => (gaii === 'bot#alice@test-node' ? { gaii, owner: 'alice', createdAt: '2026-01-01T00:00:00.000Z' } : null),
             getAgentsByOwner: async (name: string) => (name === 'alice' ? [{ gaii: 'bot#alice@test-node', owner: 'alice' }] : []),
             getEcosystemAppsByOwner: async (name: string) => (name === 'alice' ? [{ geai: 'eco:drum#alice@test-node', owner: 'alice' }] : []),
+            // The hold an activation's writes are made under (services/account/late-write.ts): the work as it is.
+            withAccounts: async (_accounts: readonly string[], work: () => Promise<unknown>) => work(),
         } as unknown as Storage;
         return { storage, created, deleted, memoryDeleted, stored: () => record };
     }
