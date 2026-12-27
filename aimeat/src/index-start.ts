@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — An idle connection stays open for 75 s, not Node's 5 s: a busy node reset requests that had
+ *     arrived on a connection it was about to close.
  *   2026-12-26 — A realtime upgrade with no credential that anonymous mode lets in is counted per network
  *     address at REALTIME_UPGRADES_PER_MINUTE, as the shared anonymous agent is; it was counted by no limit
  *     (security review portion 74, F-6deb2f4833).
@@ -382,6 +384,10 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       }
     }).catch(err => { logger.warn('vis: ignore', { error: String(err) }); });
   });
+  // How long an idle connection stays open. With Node's default of 5 s, a process that is busy for a few
+  // seconds closes connections before it reads the requests that arrived on them meanwhile, and their
+  // callers get a connection reset. 75 s is over the 60 s that load balancers commonly keep one.
+  server.keepAliveTimeout = 75_000;
   // The request counter the stop's drain reads, attached in the same tick as listen(), so it sees
   // every request (server-bootstrap/drain.ts).
   const requestTracker = trackRequests(server);

@@ -19,6 +19,8 @@
  *   with code 1 (codebase analysis 2026-11-03, HA stage 1).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-graceful-shutdown
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The node announces how long it keeps an idle connection (src/index-start.ts),
+ *     and a person who is not the operator cannot change the stop's time limit.
  *   v1.0.2 — 2026-12-22 — The stop is a real SIGTERM under coverage too. The coverage preload replaced
  *     proc.kill with a stop file, so in the nightly's coverage run the node exited without draining
  *     and three checks failed.
@@ -119,6 +121,23 @@ try {
 
     const stamp = Date.now().toString(36).slice(-5);
     const owner = await registerOwner(BASE, `gsop${stamp}`);
+
+    await test('the node keeps an idle connection open longer than a load balancer does', async () => {
+        const res = await fetch(`${BASE}/v1/health`);
+        await res.arrayBuffer();
+        const seconds = Number(/timeout=(\d+)/.exec(res.headers.get('keep-alive') ?? '')?.[1] ?? 0);
+        assert(seconds > 60, `an idle connection is closed after ${seconds} s, so a request on it can meet the close`);
+    });
+
+    await test('a person who is not the operator does not set how long a stop waits', async () => {
+        const other = await registerOwner(BASE, `gsot${stamp}`);
+        const res = await fetch(`${BASE}/v1/admin/config`, {
+            method: 'PUT', headers: { Authorization: `Bearer ${other.token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ changes: [{ path: 'node.shutdown_drain_seconds', value: 600 }] }),
+        });
+        await res.arrayBuffer();
+        assert(res.status === 403, `expected 403, got ${res.status}`);
+    });
 
     // A live stream, open before the stop.
     const ticketRes = await fetch(`${BASE}/v1/events/ticket`, { method: 'POST', headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' }, body: '{}' });

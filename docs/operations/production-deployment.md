@@ -180,6 +180,9 @@ outbound DNS queries for these checks, through the resolver the machine is set u
   `/v1/llm/chat/completions`, `/v1/ai/stream`, `/v1/ai/speak`) and the MCP endpoint (`/v1/mcp`, `/mcp`)
   hold a connection open. The node sends `X-Accel-Buffering: no` on its streams, which nginx honours;
   other proxies need buffering turned off for these paths and a long read timeout.
+- **Idle connections.** The node closes a connection that has carried no request for 75 seconds. A
+  proxy or load balancer that keeps connections to the node for reuse closes them sooner than that
+  (60 seconds is a common default), so a request never goes out on a connection the node is closing.
 - **Body size.** The node takes JSON up to `AIMEAT_JSON_BODY_LIMIT_MB`, and up to
   `AIMEAT_JSON_BODY_LIMIT_LARGE_MB` under `/v1/apps`, `/v1/extensions`, `/v1/cortex`, `/v1/storage`,
   `/v1/memory/files` and `/v1/mcp`. Uploads through a presigned address (`/v1/upload/`) are raw and

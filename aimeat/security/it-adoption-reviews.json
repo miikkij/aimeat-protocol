@@ -59,7 +59,7 @@
         "aimeat/src/services/federation-intake/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:1818011c1eac34099b327f1f"
+      "digest": "sha256:d122dc08a23f7202688e6453"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-27",
@@ -273,12 +273,12 @@
       "digest": "sha256:f29fa0bc03a0216b08848253"
     },
     "15-operations-runbook.md": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-27",
       "watches": [
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:1bfc74074d11403f2b38673d"
+      "digest": "sha256:9216432fb7cd67538acbf68e"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2026-12-27",
@@ -431,7 +431,7 @@
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403",
       "aimeat/Dockerfile": "9f9471961f77db35",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "docs/operations/production-deployment.md": "d9d1fded560e33a7",
+      "docs/operations/production-deployment.md": "8870f459cb5c79fe",
       "aimeat/src/services/connections/internal/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/internal/providers-calendar.ts": "b984075b5597f6bd",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
@@ -640,7 +640,7 @@
       "aimeat/src/services/config/admin-view.ts": "b01d5bf56db9262b"
     },
     "15-operations-runbook.md": {
-      "docs/operations/production-deployment.md": "d9d1fded560e33a7",
+      "docs/operations/production-deployment.md": "8870f459cb5c79fe",
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403"
     },
     "16-known-limitations.md": {
