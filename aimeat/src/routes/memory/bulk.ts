@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — A batch and an import measure against the account's own limits (consumer accounts phase 6).
  *   2026-12-26 — A company's public facts are written and removed with company:write (F-625e24d7b2).
  *   2026-12-27 — With quota.per_account the figures and the words of a full memory are the whole account's
  *     (services/quota-record/account-scope.ts; consumer accounts phase 5).
@@ -219,6 +220,7 @@ import { isOperatorCaller } from '../../services/operator/override.js';
 import { teamDeleteGate } from '../../services/team-record/action-gate.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import { accountWords, binnedBytesOf, keysTogetherWords, memoryTotalsOf } from '../../services/quota-record/account-scope.js';
+import { limitsFor } from '../../services/quota-record/own-limits.js';
 import { sizeWords, type QuotaFigures } from '../../services/quota/full-words.js';
 import { heldEchoRefusal, withoutRiskMark } from '../../services/content-risk/risk-echo.js';
 import type { AimeatConfig } from '../../config.js';
@@ -238,7 +240,7 @@ async function fullMemory(
   return {
     setting: 'quota.memory_mb',
     used_bytes: (await memoryTotalsOf({ storage, config }, gaii)).bytes - await binnedBytesOf({ storage, config }, gaii),
-    quota_bytes: config.memoryQuotaMb * 1024 * 1024,
+    quota_bytes: (await limitsFor({ storage, config }, gaii)).memoryQuotaMb * 1024 * 1024,
     adding_bytes: items.filter(i => refused.has(i.key)).reduce((sum, i) => sum + Buffer.byteLength(JSON.stringify(i.value ?? null), 'utf8'), 0),
     entries: refused.size,
   };
@@ -329,6 +331,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const capRefusal = batchCapRefusalFor({ storage, config }, req, 'POST /v1/memory/bulk');
     const factsWriter = factsWriterOf(req, config.nodeId);
     const ownerAsks: BatchWriteAsks[] = [];
+    const limits = await limitsFor({ storage, config }, gaii);
     for (const e of rawEntries) {
       const key = e?.key;
       if (typeof key !== 'string' || !key) { preFailed.push({ key: String(key), status: 'failed', reason: 'missing key' }); continue; }
@@ -406,9 +409,9 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }, items, {
       mode,
       quota: {
-        maxKeysPerOwner: config.memoryMaxKeysPerAgent,
+        maxKeysPerOwner: limits.memoryMaxKeysPerAgent,
         maxValueSizeBytes: config.memoryMaxValueSizeKb * 1024,
-        totalQuotaBytes: config.memoryQuotaMb * 1024 * 1024,
+        totalQuotaBytes: limits.memoryQuotaMb * 1024 * 1024,
       },
       // A CSM's own lock does not govern a caller that CSM's visibility refuses (round 15).
       validate: (key, value) => validateMemoryWrite(key, value, storage, undefined, req.auth ?? null, gaii),
@@ -434,7 +437,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // An entry past the quota reads how full the memory is and what to do, as a single write's refusal does.
     const quota = await fullMemory(storage, config, gaii, items, result);
     const full = quota
-      ? `memory quota exceeded: ${sizeWords(quota.used_bytes)} of ${config.memoryQuotaMb} MB is used, and this entry would add to it. Remove something that is no longer needed, or ask the operator of this server for more room (the setting quota.memory_mb).${accountWords(config, gaii)}`
+      ? `memory quota exceeded: ${sizeWords(quota.used_bytes)} of ${limits.memoryQuotaMb} MB is used, and this entry would add to it. Remove something that is no longer needed, or ask the operator of this server for more room (the setting quota.memory_mb).${accountWords(config, gaii)}`
       : '';
     const failed = [...preFailed.map(f => ({ key: f.key, reason: f.reason })),
                     ...result.items.filter(i => i.status === 'failed').map(i => ({ key: i.key, reason: i.reason === 'memory quota exceeded' ? full : otherReason(config, gaii, i.reason) }))];
@@ -629,6 +632,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const ownerAsks: BatchWriteAsks[] = [];
+    const limits = await limitsFor({ storage, config }, gaii);
     for (const s of survivors) {
       // The owner's other questions, as the single write asks them (batch-guards.ts batchWriteAsks; secaudit2026oct26).
       const asked = await batchWriteAsks({ storage, config }, req, gaii, s.key, s.entry.value, { ttlHours: s.entry.ttl_hours, skipsExisting: mode === 'skip' });
@@ -658,11 +662,11 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       mode: mode === 'rename' ? 'overwrite' : mode,
       restoring: true,
       quota: {
-        maxKeysPerOwner: config.memoryMaxKeysPerAgent,
+        maxKeysPerOwner: limits.memoryMaxKeysPerAgent,
         maxValueSizeBytes: config.memoryMaxValueSizeKb * 1024,
         // The same total as every other write: an import is a write path anyone with memory:write
         // reaches, and with no total one identity filled about 1 GB (unit review 2026-12-10, F-c3b15990c3).
-        totalQuotaBytes: config.memoryQuotaMb * 1024 * 1024,
+        totalQuotaBytes: limits.memoryQuotaMb * 1024 * 1024,
       },
       // An import puts a record's whole history back, so the history-number limit of a single direct
       // write does not apply to it (services/place/write-guards.ts WriteGuardCtx.restoring).
@@ -681,7 +685,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         failed.push({
           key: renameOf.get(it.key) ?? it.key,
           reason: it.reason === 'memory quota exceeded'
-            ? `memory quota exceeded: one identity keeps at most ${config.memoryQuotaMb} MB. A larger restore needs a larger quota, which the node's operator sets (quota.memory_mb).${accountWords(config, gaii)}`
+            ? `memory quota exceeded: one identity keeps at most ${limits.memoryQuotaMb} MB. A larger restore needs a larger quota, which the node's operator sets (quota.memory_mb).${accountWords(config, gaii)}`
             : otherReason(config, gaii, it.reason),
         });
       }

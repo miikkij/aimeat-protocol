@@ -8,6 +8,7 @@
  *   path it is attached to.
  * @usage pnpm test -- quota-alarm
  * @version-history
+ *   2026-12-27 — The store answers the read of the account's own limits (consumer accounts phase 6).
  *   v1.0.0 — 2026-08-09 — Initial, with the alarm (memory-key-shape audit).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -28,7 +29,8 @@ const config = {
     memoryQuotaMb: 10,
 } as unknown as AimeatConfig;
 
-const storage = { setMemory, getExtension } as unknown as Storage;
+// No account here has limits of its own (services/quota-record/own-limits.ts), so the record is absent.
+const storage = { setMemory, getExtension, getMemory: async () => null } as unknown as Storage;
 
 /** The recipient GHII of every notification raised in the last call. */
 const recipients = () => setMemory.mock.calls.map(c => (c[0] as { ownerGaii: string }).ownerGaii);

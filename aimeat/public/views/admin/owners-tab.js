@@ -26,6 +26,7 @@
  *   - EraseOwnerDialog (owners-tab.erase.js) — the typed confirmation before an erase
  *
  * @version-history
+ *   v3.5.0 — 2026-12-27 — "Limits" in the menu of another account's row opens its limits (owners-tab.limits.js).
  *   v3.4.0 — 2026-12-22 — The deactivate question offers to stop the account's paid contracts too, off by
  *     default (owners-tab.contracts.js), and a deactivated row sets or lifts it later (Jouni, 2026-12-22).
  *     Every act says what it did in the site's toast, in view at any scroll place, and the focus goes to
@@ -81,6 +82,7 @@ import { decorate, summarise, counts, search, FILTERS, PAGE } from './owners-tab
 import { HandoverBeforeClose } from './owners-tab.handover.js';
 import { StopContractsChoice } from './owners-tab.contracts.js';
 import { EraseOwnerDialog } from './owners-tab.erase.js';
+import { OwnerLimitsDialog } from './owners-tab.limits.js';
 
 const R = (key, params) => t('dashboard.roster.' + key, params);
 
@@ -114,7 +116,7 @@ function agentWords(count) {
 }
 
 /** One row: the numeral, the name with its chips, the agent count, the day, the doors. */
-function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onContracts, onErase }) {
+function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onContracts, onErase, onLimits }) {
   const doors = [];
   if (row.canGrant) doors.push(html`<${Action} small key="grant" onClick=${() => onGrant(row)}>${R('grantLabel')}<//>`);
   if (row.canRevoke) doors.push(html`<${Action} small key="revoke" onClick=${() => onRevoke(row)}>${R('askRevokeBtn')}<//>`);
@@ -140,7 +142,8 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
       <${Num} dim=${!row.agents}>${row.agents}<//>
       <${When} title=${dt(row.createdAt)}>${day(row.createdAt)}<//>
       ${doors.length
-    ? html`<${Doors}>${doors}<//>`
+    ? html`<${Doors} menu=${row.canLimit ? [{ label: t('accountLimits.button'), run: () => onLimits(row) }] : null}
+      menuLabel=${t('dashboard.ghiiPage.moreActs')}>${doors}<//>`
     : html`<${Cell} meta>${row.you ? R('yours') : ''}<//>`}
     <//>`;
 }
@@ -156,6 +159,9 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState(null);
   const [erasing, setErasing] = useState(null);
+  const [limiting, setLimiting] = useState(null);
+  // The menu row that opened the dialog is gone when it closes, so the focus goes to the account's name.
+  const closeLimits = (row) => { setLimiting(null); if (row) setTimeout(() => focusRow(row.name)); };
 
   const me = session?.owner || null;
   const rows = useMemo(() => decorate(data.owners, me), [data.owners, me]);
@@ -300,7 +306,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
               open=${open === row.name}
               onOpen=${() => setOpen(open === row.name ? null : row.name)}
               onGrant=${askGrant} onRevoke=${askRevoke} onDisable=${askDisable} onEnable=${askEnable}
-              onContracts=${askContracts} onErase=${setErasing} />`)}
+              onContracts=${askContracts} onErase=${setErasing} onLimits=${setLimiting} />`)}
         <//>
 
         ${found.length > PAGE && html`
@@ -328,6 +334,8 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
 
       <${ToastContainer} />
       <${ConfirmUI} />
+      <${OwnerLimitsDialog} row=${limiting} onClose=${() => closeLimits(limiting)}
+        onSaved=${(row) => { closeLimits(row); showToast(t('accountLimits.saved', { name: row.name })); }} />
       <${EraseOwnerDialog} row=${erasing} onClose=${() => setErasing(null)}
         onErase=${(row) => act(row.name, () => eraseOwner(row.name), 'doneErased')} />
     <//>

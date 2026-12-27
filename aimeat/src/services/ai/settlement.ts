@@ -11,6 +11,7 @@
  * @structure FailedAttempt · recordFailedAttempts · countForGoneAccount · settleAiCall · AiCallOutcome · AiCallSettlement
  * @usage import { settleAiCall, recordFailedAttempts } from './completion.js';
  * @version-history
+ *   2026-12-27 — What is left after a call counts the month's amount too (consumer accounts phase 6).
  *   v1.1.0 — 2026-12-22 — The allowance is debited before the usage record is written, so nothing in the
  *     account's own memory can come between the node's key and its debit; countForGoneAccount, from
  *     call-run.ts, for the decision model's calls too (security review portion 31).
@@ -21,7 +22,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { aiAskerOf } from './agent-keys.js';
-import { countOnNodeDay, debitAllowance } from './allowance.js';
+import { countOnNodeDay, debitAllowance, remainingOf } from './allowance.js';
 import type { AiCallOutcome, AiCallSettlement } from './internal/call-outcome.js';
 import { callRegionOf, type AiCallPlan } from './internal/call-plan.js';
 import { mintProvenance } from '../ai-provenance/provenance.js';
@@ -163,7 +164,7 @@ export async function settleAiCall(
   return {
     usage: updated,
     ...(plan.keyScope === 'node'
-      ? { allowanceRemainingUsd: allowanceAfter ? Math.max(0, allowanceAfter.granted_usd - allowanceAfter.spent_usd) : plan.allowanceRemainingUsd }
+      ? { allowanceRemainingUsd: allowanceAfter ? remainingOf(allowanceAfter) : plan.allowanceRemainingUsd }
       : {}),
     provenance,
   };

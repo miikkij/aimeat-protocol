@@ -40,6 +40,7 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-27 — The app limit is asked of quota/install-quotas.ts, as a fork asks it (consumer accounts phase 6).
  *   2026-12-27 — A first version under the name of an app that was removed gives its tool list and listings
  *     back (internal/records-after-version.ts, with the step that closes the map and the layout). The
  *     similar apps in the answer carry the content risk marks of other accounts' words.
@@ -217,6 +218,7 @@ import { emitAppVersion } from '../event-bus.js';
 import { isAnnounceable, postAppBoardAnnouncement, recordAppActivity } from './announce.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
+import { appQuotaRefusal } from '../quota/install-quotas.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { sanitizeDescriptions } from './internal/publish-helpers.js';
 import { lintAppAiDisclosure, type AppAiLintResult } from './ai-posture.js';
@@ -390,16 +392,9 @@ export async function publishApp(
   // The per-owner app quota, on EVERY door. The presigned door skipped it, which made the upload
   // route the recommended way past a limit the inline route enforced — the same shape of hole the
   // storage quota had before v1.10.0 of routes/upload.ts closed it there.
-  if (!isUpdate && input.enforceQuota !== false && config.maxAppsPerAgent > 0) {
-    const { total } = await storage.listApps({ ownerGaii: ownerGhii, limit: 1 });
-    if (total >= config.maxAppsPerAgent) {
-      return {
-        refusal: {
-          status: 429, code: 'QUOTA_EXCEEDED',
-          message: `You have reached the maximum of ${config.maxAppsPerAgent} published apps`,
-        },
-      };
-    }
+  if (!isUpdate && input.enforceQuota !== false) {
+    const refusal = await appQuotaRefusal({ storage, config }, ownerGhii);
+    if (refusal) return { refusal };
   }
 
   // THE ARTIFACT CHECK, before a single byte is written. Two findings are proof the app cannot work

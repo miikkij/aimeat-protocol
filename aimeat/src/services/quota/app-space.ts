@@ -21,6 +21,7 @@
  * @structure appSpaceUsage · sharedAppSpaceUsage · checkAppSpaceQuota · AppSpaceQuotaResult
  * @usage const q = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes, newKeys: 1 });
  * @version-history
+ *   v1.5.0 — 2026-12-27 — An owner's app spaces have the owner's own limit when the operator gave one (consumer accounts phase 6).
  *   v1.4.0 — 2026-12-22 — A write that adds past a limit is refused; it was let through against morsels
  *     from the app owner's balance (Jouni, 2026-12-22).
  *   v1.3.0 — 2026-12-09 — appSpaceUsage reads appSpaceTotalsFor, which counts only the space's own keys
@@ -35,6 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import { quotaFullWords } from './full-words.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 
 const MB = 1024 * 1024;
 
@@ -90,8 +92,9 @@ export async function sharedAppSpaceUsage(config: AimeatConfig, storage: Storage
     };
   }
   const u = await storage.sumAppSpaceUsageOfOwner(app.ownerGhii);
+  const { appSpaceOwnerQuotaMb } = await limitsFor({ storage, config }, app.ownerGhii);
   return {
-    bytes: u.bytes, quotaBytes: config.appSpaceOwnerQuotaMb * MB, quotaMb: config.appSpaceOwnerQuotaMb,
+    bytes: u.bytes, quotaBytes: appSpaceOwnerQuotaMb * MB, quotaMb: appSpaceOwnerQuotaMb,
     setting: 'quota.app_space_owner_mb', whose: 'the owner\'s app spaces', organismId: null,
   };
 }

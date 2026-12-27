@@ -36,6 +36,7 @@
  * @structure registerBasicAgentsRoutes(router, config, storage)
  * @usage registerBasicAgentsRoutes(router, config, storage);
  * @version-history
+ *   2026-12-27 — A basic agent past the account's number of agents is skipped, agent_limit (consumer accounts phase 6).
  *   2026-12-25 — Each agent is stored while its account stands (services/account/late-write.ts; security
  *     review portion 58, F-041e263869).
  *   2026-12-22 — A press that made no agents after all leaves no note of the defaults it gave, so the next
@@ -87,6 +88,7 @@ import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
 
 // The capability name and the wait live with the sequence that uses them
 // (services/agent/enrolment-offer.ts). Re-exported here because the migration route imported them
@@ -221,10 +223,14 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
         skipped.push({ name: template.name, reason: 'removed_agent_not_cleared' });
         continue;
       }
+      if (await agentLimitRefusal({ storage, config }, { owner, name: template.name })) {
+        skipped.push({ name: template.name, reason: 'agent_limit' });
+        continue;
+      }
       // The owner's press approves the agent, so on a store place it gets the place's default now
       // (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
       const defaultScopes = await applyPlaceDefault(storage, config, gaii, template.scopes);
-      await account.write(() => storage.createAgent({
+      await storeNewAgent({ storage, config }, account, {
         name: template.name,
         owner,
         gaii,
@@ -251,7 +257,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
         // The creation ledger: a person pressed a button on their own account.
         registeredBy: owner,
         approvedByPat: viaPat,
-      }));
+      });
       fireHook(config, storage, 'post_agent_registration', { gaii, owner, via: 'basic_agents' });
       created.push(template.name);
       toEnrol.push(template.name);

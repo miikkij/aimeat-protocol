@@ -5479,6 +5479,12 @@
       },
       "why": "Written 2026-12-27, the node's own read: moved from services/moderation/review.ts; finds the record a report names only to resolve its owner. No value is shown to anyone or sent to a model."
     },
+    "src/services/quota-record/own-limits.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Written 2026-12-27, the node's own read: the limits the operator gave accounts, records of the node's own service namespaces that hold numbers and no content. Counted against what each account keeps; no value is sent to a model."
+    },
     "src/services/quota-record/account-scope.ts": {
       "reads": {
         "listStorageFiles": 1,

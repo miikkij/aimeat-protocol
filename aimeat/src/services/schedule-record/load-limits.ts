@@ -20,6 +20,7 @@
  * @usage
  *   const bad = scheduleIntervalRefusal(cron, tz, config) ?? await scheduleCountRefusal(storage, owner, config);
  * @version-history
+ *   2026-12-27 — scheduleCountRefusal asks the account's own limit (consumer accounts phase 6).
  *   2026-12-23 — scheduleCountRefusal leaves out the schedules a new one replaces (security review portion 40, C4).
  *   2026-12-23 — scheduleSizeRefusal: what one schedule stores has a limit (security review portion 40,
  *     F-5ec6a6c37e). inScheduleCountOrder: the count and the insert of one owner run one at a time
@@ -29,6 +30,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { ScheduledJobRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { RunLock } from '../process/run-lock.js';
 import { cronRuns } from './cron-check.js';
 
@@ -84,9 +86,9 @@ export function scheduleIntervalRefusal(
  * one takes the place of (a data product's new time), which are not counted.
  */
 export async function scheduleCountRefusal(
-    storage: Storage, ownerScope: string, config: Pick<AimeatConfig, 'scheduleMaxPerOwner'>, without: readonly string[] = [],
+    storage: Storage, ownerScope: string, config: AimeatConfig, without: readonly string[] = [],
 ): Promise<ScheduleLoadRefusal | null> {
-    const max = config.scheduleMaxPerOwner;
+    const max = (await limitsFor({ storage, config }, ownerScope)).scheduleMaxPerOwner;
     if (!max) return null;
     const held = (await storage.listScheduledJobs({ ownerScope })).filter(j => !without.includes(j.id)).length;
     if (held < max) return null;
@@ -107,8 +109,8 @@ const locks = new WeakMap<Storage, RunLock>();
  * Across node processes the holder also has the lease `lease.wf-run.schedules.<ownerScope>`. Not
  * re-entrant: code inside must not take it again.
  */
-export function inScheduleCountOrder<T>(storage: Storage, config: AimeatConfig, ownerScope: string, fn: () => Promise<T>): Promise<T> {
-    if (!config.scheduleMaxPerOwner) return fn();
+export async function inScheduleCountOrder<T>(storage: Storage, config: AimeatConfig, ownerScope: string, fn: () => Promise<T>): Promise<T> {
+    if (!(await limitsFor({ storage, config }, ownerScope)).scheduleMaxPerOwner) return fn();
     let lock = locks.get(storage);
     if (!lock) {
         lock = new RunLock(storage, config);

@@ -8,19 +8,26 @@
  *   the difference: the files it stores, less the ones they replace and the ones it takes away. A publish
  *   that adds nothing passes, also for an account that is over its limit already. The versions the node
  *   keeps are not in the quota (storage/memory-totals.ts SKILL_VERSION_KEYS).
- * @structure takeSkillRoom(deps, holder, publish, writer)
+ * @structure memoryQuotaBytes(deps, holder) · takeSkillRoom(deps, holder, publish, writer)
  * @usage
  *   const release = await takeSkillRoom(deps, holder, { files, prior, mKey, fKey, fPrefix, keepFiles }, writer);
  *   try { ...write the records } finally { await release(); }
  * @version-history
+ *   2026-12-27 — memoryQuotaBytes: the holder's memory quota, its own when the operator gave it one.
  *   2026-12-27 — Initial (security review portion 72, item 10).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { memoryRoom, reserveRoom, valueBytesOf, type RoomWriter } from '../quota/room.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { storedSkillFile } from './files.js';
 import { SkillValidationError } from '../skill-record/errors.js';
 import type { SkillManifestValue } from './types.js';
+
+/** The memory quota of the account that holds a skill, in bytes; 0 when there is none. */
+export async function memoryQuotaBytes(deps: { storage: Storage; config: AimeatConfig }, holder: string): Promise<number> {
+  return ((await limitsFor(deps, holder)).memoryQuotaMb || 0) * 1024 * 1024;
+}
 
 export interface SkillRoomAsk {
   files: ReadonlyMap<string, string | Buffer>;

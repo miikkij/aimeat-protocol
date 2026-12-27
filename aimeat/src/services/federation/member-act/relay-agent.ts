@@ -18,6 +18,7 @@
  * @structure relayAgentName() · ensureRelayAgent()
  * @usage const relay = await ensureRelayAgent(storage, config, { account, homeAgent, homeNode, scopes });
  * @version-history
+ *   2026-12-27 — A new relay agent past the account's number of agents is refused, 409 AGENT_LIMIT (consumer accounts phase 6).
  *   2026-12-25 — A new relay agent is stored while its account stands (account/late-write.ts; security
  *     review portion 58, F-041e263869).
  *   2026-12-24 — ensureRelayAgent takes the description, which a home computer's relay agent has of its own.
@@ -32,6 +33,7 @@ import type { AgentRecord } from '../../../storage/types/identity.js';
 import { buildGAII, parseGaiiLoose } from '../../../utils/gaii.js';
 import { holdNameFree } from '../../agent/free-name.js';
 import { accountsNow } from '../../account/late-write.js';
+import { storeNewAgent } from '../../agent/agent-limit.js';
 
 /** The local name of the agent that acts here for `homeAgent` (a GAII, or the person's GHII). */
 export function relayAgentName(homeAgent: string): string {
@@ -62,7 +64,7 @@ export async function ensureRelayAgent(
   const label = parseGaiiLoose(args.homeAgent).agent || 'you';
   const now = new Date().toISOString();
   try {
-    return await account.write(() => storage.createAgent({
+    return await storeNewAgent({ storage, config }, account, {
       name,
       owner: args.account,
       gaii,
@@ -77,7 +79,7 @@ export async function ensureRelayAgent(
       lastSeen: now,
       tags: ['federation', 'unlisted'],
       registeredBy: `federation:${args.homeNode}`,
-    }));
+    });
   } catch (err) {
     // Two first calls at the same moment: the loser finds the winner's record.
     const again = await storage.getAgent(gaii);

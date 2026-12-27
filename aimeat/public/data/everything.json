@@ -911,6 +911,15 @@
      "plain": "A node for customers who do not know each other The operator can set the node to consumer mode, for selling accounts to people who do not know each other. New content then starts private: an app opens for its owner only, and boards, organisms, data packages, live rooms and the files an app uploads are private until the person chooses otherwise. Nobody registers an account by themselves and no invitation makes one: a directory over SCIM or an install set does. An agent or an app asks the person before it makes something public. A name that looks like the service cannot be taken, and the name of a deleted account is not given to anybody else. The person can still share and publish what they choose. The mode changes defaults only: a setting the operator sets wins, and the start log names each one that takes something away from the mode. Turning it on changes no content that exists. node.mode (AIMEAT_NODE_MODE=consumer), registration.mode (provisioned), registration.protect_names, visibility.room_default, visibility.presence_default, apps.default_access (owner); admin Config"
     },
     {
+     "slug": "g-4-limits-of-one-account",
+     "cells": [
+      "<strong>Limits of one account</strong>",
+      "The operator decides how much an account may hold and use: memory, files, its apps' spaces, agents, schedules, extensions, cortexes, apps, how many new people it may write to in a day, and what its AI calls may cost the node in a calendar month. The settings hold for everybody, and the operator can give one account larger or smaller limits, for example the ones a customer bought, from the admin page Accounts and operators, over REST or by telling their own AI. A smaller limit deletes nothing: the account adds no more until it is under it. An account that reaches a limit is told which one, and nobody else's work is touched. The person sees their use beside each limit on their home, and a change of the limits in their account history. The monthly AI amount is off, and the number of agents has no limit, until the operator sets them; a consumer node starts with 20 agents.",
+      "<code>aimeat_admin_account_limits</code>, <code>aimeat_admin_account_limits_set</code>; <code>/v1/admin/owners/{name}/limits</code>; <code>agents.max_per_account</code>, <code>ai.node_key_account_monthly_usd</code>; <code>/v1/owner/usage</code>"
+     ],
+     "plain": "Limits of one account The operator decides how much an account may hold and use: memory, files, its apps' spaces, agents, schedules, extensions, cortexes, apps, how many new people it may write to in a day, and what its AI calls may cost the node in a calendar month. The settings hold for everybody, and the operator can give one account larger or smaller limits, for example the ones a customer bought, from the admin page Accounts and operators, over REST or by telling their own AI. A smaller limit deletes nothing: the account adds no more until it is under it. An account that reaches a limit is told which one, and nobody else's work is touched. The person sees their use beside each limit on their home, and a change of the limits in their account history. The monthly AI amount is off, and the number of agents has no limit, until the operator sets them; a consumer node starts with 20 agents. aimeat_admin_account_limits, aimeat_admin_account_limits_set; /v1/admin/owners/{name}/limits; agents.max_per_account, ai.node_key_account_monthly_usd; /v1/owner/usage"
+    },
+    {
      "slug": "g-4-a-node-for-its-own-people-only",
      "cells": [
       "<strong>A node for its own people only</strong>",
@@ -6477,6 +6486,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 676
+  "rows": 677
  }
 }

@@ -32,6 +32,7 @@
  * @structure Question · MailMintRoute · MAX_DEPTH · analyseMailMintRoutes(program, files, root)
  * @usage const routes = analyseMailMintRoutes(program, files, AIMEAT);
  * @version-history
+ *   2026-12-27 — What an account may hold is no rate limiter: a new agent asks for its number of agents.
  *   2026-12-24 — A purchase limit in a function's name is no rate limiter either: the removal of an agent
  *     ends the agent's.
  *   2026-12-22 — A tool limit in a function's name is no rate limiter: one behind removeAgent made
@@ -70,8 +71,10 @@ const MINT_SINKS = new Set([
 /** Storage writes that mint, matched by method name on the storage interface. */
 const MINT_STORAGE_METHODS = new Set(['createPat', 'createOwnerSession']);
 const TWO_STEP = new Set(['twoStepCovers', 'twoStepArmed']);
-/** A name that says limit. A crew definition's tool limit (`forgetToolLimitNotice`) counts an agent's tool calls, and an agent's purchase limit (`endPurchaseLimit`) counts money, not a caller's requests. */
+/** A name that says limit. A crew definition's tool limit (`forgetToolLimitNotice`) counts an agent's tool calls, an agent's purchase limit (`endPurchaseLimit`) counts money, not a caller's requests. */
 const LIMIT_NAME = /(?<!tool|purchase)limit/i;
+/** Files whose functions count what an account holds (its agents, its megabytes), not a caller's requests. */
+const HOLDINGS = /^src\/services\/(agent\/agent-limit|quota-record\/own-limits)\.ts#/;
 
 const VERBS = new Set(['get', 'post', 'put', 'patch', 'delete', 'all']);
 const rel = (fileName: string, root: string): string => relative(root, fileName).split('\\').join('/');
@@ -156,7 +159,7 @@ export function analyseMailMintRoutes(program: ts.Program, files: ts.SourceFile[
       const asks: Question[] = [];
       if (handlerReadsDisabled || ids.some(id => readsDisabled.has(id))) asks.push('deactivated');
       if (ids.some(id => TWO_STEP.has(nameOf(id)))) asks.push('two-step');
-      if (row.guards.some(g => LIMIT_NAME.test(g.name)) || ids.some(id => LIMIT_NAME.test(nameOf(id)))) asks.push('limiter');
+      if (row.guards.some(g => LIMIT_NAME.test(g.name)) || ids.some(id => LIMIT_NAME.test(nameOf(id)) && !HOLDINGS.test(id))) asks.push('limiter');
       out.push({
         id: row.id, file: rel(source.fileName, root), line: row.line, mails, mints, asks,
         missing: QUESTIONS.filter(q => !asks.includes(q)),

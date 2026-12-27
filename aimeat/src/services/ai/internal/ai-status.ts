@@ -24,12 +24,13 @@
  * @structure LOW_SHARE · MainAiState · PowerState · powerOf() · mainAiOf()
  * @usage const power = await powerOf(storage, config, payer, textState, budget);
  * @version-history
+ *   2026-12-27 — The limit shown is the month's amount and what is left of the grant, when the account has a monthly amount (consumer accounts phase 6).
  *   v1.0.0 — 2026-11-07 — Initial (the sign-in pill's AI state).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountOf } from '../../../utils/gaii.js';
-import { nodeKeyStanding, readAllowance } from '../allowance.js';
+import { allowanceLimitOf, nodeKeyStanding, readAllowance } from '../allowance.js';
 import type { CapabilityReason } from '../ai-fix-words.js';
 
 /** Below this share of the budget left, `power.low` is true (the popup says it; the bolt stays yellow). */
@@ -93,7 +94,7 @@ export async function powerOf(
     // The node's key pays: what is left is the person's allowance, not the daily budget.
     const [standing, rec] = await Promise.all([nodeKeyStanding(storage, config, payer), readAllowance(storage, config, payer)]);
     const remainingUsd = round(standing.remainingUsd);
-    const limitUsd = round(rec.granted_usd);
+    const limitUsd = round(allowanceLimitOf(rec));
     return {
       state: 'ok', payer: 'node', spentTodayUsd, limitUsd, remainingUsd,
       low: limitUsd > 0 && remainingUsd < limitUsd * LOW_SHARE,

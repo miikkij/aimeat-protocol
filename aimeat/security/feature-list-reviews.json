@@ -42,7 +42,7 @@
         "aimeat/src/services/account-facts/adult-assurance.ts",
         "aimeat/src/services/credentials/vc-issuer.ts"
       ],
-      "digest": "sha256:b9ed49a9e4919d74f7ba4352"
+      "digest": "sha256:5beae7f32d8b76b68c311892"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-27",
@@ -151,7 +151,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:e82b268ab7d80bac3f618614"
+      "digest": "sha256:340a56c27ca8fbf401196508"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-27",
@@ -202,7 +202,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:776121bb1a0ad79d236617ad"
+      "digest": "sha256:ae157fc5569e5f621ba81d61"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-27",
@@ -257,7 +257,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:93381c293c2fe690b661c705"
+      "digest": "sha256:63a59ebdd56c24cc0852e327"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-27",
@@ -889,7 +889,7 @@
       "aimeat/src/services/sso/scim-users.ts": "2c2f5674fec5b4ee",
       "aimeat/src/services/sso/adoption-notice.ts": "54b1e6eb8415c1c4",
       "aimeat/src/services/sso/connections.ts": "3ce3a70fa7b778bb",
-      "aimeat/src/services/sso/ema/grant.ts": "ca1e7723993ea5f9",
+      "aimeat/src/services/sso/ema/grant.ts": "73e612c96cb4c636",
       "aimeat/src/services/sso/ema/internal/assertion.ts": "56b3873cd2476cac",
       "aimeat/src/services/sso/ema/internal/jwks.ts": "568606e6cab6ff15",
       "aimeat/src/services/sso/identity-keys.ts": "58d17e74e0c687d9",
@@ -1056,7 +1056,7 @@
       "aimeat/src/routes/agent-tasks/helpers.ts": "152e387475340638",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "587ef966a03f7283",
       "aimeat/src/routes/agents/stop-start.ts": "557aaa4ce4fd6f4f",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "990fce4b5bc7d1cf",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "239b4a4d4fde62a1",
       "aimeat/src/routes/agent-webhook.ts": "2e0a20391dc0f92c",
       "aimeat/src/routes/agent-telemetry.ts": "e25da314bc20b788",
       "aimeat/src/routes/connect-tunnel.ts": "9a1daf3d0a6eee2a",
@@ -1124,7 +1124,7 @@
       "aimeat/src/services/ai/gen-rules-store.ts": "1f22aaf79290c3b7",
       "aimeat/src/services/ai-provenance/arrival-rules.ts": "f2f4725a44a5ef6c",
       "aimeat/src/services/operator-record/confirm.ts": "477857f8fcf8f49e",
-      "aimeat/src/services/ai/allowance.ts": "22f8f32b02bd63ce",
+      "aimeat/src/services/ai/allowance.ts": "118043ae1f96b5ca",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/transcription.ts": "c86eda55afa06955",
@@ -1214,7 +1214,7 @@
       "aimeat/src/services/refinery/runs.ts": "a6a8b56152894231",
       "aimeat/src/services/refinery/scheduled-job.ts": "976d650a200872b8",
       "aimeat/src/routes/unfurl.ts": "d74f501650576211",
-      "aimeat/src/services/message/broadcast.ts": "0983d6558de917cc",
+      "aimeat/src/services/message/broadcast.ts": "be28531f7f0f3b70",
       "aimeat/src/tool-catalog/definitions/broadcast-summary.ts": "d5ea9728228daf8b"
     },
     "13. Notifications, boards and live updates": {

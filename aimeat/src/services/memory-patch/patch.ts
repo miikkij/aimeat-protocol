@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-27 — The key limit is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — A patch takes the tags the record already has whatever their number (utils/memory-tags.ts).
  *   2026-12-26 — A patch of a company's public facts asks company:write (F-625e24d7b2).
  *   2026-12-27 — With quota.per_account the key limit is the whole account's (consumer accounts phase 5).
@@ -111,6 +112,7 @@ import { recordMemoryTouch } from '../value/write-tally-buffer.js';
 import { tallyWriterOf } from '../value/tally-writer.js';
 import { checkMemoryQuota, heldBytesFor } from '../quota/quota.js';
 import { countsTogether, keysTogetherWords, memoryTotalsOf } from '../quota-record/account-scope.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota/alarm.js';
 import { validateMemoryWrite } from '../schema-validator.js';
@@ -427,9 +429,10 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if (!existing) {
             const keyCount = countsTogether(config, gaii) ? (await memoryTotalsOf({ storage, config }, gaii)).keys : await storage.countMemory([gaii]);
             keyCountForAlarm = keyCount + 1;
-            if (keyCount >= config.memoryMaxKeysPerAgent) {
+            const { memoryMaxKeysPerAgent } = await limitsFor({ storage, config }, gaii);
+            if (keyCount >= memoryMaxKeysPerAgent) {
                 return fail(413, 'QUOTA_EXCEEDED',
-                    `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold ${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}${keysTogetherWords(config, gaii)}`);
+                    `Memory key limit reached (${memoryMaxKeysPerAgent}). One value may hold ${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}${keysTogetherWords(config, gaii)}`);
             }
         }
         const existingSize = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;

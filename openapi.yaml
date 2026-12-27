@@ -3851,6 +3851,26 @@ components:
           type: string
           format: date-time
 
+    AccountLimits:
+      type: object
+      description: The limits of one account, by name.
+      properties:
+        owner: { type: string }
+        limits:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              setting: { type: string, description: The node's setting this limit comes from. }
+              node: { type: number, nullable: true, description: The number the setting gives an account. null is no limit. }
+              own: { type: number, nullable: true, description: The number the operator gave this account. }
+              effective: { type: number, nullable: true, description: The number in force. null is no limit. }
+              min: { type: number }
+              max: { type: number }
+        quota_per_account: { type: boolean, description: "The node's setting quota.per_account. true: memory_mb, memory_keys and files_mb count the person, their agents and their apps together. false: each of them has that number." }
+        set_by: { type: string, nullable: true, description: Who set the account's own numbers last. }
+        set_at: { type: string, format: date-time, nullable: true }
+
     DisputeChainCheck:
       type: object
       description: >-
@@ -16449,7 +16469,8 @@ paths:
 
         Safe to press twice: an agent that already exists and is enrolled is reported under `skipped`.
         So is a name whose removed agent is not all cleared yet, with the reason
-        `removed_agent_not_cleared`; the next press makes it.
+        `removed_agent_not_cleared`; the next press makes it. An agent past the account's number of
+        agents has the reason `agent_limit`.
 
         WHICH MACHINE, when there are two. Each connector presents an install id when it connects, so
         two `connect serve` processes on two machines are two daemons rather than one ambiguous set
@@ -16845,6 +16866,9 @@ paths:
         An approval by a session on a personal access token is part of that token: revoking the
         token ends the agent's credentials, and the agent stays. A token revoked while the agent is
         written answers 401, makes nothing and leaves the proposal open.
+
+        PAST THE ACCOUNT'S NUMBER OF AGENTS the answer is 409 AGENT_LIMIT, nothing is made and the
+        proposal stays open.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -17463,7 +17487,7 @@ paths:
                           next_step: { type: string }
         '400': { description: 'INVALID_INPUT: a name or a public key that is not well formed. Nothing is made.' }
         '403': { description: 'Not the account holder in person, or OPERATOR_SERVICE_KEY: the name is an operator service entry''s id.' }
-        '409': { description: 'NAME_TAKEN: an agent or an anchor of that name already exists on this account.' }
+        '409': { description: 'NAME_TAKEN: an agent or an anchor of that name already exists on this account. AGENT_LIMIT: the account has as many connections of its own computers as it may have; they have the same number as the agents, counted by themselves.' }
         '503': { $ref: '#/components/responses/AgentNameHeld' }
         '410': { $ref: '#/components/responses/AccountGone' }
   /v1/agents/v2/enrol:
@@ -20529,7 +20553,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Request already processed
+          description: 'Request already processed, or AGENT_LIMIT: the account has as many agents as it may have (agents.max_per_account, or the number the operator gave the account). Nothing is made. The request stays open until it expires.'
         '410':
           description: >-
             Request expired, or ACCOUNT_GONE when the account it was for was erased while it was approved; no agent is made.
@@ -20835,6 +20859,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: "OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists"
+        '409':
+          description: 'AGENT_LIMIT: the account has as many agents as it may have (agents.max_per_account, or the number the operator gave the account). Nothing is made.'
         '503':
           $ref: '#/components/responses/AgentNameHeld'
         '410': { $ref: '#/components/responses/AccountGone' }
@@ -21709,7 +21735,7 @@ paths:
         '403':
           description: "Not your own owner identity, or OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists"
         '409':
-          description: Agent name already taken on this node
+          description: 'Agent name already taken on this node, or AGENT_LIMIT: the account has as many agents as it may have (agents.max_per_account, or the number the operator gave the account). Nothing is made.'
         '503':
           $ref: '#/components/responses/AgentNameHeld'
         '410': { $ref: '#/components/responses/AccountGone' }
@@ -43711,6 +43737,24 @@ paths:
                           counts:
                             type: object
                             description: Resource counts; apps/extensions/services have their per-account max.
+                          limits:
+                            type: object
+                            description: What the account may have of each at most. max is null when there is no limit. The agents the node makes itself (chat, app, operator service) are not counted.
+                            properties:
+                              agents: { type: object, properties: { used: { type: integer }, max: { type: integer, nullable: true } } }
+                              schedules: { type: object, properties: { used: { type: integer }, max: { type: integer, nullable: true } } }
+                              cortexes: { type: object, properties: { used: { type: integer }, max: { type: integer, nullable: true } } }
+                          ai:
+                            type: object
+                            description: The account's AI use on the node's key. With a monthly amount, percent and remaining_usd are of that amount and what is left of the granted allowance together.
+                            properties:
+                              own_key: { type: boolean, description: Whether the account has an AI key of its own. }
+                              granted_usd: { type: number }
+                              spent_usd: { type: number }
+                              remaining_usd: { type: number }
+                              percent: { type: number }
+                              monthly_usd: { type: number, description: 'The amount of each calendar month (UTC), used before the allowance; 0 is none.' }
+                              month_spent_usd: { type: number }
                           morsels:
                             type: object
                             properties:
@@ -50001,7 +50045,7 @@ paths:
         '403':
           description: OWNER_IN_PERSON — the person's own session only; WRONG_MOVE_KEY — not the move key of this identifier
         '409':
-          description: NO_MOVE_KEY — the identifier has no move key; ALREADY_HOME; ANOTHER_PERSON — the account or another account here holds another identifier; ACCOUNT_HAS_IDENTITY — the account's own identifier was used; LOG_FORK; STALE_LOG — this node knows a later log
+          description: NO_MOVE_KEY — the identifier has no move key; ALREADY_HOME; ANOTHER_PERSON — the account or another account here holds another identifier; ACCOUNT_HAS_IDENTITY — the account's own identifier was used; LOG_FORK; STALE_LOG — this node knows a later log; AGENT_LIMIT — with these agents the account would have more than it may have, and nothing was changed
         '503':
           description: NODE_KEY_MISSING
   /v1/identity/move-key:
@@ -67915,6 +67959,88 @@ paths:
         '409': { description: 'ACCOUNT_DISABLED, NOTHING_TO_MIGRATE (none of those agents needs moving) or NO_DAEMON (no connector of the person is connected).' }
         '429': { description: 'RATE_LIMITED: too many wrong admin passwords from this address, as above.' }
         '502': { description: 'ENROL_REFUSED: the connector refused and nothing changed. ENROL_FAILED: it has not finished the move, and may still finish while the grant is open.' }
+
+  /v1/admin/owners/{name}/limits:
+    get:
+      operationId: adminOwnerLimits
+      summary: The limits of one account (operator)
+      description: |
+        How much one account may hold and use. For each limit `node` is the node's setting, `own` is
+        the number given to this account (null when it has none) and `effective` is the one in force.
+        In agents, schedules, apps and new_people_per_day 0 means no limit; in ai_monthly_usd 0 means no
+        monthly amount. An operator JWT, or the operator's agent holding `operator:admin`
+        (`aimeat_admin_account_limits`). Since 2026-12-27.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The limits
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AccountLimits' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: Operator role required }
+        '404': { description: 'NOT_FOUND: no account of that name.' }
+    put:
+      operationId: adminOwnerLimitsSet
+      summary: Give one account limits of its own (operator)
+      description: |
+        A number is this account's own, larger or smaller than the node's. null gives it the node's
+        setting again, and a limit left out stays as it is. All values are checked first, so one wrong
+        value changes nothing. A smaller number deletes nothing: the account adds no more until it is
+        under it. The act is written to the person's account history (`operator_acted`), the operator's
+        usage stream and the SIEM export. An operator JWT, or the operator's agent holding
+        `operator:admin` (`aimeat_admin_account_limits_set`). Since 2026-12-27.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [limits]
+              additionalProperties: false
+              properties:
+                limits:
+                  type: object
+                  description: 'Any of memory_mb, memory_keys, files_mb, app_space_mb, agents, schedules, extensions, cortexes, apps, new_people_per_day, ai_monthly_usd.'
+                  additionalProperties: { type: number, nullable: true }
+                  example:
+                    agents: 40
+                    files_mb: null
+      responses:
+        '200':
+          description: The limits after the change
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AccountLimits' }
+        '400': { description: 'VALIDATION_ERROR: no limit named, a name that is no limit, or a value the limit does not take. Nothing was changed.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: Operator role required }
+        '404': { description: 'NOT_FOUND: no account of that name.' }
 
   /v1/admin/owners/{name}:
     delete:

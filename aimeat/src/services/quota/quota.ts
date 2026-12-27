@@ -23,6 +23,7 @@
  * and apps have one together. ../quota-record/account-scope.ts says who is counted; every total here is asked there.
  *
  * @version-history
+ *   2026-12-27 — A quota is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — countedFileBytes moved to quota-record/account-scope.ts (folder boundaries).
  *   2026-12-27 — quota.per_account: the totals are the account's when it is counted together, and the
  *     refusal says so. heldBytesFor takes the config, and getStorageTotalBytes is fileBytesOf in
@@ -70,6 +71,7 @@ import { parseAppSpaceOwner } from '../../utils/app-id.js';
 import { checkAppSpaceQuota } from './app-space.js';
 import { quotaFullWords } from './full-words.js';
 import { accountWords, binnedBytesOf, countedFileBytes, countsTogether, filesOf, memoryTotalsOf, skillVersionBytesOf } from '../quota-record/account-scope.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 
 const MB = 1024 * 1024;
 
@@ -169,7 +171,8 @@ export async function checkMemoryQuota(
 ): Promise<QuotaCheckResult> {
     const currentBytes = knownCurrentBytes ?? await getMemoryTotalBytes(config, storage, gaii);
     const added = additionalBytes - replacingBytes;
-    const quotaBytes = config.memoryQuotaMb * MB;
+    const { memoryQuotaMb } = await limitsFor({ storage, config }, gaii);
+    const quotaBytes = memoryQuotaMb * MB;
     // Written as "not over", so a config that carries no quota refuses nothing.
     if (added <= 0 || !(currentBytes + added > quotaBytes)) return { allowed: true, currentBytes, quotaBytes, addedBytes: added };
     // The kept total counts a deleted record until the bin is purged. The refusal tells the person to
@@ -179,7 +182,7 @@ export async function checkMemoryQuota(
     if (liveBytes + added <= quotaBytes) return { allowed: true, currentBytes, quotaBytes, addedBytes: added };
     return {
         allowed: false, currentBytes, quotaBytes, addedBytes: added,
-        reason: quotaFullWords('Memory quota exceeded', liveBytes, config.memoryQuotaMb, added, 'quota.memory_mb') + accountWords(config, gaii),
+        reason: quotaFullWords('Memory quota exceeded', liveBytes, memoryQuotaMb, added, 'quota.memory_mb') + accountWords(config, gaii),
     };
 }
 
@@ -220,6 +223,8 @@ export async function checkStorageQuota(
         };
     }
     const files = await filesOf({ storage, config }, gaii);
+    const { storageQuotaMb } = await limitsFor({ storage, config }, gaii);
+    const quotaBytes = storageQuotaMb * MB;
     const currentBytes = files.reduce((total, f) => total + countedFileBytes(f), 0);
     // The file replaced is this owner's: another principal of the account can have one under the same key.
     const alone = !countsTogether(config, gaii);
@@ -227,13 +232,12 @@ export async function checkStorageQuota(
     // A file that goes to the storage its owner connected uses none of the node's. A small file the
     // store does not take stays in the database and counts (store-takes.ts).
     if (additionalBytes > 0 && await writesToOwnStore({ storage, config }, gaii, storeChoice, { size: additionalBytes, mimeType })) {
-        return { allowed: true, currentBytes, quotaBytes: config.storageQuotaMb * MB, addedBytes: 0 };
+        return { allowed: true, currentBytes, quotaBytes, addedBytes: 0 };
     }
     const added = additionalBytes - replacingBytes;
-    const quotaBytes = config.storageQuotaMb * MB;
     if (added <= 0 || !(currentBytes + inFlightBytes + added > quotaBytes)) return { allowed: true, currentBytes, quotaBytes, addedBytes: added };
     return {
         allowed: false, currentBytes, quotaBytes, addedBytes: added,
-        reason: quotaFullWords('Storage quota exceeded', currentBytes + inFlightBytes, config.storageQuotaMb, added, 'quota.storage_mb') + accountWords(config, gaii),
+        reason: quotaFullWords('Storage quota exceeded', currentBytes + inFlightBytes, storageQuotaMb, added, 'quota.storage_mb') + accountWords(config, gaii),
     };
 }

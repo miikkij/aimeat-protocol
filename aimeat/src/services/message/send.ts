@@ -11,6 +11,7 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-27 — The limits toward new people are asked for the sending account (consumer accounts phase 6).
  *   2026-12-27 -- The limits of an account toward people who have not accepted it (account-limits.ts): how many it
  *     writes to in a day, and one message that waits until accepted. Refused before anything is stored; with
  *     the second one on, a block answers as a message that waits does (consumer accounts phase 5).
@@ -405,8 +406,9 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   // is not limited. The opening of an app feedback thread is the sender's own words: it counts as a new
   // person, and it does not wait for acceptance, because the app's owner opened that channel and it has
   // a limit of its own (services/app/feedback-ops.ts).
-  const feedbackOpening = kind === 'app-feedback' && messageLimitsOn(config);
-  const strangerLimits = messageLimitsOn(config) && !ownAgent && input.newPeople !== 'exempt' && (!input.skipContactGate || feedbackOpening)
+  const limitsOn = await messageLimitsOn({ storage, config }, senderGhii);
+  const feedbackOpening = kind === 'app-feedback' && limitsOn;
+  const strangerLimits = limitsOn && !ownAgent && input.newPeople !== 'exempt' && (!input.skipContactGate || feedbackOpening)
     && !(input.senderInPerson === true && await senderIsOperator(storage, senderGhii));
   const oneUntilAccepted = strangerLimits && config.messagesOneUntilAccepted && !feedbackOpening;
   const awaiting = (): SendMessageResult => ({ ok: false, code: AWAITING_ACCEPTANCE, reason: awaitingAcceptanceWords(recipientGhii) });

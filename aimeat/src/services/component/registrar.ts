@@ -15,6 +15,8 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-27 — validateComponentContent is in content-check.ts.
+ *   2026-12-27 — A manifest's schedules are held to the installing account's own limit (consumer accounts phase 6).
  *   2026-12-27 — `writer`, the session that installs, reaches the storage limit a skill component asks.
  *   2026-12-27 — A package's extension that goes live at its install carries the day it did (activatedAt).
  *   2026-12-26 — Removing a memory component leaves a record the node trusts, a credential and a due
@@ -152,6 +154,7 @@ import { writeAppConfigValues, type AppConfigValues } from '../app/config.js';
 import { mergeExtensionConfig } from './extension-config.js';
 import { registerSkillComponent, deleteSkillComponent } from './package-skill-component.js';
 import type { RoomWriter } from '../quota/room.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { registerFunctionComponent, deleteFunctionComponent } from './package-function-component.js';
 import { componentCollision, cortexComponentsOf, packageTag } from '../component-memory/package-component-collisions.js';
 import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from './package-schema-lock.js';
@@ -303,42 +306,6 @@ export function computeHash(content: string): string {
   return createHash('sha256').update(content).digest('hex');
 }
 
-// ── Pre-flight validation ────────────────────────────────────────────
-
-/**
- * Can this content be registered as this component type? Answers WITHOUT touching storage.
- *
- * The migration flow deletes the existing component and then registers the new one, which was safe
- * only while registration accepted anything. It does not any more: an extension component now goes
- * through the same manifest builder as POST /v1/extensions, so a caller-supplied `content` that the
- * builder refuses would leave the old component deleted and nothing in its place. Callers check
- * this first, before they delete.
- *
- * Only `extension` has anything to check today. Every other type returns ok, so a caller can run
- * this unconditionally.
- */
-export function validateComponentContent(
-  type: PackageComponentType,
-  content: string,
-  registeredAs: string,
-  config: AimeatConfig,
-  owner: string,
-): { ok: true } | { ok: false; error: string } {
-  if (type !== 'extension') return { ok: true };
-
-  const parsed = extensionPartsOf(content);
-  if (parsed.sharedProblem) return { ok: false, error: `INVALID_INPUT: ${parsed.sharedProblem}` };
-
-  const built = buildExtensionRecordFromManifest(
-    parsed.manifest ?? '', parsed.scripts ?? {}, config, owner, new Date().toISOString(), false,
-  );
-  if (!built.ok) return { ok: false, error: `${built.code}: ${built.message}` };
-  if (!EXT_NAME_PATTERN.test(registeredAs)) {
-    return { ok: false, error: `INVALID_NAME: "${registeredAs}" is not a valid extension name` };
-  }
-  return { ok: true };
-}
-
 // ── Register component ───────────────────────────────────────────────
 
 /** Register a single component in its native storage repository */
@@ -399,7 +366,7 @@ export async function registerComponent(
         // installerIsOperator is false here on purpose. A package's extension component has no
         // business granting itself emailPolicy, and none of the seeded packages tries to.
         const built = buildExtensionRecordFromManifest(
-          parsed.manifest ?? '', parsed.scripts ?? {}, config, owner, now, false,
+          parsed.manifest ?? '', parsed.scripts ?? {}, await limitsFor({ storage, config }, `${owner}@${config.nodeId}`), owner, now, false,
         );
         if (!built.ok) {
           return { success: false, componentId, registeredAs, error: `${built.code}: ${built.message}` };

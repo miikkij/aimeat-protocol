@@ -17,6 +17,8 @@
  *   - USAGE_CACHE_TTL_MS — cache lifetime (60s; staleness up to a minute is acceptable here)
  * @usage import { getOwnerUsageSummary } from './summary.js';
  * @version-history
+ *   2026-12-27 — The limits are the account's own where the operator gave it them; `limits` has the agents,
+ *     the schedules and the cortexes, and `ai` the month's amount (consumer accounts phase 6).
  *   2026-12-27 — With quota.per_account the memory and file figures are the ones the account's one quota
  *     is checked with (services/quota-record/account-scope.ts; consumer accounts phase 5).
  *   2026-12-17 — The extension count reads the owner's own extensions lean, without their action
@@ -36,7 +38,10 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { cached, invalidateKey, TTL } from '../cache.js';
-import { readAllowance, remainingOf } from '../ai/allowance.js';
+import { allowanceLimitOf, monthSpentOf, readAllowance, remainingOf } from '../ai/allowance.js';
+import { countedAgents } from '../agent/agent-limit.js';
+import { cortexPerOwner } from '../quota/install-quotas.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { allowanceShown } from '../ai/node-key-balance.js';
 import { hasOwnAiKey } from '../ai/own-key-coverage.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../owner-scope/owner-identity.js';
@@ -79,6 +84,8 @@ export interface OwnerUsageSummary {
     cortexes: number;
     services: { used: number; max: number };
   };
+  /** What the account may have of each at most; `max` null is no limit. The agents the node makes itself are not counted. */
+  limits: Record<'agents' | 'schedules' | 'cortexes', { used: number; max: number | null }>;
   /** Morsel balance is also shown in the profile stats bar; included here for client completeness. */
   morsels: { balance: number };
   /**
@@ -88,6 +95,10 @@ export interface OwnerUsageSummary {
    * here applies. Otherwise the node's key pays until the allowance is gone, and `remaining_usd` is
    * how much of it is left. The grant is once per person and never renews, so a bar that fills is
    * a bar that stays full — which is exactly what a person needs to see coming.
+   *
+   * `monthly_usd` is an amount that is full again on the first of each month (UTC) and is used before the
+   * grant; 0 is none. With one, `remaining_usd` and `percent` are of the month's amount and what is left
+   * of the grant together.
    */
   ai: {
     own_key: boolean;
@@ -95,6 +106,8 @@ export interface OwnerUsageSummary {
     spent_usd: number;
     remaining_usd: number;
     percent: number;
+    monthly_usd: number;
+    month_spent_usd: number;
   };
   cached_at: string;
   ttl_seconds: number;
@@ -102,6 +115,9 @@ export interface OwnerUsageSummary {
 
 const pct = (used: number, max: number): number =>
   max > 0 ? Math.min(100, Math.round((used / max) * 100)) : -1;
+
+/** A limit whose 0 is "no limit", as null. */
+const orNone = (max: number): number | null => (max > 0 ? max : null);
 
 /** Compute the summary fresh (no cache). Several of these calls are full scans — callers should go
  *  through {@link getOwnerUsageSummary} so repeated visits hit the cache instead. */
@@ -125,17 +141,18 @@ async function computeOwnerUsageSummary(
   const together = await accountUsage({ storage, config }, ghii);
   const usedKeys = together?.used_keys ?? await storage.countMemory(identities);
   const memBytes = together?.used_bytes ?? await storage.sumMemoryBytesForOwners(identities);
-  const memMax = config.memoryQuotaMb * 1024 * 1024;
+  const limits = await limitsFor({ storage, config }, ghii);
+  const memMax = limits.memoryQuotaMb * 1024 * 1024;
 
   // ── Storage files / actions — each a SINGLE cross-identity aggregate ──
   // Previously one listStorageFiles per identity + listActionsByProvider per agent — for an owner
   // with ~100 agents that was ~250-400 queries per cache-miss. Now: one sum for storage, one count
   // for actions. Everything runs concurrently.
-  const storageMax = config.storageQuotaMb * 1024 * 1024;
+  const storageMax = limits.storageQuotaMb * 1024 * 1024;
 
   const [
     storageAgg, services,
-    organismsList, appsResult, extensionsList, cortexesList, ghiiRecord,
+    organismsList, appsResult, extensionsList, cortexesList, ghiiRecord, schedules,
   ] = await Promise.all([
     storage.sumStorageBytesForOwners(identities),
     storage.countActionsForProviders(agents.map(a => a.gaii)),
@@ -145,6 +162,7 @@ async function computeOwnerUsageSummary(
     storage.listExtensions({ installedBy: ownerName, lean: true }),
     storage.listCortexExtensions({ installedBy: ownerName }),
     storage.getGHIIByOwner(ownerName),
+    storage.listScheduledJobs({ ownerScope: ghii }),
   ]);
 
   // The AI allowance, read through the same function the chat status uses so the two can never
@@ -163,19 +181,25 @@ async function computeOwnerUsageSummary(
   const apps = appsResult.total;
   const extensions = extensionsList.filter(e => e.installedBy === ownerName).length;
   const cortexes = cortexesList.length;
+  const cortexMax = cortexPerOwner(limits);
 
   return {
     owner: ownerName,
-    memory: { used_keys: usedKeys, max_keys: config.memoryMaxKeysPerAgent, used_bytes: memBytes, max_bytes: memMax, percent: pct(memBytes, memMax) },
+    memory: { used_keys: usedKeys, max_keys: limits.memoryMaxKeysPerAgent, used_bytes: memBytes, max_bytes: memMax, percent: pct(memBytes, memMax) },
     storage: { used_files: storageFiles, used_bytes: storageBytes, max_bytes: storageMax, percent: pct(storageBytes, storageMax) },
     counts: {
       agents: agents.length,
       organisms,
-      apps: { used: apps, max: config.maxAppsPerAgent },
+      apps: { used: apps, max: limits.maxAppsPerAgent },
       ecosystem_apps: ecoApps.length,
-      extensions: { used: extensions, max: config.maxExtensionsPerOwner },
+      extensions: { used: extensions, max: limits.maxExtensionsPerOwner },
       cortexes,
       services: { used: services, max: config.maxActionsPerAgent },
+    },
+    limits: {
+      agents: { used: countedAgents(config, agents), max: orNone(limits.agentsMaxPerAccount) },
+      schedules: { used: schedules.length, max: orNone(limits.scheduleMaxPerOwner) },
+      cortexes: { used: cortexes, max: Number.isFinite(cortexMax) ? cortexMax : null },
     },
     morsels: { balance: ghiiRecord?.morselBalance ?? 0 },
     ai: {
@@ -183,7 +207,11 @@ async function computeOwnerUsageSummary(
       granted_usd: allowance.granted_usd,
       spent_usd: allowance.spent_usd,
       remaining_usd: allowanceRemaining,
-      percent: pct(allowance.spent_usd, allowance.granted_usd),
+      percent: allowance.monthly_usd > 0
+        ? pct(allowanceLimitOf(allowance) - remainingOf(allowance), allowanceLimitOf(allowance))
+        : pct(allowance.spent_usd, allowance.granted_usd),
+      monthly_usd: allowance.monthly_usd,
+      month_spent_usd: monthSpentOf(allowance),
     },
     cached_at: new Date().toISOString(),
     ttl_seconds: Math.round(USAGE_CACHE_TTL_MS / 1000),

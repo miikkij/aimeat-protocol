@@ -11,6 +11,7 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-27 — A manifest's schedules are held to the installing account's own limit (consumer accounts phase 6).
  *   2026-12-27 — extensionOff() is imported from services/feature-switch/shipped.ts.
  *   2026-12-27 — A closed account's extension is not listed and answers as a missing one (services/extension/withheld.ts; consumer accounts phase 5).
  *   2026-12-27 — Switching an extension on asks the moderator's decision, and an operator's act against somebody's extension asks a reason (consumer accounts phase 5).
@@ -172,6 +173,7 @@ import {
 import { readAuthorityOf, readAuthorityPayload } from '../services/extension/read-authority.js';
 import { toolError } from './tool-error.js';
 import { scriptFilesOf } from '../services/extension/manifest-export.js';
+import { limitsFor } from '../services/quota-record/own-limits.js';
 import { extensionOff } from '../services/feature-switch/shipped.js';
 import { featureOff } from '../services/feature-switch/switch.js';
 import { extensionScript, extensionSource, noSuchScript } from '../services/extension/source-answer.js';
@@ -452,7 +454,7 @@ export function registerExtensionsTools(
             const callerOwner = caller.owner;
             const isOperator = await isOperatorCaller(storage, caller);
             const built = buildExtensionRecordFromManifest(
-                manifestYaml, scripts, config, callerOwner, new Date().toISOString(), isOperator,
+                manifestYaml, scripts, await limitsFor({ storage, config }, `${callerOwner}@${config.nodeId}`), callerOwner, new Date().toISOString(), isOperator,
             );
             if (!built.ok) {
                 return { content: [{ type: 'text' as const, text: `${built.code}: ${built.message}` }], isError: true };
@@ -526,7 +528,7 @@ export function registerExtensionsTools(
                     status = activated?.status ?? 'active';
                 }
                 // A manifest schedule left out at schedules.max_per_owner is said beside the manifest's warnings.
-                const limited = scheduleLimitWarning(result.name, refusedSchedules, config.scheduleMaxPerOwner);
+                const limited = scheduleLimitWarning(result.name, refusedSchedules, (await limitsFor({ storage, config }, `${result.installedBy}@${config.nodeId}`)).scheduleMaxPerOwner);
                 const stored = written.notice ?? notice;
                 const warnings = [...(stored ? [stored] : []), ...(built.warnings ?? []), ...(limited ? [limited] : [])];
                 // Actions may have changed (or just went live) — refresh aggregated capabilities.
@@ -610,7 +612,7 @@ export function registerExtensionsTools(
                     { refusedSchedules },
                 );
                 // A manifest schedule left out at schedules.max_per_owner is said, as POST .../activate says it.
-                const limited = scheduleLimitWarning(name, refusedSchedules, config.scheduleMaxPerOwner);
+                const limited = scheduleLimitWarning(name, refusedSchedules, (await limitsFor({ storage, config }, `${ext.installedBy}@${config.nodeId}`)).scheduleMaxPerOwner);
 
                 // Trigger capability aggregation so the extension appears immediately
                 import('../services/capabilities/aggregator.js')

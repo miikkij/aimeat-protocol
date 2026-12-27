@@ -11,6 +11,7 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-27 — A new agent past the account's number of agents is refused, 409 AGENT_LIMIT (consumer accounts phase 6).
  *   2026-12-26 — The private key and the token that wait for the poll are sealed with the node's data key
  *     (services/agent-messages/outbound-secrets.ts sealDeviceCredentials; security review, decision U3-6).
  *   2026-12-25 — A new agent is stored while the account it was approved for stands (services/account/
@@ -94,6 +95,7 @@ import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../service
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
 import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
 
 /** Validate requested scopes against the node maximum (shared by consent + auto-approve). */
 export function scopesExceedNodeMax(config: AimeatConfig, finalScopes: string[]): string[] {
@@ -185,6 +187,8 @@ export async function approveDeviceAuth(
   const existing = await storage.getAgent(gaii);
   const nameHeld = existing ? null : await removedNameRefusal({ storage, config }, gaii);
   if (nameHeld) return nameHeld;
+  const full = existing ? null : await agentLimitRefusal({ storage, config }, { owner: request.ownerName, name: request.agentName });
+  if (full) return full;
   let keyPair: { privateKey: string; publicKey: string };
   const now = new Date().toISOString();
 
@@ -306,7 +310,7 @@ export async function approveDeviceAuth(
     grantedScopes = await placeDefault(finalScopes);
 
     const made = grantedScopes;
-    await account.write(() => storage.createAgent({
+    await storeNewAgent({ storage, config }, account, {
       name: request.agentName,
       owner: request.ownerName,
       gaii,
@@ -333,7 +337,7 @@ export async function approveDeviceAuth(
       // approver take the entry over would move the right to delete this agent with it.
       registeredBy: approvedBy,
       approvedByPat: opts.approvedByPat ?? null,
-    }));
+    });
 
     // Post-registration hook
     fireHook(config, storage, 'post_agent_registration', { gaii, owner: request.ownerName });

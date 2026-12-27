@@ -21,6 +21,7 @@
  *   const refused = messageRefusal(config, text, locale);
  *   if (refused) return res.status(refused.status).json(error(config.nodeId, refused.code, refused.message));
  * @version-history
+ *   2026-12-27 — The refusal names the account's own quota (consumer accounts phase 6).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 42).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -29,6 +30,7 @@ import { createT, type Locale } from '../../i18n.js';
 import { takeAiCallOnNode } from '../account/limits.js';
 import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
 import { checkMemoryQuota } from '../quota/quota.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 
 /** A refusal of the chat as the route answers it. */
 export interface ChatLimitRefusal { status: number; code: string; message: string; retryAfterSec?: number }
@@ -58,7 +60,7 @@ export async function newConversationRefusal(
     if (quota.allowed) return null;
     return {
         status: 413, code: 'QUOTA_EXCEEDED',
-        message: createT(locale)('chatTurn.memoryFull', { max: config.memoryQuotaMb }),
+        message: createT(locale)('chatTurn.memoryFull', { max: (await limitsFor(deps, gaii)).memoryQuotaMb }),
     };
 }
 

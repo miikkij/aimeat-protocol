@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent registration routes (owner-authed create, pending list, consent HTML page). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — POST /v1/agents past the account's number of agents is refused, 409 AGENT_LIMIT (consumer accounts phase 6).
  *   2026-12-25 — POST /v1/agents stores the agent while its account stands (services/account/
  *     late-write.ts; security review portion 58, F-041e263869).
  *   2026-12-22 — POST /v1/agents waits until a removed agent of the name is cleared
@@ -83,6 +84,7 @@ import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
 
 export function registerRegistrationRoutes(
   router: Router, config: AimeatConfig, storage: Storage, dirnameAgents: string,
@@ -141,6 +143,12 @@ export function registerRegistrationRoutes(
       return;
     }
 
+    const full = await agentLimitRefusal({ storage, config }, { owner, name });
+    if (full) {
+      res.status(full.status).json(error(config.nodeId, full.code, full.message));
+      return;
+    }
+
     // REQ-006 — Resolve agent scopes
     const requestedScopes: string[] = Array.isArray(scopes) ? scopes : config.defaultAgentScopes;
 
@@ -164,7 +172,7 @@ export function registerRegistrationRoutes(
     // token mints copy the record (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
     const grantedScopes = await applyPlaceDefault(storage, config, gaii, requestedScopes);
 
-    const agent = await account.write(() => storage.createAgent({
+    const agent = await storeNewAgent({ storage, config }, account, {
       name,
       owner,
       gaii,
@@ -185,7 +193,7 @@ export function registerRegistrationRoutes(
       // for it themselves. Same field the device-authorization path writes; see AgentRecord.
       registeredBy: req.auth!.owner,
       approvedByPat: viaPat,
-    }));
+    });
     // The token revoked while the agent was written: this request ends what it gave.
     if (viaPat && !await patStillLive(storage, viaPat)) {
       await endAgentApproval(storage, agent.gaii, patApprovalHooks);

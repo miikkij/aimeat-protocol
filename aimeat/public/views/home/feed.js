@@ -11,6 +11,7 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-27: the operator changed the limits of the account, with each limit and its new number.
  *   2026-12-25: scope_words_kept says it of the person's own tokens for agents too (data.what 'token'),
  *     and of their AI functions (data.what 'function').
  *   2026-12-25: agent_acted_for_you, filed under access: what one of your agents did in your place, one
@@ -297,6 +298,13 @@ export function line(item) {
           ? tr('home.feed.operatorClearedProfileReason', 'The operator of this server cleared content of your profile: {parts}. You can write new content in your profile. The operator\'s reason: {reason}')
           : tr('home.feed.operatorClearedProfile', 'The operator of this server cleared content of your profile: {parts}. You can write new content in your profile.'))
           .replace('{parts}', () => parts).replace('{reason}', () => d.reason || '');
+      }
+      if (d.area === 'limits' && d.action === 'set') {
+        const limits = String(d.limits || '').split(', ').filter(Boolean).map((one) => {
+          const [name, value] = one.split(': ');
+          return `${tr(`accountLimits.name.${name}`, name)}: ${value === 'node' ? tr('accountLimits.asServer', 'the server\'s setting') : value}`;
+        }).join(', ');
+        return tr('home.feed.operatorSetLimits', 'The operator of this server changed the limits of your account. {limits}').replace('{limits}', () => limits);
       }
       if (d.area === 'notice' && d.action === 'send') return tr('home.feed.operatorSentNotice', 'The operator of this server sent you a notice: {title}').replace('{title}', d.title || d.code || '');
       if (d.area === 'capability' && d.action === 'read-calls') return tr('home.feed.operatorReadCapabilityCalls', 'The operator of this server read what you sent to the capability {name}. Calls read: {count}.').replace('{name}', d.name || '').replace('{count}', d.count || '0');

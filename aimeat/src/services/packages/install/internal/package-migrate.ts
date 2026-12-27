@@ -29,6 +29,7 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-27 — An extension's own limits are held to those of the account it is updated on (consumer accounts phase 6).
  *   2026-12-27 — An app whose new version could not be registered is gone, so its tool list leaves public
  *     reach and its listings end (../../../app/removed-app-tools.ts).
  *   2026-12-27 — A skill is published as the session that updates (services/quota/room.ts).
@@ -114,12 +115,14 @@
  */
 import type { AimeatConfig } from '../../../../config.js';
 import { featureOff, componentTypeOff } from '../../../feature-switch/switch.js';
+import { limitsFor } from '../../../quota-record/own-limits.js';
+import { validateComponentContent } from '../../../component/content-check.js';
 import type {
     Storage, InstalledComponent, PackageComponentType, PackageRecord,
     PackageInstanceRecord, ExtensionRecord,
 } from '../../../../storage/interface.js';
 import {
-    registerComponent, validateComponentContent, deleteComponent, computeHash,
+    registerComponent, deleteComponent, computeHash,
 } from '../../../component/registrar.js';
 import { registeredNameFor, codeWriterOf } from '../package-install.js';
 import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../../component-memory/package-memory-component.js';
@@ -508,7 +511,7 @@ async function migrateNow(
             missingWords.add(INSTALL_CODE_SCOPE);
             suppliedCode ||= compId;
         }
-        const check = validateComponentContent(compType, proposed, nameFor(compId, compType), config, owner);
+        const check = validateComponentContent(compType, proposed, nameFor(compId, compType), await limitsFor({ storage, config }, ownerGhii), owner);
         if (!check.ok) {
             return {
                 ok: false, status: 400, code: 'INVALID_COMPONENT',

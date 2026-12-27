@@ -28,6 +28,8 @@
  * @usage
  *   if (messageLimitsOn(config)) { const refusal = await takeNewPeople(deps, senderGhii, [mailbox]); }
  * @version-history
+ *   v1.1.0 — 2026-12-27 — An account can have a number of people a day of its own, from its first day, on a
+ *     node with no limit too (phase 6).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5).
  */
 import { createHash } from 'node:crypto';
@@ -42,14 +44,17 @@ import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { movedAddress } from '../identity-record/move-store.js';
 import { localIdentityExists } from '../account-name/local-identity.js';
 import { serviceRecords } from '../service-records.js';
+import { ownLimit } from '../quota-record/own-limits.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
 const DAY_MS = 86_400_000;
 
-/** Is either limit on. With both off no path here reads or writes anything. */
-export function messageLimitsOn(config: AimeatConfig): boolean {
-  return config.messagesOneUntilAccepted || config.messagesNewPeoplePerDay > 0 || config.messagesNewAccountPeoplePerDay > 0;
+/** Is either limit on for this sender. With both off no path here reads or writes anything more. */
+export async function messageLimitsOn(deps: Deps, senderGhii: string): Promise<boolean> {
+  const { config } = deps;
+  return config.messagesOneUntilAccepted || config.messagesNewPeoplePerDay > 0 || config.messagesNewAccountPeoplePerDay > 0
+    || (await ownLimit(deps, senderGhii, 'new_people_per_day') ?? 0) > 0;
 }
 
 /** Whether a person has accepted the account that writes: 'waiting' when a message of it already waits. */
@@ -117,6 +122,9 @@ const RECORD_HOURS = 48;
 /** Which number holds for this account now, and the setting it comes from. 0: no limit. */
 async function dayLimit(deps: Deps, account: string): Promise<{ max: number; setting: string }> {
   const { storage, config } = deps;
+  // The operator's number for this account holds from its first day.
+  const own = await ownLimit(deps, account, 'new_people_per_day');
+  if (own !== undefined) return { max: own, setting: 'the number the operator gave this account' };
   if (config.messagesNewAccountPeoplePerDay > 0 && config.messagesNewAccountDays > 0) {
     const name = localAccountOf(account);
     const madeAt = name ? Date.parse((await storage.getOwner(name))?.createdAt ?? '') : NaN;

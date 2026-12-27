@@ -28,6 +28,7 @@
  *   saveEvery · saveRun · pruneRuns · ageRuns · forgetRunsOf
  * @usage await assertRunFits(storage, config, owner, run); await saveRun(storage, owner, run);
  * @version-history
+ *   2026-12-27 — The refusal names the account's own quota (consumer accounts phase 6).
  *   v1.0.0 — 2026-12-23 — Moved from runs.ts, with the size, the limit per caller, the ageing and the
  *     removal of an agent (security review portion 42).
  */
@@ -38,6 +39,7 @@ import type { warningsNote } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
 import { updatePrivateRecord } from '../record/private-record.js';
 import { checkMemoryQuota } from '../quota/quota.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { DecideError } from '../decide-record/errors.js';
 import type { JevQuestion } from './limits.js';
@@ -118,7 +120,7 @@ export async function assertRunFits(storage: Storage, config: AimeatConfig, owne
   const quota = await checkMemoryQuota(config, storage, owner, bytes);
   if (!quota.allowed) {
     throw new DecideError('QUOTA_EXCEEDED', 413,
-      `This run needs ${Math.ceil(bytes / 1024)} kB, and the memory of this account is full (${config.memoryQuotaMb} MB). `
+      `This run needs ${Math.ceil(bytes / 1024)} kB, and the memory of this account is full (${(await limitsFor({ storage, config }, owner)).memoryQuotaMb} MB). `
       + 'Remove records you no longer need, or ask the operator for more room.');
   }
 }

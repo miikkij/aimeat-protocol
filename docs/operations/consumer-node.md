@@ -171,6 +171,20 @@ chooses "Email me a sign-in link" on the sign-in page. The same set applied agai
 - **Do not use an organisation's directory (SCIM) for consumers.** It verifies only addresses in the
   organisation's own domains, so a customer with an ordinary mailbox could not sign in by email.
 
+**To give one customer the limits they bought**, open the menu (⋯) of the customer's row on the admin
+page Accounts and operators and press "Limits", tell your AI "give alice 40 agents and 10 GB of files", or call:
+
+```bash
+curl -X PUT https://example.org/v1/admin/owners/alice/limits -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"limits":{"agents":40,"files_mb":10240,"ai_monthly_usd":5}}'
+```
+
+A number is the customer's own, and `null` gives the server's setting again. `GET` on the same address
+lists every limit. A smaller number deletes nothing: the customer adds no more until they are under it. The
+customer reads the change in their account history. `ai_monthly_usd` is what the customer's AI calls may
+cost your key in a calendar month. The customer's own daily AI budget, 1 USD unless they change it, holds
+beside it.
+
 **To stop an account**, use the admin page or `POST /v1/admin/owners/<name>/disable`. It ends the customer's
 sessions at once and deletes nothing.
 
@@ -206,7 +220,7 @@ a reason and holds, and anybody can report content without an account.
 - Set a contact address (`AIMEAT_SITE_CONTACTS`): the report page has a link to it for a person who wants an
   answer.
 
-The limits of one account are in the same table of [the adoption package](../it-adoption/18-scope-and-deployment-patterns.md#one-node-for-many-customers).
+The limits every account starts with are in the same table of [the adoption package](../it-adoption/18-scope-and-deployment-patterns.md#one-node-for-many-customers), and step 6 says how one customer gets their own.
 
 ## 9. Before the first real customer
 
@@ -219,6 +233,5 @@ The limits of one account are in the same table of [the adoption package](../it-
 
 | Not there | Until then |
 |---|---|
-| A shop that makes, stops and renews accounts by itself | The operator, or a program with an operator agent's `operator:admin` scope, applies the sets of step 6 |
-| Limits that depend on what each customer bought | The same quotas hold for everybody (`AIMEAT_STORAGE_QUOTA_MB`, `AIMEAT_MEMORY_QUOTA_MB`) |
+| A shop that makes, stops and renews accounts by itself | The operator, or a program with an operator agent's `operator:admin` scope, applies the sets and the limits of step 6 |
 | Restoring one customer's data from a backup | The customer exports their own data in the account settings |

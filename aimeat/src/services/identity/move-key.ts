@@ -26,6 +26,8 @@
  * @structure moveWithKey(deps, ghii, input) · announceKeyMoves(deps)
  * @usage const out = await moveWithKey(deps, caller.ownerGhii, { move_key, log, agents });
  * @version-history
+ *   2026-12-27 — A move with more agents than the account may have is refused before anything is written
+ *     (agent/agent-limit.ts; consumer accounts phase 6).
  *   2026-12-25 — The person's record names what the old home answers that it keeps (security review, decisions of
  *     portions 53 and 54).
  *   2026-12-24 — A move onto a member account ends its other sign-ins, which the former home vouched for,
@@ -36,8 +38,11 @@
  */
 import { randomBytes } from 'node:crypto';
 import { sign, verify } from '../../auth/keypair.js';
+import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { accountsNow } from '../account/late-write.js';
+import { agentsLimitRefusal, storeNewAgent } from '../agent/agent-limit.js';
 import { emitChange } from '../event-bus.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLog, type PersonLogEntry } from '../identity-record/person-log.js';
@@ -67,6 +72,7 @@ export interface KeyMoveInput {
  */
 export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveInput, keepSession?: string): Promise<{ ok: true; move: MoveIn } | Refusal> {
   const nodeId = deps.config.nodeId;
+  const account = await accountsNow(deps.storage, ghii);
   const record = await deps.storage.getGHII(ghii);
   const owner = await deps.storage.getOwner(localAccountName(ghii));
   if (!record || !owner) return refuse(404, 'NOT_FOUND', 'No account was found for this caller.');
@@ -124,6 +130,9 @@ export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveIn
   if (!check.ok) return refuse(400, check.code, check.message);
   const held = await movedNamesHeld(deps, ownerName, agentList);
   if (held) return held;
+  const agentDeps = { storage: deps.storage, config: deps.config as AimeatConfig };
+  const full = await agentsLimitRefusal(agentDeps, ownerName, agentList.map(a => a.name));
+  if (full) return full;
 
   // The account here becomes the person's home account, in its own row.
   if (own && own.id !== s.id) await forgetHomeLog(deps.storage, ghii);
@@ -140,7 +149,8 @@ export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveIn
     // A person who comes back to an account they moved away from: the record of that move ends with it.
     await dropMoveOut(deps.storage, ghii);
   }
-  const agents = await makeAgents(deps, ownerName, agentList.map(a => ({ name: a.name, public_key: a.public_key, scopes: a.scopes, display_name: a.display_name, description: a.description })));
+  const agents = await makeAgents(deps, ownerName, agentList.map(a => ({ name: a.name, public_key: a.public_key, scopes: a.scopes, display_name: a.display_name, description: a.description })),
+    agent => storeNewAgent(agentDeps, account, agent));
 
   const at = new Date().toISOString();
   const move = await putMoveIn(deps.storage, s.id, () => ({

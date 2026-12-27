@@ -23,6 +23,7 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-27 — An approval past the account's number of agents is refused, 409 AGENT_LIMIT, and the proposal stays open (consumer accounts phase 6).
  *   2026-12-26 — The approval makes the schedule the proposal names, or the one the body names, and
  *     answers with `schedule`: only the new-agent page made one, so an agent approved elsewhere ran once.
  *   2026-12-25 — An approved agent is stored while its account stands (services/account/late-write.ts;
@@ -128,6 +129,7 @@ import { approvingPat, patStillLive } from '../../services/owner/pat-approvals.j
 import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
 const VALID_RUN_MODES = ['resident', 'spawn'];
@@ -266,6 +268,12 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       return;
     }
 
+    const full = await agentLimitRefusal({ storage, config }, { owner, name: proposal.name });
+    if (full) {
+      res.status(full.status).json(error(config.nodeId, full.code, `${full.message} The proposal is still open.`));
+      return;
+    }
+
     // A PERMISSION THE OWNER DID NOT SEE IS NOT GIVEN. A waiting proposal can gain words after its page
     // was opened (proposed again once a crew runtime counted it, proposals.ts recheckWaiting), so a page
     // sends the list it showed as `seen_scopes`, and an approval of a list that grew since is refused with
@@ -374,7 +382,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     // never runs (measured 2026-10-02 on a hosted place).
     const runMode = proposalRunModeFor(owner, proposal.run_mode, target?.id);
     const runModeCorrected = runMode.corrected ?? proposal.run_mode_corrected ?? null;
-    await account.write(() => storage.createAgent({
+    await storeNewAgent({ storage, config }, account, {
       name: proposal.name,
       owner,
       gaii,
@@ -401,7 +409,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       // when the proposer was removed since, as removing an agent leaves the ones it registered.
       registeredBy: proposal.proposer_removed ? null : proposal.proposed_by,
       approvedByPat: viaPat,
-    }));
+    });
     // The token revoked while the agent was written: the agent holds nothing yet, so it is taken back
     // as a failed seed takes it back, and the proposal stays open for the person to approve.
     if (viaPat && !await patStillLive(storage, viaPat)) {

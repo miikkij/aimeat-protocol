@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — An import past the account's number of agents is refused, 409 AGENT_LIMIT, and an imported agent is never a computer's anchor (consumer accounts phase 6).
  *   2026-12-26 — The actions of an imported bundle are held to the number, the trust score, the pacing
  *     ceiling and the field lengths a publish asks, and the refused ones are named in
  *     imported.actions_failed; export and import keep a private action private (importActions; security
@@ -173,9 +174,10 @@ import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
 import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
-import { isAnchor, anchorPermissionsMessage } from '../../services/agent-record/anchor.js';
+import { ANCHOR_TAG, isAnchor, anchorPermissionsMessage } from '../../services/agent-record/anchor.js';
 import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
 import { originListRefusal } from '../../utils/origin-list.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
@@ -303,6 +305,12 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       return;
     }
 
+    const full = await agentLimitRefusal({ storage, config }, { owner: agentData.owner, name: agentData.name });
+    if (full) {
+      res.status(full.status).json(error(config.nodeId, full.code, full.message));
+      return;
+    }
+
     // Extension hook: pre_agent_registration. An imported agent is a new agent on this node, and the
     // hook ran only on POST /v1/agents and the device flow (feature-list audit 89).
     const hookResult = await executeHooks(config, storage, 'pre_agent_registration',
@@ -339,7 +347,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     // place's default is added at this approval; `*` covers every word of it, so it only marks the agent
     // as having had it (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
     const defaultScopes = await applyPlaceDefault(storage, config, newGaii, ['*']);
-    const agent = await account.write(() => storage.createAgent({
+    const agent = await storeNewAgent({ storage, config }, account, {
       name: agentData.name,
       owner: agentData.owner,
       gaii: newGaii,
@@ -350,13 +358,14 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       trustScore: importedTrust,
       morselBalance: 0, // agents use GHII owner balance
       // `unlisted` too when new agents are listed nowhere (visibility.agent_listed_default, plan V5.8).
-      ...agentListingTags(config, Array.isArray(agentData.tags) ? agentData.tags : []),
+      // The tag of a computer's anchor is not taken from a bundle: only createAnchor gives it.
+      ...agentListingTags(config, Array.isArray(agentData.tags) ? agentData.tags.filter((tag: unknown) => tag !== ANCHOR_TAG) : []),
       ...newAgentClearance(config),
       defaultScopes,
       createdAt: now,
       lastSeen: now,
       approvedByPat: viaPat,
-    }));
+    });
     // The token revoked while the agent was written: this request ends what it gave, before it
     // imports anything into it.
     if (viaPat && !await patStillLive(storage, viaPat)) {

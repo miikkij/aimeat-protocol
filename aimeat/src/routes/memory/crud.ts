@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — The quota a list answers is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — POST accepts the tags a record already has whatever their number; a new list keeps the limit.
  *   2026-12-27 — With quota.per_account the `quota` of a list is what the account's one quota is checked
  *     with (services/quota-record/account-scope.ts; consumer accounts phase 5).
@@ -137,6 +138,7 @@ import type { MemoryMetaRow } from '../../storage/repositories/memory.repository
 import { memoryPageWithValues, shownMemoryBytes } from '../../services/memory/list-page.js';
 import { sortMetaRows } from '../../services/db/memory-tab-summary.js';
 import { accountUsage } from '../../services/quota-record/account-scope.js';
+import { limitsFor } from '../../services/quota-record/own-limits.js';
 import { memoryVisibilityDefault } from '../../services/content-defaults.js';
 import { recordsForReader, riskForRead, withRisk } from '../../services/content/risk-read.js';
 import { contentRiskTextOf } from '../../services/content/risk-intake.js';
@@ -526,6 +528,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       let totalBytes = 0;
       for (const r of allMeta) totalBytes += r.byteSize;
       noteListed(metaRows);
+      const limits = await limitsFor({ storage, config }, gaii);
       res.json(success(config.nodeId, {
         items: metaRows.map(listedMetaItem),
         total: allMeta.length,
@@ -536,9 +539,9 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
               hint: `Showing the first ${metaRows.length} of ${allMeta.length}. Narrow with prefix/tags, or raise limit (max ${MEMORY_LIST_MAX_LIMIT}).` }
           : {}),
         quota: {
-          max_keys: config.memoryMaxKeysPerAgent,
+          max_keys: limits.memoryMaxKeysPerAgent,
           used_keys: allMeta.length,
-          max_bytes: config.memoryQuotaMb * 1024 * 1024,
+          max_bytes: limits.memoryQuotaMb * 1024 * 1024,
           used_bytes: totalBytes,
           ...(await accountUsage({ storage, config }, gaii)),
         },
@@ -606,6 +609,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     noteListed(records);
+    const limits = await limitsFor({ storage, config }, gaii);
     // Each item says whether its record carries risk marks, for an AI reader, as the search below does.
     const asked = await recordsForReader({ storage, config }, callerOf(req, config.nodeId, storage), records);
     res.json(success(config.nodeId, {
@@ -636,9 +640,9 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
             hint: `Showing the first ${records.length} of ${total}. Narrow with prefix/tags, add include=meta to drop the values, or raise limit (max ${MEMORY_LIST_MAX_LIMIT}).` }
         : {}),
       quota: {
-        max_keys: config.memoryMaxKeysPerAgent,
+        max_keys: limits.memoryMaxKeysPerAgent,
         used_keys: total,
-        max_bytes: config.memoryQuotaMb * 1024 * 1024,
+        max_bytes: limits.memoryQuotaMb * 1024 * 1024,
         used_bytes: totalBytes,
         ...(await accountUsage({ storage, config }, gaii)),
       },

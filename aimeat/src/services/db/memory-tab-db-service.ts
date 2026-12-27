@@ -13,6 +13,7 @@
  * @structure MemoryTabService.overview(reader, ownerName, ownerGhii) → { agents, memory, files, consents, groups, organisms }
  * @usage const m = await createMemoryTabService(config, storage).overview(readerFor({ storage, config }, req.auth), owner, `${owner}@${nodeId}`);
  * @version-history
+ *   2026-12-27 — The quota shown is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — A consent says its `holder`, as GET /v1/consent does (security review portion 73, 73-5).
  *   2026-12-27 — With quota.per_account the memory quota shows what the account's one quota is checked with
  *     (services/quota-record/account-scope.ts; consumer accounts phase 5).
@@ -45,6 +46,7 @@ import { metaRowView, summarizeMemory, type MemorySummary } from './memory-tab-s
 import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { agentRecordView } from '../agent/record-view.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { listAccountConsents } from '../consent/write.js';
 import { choiceIdOf } from '../file-store/file-store-resolver.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
@@ -97,6 +99,7 @@ export class MemoryTabService {
       const metaRows = await reader.show(allMeta, r => memoryTarget(r.ownerGaii, r.key));
 
       // memory (mirrors GET /v1/memory?include=meta): metadata rows + quota, no values.
+      const limits = await limitsFor({ storage: this.storage, config: this.config }, ownerGhii);
       let totalBytes = 0;
       for (const r of metaRows) totalBytes += r.byteSize;
       // With `summary` the page asked for its cover instead of every row (memory-tab-summary.ts):
@@ -106,8 +109,8 @@ export class MemoryTabService {
         ...(opts.summary ? { summary: summarizeMemory(metaRows, opts.todayFrom) } : {}),
         total: metaRows.length,
         quota: {
-          max_keys: this.config.memoryMaxKeysPerAgent, used_keys: metaRows.length,
-          max_bytes: this.config.memoryQuotaMb * 1024 * 1024, used_bytes: totalBytes,
+          max_keys: limits.memoryMaxKeysPerAgent, used_keys: metaRows.length,
+          max_bytes: limits.memoryQuotaMb * 1024 * 1024, used_bytes: totalBytes,
           ...(await this.accountUsage({ storage: this.storage, config: this.config }, ownerGhii)),
         },
       };

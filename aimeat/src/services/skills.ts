@@ -32,6 +32,7 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2026-12-27 — What the skill store holds beside the memory counts the account's own quota (consumer accounts phase 6).
  *   2026-12-27 — A publish asks the holder's memory quota for what it adds and is refused with
  *     QUOTA_EXCEEDED past it (skill/room.ts); the node's own skills are not asked (security review
  *     portion 72, item 10).
@@ -141,7 +142,7 @@ import { settleRequestsForRemovedTarget } from './publish-requests/store.js';
 import { mayReadSkill, publisherMayName, skillVisibilityOf, storedSkillVisibility, type SkillVisibility } from './skill/audience.js';
 import { getAgentSkillLinks } from './skill/agent-link-records.js';
 import { storedSkillFile, type SkillFileEntry } from './skill/files.js';
-import { takeSkillRoom } from './skill/room.js';
+import { memoryQuotaBytes, takeSkillRoom } from './skill/room.js';
 import type { RoomWriter } from './quota/room.js';
 import { checkMemoryQuotaAlarmFromTotals } from './quota/alarm.js';
 import { mayReadVersion, retainedVersions, settleSkillLevels, versionsFor, versionTags } from './skill/version-levels.js';
@@ -179,7 +180,7 @@ export const SKILL_STORE_BYTES = 1024 * 1024 * 1024;
 async function assertSkillRoom(storage: Storage, config: AimeatConfig, holder: string, files: Iterable<string | Buffer>): Promise<void> {
   let adds = 0;
   for (const f of files) adds += 2 * (typeof f === 'string' ? Buffer.byteLength(f, 'utf8') : f.length);   // the file and its version copy
-  const limit = SKILL_STORE_BYTES + (config.memoryQuotaMb || 0) * 1024 * 1024;
+  const limit = SKILL_STORE_BYTES + await memoryQuotaBytes({ storage, config }, holder);
   const bytes = (await storage.getMemoryTotals(holder)).bytes + await storage.skillVersionBytes(holder);
   if (bytes + adds > limit) {
     throw new SkillValidationError('STORE_FULL',

@@ -35,6 +35,7 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   2026-12-27 — The limits toward new people are asked for the sending account (consumer accounts phase 6).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.5.0 — 2026-12-27 — An invitation counts as a person the account writes to for the first time today
  *     (NEW_PEOPLE_LIMIT), and with messages.one_until_accepted on, nobody with a message of the account
@@ -227,7 +228,7 @@ export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: strin
  * waiting. An operator in person has neither; `byAgent` says that an agent acts in the owner's name.
  */
 async function countInvitations(ctx: DeliveryCtx, actor: string, outcomes: MemberOutcome[], byAgent: boolean): Promise<MemberOutcome[]> {
-  const limits = messageLimitsOn(ctx.config) && !(!byAgent && await senderIsOperator(ctx.storage, actor));
+  const limits = await messageLimitsOn(ctx, actor) && !(!byAgent && await senderIsOperator(ctx.storage, actor));
   const oneUntilAccepted = limits && ctx.config.messagesOneUntilAccepted;
   const most = oneUntilAccepted ? 1 : MAX_INVITATIONS_PER_DAY;
   const out: MemberOutcome[] = [];

@@ -606,6 +606,11 @@ account the moderator role or takes it away (operator only). The content owner a
 \`aimeat_appeals\` lists the appeals your owner decides (every one for an operator, an organism's for
 its creator or an admin) and \`aimeat_appeal_review\` upholds or overturns one. Ask before you decide.
 
+**Limits of one account.** \`aimeat_admin_account_limits\` shows how much one account may hold and use
+(memory, files, agents, schedules, extensions, apps, new people in a day, AI per month) and which of the
+numbers are its own. \`aimeat_admin_account_limits_set\` gives it a larger or a smaller one, and null gives it
+the server's setting again. Nothing the account has is deleted. The person sees the change in their history.
+
 **Sharing groups (owner governance).** \`aimeat_group_list\` · \`aimeat_group_get\` ·
 \`aimeat_group_create\` · \`aimeat_group_add_member\` · \`aimeat_group_remove_member\`. Groups back
 \`visibility:"group"\` for memory/storage — they decide who can read group-shared data.

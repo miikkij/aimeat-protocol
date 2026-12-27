@@ -6,6 +6,7 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — A manifest's schedules are held to the installing account's own limit (consumer accounts phase 6).
  *   2026-12-27 — A closed account's extension is not listed and answers as a missing one (services/extension/withheld.ts; consumer accounts phase 5).
  *   2026-12-27 — An operator's switch-off or delete of somebody's extension is kept as a decision, and the switch-on asks it (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/extensions lists an extension that was never activated only to the account that
@@ -146,6 +147,7 @@ import { toolAnswerBudgetChars } from '../../models/answer-budget.js';
 import {
   findExtension, extensionToUpdate, placeExtensionInstall, splitComponentAddress, shortNameOf, addressSegment, nameFieldsOf, withOwnerFields,
 } from '../../services/component-address/address.js';
+import { limitsFor } from '../../services/quota-record/own-limits.js';
 import { nameReaderOfRequest } from '../../services/component-address/app-name-context.js';
 import { extensionKnownTo } from '../../services/extension/withheld.js';
 
@@ -285,7 +287,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // The last argument decides whether this manifest may set emailPolicy. Only an operator
       // grants unrestricted email, which is what the capability always claimed and never checked.
       const built = buildExtensionRecordFromManifest(
-        manifestYaml, scripts, config, req.auth!.owner, new Date().toISOString(),
+        manifestYaml, scripts, await limitsFor({ storage, config }, `${req.auth!.owner}@${config.nodeId}`), req.auth!.owner, new Date().toISOString(),
         isOperator,
       );
       if (!built.ok) {
@@ -377,7 +379,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
 
       // Validate + build the record. Preserve the original installer/timestamp on update.
       const built = buildExtensionRecordFromManifest(
-        manifestYaml, scripts, config,
+        manifestYaml, scripts, await limitsFor({ storage, config }, `${existing ? existing.installedBy : req.auth!.owner}@${config.nodeId}`),
         existing ? existing.installedBy : req.auth!.owner,
         existing ? existing.installedAt : new Date().toISOString(),
         isOperator,
@@ -808,7 +810,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
 
       logger.info(`Extension activated: ${name}`, { by: req.auth!.sub });
       // A manifest schedule left out at schedules.max_per_owner is said, not only logged.
-      const limited = scheduleLimitWarning(name, refusedSchedules, config.scheduleMaxPerOwner);
+      const limited = scheduleLimitWarning(name, refusedSchedules, (await limitsFor({ storage, config }, `${ext.installedBy}@${config.nodeId}`)).scheduleMaxPerOwner);
 
       // Capability aggregation deferred to explicit admin trigger to avoid race conditions
       res.json(success(config.nodeId, { extension: shownExtension(updated), ...(limited ? { warnings: [limited] } : {}) }, [

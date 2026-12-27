@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-27 — getOwnerLimits and setOwnerLimits: the limits of one account.
  *   2026-12-26 — approveTemplate sends the listing's updatedAt as it was read (security review portion 63).
  *   2026-12-24 — getGhiiProfile and clearGhiiProfile; deleteGhii goes, nothing called it (security review, item 45.1).
  *   2026-12-24 — The backups of the whole server: getBackups, makeBackup, restoreBackup, removeBackup and
@@ -110,6 +111,10 @@ export const disableOwner    = (name, { stopPaidContracts } = {}) => apiPost(`/v
   stopPaidContracts === undefined ? {} : { stop_paid_contracts: stopPaidContracts });
 export const enableOwner     = (name) => apiPost(`/v1/admin/owners/${encodeURIComponent(name)}/enable`);
 export const eraseOwner      = (name) => apiDelete(`/v1/admin/owners/${encodeURIComponent(name)}`);
+/** The limits of one account: the server's number, its own and the one in force, per limit. */
+export const getOwnerLimits  = (name) => apiGet(`/v1/admin/owners/${encodeURIComponent(name)}/limits`).then((r) => r.data);
+/** `limits`: a number is the account's own, null gives it the server's setting again. */
+export const setOwnerLimits  = (name, limits) => apiPut(`/v1/admin/owners/${encodeURIComponent(name)}/limits`, { limits });
 
 // ── Organism ownership: the operator's break-glass over an organism nobody inside can repair ──
 export const getAdminOrganisms   = (archived) => apiGet(`/v1/admin/organisms${archived ? '?archived=include' : ''}`);

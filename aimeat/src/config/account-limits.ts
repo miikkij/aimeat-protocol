@@ -6,11 +6,15 @@
  *   it may write to for the first time in a day, whether more than one message may wait with a person
  *   who has not accepted it, and whether a person and all their agents and apps share one quota.
  *
+ *   Also how many agents one account may have, and what each account may spend of the node's AI key in a
+ *   month. An operator can give one account other numbers (services/quota-record/own-limits.ts).
+ *
  *   Every default keeps what a node did before the setting existed; a consumer node gets others
  *   (config/node-mode.ts).
  * @structure AccountLimitsConfig · accountLimitDefaults()
  * @usage interface AimeatConfig extends AccountLimitsConfig { … }; return { ...accountLimitDefaults(), … };
  * @version-history
+ *   v1.1.0 — 2026-12-27 — agents.max_per_account and ai.node_key_account_monthly_usd (phase 6).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5).
  */
 
@@ -35,11 +39,27 @@ export interface AccountLimitsConfig {
    * against ONE quota (services/quota-record/account-scope.ts). Code default false: each has a quota of its own.
    */
   quotaPerAccount: boolean;
+  /**
+   * agents.max_per_account: how many agents one account may have (services/agent/agent-limit.ts). An
+   * agent that exists is never taken away. Code default 0: no limit.
+   */
+  agentsMaxPerAccount: number;
+  /**
+   * ai.node_key_account_monthly_usd: what the calls of one account may cost the node's key in a
+   * calendar month (UTC), before its allowance is used (services/ai/allowance.ts). Code default 0: no
+   * monthly amount, and the allowance alone decides.
+   */
+  aiNodeKeyAccountMonthlyUsd: number;
 }
 
 function whole(raw: string | undefined, fallback: number, max: number): number {
   const n = Number(raw);
   return raw !== undefined && raw.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= max ? n : fallback;
+}
+
+function amount(raw: string | undefined, fallback: number, max: number): number {
+  const n = Number(raw);
+  return raw !== undefined && raw.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= max ? n : fallback;
 }
 
 export function accountLimitDefaults(env: NodeJS.ProcessEnv = process.env): AccountLimitsConfig {
@@ -49,5 +69,7 @@ export function accountLimitDefaults(env: NodeJS.ProcessEnv = process.env): Acco
     messagesNewAccountDays: whole(env.AIMEAT_MESSAGES_NEW_ACCOUNT_DAYS, 7, 365),
     messagesOneUntilAccepted: env.AIMEAT_MESSAGES_ONE_UNTIL_ACCEPTED === 'true',
     quotaPerAccount: env.AIMEAT_QUOTA_PER_ACCOUNT === 'true',
+    agentsMaxPerAccount: whole(env.AIMEAT_AGENTS_MAX_PER_ACCOUNT, 0, 100_000),
+    aiNodeKeyAccountMonthlyUsd: amount(env.AIMEAT_AI_NODE_KEY_ACCOUNT_MONTHLY_USD, 0, 100_000),
   };
 }

@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-27 -- Mounts admin/account-limits.ts: the limits of one account (consumer accounts phase 6).
  *   2026-12-27 — DELETE /v1/admin/owners/:name takes `apps`, what happens to the account's apps (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-25 -- POST /v1/admin/setup/token holds only its 410 answer: the account-key sign-in behind it,
@@ -138,6 +139,7 @@ import { adminNodeUpdateRouter } from './admin/node-update.js';
 import { adminMonitoringRouter } from './admin/monitoring.js';
 import { adminAgentsRouter } from './admin/agents.js';
 import { adminOwnerConnectorRouter } from './admin/owner-connector.js';
+import { adminAccountLimitsRouter } from './admin/account-limits.js';
 import { adminMaintenanceRouter } from './admin/maintenance.js';
 import { adminEconomyRouter } from './admin/economy.js';
 import { adminMemoryRouter } from './admin/memory.js';
@@ -706,6 +708,7 @@ export function adminRouter(
     router.use(adminMonitoringRouter(config, storage, peers));
     router.use(adminAgentsRouter(config, storage));
     router.use(adminOwnerConnectorRouter(config, storage));
+    router.use(adminAccountLimitsRouter(config, storage));
     router.use(adminMaintenanceRouter(config, storage, maintenanceCache));
     router.use(adminEconomyRouter(config, storage));
     router.use(adminMemoryRouter(config, storage));

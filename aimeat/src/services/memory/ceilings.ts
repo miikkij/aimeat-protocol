@@ -31,6 +31,7 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const kept = await flipWithinCeilings({ storage, config }, [owner], () => storage.restoreMemory(owner, key), words);
  * @version-history
+ *   2026-12-27 — The key limit and the quota are the account's own when the operator gave it them (consumer accounts phase 6).
  *   2026-12-27 — quota.per_account: the keys, the bytes and the lock are the account's when it is counted
  *     together, and the refusals say so (consumer accounts phase 5).
  *   2026-12-26 — newKeyRefusal, and the key limit's words in one place (security review portion 72, C4).
@@ -67,6 +68,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { checkMemoryQuota, heldBytesFor } from '../quota/quota.js';
 import { archiveFullWords, quotaFullWords } from '../quota/full-words.js';
 import { accountWords, binnedBytesOf, keysTogetherWords, memoryTotalsOf, quotaKeyOf } from '../quota-record/account-scope.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { lockMemoryRoom } from '../quota/room.js';
 import { PUBLISHED_RECORDS_COUNT } from '../quota/alarm.js';
 import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../../storage/memory-totals.js';
@@ -115,7 +117,8 @@ function keyLimitRefusal(config: AimeatConfig, targetGaii: string): CeilingRefus
  */
 export async function newKeyRefusal(deps: { storage: Storage; config: AimeatConfig }, targetGaii: string): Promise<CeilingRefusal | null> {
     const { keys } = await memoryTotalsOf(deps, targetGaii);
-    return keys + 1 > deps.config.memoryMaxKeysPerAgent ? keyLimitRefusal(deps.config, targetGaii) : null;
+    const limits = await limitsFor(deps, targetGaii);
+    return keys + 1 > limits.memoryMaxKeysPerAgent ? keyLimitRefusal(limits, targetGaii) : null;
 }
 
 /**
@@ -170,7 +173,8 @@ export async function memoryCeilings(
         // owner's own key limit (secaudit2026oct22): the kept totals leave them out
         // (MEMORY_COUNT_EXCLUDED_PREFIXES, storage/memory-totals.ts).
         keyCount = totals.keys;
-        if (keyCount + newKeys > config.memoryMaxKeysPerAgent) return { ok: false, refusal: keyLimitRefusal(config, targetGaii) };
+        const limits = await limitsFor(deps, targetGaii);
+        if (keyCount + newKeys > limits.memoryMaxKeysPerAgent) return { ok: false, refusal: keyLimitRefusal(limits, targetGaii) };
     }
 
     const held = await heldBytesFor(config, storage, targetGaii, planned.map(p => p.key), totals.bytes);
@@ -221,7 +225,9 @@ export async function flipWithinCeilings<T>(
     // A record archived and then deleted keeps its archived flag in the bin, so putting it back adds
     // to the archive; an unarchive only takes from it (secaudit2026nov08b round 15b).
     const archiveLimits = archiveLimitsOf(config);
-    const quotaBytes = config.memoryQuotaMb * 1024 * 1024;
+    const limitsOf = new Map<string, AimeatConfig>();
+    for (const o of quotas) limitsOf.set(o, await limitsFor(deps, o));
+    const quotaBytesOf = (o: string): number => limitsOf.get(o)!.memoryQuotaMb * 1024 * 1024;
     try {
         const value = await storage.transaction(async () => {
             const before = new Map<string, { keys: number; bytes: number }>();
@@ -234,7 +240,7 @@ export async function flipWithinCeilings<T>(
             for (const o of quotas) {
                 const totals = await memoryTotalsOf(deps, o);
                 before.set(o, totals);
-                if (totals.bytes > quotaBytes) binnedBefore.set(o, await binnedBytesOf(deps, o));
+                if (totals.bytes > quotaBytesOf(o)) binnedBefore.set(o, await binnedBytesOf(deps, o));
             }
             for (const o of unique) archivedBefore.set(o, await archiveHeld(storage, archiveLimits, o));
             const out = await flip();
@@ -244,11 +250,13 @@ export async function flipWithinCeilings<T>(
             }
             for (const o of quotas) {
                 const was = before.get(o)!;
+                const { memoryMaxKeysPerAgent, memoryQuotaMb } = limitsOf.get(o)!;
+                const quotaBytes = quotaBytesOf(o);
                 const now = await memoryTotalsOf(deps, o);
-                if (now.keys > was.keys && now.keys > config.memoryMaxKeysPerAgent) {
+                if (now.keys > was.keys && now.keys > memoryMaxKeysPerAgent) {
                     throw new CeilingRollback({
                         status: 413, code: 'QUOTA_EXCEEDED',
-                        message: `${words.act} would take ${o} past the memory key limit of ${config.memoryMaxKeysPerAgent} keys `
+                        message: `${words.act} would take ${o} past the memory key limit of ${memoryMaxKeysPerAgent} keys `
                             + '(the node setting memoryMaxKeysPerAgent, AIMEAT_MEMORY_MAX_KEYS, which the operator sets on the Config tab). '
                             + `${words.stays} One value may hold ${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one `
                             + `record holding an array or an object keyed by id, or ask the operator to raise the limit.${keysTogetherWords(config, o)}`,
@@ -263,7 +271,7 @@ export async function flipWithinCeilings<T>(
                         throw new CeilingRollback({
                             status: 413, code: 'QUOTA_EXCEEDED',
                             message: `${words.act} would take ${o} past its memory quota (memoryQuotaMb, AIMEAT_MEMORY_QUOTA_MB). ${words.stays} `
-                                + quotaFullWords('Memory quota exceeded', held - added, config.memoryQuotaMb, added, 'quota.memory_mb') + accountWords(config, o),
+                                + quotaFullWords('Memory quota exceeded', held - added, memoryQuotaMb, added, 'quota.memory_mb') + accountWords(config, o),
                         });
                     }
                 }

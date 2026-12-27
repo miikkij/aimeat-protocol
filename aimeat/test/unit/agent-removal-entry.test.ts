@@ -339,9 +339,11 @@ describe('a name whose removed agent has a step still open', () => {
     const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.ts') && !f.replaceAll('\\', '/').startsWith('storage/'));
     const without = files.filter(f => {
       const code = readFileSync(join(root, f), 'utf8').split('\n').filter(l => !/^\s*(\*|\/\/)/.test(l)).join('\n');
-      return /\bstorage\.createAgent\(/.test(code) && !/\b(removedNameRefusal|holdNameFree)\(/.test(code);
+      return /\b(storage\.createAgent|storeNewAgent)\(/.test(code) && !/\b(removedNameRefusal|holdNameFree|movedNamesHeld)\(/.test(code);
     }).map(f => f.replaceAll('\\', '/')).sort();
-    // `__genesis__` belongs to no account, so no removal ever leaves an entry for it.
-    expect(without).toEqual(['services/genesis/catalogue-entries.ts']);
+    // `__genesis__` belongs to no account, so no removal ever leaves an entry for it. storeNewAgent itself
+    // (agent-limit.ts) is what the other files call, and each of them asks for the name, the key move
+    // through movedNamesHeld.
+    expect(without).toEqual(['services/agent/agent-limit.ts', 'services/genesis/catalogue-entries.ts']);
   });
 });

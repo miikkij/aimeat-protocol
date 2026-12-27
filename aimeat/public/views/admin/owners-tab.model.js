@@ -21,6 +21,7 @@
  * @structure decorate · summarise · counts · search · FILTERS · PAGE
  * @usage imported by owners-tab.js; tested by test/unit/owners-tab-model.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-27 — canLimit: another account's limits are set from its row (consumer accounts phase 6).
  *   v1.2.0 — 2026-12-22 — contractsStopped, canStopContracts and canRunContracts (Jouni, 2026-12-22).
  *   v1.1.0 — 2026-12-13 — A row carries `homeGhii`, the home GHII of a member account (federation phase 2).
  *   2026-12-13 — canErase: an account already deactivated can be erased (DELETE /v1/admin/owners/:name).
@@ -79,6 +80,7 @@ export function decorate(owners, me) {
         canRunContracts: !you && !!disabledAt && o.paid_contracts_stopped === true,
         // The node erases only an account already deactivated, and never yours.
         canErase: !you && !!disabledAt,
+        canLimit: !you,
       };
     })
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));

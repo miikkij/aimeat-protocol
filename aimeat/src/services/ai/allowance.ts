@@ -25,6 +25,8 @@
  *   const standing = await nodeKeyStanding(storage, config, gaii);
  *   if (!standing.mayPay) { … the free model for a call that named none, or refuse with standing.message … }
  * @version-history
+ *   v1.12.0 — 2026-12-27 — ai.node_key_account_monthly_usd: an amount per calendar month, used before the
+ *     allowance; an account can have an amount of its own (consumer accounts phase 6).
  *   v1.11.1 — 2026-12-22 — nodeKeyStanding `readOnly`: asked without granting the starter (security review
  *     portion 31, round 13).
  *   v1.11.0 — 2026-12-22 — A visitor from a node whose id is one word has its record where no principal
@@ -81,6 +83,8 @@ import { readSystem, updateSystem } from '../classification/system-record.js';
 import { nodeKeySpent, markNodeKeyUsed } from './node-key-balance.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
+import { accountOf } from '../quota-record/account-scope.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { serviceRecords, moveServicePrefixOnce, isServiceNamespace, SERVICE_NAMESPACE_PREFIX, type FromOwnNamespace, type ServiceRecords } from '../service-records.js';
 
 /**
@@ -100,6 +104,16 @@ export interface AllowanceRecord {
   day?: string;
   /** What this account's calls cost the node's key on `day`. */
   day_spent_usd?: number;
+  /** The UTC month (`2026-12`) `month_spent_usd` counts. Written only while the account has a monthly amount. */
+  month?: string;
+  /** What this account's calls took from its monthly amount in `month`. */
+  month_spent_usd?: number;
+}
+
+/** The record as it is read: with the account's monthly amount as it is now, which is a setting and not stored here. */
+export interface AllowanceView extends AllowanceRecord {
+  /** What the calls of a calendar month may cost before the allowance is used, in USD. 0: no monthly amount. */
+  monthly_usd: number;
 }
 
 /**
@@ -121,7 +135,7 @@ export interface NodeKeyStanding {
   /** In 'limits' mode once the allowance is spent: what is left of the node-wide daily limit. */
   nodeHeadroomUsd?: number;
   /** Why it may not. */
-  reason?: 'allowance-spent' | 'account-daily-limit' | 'node-daily-limit' | 'node-key-spent';
+  reason?: 'allowance-spent' | 'month-spent' | 'account-daily-limit' | 'node-daily-limit' | 'node-key-spent';
   /** The sentence the caller is told. */
   message?: string;
   /** No allowance applies (a provider key on a node that gives none): the caller holds nothing. */
@@ -157,6 +171,7 @@ function parseAllowance(v: unknown): AllowanceRecord | null {
     granted_usd: usd(o.granted_usd), spent_usd: usd(o.spent_usd), free_granted: o.free_granted === true,
     updated_at: typeof o.updated_at === 'string' ? o.updated_at : new Date().toISOString(),
     ...(o.day_spent_usd !== undefined ? { day_spent_usd: usd(o.day_spent_usd) } : {}),
+    ...(o.month_spent_usd !== undefined ? { month_spent_usd: usd(o.month_spent_usd) } : {}),
   };
 }
 
@@ -241,14 +256,20 @@ async function oneAtATime<T>(storage: Storage, gaii: string, fn: () => Promise<T
   try { return await next; } finally { if (pending.get(gaii) === next) pending.delete(gaii); }
 }
 
+/** The monthly amount of the account behind `gaii`. An account of another node has none: anyone can make one there. */
+async function monthlyUsdOf(storage: Storage, config: AimeatConfig, gaii: string): Promise<number> {
+  return accountOf(gaii, config.nodeId) === null ? 0 : usd((await limitsFor({ storage, config }, gaii)).aiNodeKeyAccountMonthlyUsd);
+}
+
 /** Read the allowance, applying the node's free starter grant the first time it is asked for. */
 export async function readAllowance(
   storage: Storage, config: AimeatConfig, gaii: string,
-): Promise<AllowanceRecord> {
+): Promise<AllowanceView> {
+  const monthly_usd = await monthlyUsdOf(storage, config, gaii);
   const rec = await storedAllowance(storage, config, gaii);
   const free = Number(config.chatFreeAllowanceUsd) || 0;
-  if (free > 0 && !(rec ?? empty()).free_granted) return oneAtATime(storage, gaii, () => readAllowanceInTurn(storage, config, gaii));
-  return rec ?? empty();
+  if (free > 0 && !(rec ?? empty()).free_granted) return { ...await oneAtATime(storage, gaii, () => readAllowanceInTurn(storage, config, gaii)), monthly_usd };
+  return { ...rec ?? empty(), monthly_usd };
 }
 
 /** readAllowance for a caller already in the account's turn (oneAtATime): reads again and seeds. */
@@ -288,14 +309,33 @@ async function changeAllowance(
   return allowances(storage, config, account).update(account, account, live => change(live ?? before ?? empty()));
 }
 
-/** What is left to spend on the node's key. Never negative: a call may overshoot by its own cost. */
-export function remainingOf(rec: AllowanceRecord): number {
-  return Math.max(0, rec.granted_usd - rec.spent_usd);
+/** What is left of what was granted. Never negative: a call may overshoot by its own cost. */
+const grantLeft = (rec: AllowanceRecord): number => Math.max(0, rec.granted_usd - rec.spent_usd);
+
+/** What the account's calls took from its monthly amount in the current UTC month. */
+export const monthSpentOf = (rec: AllowanceRecord): number => (rec.month === utcMonth() ? rec.month_spent_usd ?? 0 : 0);
+
+/** What is left to spend on the node's key: of this month's amount, and of what was granted. */
+export function remainingOf(rec: AllowanceView): number {
+  return Math.max(0, rec.monthly_usd - monthSpentOf(rec)) + grantLeft(rec);
+}
+
+/** What remainingOf is a part of: everything granted, or with a monthly amount that amount and what is left of the grant. */
+export function allowanceLimitOf(rec: AllowanceView): number {
+  return rec.monthly_usd > 0 ? rec.monthly_usd + grantLeft(rec) : rec.granted_usd;
 }
 
 /** The UTC day a spend counts toward. */
 function utcDay(at = new Date()): string {
   return at.toISOString().slice(0, 10);
+}
+
+/** The UTC month a spend counts toward. */
+const utcMonth = (at = new Date()): string => at.toISOString().slice(0, 7);
+
+/** The first day of the next UTC month, when a monthly amount is full again. */
+function nextMonthStart(at = new Date()): string {
+  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
 }
 
 /** What all accounts' calls cost the node's key on one UTC day, under system@<node>. */
@@ -307,7 +347,8 @@ function parseNodeDay(v: unknown): NodeDay {
 }
 
 /**
- * May the node's key pay one more call for `gaii`? While the person's allowance lasts, yes. Once it is
+ * May the node's key pay one more call for `gaii`? While this month's amount (when the account has one,
+ * ai.node_key_account_monthly_usd) or the person's allowance lasts, yes. Once it is
  * spent the operator's mode decides (config.aiNodeKeyWhenSpent): 'refuse' pays for nothing more,
  * whatever model the call names; 'limits' keeps paying while the account's spend today and all
  * accounts' spend today stay under the operator's two daily limits. Before 2026-10-05 a text call
@@ -337,13 +378,19 @@ export async function nodeKeyStanding(
     return { remainingUsd: 0, mayPay: false, reason: 'node-key-spent',
       message: 'The AI allowance this node bought is used up. The owner buys more, sets their own key in their AI settings, or turns on the free model.' };
   }
-  const rec = readOnly ? await storedAllowance(storage, config, gaii) ?? empty() : await readAllowance(storage, config, gaii);
-  if ((key === 'provider' || key === 'decide-test') && !(rec.granted_usd > 0) && config.aiNodeKeyWhenSpent !== 'limits') {
+  const rec: AllowanceView = readOnly
+    ? { ...await storedAllowance(storage, config, gaii) ?? empty(), monthly_usd: await monthlyUsdOf(storage, config, gaii) }
+    : await readAllowance(storage, config, gaii);
+  if ((key === 'provider' || key === 'decide-test') && !(rec.granted_usd > 0) && !(rec.monthly_usd > 0) && config.aiNodeKeyWhenSpent !== 'limits') {
     return { remainingUsd: 0, mayPay: true, unlimited: true };
   }
   const remaining = remainingOf(rec);
   if (remaining > 0) return { remainingUsd: remaining, mayPay: true, headroomUsd: remaining };
   if (config.aiNodeKeyWhenSpent !== 'limits') {
+    if (rec.monthly_usd > 0) {
+      return { remainingUsd: 0, mayPay: false, reason: 'month-spent',
+        message: `This month's AI amount on this node ($${rec.monthly_usd.toFixed(2)}) is used up. It is full again on ${nextMonthStart()} (UTC), or set your own key in your AI settings.` };
+    }
     return { remainingUsd: 0, mayPay: false, reason: 'allowance-spent',
       message: 'Your allowance on this node is used up. Add more, or set your own key in your AI settings.' };
   }
@@ -379,30 +426,41 @@ export async function countOnNodeDay(storage: Storage, config: Pick<AimeatConfig
  * Charge the node's key. Only ever called after a call that actually used it, so a person's own key
  * never touches the balance.
  *
+ * The cost is taken from this month's amount first, then from what was granted. What a call costs past
+ * both stays on the month, so it is no debt against an amount granted later.
+ *
  * Best-effort by design: the call has happened and the money is spent, so a failure to record must
  * not turn a served answer into an error. It is logged loudly, because an operator seeing this knows
  * spend is happening that the balance will not show.
  */
 export async function debitAllowance(
   storage: Storage, config: AimeatConfig, gaii: string, costUsd: number,
-): Promise<AllowanceRecord | null> {
+): Promise<AllowanceView | null> {
   if (!(costUsd > 0)) return null;
   // The key's own balance moved too: the next page that shows it reads it again.
   markNodeKeyUsed();
   try {
     const today = utcDay();
+    const monthly_usd = await monthlyUsdOf(storage, config, gaii);
     const next = await oneAtATime(storage, gaii, async () => {
       await readAllowanceInTurn(storage, config, gaii);
-      return changeAllowance(storage, config, gaii, rec => ({
-        ...rec,
-        spent_usd: rec.spent_usd + costUsd,
-        day: today,
-        day_spent_usd: (rec.day === today ? rec.day_spent_usd ?? 0 : 0) + costUsd,
-        updated_at: new Date().toISOString(),
-      }));
+      return changeAllowance(storage, config, gaii, rec => {
+        const monthSpent = monthSpentOf(rec);
+        const fromGrant = monthly_usd > 0
+          ? Math.min(grantLeft(rec), Math.max(0, costUsd - Math.max(0, monthly_usd - monthSpent)))
+          : costUsd;
+        return {
+          ...rec,
+          spent_usd: rec.spent_usd + fromGrant,
+          day: today,
+          day_spent_usd: (rec.day === today ? rec.day_spent_usd ?? 0 : 0) + costUsd,
+          ...(monthly_usd > 0 ? { month: utcMonth(), month_spent_usd: monthSpent + costUsd - fromGrant } : {}),
+          updated_at: new Date().toISOString(),
+        };
+      });
     });
     await countOnNodeDay(storage, config, costUsd);
-    return next;
+    return { ...next, monthly_usd };
   } catch (err) {
     logger.warn('[allowance] debit failed; the node key was used and the balance will not show it', {
       gaii, costUsd, error: String(err),
@@ -417,9 +475,9 @@ export async function debitAllowance(
  */
 export async function grantAllowance(
   storage: Storage, config: AimeatConfig, gaii: string, amountUsd: number, source: string,
-): Promise<AllowanceRecord> {
+): Promise<AllowanceView> {
   if (!(amountUsd > 0)) throw new AiCompletionError('INVALID_BODY', 400, 'A grant must be a positive amount.');
-  const next = await oneAtATime(storage, gaii, async () => {
+  const stored = await oneAtATime(storage, gaii, async () => {
     await readAllowanceInTurn(storage, config, gaii);
     return changeAllowance(storage, config, gaii, rec => ({
       ...rec,
@@ -427,6 +485,7 @@ export async function grantAllowance(
       updated_at: new Date().toISOString(),
     }));
   });
+  const next = { ...stored, monthly_usd: await monthlyUsdOf(storage, config, gaii) };
   logger.info(`[allowance] gaii=${gaii} granted $${amountUsd.toFixed(2)} (${source}); balance $${remainingOf(next).toFixed(2)}`);
   return next;
 }

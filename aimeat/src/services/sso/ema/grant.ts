@@ -44,6 +44,7 @@
  *   const r = await exchangeIdJag({ config, storage, namesResource }, { assertion, clientId, clientSecret, ip });
  *   res.status(r.ok ? 200 : r.status).json(r.ok ? r.body : { error: r.error, error_description: r.description });
  * @version-history
+ *   2026-12-27 — An exchange that would make an agent past the account's number of them is refused (consumer accounts phase 6).
  *   2026-12-25 — A new agent is stored while its account stands (account/late-write.ts; security review
  *     portion 58, F-041e263869).
  *   2026-12-25 — An account whose home is another node gets no token (access_denied) and no agent, as at
@@ -88,6 +89,7 @@ import { mcpAccessLive } from '../../sso-record/trust.js';
 import { samlKey, scimExternalKey, scimUserKey } from '../identity-keys.js';
 import { removedNameRefusal } from '../../agent/free-name.js';
 import { accountsNow } from '../../account/late-write.js';
+import { agentLimitRefusal, storeNewAgent } from '../../agent/agent-limit.js';
 
 /** The grant type an ID-JAG is redeemed with (RFC 7523). */
 export const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -212,13 +214,14 @@ async function managedAgent(
     // The next name would be another agent, so the exchange waits; the client asks again.
     const nameHeld = await removedNameRefusal({ storage, config }, gaii);
     if (nameHeld) return { refused: 'a removed agent of the name is not all cleared yet' };
+    if (await agentLimitRefusal(deps, { owner: ownerName, name })) return { refused: 'the account has as many agents as it may have' };
     const hook = await executeHooks(config, storage, 'pre_agent_registration', { name, owner: ownerName, display_name: client.clientName, via: 'sso' });
     if (!hook.allowed) return { refused: `registration hook: ${hook.reason ?? 'denied'}` };
     const now = new Date().toISOString();
     // The agent holds no key of its own: its only credential is the token minted from an assertion.
     const keyPair = await generateKeyPair();
     try {
-      const agent = await account.write(() => storage.createAgent({
+      const agent = await storeNewAgent(deps, account, {
         name, owner: ownerName, gaii,
         displayName: client.clientName.slice(0, 120) || name,
         description: `Connected by the identity provider of ${trust.connection.name}`.slice(0, 500),
@@ -238,7 +241,7 @@ async function managedAgent(
         registeredBy: `sso:${connectionId}`,
         managedBy: connectionId,
         managedGroups: ceiling.groups,
-      }));
+      });
       return { agent, created: true };
     } catch (err) {
       // Two exchanges for one new agent: the other one made it. Read it and go on as for an existing agent.

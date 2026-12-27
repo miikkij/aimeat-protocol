@@ -10,12 +10,15 @@
  *   test/e2e-admin-doors-2.ts; this is the page's fold over the list it already fetches.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owners-tab-model.test.ts
  * @version-history
+ *   2026-12-27 — Whose limits a row may open, and what the limits dialog sends.
  *   2026-12-22 — Stop and lift of a deactivated account's paid contracts.
  *   2026-11-15 — Invented fixture names in place of real account names.
  *   v1.0.0 — 2026-09-12 — Initial (the Owners page in the poster face).
  */
 import { describe, it, expect } from 'vitest';
 import { decorate, summarise, counts, search, FILTERS, PAGE } from '../../public/views/admin/owners-tab.model.js';
+// @ts-expect-error -- a browser module, with no declaration file
+import { limitChanges } from '../../public/views/admin/owners-tab.limits.model.js';
 
 const NOW = Date.parse('2026-09-12T08:00:00.000Z');
 const DAYS = (n: number) => new Date(NOW - n * 24 * 60 * 60 * 1000).toISOString();
@@ -49,6 +52,27 @@ describe('the rows', () => {
   it('is empty for nothing at all', () => {
     expect(decorate(undefined, 'jouni')).toEqual([]);
     expect(decorate([], null)).toEqual([]);
+  });
+});
+
+describe('the limits of one account', () => {
+  const limits = {
+    agents: { own: 40, min: 0, max: 1000 }, files_mb: { own: null, min: 1, max: 1000 }, ai_monthly_usd: { own: null, min: 0, max: 100 },
+  };
+
+  it('opens on another account only: an operator has no limit of agents', () => {
+    expect(decorate(OWNERS, 'jouni').filter((r: { canLimit: boolean }) => !r.canLimit)).toMatchObject([{ name: 'jouni' }]);
+  });
+
+  it('sends the changed fields alone: a number, or null for an emptied one', () => {
+    expect(limitChanges(limits, { agents: '', files_mb: ' 50 ', ai_monthly_usd: '2,5' }))
+      .toEqual({ changes: { agents: null, files_mb: 50, ai_monthly_usd: 2.5 }, errors: {} });
+    expect(limitChanges(limits, { agents: '40', files_mb: '' })).toEqual({ changes: {}, errors: {} });
+  });
+
+  it('names the field whose text the limit does not take', () => {
+    expect(limitChanges(limits, { agents: '1.5', files_mb: '0', ai_monthly_usd: 'much' }))
+      .toEqual({ changes: {}, errors: { agents: true, files_mb: true, ai_monthly_usd: true } });
   });
 });
 

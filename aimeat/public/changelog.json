@@ -4,6 +4,27 @@
     {
       "date": "2026-12-27",
       "kind": "feature",
+      "id": "2026-12-27-limits-for-one-account",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Limits for one account",
+        "fi": "Omat rajat yhdelle tilille"
+      },
+      "body": {
+        "en": "An operator can give one account its own limits, for example for memory, files, agents and the monthly AI amount. Other accounts keep the server's settings. A smaller limit deletes nothing, and the account's owner sees the change on their home page.",
+        "fi": "Ylläpitäjä voi antaa yhdelle tilille omat rajat, esimerkiksi muistille, tiedostoille, agenteille ja tekoälyn kuukausisummalle. Muut tilit pysyvät palvelimen asetuksissa. Pienempi raja ei poista mitään, ja tilin omistaja näkee muutoksen kotisivullaan."
+      },
+      "summary": {
+        "en": "An operator can give one account its own limits, and the other accounts keep theirs.",
+        "fi": "Ylläpitäjä voi antaa yhdelle tilille omat rajat, ja muiden tilien rajat pysyvät ennallaan."
+      }
+    },
+    {
+      "date": "2026-12-27",
+      "kind": "feature",
       "id": "2026-12-27-moderation-for-a-shared-aimeat",
       "highlight": false,
       "audience": [

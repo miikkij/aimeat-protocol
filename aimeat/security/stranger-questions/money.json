@@ -294,6 +294,14 @@
       "class": "operator",
       "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
     },
+    "aimeat_admin_account_limits": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the account's name."
+    },
+    "aimeat_admin_account_limits_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the account's name."
+    },
     "aimeat_admin_owner_enable": {
       "class": "operator",
       "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."

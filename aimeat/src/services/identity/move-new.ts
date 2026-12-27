@@ -27,6 +27,8 @@
  * @structure startMoveIn() · receiveMoveConfirmed() · confirmArrived() · moveStatus()
  * @usage const out = await startMoveIn(deps, caller.ownerGhii);
  * @version-history
+ *   2026-12-27 — makeAgents takes how an agent is stored, for the key move, which meets the agent limit of
+ *     the account (agent/agent-limit.ts; consumer accounts phase 6).
  *   2026-12-25 — The status and the arrival name what the old home keeps: connected accounts, scheduled posts and
  *     the home computers that lose their permission there (security review, decisions of portions 53 and 54).
  *   2026-12-24 — A confirmed move is taken once, with the agents the log names, two kinds of consent and capped
@@ -39,10 +41,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { ConsentRecord } from '../../storage/interface.js';
+import type { AgentRecord } from '../../storage/types/identity.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { agentListingTags } from '../content-defaults.js';
+import { AgentLimitError } from '../agent/agent-limit.js';
 import { newAgentClearance } from '../agent/clearance.js';
 import { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
 import { verifyPersonLog, type PersonLog } from '../identity-record/person-log.js';
@@ -214,8 +218,14 @@ export async function movedNamesHeld(deps: MoveDeps, ownerName: string, list: un
   return null;
 }
 
-/** The person's agents, made here with the keys they hold. An agent of the same name here stays as it is. */
-export async function makeAgents(deps: MoveDeps, ownerName: string, list: unknown): Promise<number> {
+/**
+ * The person's agents, made here with the keys they hold. An agent of the same name here stays as it is.
+ * `store` writes one agent; the key move gives one that asks the agent limit in the write itself.
+ */
+export async function makeAgents(
+  deps: MoveDeps, ownerName: string, list: unknown,
+  store: (agent: AgentRecord) => Promise<unknown> = agent => deps.storage.createAgent(agent),
+): Promise<number> {
   let made = 0;
   for (const { a, name, publicKey, gaii } of movedAgents(deps, ownerName, list)) {
     if (await deps.storage.getAgent(gaii)) continue;
@@ -226,7 +236,7 @@ export async function makeAgents(deps: MoveDeps, ownerName: string, list: unknow
     }
     const scopes = Array.isArray(a.scopes) ? (a.scopes as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
     const now = new Date().toISOString();
-    await deps.storage.createAgent({
+    const agent: AgentRecord = {
       name, owner: ownerName, gaii, publicKey,
       displayName: str(a.display_name) || undefined,
       description: str(a.description) || undefined,
@@ -234,7 +244,15 @@ export async function makeAgents(deps: MoveDeps, ownerName: string, list: unknow
       ...agentListingTags(deps.config as AimeatConfig, []),
       ...newAgentClearance(deps.config as AimeatConfig),
       defaultScopes: scopes, createdAt: now, lastSeen: now,
-    });
+    };
+    try {
+      await store(agent);
+    } catch (err) {
+      if (!(err instanceof AgentLimitError)) throw err;
+      // The account got another agent after the move asked for room for all of them.
+      logger.warn('An agent of a move was not made: the account reached its agent limit in the meantime', { gaii });
+      continue;
+    }
     made++;
   }
   return made;

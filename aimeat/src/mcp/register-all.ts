@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-27 — registerAccountLimitTools: the limits of one account (mcp/account-limits.ts; consumer accounts phase 6).
  *   2026-12-26 — registerPackageInstallRequestTools takes the peers (coherence review of portion 73, C2).
  *   2026-12-26 — registerExtensionPermissionTools (aimeat_extension_permissions, mcp/extension-permissions.ts).
  *   2026-12-25 — registerConnectionWaitingTools (aimeat_connection_waiting; security review, decisions of
@@ -190,6 +191,7 @@ import { registerExchangeTools } from './exchange.js';
 import { registerExchangeRunTools } from './exchange-run.js';
 import { registerChatInstancesTools } from './chat-instances.js';
 import { registerFlagsTools, registerModerationReviewTools } from './flags.js';
+import { registerAccountLimitTools } from './account-limits.js';
 import { registerPromptsTools } from './prompts.js';
 import { registerCapabilitiesTools } from './capabilities.js';
 import { registerCortexTools } from './cortex.js';
@@ -400,6 +402,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerChatInstancesTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, caller);
     registerFlagsTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged);
     registerModerationReviewTools(mcp, storage, config, caller);
+    registerAccountLimitTools(mcp, storage, config, caller);
     registerSiteTemplateTools(mcp, storage, config, caller);
     registerLivingTools(mcp, storage, config, caller);
     registerCalibratorTools(mcp, storage, config, caller);

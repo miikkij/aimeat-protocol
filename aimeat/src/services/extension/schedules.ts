@@ -29,6 +29,7 @@
  *   await registerExtensionSchedules({ storage, config, scheduler }, ext, actor);
  *   await registerExtensionSchedules({ storage, config, scheduler }, ext, actor, { replace: true });
  * @version-history
+ *   2026-12-27 — The limit is the installing account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-23 — The count and the insert run in the order of the owner's other creates
  *     (schedule-record/load-limits.ts inScheduleCountOrder; security review portion 40, F-ce1de5bf43).
  *   2026-12-18 — registerExtensionSchedules adds the ids it leaves out at schedules.max_per_owner to
@@ -46,6 +47,7 @@ import type { Scheduler } from '../scheduler.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { inScheduleCountOrder } from '../schedule-record/load-limits.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 
 export interface ExtensionScheduleDeps {
     storage: Storage;
@@ -142,7 +144,7 @@ async function storeManifestSchedules(
     // schedule made on POST /v1/schedules counts (services/schedule-record/load-limits.ts; F-e713dd366c).
     // The manifest builder refused one manifest past it; here the owner's other schedules count too.
     // A job past it is not registered, and the log names the limit; a job that exists stays.
-    const max = config.scheduleMaxPerOwner;
+    const max = (await limitsFor({ storage, config }, ownerScope)).scheduleMaxPerOwner;
     let held = max ? (await storage.listScheduledJobs({ ownerScope })).length : 0;
     let created = 0;
     for (const sched of schedules) {

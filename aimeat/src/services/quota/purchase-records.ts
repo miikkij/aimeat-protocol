@@ -31,6 +31,7 @@
  * @structure PURCHASE_ROOM_VALUES · SMALL_INPUT_BYTES · checkoutRoomRefusal · writeCheckout
  * @usage const out = await writeCheckout({ storage, config }, buyerGhii, key, session, () => putRecord(…), writer); if (!out.ok) …
  * @version-history
+ *   2026-12-27 — Whether an account is full is asked of its own limits (consumer accounts phase 6).
  *   v1.4.0 — 2026-12-27 — With quota.per_account a full account is one whose person, agents and apps
  *     together are at the quota (consumer accounts phase 5).
  *   v1.3.0 — 2026-12-26 — Checkouts opened at one moment near the quota share the room that is left; each
@@ -46,6 +47,7 @@ import type { Storage } from '../../storage/interface.js';
 import { isTodaysCheckout } from './bin-room.js';
 import { checkMemoryQuota } from './quota.js';
 import { memoryTotalsOf } from '../quota-record/account-scope.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 import { sizeWords } from './full-words.js';
 import { lockMemoryRoom, memoryRoom, valueBytesOf, writeInRoom, type RoomRefused, type RoomWriter } from './room.js';
 
@@ -85,7 +87,8 @@ async function judge({ storage, config }: Deps, holder: string, key: string, ses
   }
 
   const totals = await memoryTotalsOf({ storage, config }, holder);
-  if (totals.keys < config.memoryMaxKeysPerAgent && totals.bytes + size <= config.memoryQuotaMb * 1024 * 1024) return { full: false };
+  const limits = await limitsFor({ storage, config }, holder);
+  if (totals.keys < limits.memoryMaxKeysPerAgent && totals.bytes + size <= limits.memoryQuotaMb * 1024 * 1024) return { full: false };
 
   // The buyer's other sessions stand under the same prefix as this one.
   const prefix = key.slice(0, key.lastIndexOf('.') + 1);

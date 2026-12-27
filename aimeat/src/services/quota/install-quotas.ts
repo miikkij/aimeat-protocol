@@ -31,6 +31,7 @@
  *   const refusal = await extensionInstallRefusal({ storage, config }, ownerName, isOperator, { reserve: name });
  *   if (refusal) return fail(refusal.message);
  * @version-history
+ *   2026-12-27 — An account can have limits of its own; the node-wide ones stay the node's (consumer accounts phase 6).
  *   2026-12-26 — A limit nobody set is -1 (AUTOMATIC), and 0 refuses every new install, as it did. Beside a
  *     node-wide number the operator set, one account has no cortex limit of its own unless the operator
  *     sets that too, so nobody who installed before is refused (Jouni, 2026-12-25).
@@ -55,6 +56,7 @@ import type { Storage } from '../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 
 export interface QuotaRefusal {
     status: number;
@@ -138,6 +140,7 @@ export async function extensionInstallRefusal(
     // A count needs no script (security review portion 27, C5).
     const installed = (await storage.listExtensions({ lean: true })).filter(e => !isNodeSeedLock(e.installedBy));
     const nodeWide = await nodeWideLimit(storage, config.extensionMaxInstalled, EXTENSION_NODE_FLOOR, config.maxExtensionsPerOwner);
+    const { maxExtensionsPerOwner } = await limitsFor(deps, `${ownerName}@${config.nodeId}`);
     const refusal = (bound: boolean) => (reserved: Reservations): QuotaRefusal | null => {
         // By name: a reserved name already installed is one extension, not two.
         const all = new Set(installed.map(e => e.name));
@@ -146,8 +149,8 @@ export async function extensionInstallRefusal(
         if (all.size >= nodeWide) {
             return { status: 409, code: 'LIMIT_EXCEEDED', message: `Maximum ${nodeWide} extensions allowed` };
         }
-        if (bound && mine.size >= config.maxExtensionsPerOwner) {
-            return { status: 429, code: 'EXTENSION_LIMIT', message: `Maximum ${config.maxExtensionsPerOwner} extensions per owner` };
+        if (bound && mine.size >= maxExtensionsPerOwner) {
+            return { status: 429, code: 'EXTENSION_LIMIT', message: `Maximum ${maxExtensionsPerOwner} extensions per owner` };
         }
         return null;
     };
@@ -160,11 +163,12 @@ export async function appQuotaRefusal(
     deps: { storage: Storage; config: AimeatConfig },
     callerGhii: string,
 ): Promise<QuotaRefusal | null> {
-    const { storage, config } = deps;
-    if (config.maxAppsPerAgent <= 0) return null;
+    const { storage } = deps;
+    const { maxAppsPerAgent } = await limitsFor(deps, callerGhii);
+    if (maxAppsPerAgent <= 0) return null;
     const { total } = await storage.listApps({ ownerGaii: callerGhii, limit: 1 });
-    if (total >= config.maxAppsPerAgent) {
-        return { status: 429, code: 'QUOTA_EXCEEDED', message: `You have reached the maximum of ${config.maxAppsPerAgent} published apps` };
+    if (total >= maxAppsPerAgent) {
+        return { status: 429, code: 'QUOTA_EXCEEDED', message: `You have reached the maximum of ${maxAppsPerAgent} published apps` };
     }
     return null;
 }
@@ -205,7 +209,7 @@ const CORTEX_PER_OWNER = 100;
  * CORTEX_PER_OWNER beside an automatic node-wide limit. Beside a node-wide number the operator set
  * there is none: an account on such a node installed up to that number before this limit existed.
  */
-const cortexPerOwner = (config: Pick<AimeatConfig, 'maxCortexPerOwner' | 'cortexMaxInstalled'>): number => {
+export const cortexPerOwner = (config: Pick<AimeatConfig, 'maxCortexPerOwner' | 'cortexMaxInstalled'>): number => {
     if (config.maxCortexPerOwner !== AUTOMATIC) return config.maxCortexPerOwner;
     return config.cortexMaxInstalled === AUTOMATIC ? CORTEX_PER_OWNER : Infinity;
 };
@@ -226,8 +230,8 @@ export async function cortexInstallRefusal(
     const { storage, config } = deps;
     if (!isNew) return null;
     const installed = (await storage.listCortexExtensions({ lean: true })).filter(c => !isNodeSeedLock(c.installedBy));
-    const perOwner = cortexPerOwner(config);
-    const nodeWide = await nodeWideLimit(storage, config.cortexMaxInstalled, CORTEX_NODE_FLOOR, perOwner);
+    const perOwner = cortexPerOwner(await limitsFor(deps, `${who.owner}@${config.nodeId}`));
+    const nodeWide = await nodeWideLimit(storage, config.cortexMaxInstalled, CORTEX_NODE_FLOOR, cortexPerOwner(config));
     const refusal = (bound: boolean) => (reserved: Reservations): QuotaRefusal | null => {
         const all = new Set(installed.map(c => c.name));
         const mine = new Set(installed.filter(c => c.installedBy === who.owner).map(c => c.name));

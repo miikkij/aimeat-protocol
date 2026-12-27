@@ -9,6 +9,7 @@
  * @structure createAnchor()
  * @usage const made = await createAnchor({ config, storage }, owner, { name, publicKeyX });
  * @version-history
+ *   2026-12-27 — An anchor past the account's number of them is refused, 409 AGENT_LIMIT (consumer accounts phase 6).
  *   2026-12-25 — The anchor is stored while its account stands (account/late-write.ts; security review
  *     portion 58, F-041e263869).
  *   v1.0.0 — 2026-12-22 — Moved out of anchor.ts; an anchor waits until a removed agent of its name is
@@ -22,6 +23,7 @@ import { agentListingTags } from '../content-defaults.js';
 import { serviceNameRefusal } from '../operator-services-record/service-key.js';
 import { removedNameRefusal } from './free-name.js';
 import { accountsNow } from '../account/late-write.js';
+import { agentLimitRefusal, storeNewAgent } from './agent-limit.js';
 import { ANCHOR_SCOPES, ANCHOR_TAG, DEFAULT_ANCHOR_NAME } from '../agent-record/anchor.js';
 
 const NAME_SHAPE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -54,6 +56,8 @@ export async function createAnchor(
   }
   const nameHeld = await removedNameRefusal({ storage, config }, gaii);
   if (nameHeld) return nameHeld;
+  const full = await agentLimitRefusal({ storage, config }, { owner, name, tags: [ANCHOR_TAG] });
+  if (full) return full;
   const now = new Date().toISOString();
   const agent: AgentRecord = {
     name,
@@ -76,6 +80,6 @@ export async function createAnchor(
     enrolledAt: now,
     registeredBy: owner,
   };
-  await account.write(() => storage.createAgent(agent));
+  await storeNewAgent({ storage, config }, account, agent);
   return { ok: true, agent };
 }

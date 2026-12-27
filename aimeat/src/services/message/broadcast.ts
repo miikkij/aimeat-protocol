@@ -14,6 +14,7 @@
  *   broadcastSummary(storage, senderGhii, id)
  * @usage import { resolveAudience, sendBroadcast } from './broadcast.js';
  * @version-history
+ *   2026-12-27 — The limits toward new people are asked for the sending account (consumer accounts phase 6).
  *   v1.10.0 — 2026-12-27 — A broadcast counts every person who has not accepted the sender against the
  *     account's number of the day (account-limits.ts), all of them before the first copy; one that does
  *     not fit reaches nobody. An operator in person is not limited (consumer accounts phase 5).
@@ -303,7 +304,7 @@ export async function broadcastFromPrincipal(
   // The people of the day, all of them before the first copy, so a broadcast that does not fit reaches
   // nobody. An operator in person writes as an operator; an agent of theirs is counted.
   const inPerson = input.isOperator && ownerGhiiOf(input.senderGhii) === input.senderGhii;
-  if (messageLimitsOn(ctx.config) && !isOperatorAudience && !inPerson) {
+  if (!isOperatorAudience && !inPerson && await messageLimitsOn(ctx, input.senderGhii)) {
     const full = await takeNewPeople(ctx, input.senderGhii, await newPeopleAmong(ctx, input.senderGhii, recipients));
     if (full) return { ok: false, status: 429, code: 'RATE_LIMITED', message: full.message, retryAfterSec: full.retryAfterSec };
   }

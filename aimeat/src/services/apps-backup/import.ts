@@ -13,6 +13,7 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from './import.js';
  * @version-history
+ *   2026-12-27 — The app limit is asked of quota/install-quotas.ts, as a publish asks it (consumer accounts phase 6).
  *   2026-12-27 — An app restored under the name of one removed with its package opens that app's tool list
  *     again (./app/removed-app-tools.ts).
  *   2026-12-26 — Security review portion 63. An archive entry is read once: an app or extension listed
@@ -77,6 +78,7 @@ import type { Storage, AppManifest, AppRecord, CortexExtensionRecord } from '../
 import type { AimeatConfig } from '../../config.js';
 import { safeUnzip, BACKUP_ZIP_LIMITS, type SafeZipLimits } from '../compression/safe-zip.js';
 import { APPS_BACKUP_VERSION } from './export.js';
+import { appQuotaRefusal } from '../quota/install-quotas.js';
 import { ACCOUNT_GONE, AccountGoneError, accountsNow, type AccountsNow } from '../account/late-write.js';
 import { managedChangeRefusal } from '../managed-install/package-managed.js';
 import { installCortex } from '../cortex/lifecycle.js';
@@ -420,14 +422,11 @@ async function newAppExposure(
 }
 
 /** The per-owner app quota a publish applies to a new app, as a sentence, or null. */
-async function appQuotaRefusal(
-  storage: Storage, ownerGhii: string, config: Pick<AimeatConfig, 'maxAppsPerAgent'>,
+async function appQuotaWords(
+  storage: Storage, ownerGhii: string, config: AimeatConfig,
 ): Promise<string | null> {
-  if (!(config.maxAppsPerAgent > 0)) return null;
-  const { total } = await storage.listApps({ ownerGaii: ownerGhii, limit: 1 });
-  return total >= config.maxAppsPerAgent
-    ? `QUOTA_EXCEEDED: You have reached the maximum of ${config.maxAppsPerAgent} published apps. Delete an app you no longer need, then restore this one.`
-    : null;
+  const refusal = await appQuotaRefusal({ storage, config }, ownerGhii);
+  return refusal ? `${refusal.code}: ${refusal.message}. Delete an app you no longer need, then restore this one.` : null;
 }
 
 /**
@@ -597,7 +596,7 @@ export async function restoreAppsBackup(
 
       const latest = await storage.getLatestVersionNumber(ownerGhii, sel.filename);
       if (latest === 0) {
-        const quota = await appQuotaRefusal(storage, ownerGhii, config);
+        const quota = await appQuotaWords(storage, ownerGhii, config);
         if (quota) { summary.errors.push({ item: sel.filename, message: quota }); continue; }
         await writeVersions(sel.filename);                 // free name — keep original numbering
         await reopenToolsOfReturnedApp(storage, config, ownerGhii, sel.filename);
@@ -633,7 +632,7 @@ export async function restoreAppsBackup(
         summary.apps_appended.push(sel.filename);
         await liveVersionChanged(storage, config, owner, ownerGhii, sel.filename);
       } else if (mode === 'copy') {
-        const quota = await appQuotaRefusal(storage, ownerGhii, config);
+        const quota = await appQuotaWords(storage, ownerGhii, config);
         if (quota) { summary.errors.push({ item: sel.filename, message: quota }); continue; }
         const copyName = await uniqueCopyFilename(storage, ownerGhii, sel.filename);
         await writeVersions(copyName);                      // keep original numbering under the new name

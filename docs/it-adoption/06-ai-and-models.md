@@ -140,6 +140,7 @@ A register's own `aiMode` can only make its data stricter. A Data Wallet excepti
 | Control | Setting or tool | Default | Source |
 |---|---|---|---|
 | Free starting allowance per person on the node's key | `AIMEAT_CHAT_FREE_ALLOWANCE_USD` | 0 | `aimeat/src/services/ai/allowance.ts` |
+| Monthly amount per account on the node's key, for each calendar month (UTC). It is used before the allowance and what is left does not move to the next month. The operator can give one account another amount (`ai_monthly_usd` in `PUT /v1/admin/owners/{name}/limits`) | `AIMEAT_AI_NODE_KEY_ACCOUNT_MONTHLY_USD` | 0, no monthly amount | `aimeat/src/services/ai/allowance.ts` |
 | Spent allowance | `AIMEAT_AI_NODE_KEY_WHEN_SPENT` (`refuse` or `limits`) | `refuse` | `aimeat/.env.example` |
 | Daily limits on the node's key, per account and for the node | `AIMEAT_AI_NODE_KEY_ACCOUNT_DAILY_USD`, `AIMEAT_AI_NODE_KEY_NODE_DAILY_USD` | 1, 10 | `aimeat/.env.example` |
 | Longest answer on the node's key; price held before the call | `AIMEAT_AI_NODE_KEY_MAX_OUTPUT_TOKENS` | 32000 | `aimeat/.env.example` |

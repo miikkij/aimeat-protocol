@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — The usage card has the agents beside their limit, and the AI amount of the month.
  *   2026-12-26 — "Continue" opens an app with no handle on this page (security review portion 82).
  *   2026-12-22 — AI spending names the row of the apps past a day's 200 names "Other apps".
  *   2026-12-23 — "Rules for your AI" (learned-rules) in Information, after Contexts.
@@ -282,14 +283,18 @@ export function UsageCard({ switchTab, initialUsage }) {
   const aiLine = (ai) => {
     if (!ai) return null;
     if (ai.own_key) return line('ai', t('profile.landing.usageAi'), t('profile.landing.usageAiOwnKey'));
-    if (!(ai.granted_usd > 0)) return line('ai', t('profile.landing.usageAi'), t('profile.landing.usageAiNoGrant'));
+    if (!(ai.granted_usd > 0) && !(ai.monthly_usd > 0)) return line('ai', t('profile.landing.usageAi'), t('profile.landing.usageAiNoGrant'));
     const spent = (ai.remaining_usd ?? 0) <= 0;
+    // An amount per calendar month is used before the grant and is full again on the first.
+    const monthly = ai.monthly_usd > 0;
+    const grantLeft = Math.max(0, (ai.granted_usd ?? 0) - (ai.spent_usd ?? 0));
+    const limit = monthly ? ai.monthly_usd + grantLeft : ai.granted_usd ?? 0;
     // A bar at zero states a fact and leaves the person there. The grant is once per person and
     // nothing renews it, so "used up" is permanent unless they do one of two things — and both
     // of them are cheaper than they assume, which is exactly what an empty bar does not say.
     const exhausted = spent ? html`
       <${Line} wrap gap="tight" above="tight">
-        <${Note} kind="meta" inline>${t('profile.landing.usageAiSpent')}<//>
+        <${Note} kind="meta" inline>${t(monthly ? 'profile.landing.usageAiMonthSpent' : 'profile.landing.usageAiSpent')}<//>
         <${Action} small onClick=${() => switchTab('ai')}>${t('profile.landing.usageAiOwnKeyCta')}<//>
         <${Action} small onClick=${() => switchTab('agents')}>${t('profile.landing.usageAiConnectCta')}<//>
       <//>` : null;
@@ -302,7 +307,7 @@ export function UsageCard({ switchTab, initialUsage }) {
         t('home.credit.chatLine').replace('{amount}', money(eur, 'EUR')), null, exhausted);
     }
     return line('ai', t('profile.landing.usageAi'),
-      `$${(ai.remaining_usd ?? 0).toFixed(2)} ${t('profile.landing.usageAiLeftOf')} $${(ai.granted_usd ?? 0).toFixed(2)}`, ai, exhausted);
+      `$${(ai.remaining_usd ?? 0).toFixed(2)} ${t(monthly && !grantLeft ? 'profile.landing.usageAiLeftOfMonth' : 'profile.landing.usageAiLeftOf')} $${limit.toFixed(2)}`, ai, exhausted);
   };
 
   const figure = (label, value, tab) => html`<${Card} tone="figure" key=${label} figure=${value} name=${label} onOpen=${tab ? () => switchTab(tab) : undefined} />`;
@@ -315,6 +320,8 @@ export function UsageCard({ switchTab, initialUsage }) {
           `${u.memory.used_keys}/${u.memory.max_keys} ${t('profile.memory.keysWord') || 'keys'} · ${fmtBytes(u.memory.used_bytes)} / ${fmtBytes(u.memory.max_bytes)}`, u.memory)}
         ${line('storage', t('profile.landing.usageStorage') || 'Files',
           `${u.storage.used_files} ${t('profile.landing.usageFilesWord') || 'files'} · ${fmtBytes(u.storage.used_bytes)} / ${fmtBytes(u.storage.max_bytes)}`, u.storage)}
+        ${u.limits?.agents?.max ? line('agents', t('profile.landing.usageAgents'), `${u.limits.agents.used}/${u.limits.agents.max}`,
+    { percent: Math.min(100, Math.round((u.limits.agents.used / u.limits.agents.max) * 100)) }) : null}
         ${aiLine(u.ai)}
       <//>
       <${Space} above="large">

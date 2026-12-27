@@ -17,6 +17,7 @@
  * @usage import { checkMemoryQuotaAlarm } from './alarm.js';
  *   void checkMemoryQuotaAlarm(config, storage, gaii, { keyCount, usedBytes });
  * @version-history
+ *   2026-12-27 — The alarm measures against the account's own limits (consumer accounts phase 6).
  *   v1.1.0 — 2026-12-27 — With quota.per_account the alarm is about the whole account, raised once for it
  *     and not once for each agent (consumer accounts phase 5).
  *   v1.0.0 — 2026-08-09 — Initial. Born from the memory-key-shape audit: aimeat.io runs the key
@@ -36,6 +37,7 @@ import { notify } from '../notify.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { memoryTotalsOf, quotaKeyOf } from '../quota-record/account-scope.js';
+import { limitsFor } from '../quota-record/own-limits.js';
 
 /**
  * Where keys come from that nobody wrote one by one: a workspace publish (services/workspace/operations/gate.ts)
@@ -118,8 +120,8 @@ export async function checkMemoryQuotaAlarm(
 ): Promise<void> {
   const gaii = quotaKeyOf(config, principal);
   try {
-    const maxKeys = config.memoryMaxKeysPerAgent;
-    const maxBytes = config.memoryQuotaMb * 1024 * 1024;
+    const { memoryMaxKeysPerAgent: maxKeys, memoryQuotaMb } = await limitsFor({ storage, config }, principal);
+    const maxBytes = memoryQuotaMb * 1024 * 1024;
 
     const dims: Array<{ dim: 'keys' | 'bytes'; percent: number; detail: string; used: string | number; max: number }> = [];
     if (typeof usage.keyCount === 'number' && maxKeys > 0) {
@@ -134,8 +136,8 @@ export async function checkMemoryQuotaAlarm(
       dims.push({
         dim: 'bytes',
         percent: (usage.usedBytes / maxBytes) * 100,
-        detail: `${(usage.usedBytes / (1024 * 1024)).toFixed(1)} MB of ${config.memoryQuotaMb} MB`,
-        used: (usage.usedBytes / (1024 * 1024)).toFixed(1), max: config.memoryQuotaMb,
+        detail: `${(usage.usedBytes / (1024 * 1024)).toFixed(1)} MB of ${memoryQuotaMb} MB`,
+        used: (usage.usedBytes / (1024 * 1024)).toFixed(1), max: memoryQuotaMb,
       });
     }
 
