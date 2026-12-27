@@ -34,7 +34,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { validateOwnerName } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { pseudonymKey } from '../pseudonym-key.js';
+import { pseudonymKey } from '../security/pseudonym-key.js';
 
 /** A part of a name, between hyphens, that reads as the service itself. The reserved names stay reserved everywhere. */
 const SERVICE_WORDS = new Set([

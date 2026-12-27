@@ -1,5 +1,5 @@
 /**
- * @file src/services/pseudonym-key.ts
+ * @file src/services/security/pseudonym-key.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The server's pseudonym key: 32 random bytes in the record `compliance.pseudonym-key` of
@@ -15,8 +15,8 @@
  *   v1.0.0 — 2026-12-27 — Moved out of classification/pseudonymise.ts, unchanged.
  */
 import { randomBytes } from 'node:crypto';
-import type { Storage } from '../storage/interface.js';
-import { updateRecord, UNCHANGED } from './record-cas.js';
+import type { Storage } from '../../storage/interface.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
 
 const KEY = 'compliance.pseudonym-key';
 

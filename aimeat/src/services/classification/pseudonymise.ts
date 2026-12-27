@@ -30,10 +30,10 @@
  *   COST. One record read per process for the key, kept; the rules are linear regular expressions.
  * @structure PseudonymKind · Protected · protectValue()
  * @usage
- *   const key = await pseudonymKey(storage, nodeId); // services/pseudonym-key.ts
+ *   const key = await pseudonymKey(storage, nodeId); // services/security/pseudonym-key.ts
  *   const { value, counts } = protectValue(record.value, key, 'workspace\u0000organism:o1\u0000ws-1');
  * @version-history
- *   v1.2.2 — 2026-12-27 — The key's reader is services/pseudonym-key.ts, unchanged.
+ *   v1.2.2 — 2026-12-27 — The key's reader is services/security/pseudonym-key.ts, unchanged.
  *   v1.2.1 — 2026-12-14 — The rules do not read a stand-in in a text: an all-digit stand-in starting
  *     with 0 was read as a Finnish phone number and replaced again.
  *   v1.2.0 — 2026-12-14 — A detail in a property name is replaced (protect) or removed (drop) as in a
