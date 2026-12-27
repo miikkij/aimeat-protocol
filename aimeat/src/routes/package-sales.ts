@@ -18,6 +18,8 @@
  *   who could make it would sell the author's packages in the node's name.
  * @structure registerPackageSaleRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-27 — PUT .../auto-renew stops a renewal while packages are off and does not turn one on
+ *     (changeAutoRenew; security review portion U8).
  *   2026-12-26 — POST /v1/federation/package-claims/:groupId answers a package that does not exist as a wrong
  *     code for one that does.
  *   2026-12-25 — GET /v1/packages/:groupId/offer answers all_terms, as the PUT and aimeat_package_offer do.
@@ -71,7 +73,7 @@ import { saleConfigNeeds, saleGrant, saleRevoke, saleClaim, saleOffer, claimPack
 import { readOffer, setOffer, publicOffer, termsById, offerCapabilities, isOfferAuthor } from '../services/packages/sale/package-offer.js';
 import { createClaim, redeemClaim, endOrder } from '../services/packages/sale/package-claims.js';
 import {
-    readCatalogue, setCatalogueEntry, readRequests, subscriptionsOf, setAutoRenew,
+    readCatalogue, setCatalogueEntry, readRequests, subscriptionsOf, changeAutoRenew,
 } from '../services/packages/sale/package-sale-catalogue.js';
 import { buyerOfferView, decideSaleRequest, reviewSale } from '../services/packages/sale/package-sale-checkout.js';
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -301,9 +303,9 @@ export function registerPackageSaleRoutes(
     router.put('/v1/package-sales/subscriptions/auto-renew', ...signedIn, async (req, res) => {
         // An agent that turns it on is named on the subscription: each renewal is its purchase.
         const who = callerOf(req, config.nodeId, storage);
-        const out = await setAutoRenew(storage, req.auth!.owner, (req.body ?? {}) as Record<string, unknown>,
+        const out = await changeAutoRenew(deps, req.auth!.owner, (req.body ?? {}) as Record<string, unknown>,
             who.kind === 'agent' ? who.principal : null);
-        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
         res.json(success(config.nodeId, { auto_renew: out.auto_renew, updates_until: out.updates_until }));
     });
 

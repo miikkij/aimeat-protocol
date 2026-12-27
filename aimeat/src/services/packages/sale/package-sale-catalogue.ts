@@ -22,9 +22,11 @@
  *   for the seller of record.
  * @structure NS_PACKAGE_SALES · CatalogueEntry · readCatalogue() · catalogueEntry() · setCatalogueEntry()
  *   · Subscription · subscriptionsOf() · subscriptionFor() · putSubscription() · changeSubscription() ·
- *   dropSubscription() · holdNodeUpdates() · setAutoRenew() · allSubscriptions() · nodeHolder() ·
+ *   dropSubscription() · holdNodeUpdates() · changeAutoRenew() · setAutoRenew() · allSubscriptions() · nodeHolder() ·
  *   claimNodeHolder() · releaseNodeHolder() · SaleRequest · readRequests() · putRequest() · claimRequest()
  * @version-history
+ *   2026-12-27 — changeAutoRenew: while the operator has packages turned off a buyer still stops an automatic
+ *     renewal, and it is not turned on (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-23 — holdNodeUpdates: a renewal and a refund of one node's updates hold one lock, and the
  *     renewal's claim says what is being charged (security review portion 36).
  *   2026-12-22 — changeSubscription writes on the stored subscription, and setAutoRenew uses it: a renewal
@@ -53,7 +55,9 @@
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 3).
  */
 import { randomUUID } from 'node:crypto';
+import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
 import type { PendingRenewal, RenewalClaim, RenewalWait } from '../../../commerce/renewal-charge.js';
 import { takeLock } from '../../ephemeral-claims.js';
@@ -82,7 +86,7 @@ export interface CatalogueEntry {
     updatedAt: string;
 }
 
-type Fail = { ok: false; status: number; code: string; message: string };
+type Fail = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 const fail = (status: number, code: string, message: string): Fail => ({ ok: false, status, code, message });
 
 const entryKey = (repository: string, groupId: string): string => `${repository}|${groupId}`;
@@ -281,6 +285,17 @@ export async function dropSubscription(storage: Storage, sub: Pick<Subscription,
         return { ...cur, subs };
     }, { tag: 'package-sales-subscriptions' });
     return out.dropped;
+}
+
+/**
+ * What a request to change automatic renewal calls (REST, MCP and a buyer on another node): stopping it
+ * works while the operator has packages turned off, and turning it on is refused as a purchase is.
+ */
+export async function changeAutoRenew(
+    deps: { storage: Storage; config: AimeatConfig }, buyer: string, input: Parameters<typeof setAutoRenew>[2], agent: string | null = null,
+): ReturnType<typeof setAutoRenew> {
+    const off = input.auto_renew === true ? featureOff(deps.config, 'packages') : null;
+    return off ?? setAutoRenew(deps.storage, buyer, input, agent);
 }
 
 /**

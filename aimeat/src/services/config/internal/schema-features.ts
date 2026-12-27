@@ -18,6 +18,7 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   2026-12-27 — packages.enabled says that a renewal can be stopped while it is off.
  *   2026-12-26 — packages.enabled is off at once and on at the next start.
  *   2026-12-25 — extensions.max_pay_morsels is gone; a value stored for it is ignored.
  *   v1.5.0 — 2026-12-24 — commerce.finvoice_shared_account_confirmed_only: whose invoices the server's own
@@ -78,7 +79,7 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'calibratorEnabled', dotPath: 'ai.calibrator_enabled', envVar: 'AIMEAT_CALIBRATOR_ENABLED', type: 'boolean', validate: bool, immutable: false, applies: 'restart', description: 'Offer the prompt calibrator' },
 
   // ── Packages and templates ──
-  { key: 'packagesEnabled', dotPath: 'packages.enabled', envVar: 'AIMEAT_PACKAGES_ENABLED', type: 'boolean', validate: bool, immutable: false, applies: 'restart-to-enable', description: 'Packages: bundles of apps, extensions, cortexes and skills people install together. Off stops installs, updates, publishing and new purchases at once on every path; what is installed keeps working' },
+  { key: 'packagesEnabled', dotPath: 'packages.enabled', envVar: 'AIMEAT_PACKAGES_ENABLED', type: 'boolean', validate: bool, immutable: false, applies: 'restart-to-enable', description: 'Packages: bundles of apps, extensions, cortexes and skills people install together. Off stops installs, updates, publishing and new purchases at once on every path; what is installed keeps working, and a buyer can still stop an automatic renewal' },
   { key: 'packageCreateRole', dotPath: 'packages.create_role', envVar: 'AIMEAT_PACKAGE_CREATE_ROLE', type: 'string', ...oneOf('owner', 'operator'), immutable: false, description: 'Who may make a package: every account owner, or the operator only' },
   { key: 'packageMaxSizeMb', dotPath: 'packages.max_size_mb', envVar: 'AIMEAT_PACKAGE_MAX_SIZE_MB', type: 'number', validate: whole(1), immutable: false, description: 'Largest package, in megabytes (default 50)', range: '1-2000' },
   { key: 'packageMaxComponents', dotPath: 'packages.max_components', envVar: 'AIMEAT_PACKAGE_MAX_COMPONENTS', type: 'number', validate: whole(1), immutable: false, description: 'Most parts in one package (default 20)', range: '1-500' },

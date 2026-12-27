@@ -15,6 +15,7 @@
  *   and the Finnish Trust Network are in use at once both ways, a peering accepted as soon as it is on.
  * @usage cd aimeat && pnpm exec vitest run test/unit/feature-switch-live.test.ts
  * @version-history
+ *   2026-12-27 — The addresses come from server-bootstrap/switched-routes.ts.
  *   2026-12-26 — Initial (security review portion U8, F-1effbe60ec).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -26,7 +27,8 @@ import express, { Router } from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { AimeatConfig } from '../../src/config-types.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { flaggedMounts, installedLibraryRequest, shippedExtensionRequest } from '../../src/server-bootstrap/flagged-mount.js';
+import { flaggedMounts } from '../../src/server-bootstrap/flagged-mount.js';
+import { SWITCHED_ROUTES } from '../../src/server-bootstrap/switched-routes.js';
 import { watchSocketSwitch, SWITCH_CHECK_MS, SWITCHED_OFF_CLOSE } from '../../src/server-bootstrap/tunnel-switch.js';
 import { onServerUpgrade } from '../../src/server-bootstrap/upgrade-entry.js';
 import { crossFederationOff } from '../../src/services/genesis/peering.js';
@@ -177,9 +179,9 @@ describe('the mounted routes ask the switch on every request', () => {
         const app = express();
         const flagged = flaggedMounts(app, config);
         const answers = (...paths: string[]) => { const r = Router(); for (const p of paths) r.all(p, (_q, s) => { s.json({ ok: true }); }); return r; };
-        flagged.mountSwitch('extensions', ['/v1/extensions', '/v1/ext'], () => answers('/v1/extensions', '/v1/ext/:name/:action'), shippedExtensionRequest);
-        flagged.mountSwitch('cortex', ['/v1/cortex'], () => answers('/v1/cortex', '/v1/cortex/:name/libs/:file', '/v1/cortex/:name/activate'), installedLibraryRequest);
-        flagged.mountSwitch('portfolio', ['/v1/portfolio'], () => answers('/v1/portfolio'));
+        flagged.mountSwitch('extensions', SWITCHED_ROUTES.extensions, () => answers('/v1/extensions', '/v1/ext/:name/:action'));
+        flagged.mountSwitch('cortex', SWITCHED_ROUTES.cortex, () => answers('/v1/cortex', '/v1/cortex/:name/libs/:file', '/v1/cortex/:name/activate'));
+        flagged.mountSwitch('portfolio', SWITCHED_ROUTES.portfolio, () => answers('/v1/portfolio'));
         flagged.finish();
         server = await new Promise<http.Server>((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

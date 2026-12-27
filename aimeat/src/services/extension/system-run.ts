@@ -53,7 +53,7 @@
  *   });
  * @version-history
  *   2026-12-26 -- While the operator has extensions turned off a run is refused FEATURE_DISABLED, unless the
- *     extension is one the node ships (shipped.ts; security review portion U8).
+ *     extension is one the node ships (feature-switch/shipped.ts; security review portion U8).
  *   2026-12-26 -- ctx.person for the owner when the manifest declares `person_data` (person-data.ts).
  *   2026-12-23 -- An extension its owner set to read as its installer does so also when an AI function in the
  *     owner's name starts it (change prover, portion 39 round 2).
@@ -149,7 +149,7 @@ import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { logger } from '../../utils/logger.js';
 import { isPersonDecision, personDecidesText, PERSON_DECIDES } from './decision-mark.js';
 import { wherePersonDecides } from './internal/decision-where.js';
-import { extensionOff } from './shipped.js';
+import { extensionOff } from '../feature-switch/shipped.js';
 
 export interface SystemRunDeps {
     storage: Storage;

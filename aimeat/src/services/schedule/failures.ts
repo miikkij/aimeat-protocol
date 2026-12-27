@@ -26,10 +26,17 @@
  *   lastRunError, and the scheduler clears nextRunAt, as it does for every schedule it turns off. The
  *   rule holds for a manual run as well: a one-shot has one attempt, as a successful manual run also
  *   uses up its one run. The owner turns it on again, or runs it now, when the cause is fixed.
+ *   A one-shot whose own time comes while its account is deactivated, or while the operator has
+ *   extensions turned off, is not run and is turned off in the same way, with one bell entry that says
+ *   why (oneShotSkippedReason): its next fire is as far away as after a failure. "Run now" at such a
+ *   time answers why and leaves the schedule on, because its own time has not come.
  * @structure MAX_CONSECUTIVE_FAILURES · failureStreak(storage, jobId) · onFailedRun(deps, job, error, streaks) ·
- *   isOneShot(job) · oneShotFailedReason(error) · noteSuccess(streaks, jobId) · tellScheduleOwner(storage, job, what, detail)
+ *   isOneShot(job) · oneShotFailedReason(error) · oneShotSkippedReason(why) · noteSuccess(streaks, jobId) ·
+ *   tellScheduleOwner(storage, job, what, detail)
  * @usage const { pauseReason } = await onFailedRun({ storage, config }, job, errorMessage, this.failureStreaks);
  * @version-history
+ *   2026-12-27 — oneShotSkippedReason(): a one-shot whose time passes during a deactivation or while
+ *     extensions are off is turned off with one notice (security review portion U8).
  *   2026-11-10 — The failed and paused notices open that schedule (openItemLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-10-19 — isOneShot() and oneShotFailedReason(): a failed one-shot user schedule is turned off
  *     at once, with no retry (wish a-failed-one-shot-schedule-does-not-wait-a-year).
@@ -100,6 +107,11 @@ export function isOneShot(job: ScheduledJobRecord): boolean {
 /** The bell text for a one-shot schedule that failed and was turned off. */
 export function oneShotFailedReason(error: string): string {
   return `It was set to run once, and that run failed, so it was turned off and will not run again by itself. The error: ${error}. Fix the cause, then run it now or turn it on again.`;
+}
+
+/** The bell text for a one-shot schedule whose time came while it could not run. `why` is a whole sentence. */
+export function oneShotSkippedReason(why: string): string {
+  return `It was set to run once, and it could not run at its time, so it was turned off and will not run again by itself. ${why} When that has changed, run it now or turn it on again.`;
 }
 
 /** A run of this job succeeded: its count of failures in a row starts again. */

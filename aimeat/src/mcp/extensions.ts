@@ -11,6 +11,7 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-27 — extensionOff() is imported from services/feature-switch/shipped.ts.
  *   2026-12-26 — aimeat_extension_get shows the config values an owner set only to that account and the
  *     operator (services/extension/config-shown.ts).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller and the cortexes they may see, as
@@ -166,7 +167,7 @@ import {
 import { readAuthorityOf, readAuthorityPayload } from '../services/extension/read-authority.js';
 import { toolError } from './tool-error.js';
 import { scriptFilesOf } from '../services/extension/manifest-export.js';
-import { extensionOff } from '../services/extension/shipped.js';
+import { extensionOff } from '../services/feature-switch/shipped.js';
 import { featureOff } from '../services/feature-switch/switch.js';
 import { extensionScript, extensionSource, noSuchScript } from '../services/extension/source-answer.js';
 import { toolAnswerBudgetChars } from '../models/answer-budget.js';

@@ -21,7 +21,7 @@
  *   2026-12-26 — Another owner's private offer answers OFFER_NOT_FOUND, and a tool of a closed or hidden app
  *     APP_TOOLS_NOT_FOUND, as an offer and an app that are not there do (consumer accounts phase 3).
  *   2026-12-26 — A paid extension call is not sold while the operator has extensions turned off: it could
- *     not run (services/extension/shipped.ts; security review portion U8).
+ *     not run (services/feature-switch/shipped.ts; security review portion U8).
  *   2026-12-26 — A tool of an app only its owner opens is a missing one to every buyer.
  *   2026-12-25 — A paid extension call names its extension by every address its call takes, and a tool's
  *     binding is read for its app (services/component/address.ts).
@@ -101,7 +101,7 @@ import { findBackingCapability, findExtension, addressSegment } from '../service
 import { appNameContext } from '../services/component/app-name-context.js';
 import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
 import { appClosureOf } from '../services/app/access.js';
-import { extensionOff } from '../services/extension/shipped.js';
+import { extensionOff } from '../services/feature-switch/shipped.js';
 
 /** Core 'pacing-pack' kind (pacing-pack.ts), re-exported so the route loader registers every core kind from one module. */
 export { pacingPackSellableResolver } from './pacing-pack.js';

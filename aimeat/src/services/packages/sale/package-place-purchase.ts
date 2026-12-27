@@ -37,6 +37,8 @@
  *   setPlacePurchasePeers · placePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   2026-12-27 — While packages are off a place stops its automatic renewal and does not turn it on, with a
+ *     renewal by hand or without one (changeAutoRenew; security review portion U8).
  *   2026-12-26 — placeOffers tells the state of a purchase (its dates, its card and who renews it) only to
  *     an asker that signs with the key of the node that holds the package.
  *   2026-12-26 — The seller's order, the fee, the shares and the income are one write, made only while the
@@ -97,7 +99,7 @@ import { commerceFeePercent } from '../../marketplace-fee.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { priceSale, carryOutSale, readOfferAsSeller, saleTitle, type Deps } from './package-sale-checkout.js';
-import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder, setAutoRenew } from './package-sale-catalogue.js';
+import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder, changeAutoRenew } from './package-sale-catalogue.js';
 import { endPlaceSaleByCharge } from './package-place-refund.js';
 import { readSellerProfile, sellerProfileReady, type SellerProfile } from './package-seller-profile.js';
 
@@ -222,7 +224,7 @@ export async function openPlacePurchase(
     a: { node: PlaceNode; repository: string; groupId: string; act: 'buy' | 'renew'; by: string; returnUrl: string; autoRenew?: boolean },
 ): Promise<{ purchase: string; url: string | null; testMoney?: true; amount: number; currency: string }> {
     const { storage, config } = deps;
-    const off = a.act === 'buy' ? featureOff(config, 'packages') : null;
+    const off = a.act === 'buy' || a.autoRenew === true ? featureOff(config, 'packages') : null;
     if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
     if (!sameOrigin(a.returnUrl, a.node.url)) throw new CommerceError('INVALID_INPUT', 400, 'return_url is an address on the place that asks.');
     const { holder, sub } = await holding(storage, a.repository, a.groupId, a.node.node_id);
@@ -491,9 +493,9 @@ export async function completePlacePurchase(
  * charges the card the place kept. Off holds from the next period, because the date paid for stays.
  */
 export async function setPlaceAutoRenew(
-    storage: Storage, a: { node: PlaceNode; repository: string; groupId: string; autoRenew: boolean },
+    deps: { storage: Storage; config: AimeatConfig }, a: { node: PlaceNode; repository: string; groupId: string; autoRenew: boolean },
 ): Promise<{ auto_renew: boolean; updates_until: string | null }> {
-    const { holder, sub } = await holding(storage, a.repository, a.groupId, a.node.node_id);
+    const { holder, sub } = await holding(deps.storage, a.repository, a.groupId, a.node.node_id);
     if (!holder) throw new CommerceError('NOT_FOUND', 404, 'This place has not bought the package here.');
     if (holder !== placeBuyer(a.node.node_id)) {
         throw new CommerceError('HELD_BY_ACCOUNT', 409, 'An account of this server bought the package for this place, so that account changes its renewal here.');
@@ -502,8 +504,8 @@ export async function setPlaceAutoRenew(
     if (!sub.node_key || sub.node_key !== a.node.public_key) {
         throw new CommerceError('NOT_THE_PLACE', 403, 'This request is not signed by the key the package was granted to.');
     }
-    const out = await setAutoRenew(storage, holder, { repository: a.repository, group_id: a.groupId, node_id: a.node.node_id, auto_renew: a.autoRenew });
-    if (!out.ok) throw new CommerceError(out.code, out.status, out.message);
+    const out = await changeAutoRenew(deps, holder, { repository: a.repository, group_id: a.groupId, node_id: a.node.node_id, auto_renew: a.autoRenew });
+    if (!out.ok) throw new CommerceError(out.code, out.status, out.message, out.details);
     return { auto_renew: out.auto_renew, updates_until: out.updates_until };
 }
 

@@ -12,7 +12,7 @@
  * @usage registered in appliers.ts under the kind 'extension-code'
  * @version-history
  *   2026-12-26 — Held code is not switched on while the operator has extensions turned off
- *     (services/extension/shipped.ts; security review portion U8).
+ *     (services/feature-switch/shipped.ts; security review portion U8).
  *   2026-12-14 — The hold is cleared and the extension switched on in one write made only on the
  *     record that was checked (storage updateExtensionIf); code or a hold written after the check ends
  *     the request outdated instead of being overwritten (F-a25c412b6e). activateExtension runs with
@@ -25,7 +25,7 @@ import { localAccountName } from '../../../utils/gaii.js';
 import { actionCodeDigest } from '../../extension/email-policy-ask.js';
 import { heldCodeRequest, withoutCodeHold } from '../../extension/code-hold.js';
 import { activateExtension } from '../../extension/lifecycle.js';
-import { extensionOff } from '../../extension/shipped.js';
+import { extensionOff } from '../../feature-switch/shipped.js';
 import { nodeContext } from '../../node/context.js';
 import type { PublishApplyResult, PublishRequest, PublishStoreCtx } from '../store.js';
 

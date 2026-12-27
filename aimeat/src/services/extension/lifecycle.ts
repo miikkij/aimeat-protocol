@@ -42,7 +42,7 @@
  * @version-history
  *   2026-12-27 — Switching off an extension that ran without a day of activation writes the day it was installed.
  *   2026-12-26 — No install and no update while the operator has extensions turned off, on any path; the
- *     extensions the node ships are still seeded and updated (shipped.ts; security review portion U8).
+ *     extensions the node ships are still seeded and updated (feature-switch/shipped.ts; security review portion U8).
  *   2026-12-26 — An install whose name another one took since it was placed is placed once more, so two
  *     accounts that install one free name at the same moment both get one; the second got a 500.
  *   2026-12-26 — An install whose account is erased before its first version is kept answers 410 too, and a
@@ -128,7 +128,7 @@ import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { forgetTrials } from '../extension-access/trial.js';
 import { currentNodeId } from '../../utils/gaii.js';
 import { bindExtensionProviderKeys } from '../ai/key-binding.js';
-import { extensionOff } from './shipped.js';
+import { extensionOff } from '../feature-switch/shipped.js';
 
 export interface ExtensionLifecycleDeps {
     storage: Storage;

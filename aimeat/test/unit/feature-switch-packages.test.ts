@@ -12,6 +12,7 @@
  *   installed package stays installed, and a package can still be made private or archived.
  * @usage cd aimeat && pnpm exec vitest run test/unit/feature-switch-packages.test.ts
  * @version-history
+ *   2026-12-27 — An update that adds an extension or a cortex part while that feature is off changes nothing.
  *   2026-12-26 — Initial (security review portion U8, F-869a10c7e8).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -167,4 +168,35 @@ describe('a package with an extension on a node where extensions are off', () =>
         expect(await installs()).toHaveLength(0);
         expect((await install(kit.packageGroupId)).ok).toBe(true);
     });
+
+    const cortexPart = {
+        id: 'shelf', type: 'cortex', label: 'shelf', dependencies: [],
+        content: JSON.stringify({
+            manifest: ['apiVersion: cortex.aimeat.org/v1', 'kind: Extension', 'metadata:', '  name: shelf', '  namespace: bob', 'spec:', '  version: 1.0.0',
+                '  components:', '    - type: lib', '      name: shelf', '      filename: shelf.js', '      exports: [open]', '      api_surface: AIMEAT.shelf.open(id)'].join('\n'),
+            libs: { 'shelf.js': 'window.AIMEAT = window.AIMEAT || {}; AIMEAT.shelf = { open: function (id) { return id; } };' },
+        }),
+    };
+    for (const [part, key, setting] of [
+        [extensionPart, 'extensionsEnabled', 'AIMEAT_EXTENSIONS_ENABLED'], [cortexPart, 'cortexEnabled', 'AIMEAT_CORTEX_ENABLED'],
+    ] as const) {
+        it(`an update that adds a part of the type ${part.type} while that feature is off changes nothing, and brings the part once it is on`, async () => {
+            if (!(await install(kit.packageGroupId)).ok) throw new Error('the install in the setup failed');
+            const next = await addPackageVersion({ storage, config }, { owner: 'bob' }, { groupId: kit.packageGroupId, components: [csm('2'), part], status: 'published', version: 'v2' } as never);
+            if (!next.ok) throw new Error(`${next.code} ${next.message}`);
+            const before = (await installs())[0]!;
+            const update = () => updateInstanceToLatest({ storage, config }, person('alice'), { instanceId: before.id });
+
+            config[key] = false;
+            expectOff(await update(), setting);
+            const kept = (await installs())[0]!;
+            expect({ version: kept.packageVersion, parts: kept.installedComponents }).toEqual({ version: before.packageVersion, parts: before.installedComponents });
+
+            config[key] = true;
+            const up = await update();
+            expect(up.ok, JSON.stringify(up).slice(0, 400)).toBe(true);
+            const now = (await installs())[0]!;
+            expect({ version: now.packageVersion, types: now.installedComponents.map(c => c.type).sort() }).toEqual({ version: next.package.version, types: ['csm', part.type].sort() });
+        });
+    }
 });

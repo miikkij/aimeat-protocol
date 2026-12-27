@@ -15,6 +15,8 @@
  *   (message-send) and the bell (notify) are replaced by recorders.
  * @usage cd aimeat && pnpm exec vitest run test/unit/scheduler-failures.test.ts
  * @version-history
+ *   2026-12-27 — A one-shot whose time comes while extensions are off or its account is deactivated is turned
+ *     off with one bell entry; a repeating schedule and "Run now" are as before (security review portion U8).
  *   2026-10-19 — A one-shot schedule that fails is turned off at once, with no next run and one bell
  *     entry; a larger max_runs keeps the ordinary handling (wish a-failed-one-shot-schedule-does-not-wait-a-year).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit E4-03).
@@ -38,8 +40,9 @@ vi.mock('../../src/services/operators.js', () => ({
     listOperatorGhiis: vi.fn(async () => ['op@aimeat-sched-fail']),
 }));
 const bell: Array<{ to: string; type: string; title: string }> = [];
+const bellBodies: string[] = [];
 vi.mock('../../src/services/notify.js', () => ({
-    notify: vi.fn(async (_s: unknown, to: string, input: { type: string; title: string }) => { bell.push({ to, type: input.type, title: input.title }); return { stored: true }; }),
+    notify: vi.fn(async (_s: unknown, to: string, input: { type: string; title: string; body: string }) => { bell.push({ to, type: input.type, title: input.title }); bellBodies.push(input.body); return { stored: true }; }),
 }));
 
 import { createStorage } from '../../src/storage/storage-factory.js';
@@ -63,7 +66,7 @@ afterAll(async () => {
     }
 });
 
-beforeEach(() => { sent.length = 0; bell.length = 0; });
+beforeEach(() => { sent.length = 0; bell.length = 0; bellBodies.length = 0; });
 
 async function stored(extra: Partial<ScheduledJobRecord>): Promise<ScheduledJobRecord> {
     const now = new Date().toISOString();
@@ -179,6 +182,54 @@ describe('a one-shot schedule that fails', () => {
         await s.triggerNow(job.id);
         expect((await storage.getScheduledJob(job.id))?.enabled).toBe(true);
         expect(bell.map(b => b.type)).toEqual(['schedule_failed']);
+    });
+});
+
+describe('a one-shot schedule whose time comes while it cannot run', () => {
+    // Its next fire is a year away, so a skip with no notice lost the run (security review portion U8).
+    const oneShot = [{ type: 'max_runs' as const, enabled: true, params: { limit: 1 } }];
+    const fire = (s: Scheduler, job: ScheduledJobRecord) =>
+        (s as unknown as { executeJob(j: ScheduledJobRecord, t: string): Promise<{ code: string }> }).executeJob(job, 'cron');
+    const now = () => new Date().toISOString();
+    const account = (name: string, disabledAt: string | null) => storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner'], createdAt: now(), disabledAt } as never);
+    const extensionJob = async (owner: string, extra: Partial<ScheduledJobRecord>) => {
+        await account(owner, null);
+        await storage.createExtension({
+            name: `${owner}-probe`, version: '1.0.0', description: 'p', author: owner, status: 'active', requiredApis: [], actions: [], config: {},
+            limits: { memoryMb: 16, timeoutMs: 5000, maxApiCalls: 5 }, federation: { advertise: false, capabilities: [] }, installedBy: owner, installedAt: now(),
+        } as never);
+        return stored({ type: 'extension', extensionName: `${owner}-probe`, actionId: 'go', input: {}, displayName: 'Send the greeting', ownerScope: `${owner}@${NODE}`, ...extra });
+    };
+    const off = () => new Scheduler({ nodeId: NODE, extensionsEnabled: false } as never, storage);
+
+    it('is turned off with one bell entry when the operator has turned extensions off', async () => {
+        const job = await extensionJob('erin', { constraints: oneShot });
+        expect((await fire(off(), job)).code).toBe('stopped');
+        const row = await storage.getScheduledJob(job.id);
+        expect(row?.enabled).toBe(false);
+        expect(row?.nextRunAt).toBeUndefined();
+        expect(bell).toEqual([{ to: `erin@${NODE}`, type: 'schedule_paused', title: 'Schedule "Send the greeting" was paused' }]);
+        expect(bellBodies.at(-1)).toMatch(/set to run once.*could not run at its time.*AIMEAT_EXTENSIONS_ENABLED/);
+        expect((await storage.listExecutionLogs({ jobId: job.id })).map(l => l.result)).toEqual(['skipped']);
+    });
+
+    it('is turned off with one bell entry when its account is deactivated', async () => {
+        await account('frank', now());
+        const job = await stored({ type: 'refinery', ownerScope: `frank@${NODE}`, displayName: 'Post once', constraints: oneShot, input: { prefix: 'q' } });
+        expect((await fire(new Scheduler({ nodeId: NODE } as never, storage), job)).code).toBe('stopped');
+        expect((await storage.getScheduledJob(job.id))?.enabled).toBe(false);
+        expect(bell.map(b => b.type)).toEqual(['schedule_paused']);
+        expect(bellBodies.at(-1)).toContain('The account was deactivated at that time.');
+        expect(bellBodies.at(-1)).not.toContain('They run again');
+    });
+
+    it('KEPT: "Run now" at such a time answers why and leaves it on, and a repeating schedule stays on, both with no bell entry', async () => {
+        const once = await extensionJob('grace', { constraints: oneShot });
+        expect((await off().triggerNow(once.id)).code).toBe('stopped');
+        const daily = await extensionJob('heidi', { cron: '0 9 * * *' });
+        await fire(off(), daily);
+        for (const id of [once.id, daily.id]) expect((await storage.getScheduledJob(id))?.enabled).toBe(true);
+        expect(bell).toEqual([]);
     });
 });
 

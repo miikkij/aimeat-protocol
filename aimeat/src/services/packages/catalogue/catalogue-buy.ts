@@ -17,6 +17,8 @@
  *   payer or the operator only (place-buy.ts setAutoRenewAt).
  * @structure buyFromCatalogue · finishCatalogueBuy · autoRenewFromCatalogue
  * @version-history
+ *   2026-12-27 — Automatic renewal is stopped while the operator has packages turned off, and not turned on
+ *     (security review portion U8).
  *   2026-12-26 — No purchase opens while the operator has packages turned off; one that is paid is finished
  *     (services/feature-switch/switch.ts; security review portion U8).
  *   v1.1.0 — 2026-12-12 — autoRenewFromCatalogue: stop the automatic renewal, or turn it on again.
@@ -31,7 +33,7 @@ import { fetchCatalogue, forgetCatalogue } from './default-repository.js';
 import { openBuy, completeBuy, setAutoRenewAt } from './internal/place-buy.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
-type Fail = { ok: false; status: number; code: string; message: string };
+type Fail = { ok: false; status: number; code: string; message: string; details?: unknown };
 
 /** Where the seller's card page sends the person back: the entry's own page in Get apps. */
 export const returnUrlFor = (config: Pick<AimeatConfig, 'baseUrl'>, groupId: string): string =>
@@ -70,6 +72,8 @@ export async function finishCatalogueBuy(
 export async function autoRenewFromCatalogue(
     deps: Deps, who: { by: string; operator: boolean }, a: { groupId: string; autoRenew: boolean },
 ): Promise<{ ok: true; auto_renew: boolean; updates_until: string | null } | Fail> {
+    const off = a.autoRenew ? featureOff(deps.config, 'packages') : null;
+    if (off) return off;
     if (!a.groupId) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'group_id names the package.' };
     const read = await fetchCatalogue(deps);
     if (!read.ok) return read;

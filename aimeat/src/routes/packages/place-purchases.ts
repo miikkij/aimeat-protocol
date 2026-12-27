@@ -17,6 +17,7 @@
  *   And the operator's own: GET and PUT /v1/package-sales/seller-profile, who the node sells as.
  * @structure registerPackagePlaceRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-27 — A refusal carries its details: the setting's name while packages are off.
  *   v1.1.0 — 2026-12-12 — POST /v1/federation/package-place/auto-renew (setPlaceAutoRenew).
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
@@ -75,7 +76,7 @@ export function registerPackagePlaceRoutes(
         return { node_id: nodeId, public_key: publicKey, url: str((req.body as Record<string, unknown>)?.url) };
     };
     const fail = (res: Response, err: unknown): void => {
-        if (err instanceof CommerceError) { res.status(err.statusCode).json(error(config.nodeId, err.code, err.message)); return; }
+        if (err instanceof CommerceError) { res.status(err.statusCode).json(error(config.nodeId, err.code, err.message, err.statusCode, err.details)); return; }
         const e = err as { code?: string; status?: number; message?: string };
         res.status(e.status ?? 500).json(error(config.nodeId, e.code ?? 'INTERNAL_ERROR', e.message ?? 'The purchase could not be handled.'));
     };
@@ -126,7 +127,7 @@ export function registerPackagePlaceRoutes(
     router.post('/v1/federation/package-place/auto-renew', limit, acceptCredential('package-claimant', { config, purpose: PLACE_PURCHASE_PURPOSE, anyNode: true }), validateBody(PlaceAutoRenewSchema, config.nodeId), async (req, res) => {
         const body = (req.body ?? {}) as Record<string, unknown>;
         try {
-            const out = await setPlaceAutoRenew(storage, { node: nodeOf(req), repository: str(body.repository), groupId: str(body.group_id), autoRenew: body.auto_renew === true });
+            const out = await setPlaceAutoRenew(deps, { node: nodeOf(req), repository: str(body.repository), groupId: str(body.group_id), autoRenew: body.auto_renew === true });
             res.json(success(config.nodeId, out));
         } catch (err) { fail(res, err); }
     });

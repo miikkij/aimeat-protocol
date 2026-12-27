@@ -24,6 +24,8 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-27 — aimeat_package_buy auto_renew stops a renewal while packages are off and does not turn one on,
+ *     as the route does (changeAutoRenew; security review portion U8).
  *   2026-12-26 — aimeat_package_status_set says whether the caller is an operator, who puts back a version
  *     an operator withdrew (security review portion 63, decision U4-3). aimeat_package_withdraw says the
  *     same, so an operator's agent withdraws a bad version as the route already lets it.
@@ -154,7 +156,7 @@ import { localAccountName } from '../utils/gaii.js';
 import { agentAttribution } from '../services/visibility/attribution.js';
 import { readOffer, setOffer, publicOffer, isOfferAuthor } from '../services/packages/sale/package-offer.js';
 import { buyerOfferView } from '../services/packages/sale/package-sale-checkout.js';
-import { subscriptionsOf, readRequests, setAutoRenew } from '../services/packages/sale/package-sale-catalogue.js';
+import { subscriptionsOf, readRequests, changeAutoRenew } from '../services/packages/sale/package-sale-catalogue.js';
 import { createSession } from '../commerce/session-service.js';
 import { setAccountPrice, saleView, salesOf, refundPurchase, purchasesOf, listForSale, listingFor, buyLine } from '../services/packages/sale/package-account-sale.js';
 import { readAccountSale } from '../services/packages/sale/package-account-entitlement.js';
@@ -274,7 +276,7 @@ function registerPackageSaleTools(
         }
         if (input.action === 'auto_renew') {
             // Every MCP session is an agent: it is named on the subscription, and each renewal is its purchase.
-            const out = await setAutoRenew(storage, owner, { repository, group_id: groupId, node_id: input.node_id, auto_renew: input.auto_renew }, getAgentGaii());
+            const out = await changeAutoRenew(deps, owner, { repository, group_id: groupId, node_id: input.node_id, auto_renew: input.auto_renew }, getAgentGaii());
             return out.ok ? text(out) : { ...toolError(out.code, out.message) };
         }
         const view = await buyerOfferView(deps, repository, groupId);

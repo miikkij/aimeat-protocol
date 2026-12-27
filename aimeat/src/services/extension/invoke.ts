@@ -28,7 +28,7 @@
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
  *   2026-12-26 — While the operator has extensions turned off a call is refused FEATURE_DISABLED on every
- *     path, unless the extension is one the node ships (shipped.ts; security review portion U8).
+ *     path, unless the extension is one the node ships (feature-switch/shipped.ts; security review portion U8).
  *   2026-12-25 — A call that finds the node's run slots all taken waits its turn, at most ten seconds,
  *     and is refused 503 only then (run-slots.ts requestExtensionRunSlot; Jouni, 2026-12-25).
  *   2026-12-25 — A plain extension name called from a published app is read for the app's owner, with the
@@ -175,7 +175,7 @@ import { callerScopeAsks, callsOwnCode } from './internal/caller-scope-ask.js';
 import { attachExtensionPerson } from './internal/person-data.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { appNameContext, appOfGrant } from '../component/app-name-context.js';
-import { extensionOff } from './shipped.js';
+import { extensionOff } from '../feature-switch/shipped.js';
 
 /**
  * What kind of principal runs the action: the caller object's kind (services/caller-context.ts), or

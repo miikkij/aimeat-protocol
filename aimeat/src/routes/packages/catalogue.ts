@@ -21,6 +21,8 @@
  * @usage app.use(packageCatalogueRouter(config, storage)) — before packagesRouter, whose
  *   /v1/packages/:groupId would take "catalogue" for a group id.
  * @version-history
+ *   2026-12-27 — A refused automatic renewal names the setting in its details (catalogue-buy.ts; security review
+ *     portion U8).
  *   2026-12-21 — GET /v1/package-catalogue/picture takes `k`, the picture key a private entry's
  *     listing gives; without it a private entry answers 404 (security review portion 29, F-3e097f08ec).
  *   2026-12-12 — POST /v1/package-catalogue/auto-renew stops a bought package's automatic renewal or turns it on again.
@@ -134,7 +136,7 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, p
     const out = await autoRenewFromCatalogue({ storage, config, peers }, { by: `${req.auth!.owner}@${config.nodeId}`, operator: await caller.operator() }, {
       groupId: typeof body.group_id === 'string' ? body.group_id : '', autoRenew: body.auto_renew === true,
     });
-    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
     const data: Record<string, unknown> = { ...out };
     delete data.ok;
     res.json(success(config.nodeId, data));

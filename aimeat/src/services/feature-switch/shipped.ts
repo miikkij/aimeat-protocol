@@ -1,5 +1,5 @@
 /**
- * @file src/services/extension/shipped.ts
+ * @file src/services/feature-switch/shipped.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which installed extension is one the node ships and holds, and whether an extension is
@@ -9,12 +9,16 @@
  *   features (a living document asks `living-hooks`, the vocabulary library asks `vocab-finto`), so they
  *   run while the switch is off. A shipped name another account holds is that account's code, not the
  *   node's, so the holder is asked too, by the rule the seeder installs by.
+ *
+ *   Here, beside the switch, and not in services/extension: schedule and publish-requests ask it too, and
+ *   services/extension imports both of those folders (pnpm check:service-folder-pairs).
  * @structure BUILTIN_EXTENSION_OWNER · heldByNode(storage, config, installedBy) · isShippedName(name) ·
  *   extensionOff(storage, config, ext)
  * @usage
  *   const off = await extensionOff(storage, config, ext);
  *   if (off) return { kind: 'refused', status: off.status, code: off.code, message: off.message };
  * @version-history
+ *   2026-12-27 — Moved here from services/extension/shipped.ts, unchanged.
  *   v1.0.0 — 2026-12-26 — Initial: heldByNode() and BUILTIN_EXTENSION_OWNER moved here from
  *     services/builtin-extension-seeder.ts, and extensionOff() (security review portion U8, F-869a10c7e8).
  */
@@ -23,7 +27,7 @@ import type { ExtensionRecord, Storage } from '../../storage/interface.js';
 import { BUILTIN_EXTENSIONS } from '../../data/builtin-extensions/index.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isOperatorCaller } from '../operator/override.js';
-import { featureOff, type FeatureRefusal } from '../feature-switch/switch.js';
+import { featureOff, type FeatureRefusal } from './switch.js';
 
 /** The owner a shipped extension is recorded under. Not a sign-in account. */
 export const BUILTIN_EXTENSION_OWNER = 'system';

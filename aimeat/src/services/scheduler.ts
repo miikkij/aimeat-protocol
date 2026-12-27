@@ -9,6 +9,8 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-27 — A one-shot schedule whose time comes during a deactivation or while extensions are off is
+ *     turned off with one notice (schedule/failures.ts; security review portion U8).
  *   2026-12-26 — An extension job is skipped while the operator has extensions turned off
  *     (schedule/extension-job-off.ts; security review portion U8).
  *   2026-12-26 — A cron fire and the catch-up of a missed fire claim through one method (claimOrSkip,
@@ -161,7 +163,7 @@ import { scheduledFireAt, claimFire, claimFailedMessage, CLAIM_RETRY_MS } from '
 import { armableCron } from './schedule/cron-check.js';
 import { takeHeldLease } from './process-lease.js';
 import { withRunLimit, runLimitFor, type RUN_LIMIT_MS } from './schedule/run-limit.js';
-import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedReason } from './schedule/failures.js';
+import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedReason, oneShotSkippedReason } from './schedule/failures.js';
 import { missedFire, missedMessage, type MissedFire } from './schedule/catch-up.js';
 import { deactivatedAccountSkip } from './account/deactivated.js';
 import { watchAccount } from './ai/account-watch.js';
@@ -572,10 +574,13 @@ export class Scheduler {
 
     // ── The account is deactivated, or the operator turned extensions off: skip, keep the job
     //    (services/account/deactivated.ts, schedule/extension-job-off.ts) ──
-    const paused = await deactivatedAccountSkip(this.storage, job.ownerScope) ?? await extensionJobOff(this.storage, this.config, job);
+    const closed = await deactivatedAccountSkip(this.storage, job.ownerScope);
+    const paused = closed ?? await extensionJobOff(this.storage, this.config, job);
     if (paused) {
       logger.info(`Scheduler skipped ${job.id}: ${paused}`);
       await this.writeLog(job, trigger, 'skipped', { errorMessage: paused, durationMs: 0, reads: [], writes: [] });
+      // Its one time has passed, and the cron's next fire can be a year away (schedule/failures.ts).
+      if (trigger === 'cron' && isOneShot(job)) await this.autoDisable(job, oneShotSkippedReason(closed ? 'The account was deactivated at that time.' : paused));
       return { code: 'stopped', detail: paused };
     }
 

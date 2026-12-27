@@ -18,7 +18,9 @@
  *   WHAT IT DOES. The work is SKIPPED with a log sentence that names the deactivation. Nothing is
  *   deleted or switched off, so reactivating the account (POST /v1/admin/owners/:name/enable) resumes
  *   every schedule, trigger and extension run at its next time. A skip is not a failure, so the
- *   five-failure pause of a schedule (scheduler-failures.ts) does not count it.
+ *   five-failure pause of a schedule (scheduler-failures.ts) does not count it. One exception: a schedule
+ *   set to run once has no next time, so when its time passes it is turned off with a bell entry that
+ *   says why (services/schedule/failures.ts, oneShotSkippedReason).
  *
  *   An identity that names no local account (a system job, a federated visitor, an identity of
  *   another node) is never deactivated here, and the answer is null.
@@ -38,6 +40,7 @@
  *   deactivatedSince(storage, identity)
  * @usage const skip = await deactivatedAccountSkip(storage, job.ownerScope); if (skip) { ...skip... }
  * @version-history
+ *   2026-12-27 -- The description names the one-shot schedule (security review portion U8). No code change here.
  *   v1.1.1 -- 2026-11-08 -- Two more callers named in the description: the foreign A2A sale and the outside
  *     party's purchase (secaudit2026nov08b round 15). No code change here.
  *   v1.1.0 -- 2026-11-08 -- deactivatedAccountOf(): the same read as facts, for the AI job runner

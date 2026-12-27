@@ -27,6 +27,8 @@
  * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-27 — While packages are off a renewal by hand does not turn automatic renewal on (security review
+ *     portion U8).
  *   2026-12-26 — No first purchase while the operator has packages turned off; a renewal of a bought one
  *     goes on (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — A renewal whose seller's account was erased while the repository answered is refused too, and
@@ -196,7 +198,8 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
             const repository = ref.agent ?? '';
             const groupId = ref.app ?? '';
             requireOneUnit(ref, 'A package is sold one at a time: open one line for each node it is for.');
-            const off = parsePackageLine(ref.offer_id).act === 'buy' ? featureOff(config, 'packages') : null;
+            const starts = parsePackageLine(ref.offer_id).act === 'buy' || (ref.input as PackageLineInput | undefined)?.auto_renew === true;
+            const off = starts ? featureOff(config, 'packages') : null;
             if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
             const { entry, offer, line, unitPrice, sellerGhii, psp } = await priceSale(deps, repository, groupId, parsePackageLine(ref.offer_id), buyerOwner, ref.currency);
             return {

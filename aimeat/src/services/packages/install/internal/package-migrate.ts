@@ -32,6 +32,8 @@
  *   2026-12-27 — A skill is published as the session that updates (services/quota/room.ts).
  *   2026-12-27 — Replacing a memory part leaves a company's public facts for a caller without company:write
  *     and says so in `warnings` (package-remove.ts recordsCallerMayRemove; change prover).
+ *   2026-12-27 — An update that adds an extension or a cortex part while the operator has that feature turned
+ *     off is refused before anything changes (componentTypeOff; security review portion U8).
  *   2026-12-26 — The memory part's refusal reads the content too, so a company's public facts in a package
  *     ask for company:write (security review portion 79, F-625e24d7b2).
  *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
@@ -109,7 +111,7 @@
  *   v1.0.0 — 2026-09-05 — Extraction out of routes/instances/migration.ts, plus the three fixes.
  */
 import type { AimeatConfig } from '../../../../config.js';
-import { featureOff } from '../../../feature-switch/switch.js';
+import { featureOff, componentTypeOff } from '../../../feature-switch/switch.js';
 import type {
     Storage, InstalledComponent, PackageComponentType, PackageRecord,
     PackageInstanceRecord, ExtensionRecord,
@@ -463,6 +465,10 @@ async function migrateNow(
         if (action.action !== 'skip') {
             const target = targetCompMap.get(compId);
             const type = target?.type ?? existingMap.get(compId)?.type ?? 'csm';
+            // install_new has no dry run below: without this an update to a version that adds an extension or
+            // a library moved the other parts and the version number, and the new part never came.
+            const partOff = action.action === 'install_new' && target ? componentTypeOff(config, [target.type]) : null;
+            if (partOff) return { ...partOff, message: `Component "${compId}" cannot be installed now. ${partOff.message} Nothing was changed.` };
             const content = action.action === 'install_new' ? (target?.content ?? '') : (action.content ?? target?.content ?? '');
             const reserved = reservedKeysInComponent(type, content, nameFor(compId, type));
             if (reserved.length > 0) {

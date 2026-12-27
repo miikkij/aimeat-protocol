@@ -50768,7 +50768,11 @@ paths:
         are refused `503 FEATURE_DISABLED` with the setting's name. `true` is stored and takes effect
         at the next start, and until then the field has `restartPending: true`. While extensions are
         off, the extensions the node ships keep running; while cortex is off, an active library's
-        files, prompts and ontology are still served.
+        files, prompts and ontology are still served, and a library is still turned off and removed.
+        While packages are off, what was bought or installed is still read, finished and ended: a
+        buyer lists their update services, stops an automatic renewal and completes a paid purchase,
+        a seller refunds, and an installed copy is removed. While personal nodes are off, an anchor
+        and a push subscription are still removed.
 
         `realtime.enabled`, `cross_federation.enabled`, `eudiw.ftn_enabled` and `site.lb_enabled` have
         no mark: a change is in use at once, on and off. On a node that started with one of them off,
@@ -87170,6 +87174,7 @@ paths:
         When an agent turns it on, the subscription names the agent (`auto_renew_by`) and each renewal is
         that agent's purchase, held to the daily purchase limit its owner set (a renewal past it is not
         charged and the owner is told). The owner turning it on in person removes the name.
+        Turning it off works while the operator has packages turned off.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -87196,6 +87201,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: FEATURE_DISABLED (`auto_renew` true while the operator has packages turned off) }
 
   /v1/package-claims:
     post:
@@ -88588,6 +88594,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: NO_SAVED_PAYMENT, HELD_BY_ACCOUNT
+        '503':
+          description: FEATURE_DISABLED (`auto_renew` true while the operator has packages turned off; false is accepted)
   /v1/federation/package-place/auto-renew:
     post:
       operationId: packagePlaceAutoRenew
@@ -88626,6 +88634,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: HELD_BY_ACCOUNT, NO_SAVED_PAYMENT
+        '503':
+          description: FEATURE_DISABLED (`auto_renew` true while this node's operator has packages turned off; false is accepted)
   /v1/federation/package-place/offers:
     post:
       operationId: packagePlaceOffers
@@ -88702,6 +88712,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: "FEATURE_DISABLED: while this node's operator has packages turned off a place buys nothing new. It still renews what it holds with `act: renew`, without `auto_renew: true`" }
   /v1/federation/package-place/purchases/{id}/complete:
     post:
       operationId: packagePlacePurchaseComplete

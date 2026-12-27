@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-27 — The addresses of a switched feature are listed in switched-routes.ts.
  *   2026-12-26 — A switched feature is mounted with flagged.mountSwitch(), which reads the switch on every
  *     request (flagged-mount.ts; security review portion U8).
  *   2026-12-25 — knownGates (middleware/known-gates.ts) on the addresses that name an organism or an
@@ -276,7 +277,8 @@ import { buildOidcProviders } from '../services/oidc-providers.js';
 import { knowledgeRouter } from '../routes/knowledge.js';
 import { siteRouter } from '../routes/site.js';
 import { mountRealtime } from './realtime-mount.js';
-import { flaggedMounts, installedLibraryRequest, shippedExtensionRequest } from './flagged-mount.js';
+import { flaggedMounts } from './flagged-mount.js';
+import { SWITCHED_ROUTES } from './switched-routes.js';
 import { sseRouter } from '../routes/sse.js';
 import { presenceRouter } from '../routes/presence.js';
 import { adminFeaturesRouter } from '../routes/admin/features.js';
@@ -723,7 +725,7 @@ export async function mountRoutes(
     });
     startSiteSyncJob(config, storage, siteService);
   }
-  flagged.mountSwitch('portfolio', ['/v1/portfolio'], () => portfolioRouter(config, storage));
+  flagged.mountSwitch('portfolio', SWITCHED_ROUTES.portfolio, () => portfolioRouter(config, storage));
 
   // The KOTI (home) routes — the remake's onboarding path. Additive: mounted beside the profile
   // routes, which are untouched, and a person moves between the two with a switch.
@@ -829,18 +831,16 @@ export async function mountRoutes(
   app.use(appsRouter(config, storage, peers));
   app.use(appStoreRouter(config, storage));
   // Node Extensions (Sandboxed). The ones the node ships answer while the switch is off.
-  flagged.mountSwitch('extensions', ['/v1/extensions', '/v1/ext', '/v1/ext-hash'],
-    () => extensionsRouter(config, storage, scheduler, emailService), shippedExtensionRequest);
+  flagged.mountSwitch('extensions', SWITCHED_ROUTES.extensions, () => extensionsRouter(config, storage, scheduler, emailService));
   if (!featureOff(config, 'extensions')) logger.info('Extension system enabled');
 
   // Cortex Extensions (Manifest-based). An installed library is served while the switch is off.
-  flagged.mountSwitch('cortex', ['/v1/cortex'], () => cortexRouter(config, storage), installedLibraryRequest);
+  flagged.mountSwitch('cortex', SWITCHED_ROUTES.cortex, () => cortexRouter(config, storage));
   if (!featureOff(config, 'cortex')) logger.info('Cortex extension system enabled');
 
   // Packages, Instances & Templates. peers: the import route checks a signature on an uploaded ZIP
   // against the key of the node that signed it, when that node is a peer this one knows.
-  flagged.mountSwitch('packages', ['/v1/packages', '/v1/instances', '/v1/install-sets', '/v1/set-installs',
-    '/v1/package-install-requests', '/v1/package-catalogue', '/v1/package-distribution'],
+  flagged.mountSwitch('packages', SWITCHED_ROUTES.packages,
   // The catalogue first: packagesRouter's /v1/packages/:groupId would take "catalogue" for a group id.
   () => [packageCatalogueRouter(config, storage, peers), packageDistributionRouter(config, storage, peers), packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
   flagged.mount({ on: () => config.packagesEnabled && config.templatesEnabled,
@@ -908,10 +908,10 @@ export async function mountRoutes(
   app.use(connectInstallRouter(config));
 
   // Connector forward tunnel — operator-only stats route (WS upgrade is in index.ts)
-  flagged.mountSwitch('connectTunnel', ['/v1/connect/tunnel'], () => connectTunnelRouter(config, storage));
+  flagged.mountSwitch('connectTunnel', SWITCHED_ROUTES.connectTunnel, () => connectTunnelRouter(config, storage));
 
   // Personal node management routes
-  flagged.mountSwitch('personalNodes', ['/v1/personal'], () => personalRouter(config, storage, tunnelManager, mailboxNotificationService));
+  flagged.mountSwitch('personalNodes', SWITCHED_ROUTES.personalNodes, () => personalRouter(config, storage, tunnelManager, mailboxNotificationService));
 
   // A switched-off feature's paths answer 503 FEATURE_DISABLED, registered after every other router
   // so that only what would have been a 404 under those paths changes (flagged-mount.ts).

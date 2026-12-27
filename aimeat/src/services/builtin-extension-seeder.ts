@@ -30,7 +30,7 @@
  * @usage
  *   await seedBuiltinExtensions(storage, config, scheduler);   // server-bootstrap/service-init.ts
  * @version-history
- *   2026-12-26 — Who holds a shipped extension is read from extension/shipped.ts, which the operator's
+ *   2026-12-26 — Who holds a shipped extension is read from feature-switch/shipped.ts, which the operator's
  *     extension switch asks too.
  *   2026-12-25 — The write says that `system` has no account to hold, so the shipped extensions install
  *     as before (services/account/late-write.ts; security review portion 60).
@@ -50,7 +50,7 @@ import { writeExtensionRecord, activateExtension } from './extension/lifecycle.j
 import { BUILTIN_EXTENSIONS, type BuiltinExtension } from '../data/builtin-extensions/index.js';
 import { logger } from '../utils/logger.js';
 import { accountsNow } from './account/late-write.js';
-import { BUILTIN_EXTENSION_OWNER, heldByNode } from './extension/shipped.js';
+import { BUILTIN_EXTENSION_OWNER, heldByNode } from './feature-switch/shipped.js';
 import { recordSecurityIncident, hasIncidentFromSource } from './security-incident.js';
 
 export interface BuiltinSeedResult {

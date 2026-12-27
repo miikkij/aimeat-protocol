@@ -11,10 +11,11 @@
  *   run, install and activate now ask here, so every path that reaches them gets the same answer, and
  *   server-bootstrap/flagged-mount.ts builds its 503 from the same table.
  *
- *   WHAT STAYS while a feature is off. The extensions the node ships run (services/extension/
- *   shipped.ts), and an installed cortex library is still served, because apps load it. The services
- *   still read, switch off and remove what is installed, give money back and finish a purchase that is
- *   paid: a switch stops new work, and it takes nothing from the person who has something here.
+ *   WHAT STAYS while a feature is off. The extensions the node ships run (./shipped.ts), and an
+ *   installed cortex library is still served, because apps load it. The services still read, switch off
+ *   and remove what is installed, give money back, finish a purchase that is paid and stop a renewal: a
+ *   switch stops new work, and it takes nothing from the person who has something here. The addresses
+ *   that go on answering for this are in server-bootstrap/switched-routes.ts.
  *
  *   A folder of its own because services/extension, cortex, packages and component all ask, and this
  *   file imports none of them.
@@ -24,6 +25,7 @@
  *   const off = featureOff(config, 'cortex');
  *   if (off) return refusal(off.status, off.code, off.message, off.details);
  * @version-history
+ *   2026-12-27 — The description names what can be ended while a feature is off. No code change.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion U8, F-869a10c7e8 and F-1effbe60ec).
  */
 import type { AimeatConfig } from '../../config.js';

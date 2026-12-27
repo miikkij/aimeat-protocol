@@ -21,16 +21,18 @@
  *   the 503.
  *
  *   `alsoWhenOff` names the requests that go on while the feature is off (an extension the node
- *   ships, a library that is already installed). A feature that has it is built at every start.
- * @structure flaggedMounts(app, config) → { mount(feature, build), mountSwitch(name, paths, build,
- *   alsoWhenOff?), finish() } · FlaggedFeature · featureDisabledHandler(config, feature) ·
- *   shippedExtensionRequest(req) · installedLibraryRequest(req)
+ *   ships, a library that is already installed, the end of a purchase; switched-routes.ts lists them).
+ *   A feature that has it is built at every start.
+ * @structure flaggedMounts(app, config) → { mount(feature, build), mountSwitch(name, routes, build),
+ *   finish() } · FlaggedFeature · featureDisabledHandler(config, feature)
  * @usage
  *   const flagged = flaggedMounts(app, config);
- *   flagged.mountSwitch('portfolio', ['/v1/portfolio'], () => portfolioRouter(config, storage));
+ *   flagged.mountSwitch('portfolio', SWITCHED_ROUTES.portfolio, () => portfolioRouter(config, storage));
  *   … every other router …
  *   flagged.finish();
  * @version-history
+ *   v1.2.0 — 2026-12-27 — mountSwitch() takes a feature's addresses from switched-routes.ts, where the
+ *     requests that go on while it is off are listed too (security review portion U8).
  *   v1.1.0 — 2026-12-26 — The switch is read on every request, so turning a feature off takes effect at
  *     once; mountSwitch() takes the feature from services/feature-switch/switch.ts, and alsoWhenOff keeps
  *     the node's own extensions and the installed libraries answering (security review portion U8).
@@ -40,9 +42,9 @@
 import { Router, type Express, type Request, type RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { error } from '../middleware/envelope.js';
-import { isShippedName } from '../services/extension/shipped.js';
 import { FEATURE_SWITCHES, featureDisabledText, featureOff, type SwitchedFeature } from '../services/feature-switch/switch.js';
 import { logger } from '../utils/logger.js';
+import type { FeatureRoutes } from './switched-routes.js';
 
 export interface FlaggedFeature {
   /** Whether the feature is on for this node, asked on every request. */
@@ -66,30 +68,11 @@ export function featureDisabledHandler(config: Pick<AimeatConfig, 'nodeId'>, f: 
   };
 }
 
-/** The segments of a request's path as sent. The names asked for here need no encoding. */
-const segments = (req: Request): string[] => req.path.split('/').filter(Boolean);
-
-/**
- * A request to an extension the node ships, by name with or without a pinned version. The service that
- * runs it asks who holds the record too (services/extension/shipped.ts extensionOff).
- */
-export function shippedExtensionRequest(req: Request): boolean {
-  const [, base, name] = segments(req);
-  return (base === 'ext' || base === 'extensions') && isShippedName((name ?? '').split(/@|%40/)[0]!);
-}
-
-/** A read of what an installed cortex serves to the apps that load it: its library files, prompts and ontology. */
-export function installedLibraryRequest(req: Request): boolean {
-  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
-  const s = segments(req);
-  return s.at(-2) === 'libs' || ((s[3] === 'prompts' || s[3] === 'ontology') && s.length <= 5);
-}
-
 export interface FlaggedMounts {
   /** Mount the router when the feature is on now, or answers some requests while off. */
   mount(f: FlaggedFeature, build: () => RequestHandler | RequestHandler[]): void;
   /** The same for a feature of the switch table (services/feature-switch/switch.ts). */
-  mountSwitch(name: SwitchedFeature, paths: string[], build: () => RequestHandler | RequestHandler[], alsoWhenOff?: FlaggedFeature['alsoWhenOff']): void;
+  mountSwitch(name: SwitchedFeature, routes: FeatureRoutes, build: () => RequestHandler | RequestHandler[]): void;
   /** Register the 503 answer of every feature. Called once, after every other router. */
   finish(): void;
 }
@@ -108,9 +91,9 @@ export function flaggedMounts(app: Express, config: Partial<AimeatConfig> & Pick
   };
   return {
     mount,
-    mountSwitch(name, paths, build, alsoWhenOff) {
+    mountSwitch(name, routes, build) {
       const { setting, feature } = FEATURE_SWITCHES[name];
-      mount({ on: () => featureOff(config, name) === null, setting: () => setting, feature, paths, ...(alsoWhenOff ? { alsoWhenOff } : {}) }, build);
+      mount({ on: () => featureOff(config, name) === null, setting: () => setting, feature, ...routes }, build);
     },
     finish() {
       if (finished) return;
