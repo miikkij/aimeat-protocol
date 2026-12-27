@@ -10,6 +10,8 @@
  * @structure PRIMARY_FIELD (const), Workspace
  * @usage import { Workspace } from '/views/profile/organisms/workspace.js';
  * @version-history
+ *   2026-12-27 — The workspace and its comments are read again also while events keep coming: each event
+ *     moved the read further away, so with an event a second it never came (js/paced-reload.js).
  *   2026-12-05 — Removing a space asks with the space's name as the page shows it, not its stored name.
  *   2026-12-03 — The level may be left not set (the organism's holds), and saving the settings no longer
  *     writes L3 into a workspace that had no level.
@@ -85,6 +87,7 @@ import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
+import { pacedReload } from '/js/paced-reload.js';
 const html = htm.bind(h);
 import { t, getLocale } from '/js/i18n.js';
 import { useConfirm } from '/components/Modal.js';
@@ -346,17 +349,17 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   // Subscribe to 'organisms' ONLY — NOT the global 'memory' firehose (every one of dozens of agents'
   // unrelated memory writes was waking this view even when nothing in THIS workspace changed). Organism
   // content writes now also emit 'organisms' (see the memory route), so real workspace changes still
-  // refresh; debounced to coalesce a burst into one reload.
+  // refresh; the events of a burst share one reload, and none moves it further away (paced-reload.js).
   const liveRef = useRef(load); liveRef.current = load;
   useEffect(() => {
-    let timer = null;
-    const off = onLiveUpdate(['organisms'], () => { clearTimeout(timer); timer = setTimeout(() => liveRef.current(), 1500); });
-    return () => { clearTimeout(timer); off(); };
+    const reload = pacedReload(() => liveRef.current(), { waitMs: 1500, pauseMs: 3000 });
+    const off = onLiveUpdate(['organisms'], reload.soon);
+    return () => { reload.stop(); off(); };
   }, []);
 
   // ── Comments: ONE /comments/batch request covers every visible thread (the open document + each
   // expanded record), instead of every <WorkspaceComments> self-fetching AND re-fetching on every
-  // 'organisms' event (the per-document comments storm). Debounced like the main load. ──
+  // 'organisms' event (the per-document comments storm). Paced like the main load. ──
   const [commentsByKey, setCommentsByKey] = useState({});
   const cKey = orgService.commentBatchKey;
   const reloadComments = useCallback(async () => {
@@ -377,9 +380,9 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
   useEffect(() => { reloadComments(); }, [reloadComments]);
   const commentsLiveRef = useRef(reloadComments); commentsLiveRef.current = reloadComments;
   useEffect(() => {
-    let timer = null;
-    const off = onLiveUpdate(['organisms'], () => { clearTimeout(timer); timer = setTimeout(() => commentsLiveRef.current(), 1500); });
-    return () => { clearTimeout(timer); off(); };
+    const reload = pacedReload(() => commentsLiveRef.current(), { waitMs: 1500, pauseMs: 3000 });
+    const off = onLiveUpdate(['organisms'], reload.soon);
+    return () => { reload.stop(); off(); };
   }, []);
 
   // First-ever visit: seed the seen baseline once the workspace has loaded — no badges for history.

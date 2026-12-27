@@ -10,6 +10,7 @@
  *   Runs the module's one-tab path: no BroadcastChannel, a fake EventSource and fetch.
  * @usage cd aimeat && pnpm vitest run test/unit/live-updates-open.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — Events that keep coming are told while they come: each one started the wait again.
  *   v1.0.0 — 2026-11-09 — Initial.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -101,5 +102,17 @@ describe('live-update stream: which open reconciles every domain', () => {
         await vi.advanceTimersByTimeAsync(1500);
         expect(seen.length).toBe(1);
         expect([...(seen[0] ?? [])]).toEqual(['memory']);
+    });
+
+    it('events that keep coming reach the subscribers while they come', async () => {
+        const signed = await signIn();
+        for (let i = 0; i < 10; i++) {
+            signed.onmessage?.({ data: JSON.stringify({ domains: ['memory'] }) });
+            await vi.advanceTimersByTimeAsync(900);
+        }
+        expect(seen.length).toBeGreaterThanOrEqual(4);
+        const before = seen.length;
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(seen.length, 'the last event is told once, and then nothing').toBeLessThanOrEqual(before + 1);
     });
 });

@@ -9,6 +9,7 @@
  * @structure useWorkspaceSuggestions(orgId, wsId, showToast)
  * @usage const { suggestions, decideSuggestion } = useWorkspaceSuggestions(orgId, wsId, showToast);
  * @version-history
+ *   v1.1.1 -- 2026-12-27 -- The list is read again also while events keep coming (js/paced-reload.js).
  *   v1.1.0 -- 2026-12-13 -- A decision names the revision the row showed; after a refusal the list
  *     is read again, so a suggestion the member changed shows as it is now; a refusal shows as an
  *     error, not in the success style.
@@ -16,6 +17,7 @@
  */
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { onLiveUpdate } from '/lib/live-updates.js';
+import { pacedReload } from '/js/paced-reload.js';
 import { t } from '/js/i18n.js';
 import * as orgService from '/js/services/organisms.js';
 import { swallowed } from '/js/swallowed.js';
@@ -27,9 +29,9 @@ export function useWorkspaceSuggestions(orgId, wsId, showToast) {
     .catch(err => { swallowed('workspace-suggestions: load', err); }), [orgId, wsId]);
   useEffect(() => {
     load();
-    let timer = null;
-    const off = onLiveUpdate(['organisms'], () => { clearTimeout(timer); timer = setTimeout(load, 1500); });
-    return () => { clearTimeout(timer); off(); };
+    const reload = pacedReload(load, { waitMs: 1500, pauseMs: 3000 });
+    const off = onLiveUpdate(['organisms'], reload.soon);
+    return () => { reload.stop(); off(); };
   }, [load]);
   const decideSuggestion = useCallback(async (id, decision, revision) => {
     try {

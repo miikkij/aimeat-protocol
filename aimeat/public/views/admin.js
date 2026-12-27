@@ -4,8 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description Admin Dashboard SPA view — sidebar layout with data preloading and tab components.
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
- *            live-updates trigger a debounced, silent background refresh.
+ *            live-updates trigger a paced, silent background refresh (js/paced-reload.js).
  * @version-history
+ *   v1.24.1 — 2026-12-27 — The page's own data is read again also while events keep coming: each event moved
+ *     the read further away, so on a busy node it never came. After a read there is a pause of 10 seconds.
  *   v1.24.0 — 2026-12-10 — The operator menu in ten groups by task, Essentials first (Overview, Config,
  *     Security, Compliance, Front page, Accounts and operators); the old Node group of 23 pages is
  *     gone (wish-operator-menu-grouped-by-task-essentials-first). A group closes on a press of its
@@ -92,6 +94,7 @@ import { useRailSections, contentsRail } from '/components/ContentsRail.js';
 import { getSession, onAuthChange } from '/js/services/auth.js';
 import * as api from '/js/services/admin.js';
 import { connect, disconnect, onUpdate, offUpdate } from '/lib/live-updates.js';
+import { pacedReload } from '/js/paced-reload.js';
 
 // ── Tab components (loaded eagerly — admin pages are lightweight) ──
 import OverviewTab     from './admin/overview-tab.js';
@@ -282,7 +285,6 @@ export default function Admin({ navigate, locale }) {
   const [lastUpdate, setLastUpdate] = useState(null);
   const mountRef = useRef(true);
   const retriedRef = useRef(false);
-  const reloadTimerRef = useRef(null);
   // The menu find: the index of places (public/data/places.json) for the Settings & Controls pages,
   // and the words a chosen Config setting puts into that page's search.
   const [placesIndex, setPlacesIndex] = useState(null);
@@ -481,20 +483,13 @@ export default function Admin({ navigate, locale }) {
     if (session) loadAll();
   }, [session, loadAll]);
 
-  // SSE live updates — auto-reload on server-side data changes.
-  // Debounced + silent: busy nodes emit many events per second; without this the
-  // whole dashboard re-fetches (and flickers "Loading…") on every single event.
+  // SSE live updates — auto-reload on server-side data changes, silent (no "Loading…"). One read is
+  // some 40 requests, so the events of a busy node share one, with a pause after it (paced-reload.js).
   useEffect(() => {
     if (!session) return;
     connect(() => getSession()?.jwt);
-    const debouncedReload = () => {
-      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
-      reloadTimerRef.current = setTimeout(() => {
-        reloadTimerRef.current = null;
-        if (mountRef.current) loadAll(true);
-      }, 1500);
-    };
-    onUpdate(debouncedReload);
+    const reload = pacedReload(() => loadAll(true), { waitMs: 1500, pauseMs: 10_000 });
+    onUpdate(reload.soon);
     // The tabs listen for the window event with the domains that changed, as on the profile page
     // (frontend rule: every tab showing server data re-fetches on 'aimeat-live-update'); the admin
     // page re-read its own data and told no tab, so a tab's list stayed as it was until a reload.
@@ -503,9 +498,9 @@ export default function Admin({ navigate, locale }) {
     };
     onUpdate(notifyTabs);
     return () => {
-      offUpdate(debouncedReload);
+      offUpdate(reload.soon);
       offUpdate(notifyTabs);
-      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+      reload.stop();
       disconnect();
     };
   }, [session, loadAll]);

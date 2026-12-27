@@ -14,6 +14,8 @@
  *   // A public workspace's records, also for a visitor who is not signed in:
  *   AIMEAT.live.subscribe(['workspace:<organismId>/<ws>'], () => reloadRecords());
  * @version-history
+ *   v1.3.1 — 2026-12-27 — Changes that keep coming are told while they come, once a second. Each one started
+ *     the wait again, so on a busy node a subscriber could hear nothing until the changes stopped.
  *   v1.3.0 — 2026-12-25 — The stream follows the signed-in person: a sign-in opens it at once and replaces
  *     a visitor's stream, and a sign-out closes it. A tab with no ticket gives up the lock instead of
  *     holding it with no stream, and a tab with a visitor's stream hands over to a tab of the address that
@@ -300,11 +302,14 @@ async function _open() {
 function ingestDomains(domains) {
   if (domains === null) pendingDomains = null;
   else if (pendingDomains !== null) domains.forEach(function (d) { pendingDomains.add(d); });
-  clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(flushDomains, DEBOUNCE_MS);
+  // The first event starts the wait and the later ones join it: on a busy node a wait that each event
+  // starts again never ends.
+  if (!debounceTimer) debounceTimer = setTimeout(flushDomains, DEBOUNCE_MS);
 }
 
 function flushDomains() {
+  clearTimeout(debounceTimer);
+  debounceTimer = null;
   if (typeof document !== 'undefined' && document.hidden) { hadHiddenUpdate = true; return; }
   var dset = pendingDomains;
   pendingDomains = new Set();
@@ -348,7 +353,7 @@ function disconnect() {
     if (leaderRelease) { try { leaderRelease(); } catch { /* already released */ } leaderRelease = null; }
     isLeader = false; inLine = false; noTicket = false;
     if (bc) { try { bc.close(); } catch { /* already closed */ } bc = null; }
-    clearTimeout(debounceTimer); clearTimeout(reconnectTimer);
+    clearTimeout(debounceTimer); debounceTimer = null; clearTimeout(reconnectTimer);
     reconnectDelay = FIRST_RECONNECT_DELAY; everOpened = false; pendingDomains = new Set(); hadHiddenUpdate = false;
     tabFollowed = new Set(); openedFor = '';
   }

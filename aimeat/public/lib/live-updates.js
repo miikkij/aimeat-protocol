@@ -21,7 +21,7 @@
  * a timer that sends nothing: every byte still arrives on the one stream, never by polling.
  *
  * Selective refetch: the server sends `data: {"domains":[...]}` (which domains changed in the
- * last ~1s window). We accumulate domains across a 1000ms debounce (matching the server
+ * last ~1s window). We accumulate domains for 1000 ms from the first one (matching the server
  * coalesce) and notify only the subscribers that care. Hidden tabs do NO refetch fan-out (Page
  * Visibility gating) and catch up once when re-shown. A (re)connect forces one "all domains"
  * reconcile so nothing is missed. A legacy/opaque payload is treated as "everything changed".
@@ -61,6 +61,8 @@
  * its stream a moment later for the signed one. The visitor ticket is limited to 60 a minute from one
  * address, so people behind one address got 429 and had no live updates until the retry. A browser that
  * holds the session hint cookie now waits for the session; without one in SESSION_WAIT_MS it is a visitor.
+ * Told while they come (2026-12-27): each event started the one-second wait again, and a busy node sends
+ * one a second, so a page could hear of the changes only when they stopped.
  */
 
 /** This node shows its content to its own accounts only (routes/portal-spa.ts window.__SITE). */
@@ -389,16 +391,18 @@ async function _open() {
   }
 }
 
-/** Accumulate changed domains and (re)arm the debounce. `null` ⇒ everything changed. */
+/** Accumulate changed domains for one flush a second. `null` ⇒ everything changed. The first event starts
+ *  the wait and the later ones join it: a wait that each event starts again never ends on a busy node. */
 function ingestDomains(domains) {
   if (domains === null) pendingDomains = null;
   else if (pendingDomains !== null) domains.forEach(d => pendingDomains.add(d));
-  clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(flushDomains, DEBOUNCE_MS);
+  debounceTimer ??= setTimeout(flushDomains, DEBOUNCE_MS);
 }
 
 /** Dispatch accumulated domains to interested subscribers — unless this tab is hidden. */
 function flushDomains() {
+  clearTimeout(debounceTimer);
+  debounceTimer = null;
   // Page Visibility gating: a hidden tab does NO refetch fan-out; it catches up on re-show.
   if (typeof document !== 'undefined' && document.hidden) { hadHiddenUpdate = true; return; }
   const dset = pendingDomains;
@@ -467,6 +471,7 @@ export function disconnect() {
     isLeader = false;
     if (bc) { try { bc.close(); } catch { /* already closed */ } bc = null; }
     clearTimeout(debounceTimer);
+    debounceTimer = null;
     clearTimeout(reconnectTimer);
     clearTimeout(watchdogTimer);
     staleWhileHidden = false;

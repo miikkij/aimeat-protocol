@@ -10,6 +10,7 @@
  * @structure WorkspaceList
  * @usage import { WorkspaceList } from '/views/profile/organisms/workspace-list.js';
  * @version-history
+ *   v1.23.2 -- 2026-12-27 -- The list is read again also while events keep coming (js/paced-reload.js).
  *   v1.23.1 -- 2026-12-22 -- A refused import is said in the reader's language, as a failure.
  *   v1.23.0 -- 2026-12-05 -- A workspace whose creator's account was erased, or who left, says "by
  *     former member"; a locked one says the place's owners and admins decide who may read it.
@@ -84,6 +85,7 @@ import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'preact/hooks';
 import htm from 'htm';
 import { onLiveUpdate } from '/lib/live-updates.js';
+import { pacedReload } from '/js/paced-reload.js';
 const html = htm.bind(h);
 import { t, tn } from '/js/i18n.js';
 import { refusalMessage } from '/js/refusal-words.js';
@@ -282,9 +284,8 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
     orgService.buildOrganismOverviewMermaid(orgId).then(c => { if (!cancelled) setOverview(c); }).catch(err => { swallowed('workspace-list: decide', err); });
     return () => { cancelled = true; };
   }, [orgId, list, showOverview]);
-  // Re-load on organism changes, but DEBOUNCE: on a busy node dozens of agents emit 'organisms'
-  // events ~1/sec; a trailing debounce collapses a burst into one reload (the load is now a single
-  // cheap request). `onLiveUpdate` reads the Set-typed domains correctly — never via e.detail directly.
+  // Re-load on organism changes, PACED: on a busy node dozens of agents emit 'organisms' events
+  // ~1/sec; the events of a burst share one reload, and none moves it further away (paced-reload.js). `onLiveUpdate` reads the Set-typed domains correctly — never via e.detail directly.
   // The open access-request inbox reads again too, so a request decided elsewhere shows its answer.
   const liveRef = useRef(load);
   liveRef.current = async () => {
@@ -292,9 +293,9 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
     if (openReqWs) setReqInbox(await orgService.listWorkspaceRequests(orgId, openReqWs));
   };
   useEffect(() => {
-    let timer = null;
-    const off = onLiveUpdate(['organisms'], () => { clearTimeout(timer); timer = setTimeout(() => liveRef.current(), 1500); });
-    return () => { clearTimeout(timer); off(); };
+    const reload = pacedReload(() => liveRef.current(), { waitMs: 1500, pauseMs: 3000 });
+    const off = onLiveUpdate(['organisms'], reload.soon);
+    return () => { reload.stop(); off(); };
   }, []);
 
   const create = async () => {

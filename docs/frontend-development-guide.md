@@ -1075,8 +1075,8 @@ changed.
      Calls are reference-counted.
    - One browser tab holds the connection and relays events to the other tabs over a
      `BroadcastChannel`. A hidden tab does not re-fetch, and catches up once when it is shown again.
-   - `subscribe(domains, fn)` and `onUpdate(fn)` register a listener; changes are collected over a
-     one-second debounce.
+   - `subscribe(domains, fn)` and `onUpdate(fn)` register a listener; changes are collected for one
+     second from the first one.
    - `disconnect()` lowers the count and closes the connection at zero.
 2. The profile shell (`public/views/profile.js`), the home (`views/home/index.js`) and the fleet
    view (`views/fleet.js`) connect on mount and dispatch the window event `aimeat-live-update`, with
@@ -1108,9 +1108,12 @@ useEffect(() => onLiveUpdate(['agent-tasks'], () => loadTasks()), [loadTasks]);
 notification preference tabs.
 
 **The admin shell works differently.** `admin.js` subscribes with `onUpdate()` and reloads its
-`data` prop silently, debounced by 1.5 seconds; a tab that renders `data` is refreshed with it. The
-admin shell does not dispatch `aimeat-live-update`, so on `/v1/admin` an admin tab that loads its own
-data and listens for that event hears only the events that other modules dispatch.
+`data` prop silently; a tab that renders `data` is refreshed with it. One such read is some 40 requests,
+so it goes through `pacedReload()` (`public/js/paced-reload.js`): the first event starts a short wait, the
+later ones join it, and after a read there is a pause of 10 seconds. Use it wherever one event causes a
+heavy read, and never a timer that each event starts again: on a busy node that read never comes. The admin
+shell also dispatches `aimeat-live-update`, so an admin tab that loads its own data listens for it as a
+profile tab does.
 
 **Key files:** `public/lib/live-updates.js` (the connection), `public/views/profile.js` (the event
 dispatcher for the profile tabs), `public/views/admin.js` (the admin reload).

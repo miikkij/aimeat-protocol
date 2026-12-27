@@ -11,6 +11,7 @@
  *   The lib is browser ESM with module state, so each test imports a fresh copy against a fake
  *   EventSource and a fake session, and drives the clock with fake timers.
  * @version-history
+ *   v1.1.0 — 2026-12-27 — Changes that keep coming are told while they come: each one started the wait again.
  *   v1.0.1 — 2026-12-14 — A page location in the stand-in globals: aimeat-live 1.2.1 reads the
  *     node's address from _core/config.js when it loads.
  *   v1.0.0 — 2026-09-13 — Initial.
@@ -81,6 +82,16 @@ async function connected() {
 function frame(src: { onmessage?: (e: { data: string }) => void }, domains: string[]) {
     src.onmessage!({ data: JSON.stringify({ domains }) });
 }
+
+describe('a busy node', () => {
+    it('tells the changes while they keep coming, not when they stop', async () => {
+        const fn = vi.fn();
+        (await live()).subscribe(['memory'], fn);
+        const src = await connected();
+        for (let i = 0; i < 10; i++) { frame(src, ['memory']); await vi.advanceTimersByTimeAsync(900); }
+        expect(fn.mock.calls.length).toBeGreaterThanOrEqual(4);
+    });
+});
 
 describe('minIntervalMs', () => {
     it('delivers a change that arrives inside the interval once the interval has passed', async () => {
