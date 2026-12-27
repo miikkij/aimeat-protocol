@@ -29,6 +29,8 @@
  *   if (await secretHostAskOn(storage, config, ownerGhii)) { ...ask... }
  *   const out = await changeSecretHostAsk({ storage, config }, caller, false, req.auth?.app);
  * @version-history
+ *   v1.0.2 — 2026-12-27 — A setting that cannot be read is an error for whoever reads it, and the send asks the
+ *     owner. It counted as the node's default, which could be off while the owner had it on.
  *   v1.0.1 — 2026-11-28 — The setting change refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, leads 68 and 386 reworked; the approval standard).
  */
@@ -62,13 +64,10 @@ export interface SecretHostAsk {
 
 const asRecord = (v: unknown) => (v && typeof v === 'object' ? v as { on?: unknown; set_by?: unknown; set_at?: unknown } : null);
 
-/** The setting for this account. A read that fails answers the node's default. */
+/** The setting for this account. A read that fails throws: the node's default is not the owner's choice. */
 export async function readSecretHostAsk(storage: Storage, config: Pick<AimeatConfig, 'secretHostAskDefault'>, ownerGhii: string): Promise<SecretHostAsk> {
   const nodeDefault = config.secretHostAskDefault !== false;
-  const row = await storage.getMemory(ownerGhii, secretHostAskKey(localAccountName(ownerGhii))).catch((err: unknown) => {
-    logger.warn('secret host ask: the setting could not be read; the node default applies', { owner: ownerGhii, error: String(err) });
-    return null;
-  });
+  const row = await storage.getMemory(ownerGhii, secretHostAskKey(localAccountName(ownerGhii)));
   const v = asRecord(row?.value);
   if (!v || typeof v.on !== 'boolean') return { on: nodeDefault, defaulted: true, node_default: nodeDefault, set_by: null, set_at: null };
   return {
@@ -77,9 +76,17 @@ export async function readSecretHostAsk(storage: Storage, config: Pick<AimeatCon
   };
 }
 
-/** Whether the first send of this owner's unbound secret to an address an agent chose asks the owner now. */
+/**
+ * Whether the first send of this owner's unbound secret to an address an agent chose asks the owner now.
+ * It asks when the setting cannot be read: the owner may have switched it on where the node's default is off.
+ */
 export async function secretHostAskOn(storage: Storage, config: Pick<AimeatConfig, 'secretHostAskDefault'>, ownerGhii: string): Promise<boolean> {
-  return (await readSecretHostAsk(storage, config, ownerGhii)).on;
+  try {
+    return (await readSecretHostAsk(storage, config, ownerGhii)).on;
+  } catch (err) {
+    logger.warn('secret host ask: the setting could not be read; the owner is asked', { owner: ownerGhii, error: String(err) });
+    return true;
+  }
 }
 
 /** Store the account's choice, server-side (the reserved prefix keeps the memory routes out). */
@@ -97,7 +104,9 @@ export async function writeSecretHostAsk(
   });
   emitChange('ghii', ownerGhii);
   logger.info('Secret host ask set', { event: 'secret_host_ask.set', owner: ownerGhii, on, by });
-  return readSecretHostAsk(deps.storage, deps.config, ownerGhii);
+  // What was stored, not a read of it: a read that fails here would report a change that was made as one
+  // that was not, and leave the request the owner allowed open.
+  return { on, defaulted: false, node_default: deps.config.secretHostAskDefault !== false, set_by: by, set_at: now };
 }
 
 export type SecretHostAskChange =
