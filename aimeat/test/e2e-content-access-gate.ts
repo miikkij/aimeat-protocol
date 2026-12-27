@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-27 — POST /v1/reports joins the open list, with a case: a stranger's report is stored, and its answer is
+ *     the same for an app that exists and for one that does not.
  *   2026-12-26 — /v1/extension-allow is among the page addresses that answer the shell.
  *   2026-12-25 — A shared folder's file by its address (its own signed ticket), and the signed questions of a home
  *     computer's folders join the open list, with a case that a made-up address or an unsigned question gets nothing.
@@ -192,6 +194,9 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/commerce/webhooks/stripe/{}',
     // The stop link of a mailed compliance report (its token), for a reader with no account.
     'POST /v1/public/compliance-report-mail/stop',
+    // A report on content from somebody with no account (services/moderation/public-report.ts): 404 unless the
+    // operator set moderation.public_reports, and its answer never says whether the content exists.
+    'POST /v1/reports',
     // A booking's mailed confirmation link (its token): the GET describes the booking, the POST confirms it.
     'GET /v1/public/bookings/confirm', 'POST /v1/public/bookings/confirm',
     // The public check of a signed record and of an agent mandate, read by their unguessable ids by a
@@ -286,6 +291,8 @@ async function startServer(): Promise<ChildProcess> {
         // The shared anonymous identity is on, so a request with no credential carries one: the
         // gate must refuse it as it refuses no credential at all.
         AIMEAT_ANONYMOUS: 'true',
+        // Anybody may report content here (off by default; e2e-content-review holds the 404).
+        AIMEAT_PUBLIC_REPORTS: 'true',
         AIMEAT_APP_HOST: APP_HOST, AIMEAT_APP_ORIGIN_ENABLED: 'true',
         AIMEAT_PORTFOLIO_HOST: PORTFOLIO_HOST, AIMEAT_PORTFOLIO_ORIGIN_ENABLED: 'true',
         AIMEAT_RL_GLOBAL: '100000', AIMEAT_RL_AUTH: '1000', AIMEAT_RL_WORK: '1000', AIMEAT_RL_MEMORY: '10000',
@@ -347,6 +354,20 @@ async function main() {
                 const got = await json(`/v1/federation/shared-folders${path}`, { method, body: method === 'POST' ? '{}' : undefined });
                 assert((got.status === 401) && !got.body.data, `${method} ${path}: ${got.status} ${JSON.stringify(got.body)}`);
             }
+        });
+
+        await test('a stranger reports an app, and learns nothing about what the closed node has', async () => {
+            const report = (file: string) => json('/v1/reports', { method: 'POST', body: JSON.stringify({ url: `${BASE}/v1/apps/${owner}/${file}`, reason: 'illegal' }) });
+            const words = (r: { status: number; body: any }) => `${r.status} ${JSON.stringify({ ...r.body.data, reference: '' })}`;
+            const real = await report(filename);
+            const madeUp = await report('never-published.html');
+            assert(real.status === 201 && /^[0-9a-f]{16}$/.test(real.body.data?.reference ?? ''), `a stranger's report: ${real.status} ${JSON.stringify(real.body.error)}`);
+            assert(words(real) === words(madeUp), `the answer tells them apart: ${words(real)} | ${words(madeUp)}`);
+            const count = `/v1/flags/summary/app/${encodeURIComponent(`${owner}/${filename}`)}`;
+            const stored = await json(count, { headers: { Authorization: `Bearer ${token}` } });
+            assert(stored.status === 200 && stored.body.data.totalFlags === 1, `the stored report: ${stored.status} ${JSON.stringify(stored.body)}`);
+            const stranger = await json(count);
+            assert(stranger.status === 401 && stranger.body.error?.code === 'SIGN_IN_REQUIRED', `a stranger reads the count: ${stranger.status}`);
         });
 
         await test('an account reads the API; the same read without one is refused', async () => {

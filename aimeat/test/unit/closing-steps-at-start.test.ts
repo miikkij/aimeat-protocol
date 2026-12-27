@@ -12,6 +12,7 @@
  *   its name and the boot it draws when it loads (services/process-lease.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/closing-steps-at-start.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-27 — The page uses its data model, which the first publish asks for now; no assertion changed.
  *   v1.0.1 — 2026-12-26 — The setup makes alice's account, which a publish asks for now; no assertion changed.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 77, F-5b6f8e418d).
  */
@@ -35,7 +36,7 @@ const PAGE = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
   + `<title>Lent</title><script type="application/json" id="aimeat-model">${JSON.stringify({
     app: 'lent', what: 'From the model.', usedFor: 'x',
     kinds: { loan: { label: 'Loan', store: 'mine', why: 'w', fields: { thing: { type: 'text', label: 'Thing' } } } },
-  })}</script></head><body><main>Lent</main></body></html>`;
+  })}</script></head><body><main>Lent</main><script>AIMEAT.data.model();</script></body></html>`;
 
 let storage: SqliteStorage;
 let config: AimeatConfig;
