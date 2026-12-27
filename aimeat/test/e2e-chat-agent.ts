@@ -36,6 +36,9 @@
  *   cd aimeat && node --import tsx test/e2e-chat-agent.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=chat-agent
  * @version-history
+ *   2026-12-27 — Two cases follow the decided behaviour of the shared process, which ends when a conversation
+ *     it ran is deleted: another conversation goes on in a new process, and the two owners of the r55 case
+ *     talk on the same one. Their setup no longer matched production.
  *   2026-12-25 — The kept attachments are compared with what was sent.
  *   2026-12-22 -- The set starts at 28020: its fourth port was 28303, the node of e2e-email-graph.
  *   2026-11-07 -- An agent that dies mid-turn ends it with CHAT_AGENT_STOPPED in the person's words. The broken-binary turn asserts CHAT_AGENT_DOWN in the person's words and the reason under the status's `technical`; it asserted the process's English line, which the change takes out of the conversation (Jouni, 2026-11-07: the setup matched the old behaviour, not a defect).
@@ -227,6 +230,19 @@ async function turn(threadId: string, body: Record<string, unknown>): Promise<St
     return parseEvents(await res.text());
 }
 
+/** A turn that must be answered: it ends as done, or the test fails with what it ended as. */
+async function answered(threadId: string, text: string, what: string): Promise<void> {
+    const last = (await turn(threadId, { text })).at(-1);
+    assert(last?.kind === 'done', `${what}, got ${JSON.stringify(last)}`);
+}
+
+/** A new conversation of the person whose token is in use; answers its id. */
+async function newThread(title: string): Promise<string> {
+    const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title }) }));
+    assert(created.status === 201, `create ${created.status}`);
+    return created.body.data.thread.id as string;
+}
+
 /**
  * Start a turn, wait for the agent to say something, then leave, which is what Stop does.
  *
@@ -305,9 +321,7 @@ async function run(): Promise<void> {
         assert(body.data.enabled === true, `the node reports an agent, got ${JSON.stringify(body.data.enabled)}`);
         assert(body.data.note === undefined, `a configured node explains nothing away, got ${body.data.note}`);
         assert(body.data.model === 'fake/model-1', `it names the model the operator chose, got ${body.data.model}`);
-        const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title: 'agent' }) }));
-        assert(created.status === 201, `create ${created.status}`);
-        threadId = created.body.data.thread.id;
+        threadId = await newThread('agent');
     });
 
     await test('a turn streams the thinking, the words, the tool call and a verdict', async () => {
@@ -585,8 +599,7 @@ async function run(): Promise<void> {
     // These two hold what the node does about it with a model that never stops on its own.
 
     await test('a turn that keeps calling tools is stopped, asked for an answer, and answers', async () => {
-        const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title: 'loop' }) }));
-        const loopThread = created.body.data.thread.id as string;
+        const loopThread = await newThread('loop');
         const prompts = peerRequests('session/prompt').length;
         const events = await turn(loopThread, { text: 'LOOPTOOLS: find my CRM', lang: 'en' });
         const kinds = events.map((e) => e.kind);
@@ -623,8 +636,7 @@ async function run(): Promise<void> {
     // FAILED FIRST: crew68 answered "Kello on 02:42 UTC" at 04.42 Finnish time, because the turn
     // carried no time at all and the model read its own UTC clock.
     await test('the turn note gives the person\'s local time in the zone their browser sent, and UTC when the zone is unknown', async () => {
-        const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title: 'clock' }) }));
-        const clockThread = created.body.data.thread.id as string;
+        const clockThread = await newThread('clock');
         const firstNote = () => {
             const p = peerRequests('session/prompt').at(-1)!;
             return (p.params.prompt as any[]).map((b) => b.text ?? '').join('\n');
@@ -640,8 +652,7 @@ async function run(): Promise<void> {
     });
 
     await test('a turn that does not answer even when asked is ended by the node, in the person\'s language', async () => {
-        const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title: 'loop all' }) }));
-        const loopThread = created.body.data.thread.id as string;
+        const loopThread = await newThread('loop all');
         const events = await turn(loopThread, { text: 'LOOPALL: find my CRM', lang: 'fi' });
         const guards = events.filter((e) => e.kind === 'guard');
         assert(guards.length === 2 && guards[0].phase === 'wrap_up' && guards[1].phase === 'stopped',
@@ -678,9 +689,9 @@ async function run(): Promise<void> {
         const flag = `${node!.peerLog}.fail-aimeat`;
         writeFileSync(flag, '1');
         try {
-            const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title: 'no tools' }) }));
+            const id = await newThread('no tools');
             const prompts = peerRequests('session/prompt').length;
-            const events = await turn(created.body.data.thread.id, { text: 'list my organisms', lang: 'fi' });
+            const events = await turn(id, { text: 'list my organisms', lang: 'fi' });
             const end = events.at(-1)!;
             assert(end.kind === 'error' && end.code === 'CHAT_TOOLS_NOT_CONNECTED', `the turn ends with the refusal, got ${JSON.stringify(end)}`);
             assert(end.message === 'En saanut yhteyttä AIMEAT-työkaluihisi, joten en aloittanut. Yritä hetken päästä uudelleen.',
@@ -760,11 +771,6 @@ async function run(): Promise<void> {
             protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e-chat-agent', version: '1' },
         } }),
     })).status;
-    const newThread = async (title: string): Promise<string> => {
-        const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title }) }));
-        assert(created.status === 201, `create ${created.status}`);
-        return created.body.data.thread.id as string;
-    };
     const waitFor401 = async (bearer: string): Promise<number> => {
         const deadline = Date.now() + 5_000;
         let status = await tokenStatus(bearer);
@@ -774,42 +780,47 @@ async function run(): Promise<void> {
 
     await test('a reset ends the token of the session it leaves behind; the new session\'s token works (secaudit2026oct26)', async () => {
         const id = await newThread('token-reset');
-        const first = await turn(id, { text: 'hello for the reset token' });
-        assert(first.at(-1)!.kind === 'done', `the first turn ran, got ${JSON.stringify(first.at(-1))}`);
+        await answered(id, 'hello for the reset token', 'the first turn ran');
         const old = tokenOf(peerRequests('session/new').at(-1));
         assert(await tokenStatus(old) !== 401, 'the live session\'s token works');
         const reset = await json(`/v1/chat/threads/${id}/reset`, authed({ method: 'POST' }));
         assert(reset.status === 200, `reset ${reset.status}`);
-        const after = await turn(id, { text: 'after the reset' });
-        assert(after.at(-1)!.kind === 'done', `the turn after the reset ran, got ${JSON.stringify(after.at(-1))}`);
+        await answered(id, 'after the reset', 'the turn after the reset ran');
         const fresh = tokenOf(peerRequests('session/new').at(-1));
         assert(fresh !== old, 'the new session has a token of its own');
         assert(await waitFor401(old) === 401, `the old session's token is refused, got ${await tokenStatus(old)}`);
         assert(await tokenStatus(fresh) !== 401, 'the new session\'s token works');
     });
 
-    await test('deleting a conversation ends its session\'s token; another conversation\'s token keeps working (secaudit2026oct26)', async () => {
+    await test('deleting a conversation ends its session\'s token and the shared process; another conversation goes on in a new one (secaudit2026oct26, F-33a6bbc058)', async () => {
+        // This node runs on the shared key, where one process holds every conversation's text in its
+        // folder. A delete ends that process after its turns, so the text goes with the folder, and the
+        // token of every session it held ends with it (services/chat/session.ts endChatSession). On the
+        // node route a delete leaves the person's own process running
+        // (test/unit/chat-shared-process-retire.test.ts).
         const kept = await newThread('token-kept');
-        const keptTurn = await turn(kept, { text: 'a conversation that stays' });
-        assert(keptTurn.at(-1)!.kind === 'done', `the kept conversation's turn ran, got ${JSON.stringify(keptTurn.at(-1))}`);
+        await answered(kept, 'a conversation that stays', 'the kept conversation\'s turn ran');
         const keptToken = tokenOf(peerRequests('session/new').at(-1));
         const gone = await newThread('token-deleted');
-        const goneTurn = await turn(gone, { text: 'a conversation that goes' });
-        assert(goneTurn.at(-1)!.kind === 'done', `the deleted conversation's turn ran, got ${JSON.stringify(goneTurn.at(-1))}`);
+        await answered(gone, 'a conversation that goes', 'the deleted conversation\'s turn ran');
         const goneToken = tokenOf(peerRequests('session/new').at(-1));
         assert(await tokenStatus(goneToken) !== 401, 'its token works while the conversation exists');
         const del = await json(`/v1/chat/threads/${gone}`, authed({ method: 'DELETE' }));
         assert(del.status === 200, `delete ${del.status}`);
         assert(await waitFor401(goneToken) === 401, `the deleted conversation's token is refused, got ${await tokenStatus(goneToken)}`);
-        assert(await tokenStatus(keptToken) !== 401, 'the other conversation\'s token still works');
-        const again = await turn(kept, { text: 'still here' });
-        assert(again.at(-1)!.kind === 'done', `the kept conversation still runs, got ${JSON.stringify(again.at(-1))}`);
+        assert(await waitFor401(keptToken) === 401, `the ended process's other session token is refused, got ${await tokenStatus(keptToken)}`);
+        const starts = peerRequests('initialize').length;
+        await answered(kept, 'still here', 'the kept conversation still runs');
+        assert(peerRequests('initialize').length === starts + 1, `on a new process, got ${peerRequests('initialize').length - starts} started`);
+        const freshToken = tokenOf(peerRequests('session/new').at(-1));
+        assert(freshToken !== keptToken && await tokenStatus(freshToken) !== 401, 'on a new session whose token works');
+        const said = (await readThread(kept)).turns.map((t: any) => String(t.text));
+        assert(said.includes('a conversation that stays') && said.includes('still here'), `and keeps what was said before, got ${JSON.stringify(said)}`);
     });
 
     await test('deleting a conversation says whether the chat tool keeps its own copy (secaudit2026oct26 round 8c)', async () => {
         const talked = await newThread('copy-kept');
-        const t1 = await turn(talked, { text: 'words the chat tool has seen' });
-        assert(t1.at(-1)!.kind === 'done', `the turn ran, got ${JSON.stringify(t1.at(-1))}`);
+        await answered(talked, 'words the chat tool has seen', 'the turn ran');
         const del = await json(`/v1/chat/threads/${talked}`, authed({ method: 'DELETE' }));
         assert(del.status === 200 && del.body.data.deleted === true, `delete ${del.status}`);
         assert(del.body.data.chat_tool_copy === 'kept', `the answer says the chat tool keeps its copy: ${JSON.stringify(del.body.data)}`);
@@ -839,17 +850,17 @@ async function run(): Promise<void> {
         // On the shared key one process holds every person's sessions. The thread record that names a
         // conversation's session is the person's own memory, so they can write any id into it; the
         // node keeps who it opened each session for and resumes it for nobody else (secaudit 2026-10).
+        // The first owner speaks first: a delete above ended the process their earlier session was on, and
+        // the case is about two owners on the SAME process.
+        await answered(threadId, 'on the process that runs now', 'the first owner\'s turn runs');
         const firstToken = token;
         const firstStamp = String((await readThread(threadId)).gooseSessionId ?? '');
         assert(firstStamp.includes(':'), `the first owner's thread names a stamped session, got ${JSON.stringify(firstStamp)}`);
         const firstSession = firstStamp.split(':').slice(1).join(':');
         token = await registerOwner(`chatplant${Date.now() % 100000}`);
         try {
-            const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title: 'mine' }) }));
-            assert(created.status === 201, `create ${created.status}`);
-            const mine = created.body.data.thread.id as string;
-            const own = await turn(mine, { text: 'hello from the second owner' });
-            assert(own.at(-1)!.kind === 'done', `the second owner's own first turn runs, got ${JSON.stringify(own.at(-1))}`);
+            const mine = await newThread('mine');
+            await answered(mine, 'hello from the second owner', 'the second owner\'s own first turn runs');
             assert(peerRequests('session/prompt').at(-1)!.params.sessionId !== firstSession, 'on a session of their own');
 
             const key = `chat.thread.${mine}`;
@@ -863,33 +874,28 @@ async function run(): Promise<void> {
             assert(put.status === 200, `the owner may still write their own record: ${put.status}`);
 
             const opened = peerRequests('session/new').length;
-            const planted = await turn(mine, { text: 'second turn from the second owner' });
-            assert(planted.at(-1)!.kind === 'done', `the second owner's chat keeps working, got ${JSON.stringify(planted.at(-1))}`);
+            await answered(mine, 'second turn from the second owner', 'the second owner\'s chat keeps working');
             const sent = peerRequests('session/prompt').at(-1)!.params.sessionId;
             assert(sent !== firstSession, 'the turn must not go into the session opened for the first owner');
             assert(peerRequests('session/new').length === opened + 1, `a fresh session was opened, got ${peerRequests('session/new').length - opened}`);
 
-            const again = await turn(mine, { text: 'and once more' });
-            assert(again.at(-1)!.kind === 'done', 'the next turn runs');
+            await answered(mine, 'and once more', 'the next turn runs');
             assert(peerRequests('session/prompt').at(-1)!.params.sessionId === sent, 'and resumes that fresh session');
             assert(peerRequests('session/new').length === opened + 1, 'without opening another');
         } finally {
             token = firstToken;
         }
-        const back = await turn(threadId, { text: 'still on mine?' });
-        assert(back.at(-1)!.kind === 'done', 'the first owner\'s turn runs');
+        await answered(threadId, 'still on mine?', 'the first owner\'s turn runs');
         assert(peerRequests('session/prompt').at(-1)!.params.sessionId === firstSession, 'on the first owner\'s own session, resumed');
     });
 
     await test('a process that dies takes its sessions\' tokens with it (secaudit2026oct26)', async () => {
         const id = await newThread('token-death');
-        const first = await turn(id, { text: 'hello before the fall' });
-        assert(first.at(-1)!.kind === 'done', `the turn ran, got ${JSON.stringify(first.at(-1))}`);
+        await answered(id, 'hello before the fall', 'the turn ran');
         const before = tokenOf(peerRequests('session/new').at(-1));
         const died = await turn(id, { text: 'DIENOW: fall over please' });
         assert(died.at(-1)!.kind === 'error', `the agent died, got ${JSON.stringify(died.at(-1))}`);
-        const next = await turn(id, { text: 'are you back again?' });
-        assert(next.at(-1)!.kind === 'done', `a fresh process answers, got ${JSON.stringify(next.at(-1))}`);
+        await answered(id, 'are you back again?', 'a fresh process answers');
         assert(await waitFor401(before) === 401, `the dead process's session token is refused, got ${await tokenStatus(before)}`);
         assert(await tokenStatus(tokenOf(peerRequests('session/new').at(-1))) !== 401, 'the fresh session\'s token works');
     });
@@ -908,8 +914,7 @@ async function run(): Promise<void> {
         token = await registerOwner(`chatbrk${Date.now() % 100000}`);
         const { body } = await json('/v1/chat/status', authed());
         assert(body.data.enabled === true, `configuration is what enabled means, got ${JSON.stringify(body.data.enabled)}`);
-        const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({}) }));
-        brokenThread = created.body.data.thread.id;
+        brokenThread = await newThread('no agent here');
     });
 
     await test('…and a turn on it fails THAT TURN, rather than taking the node down', async () => {
@@ -980,9 +985,7 @@ async function runNodeRoute(): Promise<void> {
         for (const who of ['a', 'b'] as const) {
             owners[who].token = await registerOwner(owners[who].name);
             as(who);
-            const created = await json('/v1/chat/threads', authed({ method: 'POST', body: JSON.stringify({ title: 'route' }) }));
-            assert(created.status === 201, `create ${created.status}`);
-            owners[who].thread = created.body.data.thread.id;
+            owners[who].thread = await newThread('route');
         }
         as('a');
         const before = await json('/v1/chat/status', authed());
