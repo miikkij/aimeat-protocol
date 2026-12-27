@@ -8,13 +8,15 @@
  *     next ten, until the keyspace ends;
  *   - the tag and flag filters, the bin and an expired row are applied before the LIMIT;
  *   - a many-owner listing pages by key and then owner, and `afterOwner` continues inside one key;
- *   - without limit and after, a listing returns what it returned before, every match;
+ *   - without limit and after, a listing returns every match in the same order, also after one of its
+ *     rows was written again, which moves the row in a PostgreSQL table;
  *   - on SQLite the LIMIT is in the statement (the rows never reach JavaScript);
  *   - GET /v1/memory's bounded listing (services/memory/list-page.ts) reads the values of its page
  *     only, and its byte sum equals the sum of JSON.stringify of each shown value, the credential
  *     mask included.
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/memory-list-page.test.ts
  * @version-history
+ *   2026-12-27 — The order of a listing without limit and after.
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C1).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -113,9 +115,33 @@ describe('MemoryListOpts limit and key cursor (codebase analysis 2026-11-03, ite
     expect(same(r)).toEqual([['big.0502', { k: 'big.0502' }], ['big.0504', { k: 'big.0504' }], ['big.0506', { k: 'big.0506' }]]);
   });
 
-  it('without limit and after, the listing returns every match, as before', async () => {
+  it('without limit and after, the listing returns every match', async () => {
     const r = await onEach(async (s) => (await s.listMemoryMeta(big, { prefix: 'big.' })).map(m => m.key).sort());
     expect(same(r)).toHaveLength(500);
+  });
+
+  it('without limit and after, every listing has the order of a page, and a row written again keeps its place', async () => {
+    const other = owner('other');
+    const r = await onEach(async (s) => {
+      for (const key of ['p.c', 'p.a', 'p.B']) await s.setMemory(mem(other, key));
+      await s.setMemory(mem(other, 'p.a', { value: { k: 'again' } }));
+      await s.setMemory(mem(big, 'big.0002', { value: { k: 'big.0002' } }));
+      return {
+        values: (await s.listMemory(big)).map(m => m.key),
+        meta: (await s.listMemoryMeta(big)).map(m => m.key),
+        prefix: (await s.listMemory(other, { prefix: 'p.' })).map(m => m.key),
+        manyValues: (await s.listMemoryForOwners([other, big])).map(m => m.key),
+        manyMeta: (await s.listMemoryMetaForOwners([other, big])).map(m => m.key),
+      };
+    });
+    const out = same(r);
+    const byBytes = (keys: string[]) => [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    expect(out.values).toHaveLength(1000);
+    expect(out.values).toEqual(byBytes(out.values));
+    expect(out.meta).toEqual(out.values);
+    expect(out.prefix).toEqual(['p.B', 'p.a', 'p.c']);
+    expect(out.manyValues).toEqual(byBytes([...out.values, ...out.prefix]));
+    expect(out.manyMeta).toEqual(out.manyValues);
   });
 });
 

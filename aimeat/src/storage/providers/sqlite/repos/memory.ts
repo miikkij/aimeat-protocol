@@ -85,7 +85,7 @@ export function deleteExpiredMemory(db: Database.Database, nowIso: string): numb
 
 /**
  * The page of a keyspace listing (MemoryListOpts `limit`, `after`) as SQL, or null when the caller
- * asked for every row (the query is then the one it always was). On the paged path the tag and flag
+ * asked for every row (allPaged then adds the order alone). On the paged path the tag and flag
  * filters, which the unpaged path applies in JavaScript, and the TTL test move into SQL, so the LIMIT
  * counts only rows the caller keeps; the order is key and then owner, BINARY, as PostgreSQL's
  * COLLATE "C". `where` has a leading ` AND` and goes before `tail`, which holds ORDER BY and LIMIT.

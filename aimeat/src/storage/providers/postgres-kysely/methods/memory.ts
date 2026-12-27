@@ -9,6 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-27 — A listing without a page has the page's order: a row written again moved in the list.
  *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
@@ -126,13 +127,14 @@ function applyList(q: any, opts?: ListOpts) {
 
 /**
  * The page of a keyspace listing (MemoryListOpts `limit`, `after`), in SQL: live rows only, the key
- * cursor, byte order of key and then owner (COLLATE "C", the order SQLite's BINARY gives), and the
- * LIMIT. Without either option the query is the one it always was, in the order the database returns.
+ * cursor, and the LIMIT. Every listing, with a page or without, is in byte order of key and then owner
+ * (COLLATE "C", the order SQLite's BINARY gives): PostgreSQL promises no order of its own.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function applyPage(q: any, opts?: ListOpts) {
-  if (opts?.limit === undefined && opts?.after === undefined) return q;
-  q = liveSql(q, new Date());
+  const ordered = q.orderBy(sql`"key" COLLATE "C"`).orderBy(sql`"ownerGaii" COLLATE "C"`);
+  if (opts?.limit === undefined && opts?.after === undefined) return ordered;
+  q = liveSql(ordered, new Date());
   const after = opts.after;
   if (after !== undefined) {
     const afterOwner = opts.afterOwner;
@@ -144,7 +146,6 @@ function applyPage(q: any, opts?: ListOpts) {
         eb.and([eb('key', '=', after), eb(sql`"ownerGaii" COLLATE "C"`, '>', afterOwner)]),
       ]));
   }
-  q = q.orderBy(sql`"key" COLLATE "C"`).orderBy(sql`"ownerGaii" COLLATE "C"`);
   return opts.limit === undefined ? q : q.limit(Math.max(0, Math.floor(opts.limit)));
 }
 

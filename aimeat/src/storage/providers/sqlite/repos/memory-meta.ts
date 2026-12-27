@@ -7,6 +7,7 @@
  * @structure META_COLS · keptColumn · flagsAndOrigins · rowToMeta · allPaged
  * @usage import { META_COLS, rowToMeta, allPaged } from '../repos/memory-meta.js';   // in ../methods/memory.ts
  * @version-history
+ *   2026-12-27 — allPaged: a listing without a page is in the page's order.
  *   2026-12-27 — flagsAndOrigins keeps the count of a row in the bin (security review portion 72/73, 72-3).
  *   2026-12-26 — keptColumn and flagsAndOrigins, for setMemory's UPDATE (security review portion 72, C2).
  *   v1.0.0 — 2026-11-04 — Moved unchanged out of methods/memory.ts, which passed the 800-line limit when
@@ -57,9 +58,9 @@ export function rowToMeta(row: Record<string, unknown>): MemoryMetaRow {
   };
 }
 
-/** A keyspace listing's statement run unpaged, as it always was, or with the page memoryPageSql builds. */
+/** A keyspace listing's statement run unpaged, or with the page memoryPageSql builds: by key and then owner either way. */
 export function allPaged(db: SqliteStorage['db'], sql: string, params: unknown[], opts: MemoryListOpts | undefined): Record<string, unknown>[] {
   const page = memoryPageSql(opts, new Date().toISOString());
-  if (!page) return db.prepare(sql).all(...params) as Record<string, unknown>[];
+  if (!page) return db.prepare(sql + ' ORDER BY key, ownerGaii').all(...params) as Record<string, unknown>[];
   return db.prepare(sql + page.where + page.tail).all(...params, ...page.whereParams, ...page.tailParams) as Record<string, unknown>[];
 }

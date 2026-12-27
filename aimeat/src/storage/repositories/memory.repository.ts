@@ -14,6 +14,7 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-27 — MemoryListOpts: a listing without a page has an order too, by key and then owner.
  *   2026-12-27 — The flag count of a deleted record follows its key while it is in the bin (security review portion 72/73, 72-3).
  *   2026-12-26 — setMemory states what a write that names no flag count or no origins keeps (security review portion 72, C2).
  *   2026-12-26 — skillVersionBytes, and the byte sums leave the kept skill versions out (Jouni, 2026-12-26).
@@ -110,10 +111,10 @@ export interface MemoryMetaRow {
 
 /**
  * The filters of a keyspace listing ({@link MemoryRepository.listMemory} and its three siblings), and
- * the page. Without `limit` and `after` a listing returns every match in the order the database
- * returns them, as it always has. With either, the page is taken in SQL on both providers: live rows
- * only, ordered by key and then owner in byte order (PostgreSQL `COLLATE "C"`, SQLite BINARY), the
- * tag and flag filters applied before the LIMIT, so the LIMIT counts only rows the caller keeps.
+ * the page. Every listing is ordered by key and then owner in byte order on both providers (PostgreSQL
+ * `COLLATE "C"`, SQLite BINARY), so a list a person reads keeps its order when a row is written again.
+ * Without `limit` and `after` it returns every match. With either, the page is taken in SQL: live rows
+ * only, the tag and flag filters applied before the LIMIT, so it counts only rows the caller keeps.
  */
 export interface MemoryListOpts {
   prefix?: string;
