@@ -34,6 +34,7 @@
  *   const compiled = await getCsmCompiled(storage, 'alice.sensor');  // { name, version, jsonSchema, hash }
  *   const out = await createCsmAs({ storage, config }, caller, { yaml });  // { ok, status, data } | refusal
  * @version-history
+ *   2026-12-27 — A closed account's CSM answers as a missing one (consumer accounts phase 5).
  *   2026-12-26 — A new CSM and a new version are stored with their lock while the account stands
  *     (accountsNow), so neither names an account erased beside the write (security review portion 65).
  *   2026-12-26 — A CSM and its lock are stored together, only while the registering account stands:
@@ -66,7 +67,7 @@ import { accountsNow } from '../account/late-write.js';
 import { parseCsm, validateCsm, csmToJsonSchema, type CsmDefinition } from './csm-parser.js';
 import { inferCsmFromSample } from './infer.js';
 import { parseAudience, formatAudience, isOrganismMember } from '../audience.js';
-import { isRegisteringAccount, csmMayReadAs, csmLockHiddenFrom } from './readers.js';
+import { isRegisteringAccount } from './readers.js';
 import { csmVisibilityDefault } from '../content-defaults.js';
 import { operatorOverride } from '../operator/override.js';
 import { operatorActor, recordOperatorAction } from '../operator-record/access-audit.js';
@@ -77,6 +78,7 @@ import { localAccountOf } from '../../utils/gaii.js';
 import { isOwnersLock } from '../component-memory/package-component-collisions.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { logger } from '../../utils/logger.js';
+import { csmShownTo, csmLockRowShownTo } from './readers.js';
 
 /** The permission word that lets an agent or an app make and change its account's CSMs. */
 export const CSM_WRITE_SCOPE = 'csm:write';
@@ -234,7 +236,7 @@ function writerAccount(caller: CallerContext): string | null {
 
 /** May this caller (null: nobody signed in) read the CSM? The registering account always may (services/csm/readers.ts). */
 export async function csmMayRead(storage: Storage, record: CsmRecord, viewer: CallerContext | null): Promise<boolean> {
-  return csmMayReadAs(storage, record, viewer ? viewer.auth : null);
+  return csmShownTo(storage, record, viewer ? viewer.auth : null);
 }
 
 /**
@@ -243,7 +245,7 @@ export async function csmMayRead(storage: Storage, record: CsmRecord, viewer: Ca
  * of 2026-11-07); every other row stays public metadata, as before (secaudit2026nov08 round 14).
  */
 export async function csmLockShownTo(storage: Storage, keyPattern: string, viewer: CallerContext | null): Promise<boolean> {
-  return !(await csmLockHiddenFrom(storage, keyPattern, viewer ? viewer.auth : null));
+  return csmLockRowShownTo(storage, keyPattern, viewer ? viewer.auth : null);
 }
 
 /** The visibility as this viewer may read it: the owner sees the organism's id, others its level. */

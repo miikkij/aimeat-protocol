@@ -16,6 +16,7 @@
  * @version-history
  *   2026-12-27 — MemoryListOpts: a listing without a page has an order too, by key and then owner.
  *   2026-12-27 — The flag count of a deleted record follows its key while it is in the bin (security review portion 72/73, 72-3).
+ *   2026-12-27 — searchText and listAllMemory take leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — setMemory states what a write that names no flag count or no origins keeps (security review portion 72, C2).
  *   2026-12-26 — skillVersionBytes, and the byte sums leave the kept skill versions out (Jouni, 2026-12-26).
  *   2026-12-26 — holdMemoryAtVersions: many rows held at the versions that were read, for a publish that
@@ -163,6 +164,8 @@ export interface MemoryTextSearchOpts {
   /** Archived-row handling. Default `exclude` (live FTS index only) → archived content never leaks into
    *  a normal librarian search; `only` searches the archive index; `include` searches both. */
   archived?: ArchiveFilter;
+  /** Leave out the records of closed accounts (storage/withheld-state.ts), so a public search's `limit` counts only what it shows. */
+  leaveOutWithheld?: boolean;
 }
 
 /** A place in the (key, owner) order of the cross-owner listings: the last row of the page before. */
@@ -480,8 +483,11 @@ export interface MemoryRepository {
    * To read everything in pages, pass `after`, the last row of the page before: it stays true while
    * other writers insert and delete, which an `offset` does not. In key order only (not with
    * `newestFirst`). `total` counts every match, also those before `after`.
+   *
+   * `leaveOutWithheld` leaves out the records of closed accounts (storage/withheld-state.ts), for a public
+   * list: the limit and the total then count only what the list shows.
    */
-  listAllMemory(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryRecord[]; total: number }>;
+  listAllMemory(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean }): Promise<{ items: MemoryRecord[]; total: number }>;
   /**
    * {@link listAllMemory} as value-free META rows — same filters and windowing, but the DB projects
    * only the metadata columns (see {@link listMemoryMeta}). For cross-owner scans that decide FROM
@@ -489,7 +495,7 @@ export interface MemoryRepository {
    * full `organism.*` values per tick when all it needed was keys, updatedAt, and a handful of
    * config records it then fetches with getMemory.
    */
-  listAllMemoryMeta(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryMetaRow[]; total: number }>;
+  listAllMemoryMeta(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean }): Promise<{ items: MemoryMetaRow[]; total: number }>;
   /**
    * List archived prior versions of a TRACKABLE memory key, newest version first. Only keys marked
    * `trackable` accumulate history (the latest value always lives in `getMemory`). Empty for keys that

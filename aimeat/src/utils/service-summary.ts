@@ -17,6 +17,7 @@
  * @usage
  *   import { computeServiceSummary, computeSummaryHash } from '../utils/service-summary.js';
  * @version-history
+ *   2026-12-27 — The summary leaves out what the node withholds (consumer accounts phase 5).
  *   2026-12-25 — The code that added the 3.x `price` mirror to this node's own summary is gone.
  *   2026-12-23 — readServiceSummary: a peer's summary with a wrong shape loses its own entries only
  *     (security review portion 48).
@@ -29,6 +30,8 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { publicBoards } from '../services/catalogue/catalogue-read.js';
+import { withoutWithheld, standingActions, standingAgents } from '../storage/withheld.js';
 
 export interface ServiceSummaryAction {
     id: string;
@@ -84,12 +87,12 @@ export async function computeServiceSummary(
     config: AimeatConfig,
     storage: Storage,
 ): Promise<ServiceSummary> {
-    // Fetch all items and filter for federated ones
+    // Fetch all items and filter for federated ones, without what the node withholds from everyone
     const [allActions, allAgents, allBoards, allCsms] = await Promise.all([
-        storage.listActions(),
-        storage.listAgents(),
-        storage.listBoards(),
-        storage.listCsms(),
+        storage.listActions().then(standingActions),
+        storage.listAgents().then(standingAgents),
+        storage.listBoards().then(publicBoards),
+        storage.listCsms().then(all => withoutWithheld(all, c => c.registeredBy)),
     ]);
 
     const actions: ServiceSummaryAction[] = allActions
@@ -111,7 +114,7 @@ export async function computeServiceSummary(
         }));
 
     const boards: ServiceSummaryBoard[] = allBoards
-        .filter(b => b.federate === true && b.visibility === 'public')
+        .filter(b => b.federate === true)
         .map(b => ({
             id: b.id,
             name: b.name,

@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-27 -- GET /v1/pub answers a closed account's public and members files, and a decided app's
+ *     pictures, as missing; a share, a consent and a contract still open them (consumer accounts phase 5).
  *   2026-12-25 -- `ext/<name>/...` read from a published app is the file of the extension the app means
  *     (services/component-address/address.ts readExtensionFile).
  *   2026-12-22 -- An outside party's download address lives as long as any other reader's who does not own
@@ -254,6 +256,7 @@ import { storageFilesListRouter, storePlaceOf } from './storage-files-list.js';
 import { storageDeleteRouter } from './storage-files-delete.js';
 import { partyPubReader } from './pub-party-read.js';
 import { riskForRead, fileRiskItem, heldFromReader } from '../services/content/risk-read.js';
+import { fileDecided, readTierOf } from '../services/stored-files/withheld-file.js';
 
 export function storageFilesRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -592,7 +595,8 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // other file gets the handle with a note saying why.
         const mode = Array.isArray(req.query.mode) ? req.query.mode[0] : req.query.mode;
         const handleMode = mode === 'handle' || mode === 'inline';
-        const sendHandle = async (accessorGaii: string, prov: ServedProvenance | undefined): Promise<void> => {
+        // `open`: only the file's public or members visibility let this reader in (services/stored-files/download-token.ts).
+        const sendHandle = async (accessorGaii: string, prov: ServedProvenance | undefined, open: boolean): Promise<void> => {
             if (mode === 'inline' && file.size <= INLINE_MAX_BYTES && isInlineableMime(file.mimeType)) {
                 const whole = await storage.getStorageFile(gaii, key);
                 if (whole) {
@@ -613,7 +617,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             }
             const ttl = accessorGaii === gaii ? OWN_HANDLE_TTL_SECONDS : FOREIGN_HANDLE_TTL_SECONDS;
             const token = await generateDownloadToken(
-                { sub: gaii, key, mimeType: file.mimeType, size: file.size, version: file.createdAt, filename: requestedFilename(req) }, ttl,
+                { sub: gaii, key, mimeType: file.mimeType, size: file.size, version: file.createdAt, filename: requestedFilename(req), open: open && !sameAccount }, ttl,
             );
             res.json(success(config.nodeId, {
                 ref: `${gaii}/${key}`, owner_gaii: gaii, key, mode: 'handle',
@@ -653,13 +657,21 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // narrowed or withdrawn, and the API refuses the same reader (F-fb89fd1c88). A file stored
         // below public still goes to the consent rules below.
         if (pkg.kind === 'closed' && file.visibility === 'public') { absent(); return; }
+        // A closed account's public file is read as a private one, so a share or a consent still opens it
+        // (services/stored-files/withheld-file.ts). A package's own file was decided above, on the package.
+        const byRight = party !== 'none' || !!contract;
+        const account = signedIn && !isForeignPrincipal(req.auth) ? req.auth!.owner : null;
+        // One file of an open package may be decided against by itself; a contract or a share still reads it.
+        if (pkg.kind === 'open' && !byRight && fileDecided(gaii, key, file.visibility, account)) { absent(); return; }
+        const tier = pkg.kind === 'open' ? file.visibility : readTierOf(gaii, key, file.visibility, account);
+        const withheld = tier !== file.visibility;
         if (pkg.kind === 'open' && file.visibility !== 'public') {
             if (await hiddenFromCaller()) { absent(); return; }
             const viewer = req.auth?.sub ? resolveIdentity(req.auth, config.nodeId) : gaii;
             const prov = await markProvenance(res, file, !!req.auth?.sub && viewer === gaii);
             // An outside party has no session and is not the owner: its handle outlives a stopped party or an
             // ended share by the short lifetime of every reader who does not own the file.
-            if (handleMode) { await sendHandle(partySub ?? viewer, prov); return; }
+            if (handleMode) { await sendHandle(partySub ?? viewer, prov, !byRight && file.visibility === 'members'); return; }
             res.setHeader('Cache-Control', 'private, max-age=300');
             if (!await serveStoredFile(res, named, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found'));
@@ -669,7 +681,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
 
         // Public files are always accessible (audited when the consent layer is on,
         // mirroring memory's public read).
-        if (file.visibility === 'public') {
+        if (tier === 'public') {
             await authorizeRead(storage, config, {
                 ownerGaii: gaii,
                 accessorGaii: req.auth?.sub ?? 'anonymous',
@@ -683,7 +695,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // A caller with no credential gets the handle the owner's GAII would: it lives the owner's
             // hour, as it always has. The handle names the file version it was minted for, so a later
             // private re-upload under the key is not served through it whatever its TTL.
-            if (handleMode) { await sendHandle(partySub ?? (req.auth?.sub ? viewer : gaii), prov); return; }
+            if (handleMode) { await sendHandle(partySub ?? (req.auth?.sub ? viewer : gaii), prov, !byRight); return; }
             // A public file is world-readable by definition, and for a long time only by <img>: a
             // script that fetched the same bytes got no Access-Control-Allow-Origin and was blocked.
             // The global CORS middleware resolves allowed origins from the CALLER's identity, and a
@@ -757,12 +769,14 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         const accessorGaii = isAnonymous ? 'anonymous' : resolveIdentity(req.auth!, config.nodeId);
         // 'members' = any authenticated node user; authorizeRead trusts the caller to reject the shared
         // anonymous identity, so gate it here — a token-less <img> must not read a members-only file.
-        if (file.visibility === 'members' && isAnonymous) { absent(); return; }
+        // A withheld file has no reader without a sign-in left, so the guard is not asked and writes no denial row.
+        if ((file.visibility === 'members' || withheld) && isAnonymous) { absent(); return; }
         const result = viaMailbox ? { allowed: true, reason: 'mailbox_attachment' } : await authorizeRead(storage, config, {
             ownerGaii: gaii,
             accessorGaii,
             resourceKey: `storage:${key}`,
-            visibility: file.visibility,
+            visibility: tier,
+            ...(withheld ? { noAudit: true } : {}),
             groupId: file.groupId,
             workspaceRef: file.workspaceRef,
             accessorSub: req.auth?.sub,
@@ -788,7 +802,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         if (await hiddenFromCaller()) { absent(); return; }
 
         const consentedProv = await markProvenance(res, file, accessorGaii === gaii);
-        if (handleMode) { await sendHandle(accessorGaii, consentedProv); return; }
+        if (handleMode) { await sendHandle(accessorGaii, consentedProv, result.reason === 'members_data'); return; }
         // Same range contract as the public branch. A consented reader is reading the same kind of
         // artefact through a narrower door, and a door that answers ranges only when the file is
         // public would make "share this dataset with one buyer" a strictly worse product than

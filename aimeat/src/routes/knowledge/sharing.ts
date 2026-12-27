@@ -6,6 +6,7 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — The clone answers a package kept from the public as a missing one (consumer accounts phase 5).
  *   2026-12-26 — An entry is not bound to a sharing group the package's owner neither owns nor is in.
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-23 — The clone's manifest and entries carry what their sources say about AI
@@ -90,7 +91,7 @@ import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
-import { findPackageCopy } from '../../services/knowledge-record/package-copy.js';
+import { findPackageCopy, packageWithheld } from '../../services/knowledge-record/package-copy.js';
 import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
@@ -321,7 +322,7 @@ export function registerSharingRoutes(
     // another account's younger public record at a private package's key is not the package (decision 2
     // of 2026-12-13, services/knowledge-record/package-copy.ts).
     const first = await findPackageCopy(storage, config.nodeId, sourceManifestKey);
-    const found: MemoryRecord | null = first?.visibility === 'public' ? first : null;
+    const found: MemoryRecord | null = first?.visibility === 'public' && !packageWithheld(first) ? first : null;
     // A clone copies another owner's content to the requester: only what the requester may see is
     // copied (the classification reader, TARGET-082). A hidden manifest answers like a missing one.
     const reader = readerFor({ storage, config }, req.auth);

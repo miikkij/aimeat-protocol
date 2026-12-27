@@ -6,6 +6,9 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-27 — findClosedApps names a closed account's name without an app row too (consumer accounts phase 5).
+ *   2026-12-27 — An app of a closed account, or one a moderator decided against, reads as operator-hidden
+ *     (../../../withheld-state.ts; consumer accounts phase 5).
  *   2026-12-26 — findGatedApps: the apps that open for some people only, by their `access` or a code.
  *   2026-12-26 — Every manifest read (app, listing row, draft) goes through storedAppManifest: a field
  *     that is not in its shape is left out, so one row cannot stop a list (security review portion 63).
@@ -72,6 +75,7 @@ import type {
 import type { SqliteStorage } from '../index.js';
 import { SUMMARY_COLUMNS, runAppListing } from './apps-listing.js';
 import { storedAppManifest } from '../../../app-manifest-shape.js';
+import { appWithheld } from '../../../withheld-state.js';
 
 export const appMethods = {
 
@@ -163,12 +167,18 @@ export const appMethods = {
     const out: ClosedApp[] = [];
     for (let i = 0; i < apps.length; i += 200) {
       const chunk = apps.slice(i, i + 200);
+      const withheld = chunk.filter(a => appWithheld(a.ownerName, a.filename));
       const rows = this.db.prepare(
-        `SELECT DISTINCT a.ownerName, a.filename, a.operatorHidden, a.access FROM apps a WHERE (a.operatorHidden = 1 OR a.access = 'owner')
+        `SELECT DISTINCT a.ownerName, a.filename, a.operatorHidden, a.access FROM apps a
+           WHERE (a.operatorHidden = 1 OR a.access = 'owner' OR a.ownerName IN (SELECT value FROM json_each(?)))
            AND (${chunk.map(() => '(a.ownerName = ? AND a.filename = ?)').join(' OR ')})
            AND a.versionNumber = (SELECT MAX(b.versionNumber) FROM apps b WHERE b.ownerName = a.ownerName AND b.filename = a.filename)`
-      ).all(...chunk.flatMap(a => [a.ownerName, a.filename])) as { ownerName: string; filename: string; operatorHidden: number; access: string | null }[];
-      out.push(...rows.map(r => ({ ownerName: String(r.ownerName), filename: String(r.filename), operatorHidden: !!r.operatorHidden, ownerOnly: r.access === 'owner' })));
+      ).all(JSON.stringify(withheld.map(a => a.ownerName)), ...chunk.flatMap(a => [a.ownerName, a.filename])) as { ownerName: string; filename: string; operatorHidden: number; access: string | null }[];
+      out.push(...rows.map(r => ({ ownerName: String(r.ownerName), filename: String(r.filename), operatorHidden: !!r.operatorHidden || appWithheld(String(r.ownerName), String(r.filename)), ownerOnly: r.access === 'owner' }))
+        .filter(a => a.operatorHidden || a.ownerOnly));
+      // A name with no app here (a tool manifest, a draft) is closed with its owner's account too.
+      out.push(...withheld.filter(p => !rows.some(r => r.ownerName === p.ownerName && r.filename === p.filename))
+        .map(p => ({ ownerName: p.ownerName, filename: p.filename, operatorHidden: true, ownerOnly: false })));
     }
     return out;
   },
@@ -566,6 +576,9 @@ export const appMethods = {
       if (row.operatorHiddenBy) record.operatorHiddenBy = row.operatorHiddenBy as string;
       if (row.operatorHiddenAt) record.operatorHiddenAt = row.operatorHiddenAt as string;
       if (row.operatorHideReason) record.operatorHideReason = row.operatorHideReason as string;
+    } else if (appWithheld(record.ownerName, record.filename)) {
+      record.operatorHidden = true;
+      record.withheld = true;
     }
     if (row.operatorSeoBlocked) {
       record.operatorSeoBlocked = true;
@@ -599,6 +612,9 @@ export const appMethods = {
       if (row.operatorHiddenBy) record.operatorHiddenBy = row.operatorHiddenBy as string;
       if (row.operatorHiddenAt) record.operatorHiddenAt = row.operatorHiddenAt as string;
       if (row.operatorHideReason) record.operatorHideReason = row.operatorHideReason as string;
+    } else if (appWithheld(record.ownerName, record.filename)) {
+      record.operatorHidden = true;
+      record.withheld = true;
     }
     if (row.operatorSeoBlocked) {
       record.operatorSeoBlocked = true;

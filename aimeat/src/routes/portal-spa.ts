@@ -24,6 +24,7 @@
  * @version-history
  *   v1.21.0 — 2026-12-26 — window.__SITE says `frontPageView: 'focus'` when the operator chose the new
  *     front page for visitors (site.front_page_view).
+ *   v1.21.0 — 2026-12-27 — window.__SITE.publicReports: the footer then links to the page that takes a report.
  *   v1.20.1 — 2026-12-26 — A `$` in the operator's site links or themes is written as it is (security review portion 77).
  *   v1.20.0 — 2026-12-22 — On the shared app host the shell answers with a redirect to the same page on the node.
  *   v1.19.0 — 2026-12-02 — The shell's stylesheet links are joined, run by run, into one file each
@@ -256,7 +257,7 @@ export function serveSpa(
     // and a view that read with it got 403 on every visit.
     // `frontPageView`: the operator's front page for visitors (site.front_page_view), so the first
     // paint draws the right one; absent means the classic one.
-    `window.__SITE=${JSON.stringify({ ...publicSiteLinks(config), ...(closed ? { contentAccess: 'signed-in' } : {}), ...(config.anonymousMode ? { anonymous: true } : {}), ...(config.frontPageView === 'focus' ? { frontPageView: 'focus' } : {}) })};` +
+    `window.__SITE=${JSON.stringify({ ...publicSiteLinks(config), ...(closed ? { contentAccess: 'signed-in' } : {}), ...(config.anonymousMode ? { anonymous: true } : {}), ...(config.publicReports ? { publicReports: true } : {}), ...(config.frontPageView === 'focus' ? { frontPageView: 'focus' } : {}) })};` +
     // After load, so the importmap in the body has registered and these resolve to the same module
     // instances the views import (one shared stream, not two).
     `window.__BUILD_ID="${BUILD_ID}";` +

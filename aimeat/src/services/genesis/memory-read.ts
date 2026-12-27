@@ -20,6 +20,8 @@
  *   was: as the asking side it gets the first page, as the answering side it sends everything at once.
  * @structure genesisMemoryReadFields · answerGenesisRead · askGenesisPeer
  * @version-history
+ *   v1.1.0 — 2026-12-27 — A closed account's record and one a moderator decided against are not answered
+ *     (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-23 — Moved out of the two routes, with the home rule on both sides, the consent's
  *     recipient and expiry, and the pages (security review portion 48).
  */
@@ -29,7 +31,7 @@ import { parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
-import { federationConsentCovers } from '../memory/replication.js';
+import { federationConsentCovers, keptFromPeers } from '../memory/replication.js';
 import { signNodeRequest } from '../signed-node-request.js';
 import { GENESIS_CACHE_OWNER, type GenesisResult } from './memory-cache.js';
 
@@ -71,7 +73,7 @@ export async function answerGenesisRead(
     const consents = (await storage.listConsents(gaii)).filter(c => c.scope === 'federation' && c.status === 'active');
     if (consents.length === 0) return true;
     for (const memory of await read()) {
-      if (memory.visibility !== 'public' || isCopy(memory.key)) continue;
+      if (memory.visibility !== 'public' || isCopy(memory.key) || keptFromPeers(memory.ownerGaii, memory.key)) continue;
       if (!federationConsentCovers(consents, memory.key, askerNodeId)) continue;
       if (seen++ < offset) continue;
       const size = Buffer.byteLength(JSON.stringify(memory.value) ?? '', 'utf8') + memory.key.length + 400;

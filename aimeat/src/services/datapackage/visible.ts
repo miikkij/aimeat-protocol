@@ -31,6 +31,7 @@
  *   visiblePackages · viewerOf · shareRow · versionFacts
  * @usage const rows = await visiblePackages(deps, viewerOf(config, req.auth), 'shared');
  * @version-history
+ *   2026-12-27 — The public list leaves out a closed account's packages (consumer accounts phase 5).
  *   2026-12-22 — A visitor's list leaves out the shares of a deactivated account, which the read refuses
  *     (security review portion 30, F-93d152c359).
  *   2026-11-08 — A party's and a visitor's shares are listed through the reader the read builds from the
@@ -61,6 +62,7 @@ import { isLiveShare, packageOfPattern, partySharesOf, shareMetaOf, standingShar
 import { shareOfUnversionedRead, shareReader } from '../parties/read-gate.js';
 import type { PartyContext } from '../parties/verify.js';
 import { deactivatedSince } from '../account/deactivated.js';
+import { packageWithheld } from '../stored-files/withheld-file.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -162,7 +164,7 @@ export async function visiblePackages(deps: Deps, viewer: PackageViewer, reach: 
             if (signedInOnly(config)) return [];
             const list = all.flatMap(f => {
                 const t = live(f);
-                return t && audienceWord(t.visibility) === 'public' ? [{ facts: f, audience: 'public', why: { kind: 'public' } as VisibleWhy }] : [];
+                return t && audienceWord(t.visibility) === 'public' && !packageWithheld(f.ownerGhii, f.name) ? [{ facts: f, audience: 'public', why: { kind: 'public' } as VisibleWhy }] : [];
             });
             // What a reader with no account sees, whoever asks: the anonymous classification reader.
             return shown(list, null);

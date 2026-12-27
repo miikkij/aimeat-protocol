@@ -36,11 +36,13 @@
  * @structure firstPackageCopy(rows, manifestKey) · packageNamespaces(storage, nodeId) ·
  *   findPackageCopy(storage, nodeId, manifestKey) · PackageReader · ownPackageCopy(storage, caller, manifestKey) ·
  *   readablePackageCopy(storage, nodeId, reader, manifestKey) · packageAudienceAdmits(storage, auth, record) ·
- *   firstPackageCopies(storage, nodeId, keys)
+ *   packageDecided(record) · packageWithheld(record) · firstPackageCopies(storage, nodeId, keys)
  * @usage
  *   const hit = await findPackageCopy(storage, config.nodeId, `packages/${id}/manifest`);
  *   const read = await readablePackageCopy(storage, config.nodeId, { caller, auth: req.auth }, `packages/${id}/manifest`);
  * @version-history
+ *   2026-12-27 — packageAudienceAdmits refuses a package decided against and the public package of a closed
+ *     account; packageWithheld, which the lists ask (consumer accounts phase 5).
  *   2026-12-25 — readablePackageCopy answers the caller's own copy before another account's older public one.
  *   2026-12-13 — ownPackageCopy and readablePackageCopy: one rule for which copy of a package a caller
  *     reads, called by GET /v1/knowledge/:id and its export, reputation and links, and by the MCP get
@@ -58,6 +60,8 @@ import { ownerScopeView, readsAsOwner } from '../owner-scope/scope-read.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { packageAudienceOf, knowledgeAudienceAllows } from './audience.js';
 import { isGEAI, localAccountName } from '../../utils/gaii.js';
+import { contentWithheld, ownerWithheld } from '../../storage/withheld.js';
+import { isOperatorCaller } from '../operator/override.js';
 
 /**
  * The copy of a package's manifest that names the package: of the records exactly at `manifestKey`,
@@ -146,9 +150,21 @@ export async function ownPackageCopy(storage: Storage, caller: PackageReader | n
   return pickOwnCopy(await copiesAt(storage, manifestKey), caller, await ownIdentities(storage, caller));
 }
 
+/** Did a moderator decide against the package this manifest names, as a package or as the memory record? */
+export function packageDecided(r: { ownerGaii: string; key: string }): boolean {
+  const packageId = r.key.split('/')[1] ?? '';
+  return contentWithheld(null, 'memory', `${r.ownerGaii}::${r.key}`)
+    || contentWithheld(null, 'knowledge', packageId) || contentWithheld(null, 'knowledge', `${r.ownerGaii}::${packageId}`);
+}
+
+/** Is the package of this manifest kept from the public: decided against, or its owner's account closed? */
+export const packageWithheld = (r: { ownerGaii: string; key: string }): boolean => ownerWithheld(r.ownerGaii) || packageDecided(r);
+
 /** A public copy, or one whose members or organism audience admits `auth`, a node account. */
 export async function packageAudienceAdmits(storage: Storage, auth: AudienceAuth | null | undefined, r: MemoryRecord): Promise<boolean> {
-  if (r.visibility === 'public') return true;
+  if (packageDecided(r) && !(auth?.sub && await isOperatorCaller(storage, { ...auth, sub: auth.sub }))) return false;
+  // A closed account's package stays with the organism it was shared with, and with nobody else.
+  if (r.visibility === 'public') return !ownerWithheld(r.ownerGaii);
   if (!isNodeAccount(auth)) return false;
   const audience = packageAudienceOf(r.value);
   if (audience !== 'members' && !audience.startsWith('organism:')) return false;

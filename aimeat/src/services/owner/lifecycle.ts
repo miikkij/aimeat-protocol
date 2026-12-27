@@ -41,6 +41,7 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-27 — A closing and an opening read the withheld content again (services/moderation/withheld.ts).
  *   2026-12-25 — revokeOwnerCredentials also ends each home computer's permission to act in the account, and
  *     answers which (security review, decisions of portions 53 and 54).
  *   2026-12-24 — revokeOwnerCredentials also ends the computers approved to back the account up: a home move left
@@ -100,6 +101,7 @@ import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { emitAccountSessionsClose } from '../event-bus.js';
 import { forgetAllComputers } from '../backup-computers/ops.js';
 import { endEveryHomeAccount } from '../home-link/account-access.js';
+import { refreshWithheld } from '../moderation/withheld.js';
 
 // The operator tools import the question from here; its one home is operator-principal.ts.
 export { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../operator/principal.js';
@@ -281,6 +283,9 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
     throw new Error(`The account ${name} could not be deactivated: the change did not reach the database. Nothing was revoked; try again, and if it repeats, check the database log.`);
   }
 
+  //    What the account made public goes with it, on a node that hides a closed account's content.
+  await refreshWithheld();
+
   // 7. Live connect-tunnel sockets verified their bearer only at upgrade — close them now.
   //    Outside the transaction: a socket close is not a storage write and cannot roll back.
   try {
@@ -318,6 +323,7 @@ export async function reactivateOwner(storage: Storage, name: string, opts: { on
   if (!owner.disabledAt) return true;
   if (opts.onlyClosedBy !== undefined && owner.disabledBy !== opts.onlyClosedBy) return false;
   await storage.updateOwner(name, { disabledAt: null, disabledBy: null });
+  await refreshWithheld();
   await keepAccountNotices(null, name, 'reactivated', owner.managedBy);
   return true;
 }

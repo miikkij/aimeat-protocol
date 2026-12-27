@@ -19,9 +19,14 @@
  * These checks measure. A write that adds then asks once more as it is made (./quota/room.ts), so two at
  * the same moment do not both take the last room, and the bin of deleted records has a bound.
  *
+ * WHOSE. Each principal has a quota of its own, or, with quota.per_account, a person and all their agents
+ * and apps have one together. ../quota-record/account-scope.ts says who is counted; every total here is asked there.
+ *
  * @version-history
- *   2026-12-27 — getStorageTotalBytes, totalFileBytes, countedFileBytes moved to
- *     file-store/used-bytes.ts (folder boundaries).
+ *   2026-12-27 — countedFileBytes moved to quota-record/account-scope.ts (folder boundaries).
+ *   2026-12-27 — quota.per_account: the totals are the account's when it is counted together, and the
+ *     refusal says so. heldBytesFor takes the config, and getStorageTotalBytes is fileBytesOf in
+ *     ../quota-record/account-scope.ts (consumer accounts phase 5).
  *   2026-12-26 — The kept versions of published skills are outside the memory quota; heldBytesFor counts
  *     them for a write to such a key (Jouni, 2026-12-26; security review portion 81).
  *   2026-12-26 — Archived memory is outside the memory quota on both providers (Jouni, 2026-12-26).
@@ -64,28 +69,28 @@ import { writesToOwnStore } from '../file-store/file-store-resolver.js';
 import { parseAppSpaceOwner } from '../../utils/app-id.js';
 import { checkAppSpaceQuota } from './app-space.js';
 import { quotaFullWords } from './full-words.js';
-import { totalFileBytes, countedFileBytes } from '../file-store/used-bytes.js';
+import { accountWords, binnedBytesOf, countedFileBytes, countsTogether, filesOf, memoryTotalsOf, skillVersionBytesOf } from '../quota-record/account-scope.js';
 
 const MB = 1024 * 1024;
 
 // ── Size calculators ──
 
-/** Total memory size for an agent — summed DB-side (no values loaded). Previously this loaded EVERY
- *  record and re-serialised each value on EVERY write (O(N) per write → O(N² for a bulk import); with
- *  ~12k memories that was ~1s per write). Now a stored per-row byteSize is summed in the database. */
-export async function getMemoryTotalBytes(storage: Storage, gaii: string): Promise<number> {
-    return storage.sumMemoryBytes(gaii);
+/** The memory bytes the quota of this principal counts — summed DB-side (no values loaded). Previously this
+ *  loaded EVERY record and re-serialised each value on EVERY write (O(N) per write → O(N² for a bulk import);
+ *  with ~12k memories that was ~1s per write). Now a stored per-row byteSize is summed in the database. */
+async function getMemoryTotalBytes(config: AimeatConfig, storage: Storage, gaii: string): Promise<number> {
+    return countsTogether(config, gaii) ? (await memoryTotalsOf({ storage, config }, gaii)).bytes : storage.sumMemoryBytes(gaii);
 }
 
 /**
- * The bytes the memory quota measures a write of `keys` against: the principal's kept total, and the
- * kept versions of its skills when one of the keys has the shape of such a version. The total leaves
+ * The bytes the memory quota measures a write of `keys` against: the kept total its quota counts, and the
+ * kept versions of skills when one of the keys has the shape of such a version. The total leaves
  * those versions out (storage/memory-totals.ts SKILL_VERSION_KEYS), and a skill publish has a bound of
  * its own (services/skills.ts); any other write to such a key stays within the memory quota this way.
  */
-export async function heldBytesFor(storage: Storage, gaii: string, keys: readonly string[], keptTotal?: number): Promise<number> {
-    const bytes = keptTotal ?? await getMemoryTotalBytes(storage, gaii);
-    return keys.some(isSkillVersionKey) ? bytes + await storage.skillVersionBytes(gaii) : bytes;
+export async function heldBytesFor(config: AimeatConfig, storage: Storage, gaii: string, keys: readonly string[], keptTotal?: number): Promise<number> {
+    const bytes = keptTotal ?? await getMemoryTotalBytes(config, storage, gaii);
+    return keys.some(isSkillVersionKey) ? bytes + await skillVersionBytesOf({ storage, config }, gaii) : bytes;
 }
 
 /**
@@ -159,10 +164,10 @@ export async function checkMemoryQuota(
     gaii: string,
     additionalBytes: number,
     replacingBytes: number = 0,
-    /** The writer's byte total when the caller already read it (memoryCeilings reads the kept totals once). */
+    /** The byte total this quota counts when the caller already read it (memoryCeilings reads the kept totals once). */
     knownCurrentBytes?: number,
 ): Promise<QuotaCheckResult> {
-    const currentBytes = knownCurrentBytes ?? await getMemoryTotalBytes(storage, gaii);
+    const currentBytes = knownCurrentBytes ?? await getMemoryTotalBytes(config, storage, gaii);
     const added = additionalBytes - replacingBytes;
     const quotaBytes = config.memoryQuotaMb * MB;
     // Written as "not over", so a config that carries no quota refuses nothing.
@@ -170,11 +175,11 @@ export async function checkMemoryQuota(
     // The kept total counts a deleted record until the bin is purged. The refusal tells the person to
     // remove something, so what is in the bin makes room at once. Read only on the way to a refusal.
     // How much the bin may hold is the write's own step (./quota/room.ts, ./memory/bin-room.ts).
-    const liveBytes = currentBytes - await storage.binnedMemoryBytes(gaii);
+    const liveBytes = currentBytes - await binnedBytesOf({ storage, config }, gaii);
     if (liveBytes + added <= quotaBytes) return { allowed: true, currentBytes, quotaBytes, addedBytes: added };
     return {
         allowed: false, currentBytes, quotaBytes, addedBytes: added,
-        reason: quotaFullWords('Memory quota exceeded', liveBytes, config.memoryQuotaMb, added, 'quota.memory_mb'),
+        reason: quotaFullWords('Memory quota exceeded', liveBytes, config.memoryQuotaMb, added, 'quota.memory_mb') + accountWords(config, gaii),
     };
 }
 
@@ -214,9 +219,11 @@ export async function checkStorageQuota(
             allowed: q.allowed, currentBytes: q.app.bytes, quotaBytes: q.app.quotaBytes, ...(q.reason ? { reason: q.reason } : {}),
         };
     }
-    const files = await storage.listStorageFiles(gaii);
-    const currentBytes = totalFileBytes(files);
-    const replacingBytes = replacesKey ? countedFileBytes(files.find(f => f.key === replacesKey)) : 0;
+    const files = await filesOf({ storage, config }, gaii);
+    const currentBytes = files.reduce((total, f) => total + countedFileBytes(f), 0);
+    // The file replaced is this owner's: another principal of the account can have one under the same key.
+    const alone = !countsTogether(config, gaii);
+    const replacingBytes = replacesKey ? countedFileBytes(files.find(f => f.key === replacesKey && (alone || f.ownerGaii === gaii))) : 0;
     // A file that goes to the storage its owner connected uses none of the node's. A small file the
     // store does not take stays in the database and counts (store-takes.ts).
     if (additionalBytes > 0 && await writesToOwnStore({ storage, config }, gaii, storeChoice, { size: additionalBytes, mimeType })) {
@@ -227,6 +234,6 @@ export async function checkStorageQuota(
     if (added <= 0 || !(currentBytes + inFlightBytes + added > quotaBytes)) return { allowed: true, currentBytes, quotaBytes, addedBytes: added };
     return {
         allowed: false, currentBytes, quotaBytes, addedBytes: added,
-        reason: quotaFullWords('Storage quota exceeded', currentBytes + inFlightBytes, config.storageQuotaMb, added, 'quota.storage_mb'),
+        reason: quotaFullWords('Storage quota exceeded', currentBytes + inFlightBytes, config.storageQuotaMb, added, 'quota.storage_mb') + accountWords(config, gaii),
     };
 }

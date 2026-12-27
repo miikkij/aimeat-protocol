@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-27 — countAgents counts no agent of a closed account and none decided against (consumer accounts phase 5).
  *   2026-12-26 — deleteOwner takes the account's GHII and erases by it beside the profiles', so an account whose
  *     profile was deleted first leaves no name behind (security review portion 59, change-prover).
  *   2026-12-25 — deleteOwner: the classification audit's reader is pseudonymised by eraseAccountRecords, which
@@ -86,6 +87,7 @@ import type { SqliteStorage } from '../index.js';
 import { namedFields } from '../patch-fields.js';
 import { logger } from '../../../../utils/logger.js';
 import { resolveGhiiIn } from '../repos/ghii-resolve.js';
+import { withheldForSql } from '../../../withheld-state.js';
 
 const json = (v: unknown): string | null => (v ? JSON.stringify(v) : null);
 
@@ -195,12 +197,12 @@ export const identityMethods = {
     return rows.map(r => r.name);
   },
 
-  async listOperatorNames(this: SqliteStorage, opts: { limit: number }): Promise<string[]> {
+  async listOperatorNames(this: SqliteStorage, opts: { limit: number; role?: 'operator' | 'moderator' }): Promise<string[]> {
     const rows = this.db.prepare(
       `SELECT name FROM owners WHERE disabledAt IS NULL
-         AND EXISTS(SELECT 1 FROM json_each(owners.roles) WHERE json_each.value = 'operator')
+         AND EXISTS(SELECT 1 FROM json_each(owners.roles) WHERE json_each.value = ?)
        ORDER BY name LIMIT ?`
-    ).all(Math.max(0, Math.floor(opts.limit))) as { name: string }[];
+    ).all(opts.role ?? 'operator', Math.max(0, Math.floor(opts.limit))) as { name: string }[];
     return rows.map(r => r.name);
   },
 
@@ -504,10 +506,12 @@ export const identityMethods = {
   },
 
   async countAgents(this: SqliteStorage, seenAfterIso: string): Promise<{ total: number; seen: number }> {
+    const { accounts, ids } = withheldForSql('agent');
     // lastSeen is an ISO text, so the text compare is the time compare.
     const r = this.db.prepare(
-      'SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN lastSeen > ? THEN 1 ELSE 0 END), 0) AS seen FROM agents',
-    ).get(seenAfterIso) as { total: number; seen: number } | undefined;
+      `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN lastSeen > ? THEN 1 ELSE 0 END), 0) AS seen FROM agents
+       WHERE owner NOT IN (SELECT value FROM json_each(?)) AND gaii NOT IN (SELECT value FROM json_each(?))`,
+    ).get(seenAfterIso, JSON.stringify(accounts), JSON.stringify(ids)) as { total: number; seen: number } | undefined;
     return { total: Number(r?.total ?? 0), seen: Number(r?.seen ?? 0) };
   },
 

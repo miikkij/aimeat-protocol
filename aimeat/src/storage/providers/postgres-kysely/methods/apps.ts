@@ -11,6 +11,9 @@
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
+ *   2026-12-27 — findClosedApps names a closed account's name without an app row too (consumer accounts phase 5).
+ *   2026-12-27 — An app of a closed account, or one a moderator decided against, reads as operator-hidden
+ *     (../../../withheld-state.ts; consumer accounts phase 5).
  *   2026-12-26 — findGatedApps: the apps that open for some people only, by their `access` or a code.
  *   2026-12-26 — findOperatorHiddenApps is findClosedApps: the apps only their owner opens too, with the
  *     reason. A listing leaves those apps out for everyone but their owner (ownerOnlyLeftOut).
@@ -81,10 +84,17 @@ import type { App, AppDraft, AppFork } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, lockAppWrites } from '../helpers.js';
 import { storedAppManifest } from '../../../app-manifest-shape.js';
+import { appWithheld } from '../../../withheld-state.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
 const ms = (t: Date | string): number => (t instanceof Date ? t : new Date(t)).getTime();
+
+/** The hide of the row, or the one its owner's closed account or a decision against the app gives it. */
+function hideOf(r: Pick<Selectable<App>, 'ownerName' | 'filename' | 'operatorHidden'>): Pick<AppRecord, 'operatorHidden' | 'withheld'> {
+  if (r.operatorHidden) return { operatorHidden: true };
+  return appWithheld(r.ownerName, r.filename) ? { operatorHidden: true, withheld: true } : {};
+}
 
 function toApp(r: Selectable<App>): AppRecord {
   return {
@@ -101,7 +111,7 @@ function toApp(r: Selectable<App>): AppRecord {
     community: r.parked && r.community ? true : undefined,
     access: r.access ?? undefined,
     forkable: r.forkable ? true : undefined,
-    operatorHidden: r.operatorHidden ? true : undefined,
+    ...hideOf(r),
     operatorHiddenBy: r.operatorHiddenBy ?? undefined,
     operatorHiddenAt: isoOpt(r.operatorHiddenAt),
     operatorHideReason: r.operatorHideReason ?? undefined,
@@ -144,7 +154,7 @@ function toAppSummary(r: AppSummaryRow): AppSummaryRecord {
     community: r.parked && r.community ? true : undefined,
     access: r.access ?? undefined,
     forkable: r.forkable ? true : undefined,
-    operatorHidden: r.operatorHidden ? true : undefined,
+    ...hideOf(r),
     operatorHiddenBy: r.operatorHiddenBy ?? undefined,
     operatorHiddenAt: isoOpt(r.operatorHiddenAt),
     operatorHideReason: r.operatorHideReason ?? undefined,
@@ -509,13 +519,21 @@ export const appMethods = {
     const out: ClosedApp[] = [];
     for (let i = 0; i < apps.length; i += 200) {
       const chunk = apps.slice(i, i + 200);
+      const withheld = chunk.filter(p => appWithheld(p.ownerName, p.filename));
       const rows = await this.db.selectFrom('App as a')
         .select(['a.ownerName', 'a.filename', 'a.operatorHidden', 'a.access']).distinct()
-        .where(eb => eb.or([eb('a.operatorHidden', '=', true), eb('a.access', '=', 'owner')]))
+        .where(eb => eb.or([
+          eb('a.operatorHidden', '=', true), eb('a.access', '=', 'owner'),
+          eb('a.ownerName', 'in', withheld.length ? withheld.map(p => p.ownerName) : ['']),
+        ]))
         .where(eb => eb.or(chunk.map(p => eb.and([eb('a.ownerName', '=', p.ownerName), eb('a.filename', '=', p.filename)]))))
         .where(sql<boolean>`a."versionNumber" = (SELECT MAX(b."versionNumber") FROM "App" b WHERE b."ownerName" = a."ownerName" AND b."filename" = a."filename")`)
         .execute();
-      out.push(...rows.map(r => ({ ownerName: r.ownerName, filename: r.filename, operatorHidden: r.operatorHidden === true, ownerOnly: r.access === 'owner' })));
+      out.push(...rows.map(r => ({ ownerName: r.ownerName, filename: r.filename, operatorHidden: r.operatorHidden === true || appWithheld(r.ownerName, r.filename), ownerOnly: r.access === 'owner' }))
+        .filter(a => a.operatorHidden || a.ownerOnly));
+      // A name with no app here (a tool manifest, a draft) is closed with its owner's account too.
+      out.push(...withheld.filter(p => !rows.some(r => r.ownerName === p.ownerName && r.filename === p.filename))
+        .map(p => ({ ownerName: p.ownerName, filename: p.filename, operatorHidden: true, ownerOnly: false })));
     }
     return out;
   },

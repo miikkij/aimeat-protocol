@@ -36,6 +36,7 @@
  *   const sale = await readAccountSale(storage, groupId);
  *   if (sale && await activePurchase(storage, sale, 'bob')) { ... }
  * @version-history
+ *   2026-12-27 — listedSaleRefusal says nothing of what a closed account sells (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-22 — A purchase paid with a test payment is active only while the author takes test
  *     money, and its buyer reads why it stopped (security review portion 34, C4).
  *   v1.1.0 — 2026-11-27 — activePurchase: a purchase made before the account that holds the buyer name
@@ -47,6 +48,7 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { ANONYMOUS_ACCOUNT } from '../../../auth/anonymous-principal.js';
 import { nameHeldSince } from '../../account/instance.js';
 import { testPaymentsCount } from '../../../commerce/test-payment.js';
+import { ownerWithheld } from '../../../storage/withheld.js';
 
 /** The system namespace of the account sales. No `@`, so no principal can address it. */
 export const NS_PACKAGE_ACCOUNT_SALES = 'package-account-sales';
@@ -199,7 +201,7 @@ export async function listedSaleRefusal(
     storage: Storage, groupId: string, account?: string,
 ): Promise<{ ok: false; status: number; code: string; message: string } | null> {
     const sale = await readAccountSale(storage, groupId);
-    if (!sale || sale.state === 'ended' || !currentPrice(sale)) return null;
+    if (!sale || sale.state === 'ended' || !currentPrice(sale) || ownerWithheld(sale.author)) return null;
     return {
         ok: false, status: 402, code: 'PURCHASE_REQUIRED',
         message: await stoppedTestWords(storage, sale, account ?? '') ?? `${groupId} is sold by its author. Buy it first (aimeat_package_buy { group_id }, or Buy on the Packages page); the purchase lets this account read and install it.`,

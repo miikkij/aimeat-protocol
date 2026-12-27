@@ -12,7 +12,7 @@
  *   for, and an approved publish request calls the same function (services/publish-requests/
  *   apply-datapackage.ts; plan doc-mvcn6c7e4e5q, V4).
  * @structure readPointer · readTrustedVisibility · PACKAGE_WITHDRAWN · withdrawnPublishMessage ·
- *   versionFactsOf · writeLatest · catalogueKeyRoot · upsertCatalogueEntry · setVersionAudience
+ *   versionFactsOf · writeLatest · upsertCatalogueEntry · setVersionAudience
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
@@ -75,7 +75,8 @@ import { manifestRecordVisibility, entryRecordVisibility } from '../knowledge-re
 import { fileVisibilityOf, catalogueAudienceOf, catalogueEntryVisibilityOf, withAudienceTag } from '../datapackage-record/audience.js';
 import { recordPackageAudience, trustedAudienceOf, type HistoryOrigin, type RecordedVersionFacts } from '../datapackage-record/audience-record.js';
 import { saleTermsOf } from '../datapackage-record/sale-terms-record.js';
-import { invalidateDatasetFacts, catalogueKeyRoot } from './catalogue-facts.js';
+import { invalidateDatasetFacts } from './catalogue-facts.js';
+import { catalogueKeyRoot } from '../../utils/package-catalogue-key.js';
 import { announcePublicDataset } from './internal/announce.js';
 import { runLatestHooks } from '../datapackage-record/latest-hooks.js';
 import { publishedSchedule, scheduleOf, type PackageProducer } from './internal/producer-zone.js';
@@ -198,8 +199,6 @@ export async function writeLatest(
     return { ok: true };
 }
 
-/** catalogueKeyRoot lives beside the catalogue facts now (./catalogue-facts.ts) and is re-exported here. */
-export { catalogueKeyRoot };
 
 /**
  * The catalogue side: a knowledge package so the data package appears where people and agents look

@@ -19,6 +19,8 @@
  *   router.use('/v1/agents/:name', agentKnownGate(config, storage));
  *   router.use(['/v1/a2a/:owner/:agent', '/v1/agui/:owner/:agent', '/v1/oasf/:owner/:agent'], agentKnownGate(config, storage));
  * @version-history
+ *   2026-12-27 — With moderation.hide_closed_content on it runs too, for a closed account's agent and one
+ *     decided against (consumer accounts phase 5).
  *   2026-12-26 — The asker of the session comes from known/agent.ts agentAskerOf.
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).
  */
@@ -32,7 +34,7 @@ import { portRedirectFor } from '../services/agent/port-redirect.js';
 
 export function agentKnownGate(config: AimeatConfig, storage: Storage): RequestHandler {
   return async (req, res, next) => {
-    if (!config.hideUnlistedAgents) { next(); return; }
+    if (!config.hideUnlistedAgents && !config.hideClosedContent) { next(); return; }
     const { name, owner, agent: agentName } = req.params as Record<string, string | undefined>;
     const gaii = name ?? (owner && agentName ? buildGAII(agentName, owner, config.nodeId) : '');
     if (!gaii.includes('#') || !gaii.endsWith(`@${config.nodeId}`)) { next(); return; }

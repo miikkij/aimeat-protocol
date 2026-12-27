@@ -11,6 +11,7 @@
  * @version-history
  *   2026-12-27 — A listing without a page has the page's order: a row written again moved in the list.
  *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
+ *   2026-12-27 — searchText and listAllMemory take leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
@@ -87,6 +88,7 @@ import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from
 import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, flagsInBin, versionKeysWithoutRecord } from '../memory-rows.js';
 import { likePrefix } from '../../../key-prefix.js';
 import { skillVersionKeySql } from '../../../memory-totals.js';
+import { withheldForSql } from '../../../withheld-state.js';
 
 type ListOpts = MemoryListOpts;
 type CountOpts = { prefix?: string; visibility?: string; archived?: ArchiveFilter; excludePrefixes?: string[]; excludeExpired?: boolean };
@@ -149,7 +151,14 @@ function applyPage(q: any, opts?: ListOpts) {
   return opts.limit === undefined ? q : q.limit(Math.max(0, Math.floor(opts.limit)));
 }
 
-type AllOpts = { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition };
+type AllOpts = { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean };
+
+/** The records of no closed account (../../../withheld-state.ts); no clause while nobody is withheld. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function withoutWithheldOwners(q: any) {
+  const { accounts } = withheldForSql();
+  return accounts.length ? q.where(sql<boolean>`regexp_replace("ownerGaii", '^.*#', '') <> ALL(${accounts}::text[])`) : q;
+}
 
 /** isLive as a WHERE clause: no TTL, or created + TTL is not yet past `now` (helpers.ts isLive). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -173,6 +182,7 @@ function applyAll(q: any, opts: AllOpts | undefined, now: Date) {
   if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
   // Drop `.version.N` workspace history rows in SQL (hot read paths always discard them).
   if (opts?.excludeVersionRows) q = q.where('key', 'not like', '%.version.%');
+  if (opts?.leaveOutWithheld) q = withoutWithheldOwners(q);
   return liveSql(applyArchive(q, opts?.archived), now);
 }
 
@@ -744,6 +754,7 @@ export const memoryMethods = {
     if (opts?.keyPrefix) q = q.where('key', 'like', likePrefix(opts.keyPrefix));
     if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
     if (typeof opts?.maxFlags === 'number') q = q.where('flagCount', '<=', opts.maxFlags);
+    if (opts?.leaveOutWithheld) q = withoutWithheldOwners(q);
     q = applyArchive(q, opts?.archived);
     const rows = await q.orderBy('score', 'desc').limit(opts?.limit ?? 50).execute();
     return rows.filter(isLive).map(r => ({ record: rowToRecord(r), score: Number((r as { score: number }).score) }));

@@ -7,6 +7,8 @@
  *   node MCP tool aimeat_extension_invoke runs too, and render its answer as HTTP. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — A public action of a closed account's extension answers a visitor as an unknown one
+ *     (services/extension/withheld.ts; consumer accounts phase 5).
  *   2026-12-25 — A plain extension name called from a published app's page is read for the app's owner,
  *     signed in or not (services/component-address/app-name-context.ts).
  *   2026-12-17 — The visitor and party runs start through startDetached: an error thrown in the run
@@ -97,9 +99,10 @@ import { enforcePaywall, APP_TOOL_HEADER } from '../../services/extension-access
 import type { EmailService } from '../../services/email.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { invokeExtensionAction, type ExtensionInvokeOutcome } from '../../services/extension/invoke.js';
+import { visitorMayCall } from '../../services/extension/withheld.js';
 import { logger } from '../../utils/logger.js';
 import { resolveExtensionForCall } from '../../services/component-address/versions.js';
-import { extensionCallTarget, addressSegment } from '../../services/component-address/address.js';
+import { extensionCallTarget, addressSegment, unknownCallRef } from '../../services/component-address/address.js';
 import { appNameContext, appOfNamingRequest } from '../../services/component-address/app-name-context.js';
 import type { NameReader } from '../../services/component-address/name-context.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -143,6 +146,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
     const out = await invokeExtensionAction({
       config, storage, enforcePaywall, emailService,
       extRef, fromApp,
+      ...(shape === 'three' ? { unknownRef: unknownCallRef(req.params.extName as string, req.params.instanceId as string) } : {}),
       instanceId,
       actionId: req.params.actionId as string,
       method: req.method,
@@ -246,7 +250,8 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
     const target = await callTarget(req, shape, who);
     const resolved = await resolveExtensionForCall(storage, target.extRef, who);
     const action = resolved.ok ? resolved.ext.actions.find(a => a.id === req.params.actionId) : undefined;
-    if (!action?.public) { next(); return; }
+    // A closed account's extension answers a visitor as an unknown one, unless the call brings a paid purchase.
+    if (!action?.public || (resolved.ok && !(await visitorMayCall({ storage, config }, resolved.ext, action.id, presentedPurchases(req))))) { next(); return; }
     visitorLimit(req, res, () => { startDetached(res, next, 'visitor', () => runVisitor(req, res, { ...target, fromApp })); });
   };
   const runVisitor = async (req: Request, res: Response, target: { extRef: string; instanceId?: string; fromApp: string | null }): Promise<void> => {

@@ -6,6 +6,7 @@
  *   Extracted from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage
  *   via prototype merge.
  * @version-history
+ *   2026-12-27 — listPackages of the public ones leaves out a closed author's (consumer accounts phase 5).
  *   2026-12-26 — updateInstance `onlyWhile`: nothing is written when the stored component list is no
  *     longer the one the caller read (security review portion 73, F-985e55582c).
  *   2026-12-26 — `archivedFrom`: archiving keeps the status the version had, and listPackages leaves out by
@@ -31,6 +32,7 @@ import type {
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { PACKAGE_LIST_LIMITS as LIMIT, BUNDLE_SPEC_TEXT, BUNDLE_LEFT_OUT, listedComponents } from '../../../package-list-projection.js';
+import { withheldForSql } from '../../../withheld-state.js';
 
 /**
  * The columns of a content-free read (storage/package-list-projection.ts). `c` is one component. The rows
@@ -143,6 +145,11 @@ export const packageMethods = {
     if (filter.category) { conditions.push('category = ?'); params.push(filter.category); }
     if (filter.status) { conditions.push('status = ?'); params.push(filter.status); }
     if (filter.visibility) { conditions.push('visibility = ?'); params.push(filter.visibility); }
+    const { accounts: closed } = withheldForSql();
+    if (filter.visibility === 'public' && closed.length) {
+      conditions.push('author NOT IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(closed));
+    }
     if (filter.notArchivedFrom?.length) {
       conditions.push(`(status <> 'archived' OR archivedFrom IS NULL OR archivedFrom NOT IN (${filter.notArchivedFrom.map(() => '?').join(', ')}))`);
       params.push(...filter.notArchivedFrom);

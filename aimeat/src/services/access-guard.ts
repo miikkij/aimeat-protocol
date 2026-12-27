@@ -20,6 +20,8 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   2026-12-27 -- A public or members record of a closed account the node withholds is read as a private one
+ *     (moderation/withheld.ts; consumer accounts phase 5).
  *   v1.9.5 -- 2026-12-24 -- managesByMembership: the rule of isOrgManager for a caller that read all of
  *     one person's memberships at once (security review portion 52, F-617bb1944d). No change in behaviour.
  *   v1.9.4 -- 2026-12-13 -- grantOwnerOf reads a workspace's role grants where the grant routes file
@@ -88,6 +90,7 @@ import { isOrganismNamespace, workspaceHolder } from './place/own-namespace.js';
 import { agentBarred } from './place/agent-access.js';
 import { isOrganismVisibilityWord } from '../utils/visibility-words.js';
 import { organismVisibilityAdmits } from './place/visibility.js';
+import { ownerWithheld } from '../storage/withheld.js';
 
 /**
  * Does this reader identity name a principal of ANOTHER node? A visitor is named by its home GHII
@@ -176,7 +179,14 @@ export async function authorizeRead(
     return { allowed: true, reason: 'own_principal' };
   }
 
-  if (visibility === 'public') {
+  // While its owner's account is closed, on a node that then withholds what the account made public
+  // (services/moderation/withheld.ts), a public or members record is read as a private one: a share or a
+  // consent by name still opens it. Not an organism's record: its members keep it, and what a reader
+  // outside the organism is shown of it is asked by the public workspace reads.
+  const withheld = (visibility === 'public' || visibility === 'members')
+    && !resourceKey.startsWith('organism.') && ownerWithheld(ownerGaii);
+
+  if (visibility === 'public' && !withheld) {
     return { allowed: true, reason: 'public_data' };
   }
 
@@ -200,7 +210,7 @@ export async function authorizeRead(
   // A visitor from another node (`federated` above) is not an account of this node
   // (services/audience.ts isNodeAccount), so the tier does not admit it; it goes on to the
   // consent layer below, which admits it only through a consent its owner gave.
-  if (visibility === 'members' && !federated) {
+  if (visibility === 'members' && !federated && !withheld) {
     return { allowed: true, reason: 'members_data' };
   }
 
@@ -243,7 +253,7 @@ export async function authorizeRead(
     return { allowed: false, reason: 'consent_disabled' };
   }
 
-  const result = await checkConsentForRead(storage, resourceKey, ownerGaii, accessorGaii, visibility, groupId);
+  const result = await checkConsentForRead(storage, resourceKey, ownerGaii, accessorGaii, withheld ? 'private' : visibility, groupId);
   if (!result.allowed && !args.noAudit) {
     await auditDataAccess(storage, result.consentId ?? null, ownerGaii, accessorGaii, resourceKey, action, false);
   }

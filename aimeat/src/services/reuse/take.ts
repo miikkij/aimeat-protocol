@@ -22,6 +22,7 @@
  * @structure TakeInput · TakeOptions · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
  * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
  * @version-history
+ *   2026-12-27 — A closed account's listing is no material to take (consumer accounts phase 5).
  *   2026-12-26 — A package the caller cannot open is looked for on sale among its owner's listings only
  *     (security review portion 70, F-cf4448a5aa).
  *   v1.2.0 — 2026-12-24 — A newer version for a use that has a receipt (TakeOptions, ./updates.ts).
@@ -46,6 +47,7 @@ import { folderSource, openFolder } from './internal/folders.js';
 import { howToRead, offerItem } from './internal/offers.js';
 import { addReceipt, recordUse, renewReceipt, renewUse } from './receipts.js';
 import { worksOf, WORKS_MAX } from './share.js';
+import { packageWithheld } from '../stored-files/withheld-file.js';
 
 export interface TakeInput {
     id: string;
@@ -121,7 +123,12 @@ async function localPackage(deps: ReuseDeps, caller: CallerContext, id: ItemId &
         const s = o.surface as { ownerName?: string; packageName?: string } | null;
         return o.kind === 'datapackage' && s?.ownerName === id.owner && s.packageName === id.name;
     }))[0];
-    return offer ? localOffer(deps, offer) : null;
+    return offer && !offerWithheld(offer) ? localOffer(deps, offer) : null;
+}
+
+/** Is this offer kept from the public: its seller's account is closed, or its data package was decided against. */
+function offerWithheld(offer: Offering): boolean {
+    return packageWithheld(offer.providerGhii, offer.surface?.kind === 'datapackage' ? offer.surface.packageName : undefined);
 }
 
 async function localOffer(deps: ReuseDeps, offer: Offering): Promise<Source> {
@@ -224,7 +231,7 @@ export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input
             source = { ...found, maker: id.owner, owner: id.owner, where: deps.config.nodeId };
         } else {
             const offer = id.kind === 'offer' ? await getOffering(deps.storage, id.offeringId) : null;
-            const found = id.kind === 'pkg' ? await localPackage(deps, caller, id) : offer?.state === 'listed' ? await localOffer(deps, offer) : null;
+            const found = id.kind === 'pkg' ? await localPackage(deps, caller, id) : offer?.state === 'listed' && !offerWithheld(offer) ? await localOffer(deps, offer) : null;
             if (!found) return notFound(input.id);
             source = found;
         }

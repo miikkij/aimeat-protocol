@@ -8,6 +8,7 @@
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
+ *   2026-12-27 — listOrganisms takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — listOrganisms reads one page of a list without a city, interest or member filter with LIMIT
  *     and OFFSET, in one order; getOrganismsByIds reads many organisms in one query (security review U4-16).
  *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
@@ -68,6 +69,7 @@ import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } fr
 import { membershipChanged } from '../../../membership-change.js';
 import { organismSqlPage, sameText } from '../../../organism-filter.js';
 import { partyIdentities } from '../../../erased-party.js';
+import { withheldForSql } from '../../../withheld-state.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -150,7 +152,7 @@ export const organismMethods = {
     for (const r of rows) out[r.id] = r.name;
     return out;
   },
-  async listOrganisms(this: PostgresKyselyStorage, opts?: { type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]> {
+  async listOrganisms(this: PostgresKyselyStorage, opts?: { leaveOutWithheld?: boolean; type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]> {
     // A member-scoped query is naturally bounded (an owner belongs to a finite set of organisms), so it
     // must return ALL matches by default — never silently truncate to a page, which would drop the owner's
     // oldest organisms out of their "My Organisms" list once they belong to more than a page. Only
@@ -161,6 +163,11 @@ export const organismMethods = {
     if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
     if (opts?.archived === 'exclude') q = q.where('archived', '=', false);
     else if (opts?.archived === 'only') q = q.where('archived', '=', true);
+    if (opts?.leaveOutWithheld) {
+      const { accounts, ids } = withheldForSql('organism');
+      if (accounts.length) q = q.where(sql<boolean>`"creatorGhii" <> ALL(${accounts}::text[])`);
+      if (ids.length) q = q.where(sql<boolean>`"id" <> ALL(${ids}::text[])`);
+    }
     // Organisms made at the same moment keep one order, so no page repeats a row and none is left out.
     q = q.orderBy('createdAt', 'desc').orderBy('id');
     const sqlPage = organismSqlPage(opts, page, perPage);

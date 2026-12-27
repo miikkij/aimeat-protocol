@@ -116,7 +116,7 @@ export interface AgentRepository {
   /**
    * How many agents the node holds (`total`), and how many of them were last seen after `seenAfterIso`
    * (`seen`). Counted in the database, so the front page counters (services/live/node-totals.ts)
-   * read no agent row.
+   * read no agent row. An agent kept from the public (storage/withheld-state.ts) is not counted.
    */
   countAgents(seenAfterIso: string): Promise<{ total: number; seen: number }>;
 

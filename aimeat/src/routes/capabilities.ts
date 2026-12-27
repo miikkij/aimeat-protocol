@@ -9,6 +9,7 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   2026-12-27 — The list leaves out what the node withholds, for all but an operator (consumer accounts phase 5).
  *   2026-12-25 — An invoke reads the caller's account before the call, so an account erased while it ran
  *     gets no line in the call log (security review portion 60).
  *   2026-12-24 — A filter given twice to the list answers 400 and names it; it answered 500 (Jouni, 2026-12-24).
@@ -166,6 +167,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       if (words.length) filters.alsoVisibilities = words;
     }
 
+    if (!reader.operator) filters.leaveOutWithheld = true;
     const result = anonymous && !isPublishedStatus(filters.status!) ? { capabilities: [], total: 0 } : await storage.listCapabilities(filters);
     // Another owner's row comes in its public form (services/capabilities/public-view.ts).
     const rows = result.capabilities.map(cap => capabilityForReader(cap, reader));

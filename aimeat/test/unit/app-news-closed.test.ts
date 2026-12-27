@@ -181,6 +181,16 @@ describe('appInfoMarkFor decides gated by the rule the ticket route asks', () =>
     }
   });
 
+  it('with public reports on, the panel names where to report the app, and the owner cannot take it away', async () => {
+    const a = app({ manifest: { marks: { info: false, tucked: true } } });
+    expect(await appInfoMarkFor(storageWith(a), config, a, 'en')).toBeUndefined();
+    const info = await appInfoMarkFor(storageWith(a), { ...config, publicReports: true } as AimeatConfig, a, 'en');
+    expect(info?.reportUrl).toBe('https://node.example/v1/report?url=https%3A%2F%2Fnode.example%2Fv1%2Fapps%2Falice%2Fa.html');
+    expect(info?.tucked).toBe(false);
+    const plain = app();
+    expect(await appInfoMarkFor(storageWith(plain), config, plain, 'en')).not.toHaveProperty('reportUrl');
+  });
+
   it('FAILURE: an app anyone can open is not gated, and the ticket route lets a visitor follow it', async () => {
     const a = app();
     const info = await appInfoMarkFor(storageWith(a), config, a, 'en');

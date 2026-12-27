@@ -33,6 +33,8 @@
  *   if (!standing.follow) return 404;
  *   const news = await readAppNews(storage, app, standing.builder);
  * @version-history
+ *   v1.3.0 — 2026-12-27 — appInfoMarkFor gives the address that reports the app on a node that takes reports
+ *     without an account, and the owner's switches do not remove it there (consumer accounts phase 5).
  *   2026-12-16 — appAudienceStanding() and actsForThisApp(), taken out of appViewerStanding with the same
  *     answers for it, so the roadmap and the feedback ask the hide and the audience the news asks
  *     (decisions 2026-12-17: roadmap and feedback follow the hide and the audience; an app token
@@ -221,26 +223,32 @@ export interface AppNews {
 
 /**
  * What the serve pass needs for the app-info mark on one served app (services/app/serve-marks.ts
- * `info`), or undefined when the owner switched the mark off. The served bytes are the same for
+ * `info`), or undefined when the owner switched the mark off (a node that takes public reports keeps it). The served bytes are the same for
  * everyone, so this is the public news: a builder's draft is added on the page by app-news.js.
  */
 export async function appInfoMarkFor(
   storage: Storage, config: AimeatConfig,
   app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename' | 'versionNumber' | 'createdAt' | 'manifest' | 'accessCode' | 'operatorHidden' | 'access'>,
   locale: Locale,
-): Promise<{ news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean; gated?: boolean } | undefined> {
-  if (!appInfoMarkOn(app.manifest)) return undefined;
+): Promise<{ news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean; gated?: boolean; reportUrl?: string } | undefined> {
+  // On a node that takes reports without an account the panel holds the link that reports the app, so
+  // the owner's switches neither remove it nor tuck it away: the owner is who the report is about.
+  if (!config.publicReports && !appInfoMarkOn(app.manifest)) return undefined;
+  const base = config.baseUrl.replace(/\/+$/, '');
+  const report = config.publicReports
+    ? { reportUrl: `${base}/v1/report?url=${encodeURIComponent(`${base}/v1/apps/${encodeURIComponent(app.ownerName)}/${encodeURIComponent(app.filename)}`)}` } : {};
+  const tucked = !config.publicReports && appMarksTucked(app.manifest);
   const news = await readAppNews(storage, app, false);
   // The catalogue opens this app's details in the view it belongs to (public/views/appcat.js ?app=).
-  const moreUrl = `${config.baseUrl.replace(/\/+$/, '')}/v1/appcat?app=${encodeURIComponent(`${app.ownerName}/${app.filename}`)}`;
+  const moreUrl = `${base}/v1/appcat?app=${encodeURIComponent(`${app.ownerName}/${app.filename}`)}`;
   // A closed node refuses the visitor's stream, so the page's script waits for its sign-in instead.
-  if (signedInOnly(config)) return { news, tucked: appMarksTucked(app.manifest), moreUrl, locale, closed: true };
+  if (signedInOnly(config)) return { news, tucked, moreUrl, locale, closed: true, ...report };
   // So does an app a visitor without an account may not follow (a sign-in gate, an access code, an
   // operator hide): POST /v1/events/visitor-ticket answers it 404 by the same rule (appStreamTopic),
   // which the page's console showed as an error on every load. The page is served to this visitor
   // already, so the flag tells it nothing the page does not.
   const gated = !(await appViewerStanding(storage, config, null, app)).follow;
-  return { news, tucked: appMarksTucked(app.manifest), moreUrl, locale, ...(gated ? { gated: true } : {}) };
+  return { news, tucked, moreUrl, locale, ...(gated ? { gated: true } : {}), ...report };
 }
 
 /**

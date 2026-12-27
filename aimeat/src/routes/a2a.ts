@@ -45,6 +45,8 @@
  * @structure a2aRouter(config, storage)
  * @usage app.use(a2aRouter(config, storage));
  * @version-history
+ *   2026-12-27 — An agent of a closed account, or one a moderator decided against, is a missing one on the card,
+ *     the OASF record and the interface, except for its own account and a buyer who paid it (consumer accounts phase 5).
  *   2026-12-26 — A task stream is told when its client leaves (`gone`) and ends then (security review portion 62).
  *   2026-12-16 — The account road hands the handler the question whether this request's credential
  *     still holds, which a task stream asks on every round (F-2f84610792, security review portion 21).
@@ -80,13 +82,14 @@ import { requireAuth } from '../auth/middleware.js';
 import { credentialHoldsFor, bearerOf } from '../auth/stream-credential.js';
 import { error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
-import { buildGAII } from '../utils/gaii.js';
+import { buildGAII, localAccountName } from '../utils/gaii.js';
+import { contentWithheld } from '../storage/withheld.js';
 import { a2aCardFor } from '../services/a2a/card.js';
 import { agentInterfaceUrl, directoryAgents, directoryCard, DirectoryA2AHandler } from '../services/a2a/directory.js';
 import { oasfRecordFor } from '../services/agent/oasf-projection.js';
 import { AimeatA2ARequestHandler } from '../services/a2a/handler.js';
 import type { A2ACaller } from '../services/a2a/handler.js';
-import { ForeignA2AHandler } from '../services/a2a/foreign-handler.js';
+import { ForeignA2AHandler, peerPaidAgent } from '../services/a2a/foreign-handler.js';
 import { identifyForeignCaller, FOREIGN_HEADERS } from '../services/a2a/foreign.js';
 import { offeringsForAgent } from '../services/a2a/offering.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
@@ -104,6 +107,9 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
     if (!owner || !name) return null;
     return storage.getAgent(buildGAII(name, owner, config.nodeId));
   }
+
+  /** Is the agent one the public does not see: its account is closed, or a moderator decided against it? */
+  const withheld = (agent: AgentRecord): boolean => contentWithheld(agent.owner, 'agent', agent.gaii);
 
   /** The absolute address of the agent's avatar for the card's `iconUrl`, or undefined when it has none. */
   async function iconUrlFor(agent: AgentRecord): Promise<string | undefined> {
@@ -160,7 +166,7 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
 
   router.use('/v1/a2a/:owner/:agent/agent-card.json', async (req, res, next) => {
     const agent = await findAgent(req);
-    if (!agent) {
+    if (!agent || withheld(agent)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No agent of that name on this node.'));
       return;
     }
@@ -178,7 +184,7 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
   //    stops a fourth from being written somewhere else.
   router.get('/v1/oasf/:owner/:agent', async (req, res) => {
     const agent = await findAgent(req);
-    if (!agent) {
+    if (!agent || withheld(agent)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No agent of that name on this node.'));
       return;
     }
@@ -217,8 +223,13 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
   // reach the account road by sending one.
   router.use('/v1/a2a/:owner/:agent', async (req: Request, res: Response, next: NextFunction) => {
     const agent = await findAgent(req);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No agent of that name on this node.'));
+    const noAgent = () => { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No agent of that name on this node.')); };
+    // An agent the public does not see is a missing one here too, except for its own account and for a
+    // foreign caller who paid it for work before (asked below, when the caller is known).
+    const hidden = !!agent && withheld(agent);
+    const ownAccount = !!req.auth && localAccountName(req.auth.owner ?? '') === agent?.owner;
+    if (!agent || (hidden && (req.headers.authorization ? !ownAccount : !req.headers[FOREIGN_HEADERS.card]))) {
+      noAgent();
       return;
     }
     const url = agentInterfaceUrl(config, agent.owner, agent.name);
@@ -247,7 +258,7 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
         const gone = new AbortController();
         res.on('close', () => gone.abort());
         if (streamClientLeft(res)) gone.abort();   // it left while the caller was read
-        const offerings = await offeringsForAgent(storage, agent);
+        const offerings = await offeringsForAgent(storage, agent, who.principal);
         const card = a2aCardFor(config, agent, url, { offerings, iconUrl: await iconUrlFor(agent) });
         return serveRpc(new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds, gone.signal), req.auth!.sub)(req, res, next);
       });
@@ -263,6 +274,10 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     const who = await identifyForeignCaller(config, storage, req.headers);
+    if (hidden && !(who.ok && await peerPaidAgent(storage, agent, who.peer))) {
+      noAgent();
+      return;
+    }
     if (!who.ok) {
       res.status(who.status).json(error(config.nodeId, who.code, who.message));
       return;

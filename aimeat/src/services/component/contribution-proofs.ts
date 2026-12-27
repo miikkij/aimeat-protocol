@@ -35,6 +35,7 @@
  *   const out = await attachContributionProof({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out.message);
  * @version-history
+ *   2026-12-27 -- A closed account's pack answers as a missing one (consumer accounts phase 5).
  *   v1.1.0 -- 2026-10-25 -- A community pack is named by its stored `<owner>/<name>` or, by its owner, by its short name; the ledger key and the answer carry the stored name (secaudit2026oct22).
  *   v1.0.0 -- 2026-08-11 -- Initial (August 2026 audit step 8): extracted from
  *     mcp/appdev-proofs.ts, with the storage write replaced by writeMemoryRecord().
@@ -52,6 +53,7 @@ import { namespacedName } from '../component-address/address.js';
 import { writeMemoryRecord, type MemoryWriteResult } from '../memory/write.js';
 import { getTemplateProposal, templateProposalKey } from '../app/template-proposals.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 /** The community pack's append-only proof ledger: one public record per pack, under its owner. */
 export const packProofsKey = (packId: string): string => `libpack.proofs.${packId}`;
@@ -144,7 +146,8 @@ export async function attachContributionProof(
         // (services/component-address/address.ts); the ledger is keyed by the stored name, the pack's id.
         const ext = all.find(e => e.name === input.subjectId)
             ?? all.find(e => e.name === namespacedName(who.owner, input.subjectId));
-        if (!ext || ext.visibility !== 'public' || !ext.components.some(c => c.type === 'lib')) {
+        if (!ext || ext.visibility !== 'public' || !ext.components.some(c => c.type === 'lib')
+            || (ext.installedBy !== who.owner && contentWithheld(ext.installedBy, 'cortex', ext.name))) {
             return { ok: false, status: 404, code: 'NOT_FOUND', message: `No active public community pack "${input.subjectId}"` };
         }
         if (ext.installedBy !== who.owner) {

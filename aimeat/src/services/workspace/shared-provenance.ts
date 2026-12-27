@@ -30,6 +30,8 @@
  * @usage
  *   const visible = await publiclyResolvableWithShares(storage, config, [row.id]);
  * @version-history
+ *   2026-12-27 — An open share opens no record a moderator decided against, and an organism kept from the
+ *     public opens none (consumer accounts phase 5).
  *   v1.6.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
  *     limit per account of portion 51, with the served pages, the early end and `truncated` of portion 38.
  *   v1.5.1 — 2026-12-23 — provenanceByHash orders the accounts by the first time storage answers, so an
@@ -67,12 +69,14 @@ import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage
 import { HASH_RECORDS_PER_ACCOUNT, type AiProvenanceHashRow } from '../../storage/types/ai-provenance.js';
 import type { WorkspaceProvenanceLink } from '../../storage/repositories/ai-provenance.repository.js';
 import { publiclyResolvable } from '../ai-provenance/provenance.js';
+import { targetWithheld } from '../../storage/withheld-state.js';
 import { loadServedProvenanceMany, provenanceItemBlock, type AiProvenanceItemBlock, type ServeOptions } from '../ai/provenance-marks.js';
 import { createPublicCollectors } from './operations/public-collectors.js';
 import { readerFor } from '../classification/reader.js';
 import { shareIsOpen, shareOpensSomething, isDocPublicAt, readShareMetaOf, resolveShare } from './share.js';
 import { workspaceMetaReader } from '../place/meta-read.js';
 import { servedPageProvenanceIds, servedPageProvenanceIn } from '../page-provenance/served-page.js';
+import { organismForPublicRead } from '../place/withheld.js';
 import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
 import type { ResolvedShare, ShareMeta } from '../../routes/organisms/share-types.js';
 
@@ -135,7 +139,7 @@ async function openedBy(
   const byWorkspace = new Map<string, { org: string; ws: string; ids: Set<string>; keys: Set<string> }>();
   for (const link of links) {
     const m = WS_KEY_RE.exec(link.key);
-    if (!m) continue;
+    if (!m || targetWithheld('ai_provenance', link.provenanceId)) continue;
     const at = `${m[1]}/${m[2]}`;
     const group = byWorkspace.get(at) ?? { org: m[1], ws: m[2], ids: new Set<string>(), keys: new Set<string>() };
     group.ids.add(link.provenanceId);
@@ -150,7 +154,7 @@ async function openedBy(
     if (opened.size >= enough) break;
     // A record on pages of several workspaces is answered by the first that opens it.
     if ([...ids].every(id => opened.has(id))) continue;
-    if (!(await storage.getOrganism(org))) continue;
+    if (!(await organismForPublicRead(storage, org))) continue;
     const share = known?.get(at) ?? await readShareMetaOf(storage, config, org, ws);
     // A share that is not open, or is open with nothing switched on, hands nothing to anyone, and a
     // workspace with no share record reads as the second kind. Its spaces are not read: listing

@@ -44,6 +44,7 @@
  *     back (internal/records-after-version.ts, with the step that closes the map and the layout). The
  *     similar apps in the answer carry the content risk marks of other accounts' words.
  *   2026-12-27 — A version that closes the app makes its page layout's record private too (security review U4, decision 8).
+ *   2026-12-27 — The data map follows the stored hide only, not one that ends with a decision (consumer accounts phase 5).
  *   2026-12-26 — The data map of an app the operator hid stays private through a new version, and the app is read
  *     again after the store for it (security review portion 72, F-3785c13f85).
  *   2026-12-26 — The result carries `openTo`: who may open the app.
@@ -720,7 +721,8 @@ export async function publishApp(
   // nothing: it would otherwise put a one-version app back under the former name (coherence C4). A first
   // publish asks the same: an app that took the name meanwhile is not overwritten (F-f324b0eba6).
   let changed = null as 'left' | 'arrived' | null;
-  let operatorHidden = !!live?.operatorHidden;
+  // The stored hide only, as the new row carries it (publish-carry.ts carriedOperatorState).
+  let operatorHidden = !!live?.operatorHidden && !live.withheld;
   // The accounts are held first, before the app's write lock, and inside this transaction, so a
   // lost deadlock is not run a second time over the manifest it changed.
   await storage.transaction(() => accounts.write(() => writer.write(async () => {
@@ -734,7 +736,7 @@ export async function publishApp(
     changed = await otherAppNow(storage, { ownerGhii, filename, appIdAtStart, firstFromDraft: !live && input.source === 'draft' });
     if (changed) return;
     if (live && latest) {
-      operatorHidden = !!latest.operatorHidden;
+      operatorHidden = !!latest.operatorHidden && !latest.withheld;
       carriedOwnerManifest(manifest, latest.manifest, requested.protection);
       Object.assign(exposure, carriedExposure(gated.exposure, live, latest));
     }

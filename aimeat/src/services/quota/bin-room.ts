@@ -25,9 +25,11 @@
  *   A CHECKOUT OF TODAY STAYS, removed or not: the size a full account may open in a day is counted from
  *   it (services/quota/purchase-records.ts).
  * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · afterBinnedDropped
- * @usage const keys = await dropOldestBinned(storage, holder, bytes); // in the write's transaction
- *   await afterBinnedDropped(deps, holder, keys);                      // after it committed
+ * @usage const { keys } = await dropOldestBinned(storage, holder, bytes); // in the write's transaction
+ *   await afterBinnedDropped(deps, holder, keys);                          // after it committed
  * @version-history
+ *   v1.2.0 — 2026-12-27 — dropOldestBinned answers the bytes that went too: an account counted together has
+ *     several bins, asked one after the other (services/quota/room.ts; consumer accounts phase 5).
  *   v1.1.0 — 2026-12-22 — dropOldestBinned reads on past the records that stay (change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
@@ -53,9 +55,10 @@ export function isTodaysCheckout(r: { key: string; createdAt: string }, now = Da
 
 /**
  * Remove the oldest deleted records of one holder for good until `bytes` are free, or nothing is left
- * that may go. Runs in the transaction of the write that needs the room. Answers the keys that went.
+ * that may go. Runs in the transaction of the write that needs the room. Answers the keys that went and
+ * the bytes they held.
  */
-export async function dropOldestBinned(storage: Storage, holder: string, bytes: number): Promise<string[]> {
+export async function dropOldestBinned(storage: Storage, holder: string, bytes: number): Promise<{ keys: string[]; bytes: number }> {
   const gone: string[] = [];
   let left = bytes;
   /** The rows read so far that stay: the next page starts after them. */
@@ -76,7 +79,7 @@ export async function dropOldestBinned(storage: Storage, holder: string, bytes: 
     if (rows.length < PASS) break;
     stay += rows.length - keys.length;
   }
-  return gone;
+  return { keys: gone, bytes: bytes - left };
 }
 
 /** What follows once the removal is committed: the comments of ended documents, and a line in the log. */

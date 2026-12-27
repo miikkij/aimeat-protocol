@@ -8,6 +8,8 @@
  *     `expected_record_version` and answers 409 VERSION_CONFLICT when the stored record moved, so a
  *     read-change-write caller (aimeat_offer_price_set on the CLI) no longer overwrites a change stored in
  *     between. A PUT without it replaces the list as before (F-2052f2dd7e; security review U7, decision 5).
+ *   2026-12-27 — An agent of a closed account, or one a moderator decided against, answers everybody else as
+ *     an agent that is not there does, on the read and on the invoke (consumer accounts phase 5).
  *   2026-12-26 — The invoke of another owner's private offer answers 404 OFFER_NOT_FOUND, as an offer that is
  *     not there does; it was 403 OFFER_PRIVATE (consumer accounts phase 3).
  *   2026-12-25 — The version question on the old price.morsels is gone: PUT refuses it, and the GETs send
@@ -77,6 +79,7 @@ import { isSelfAgentTarget } from '../../auth/self-or-scope.js';
 import { logger } from '../../utils/logger.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { capabilityHiddenFrom } from '../../services/capabilities-record/reach.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 export function registerOffersRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   // ── Agent OFFERS — the "what can I do with my agents" surface ──
@@ -154,11 +157,12 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     const owner = req.auth!.owner as string;
     const agentGaii = agentGaiiFromIdentifier(identifier, owner, config.nodeId);
     const name = identifier.split('#')[0];
-    const rec = await storage.getMemory(agentGaii, `agents.${name}.offers`);
-    const doc = (rec?.value as { version?: number; updatedAt?: string; offers?: Offer[] } | undefined) ?? {};
-    const offers = (doc.offers ?? []).map(o => normalizeOfferPacing(o));
     const agent = await storage.getAgent(agentGaii);
     const isOwnerOfAgent = !!agent && agent.owner === localAccountName(owner);
+    const withheld = !isOwnerOfAgent && contentWithheld(agentGaii, 'agent', agentGaii);
+    const rec = withheld ? null : await storage.getMemory(agentGaii, `agents.${name}.offers`);
+    const doc = (rec?.value as { version?: number; updatedAt?: string; offers?: Offer[] } | undefined) ?? {};
+    const offers = (doc.offers ?? []).map(o => normalizeOfferPacing(o));
     res.json(success(config.nodeId, {
       ...doc,
       // The memory record's version (0 when none is stored), which a PUT sends back as
@@ -235,7 +239,9 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     // Cross-owner: identifier may be a full provider GAII; a bare name resolves to the caller's own agent.
     const providerGaii = agentGaiiFromIdentifier(identifier, callerOwner, config.nodeId);
     const agent = await storage.getAgent(providerGaii);
-    if (!agent) { res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${identifier}`)); return; }
+    if (!agent || (agent.owner !== callerOwner && contentWithheld(providerGaii, 'agent', providerGaii))) {
+      res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${identifier}`)); return;
+    }
 
     const offerName = providerGaii.split('#')[0];
     const rec = await storage.getMemory(providerGaii, `agents.${offerName}.offers`);

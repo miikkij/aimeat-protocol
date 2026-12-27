@@ -25,12 +25,20 @@
  *   is done. After the write, so one that was refused or stored nothing more gives up nothing. That ends the
  *   time in which they can be put back, so only the account holder in person, or an agent or app with
  *   `memory:purge`, makes it happen (mayEndBinned). Another writer is refused there, and the bin stays.
+ *
+ *   ONE QUOTA FOR AN ACCOUNT (quota.per_account, ../quota-record/account-scope.ts). The totals, the lock and the count of
+ *   this process are then the account's, so a person and an agent of theirs writing at the same moment take
+ *   turns. The bin is one too, and what a write pushes out comes from the writer's own bin first. From the
+ *   bins of the others only the account holder in person takes it: an agent's `memory:purge` is for what the
+ *   agent holds. An agent that would need more than its own bin gives is refused.
  * @structure RoomAsk · Measured · heldWhenMeasured · RoomRefused · RoomWriter · mayEndBinned · valueBytesOf · memoryRoom · fileRoom · writeInRoom · reserveRoom · batchInMemoryRoom ·
  *   lockMemoryRoom
  * @usage
  *   const out = await writeInRoom(deps, memoryRoom(deps, holder, measured.addedBytes), () => storage.setMemory(record));
  *   if (!out.ok) refuse(413, 'QUOTA_EXCEEDED', out.reason);
  * @version-history
+ *   v1.3.0 — 2026-12-27 — quota.per_account: the room, the lock and the bin are the account's when it is
+ *     counted together; lockMemoryRoom takes the config (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-26 — memoryRoom takes the written keys: writes to kept skill version keys at the same
  *     moment each passed on a total that leaves those versions out (security review portion 81, change-prover).
  *   v1.1.0 — 2026-12-22 — The oldest of the bin go after the write and only when it stored something, in a
@@ -42,6 +50,7 @@ import type { Storage } from '../../storage/interface.js';
 import { checkMemoryQuota, heldBytesFor, type QuotaCheckResult } from './quota.js';
 import { sizeWords } from './full-words.js';
 import { BIN_QUOTAS, afterBinnedDropped, dropOldestBinned } from './bin-room.js';
+import { binnedBytesOf, countsTogether, memoryTotalsOf, quotaKeyOf, quotaPrincipals } from '../quota-record/account-scope.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';
@@ -54,7 +63,10 @@ const MB = 1024 * 1024;
 
 /** One write, as the room is asked for it. */
 export interface RoomAsk {
+  /** The principal the bytes are stored under. */
   holder: string;
+  /** What the quota is kept under: the holder, or their account when it is counted together (../quota-record/account-scope.ts quotaKeyOf). */
+  quotaKey: string;
   store: 'memory' | 'files';
   /** What it adds to what is stored: a replaced value counts the difference. Nothing or less needs no room. */
   adds: number;
@@ -63,9 +75,11 @@ export interface RoomAsk {
   largest: number;
   /** Whether deleted records may be given up for this write (mayEndBinned). */
   endsBinned?: boolean;
+  /** Set when those can be only the holder's own, and not the ones of the rest of the account (endsOwnOnly). */
+  ownBinOnly?: boolean;
   /** What the caller's own check read a moment ago, and when it began to read, so an ordinary write reads no total again. */
   measured?: Measured;
-  /** What the store holds for the holder now. */
+  /** What the store holds now of what this quota counts. */
   held(): Promise<number>;
   /** Whether it fits beside `others` bytes that are being written outside the lock. */
   fits(others: number): Promise<QuotaCheckResult>;
@@ -93,6 +107,10 @@ export interface RoomWriter { roles?: readonly string[]; scopes?: readonly strin
 export const mayEndBinned = (writer: RoomWriter | null): boolean => !!writer
   && (isOwnerInPerson({ roles: writer.roles, federated: writer.federated }) || scopeIsCovered(writer.scopes ?? [], 'memory:purge'));
 
+/** Whether what this writer may end is only in the holder's own bin: in an account counted together, a writer who is not the person. */
+const endsOwnOnly = (config: AimeatConfig, holder: string, writer: RoomWriter | null): boolean =>
+  countsTogether(config, holder) && !(writer && isOwnerInPerson({ roles: writer.roles, federated: writer.federated }));
+
 /**
  * The room of a memory write that adds `adds` bytes. With no `writer`, no deleted record is given up for it.
  * `keys` are the keys it writes, for a writer whose caller names them: a key shaped like a kept skill
@@ -101,10 +119,12 @@ export const mayEndBinned = (writer: RoomWriter | null): boolean => !!writer
 export function memoryRoom(
   { storage, config }: Deps, holder: string, adds: number, writer: RoomWriter | null = null, measured?: Measured, keys: readonly string[] = [],
 ): RoomAsk {
-  const held = async (): Promise<number> => heldBytesFor(storage, holder, keys, (await storage.getMemoryTotals(holder)).bytes);
+  const held = async (): Promise<number> => heldBytesFor(config, storage, holder, keys, (await memoryTotalsOf({ storage, config }, holder)).bytes);
   return {
     ...(measured ? { measured } : {}),
-    holder, store: 'memory', adds, quotaBytes: config.memoryQuotaMb * MB, largest: config.memoryMaxValueSizeKb * 1024, endsBinned: mayEndBinned(writer),
+    holder, quotaKey: quotaKeyOf(config, holder), store: 'memory', adds,
+    quotaBytes: config.memoryQuotaMb * MB, largest: config.memoryMaxValueSizeKb * 1024,
+    endsBinned: mayEndBinned(writer), ownBinOnly: endsOwnOnly(config, holder, writer),
     held,
     fits: async others => checkMemoryQuota(config, storage, holder, adds, 0, await held() + others),
   };
@@ -114,13 +134,13 @@ export function memoryRoom(
 export function fileRoom({ storage, config }: Deps, holder: string, adds: number, fits: RoomAsk['fits'], measured?: Measured): RoomAsk {
   return {
     ...(measured ? { measured } : {}),
-    holder, store: 'files', adds, quotaBytes: config.storageQuotaMb * MB, largest: config.storageMaxFileSizeMb * MB,
+    holder, quotaKey: quotaKeyOf(config, holder), store: 'files', adds, quotaBytes: config.storageQuotaMb * MB, largest: config.storageMaxFileSizeMb * MB,
     // Counts a file in the holder's own storage too, so it is never less than what the quota counts.
-    held: async () => (await storage.sumStorageBytesForOwners([holder])).bytes, fits,
+    held: async () => (await storage.sumStorageBytesForOwners(await quotaPrincipals({ storage, config }, holder))).bytes, fits,
   };
 }
 
-/** The bytes this process is adding for one holder: every write under way, the ones that hold no lock, and the ones just done. */
+/** The bytes this process is adding for one quota: every write under way, the ones that hold no lock, and the ones just done. */
 interface UnderWay { all: number; unlocked: number; done: Array<{ at: number; bytes: number }> }
 // process-local: a second process counts its own writes. EDGE_VALUES of free room, and the lock near the quota, hold both together.
 const underWay = new Map<string, UnderWay>();
@@ -131,9 +151,9 @@ const HOLDERS_KEPT = 1_000;
 
 const recent = (now: UnderWay): boolean => (now.done.at(-1)?.at ?? -Infinity) > performance.now() - DONE_MS;
 
-function enter(ask: Pick<RoomAsk, 'store' | 'holder' | 'adds'>): { now: UnderWay; leave: () => void } {
+function enter(ask: Pick<RoomAsk, 'store' | 'quotaKey' | 'adds'>): { now: UnderWay; leave: () => void } {
   if (underWay.size > HOLDERS_KEPT) for (const [id, w] of underWay) if (w.all <= 0 && !recent(w)) underWay.delete(id);
-  const id = `${ask.store}:${ask.holder}`;
+  const id = `${ask.store}:${ask.quotaKey}`;
   const now = underWay.get(id) ?? { all: 0, unlocked: 0, done: [] };
   underWay.set(id, now);
   const since = performance.now() - DONE_MS;
@@ -152,9 +172,9 @@ async function near(ask: RoomAsk, now: UnderWay): Promise<boolean> {
   return held + now.all + Math.min(EDGE_VALUES * ask.largest, ask.quotaBytes / 2) > ask.quotaBytes;
 }
 
-/** Hold one holder's write lock until the open transaction ends. Called inside storage.transaction only. */
-export async function lockMemoryRoom(storage: Storage, holder: string): Promise<void> {
-  await storage.lockAppSpaceWrites(`quota:memory:${holder}`);
+/** Hold the write lock of one holder's quota until the open transaction ends. Called inside storage.transaction only. */
+export async function lockMemoryRoom({ storage, config }: Deps, holder: string): Promise<void> {
+  await storage.lockAppSpaceWrites(`quota:memory:${quotaKeyOf(config, holder)}`);
 }
 
 /** The words of a write refused because the bin is full and this writer may not end the time of what is in it. */
@@ -167,13 +187,38 @@ function binFullWords(binnedBytes: number, config: AimeatConfig): string {
 /**
  * What a finished write pushes out of the bin: the oldest deleted records, for what live records and bin
  * hold past two quotas. Nothing when the write stored nothing: it was refused, it failed, or it put as much
- * in place as it took away. `before` is what was held before the write. Runs under the holder's lock.
+ * in place as it took away. `before` is what was held before the write. Runs under the quota's lock.
  */
-async function pushOut(storage: Storage, ask: Pick<RoomAsk, 'holder' | 'quotaBytes' | 'endsBinned'>, before: number): Promise<string[]> {
+async function pushOut(deps: Deps, ask: BinAsk, before: number): Promise<Dropped[]> {
   if (!ask.endsBinned) return [];
-  const after = (await storage.getMemoryTotals(ask.holder)).bytes;
-  const over = after - BIN_QUOTAS * ask.quotaBytes;
-  return after > before && over > 0 ? dropOldestBinned(storage, ask.holder, over) : [];
+  const after = (await memoryTotalsOf(deps, ask.holder)).bytes;
+  let over = after - BIN_QUOTAS * ask.quotaBytes;
+  if (!(after > before && over > 0)) return [];
+  const dropped: Dropped[] = [];
+  // The holder's own bin first. The bins of the rest of the account only for the person (ownBinOnly).
+  const others = ask.ownBinOnly ? [] : (await quotaPrincipals(deps, ask.holder)).filter(p => p !== ask.holder);
+  for (const holder of [ask.holder, ...others]) {
+    if (over <= 0) break;
+    const { keys, bytes } = await dropOldestBinned(deps.storage, holder, over);
+    if (keys.length) dropped.push({ holder, keys });
+    over -= bytes;
+  }
+  return dropped;
+}
+
+type BinAsk = Pick<RoomAsk, 'holder' | 'quotaBytes' | 'endsBinned' | 'ownBinOnly'>;
+interface Dropped { holder: string; keys: string[] }
+
+/** What follows from what pushOut removed, once it is committed. */
+async function afterDropped(deps: Deps, dropped: readonly Dropped[]): Promise<void> {
+  for (const d of dropped) await afterBinnedDropped(deps, d.holder, d.keys);
+}
+
+/** Whether the bin is too full for a write that takes the total to `total`: this writer may not make the room, or their own bin does not hold it. */
+async function binIsFull(deps: Deps, ask: BinAsk, total: number): Promise<boolean> {
+  const over = total - BIN_QUOTAS * ask.quotaBytes;
+  if (over <= 0) return false;
+  return !ask.endsBinned || (ask.ownBinOnly === true && over > await deps.storage.binnedMemoryBytes(ask.holder));
 }
 
 /**
@@ -183,23 +228,23 @@ async function pushOut(storage: Storage, ask: Pick<RoomAsk, 'holder' | 'quotaByt
  */
 async function underLock<T>(deps: Deps, ask: RoomAsk, now: UnderWay, then: () => Promise<T>, writes: boolean): Promise<{ ok: true; value: T; before: number } | RoomRefused> {
   const { storage } = deps;
-  let dropped: string[] = [];
+  let dropped: Dropped[] = [];
   const out = await storage.transaction(async (): Promise<{ ok: true; value: T; before: number } | RoomRefused> => {
     dropped = [];
-    await storage.lockAppSpaceWrites(`quota:${ask.store}:${ask.holder}`);
+    await storage.lockAppSpaceWrites(`quota:${ask.store}:${ask.quotaKey}`);
     const room = await ask.fits(now.unlocked);
     if (!room.allowed) return { ok: false, reason: room.reason! };
     if (ask.store !== 'memory') return { ok: true, value: await then(), before: 0 };
     // The kept total, which pushOut reads again after the write; `held` can count skill versions beside it.
-    const before = (await storage.getMemoryTotals(ask.holder)).bytes;
-    if (!ask.endsBinned && before + now.unlocked + ask.adds > BIN_QUOTAS * ask.quotaBytes) {
-      return { ok: false, reason: binFullWords(await storage.binnedMemoryBytes(ask.holder), deps.config) };
+    const before = (await memoryTotalsOf(deps, ask.holder)).bytes;
+    if (await binIsFull(deps, ask, before + now.unlocked + ask.adds)) {
+      return { ok: false, reason: binFullWords(await binnedBytesOf(deps, ask.holder), deps.config) };
     }
     const value = await then();
-    if (writes) dropped = await pushOut(storage, ask, before);
+    if (writes) dropped = await pushOut(deps, ask, before);
     return { ok: true, value, before };
   });
-  await afterBinnedDropped(deps, ask.holder, dropped);
+  await afterDropped(deps, dropped);
   return out;
 }
 
@@ -257,12 +302,12 @@ export async function reserveRoom(deps: Deps, ask: RoomAsk): Promise<{ ok: true;
 async function pushOutAfter(deps: Deps, ask: RoomAsk, before: number): Promise<void> {
   const { storage } = deps;
   try {
-    let dropped: string[] = [];
+    let dropped: Dropped[] = [];
     await storage.transaction(async () => {
-      await lockMemoryRoom(storage, ask.holder);
-      dropped = await pushOut(storage, ask, before);
+      await lockMemoryRoom(deps, ask.holder);
+      dropped = await pushOut(deps, ask, before);
     });
-    await afterBinnedDropped(deps, ask.holder, dropped);
+    await afterDropped(deps, dropped);
   } catch (err) {
     logger.warn('memory bin: the oldest deleted records could not be removed after a write', { holder: ask.holder, error: String(err) });
   }
@@ -270,28 +315,31 @@ async function pushOutAfter(deps: Deps, ask: RoomAsk, before: number): Promise<v
 
 /**
  * Many memory writes of one holder measured and stored as one step, always under the lock: `write` gets
- * the most the kept total may reach, and decides itself what fits. `atMost` is the most it can add.
+ * the most the kept total this quota counts may reach, and decides itself what fits. `atMost` is the most it can add.
  */
 export async function batchInMemoryRoom<T>(
   deps: Deps, holder: string, atMost: number, writer: RoomWriter | null, write: (totalAtMost: number) => Promise<T>,
 ): Promise<T> {
   const { storage, config } = deps;
-  const { now, leave } = enter({ store: 'memory', holder, adds: Math.max(0, atMost) });
-  let dropped: string[] = [];
+  const { now, leave } = enter({ store: 'memory', quotaKey: quotaKeyOf(config, holder), adds: Math.max(0, atMost) });
+  let dropped: Dropped[] = [];
   try {
     const value = await storage.transaction(async () => {
       dropped = [];
-      await lockMemoryRoom(storage, holder);
-      // The kept total counts the bin, which takes no room from the quota but has a bound of its own.
-      const both = BIN_QUOTAS * config.memoryQuotaMb * MB;
-      const quota = config.memoryQuotaMb * MB + await storage.binnedMemoryBytes(holder);
-      const before = (await storage.getMemoryTotals(holder)).bytes;
-      const endsBinned = mayEndBinned(writer);
-      const out = await write((endsBinned ? quota : Math.min(quota, both)) - now.unlocked);
-      dropped = await pushOut(storage, { holder, quotaBytes: config.memoryQuotaMb * MB, endsBinned }, before);
+      await lockMemoryRoom(deps, holder);
+      const ask: BinAsk = {
+        holder, quotaBytes: config.memoryQuotaMb * MB, endsBinned: mayEndBinned(writer), ownBinOnly: endsOwnOnly(config, holder, writer),
+      };
+      // The kept total counts the bin, which takes no room from the quota but has a bound of its own. A
+      // writer who may end only their own deleted records passes that bound by what those hold.
+      const both = BIN_QUOTAS * ask.quotaBytes + (ask.endsBinned && ask.ownBinOnly ? await storage.binnedMemoryBytes(holder) : 0);
+      const quota = ask.quotaBytes + await binnedBytesOf(deps, holder);
+      const before = (await memoryTotalsOf(deps, holder)).bytes;
+      const out = await write((ask.endsBinned && !ask.ownBinOnly ? quota : Math.min(quota, both)) - now.unlocked);
+      dropped = await pushOut(deps, ask, before);
       return out;
     });
-    await afterBinnedDropped(deps, holder, dropped);
+    await afterDropped(deps, dropped);
     return value;
   } finally { leave(); }
 }

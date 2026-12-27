@@ -43,6 +43,8 @@
  *   v1.4.0 — 2026-10-06 — A presence push names the peer it is for (audienceProof; secaudit 2026-10 follow-up, A7).
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: applyRemoteUpdates keeps an update only for a person homed
  *     on the pushing peer and only with a defined status; the others are ignored and logged once.
+ *   2026-12-27 — A closed account and its agents read `unknown`, as an address nobody has, and peers are told
+ *     `unknown` (consumer accounts phase 5).
  *   2026-12-26 — A local address whose account does not exist reads `unknown`, as one whose owner hides
  *     their presence: `offline` for the one and `unknown` for the other told them apart.
  *   2026-12-26 — setConfig changes the stored choice on its version, and the cache never goes back to an
@@ -71,6 +73,7 @@ import { localAccountName, ownerGhiiOf, parseGaiiLoose, resolveIdentity } from '
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 export type RawStatus = 'available' | 'busy' | 'away' | 'offline';
 export type VisibleStatus = RawStatus | 'unknown';
@@ -294,7 +297,7 @@ export class PresenceTracker {
       this.localSince.set(ghii, new Date().toISOString());
     }
     // Only `everyone` is federated; anything else broadcasts as `unknown` (tombstone).
-    const broadcast: VisibleStatus = cfg.visibility === 'everyone' ? raw : 'unknown';
+    const broadcast: VisibleStatus = cfg.visibility === 'everyone' && !ownerWithheld(ghii) ? raw : 'unknown';
     if (broadcast !== this.lastBroadcast.get(ghii)) {
       this.lastBroadcast.set(ghii, broadcast);
       this.dirty.add(ghii);
@@ -312,7 +315,7 @@ export class PresenceTracker {
   /** Viewer-scoped status of a single target. */
   async getVisible(viewerGhii: string, targetGhii: string): Promise<PresenceView> {
     if (viewerGhii === targetGhii) return this.getOwnStatus(targetGhii);
-    if (!(await this.accountStands(targetGhii))) return { ghii: targetGhii, status: 'unknown', since: null };
+    if (ownerWithheld(targetGhii) || !(await this.accountStands(targetGhii))) return { ghii: targetGhii, status: 'unknown', since: null };
 
     // An agent/app principal (GAII/GEAI, has '#') reports its OWN liveness, not its owner's: a connected
     // tunnel socket → available; recently seen → away; else offline. Only LOCAL principals are knowable.

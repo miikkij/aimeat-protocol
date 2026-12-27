@@ -11,6 +11,9 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-27 — A cortex the caller may not see is named in the 404 as the caller wrote it, so a stored
+ *     name is not told (consumer accounts phase 5).
+ *   2026-12-27 — An operator's switch-off or delete of somebody's cortex is kept as a decision, and the switch-on asks it (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller (security review portion 63, CB1).
  *   2026-12-26 — GET /v1/cortex answers `owner`, `full_name` and `stored_name` on each row, as the detail does.
@@ -110,6 +113,8 @@ import { resolveCortexLib, listVersions } from '../services/component-address/ve
 import { findCortex, nameFieldsOf } from '../services/component-address/address.js';
 import { nameReaderOfRequest } from '../services/component-address/app-name-context.js';
 import { libFileType, libFileBody, nodeShelfNames, libraryFactsOf, licenceStatusOf } from '../services/cortex-record/library.js';
+import { cortexActGate } from '../services/content-review/cortex-acts.js';
+import { actDone } from '../services/moderation/decision.js';
 import { cortexOntologyToSkos } from '../services/cortex/ontology-skos.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
@@ -322,11 +327,19 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/cortex/:name', requireAuth(), requireScope('cortex:write'), async (req, res) => {
     const name = decodeURIComponent(req.params.name as string);
     const force = (req.body as { force?: unknown } | undefined)?.force === true || req.query.force === 'true';
+    // Somebody else's cortex: the act needs a reason and is kept as the node's decision (moderation/decision.ts).
+    const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
+    const gate = await cortexActGate({ storage, config }, req.auth!, name, 'delete', reason);
+    if (gate.refusal) {
+      res.status(gate.refusal.status).json(error(config.nodeId, gate.refusal.code, gate.refusal.message));
+      return;
+    }
     const out = await deleteCortex({ storage, config }, await callerOf(req), name, { force });
     if (!out.ok) {
       res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message, out.refusal.status, out.refusal.details));
       return;
     }
+    if (gate.target) await actDone({ storage, config }, req.auth!, gate.target, 'delete', reason);
 
     res.json(success(config.nodeId, {
       uninstalled: true,
@@ -339,6 +352,11 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   // ── POST /v1/cortex/:name/activate — activate extension ──
   router.post('/v1/cortex/:name/activate', requireAuth(), requireScope('cortex:write'), async (req, res) => {
     const name = decodeURIComponent(req.params.name as string);
+    const gate = await cortexActGate({ storage, config }, req.auth!, name, 'on');
+    if (gate.refusal) {
+      res.status(gate.refusal.status).json(error(config.nodeId, gate.refusal.code, gate.refusal.message));
+      return;
+    }
     const out = await activateCortex({ storage, config }, await callerOf(req), name);
     if (!out.ok) {
       res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message));
@@ -372,11 +390,19 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   // ── POST /v1/cortex/:name/deactivate — deactivate extension ──
   router.post('/v1/cortex/:name/deactivate', requireAuth(), requireScope('cortex:write'), async (req, res) => {
     const name = decodeURIComponent(req.params.name as string);
+    // Somebody else's cortex: the act needs a reason and is kept as the node's decision (moderation/decision.ts).
+    const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
+    const gate = await cortexActGate({ storage, config }, req.auth!, name, 'off', reason);
+    if (gate.refusal) {
+      res.status(gate.refusal.status).json(error(config.nodeId, gate.refusal.code, gate.refusal.message));
+      return;
+    }
     const out = await deactivateCortex({ storage, config }, await callerOf(req), name);
     if (!out.ok) {
       res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message));
       return;
     }
+    if (gate.target) await actDone({ storage, config }, req.auth!, gate.target, 'off', reason);
 
     // Idempotent — if already inactive, return success
     const { extension, alreadyInactive } = out.value;
@@ -461,7 +487,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     const name = ext?.name ?? address;
 
     if (!ext || !canSeeCortex(await callerOf(req), ext, config.nodeId)) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${name}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${address}`));
       return;
     }
 
@@ -486,7 +512,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     const name = ext?.name ?? address;
 
     if (!ext || !canSeeCortex(await callerOf(req), ext, config.nodeId)) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${name}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${address}`));
       return;
     }
 
@@ -517,7 +543,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     const name = ext?.name ?? address;
 
     if (!ext || !canSeeCortex(await callerOf(req), ext, config.nodeId)) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${name}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${address}`));
       return;
     }
 
@@ -606,7 +632,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     const name = ext?.name ?? address;
     // The same fence as the detail read: another owner's private cortex answers as missing.
     if (!ext || !canSeeCortex(await callerOf(req), ext, config.nodeId)) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${name}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Cortex extension not found: ${address}`));
       return;
     }
     const versions = await listVersions(storage, 'cortex', name);

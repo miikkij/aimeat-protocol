@@ -22,13 +22,14 @@
  *   classification reader would keep back from a visitor still makes the domain sound; the visitor's
  *   read that follows answers what it answered before.
  *
- *   COST. The share and the manifest are read once per workspace per HEARING_TTL_MS for the whole
+ *   COST. The organism, the share and the manifest are read once per workspace per HEARING_TTL_MS for the whole
  *   process, not per stream, so a burst of writes with many visitors open costs two reads: the
  *   streams that ask at the same moment wait for one read (services/cache.ts), and an entry that is
  *   not asked for goes away.
  * @structure hearsPublicWorkspaceChange(storage, config, organismId, ws, publishedKey) · HEARING_TTL_MS
  * @usage if (await hearsPublicWorkspaceChange(storage, config, evt.organismId, ws, evt.publishedKey)) queue(evt.domain);
  * @version-history
+ *   2026-12-27 — A stream hears nothing of an organism kept from the public (consumer accounts phase 5).
  *   2026-12-22 — The kept copy is an entry of services/cache.ts. Streams that asked at one moment each
  *     read for themselves, and an entry was never removed (security review portion 32, F-0d4cbbc33f).
  *   v1.0.0 — 2026-12-11 — Initial.
@@ -39,13 +40,15 @@ import type { ResolvedShare } from '../../routes/organisms/share-types.js';
 import { readShareMetaOf, shareIsOpen, isDocPublicAt } from '../workspace/share.js';
 import { readWorkspaceMetaRecord } from '../place/meta-read.js';
 import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
+import { organismWithheld } from '../place/withheld.js';
+import type { OrganismRecord } from '../../storage/interface.js';
 import { cached } from '../cache.js';
 
 /** How long one workspace's share and manifest are trusted: a share closed is heard within this. */
 export const HEARING_TTL_MS = 30_000;
 
 type SpaceOf = { name: string; nsPrefix: string };
-type Known = { share: ResolvedShare; spaces: SpaceOf[]; prefixes: string[] };
+type Known = { organism: Pick<OrganismRecord, 'id' | 'creatorGhii'> | null; share: ResolvedShare; spaces: SpaceOf[]; prefixes: string[] };
 
 /** The share and spaces of a followed workspace, kept HEARING_TTL_MS for every stream of this process. */
 function readWorkspace(storage: Storage, config: AimeatConfig, organismId: string, ws: string): Promise<Known> {
@@ -53,6 +56,7 @@ function readWorkspace(storage: Storage, config: AimeatConfig, organismId: strin
 }
 
 async function readFresh(storage: Storage, config: AimeatConfig, organismId: string, ws: string): Promise<Known> {
+  const organism = await storage.getOrganism(organismId);
   const share = await readShareMetaOf(storage, config, organismId, ws);
   const manifest = (await readWorkspaceMetaRecord(storage, organismId, ws, 'meta.manifest', config.nodeId))?.value as
     { objectTypes?: Array<Record<string, unknown>> } | undefined;
@@ -62,7 +66,7 @@ async function readFresh(storage: Storage, config: AimeatConfig, organismId: str
   for (const ot of objectTypes) {
     if (typeof ot.name === 'string' && typeof ot.namespace === 'string') spaces.push({ name: ot.name, nsPrefix: `${root}.${ot.namespace}.` });
   }
-  return { share, spaces, prefixes: spacePrefixesOf(root, objectTypes) };
+  return { organism, share, spaces, prefixes: spacePrefixesOf(root, objectTypes) };
 }
 
 /**
@@ -75,6 +79,8 @@ export async function hearsPublicWorkspaceChange(
 ): Promise<boolean> {
   if (!publishedKey.startsWith(`organism.${organismId}.w.${ws}.`)) return false;
   const w = await readWorkspace(storage, config, organismId, ws);
+  // Asked of the state in memory at every change, so an account that is closed or opened counts at once.
+  if (!w.organism || organismWithheld(w.organism)) return false;
   if (!shareIsOpen(w.share)) return false;
   for (const s of w.spaces) {
     const row = spaceRowAt(publishedKey, s.nsPrefix, w.prefixes);

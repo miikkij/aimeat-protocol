@@ -18,6 +18,7 @@
  * @version-history
  *   2026-12-26 — The public scope reads every level the node serves as public, so a node that shows its content
  *     to signed-in accounts only finds what was published there at 'members' (security review U5, decision 8).
+ *   2026-12-27 — The public scope has no hit from a closed account the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
  *   2026-12-26 — The public scope has no hit from the records of an app that is closed to the searcher
  *     (services/app-rights/tools-manifest-reach.ts); `session` says who searches.
@@ -210,7 +211,7 @@ export async function librarianSearch(
     // accounts only, a public write is stored at 'members' (services/closed-node-level.ts), as discovery
     // reads it (discovery/internal/sources/memory-source.ts).
     raw = (await Promise.all(publicLevelsServed(config).map(visibility =>
-      storage.searchText(opts.query, { visibility, keyPrefix: opts.keyPrefix, limit }))))
+      storage.searchText(opts.query, { visibility, keyPrefix: opts.keyPrefix, limit, leaveOutWithheld: true }))))
       .flat().sort((a, b) => b.score - a.score).slice(0, limit);
     ownersSearched = -1;   // public: the whole node, not a counted owner set
   } else {

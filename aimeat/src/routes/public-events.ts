@@ -13,6 +13,7 @@
  * @structure publicEventsRouter(config, storage) -> Router
  * @usage app.use(publicEventsRouter(config, storage)); client: EventSource('/v1/public/events')
  * @version-history
+ *   2026-12-27 — An event about a closed account is on neither endpoint (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/public/activity-feed answers the events whose thing anyone may open now
  *     (services/public-activity/open-now.ts; security review portion 64, CB2).
  *   2026-12-22 — security review portion 32: one address holds at most PUBLIC_STREAMS_PER_ADDRESS of the
@@ -34,7 +35,7 @@ import { onPublicActivityEvent, offPublicActivityEvent } from '../services/event
 import type { PublicActivityEvent } from '../services/event-bus.js';
 import { cached, invalidateTag, TTL } from '../services/cache.js';
 import { PUBLIC_ACTIVITY_CACHE_TAG } from '../services/activity/public-activity.js';
-import { openPublicActivity } from '../services/public-activity/open-now.js';
+import { openPublicActivity, eventWithheld } from '../services/public-activity/open-now.js';
 import type { PublicActivityCategory } from '../services/activity/public-activity.js';
 import { logger } from '../utils/logger.js';
 import { endOnDrain } from '../services/node/lifecycle.js';
@@ -64,7 +65,7 @@ export function publicEventsRouter(config: AimeatConfig, storage: Storage): Rout
     let items: PublicActivityEvent[] = [];
     try {
       items = await cached(`public:activity-feed:${config.nodeId}:${category ?? 'all'}`, TTL.public,
-        () => openPublicActivity(storage, config, { category, limit: FEED_MAX }), [PUBLIC_ACTIVITY_CACHE_TAG]);
+        () => openPublicActivity(storage, config, { category, limit: FEED_MAX }), [PUBLIC_ACTIVITY_CACHE_TAG, 'domain:ghii']);
     } catch (err) { logger.warn('GET /v1/public/activity-feed: fall through to empty — frontend has an empty-state', { error: String(err) }); }
 
     res.json(success(config.nodeId, { items: items.slice(0, limit) }));
@@ -104,6 +105,7 @@ export function publicEventsRouter(config: AimeatConfig, storage: Storage): Rout
     // Push each public event as a full JSON payload. Unlike the UI `change` stream,
     // there is no coalescing — every public event is distinct and individually useful.
     const handler = (evt: PublicActivityEvent): void => {
+      if (eventWithheld(evt)) return;
       res.write(`data: ${JSON.stringify(evt)}\n\n`);
       flush();
     };

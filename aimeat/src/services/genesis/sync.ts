@@ -14,6 +14,8 @@
  *   - federableCatalogue(storage): the public federable CSMs and their actions, which the push sends
  *
  * @version-history
+ *   2026-12-27 — Nothing of a closed account is sent, and no record a moderator decided against (consumer
+ *     accounts phase 5).
  *   2026-12-24 — With a sync interval of more than about two days, the subscribed records are sent every third
  *     day as well, so the copies do not run out (federation/replica-life.ts; Jouni, 2026-12-24).
  *   2026-12-23 — The pulled entries are stored by storePeerEntries (catalogue-entries.ts): one hop, a
@@ -46,6 +48,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, GenesisPeerRecord, CsmRecord, ActionRecord } from '../../storage/interface.js';
 import { computeCatalogueHash } from '../../utils/catalogue-hash.js';
+import { standingActions } from '../../storage/withheld.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { sign } from '../../auth/keypair.js';
@@ -53,9 +56,9 @@ import { deliveryProof } from '../signed-node-request.js';
 import { logger } from '../../utils/logger.js';
 import { leaveToPeer } from '../classification/egress.js';
 import { presentActionPricing } from '../catalogue/action-pacing.js';
-import { federationConsentCovers, noteSentToPeer, recordMark, retractNoLongerEligible } from '../memory/replication.js';
+import { federationConsentCovers, noteSentToPeer, recordMark, retractNoLongerEligible, keptFromPeers } from '../memory/replication.js';
 import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
-import { csmMayReadAs } from '../csm/readers.js';
+import { csmShownTo } from '../csm/readers.js';
 import { isPeerAction } from '../federation/peer-actions.js';
 import { forgetEndedGenesisPeer, isGenesisCatalogueRow, storePeerEntries } from './catalogue-entries.js';
 import { GENESIS_CACHE_OWNER as GENESIS_SYSTEM_GAII, GENESIS_SUBSCRIPTION_TAG, genesisSubscriptionKey } from './memory-cache.js';
@@ -87,9 +90,9 @@ export interface GenesisSyncService {
  */
 export async function federableCatalogue(storage: Storage): Promise<{ csms: CsmRecord[]; actions: ActionRecord[] }> {
   const csms: CsmRecord[] = [];
-  for (const c of await storage.listCsms()) if (c.federate === true && await csmMayReadAs(storage, c, null)) csms.push(c);
+  for (const c of await storage.listCsms()) if (c.federate === true && await csmShownTo(storage, c, null)) csms.push(c);
   // This node's own actions only: a peer's copy is that peer's to list (peer-actions.ts isPeerAction).
-  const actions = (await storage.listActions()).filter(action => !isPeerAction(action) && (
+  const actions = standingActions(await storage.listActions()).filter(action => !isPeerAction(action) && (
     csms.some(csm => {
       const def = csm.definition as { service?: { type?: string } };
       return action.category === def?.service?.type || action.tags.includes(`csm:${csm.name}`);
@@ -284,7 +287,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
           const candidates = (await storage.listMemory(agent.gaii, { prefix, visibility: 'public' })).filter(m =>
             !(m.key.startsWith('replica:') || m.key.startsWith('federated:') ||
               m.key.startsWith('genesis:') || m.key.startsWith('expiring:') ||
-              m.key.includes('._conflict_')));
+              m.key.includes('._conflict_') || keptFromPeers(m.ownerGaii, m.key)));
           // What leaves for the peer is decided by each record's classification (TARGET-082), and
           // what stays behind is logged by key, so a missing record on the peer has a reason here.
           const memories = await leaveToPeer({ storage, config }, candidates, peer.genesisNodeId);

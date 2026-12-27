@@ -17,6 +17,8 @@
  *   - USAGE_CACHE_TTL_MS — cache lifetime (60s; staleness up to a minute is acceptable here)
  * @usage import { getOwnerUsageSummary } from './summary.js';
  * @version-history
+ *   2026-12-27 — With quota.per_account the memory and file figures are the ones the account's one quota
+ *     is checked with (services/quota-record/account-scope.ts; consumer accounts phase 5).
  *   2026-12-17 — The extension count reads the owner's own extensions lean, without their action
  *     scripts (security review portion 27, C5).
  *   v1.1.0 — 2026-10-29 — The AI allowance left is the node's key's own limit when that is smaller.
@@ -38,6 +40,7 @@ import { readAllowance, remainingOf } from '../ai/allowance.js';
 import { allowanceShown } from '../ai/node-key-balance.js';
 import { hasOwnAiKey } from '../ai/own-key-coverage.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../owner-scope/owner-identity.js';
+import { accountUsage, fileBytesOf } from '../quota-record/account-scope.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 
 /** How long a computed summary stays fresh. A minute of staleness is fine for a dashboard and keeps
@@ -118,8 +121,10 @@ async function computeOwnerUsageSummary(
   // ── Memory (keys cheap via COUNT DISTINCT; bytes summed DB-side across ALL identities in one go) ──
   // Previously: countMemory + one sumMemoryBytes PER identity (an owner with ~100 agents = ~100 serial
   // round-trips just for the byte total). Now a single cross-identity aggregate.
-  const usedKeys = await storage.countMemory(identities);
-  const memBytes = await storage.sumMemoryBytesForOwners(identities);
+  // With one quota for the account these are the numbers its check uses (services/quota-record/account-scope.ts).
+  const together = await accountUsage({ storage, config }, ghii);
+  const usedKeys = together?.used_keys ?? await storage.countMemory(identities);
+  const memBytes = together?.used_bytes ?? await storage.sumMemoryBytesForOwners(identities);
   const memMax = config.memoryQuotaMb * 1024 * 1024;
 
   // ── Storage files / actions — each a SINGLE cross-identity aggregate ──
@@ -151,7 +156,7 @@ async function computeOwnerUsageSummary(
   // The node's key's own limit when that is smaller (ai/node-key-balance.ts), as the chat status says it.
   const allowanceRemaining = (await allowanceShown(config, remainingOf(allowance))).remainingUsd;
 
-  const storageBytes = storageAgg.bytes, storageFiles = storageAgg.count;
+  const storageBytes = together ? await fileBytesOf({ storage, config }, ghii) : storageAgg.bytes, storageFiles = storageAgg.count;
 
   // ── Counts ──
   const organisms = organismsList.length;

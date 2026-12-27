@@ -22,6 +22,7 @@
  * @structure locksShownTo(deps, viewer, locks)
  * @usage const rows = await locksShownTo({ storage, config }, caller, await storage.listSchemas(prefix, { heads: true }));
  * @version-history
+ *   2026-12-27 — The lock of a closed account's CSM is not listed (consumer accounts phase 5).
  *   2026-12-26 — The header says what reading one lock by its key tells (write.ts lockKnownTo).
  *   v1.2.0 — 2026-12-26 — Takes locks without their schemas (security review portion 72).
  *   v1.1.0 — 2026-12-26 — `viewer` may be null: the list answers a caller with no sign-in too.
@@ -35,7 +36,7 @@ import { isOperatorAccount } from '../../../utils/operator-account.js';
 import { isOrganismMember } from '../../audience.js';
 import type { CallerContext } from '../../caller-context.js';
 import { lockHolderAccount } from '../../csm/erased-lock-holders.js';
-import { csmMayReadAs } from '../../csm/readers.js';
+import { csmShownTo } from '../../csm/readers.js';
 import { accountOfNamespace } from '../account.js';
 
 const ORGANISM_LOCK = /^organism\.([^.*]+)(?:\.|$)/;
@@ -69,7 +70,7 @@ export async function locksShownTo<Lock extends SchemaLockHead>(
     if (lock.keyPattern.startsWith('csm.')) {
       const csm = await storage.getCsm(lock.keyPattern.slice('csm.'.length));
       if (csm && csm.jsonSchemaKey === lock.keyPattern) {
-        if (await csmMayReadAs(storage, csm, viewer?.auth ?? null) && (viewer || await ofTheNode(lock, holder))) shown.push(lock);
+        if (await csmShownTo(storage, csm, viewer?.auth ?? null) && (viewer || await ofTheNode(lock, holder))) shown.push(lock);
         continue;
       }
     }

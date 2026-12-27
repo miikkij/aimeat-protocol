@@ -18,6 +18,7 @@
  *   import { registerExchangeTools } from './exchange.js';
  *   registerExchangeTools(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-27 — The needs of a closed account are not listed (services/exchange/shown.ts; consumer accounts phase 5).
  *   2026-12-22 — aimeat_exchange_contract_end: the seller ends a contract in which nothing paid is left (Jouni,
  *     2026-12-22). aimeat_exchange_accept takes the price the buyer read (TERMS_CHANGED); the off-switch and
  *     the bid acceptance run the REST twins' functions whole; the browse and the needs answer a page at a
@@ -72,7 +73,8 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { readProvenance } from '../services/ai/provenance-result.js';
 import { listEntitlementsByConsumer } from '../services/metered/entitlements.js';
-import { type Offering, getOffering, listNeeds, enrichNeeds } from '../services/exchange/market.js';
+import { type Offering, getOffering, enrichNeeds } from '../services/exchange/market.js';
+import { shownNeeds } from '../services/exchange/shown.js';
 import { pageOf, readPage } from '../services/exchange/market-limits.js';
 import { offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange-read/offering-read.js';
 import { offeringConsumers, sellerContracts } from '../services/exchange/offering-stats.js';
@@ -223,7 +225,7 @@ export function registerExchangeTools(
             annotations: annotationsFor('aimeat_exchange_needs'),
         },
         async ({ open, mine, limit, offset }) => {
-            const { rows, total, nextOffset } = pageOf(await listNeeds(storage, { openOnly: !!open, owner: mine ? owner : undefined }), readPage({ limit, offset }));
+            const { rows, total, nextOffset } = pageOf(await shownNeeds(storage, { openOnly: !!open, owner: mine ? owner : undefined }), readPage({ limit, offset }));
             const needs = await enrichNeeds({ storage, config }, rows, { sub: agentGaii, owner });
             return ok({ needs, count: needs.length, total, next_offset: nextOffset });
         },

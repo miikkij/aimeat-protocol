@@ -64,8 +64,8 @@ describe('sharedRowSpace and the share\'s own entry (F-2a3ddeb8d8)', () => {
   });
 
   it('keeps the use: a row space the share names opens, and so does constructor when the share names it', async () => {
-    expect(await sharedRowSpace({ storage, config }, ORG, WS, 'bookings', share({ bookings: true }))).toEqual({ name: 'bookings', namespace: 'shared.bookings' });
-    expect(await sharedRowSpace({ storage, config }, ORG, WS, 'constructor', share({ constructor: true }))).toEqual({ name: 'constructor', namespace: 'shared.ctor' });
+    expect(await sharedRowSpace({ storage, config }, ORG, WS, 'bookings', share({ bookings: true }))).toEqual({ name: 'bookings', namespace: 'shared.bookings', membersOnly: false });
+    expect(await sharedRowSpace({ storage, config }, ORG, WS, 'constructor', share({ constructor: true }))).toEqual({ name: 'constructor', namespace: 'shared.ctor', membersOnly: false });
     expect(await sharedRowSpace({ storage, config }, ORG, WS, 'bookings', share({ bookings: false }))).toBeNull();
   });
 });

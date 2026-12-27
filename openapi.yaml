@@ -5033,14 +5033,18 @@ components:
       properties:
         targetType:
           type: string
-          enum: [memory, board_post, action, agent, app, ai_provenance]
+          enum: [memory, board_post, action, agent, app, ai_provenance, file, skill, message, extension, cortex, data_package, knowledge, portfolio, organism, account, link]
           description: >
-            Type of resource being flagged. `app` names a published app as `owner/filename`;
+            Type of resource being flagged, which also says what `targetId` holds: memory and file
+            `<identity>::<key>`, skill, data_package and knowledge `<owner>::<name>`, message the id of a
+            message the reporter received, extension and cortex the name, agent its full name, account and
+            portfolio the owner's name, link the address of a page on this node. `app` names a published app as `owner/filename`;
             `ai_provenance` names a provenance record id - the identifier a reader already has,
             because a visible AI label links to `/v1/provenance/{id}`.
           example: ai_provenance
         targetId:
           type: string
+          maxLength: 1280
           description: ID of the flagged resource
           example: bad-actor-001
         reason:
@@ -5065,7 +5069,7 @@ components:
           example: flag-a1b2c3d4
         targetType:
           type: string
-          enum: [profile, memory, action, board_post]
+          enum: [memory, board_post, action, agent, app, ai_provenance, file, skill, message, extension, cortex, data_package, knowledge, portfolio, organism, account, link]
         targetId:
           type: string
         flaggedBy:
@@ -5073,16 +5077,29 @@ components:
           description: GAII or owner who created the flag
         reason:
           type: string
-          enum: [spam, inappropriate, misleading, duplicate, other]
+          enum: [unreliable, inappropriate, illegal, spam, other, undisclosed_ai]
         description:
           type: string
         status:
           type: string
-          enum: [pending, reviewed, dismissed, actioned]
-          default: pending
+          enum: [active, dismissed, actioned]
+          default: active
         reviewNote:
           type: string
-          description: Operator review note (present after review)
+          description: Why it was decided so, in words the content's owner reads (present after a decision with a reason)
+        reviewedAs:
+          type: string
+          enum: [node, organism]
+          description: In which role it was decided, for the node (an operator or a moderator) or as an admin of the content's organism
+        reviewedBy:
+          type: string
+          description: Who decided it
+        reviewedAt:
+          type: string
+          format: date-time
+        contentOwner:
+          type: string
+          description: Whose content it was when the flag was made. Only the review answers it, never the answer to the reporter.
         createdAt:
           type: string
           format: date-time
@@ -27728,7 +27745,8 @@ paths:
         whether or not the hourly sweep has removed the row yet (with a grace of
         0, at once) — which is also the answer when it was never deleted or was never
         yours, because telling those apart would make this a way to ask whether
-        somebody else's key exists.
+        somebody else's key exists. While a moderator's decision stands against it, its owner gets 403 DECIDED_BY_MODERATOR with the
+        reason and the flag to appeal (moderation.binding_decisions); an operator's act withdraws the decision.
 
 
         Gated on `memory:write`, not `memory:delete`: putting a record back into
@@ -51171,7 +51189,7 @@ paths:
   /v1/admin/roles/grant:
     post:
       operationId: grantRole
-      summary: Grant operator role
+      summary: Grant the operator or the moderator role
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -51187,7 +51205,8 @@ paths:
                   type: string
                 role:
                   type: string
-                  enum: [operator]
+                  enum: [operator, moderator]
+                  description: A moderator decides reports and content and opens no setting and no account.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -51195,7 +51214,7 @@ paths:
   /v1/admin/roles/revoke:
     post:
       operationId: revokeRole
-      summary: Revoke operator role
+      summary: Revoke the operator or the moderator role
       description: >-
         Removes the operator role from an owner. Operator only. Refuses to revoke
         the caller's own role and refuses to remove the last operator on the node.
@@ -51214,7 +51233,8 @@ paths:
                   type: string
                 role:
                   type: string
-                  enum: [operator]
+                  enum: [operator, moderator]
+                  description: A moderator decides reports and content and opens no setting and no account.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -53681,7 +53701,8 @@ paths:
         Operator-only. Hides an app from EVERY public surface (catalogue, gallery, search, and direct
         download) or restores it. Unlike the owner's `parked` toggle, only an operator can lift this —
         the owner keeps the app with a "moderated by operator: hidden" badge but cannot unhide it. The
-        flag survives a re-publish so an owner cannot re-upload to escape moderation.
+        flag survives a re-publish so an owner cannot re-upload to escape moderation. The owner is told of
+        the hide, with the reason, and can appeal it once; a restore withdraws the decision.
       tags: [Apps, Admin]
       security:
         - BearerAuth: []
@@ -53697,7 +53718,7 @@ paths:
               required: [hidden]
               properties:
                 hidden: { type: boolean, description: "True to hide, false to restore" }
-                reason: { type: string, description: Optional reason shown to the owner (max 500 chars) }
+                reason: { type: string, maxLength: 1000, description: "Why, in words the owner reads with the notice. Needed when hiding on a node with moderation.binding_decisions on (400 REASON_REQUIRED without it)" }
       responses:
         '200':
           description: Moderation state updated
@@ -54060,13 +54081,30 @@ paths:
         Operator-only. Removes the app entirely from the node — every version row across every bucket
         for that owner+filename, the download counter, and the screenshot. Targets ANY owner. This is
         irreversible; the moderation hide (POST .../moderate) is the soft, reversible alternative.
+        The owner is told, with the reason, and can appeal once.
       tags: [Apps, Admin]
       security:
         - BearerAuth: []
       parameters:
         - { in: path, name: owner, required: true, schema: { type: string } }
         - { in: path, name: filename, required: true, schema: { type: string } }
+        - name: reason
+          in: query
+          schema: { type: string, maxLength: 1000 }
+          description: >
+            Why, in words the owner reads with the notice. Needed on a node with moderation.binding_decisions on (400 REASON_REQUIRED without it).
+            The request body's `reason` does the same.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 1000 }
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '200':
           description: App deleted
           content:
@@ -67897,9 +67935,28 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: apps
+          in: query
+          schema: { type: string, enum: [delete, operator] }
+          description: >
+            What happens to every app of the account. delete takes them off the node, operator gives them
+            to an operator. Left out, an app other people use goes to an operator and any other app is
+            deleted; an app a moderator decided against is deleted.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                apps:
+                  description: The same for every app, or an object with one choice per file name.
+                  oneOf:
+                    - { type: string, enum: [delete, operator] }
+                    - { type: object, additionalProperties: true }
       responses:
         '200': { description: 'Erased: deleted, owner, agents_deleted, deletion_log and provider_access_left (provider, provider_name and reason of each connected account whose access the node could not end at the provider; the account itself is not named), and a note when the chat tool keeps its own copy of the account''s conversations' }
-        '400': { description: You cannot erase your own account here }
+        '400': { description: 'You cannot erase your own account here, or apps holds an unknown choice' }
         '403': { description: Operator role required }
         '404': { description: Owner not found }
         '409': { description: 'ACCOUNT_ACTIVE (deactivate it first), LEGAL_RECORDS_CONSENT_REQUIRED, or CONFLICT when the account is the only active operator of the node' }
@@ -68361,7 +68418,8 @@ paths:
       operationId: createFlag
       summary: Create a quality flag
       description: |
-        Flag a resource (profile, memory, action, board post) for quality issues.
+        Report a resource to the people who run this node. The kinds are in `targetType`. A message is
+        reported by a person who received it, by its id: 404 for any other.
         Requires authentication. Each user can only flag a given target once.
       tags: [Flags]
       security:
@@ -68407,9 +68465,10 @@ paths:
 
     get:
       operationId: listFlags
-      summary: List all flags (operator only)
+      summary: List all flags (operator or moderator)
       description: |
-        List all quality flags across the node. Operator-only endpoint.
+        List all quality flags across the node, for an operator or an account with the moderator role, in
+        person or through an agent holding operator:admin or operator:moderate.
         Supports filtering by status and target type with pagination.
       tags: [Flags]
       security:
@@ -68491,13 +68550,198 @@ paths:
                       data:
                         $ref: '#/components/schemas/FlagSummary'
 
+  /v1/moderation/content:
+    get:
+      operationId: getReviewedContent
+      summary: Open one piece of content to judge it (operator or moderator)
+      description: |
+        What the content holds, whose it is, whether anybody could read it, the reports on it and in
+        `acts` what the caller may decide. A moderator opens private content only when somebody else with
+        an account here reported it; a report made without an account does not open it to them. An action is
+        named `<provider>::<action id>`: its id alone answers 409 SEVERAL_PROVIDERS, with the names, when
+        several providers have a public action of that id. A message opens only when a person who received it reported it. The answer to
+        anything else is 404, the answer of content that does not exist. Opening private content is written
+        in the owner's own account; reading a reported message is not, because it would tell the sender who
+        reported it. MCP: aimeat_admin_content.
+      tags: [Flags]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { in: query, name: type, required: true, schema: { type: string, enum: [memory, board_post, action, agent, app, ai_provenance, file, skill, message, extension, cortex, data_package, knowledge, portfolio, organism, account, link] }, description: The kind of content }
+        - { in: query, name: id, required: true, schema: { type: string, maxLength: 1280 }, description: "Its target id, as GET /v1/flags gives it" }
+      responses:
+        '200':
+          description: The content
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          type: { type: string }
+                          id: { type: string }
+                          owner: { type: string, nullable: true }
+                          title: { type: string, nullable: true }
+                          created_at: { type: string, nullable: true }
+                          url: { type: string, nullable: true, description: The address where a reader meets it }
+                          open: { type: boolean, description: "Anybody, or every account of the node, could read it" }
+                          has_file: { type: boolean, description: GET /v1/moderation/content/file answers its bytes }
+                          content: { type: object, additionalProperties: true, description: "Its fields by kind; `text` is at most 64 KB, and `truncated` says that there is more" }
+                          acts: { type: array, items: { type: string, enum: [hide, show, delete] } }
+                          reports: { type: array, items: { type: object, additionalProperties: true } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/moderation/content/file:
+    get:
+      operationId: getReviewedContentFile
+      summary: Download the bytes of a file, an app or a portfolio page (operator or moderator)
+      description: |
+        Always a download of the type application/octet-stream, never a page. The same rules as
+        GET /v1/moderation/content decide who may open it. 400 NOT_A_FILE for a kind that has no file.
+      tags: [Flags]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { in: query, name: type, required: true, schema: { type: string, enum: [memory, board_post, action, agent, app, ai_provenance, file, skill, message, extension, cortex, data_package, knowledge, portfolio, organism, account, link] }, description: The kind of content }
+        - { in: query, name: id, required: true, schema: { type: string, maxLength: 1280 }, description: "Its target id, as GET /v1/flags gives it" }
+      responses:
+        '200':
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/moderation/decisions:
+    post:
+      operationId: decideContent
+      summary: Hide, show or delete one piece of content (operator or moderator)
+      description: |
+        The owner of what is hidden or deleted is told, with the reason, and can appeal once
+        (POST /v1/flags/{flagId}/appeal). Showing it again withdraws the decision. An agent, an extension
+        and a cortex are deleted by an operator only, and a moderator decides neither about their own
+        content nor about an operator's (403 OPERATOR_DECIDES). 409 SEVERAL_PROVIDERS for an action given by its id alone when several providers
+        have one of that id, 409 NOT_HIDEABLE for a kind this node
+        does not hide (moderation.hide_closed_content), and 409 NOT_DELETABLE for a kind that is not deleted
+        here, such as an account. MCP: aimeat_admin_content_decide.
+      tags: [Flags]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, id, act]
+              properties:
+                type: { type: string, enum: [memory, board_post, action, agent, app, ai_provenance, file, skill, message, extension, cortex, data_package, knowledge, portfolio, organism, account, link] }
+                id: { type: string, maxLength: 1280 }
+                act: { type: string, enum: [hide, show, delete] }
+                reason: { type: string, maxLength: 1000, description: "Why, in words the owner reads. Needed to hide or delete on a node with moderation.binding_decisions on (400 REASON_REQUIRED)" }
+                category: { type: string, enum: [unreliable, inappropriate, illegal, spam, other, undisclosed_ai], description: "What kind of breach it is; other when left out" }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          type: { type: string }
+                          id: { type: string }
+                          act: { type: string }
+                          flag_id: { type: string, nullable: true, description: The flag that holds the decision }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /v1/reports:
+    post:
+      operationId: reportWithoutAccount
+      summary: Report content without an account
+      description: |
+        On a node with moderation.public_reports on; elsewhere 404. Give `url`, the web address of what you
+        saw, or `type` and `id`. The report waits for a moderator and hides nothing by itself. The answer
+        is the same whether or not the content exists. No name and no network address are stored. A
+        message is reported by a person who received it, signed in (400 SIGN_IN_TO_REPORT). One network
+        address sends ten reports an hour.
+      tags: [Flags]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                url: { type: string, maxLength: 1280 }
+                type: { type: string }
+                id: { type: string, maxLength: 1280 }
+                reason: { type: string, enum: [unreliable, inappropriate, illegal, spam, other, undisclosed_ai] }
+                description: { type: string, maxLength: 4000 }
+      responses:
+        '201':
+          description: Received
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          received: { type: boolean }
+                          reference: { type: string, description: What to quote to the people who run the node }
+                          message: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /v1/flags/{id}:
     put:
       operationId: updateFlag
       summary: Review a flag (operator, or the admin of the flagged organism)
       description: |
         Set a flag to dismissed or actioned. Allowed for the node operator (in person, or the
-        operator's agent holding operator:admin), and for an admin of the organism whose memory the
+        operator's agent holding operator:admin), for an account with the moderator role (in person, or
+        its agent holding operator:moderate), and for an admin of the organism whose memory the
         flag points at (a memory flag whose key starts with organism.<id>.), signed in as the account
         holder in person. Everyone else, the reporter and an organism admin's agent included, gets
         404 NOT_FOUND, the answer of a flag that does not exist, so an id does not tell that
@@ -68510,6 +68754,9 @@ paths:
         content gets 403 FORBIDDEN too when somebody else already decided the flag: another admin or an
         operator changes that decision, and the admin can appeal the flag. A flag that nobody else
         decided stays the admin's to decide.
+        A moderator does not decide about their own content or an
+        operator's (403 OPERATOR_DECIDES). The content's owner is told of an actioned flag, with the reason,
+        and can appeal it once.
       tags: [Flags]
       security:
         - BearerAuth: []
@@ -68532,6 +68779,12 @@ paths:
                   type: string
                   enum: [dismissed, actioned]
                   description: New flag status. Any other value is refused with 400 VALIDATION_ERROR.
+                reason:
+                  type: string
+                  maxLength: 1000
+                  description: >
+                    Why, in words the content's owner reads. Needed for actioned on a node with
+                    moderation.binding_decisions on (400 REASON_REQUIRED without it).
       responses:
         '200':
           description: Flag updated
@@ -77257,7 +77510,9 @@ paths:
       summary: Uninstall an extension
       description: |
         Remove an installed extension and all its data.
-        Requires operator role.
+        For the account that installed it, or an operator.
+        An operator's act against somebody else's needs a `reason` on a node with
+        moderation.binding_decisions on, and is kept as a decision its owner reads and may appeal once.
       tags: [Extensions]
       security:
         - BearerAuth: []
@@ -77268,6 +77523,14 @@ paths:
           schema:
             type: string
           description: Extension name
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 1000, description: "An operator, about somebody else's: why, in words its owner reads" }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -77290,6 +77553,8 @@ paths:
         An extension whose code a package brought into an account that may not install extension code
         (extensions.install_role "operator") answers 409 AWAITING_OPERATOR until an operator allows it;
         an operator's activate is that approval.
+        While a moderator's decision stands against it, its owner gets 403 DECIDED_BY_MODERATOR with the
+        reason and the flag to appeal (moderation.binding_decisions); an operator's act withdraws the decision.
         A manifest schedule past schedules.max_per_owner (the account's other schedules counted) is not
         registered; the extension is switched on, and `data.warnings` holds one SCHEDULE_LIMIT entry
         naming the schedules left out. MCP: aimeat_extension_activate.
@@ -77486,6 +77751,8 @@ paths:
       description: |
         Stop the extension runtime and unregister its action routes.
         Requires owner role. Owners can only deactivate extensions they installed; operators can deactivate any.
+        An operator's act against somebody else's needs a `reason` on a node with
+        moderation.binding_decisions on, and is kept as a decision its owner reads and may appeal once.
       tags: [Extensions]
       security:
         - BearerAuth: []
@@ -77496,7 +77763,17 @@ paths:
           schema:
             type: string
           description: Extension name
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 1000, description: "An operator, about somebody else's: why, in words its owner reads" }
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '200':
           description: Extension deactivated
           content:
@@ -79515,6 +79792,8 @@ paths:
         `<owner>/<name>` alias, or pinned to a version), the uninstall is refused with 409
         CORTEX_IN_USE before anything is removed; `details.apps` counts the apps and
         `details.app_names` names the ones the caller's own app listing shows. `force` deletes anyway.
+        An operator's act against somebody else's needs a `reason` on a node with
+        moderation.binding_decisions on, and is kept as a decision its owner reads and may appeal once.
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -79540,6 +79819,7 @@ paths:
                 force:
                   type: boolean
                   description: Delete even while published apps load the cortex. Those apps stop loading it.
+                reason: { type: string, maxLength: 1000, description: "An operator, about somebody else's: why, in words its owner reads" }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -79559,6 +79839,8 @@ paths:
       operationId: activateCortexModel
       summary: Activate cortex model
       description: >
+        While a moderator's decision stands against it, its owner gets 403 DECIDED_BY_MODERATOR with the
+        reason and the flag to appeal (moderation.binding_decisions); an operator's act withdraws the decision.
         Materialises the cortex's components and answers with what it made (`artifacts`). Its
         actions are published under the caller's full identity, a person's GHII or an agent's GAII,
         and `artifacts.actionProvider` names that identity. GET /v1/cortex/{name} shows the same
@@ -79615,6 +79897,8 @@ paths:
         deleted under the same principals, whoever activated the cortex. Uninstall, the removal of
         a package that contained the cortex, and the redeploy of an active cortex (PUT
         /v1/cortex/{name}, or a ZIP upload under its name) do the same.
+        An operator's act against somebody else's needs a `reason` on a node with
+        moderation.binding_decisions on, and is kept as a decision its owner reads and may appeal once.
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -79624,7 +79908,17 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 1000, description: "An operator, about somebody else's: why, in words its owner reads" }
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '403':
@@ -95655,7 +95949,7 @@ paths:
                 as_owner: { type: boolean }
       responses:
         '200':
-          description: "{ conversation_id, subject, manager, participants, invited, you_manage, members: [{ identity, result, code?, message? }] }"
+          description: "{ conversation_id, subject, manager, participants, invited, you_manage, members: [{ identity, result, code?, message? }] }. A person the node's message limits leave out has the result `refused` with the code NEW_PEOPLE_LIMIT (the day's number of new people is full) or AWAITING_ACCEPTANCE (a message of the account waits with them already)."
         '400': { $ref: '#/components/responses/AimeatError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -95747,6 +96041,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            AWAITING_ACCEPTANCE, only with messages.one_until_accepted on: a message of this account waits with the person
+            already, and the next one is taken when they answer or accept. An account the person blocked gets the same answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '429': { $ref: '#/components/responses/AimeatError' }
   /v1/messages:
     post:
@@ -95864,9 +96165,18 @@ paths:
             owner's inbox, so a name nobody ever registered under a real account is refused here
             rather than accepted and reported delivered. Only a LOCAL identity can be checked; a
             recipient on another node is passed to federation as before.
+        '409':
+          description: >-
+            AWAITING_ACCEPTANCE, only with messages.one_until_accepted on: a message of this account waits with the person
+            already, and the next one is taken when they answer or accept. An account the person blocked gets the same answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '429':
           description: >-
-            More than 30 sends a minute from this account: the owner and every agent and app acting
+            More people who have not accepted the sender in one day than messages.new_people_per_day (or
+            messages.new_account_people_per_day for a new account) allows; Retry-After is the start of the next UTC day. Or:
+            more than 30 sends a minute from this account: the owner and every agent and app acting
             for them count together, on this endpoint, on POST /v1/messages/broadcast and on the
             aimeat_dm_* tools. RATE_LIMITED, with Retry-After in seconds.
 
@@ -97636,6 +97946,13 @@ paths:
           description: Source not an active peer, the sender is not on the source node, or recipient blocked the sender
         '404':
           description: Recipient not hosted on this node
+        '409':
+          description: >-
+            AWAITING_ACCEPTANCE, only with messages.one_until_accepted on at this node: a message of the sender waits with the
+            recipient already. The sending node tells the sender and does not try again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '429':
           description: "RATE_LIMITED — the signing node delivered more than 600 messages in a minute; Retry-After says when to try again"
         '410':
@@ -107921,7 +108238,8 @@ paths:
         Operator-only. The operator alerts and the channel each has: `off`, `bell` (a notification),
         `email` (a notification and an email at once) or `digest` (a notification and a place in one
         email a day). The alerts: `security_incident`, `usage_watch_finding`, `agents_stopped`,
-        `export_failed`, `node_degraded`, `certificate_failed`, `hook_action_missing`, `job_failed`.
+        `export_failed`, `node_degraded`, `certificate_failed`, `hook_action_missing`, `job_failed`,
+        `content_reported`.
         Also who gets the email (`recipients`: the operators, how many of them have a verified
         address, and the further addresses in `emails`), whether the node sends mail (`mail_on`) and
         what waits for the day's email (`digest`). A person's own email settings are not in it. The
@@ -115157,6 +115475,9 @@ paths:
         Operator only. The record leaves every read at once and can be taken back whole until the
         grace window closes, after which the sweeper removes it for good. The operator is recorded
         on the record as the one who deleted it.
+        An operator's act against somebody else's needs a `reason` on a node with
+        moderation.binding_decisions on, and is kept as a decision its owner reads and may appeal once.
+        The owner then does not take it back out of the bin (403 DECIDED_BY_MODERATOR); the operator does.
       security:
         - BearerAuth: []
       parameters:
@@ -115169,7 +115490,16 @@ paths:
           in: path
           required: true
           schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 1000, description: "An operator, about somebody else's: why, in words its owner reads" }
       responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
         '200':
           description: In the bin
           content:

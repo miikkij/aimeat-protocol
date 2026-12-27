@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — A closed account's extension is not listed and answers as a missing one (services/extension/withheld.ts; consumer accounts phase 5).
+ *   2026-12-27 — An operator's switch-off or delete of somebody's extension is kept as a decision, and the switch-on asks it (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/extensions lists an extension that was never activated only to the account that
  *     installed it and to an operator (services/extension/listed-to.ts).
  *   2026-12-26 — GET :name shows the config values an owner set only to that account and the operator
@@ -112,6 +114,7 @@ import { logger } from '../../utils/logger.js';
 import {
   writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension, scheduleLimitWarning,
 } from '../../services/extension/lifecycle.js';
+import { actDone, actGate } from '../../services/moderation/decision.js';
 import { carriedConfigAnswer } from '../../services/extension/owner-config.js';
 import { shownConfig } from '../../services/extension/config-shown.js';
 import { ExtensionInstallSchema, validateBody } from '../../models/schemas.js';
@@ -144,6 +147,7 @@ import {
   findExtension, extensionToUpdate, placeExtensionInstall, splitComponentAddress, shortNameOf, addressSegment, nameFieldsOf, withOwnerFields,
 } from '../../services/component-address/address.js';
 import { nameReaderOfRequest } from '../../services/component-address/app-name-context.js';
+import { extensionKnownTo } from '../../services/extension/withheld.js';
 
 /**
  * The record as a write door answers with it: secret config fields masked and the __secretKeys
@@ -450,8 +454,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
     try {
       const asked = req.params.name as string;
       // The caller's reading first; a published app's plain name that means nothing to them may be its owner's.
-      const ext = await findExtension(storage, asked, req.auth?.owner)
-        ?? await findExtension(storage, asked, await nameReaderOfRequest({ storage, config }, req, asked));
+      const ext = await extensionKnownTo(storage, await findExtension(storage, asked, req.auth?.owner)
+        ?? await findExtension(storage, asked, await nameReaderOfRequest({ storage, config }, req, asked)), req.auth);
       const name = ext?.name ?? asked;
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -538,7 +542,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
 
   // ── GET /v1/extensions/:name/versions — the kept versions, newest first ──
   router.get('/v1/extensions/:name/versions', requireAuth(), requireAnyScope('memory:read', 'app:write', 'cortex:write'), async (req, res) => {
-    const ext = await findExtension(storage, req.params.name as string, req.auth?.owner);
+    const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner), req.auth);
     const name = ext?.name ?? (req.params.name as string);
     if (!ext) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -556,7 +560,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
   router.get('/v1/extensions/:name/actions/:actionId', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
       const actionId = req.params.actionId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -596,7 +600,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
   router.patch('/v1/extensions/:name/actions/:actionId', requireAuth(), async (req, res) => {
     try {
       const actionId = req.params.actionId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -726,7 +730,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
   // ── DELETE /v1/extensions/:name — Uninstall extension ──────────
   router.delete('/v1/extensions/:name', requireAuth(), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -743,7 +747,15 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // The scheduled jobs, the ext:{name} namespace and each instance's namespace go with the row.
       // One implementation (services/extension/lifecycle.ts): aimeat_extension_delete deleted only
       // the row, so an extension uninstalled by an agent left its cron jobs and its data behind.
+      // Somebody else's extension: the act needs a reason and is kept as the node's decision (moderation/decision.ts).
+      const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
+      const gate = await actGate({ storage, config }, req.auth!, { type: 'extension', id: name, owner: ext.installedBy }, 'delete', reason);
+      if (gate) {
+        res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
+        return;
+      }
       await uninstallExtension({ storage, config, scheduler }, name);
+      await actDone({ storage, config }, req.auth!, { type: 'extension', id: name, owner: ext.installedBy }, 'delete', reason);
       logger.info(`Extension uninstalled: ${name}`, { by: req.auth!.sub });
 
       res.json(success(config.nodeId, { deleted: name }, [
@@ -759,7 +771,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
   // Owner role bypasses scope checks; agents need 'ext:write' (or 'ext:*' / '*').
   router.post('/v1/extensions/:name/activate', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -785,6 +797,12 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // Status, the schedules the manifest declares, and the @activate jobs — one implementation
       // (services/extension/lifecycle.ts), because aimeat_extension_activate wrote only the status
       // and left the extension switched on with its clock never started.
+      // What a moderator decided against is not switched on by its owner while the decision stands.
+      const gate = await actGate({ storage, config }, req.auth!, { type: 'extension', id: name, owner: ext.installedBy }, 'on');
+      if (gate) {
+        res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
+        return;
+      }
       const refusedSchedules: string[] = [];
       const updated = await activateExtension({ storage, config, scheduler }, isOperator ? await takeHoldOff(storage, ext) : ext, req.auth!.sub, { refusedSchedules });
 
@@ -806,7 +824,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
   // ── POST /v1/extensions/:name/deactivate — Deactivate extension ──
   router.post('/v1/extensions/:name/deactivate', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -821,7 +839,15 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
 
       // Status and the scheduled jobs together — one implementation, because
       // aimeat_extension_deactivate wrote only the status and left the cron firing.
+      // Somebody else's extension: the act needs a reason and is kept as the node's decision (moderation/decision.ts).
+      const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
+      const gate = await actGate({ storage, config }, req.auth!, { type: 'extension', id: name, owner: ext.installedBy }, 'off', reason);
+      if (gate) {
+        res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
+        return;
+      }
       const updated = await deactivateExtension({ storage, config, scheduler }, name);
+      await actDone({ storage, config }, req.auth!, { type: 'extension', id: name, owner: ext.installedBy }, 'off', reason);
 
       logger.info(`Extension deactivated: ${name}`, { by: req.auth!.sub });
 

@@ -23,6 +23,7 @@
  * @usage
  *   const refusal = isOpenBoard(board) ? null : await closedBoardScopeRefusal(deps, auth);
  * @version-history
+ *   2026-12-27 — A board of a closed account the node withholds is not open (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32, F-6e6b042596).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -31,6 +32,7 @@ import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { allowanceAppId } from '../app-record/scope-allowance-store.js';
 import { credentialKind } from '../caller-facts.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
 import { serviceAsk } from '../permission-ask.js';
 import type { BoardSessionAuth } from './keeper.js';
@@ -40,9 +42,9 @@ export const BOARD_READ_WORD = 'social:read';
 /** The record under `system@<nodeId>` that holds the time the question began. */
 export const BOARD_READ_KEEP_KEY = 'migrations.board-read-scope-keep';
 
-/** Is the board read by everyone, signed in or not? */
-export function isOpenBoard(board: Pick<BoardRecord, 'visibility'>): boolean {
-    return board.visibility === 'public' || board.visibility === 'system';
+/** Is the board read by everyone, signed in or not? A closed account's board is not, where the node withholds it. */
+export function isOpenBoard(board: Pick<BoardRecord, 'visibility' | 'ownerGaii'>): boolean {
+    return (board.visibility === 'public' || board.visibility === 'system') && !ownerWithheld(board.ownerGaii);
 }
 
 /** Record when the board reads began to ask the permission, once per node. */

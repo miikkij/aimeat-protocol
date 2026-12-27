@@ -97,7 +97,7 @@ const AUTHENTICATED: Principal[] = ['owner', 'operator', ...NON_HUMAN];
  *   workspaceAccess(Middleware) per-row organism membership, which is authorization by another name
  */
 export const AUTHORIZATION_GATES = [
-    'requireScope', 'requireAnyScope', 'requireRole', 'requireRoleOrScope', 'requireOperator',
+    'requireScope', 'requireAnyScope', 'requireRole', 'requireRoleOrScope', 'requireOperator', 'requireModerator',
     'requireOwnerPrincipal', 'requireScimConnection', 'requireOperatorPrincipal',
     'requireExternalPrincipal', 'requireOwnerSession', 'workspaceAccess', 'workspaceAccessMiddleware',
     'requireOwnerMailboxRead', 'requireScopeOrOwnApp', 'requireRestScope', 'requireOwnerPrincipalOrScope',
@@ -115,6 +115,7 @@ export const GUARD_EFFECTS: Record<string, { admits: Principal[] | null; note?: 
     requireAuth: { admits: AUTHENTICATED, note: 'a real credential; the anonymous identity is refused here' },
     requireOwnerPrincipal: { admits: ['owner', 'operator'], note: 'a person, not something acting in their name (invariant 11)' },
     requireOperatorPrincipal: { admits: ['operator'], note: 'the operator in person, plus the named scope' },
+    requireModerator: { admits: ['operator', 'owner', 'agent'], note: 'an operator, or an account with the moderator role, in person or through its agent holding operator:moderate' },
     requireRole: { admits: null, note: 'depends on the role argument; resolved by roleArgument()' },
     requireRoleOrScope: { admits: null, note: 'role OR any of the scopes; resolved by roleArgument()' },
     requireScope: { admits: AUTHENTICATED, note: 'narrows by scope word, not by principal class' },

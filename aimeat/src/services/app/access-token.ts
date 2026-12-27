@@ -38,6 +38,9 @@
  *   if (!(await appAccessGranted(req.query.access, app.ownerName, app.filename))) return notFound();
  *   if (!(await pageAccessGranted(req.query.access, { kind: 'company', id: company.id }))) → redirect or 404
  * @version-history
+ *   2026-12-27 — A grant minted while the app is hidden says so (`hid`), and with moderation.hide_closed_content a
+ *     hidden app accepts no other: a screenshot address from before the hide showed the picture for two hours
+ *     (consumer accounts phase 5).
  *   2026-12-26 — A grant minted while only the app's owner opens it says so (`own`), and appAccessGranted
  *     refuses every other grant for such an app: one handed out while more people could open it ends when
  *     the owner closes the app. The screenshot grant carries the same mark (appShotGranted).
@@ -69,6 +72,7 @@ import { nodeMac, signFor, verifyFor, TokenPurposeError } from '../../auth/node-
 import { randomUUID } from 'node:crypto';
 import { getNodeCryptoKeys } from '../../auth/jwt.js';
 import { sessionStorage } from '../../auth/node-auth.js';
+import { closedContentHidden } from '../../storage/withheld-state.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 
@@ -102,10 +106,12 @@ export interface AppAccessTokenPayload {
     accessCode?: string | null;
     /** The app's `access` when the grant is minted. For 'owner' the grant carries the mark `own`. */
     access?: string | null | undefined;
+    /** Whether the app is hidden when the grant is minted. For a hidden app the grant carries the mark `hid`. */
+    operatorHidden?: boolean | undefined;
 }
 
-/** The app as a grant check reads it: its access code and its `access` now. */
-export type GrantedApp = { accessCode?: string | null | undefined; access?: string | null | undefined };
+/** The app as a grant check reads it: its access code, its `access` and whether it is hidden, now. */
+export type GrantedApp = { accessCode?: string | null | undefined; access?: string | null | undefined; operatorHidden?: boolean | undefined };
 
 /** The keyed digest of an app's access code a grant carries (auth/node-signer.ts nodeMac), or null. */
 async function codeMark(ownerBare: string, filename: string, code: string): Promise<string | null> {
@@ -132,6 +138,16 @@ async function codeStillMatches(cm: unknown, ownerBare: string, filename: string
  */
 function ownerOnlyAccepts(own: unknown, current: GrantedApp | undefined): boolean {
     return current?.access !== 'owner' || own === true;
+}
+
+/**
+ * Is the grant one a hidden app accepts? A grant minted while the app is hidden went to somebody the
+ * apex still lets in (the owner, an operator, a buyer of a closed account's app) and carries `hid`. One
+ * minted before that may be anybody's, and it opens and shows nothing while the app is hidden, on a node with
+ * moderation.hide_closed_content on. Elsewhere it runs to its end.
+ */
+function hiddenAccepts(hid: unknown, current: GrantedApp | undefined): boolean {
+    return !current?.operatorHidden || hid === true || !closedContentHidden();
 }
 
 /** The owner's account name, with this node's `@node-id` removed; another node's identity stays whole. */
@@ -165,7 +181,7 @@ export async function generateAppAccessToken(
     return signFor('app-access', new SignJWT({
         typ: 'app-access', filename: payload.filename, ...(payload.viewer ? { viewer: payload.viewer } : {}),
         ...(payload.session ? { sid: payload.session } : {}), ...(cm ? { cm } : {}),
-        ...(payload.access === 'owner' ? { own: true } : {}),
+        ...(payload.access === 'owner' ? { own: true } : {}), ...(payload.operatorHidden ? { hid: true } : {}),
     })
         // EdDSA signing is deterministic: without a nonce two grants minted in the same second for
         // the same app would be the same string, which makes one leaked address indistinguishable
@@ -194,7 +210,7 @@ export async function appAccessGranted(token: unknown, ownerBare: string, filena
         if (payload.typ !== 'app-access') return false;
         if (payload.filename !== filename) return false;
         if (bare(String(payload.sub ?? '')) !== bare(ownerBare)) return false;
-        if (!ownerOnlyAccepts(payload.own, current)) return false;
+        if (!ownerOnlyAccepts(payload.own, current) || !hiddenAccepts(payload.hid, current)) return false;
         if (!(await codeStillMatches(payload.cm, ownerBare, filename, current))) return false;
         return !(await grantSessionEnded(payload.sid));
     } catch (err) {
@@ -216,11 +232,13 @@ export async function appAccessGranted(token: unknown, ownerBare: string, filena
  */
 const SHOT_WINDOW_SECONDS = 3600;
 
-/** `access` is the app's own when the grant is minted; for 'owner' the grant carries the mark `own`, as the app grant does. */
-export async function generateAppShotToken(ownerBare: string, filename: string, access?: string | null, nowMs: number = Date.now()): Promise<string> {
+/** `app` is the app as stored when the grant is minted; the grant carries the marks `own` and `hid`, as the app grant does. */
+export async function generateAppShotToken(ownerBare: string, filename: string, app?: GrantedApp, nowMs: number = Date.now()): Promise<string> {
     const { privateKey } = getNodeCryptoKeys();
     const iat = Math.floor(nowMs / 1000 / SHOT_WINDOW_SECONDS) * SHOT_WINDOW_SECONDS;
-    return signFor('app-shot', new SignJWT({ typ: 'app-shot', filename, ...(access === 'owner' ? { own: true } : {}) })
+    return signFor('app-shot', new SignJWT({
+        typ: 'app-shot', filename, ...(app?.access === 'owner' ? { own: true } : {}), ...(app?.operatorHidden ? { hid: true } : {}),
+    })
         .setSubject(bare(ownerBare))
         .setIssuedAt(iat)
         .setExpirationTime(iat + 2 * SHOT_WINDOW_SECONDS), privateKey);
@@ -228,15 +246,15 @@ export async function generateAppShotToken(ownerBare: string, filename: string, 
 
 /**
  * Does this token show this app's screenshot? Only a screenshot grant this node signed, unexpired, for
- * this app. When only the app's owner opens it (`current`, the app as stored now), only a grant minted
- * since then: one handed out while more people could open the app shows nothing.
+ * this app. When only the app's owner opens it, or it is hidden (`current`, the app as stored now), only a
+ * grant minted since then: one handed out while more people could open the app shows nothing.
  */
 export async function appShotGranted(token: unknown, ownerBare: string, filename: string, current?: GrantedApp): Promise<boolean> {
     if (typeof token !== 'string' || token === '' || token.length > 4096) return false;
     try {
         const { payload } = await verifyFor('app-shot', token, getNodeCryptoKeys(), {});
         return payload.typ === 'app-shot' && payload.filename === filename && bare(String(payload.sub ?? '')) === bare(ownerBare)
-            && ownerOnlyAccepts(payload.own, current);
+            && ownerOnlyAccepts(payload.own, current) && hiddenAccepts(payload.hid, current);
     } catch (err) {
         // A token this node signed for another purpose shows nothing here, as a token of another type never did.
         if (err instanceof TokenPurposeError) return false;

@@ -18,9 +18,11 @@
  *
  *   A file of its own because services/app/announce.ts and services/workspace/share.ts write events and so
  *   import activity/public-activity.ts, which therefore cannot import them.
- * @structure openPublicActivity(storage, config, opts)
+ * @structure eventWithheld(event) · openPublicActivity(storage, config, opts)
  * @usage items = await openPublicActivity(storage, config, { category, limit: 200 });
  * @version-history
+ *   2026-12-27 — No event of a closed account, about its things or about a thing decided against:
+ *     eventWithheld, which the live stream asks too (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 64, CB2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -29,7 +31,9 @@ import type { PublicActivityEvent } from '../event-bus.js';
 import { memoryOfLink, readPublicActivity, type PublicActivityCategory } from '../activity/public-activity.js';
 import { isAnnounceable } from '../app/announce.js';
 import { readShareMetaOf, shareOpensSomething } from '../workspace/share.js';
-import { firstPackageCopies } from '../knowledge-record/package-copy.js';
+import { firstPackageCopies, packageWithheld } from '../knowledge-record/package-copy.js';
+import { organismForPublicRead } from '../place/withheld.js';
+import { contentWithheld, ownerWithheld } from '../../storage/withheld.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 
 /** How many apps one read of an owner's list asks for; the storage's listing default is a page. */
@@ -45,6 +49,20 @@ function partsOf(link: string): { path: string[]; query: URLSearchParams } | nul
     parts.push(part);
   }
   return { path: parts, query: new URLSearchParams(query) };
+}
+
+/**
+ * Does the event name a closed account (as its actor or as the source of a fork), or an app or a record that
+ * is kept from the public? Asks nothing of the storage: the organism, workspace and package an event links to
+ * are asked by openPublicActivity.
+ */
+export function eventWithheld(evt: PublicActivityEvent): boolean {
+  if (ownerWithheld(evt.actor) || ownerWithheld(/ forked from ([^/\s]+)\//.exec(String(evt.summary ?? ''))?.[1])) return true;
+  if (typeof evt.link !== 'string') return false;
+  const record = memoryOfLink(evt.link);
+  if (record) return contentWithheld(record.gaii, 'memory', `${record.gaii}::${record.key}`);
+  const [, kind, id, file] = partsOf(evt.link)?.path ?? [];
+  return kind === 'apps' && !!id && !!file && contentWithheld(id, 'app', `${id}/${file}`);
 }
 
 /** The recent events whose thing anyone may open now, newest first. */
@@ -78,19 +96,27 @@ export async function openPublicActivity(
     if (!parts || parts.path[0] !== 'v1') return true;
     const [, kind, id, file] = parts.path;
     if (kind === 'apps' && id && file) return (await openAppsOf(id)).has(file);
-    if (kind === 'organisms' && id) return once(`organism ${id}`, async () => (await storage.getOrganism(id))?.visibility === 'public');
+    if (kind === 'organisms' && id) {
+      return once(`organism ${id}`, async () => (await organismForPublicRead(storage, id))?.visibility === 'public');
+    }
     if (kind === 'knowledge' && id) {
       const key = `packages/${id}/manifest`;
-      return once(key, async () => (await firstPackageCopies(storage, config.nodeId, [key])).get(key)?.visibility === 'public');
+      return once(key, async () => {
+        const copy = (await firstPackageCopies(storage, config.nodeId, [key])).get(key);
+        return copy?.visibility === 'public' && !packageWithheld(copy);
+      });
     }
     const org = parts.query.get('org'), ws = parts.query.get('ws');
     if (kind === 'publicworkspaceviewer' && org && ws) {
-      return once(`workspace ${org} ${ws}`, async () => shareOpensSomething(await readShareMetaOf(storage, config, org, ws)));
+      return once(`workspace ${org} ${ws}`, async () =>
+        await organismForPublicRead(storage, org) !== null && shareOpensSomething(await readShareMetaOf(storage, config, org, ws)));
     }
     return true;
   };
 
   const shown: PublicActivityEvent[] = [];
-  for (const evt of events) if (typeof evt.link !== 'string' || await isOpen(evt.link)) shown.push(evt);
+  for (const evt of events) {
+    if (!eventWithheld(evt) && (typeof evt.link !== 'string' || await isOpen(evt.link))) shown.push(evt);
+  }
   return shown;
 }

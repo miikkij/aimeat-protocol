@@ -12,6 +12,7 @@
  * @usage
  *   import type { CapabilityRecord } from '../storage/interface.js';
  * @version-history
+ *   2026-12-27 — CapabilityFilter.leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-25 — Source type 'app-model': a tool made from an app's data model.
  *   2026-12-22 — CapabilityStats.lastErrorReported: whose words the last error text is (security review portion 33).
  *   2026-12-16 — CapabilityVisibility adds network and tag:<t>; CapabilityFilter.alsoVisibilities lists the active entries a network caller reaches (federation phase C.2).
@@ -158,6 +159,8 @@ export interface CapabilityFilter {
   alsoVisibilities?: string[];
   /** Only entries for a network: visibility `network` or `tag:<t>` (federation phase C.3, the network's directory). */
   networkVisible?: boolean;
+  /** Without the entries of closed accounts and of actions decided against (storage/withheld-state.ts): every list a stranger reads. */
+  leaveOutWithheld?: boolean;
   status?: string;
   sourceType?: string;
   callable?: boolean;

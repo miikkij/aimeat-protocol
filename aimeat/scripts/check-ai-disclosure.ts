@@ -32,6 +32,7 @@
  * @version-history
  *   v1.9.5 — 2026-12-27 — The two imports of openrouter.ts it reads are found in services/ai/ too,
  *     where the file moved.
+ *   2026-12-27 — The SQLite predicate is read from the function publiclyLinked(), as the Postgres one is.
  *   v1.9.4 — 2026-12-12 — aimeat_app_feedback_send and aimeat_app_feedback_update join AI_PROVENANCE_REQUIRED (delivered as direct messages).
  *   v1.9.3 — 2026-12-08 — aimeat_app_space_write joins AI_PROVENANCE_REVIEWED_WITHOUT (an agent's value is stamped by the write itself).
  *   v1.9.2 — 2026-12-07 — aimeat_workspace_publish joins AI_PROVENANCE_REVIEWED_WITHOUT (its note to the approver, on the approval).
@@ -754,7 +755,7 @@ function checkPubliclyLinkedContainers(): void {
   const sqlite = read(PREDICATE_FILES.sqlite);
   const postgres = read(PREDICATE_FILES.postgres);
 
-  const sqlitePredicate = /const PUBLICLY_LINKED = `([\s\S]*?)`;/.exec(sqlite)?.[1];
+  const sqlitePredicate = /const publiclyLinked = [\s\S]*?return `([\s\S]*?)`;/.exec(sqlite)?.[1];
   const postgresPredicate = /const publiclyLinked = [\s\S]*?sql<boolean>`([\s\S]*?)`;/.exec(postgres)?.[1];
 
   if (!sqlitePredicate || !postgresPredicate) {

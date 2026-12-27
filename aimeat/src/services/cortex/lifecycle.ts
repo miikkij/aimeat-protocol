@@ -46,6 +46,8 @@
  * @version-history
  *   2026-12-26 — dropUndeclaredLibs(): an install stores only the lib files the manifest declares, and
  *     answers a warning naming the others (security review portion 71, F-77c7bfbc48, decision 13).
+ *   2026-12-27 — canSeeCortex: a closed account's public cortex, and one decided against, is seen by nobody else (consumer accounts
+ *     phase 5).
  *   2026-12-26 — installCortex takes `restoreAs`, so a cortex in an app backup is restored by the
  *     install itself, with every name rule (security review portion 63).
  *   2026-12-26 — No install and no activation while the operator has cortex turned off, on any path. An
@@ -167,6 +169,7 @@ import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from '../cort
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { featureOff } from '../feature-switch/switch.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 export interface CortexDeps {
     storage: Storage;
@@ -224,19 +227,21 @@ export interface CortexCaller {
  */
 export function canSeeCortex(
     caller: Pick<CortexCaller, 'ownerName' | 'isOperator'>,
-    ext: Pick<CortexExtensionRecord, 'visibility' | 'installedBy'>,
+    ext: Pick<CortexExtensionRecord, 'name' | 'visibility' | 'installedBy'>,
     // Kept for the callers; the node's own installs are known by the `system@` prefix, whatever id.
     _nodeId: string,
 ): boolean {
-    if (ext.visibility === 'public') return true;
+    // A public cortex of a closed account, or one decided against, is kept from everybody else (moderation/withheld.ts).
+    const withheld = contentWithheld(ext.installedBy, 'cortex', ext.name);
+    if (ext.visibility === 'public' && !withheld) return true;
     if (caller.isOperator) return true;
     // The node's own seeder, under this node id or an earlier one (utils/node-seed-lock.ts).
-    if (isNodeSeedLock(ext.installedBy)) return true;
+    if (isNodeSeedLock(ext.installedBy) && !withheld) return true;
     return ext.installedBy === caller.ownerName;
 }
 
 /** The subset of `exts` this caller may see — one filter for both list doors. */
-export function visibleCortexes<T extends Pick<CortexExtensionRecord, 'visibility' | 'installedBy'>>(
+export function visibleCortexes<T extends Pick<CortexExtensionRecord, 'name' | 'visibility' | 'installedBy'>>(
     caller: Pick<CortexCaller, 'ownerName' | 'isOperator'>,
     exts: T[],
     nodeId: string,
@@ -282,7 +287,7 @@ export const missingCortex = (name: string): CortexRefusal & { status: 404; code
  */
 export function notYoursRefusal(
     caller: Pick<CortexCaller, 'ownerName' | 'isOperator'>,
-    ext: Pick<CortexExtensionRecord, 'visibility' | 'installedBy'>,
+    ext: Pick<CortexExtensionRecord, 'name' | 'visibility' | 'installedBy'>,
     name: string,
     nodeId: string,
 ): (CortexRefusal & { status: 403 | 404; code: 'FORBIDDEN' | 'NOT_FOUND' }) | null {

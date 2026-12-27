@@ -28,6 +28,7 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-27 — getPublic reads nothing the node withholds (known/withheld.ts; consumer accounts phase 5).
  *   2026-12-26 — ctx.memory.getPublic answers a record of a closed app as the memory reads do, for the
  *     caller (services/app-rights/tools-manifest-reach.ts); the app owner's own extension reads it whole.
  *   2026-12-26 — `person`: ctx.person, attached when the run was handed one (person-data.ts).
@@ -195,6 +196,8 @@ import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.
 import { CALLER_HEADER, assertAttestable, claimedAppOf, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from '../caller-attestation.js';
 import { callerAccessFor } from '../../app-msc-roles/claim.js';
 import { appRecordFor, type ManifestReader } from '../../app-rights/tools-manifest-reach.js';
+import { keptFromReader, recordTarget } from '../../known/withheld.js';
+import { withheldMemoryOpenTo } from '../withheld.js';
 import { watchSignal } from '../../usage-watch/watch.js';
 import type { ReadTrail } from '../../datapackage/read-trail.js';
 
@@ -687,10 +690,14 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
                 // An ext: namespace is world-readable by design, so only 'public' leaves it, and it
                 // leaves through the one presentation of a memory value, for the caller.
                 if (!record || record.visibility !== 'public') return null;
+                // What the node withholds (a closed account's, or decided against) reads as absent.
+                const asker = manifestReaderOf(deps.caller, config.nodeId);
+                if (await keptFromReader(storage, record.ownerGaii, recordTarget(record), { principal: deps.caller.gaii, auth: asker.auth })
+                    && !await withheldMemoryOpenTo({ storage, config }, record.ownerGaii, deps.caller.gaii, asker.auth)) return null;
                 // A record of an app that is closed to the caller. An extension of the app's own owner is
                 // the owner's code, and what it answers is the owner's choice.
                 if (localAccountName(record.ownerGaii) !== deps.extension?.owner) {
-                    record = await appRecordFor(storage, config, record, manifestReaderOf(deps.caller, config.nodeId));
+                    record = await appRecordFor(storage, config, record, asker);
                     if (!record) return null;
                 }
                 // An organism's record reaches a caller outside that organism only when its label lets

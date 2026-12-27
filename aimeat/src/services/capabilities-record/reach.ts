@@ -26,6 +26,7 @@
  * @usage
  *   if (capabilityHiddenFrom(cap, identity) && !operatorPasses) return notFound();
  * @version-history
+ *   2026-12-27 — A capability the node withholds is open to nobody outside the owner's side (consumer accounts phase 5).
  *   2026-12-22 — isPublishedStatus() for the list without an account (security review portion 33, F-317f51c6c5).
  *   2026-12-16 — network and tag:<t> are visibility words, and capabilityHiddenFrom opens a published one to a caller who reaches it from the network (federation phase C.2).
  *   v1.0.0 — 2026-10-26 — Initial (secaudit2026oct22; developer decision 2026-10-26).
@@ -33,6 +34,8 @@
 import type { CapabilityRecord } from '../../storage/interface.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { isNetworkVisibility } from '../federation/network/visibility-reach.js';
+import { contentWithheld } from '../../storage/withheld.js';
+import { capabilitySourceWithheld } from '../../storage/withheld-state.js';
 
 /** Every visibility word the code knows for a capability (storage/types/capabilities.ts). */
 export const CAPABILITY_VISIBILITIES: readonly CapabilityRecord['visibility'][] = ['private', 'owner', 'public', 'network'];
@@ -72,9 +75,15 @@ export function isCapabilityOwnersSide(cap: Pick<CapabilityRecord, 'ownerGhii'>,
     return identity.includes('@') && cap.ownerGhii.includes('@') && isSameOwner(identity, cap.ownerGhii);
 }
 
+/** Does the node withhold it (moderation/withheld.ts): its owner's account is closed, or its action, extension, cortex or app was decided against? */
+function capabilityWithheld(cap: Pick<CapabilityRecord, 'ownerGhii' | 'source'>): boolean {
+    const actionId = cap.source.type === 'action' ? cap.source.ref.slice(`action:${cap.ownerGhii}:`.length) : undefined;
+    return contentWithheld(cap.ownerGhii, 'action', actionId) || capabilitySourceWithheld(cap.source.ref);
+}
+
 /** True when a caller outside the owner's side may reach the capability by its id. */
-export function capabilityOpenToOthers(cap: Pick<CapabilityRecord, 'visibility' | 'status'>): boolean {
-    return OPEN_VISIBILITIES.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status);
+export function capabilityOpenToOthers(cap: Pick<CapabilityRecord, 'ownerGhii' | 'source' | 'visibility' | 'status'>): boolean {
+    return OPEN_VISIBILITIES.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status) && !capabilityWithheld(cap);
 }
 
 /**
@@ -83,8 +92,8 @@ export function capabilityOpenToOthers(cap: Pick<CapabilityRecord, 'visibility' 
  * published capability with one of them is open to that caller.
  */
 export function capabilityHiddenFrom(
-    cap: Pick<CapabilityRecord, 'ownerGhii' | 'visibility' | 'status'>, identity: string | null | undefined, networkWords?: ReadonlySet<string>,
+    cap: Pick<CapabilityRecord, 'ownerGhii' | 'source' | 'visibility' | 'status'>, identity: string | null | undefined, networkWords?: ReadonlySet<string>,
 ): boolean {
-    if (networkWords?.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status)) return false;
+    if (networkWords?.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status) && !capabilityWithheld(cap)) return false;
     return !capabilityOpenToOthers(cap) && !isCapabilityOwnersSide(cap, identity);
 }

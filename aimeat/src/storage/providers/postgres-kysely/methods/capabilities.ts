@@ -9,6 +9,7 @@
  *   read-modify-write on the JSON blob — identical semantics to the Prisma (Mongo/PG) implementation.
  * @version-history
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
+ *   2026-12-27 — listCapabilities: leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-25 — ofAccount is exported: the extension instances of an account are read by it too.
  *   2026-12-22 — An account's calls and vouches are listed and removed, old log rows are removed by age,
  *     and a source ref two rows name answers the node's own row first; the statistics keep whose
@@ -34,6 +35,7 @@ import type { Capability, CapabilityLog } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
 import { tollNameOnRead } from '../../../../utils/toll-name.js';
+import { withheldCapabilitySources, withheldForSql } from '../../../withheld-state.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -194,6 +196,17 @@ export const capabilityMethods = {
       ...(also.length ? [eb.and([eb('visibility', 'in', also), eb('status', '=', 'active')])] : []),
     ]));
     if (filters.networkVisible) base = base.where(eb => eb.or([eb('visibility', '=', 'network'), eb('visibility', 'like', 'tag:%')]));
+    if (filters.leaveOutWithheld) {
+      const { accounts, ids } = withheldForSql('action');
+      if (accounts.length) base = base.where(sql<boolean>`regexp_replace("ownerGhii", '^.*#', '') <> ALL(${accounts}::text[])`);
+      // An action's row is `action:<provider>:<action id>`, a decided one is `<provider>::<action id>`; its provider's account still lists it.
+      if (ids.length) base = base.where(sql<boolean>`("sourceType" <> 'action' OR "ownerGhii" || '::' || substr("sourceRef", length("ownerGhii") + 9) <> ALL(${ids}::text[])
+        OR regexp_replace("ownerGhii", '^.*#', '') = regexp_replace(${filters.publicOrOwner ?? ''}::text, '^.*#', ''))`);
+      // The same for the extension, the cortex or the app a row comes from: `<word>:<name>` and what follows.
+      const sources = withheldCapabilitySources();
+      if (sources.length) base = base.where(sql<boolean>`(split_part("sourceRef", ':', 1) || ':' || split_part("sourceRef", ':', 2) <> ALL(${sources}::text[])
+        OR regexp_replace("ownerGhii", '^.*#', '') = regexp_replace(${filters.publicOrOwner ?? ''}::text, '^.*#', ''))`);
+    }
     if (filters.status) base = base.where('status', '=', filters.status);
     if (filters.sourceType) base = base.where('sourceType', '=', filters.sourceType);
     if (filters.authRequired) base = base.where('authRequired', '=', filters.authRequired);

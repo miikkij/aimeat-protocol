@@ -23,6 +23,7 @@
  *   import { resolveTags, extractTags } from './site-tags.js';
  *   const html = await resolveTags(template, { config, storage, ownerGaii: SITE_OWNER_GAII });
  * @version-history
+ *   2026-12-27 — A board tag shows no board of a closed account (consumer accounts phase 5).
  *   2026-12-27 — A tag's key ends at the next brace of either kind: a template of unclosed tags took a
  *     time that grew with the square of its length (code scanning 1979).
  *   v1.1.0 — 2026-12-22 — A board named in a tag is looked up among the node's own boards first, and its
@@ -94,7 +95,7 @@ async function boardForTag(deps: Pick<TagDeps, 'config' | 'storage'>, slug: stri
     const byId = await storage.getBoard(slug);
     if (byId) return isOpenBoard(byId) ? byId : null;
     const named = async (visibility: 'system' | 'public') => (await storage.listBoards({ visibility }))
-        .filter(b => b.name === slug)
+        .filter(b => b.name === slug && isOpenBoard(b))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const [system] = await named('system');
     if (system) return system;

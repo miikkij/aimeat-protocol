@@ -36,6 +36,9 @@
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
+ *   v1.5.0 — 2026-12-27 — An invitation counts as a person the account writes to for the first time today
+ *     (NEW_PEOPLE_LIMIT), and with messages.one_until_accepted on, nobody with a message of the account
+ *     waiting is invited (AWAITING_ACCEPTANCE; message/account-limits.ts; consumer accounts phase 5).
  *   v1.4.5 — 2026-12-26 — A change of the members and leaving answer CONVERSATION_NOT_FOUND to an account with no
  *     relation to the group (group.ts knowsGroup; consumer accounts phase 3).
  *   v1.4.4 — 2026-12-26 — An unlisted agent hidden from the one who adds it answers as one that does not
@@ -85,6 +88,7 @@ import { deliveryTargetFor } from '../../utils/messaging.js';
 import { isErasureReservation } from '../account/erasure-reservation.js';
 import { withoutMembers, managerAfter } from '../../utils/conversation-members.js';
 import { checkSendLimit, type SendLimitMark } from '../message-record/send-limit.js';
+import { awaitingAcceptanceWords, messageLimitsOn, senderIsOperator, standingWith, takeNewPeople } from '../message/account-limits.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { teamAgentGate } from '../team-record/action-gate.js';
 import { noteStandingUse } from '../ai-standing/use.js';
@@ -103,7 +107,8 @@ export const MAX_GROUP_SUBJECT = 200;
 export const MAX_INVITATIONS_PER_DAY = 20;
 const takeInvitation = rateBuckets(24 * 60 * 60_000);
 
-export type MemberRefusal = 'INVALID_IDENTITY' | 'NOT_FOUND' | 'CROSS_NODE_UNSUPPORTED' | 'BLOCKED' | 'IS_MANAGER' | 'INVITED_TOO_OFTEN';
+export type MemberRefusal = 'INVALID_IDENTITY' | 'NOT_FOUND' | 'CROSS_NODE_UNSUPPORTED' | 'BLOCKED' | 'IS_MANAGER' | 'INVITED_TOO_OFTEN'
+  | 'NEW_PEOPLE_LIMIT' | 'AWAITING_ACCEPTANCE';
 
 /** What happened to one name the caller gave. */
 export type MemberOutcome =
@@ -214,19 +219,46 @@ export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: strin
 
 /**
  * Count each invitation among the outcomes against the account that sends it, and refuse by name the
- * person it has invited MAX_INVITATIONS_PER_DAY times already. Everybody else on the list goes.
+ * person it has invited too often today: MAX_INVITATIONS_PER_DAY times, or once with
+ * messages.one_until_accepted on. Everybody else on the list goes.
+ *
+ * An invitee has not accepted the actor, so the limits toward such people hold too
+ * (message/account-limits.ts): the number of them in a day, and nobody with a message of this account
+ * waiting. An operator in person has neither; `byAgent` says that an agent acts in the owner's name.
  */
-function countInvitations(actor: string, outcomes: MemberOutcome[]): MemberOutcome[] {
-  return outcomes.map(o => {
-    if (o.result !== 'invited') return o;
-    const counted = takeInvitation(`${ownerGhiiOf(actor)} ${deliveryTargetFor(o.identity)}`, MAX_INVITATIONS_PER_DAY);
-    if (counted.ok) return o;
-    return {
+async function countInvitations(ctx: DeliveryCtx, actor: string, outcomes: MemberOutcome[], byAgent: boolean): Promise<MemberOutcome[]> {
+  const limits = messageLimitsOn(ctx.config) && !(!byAgent && await senderIsOperator(ctx.storage, actor));
+  const oneUntilAccepted = limits && ctx.config.messagesOneUntilAccepted;
+  const most = oneUntilAccepted ? 1 : MAX_INVITATIONS_PER_DAY;
+  const out: MemberOutcome[] = [];
+  for (const o of outcomes) {
+    // Somebody who blocked the account has the answer of somebody whose message waits.
+    if (oneUntilAccepted && o.result === 'refused' && o.code === 'BLOCKED') {
+      out.push({ ...o, code: 'AWAITING_ACCEPTANCE', message: awaitingAcceptanceWords(o.identity) });
+      continue;
+    }
+    if (o.result !== 'invited') { out.push(o); continue; }
+    if (limits) {
+      const standing = await standingWith(ctx, { senderGhii: actor, recipientGhii: o.identity });
+      if (oneUntilAccepted && standing === 'waiting') {
+        out.push({ identity: o.identity, result: 'refused', code: 'AWAITING_ACCEPTANCE', message: awaitingAcceptanceWords(o.identity) });
+        continue;
+      }
+      const full = standing === 'accepted' ? null : await takeNewPeople(ctx, actor, [deliveryTargetFor(o.identity)]);
+      if (full) {
+        out.push({ identity: o.identity, result: 'refused', code: 'NEW_PEOPLE_LIMIT', message: full.message });
+        continue;
+      }
+    }
+    const counted = takeInvitation(`${ownerGhiiOf(actor)} ${deliveryTargetFor(o.identity)}`, most);
+    if (counted.ok) { out.push(o); continue; }
+    out.push({
       identity: o.identity, result: 'refused', code: 'INVITED_TOO_OFTEN',
-      message: `${o.identity} has had ${MAX_INVITATIONS_PER_DAY} group invitations from this account in a day, the most one person gets from one account. `
+      message: `${o.identity} has had ${most} group invitation${most === 1 ? '' : 's'} from this account in a day, the most one person gets from one account. `
         + `Try again in ${Math.ceil(counted.retryAfterSec / 3600)} hours, or ask them to accept you as a contact: then they join at once.`,
-    };
-  });
+    });
+  }
+  return out;
 }
 
 const joins = (o: MemberOutcome): boolean => o.result === 'added' || o.result === 'invited';
@@ -319,7 +351,7 @@ export async function startGroupConversation(ctx: DeliveryCtx, input: StartGroup
   if (input.members.length > MAX_GROUP_PARTICIPANTS * 2) {
     return { ok: false, code: 'TOO_MANY_PARTICIPANTS', message: `A group holds at most ${MAX_GROUP_PARTICIPANTS} participants.` };
   }
-  const members = countInvitations(input.actor, await classifyAll(ctx, input.actor, input.members, new Set()));
+  const members = await countInvitations(ctx, input.actor, await classifyAll(ctx, input.actor, input.members, new Set()), !!input.sentByAgent);
   const added = members.filter(m => m.result === 'added').map(m => m.identity);
   const invited = members.filter(m => m.result === 'invited').map(m => m.identity);
   if (!added.length && !invited.length) {
@@ -391,14 +423,15 @@ export async function changeGroupMembers(ctx: DeliveryCtx, input: ChangeMembersI
   }
   const kept = removeFrom(convo, removals);
   let additions = await classifyAll(ctx, input.actor, input.add ?? [], new Set([...kept.participants, ...kept.invited]));
+  const byAgent = (input.principal ?? input.actor) !== input.actor;
   if (additions.some(joins)) {
     const teamHeld = await teamAgentGate(ctx, input.principal ?? input.actor, 'send',
       { conversation: convo.id, add: additions.filter(joins).map(o => o.identity) }, 'add people to a group conversation');
     if (teamHeld) return { ok: false, status: teamHeld.status, code: teamHeld.code, message: teamHeld.message };
     const limited = checkSendLimit(input.actor, undefined);
     if (limited) return { ok: false, code: 'RATE_LIMITED', message: limited.message, retryAfterSec: limited.retryAfterSec };
-    additions = countInvitations(input.actor, additions);
   }
+  additions = await countInvitations(ctx, input.actor, additions, byAgent);
 
   // Applied to the stored list with the row held: a member who left, or an invitee who answered, since
   // the read above stays as they are now.

@@ -19,6 +19,8 @@
  *   const out = await startWork({ storage, config }, { offeringId, consumerGaii, consumerOwner, input, note });
  *   if (!out.ok) → answer out.status with out.code and out.message
  * @version-history
+ *   2026-12-27 — A listing that is not shown (./shown.ts) starts work only for who holds a contract
+ *     (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-22 — A task is started only when its delivery can be paid: the open tasks count against
  *     the budget (F-f3ab27aead), and an agent without a daily limit and a closed seller are refused here
  *     instead of at the delivery. A contract made before the listing was taken down goes on (coherence C3).
@@ -34,6 +36,7 @@ import { agentAcceptRefusal } from '../metered/agent-contract-limit.js';
 import { readEntitlementForCall, type MeteredEntitlement } from '../metered/entitlements.js';
 import { tasksFit } from '../metered/meter.js';
 import { getOffering } from './market.js';
+import { offeringShown } from './shown.js';
 import { type AgentWork, newWorkId, putWork } from './work.js';
 import { OPEN_WORK_MAX, takeOpenPlace } from './internal/work-open.js';
 import { refuseWorkBetween } from '../work-record/parties.js';
@@ -97,7 +100,7 @@ export async function startWork(deps: { storage: Storage; config: AimeatConfig }
   const ent = await readEntitlementForCall(storage, i.consumerGaii, o.ext, o.action);
   const holds = !!ent && (ent.state === 'active' || ent.state === 'exhausted');
   // A listing that was taken down takes no new buyer, and a contract made before goes on (Jouni, 2026-12-22).
-  if (o.state !== 'listed' && !holds) return unlisted;
+  if (!holds && !(o.state === 'listed' && await offeringShown(storage, o, i.consumerGaii))) return unlisted;
   if (!ent || !holds) return refuse(402, 'NO_CONTRACT', 'Accept a contract for this agent-work offering before starting a task');
   if (!await storage.getAgent(agentGaii)) {
     return refuse(404, 'NOT_FOUND', `The agent ${s.agentName} that does this work is not on this server any more, so no task was started and nothing is charged.`);

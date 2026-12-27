@@ -29,6 +29,11 @@
  *   applyNodeMode(process.env);                        // in loadConfig, after applyStartSettings
  *   for (const c of nodeModeConflicts(config)) logger.warn(c);
  * @version-history
+ *   2026-12-27 — Consumer: AIMEAT_HIDE_CLOSED_CONTENT, AIMEAT_REPORTER_MIN_AGE_DAYS, AIMEAT_BINDING_DECISIONS
+ *     and AIMEAT_PUBLIC_REPORTS (phase 5).
+ *   2026-12-27 — Consumer: the limits of one account, AIMEAT_MESSAGES_NEW_PEOPLE_PER_DAY,
+ *     AIMEAT_MESSAGES_NEW_ACCOUNT_PEOPLE_PER_DAY, AIMEAT_MESSAGES_ONE_UNTIL_ACCEPTED and
+ *     AIMEAT_QUOTA_PER_ACCOUNT (phase 5). How long an account is new, 7 days, is the code's default.
  *   v1.0.0 — 2026-12-26 — Initial: standard and consumer (consumer accounts phase 4; Jouni, 2026-12-25).
  */
 
@@ -40,7 +45,7 @@ interface ModeDefault {
   variable: string;
   /** The config key it lands on, and the running value it gives. */
   key: string;
-  value: string | boolean;
+  value: string | boolean | number;
   /** What another value of this setting takes away from the mode's promise; absent when it takes nothing away. */
   lost?: string;
 }
@@ -71,6 +76,16 @@ const CONSUMER: readonly ModeDefault[] = [
   // One account's components do not take a name from another, and stay as private as they were made.
   { variable: 'AIMEAT_EXT_COMPONENT_NAMES', key: 'extensionComponentNames', value: 'own', lost: 'one person\'s extension or cortex can take a short name from everybody else' },
   { variable: 'AIMEAT_CORTEX_PRIVATE_PARTS', key: 'cortexPrivateParts', value: true, lost: 'a private cortex shows its parts to everybody once it is in use' },
+  // Someone who misbehaves: their content goes with the account, and new accounts cannot hide another's content together.
+  { variable: 'AIMEAT_HIDE_CLOSED_CONTENT', key: 'hideClosedContent', value: true, lost: 'the apps, files and pages of an account you close stay on the internet' },
+  { variable: 'AIMEAT_REPORTER_MIN_AGE_DAYS', key: 'reporterMinAgeDays', value: 7 },
+  { variable: 'AIMEAT_BINDING_DECISIONS', key: 'bindingDecisions', value: true, lost: 'somebody can put back the content you removed' },
+  { variable: 'AIMEAT_PUBLIC_REPORTS', key: 'publicReports', value: true, lost: 'a person without an account cannot report a page to you' },
+  // What one account may do to the others, and how much of the node it may fill.
+  { variable: 'AIMEAT_MESSAGES_NEW_PEOPLE_PER_DAY', key: 'messagesNewPeoplePerDay', value: 20 },
+  { variable: 'AIMEAT_MESSAGES_NEW_ACCOUNT_PEOPLE_PER_DAY', key: 'messagesNewAccountPeoplePerDay', value: 5 },
+  { variable: 'AIMEAT_MESSAGES_ONE_UNTIL_ACCEPTED', key: 'messagesOneUntilAccepted', value: true, lost: 'a stranger can send a person any number of messages before the person answers' },
+  { variable: 'AIMEAT_QUOTA_PER_ACCOUNT', key: 'quotaPerAccount', value: true, lost: 'an account gets one more quota with every agent it adds' },
   // What the operator watches, and who reads the node's own figures.
   { variable: 'AIMEAT_CONTENT_RISK', key: 'contentRiskMode', value: 'on', lost: 'text that tries to steer a person\'s AI is not marked' },
   { variable: 'AIMEAT_USAGE_WATCH', key: 'usageWatchMode', value: 'shadow' },

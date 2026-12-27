@@ -26,6 +26,8 @@
  *   POST /v1/intake/:org/:ws/:formId/thread/read    (PUBLIC) the conversation the token opens
  *   POST /v1/intake/:org/:ws/:formId/thread/forget  (PUBLIC) delete it: all three records, every version
  * @version-history
+ *   2026-12-27 — A form kept from the public takes no turn; a visitor still reads and deletes a conversation
+ *     they started (consumer accounts phase 5).
  *   2026-12-23 — A turn is marked by the publish (`fromOutside`), on the record of whoever holds the
  *     conversation: it was marked under the form's writer of now, and a conversation another account holds
  *     was not held (security review portion 41).
@@ -61,6 +63,7 @@ import { readThreadForm as readThreadFormOf, latestThreadRecord, type ThreadForm
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/place/fenced-space.js';
 import { formWriterOf } from '../../services/intake/form-writer.js';
+import { formWithheld } from '../../services/intake/form-owner.js';
 import { takeDailySlot } from '../../services/intake/daily-count.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
@@ -111,7 +114,7 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
     async (req, res) => {
       const { org, ws, formId } = params(req);
       const cfg = await readThreadForm(org, ws, formId);
-      if (!cfg) { refuse(res, 404, 'NOT_FOUND', 'Form not found'); return; }
+      if (!cfg || await formWithheld(storage, org, cfg)) { refuse(res, 404, 'NOT_FOUND', 'Form not found'); return; }
       // Whose name the turn is stored under, decided now (services/intake/form-writer.ts): the form's
       // owner while they may still write the space, else the organism itself; an archived workspace's
       // form takes nothing and answers as a form that is not there.

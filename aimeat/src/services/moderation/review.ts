@@ -10,7 +10,7 @@
  *   of routes/flags.ts and routes/appeals.ts unchanged, so both surfaces decide who may act in one
  *   place.
  *
- *   WHO DECIDES. A flag: the operator (in person, or their agent holding operator:admin), or an
+ *   WHO DECIDES. A flag: the operator or a moderator (in person, or through an agent; ./staff.ts), or an
  *   organism admin in person for content inside the organism; never an admin's agent. An appeal:
  *   the content's owner or one of the owner's agents, or the operator. An appeal's decision: the
  *   operator, or the organism's creator or an admin, in person or through one of their own agents
@@ -22,14 +22,18 @@
  *   A MISSING ID AND ONE THE CALLER MAY NOT ACT ON HAVE ONE ANSWER (404 NOT_FOUND, flagNotFound and
  *   appealNotFound), so nobody learns from an id that somebody's content was flagged. The message says
  *   who may act, in both cases, for a caller who expected to be allowed.
- * @structure ModerationAuth · Refusal · listFlagsForReview · standsByOperator · decidedByAnotherOnOwnContent ·
- *   reviewFlag · getContentOwner · appealFlag · listAppealsFor · reviewAppeal
+ * @structure ModerationAuth · Refusal · listFlagsForReview · reasonProblem · standsByOperator ·
+ *   decidedByAnotherOnOwnContent · reviewFlag · appealFlag · listAppealsFor · reviewAppeal
  * @usage
  *   const out = await reviewAppeal({ storage, config }, req.auth!, id, { decision, note });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
  *   v1.6.0 — 2026-12-27 — An organism's admin does not change what somebody else decided on a report about
  *     content of the admin's own account, nor its appeal: 403 FORBIDDEN (security review portion 72/73, 72-2).
+ *   2026-12-27 — Consumer accounts phase 5: a decision reads the withheld content again (./withheld.ts), carries
+ *     the moderator's reason (needed with moderation.binding_decisions) and says in which role it was made; a
+ *     moderator (./staff.ts) decides as the operator does; the notice says "hidden" only when the content is
+ *     (./tell-owner.ts), and the person who appealed hears the outcome. getContentOwner moved to ./target.ts.
  *   v1.5.0 — 2026-12-27 — The owner of the content is compared by account, so an agent appeals a flag on what
  *     its owner made in person, and the owner one on what an ecosystem app of theirs made. Before, only an
  *     agent's own record admitted its owner, and the flag_actioned notice sends people to their AI.
@@ -53,15 +57,19 @@
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { FlagRecord, Storage } from '../../storage/interface.js';
-import { resolveIdentity, isForeignPrincipal, isValidGAII, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { resolveIdentity, isForeignPrincipal, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 import { logger } from '../../utils/logger.js';
-import { notify } from '../notify.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
-import { actsForOperatorAccount, isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { archiveRoleOf } from '../archive-record/state.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { isNodeAccount } from '../audience.js';
 import { resolveOrganismForFlag, inAppealOrder, reporterAccount } from './flags.js';
 import { isAnOrganismNamespace, recordWriter } from '../place/own-namespace.js';
+import { isStaffAccount, moderatorCheck } from './staff.js';
+import { getContentOwner } from './target.js';
+import { decisionHides, tellAppellant, tellContentOwner, type DecisionEffect } from './tell-owner.js';
+import { refreshWithheld } from './withheld.js';
 
 /** The caller as a token carries it: what req.auth and an MCP session's caller().auth both hold. */
 export interface ModerationAuth {
@@ -102,12 +110,26 @@ export async function listFlagsForReview(
     return storage.listFlags(filter);
 }
 
+/** The account name the node files its own decisions under: `system@<node>` (./decision.ts). */
+export const NODE_REPORTER = 'system';
+
 const OPERATOR_DECIDED = 'The operator of this node decided against this content, so only the operator can change that. '
     + 'The owner of the content can appeal the flag once, and the operator decides the appeal.';
 
-/** Did the operator of this node make a decision? Read from who made it: the operator in person, or an agent of theirs. */
-const decidedByOperator = async (storage: Storage, reviewedBy: string | undefined): Promise<boolean> =>
-    !!reviewedBy && actsForOperatorAccount(storage, undefined, { principal: reviewedBy, owner: localAccountName(reviewedBy) });
+/** The shortest and the longest reason of a decision, in characters. */
+const REASON_MIN = 3;
+const REASON_MAX = 1000;
+
+/** What is wrong with the reason of a decision, or null. Without moderation.binding_decisions a reason may be left out. */
+export function reasonProblem(config: Pick<AimeatConfig, 'bindingDecisions'>, reason: unknown): Refusal | null {
+    if (reason !== undefined && reason !== null && typeof reason !== 'string') return refuse(400, 'VALIDATION_ERROR', 'reason is text.');
+    const text = (reason ?? '').trim();
+    if (text.length > REASON_MAX) return refuse(400, 'VALIDATION_ERROR', `reason is at most ${REASON_MAX} characters.`);
+    if (config.bindingDecisions && text.length < REASON_MIN) {
+        return refuse(400, 'REASON_REQUIRED', 'Say why in `reason`: the owner of the content reads it with the decision, and can appeal once. Where a tool takes no reason, use aimeat_admin_content_decide.');
+    }
+    return null;
+}
 
 /**
  * Does a flag stand against its content by the operator's decision: actioned by the operator, or upheld by
@@ -115,10 +137,29 @@ const decidedByOperator = async (storage: Storage, reviewedBy: string | undefine
  * wrote the content (F-ce18dfd800). What the operator dismissed is still the organism's to hide.
  */
 async function standsByOperator(storage: Storage, flag: FlagRecord): Promise<boolean> {
-    if (flag.status === 'actioned' && await decidedByOperator(storage, flag.reviewedBy)) return true;
+    if (flag.status === 'actioned' && (flag.reviewedAs ? flag.reviewedAs === 'node' : await isStaffAccount(storage, flag.reviewedBy))) return true;
     if (flag.status === 'dismissed') return false;
     const appeal = await storage.getAppealByFlagId(flag.id);
-    return appeal?.status === 'upheld' && await decidedByOperator(storage, appeal.reviewedBy);
+    return appeal?.status === 'upheld' && await isStaffAccount(storage, appeal.reviewedBy);
+}
+
+/**
+ * What a moderator does not decide: their own content, and an operator's. Whoever runs the node decides
+ * those, so the role cannot be used to clear the moderator's own content or to act against an operator.
+ */
+export async function outsideModerator(storage: Storage, staff: { name: string; operator: boolean }, contentOwner: string | null): Promise<Refusal | null> {
+    if (staff.operator || !contentOwner) return null;
+    const name = localAccountOf(contentOwner.includes('@') ? ownerGhiiOf(contentOwner) : contentOwner);
+    if (!name || (name !== staff.name && !isOperatorAccount(await storage.getOwner(name)))) return null;
+    return refuse(403, 'OPERATOR_DECIDES', 'A moderator does not decide about their own content or about an operator\'s. An operator of this node decides this one.');
+}
+
+/** An app the operator hid shows again when the node's own decision about it is withdrawn. */
+async function showAppAgain(storage: Storage, config: AimeatConfig, flag: Pick<FlagRecord, 'targetType' | 'targetId' | 'flaggedBy' | 'status'>): Promise<void> {
+    if (flag.targetType !== 'app' || flag.flaggedBy !== `${NODE_REPORTER}@${config.nodeId}` || flag.status !== 'actioned') return;
+    const slash = flag.targetId.indexOf('/');
+    const app = await storage.getAppByOwnerName(flag.targetId.slice(0, slash), flag.targetId.slice(slash + 1));
+    if (app?.operatorHidden) await storage.setAppOperatorHidden(app.ownerGaii, app.filename, false);
 }
 
 const SOMEONE_ELSE_DECIDED = 'Someone else already decided this report, and it is on content of your own account, so you do not change '
@@ -154,11 +195,18 @@ async function decidedByAnotherOnOwnContent(deps: Deps, flag: FlagRecord, auth: 
     return appeal?.status === 'upheld' && byAnother(appeal.reviewedBy);
 }
 
-/** Decide one flag: dismissed (the content shows again) or actioned. */
-export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, newStatus: unknown) {
-    const { storage } = deps;
+/**
+ * Decide one flag: dismissed (the content shows again) or actioned. `reason` is why, in words the owner of the
+ * content reads. `effect` is what the caller has done to the content itself, when it did more than decide.
+ */
+export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, newStatus: unknown, more: { reason?: unknown; effect?: DecisionEffect } = {}) {
+    const { storage, config } = deps;
     if (!newStatus || typeof newStatus !== 'string' || !(VALID_REVIEW_STATUSES as readonly string[]).includes(newStatus)) {
         return refuse(400, 'VALIDATION_ERROR', `Invalid status. Must be one of: ${VALID_REVIEW_STATUSES.join(', ')}`);
+    }
+    if (newStatus === 'actioned') {
+        const problem = reasonProblem(config, more.reason);
+        if (problem) return problem;
     }
     const existing = await storage.getFlag(id);
     if (!existing) return flagNotFound(id);
@@ -172,8 +220,9 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
     // gate is requireAuth(). The owner name is not a principal (invariant 11). Found by the AI
     // triage of 2026-09-13.
     // Moderating a flag is the node's moderation work, not an act in one person's account, so
-    // the operator check writes no trail.
-    const isOperator = await isOperatorCaller(storage, auth);
+    // the operator check writes no trail. A moderator (./staff.ts) decides as the operator does.
+    const staff = await moderatorCheck(storage, auth);
+    const isOperator = staff.ok;
     let isOrganismAdmin = false;
     if (!isOperator && isOwnerPrincipal(auth) && !isForeignPrincipal(auth)) {
         const organism = await resolveOrganismForFlag(storage, existing.targetType, existing.targetId);
@@ -192,6 +241,9 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
         }
     }
     if (!isOperator && !isOrganismAdmin) return flagNotFound(id);
+    const contentOwner = existing.contentOwner ?? await getContentOwner(storage, existing.targetType, existing.targetId, config.nodeId);
+    const notTheirs = staff.ok ? await outsideModerator(storage, staff, contentOwner) : null;
+    if (notTheirs) return notTheirs;
     if (!isOperator && await standsByOperator(storage, existing)) return refuse(403, 'FORBIDDEN', OPERATOR_DECIDED);
     if (!isOperator && await decidedByAnotherOnOwnContent(deps, existing, auth)) return refuse(403, 'FORBIDDEN', SOMEONE_ELSE_DECIDED);
 
@@ -199,91 +251,24 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
     // Written only on the status read above: of two decisions at once, one holds, and the other is
     // refused and tells nobody (security review portion 61a, coherence C2). A later decision reads the
     // status the earlier one wrote, so a flag can still be decided again.
-    const updated = await storage.updateFlag(id, { status: newStatus as typeof VALID_REVIEW_STATUSES[number], reviewedBy: auth.sub, reviewedAt: now }, existing.status);
+    const updated = await storage.updateFlag(id, {
+        status: newStatus as typeof VALID_REVIEW_STATUSES[number], reviewedBy: auth.sub, reviewedAt: now,
+        reviewNote: typeof more.reason === 'string' && more.reason.trim() ? more.reason.trim() : undefined,
+        reviewedAs: isOperator ? 'node' : 'organism',
+        ...(contentOwner && !existing.contentOwner ? { contentOwner } : {}),
+    }, existing.status);
     if (!updated) {
         const nowFlag = await storage.getFlag(id);
         return refuse(409, 'ALREADY_REVIEWED', `The flag was decided by someone else at the same moment: ${nowFlag?.status ?? 'removed'}`);
     }
+    if (newStatus === 'dismissed') await showAppAgain(storage, config, existing);
+    await refreshWithheld();
     // A decision against the content tells its owner why and how to appeal, as the privacy notice
     // promises (section 13). Before 2026-12-17 the owner heard nothing (usage watch brief, E6).
-    if (newStatus === 'actioned' && existing.status !== 'actioned') await tellContentOwner(deps, existing);
+    if (newStatus === 'actioned' && existing.status !== 'actioned') {
+        await tellContentOwner(deps, updated, more.effect ?? (decisionHides(config, existing.targetType) ? 'hidden' : 'noted'));
+    }
     return { ok: true as const, flag: updated, existing };
-}
-
-const FLAG_REASON_WORDS: Record<string, string> = {
-    unreliable: 'it was judged unreliable', inappropriate: 'it was judged inappropriate', illegal: 'it was judged illegal',
-    spam: 'it was judged spam', other: 'of a report the moderator upheld',
-};
-
-/** Tell the owner of flagged content that a moderator acted on it: why, and how to appeal. Never throws. */
-async function tellContentOwner(deps: Deps, flag: { id: string; targetType: string; targetId: string; reason: string }): Promise<void> {
-    try {
-        const owner = await getContentOwner(deps.storage, flag.targetType, flag.targetId);
-        if (!owner) return;
-        const ghii = ownerGhiiOf(owner);
-        const why = FLAG_REASON_WORDS[flag.reason] ?? FLAG_REASON_WORDS.other;
-        await notify(deps.storage, ghii, {
-            type: 'flag_actioned',
-            title: 'A moderator acted on your content',
-            body: `Your ${flag.targetType.replace('_', ' ')} was hidden because ${why}. You can appeal once, in your own words: ask your AI to appeal flag ${flag.id}, or POST /v1/flags/${flag.id}/appeal.`,
-            i18n: { key: 'flag_actioned', vars: { target: flag.targetType, reason: flag.reason, flag: flag.id } },
-        });
-    } catch (err) {
-        logger.warn('moderation: the content owner could not be told of a decision', { flag: flag.id, error: String(err) });
-    }
-}
-
-/**
- * Determine the content owner for a flagged target.
- * Returns the GAII/GHII of whoever owns the flagged content.
- */
-export async function getContentOwner(storage: Storage, targetType: string, targetId: string): Promise<string | null> {
-    switch (targetType) {
-        case 'memory': {
-            // A flag on memory carries `${ownerGaii}::${key}` (that is what POST /v1/flags stores),
-            // and until 2026-09-08 the whole string was looked up as a key, so the owner of the
-            // flagged record was never found and could not appeal (e2e-appeals). A bare key is
-            // still accepted and searched across every agent.
-            if (targetId.includes('::')) {
-                const sep = targetId.indexOf('::');
-                const direct = await storage.getMemory(targetId.slice(0, sep), targetId.slice(sep + 2));
-                if (direct) return direct.ownerGaii;
-            }
-            // The records with that exact key, in an agent's namespace: read by key, not by walking
-            // every agent on the node.
-            for (const row of await storage.listMemoryKeysByPrefix(targetId)) {
-                if (row.key !== targetId || !isValidGAII(row.ownerGaii)) continue;
-                const mem = await storage.getMemory(row.ownerGaii, targetId);
-                if (mem) return mem.ownerGaii;
-            }
-            return null;
-        }
-        case 'board_post': {
-            // targetId could be "boardId::postId" or just postId
-            // Try to find by iterating boards
-            const boards = await storage.listBoards();
-            for (const board of boards) {
-                const post = await storage.getPost(board.id, targetId);
-                if (post) return post.authorGaii;
-            }
-            return null;
-        }
-        case 'action': {
-            // Actions are keyed by `${providerGaii}::${id}` in storage
-            // Try to find via listing
-            const actions = await storage.listActions({ includePrivate: true });
-            for (const action of actions) {
-                if (action.id === targetId) return action.providerGaii;
-            }
-            return null;
-        }
-        case 'agent': {
-            const agent = await storage.getAgent(targetId);
-            return agent ? agent.gaii : null;
-        }
-        default:
-            return null;
-    }
 }
 
 /** The content owner appeals a flag against their content, once. */
@@ -298,7 +283,7 @@ export async function appealFlag(deps: Deps, auth: ModerationAuth, flagId: strin
     // Verify the caller is the content owner. An owner session's `sub` is the bare account
     // name while memory is owned by the GHII, so the resolved identity is compared as well.
     const caller = auth.sub;
-    const contentOwner = await getContentOwner(storage, flag.targetType, flag.targetId);
+    const contentOwner = flag.contentOwner ?? await getContentOwner(storage, flag.targetType, flag.targetId, config.nodeId);
 
     const callerIdentity = resolveIdentity(auth, config.nodeId);
     let isOwner = contentOwner === caller || contentOwner === callerIdentity;
@@ -310,7 +295,8 @@ export async function appealFlag(deps: Deps, auth: ModerationAuth, flagId: strin
     // Operators can also appeal on behalf of content owners. Admission is decided here without a
     // write; the operator trail is written only once the appeal is going to be created, so a
     // refused attempt (409 below) leaves none (secaudit 2026-10-10 I5).
-    if (!isOwner && !(await isOperatorCaller(storage, auth))) return flagToAppealNotFound(flagId);
+    const staff = isOwner ? null : await moderatorCheck(storage, auth);
+    if (!isOwner && !staff?.ok) return flagToAppealNotFound(flagId);
 
     // The check for an earlier appeal and the insert run under the run lock of this flag, so two
     // appeals sent at once store one (security review portion 61a, coherence C2).
@@ -322,9 +308,11 @@ export async function appealFlag(deps: Deps, auth: ModerationAuth, flagId: strin
 
         // An operator's appeal for content whose owner is known writes the operator trail in that
         // owner's account; with no owner found, there is no account to write it in.
-        if (!isOwner && contentOwner
-            && !(await operatorOverride(storage, config, auth, { ownerOf: contentOwner, area: 'appeal', action: 'create', subject: flagId }))) {
-            return refuse(403, 'ACCESS_DENIED', 'Only the content owner can appeal a flag');
+        if (staff?.ok && contentOwner) {
+            await recordOperatorAction(storage, config, {
+                operatorGhii: `${staff.name}@${config.nodeId}`, actorGaii: callerIdentity,
+                ownerOf: contentOwner, area: 'appeal', action: 'create', subject: flagId,
+            });
         }
 
         const appeal = await storage.createAppeal({
@@ -343,7 +331,7 @@ export async function appealFlag(deps: Deps, auth: ModerationAuth, flagId: strin
 export async function listAppealsFor(deps: Deps, auth: ModerationAuth, query: { status?: string; page: number; perPage: number }) {
     const { storage, config } = deps;
     const { status, page, perPage } = query;
-    const isOperator = await isOperatorCaller(storage, auth);
+    const isOperator = (await moderatorCheck(storage, auth)).ok;
 
     // Find the organisms whose appeals the caller decides: the creator or an admin, in person or
     // through one of their own agents, by the rule the review and archiving ask (services/archive/archive.ts
@@ -408,9 +396,11 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
     // archiveRoleOf): an agent attached to the organism is a member there whoever its owner is,
     // and the role is read for the resolved principal, never for the owner name alone. The owner
     // name used to decide it, so an attached agent of an admin decided appeals (Jouni, 2026-10-16).
-    const isOperator = await isOperatorCaller(storage, auth);
+    const staff = await moderatorCheck(storage, auth);
+    const isOperator = staff.ok;
     let isOrganismAdmin = false;
-    const flag = isOperator ? null : await storage.getFlag(appeal.flagId);
+    const appealed = await storage.getFlag(appeal.flagId);
+    const flag = isOperator ? null : appealed;
     if (!isOperator) {
         if (flag && flag.targetType === 'memory' && flag.targetId.includes('::')) {
             const [, ...keyParts] = flag.targetId.split('::');
@@ -426,6 +416,9 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
         }
     }
     if (!isOperator && !isOrganismAdmin) return appealNotFound(id);
+    const notTheirs = staff.ok && appealed
+        ? await outsideModerator(storage, staff, appealed.contentOwner ?? await getContentOwner(storage, appealed.targetType, appealed.targetId, config.nodeId)) : null;
+    if (notTheirs) return notTheirs;
 
     // Must be pending
     if (appeal.status !== 'pending') {
@@ -472,6 +465,9 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
             return refuse(409, 'ALREADY_REVIEWED', 'The flag was decided by someone else at the same moment. The appeal is still waiting: read it again and decide.');
         }
     }
+    if (decided === 'overturned' && appealed) await showAppAgain(storage, config, appealed);
+    await refreshWithheld();
+    await tellAppellant(deps, updated, decided);
     // If "upheld", the flag stays active (content remains hidden)
     const relatedFlag = await storage.getFlag(appeal.flagId);
     return { ok: true as const, appeal: updated, relatedFlag };

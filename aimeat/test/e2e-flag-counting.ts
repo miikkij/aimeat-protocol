@@ -11,8 +11,10 @@
  *       discovery and librarian search, and the counter the owner sees still says 1. A flag the
  *       operator actions hides it; the same flag dismissed brings it back. The reporter cannot action
  *       their own flag (404), so a review stays somebody else's decision.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-flag-counting
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-flag-counting
  * @version-history
+ *   2026-12-27 — A decision against a hidden post keeps it hidden, and dismissing every flag shows it. Reports
+ *     of accounts younger than moderation.reporter_min_age_days hide nothing.
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10, W2-8 and W2-9).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -98,6 +100,39 @@ await test('usage: five different owners hide the post from everyone but its aut
     assert((author.body.data.posts as any[]).some((p) => p.id === postId), 'the author no longer sees their own post');
     const s = await json(`/v1/flags/summary/board_post/${postId}`);
     assert(s.body.data.hidden === true, `summary after five owners: ${short(s.body.data)}`);
+});
+
+await test('the operator actions one of the five flags: the post stays hidden, on that decision alone', async () => {
+    const raised = ((await json('/v1/flags?targetType=board_post&per_page=100', { token: operator.token })).body.data as any[]).filter((f) => f.targetId === postId);
+    assert(raised.length === 9, `the flags on the post: ${raised.length}`);
+    const decide = async (id: string, status: string) => {
+        const r = await json(`/v1/flags/${id}`, { method: 'PUT', token: operator.token, body: JSON.stringify({ status }) });
+        assert(r.status === 200 && r.body.data.status === status, `${status}: ${r.status} ${short(r.body)}`);
+    };
+    const [against, ...rest] = raised;
+    await decide(against.id, 'actioned');
+    assert(!(await anonymousSeesPost()), 'a decision against the post brought it back');
+    for (const f of rest) await decide(f.id, 'dismissed');
+    assert(!(await anonymousSeesPost()), 'the decision alone does not hide the post');
+    const s = await json(`/v1/flags/summary/board_post/${postId}`);
+    assert(s.body.data.hidden === true, `summary after the decision: ${short(s.body.data)}`);
+    await decide(against.id, 'dismissed');
+    assert(await anonymousSeesPost(), 'with every flag dismissed the post is shown again');
+});
+
+await test('with moderation.reporter_min_age_days, five accounts made today hide nothing, and the moderators read every report', async () => {
+    const minAge = async (value: number) => { const r = await json('/v1/admin/config', { method: 'PUT', token: operator.token, body: JSON.stringify({ changes: [{ path: 'moderation.reporter_min_age_days', value }] }) }); assert(r.status === 200, `setting: ${r.status} ${short(r.body)}`); };
+    const post = await json(`/v1/boards/${boardId}/posts`, { method: 'POST', token: poster.token, body: JSON.stringify({ title: 'Another notice', body: 'New accounts report this together.' }) });
+    postId = post.body.data.id;
+    await minAge(7);
+    try {
+        for (let i = 0; i < 5; i++) assert((await flagAs((await registerOwner(BASE, `fcn${i}${stamp}`)).token, 'board_post', postId)).status === 201, `report ${i + 1} is not taken`);
+        assert(await anonymousSeesPost(), 'accounts made today hid the post');
+        assert((await json(`/v1/flags/summary/board_post/${postId}`)).body.data.hidden === false, 'the summary says the post is hidden');
+        const list = (await json('/v1/flags?targetType=board_post&status=active&per_page=100', { token: operator.token })).body.data as any[];
+        assert(list.filter((f) => f.targetId === postId).length === 5, 'the moderators do not see all five reports');
+    } finally { await minAge(0); }
+    assert(!(await anonymousSeesPost()), 'without the setting the same five reports hide the post, as before');
 });
 
 console.log('\nPhase 2 — a memory record');

@@ -12,6 +12,8 @@
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
  *   2026-12-27 — extensionOff() is imported from services/feature-switch/shipped.ts.
+ *   2026-12-27 — A closed account's extension is not listed and answers as a missing one (services/extension/withheld.ts; consumer accounts phase 5).
+ *   2026-12-27 — Switching an extension on asks the moderator's decision, and an operator's act against somebody's extension asks a reason (consumer accounts phase 5).
  *   2026-12-26 — aimeat_extension_get shows the config values an owner set only to that account and the
  *     operator (services/extension/config-shown.ts).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller and the cortexes they may see, as
@@ -141,11 +143,14 @@ import { capabilitiesOfRecord } from '../services/extension-record/capability-de
 import { canManageExtensionAs, type ExtensionCaller } from '../services/extension-access/manage.js';
 import { installRoleRefusal } from '../services/extension-record/install-role.js';
 import { findExtension, placeExtensionInstall } from '../services/component-address/address.js';
+import { extensionsListedTo } from '../services/extension/listed-to.js';
+import { extensionKnownTo } from '../services/extension/withheld.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { codeHoldRefusal, takeHoldOff } from '../services/extension/code-hold.js';
 import {
     writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension, scheduleLimitWarning,
 } from '../services/extension/lifecycle.js';
+import { actGate } from '../services/moderation/decision.js';
 import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { shownConfig } from '../services/extension/config-shown.js';
 import { nodeContext } from '../services/node/context.js';
@@ -216,13 +221,19 @@ export function registerExtensionsTools(
         return caller().auth;
     }
 
+    /** The active extensions this caller's list shows, as GET /v1/extensions decides it. Lean: no script is read. */
+    const activeListed = async () => {
+        const auth = resolveCaller();
+        return extensionsListedTo(await storage.listExtensions({ status: 'active', lean: true }), { auth, operator: await isOperatorCaller(storage, auth) });
+    };
+
     // ── Resource: extension details ──
     mcp.registerResource(
         'extension-details',
         new ResourceTemplate('aimeat://extensions/{name}', {
             list: async () => {
                 // Names and descriptions only: lean, so no script is read (security review portion 27, C5).
-                const active = await storage.listExtensions({ status: 'active', lean: true });
+                const active = await activeListed();
                 return {
                     resources: active.map(ext => ({
                         uri: `aimeat://extensions/${encodeURIComponent(ext.name)}`,
@@ -236,7 +247,7 @@ export function registerExtensionsTools(
         { mimeType: 'application/json', description: 'Extension details and available actions' },
         async (uri, variables) => {
             const name = decodeURIComponent(variables.name as string);
-            const ext = await findExtension(storage, name, resolveCaller().owner);
+            const ext = await extensionKnownTo(storage, await findExtension(storage, name, resolveCaller().owner), resolveCaller());
             if (!ext) return { contents: [{ uri: uri.toString(), text: 'Extension not found' }] };
             return {
                 contents: [{
@@ -275,7 +286,7 @@ export function registerExtensionsTools(
         },
         async () => {
             // Lean, as GET /v1/extensions reads it: the answer names no script (security review portion 27, C5).
-            const active = await storage.listExtensions({ status: 'active', lean: true });
+            const active = await activeListed();
             // Who uses each one, from the dependency map — the same rows GET /v1/extensions carries,
             // so an agent deciding whether to build or reuse reads what the page reads.
             const deps = await dependencyIndex(storage);
@@ -562,7 +573,7 @@ export function registerExtensionsTools(
         },
         async ({ name: address }) => {
             // `<owner>/<name>`, the alias of a bare record, or a bare name read for this caller (own first).
-            const ext = await findExtension(storage, address, resolveCaller().owner, 'manage');
+            const ext = await extensionKnownTo(storage, await findExtension(storage, address, resolveCaller().owner, 'manage'), resolveCaller());
             const name = ext?.name ?? address;
             if (!ext) {
                 return { content: [{ type: 'text' as const, text: `Extension "${name}" not found` }], isError: true };
@@ -584,6 +595,8 @@ export function registerExtensionsTools(
             if (held) return { content: [{ type: 'text' as const, text: held.message }], isError: true };
             const off = await extensionOff(storage, config, ext);
             if (off) return { ...toolError(off.code, off.message) };
+            const gate = await actGate({ storage, config }, caller().auth, { type: 'extension', id: name, owner: ext.installedBy }, 'on');
+            if (gate) return toolError(gate.code, gate.message);
 
             try {
                 // Activating is three things: the status, the schedules the manifest declares, and
@@ -633,7 +646,7 @@ export function registerExtensionsTools(
         },
         async ({ name: address, config: values, shared_vault_secrets: sharedNames }) => {
             const caller = resolveCaller();
-            const ext = await findExtension(storage, address, caller.owner, 'manage');
+            const ext = await extensionKnownTo(storage, await findExtension(storage, address, caller.owner, 'manage'), caller);
             const name = ext?.name ?? address;
             if (!ext || !(await canManageExtensionAs(storage, config, caller, ext.installedBy, { action: 'update', subject: name }))) {
                 return { ...toolError('NOT_FOUND', `Extension "${name}" not found`) };
@@ -700,7 +713,7 @@ export function registerExtensionsTools(
         },
         async ({ name: address }) => {
             // `<owner>/<name>`, the alias of a bare record, or a bare name read for this caller (own first).
-            const ext = await findExtension(storage, address, resolveCaller().owner, 'manage');
+            const ext = await extensionKnownTo(storage, await findExtension(storage, address, resolveCaller().owner, 'manage'), resolveCaller());
             const name = ext?.name ?? address;
             if (!ext) {
                 return { content: [{ type: 'text' as const, text: `Extension "${name}" not found` }], isError: true };
@@ -715,6 +728,8 @@ export function registerExtensionsTools(
                 return { content: [{ type: 'text' as const, text: `Extension "${name}" not found` }], isError: true };
             }
 
+            const gate = await actGate({ storage, config }, caller().auth, { type: 'extension', id: name, owner: ext.installedBy }, 'off');
+            if (gate) return toolError(gate.code, gate.message);
             try {
                 // The status and the scheduled jobs together. This tool wrote only the status, so a
                 // deactivated extension kept firing on its cron until somebody deactivated it again
@@ -745,7 +760,7 @@ export function registerExtensionsTools(
         },
         async ({ name: address }) => {
             // `<owner>/<name>`, the alias of a bare record, or a bare name read for this caller (own first).
-            const ext = await findExtension(storage, address, resolveCaller().owner, 'manage');
+            const ext = await extensionKnownTo(storage, await findExtension(storage, address, resolveCaller().owner, 'manage'), resolveCaller());
             const name = ext?.name ?? address;
             if (!ext) {
                 return { content: [{ type: 'text' as const, text: `Extension "${name}" not found` }], isError: true };
@@ -760,6 +775,8 @@ export function registerExtensionsTools(
                 return { content: [{ type: 'text' as const, text: `Extension "${name}" not found` }], isError: true };
             }
 
+            const gate = await actGate({ storage, config }, caller().auth, { type: 'extension', id: name, owner: ext.installedBy }, 'delete');
+            if (gate) return toolError(gate.code, gate.message);
             try {
                 // The row is not the extension. Its scheduled jobs, its `ext:{name}` memory and each
                 // instance's `ext:{name}.{id}` memory go with it — which this tool did not do, so an
@@ -793,7 +810,7 @@ export function registerExtensionsTools(
         async ({ name: address, include_source, script, offset }) => {
             // One script is source too, so it passes the same check as all of them.
             const wantsSource = include_source || script !== undefined;
-            const ext = await findExtension(storage, address, resolveCaller().owner);
+            const ext = await extensionKnownTo(storage, await findExtension(storage, address, resolveCaller().owner), resolveCaller());
             const name = ext?.name ?? address;
             if (!ext) {
                 return { content: [{ type: 'text' as const, text: `Extension "${name}" not found` }], isError: true };

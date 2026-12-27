@@ -29,6 +29,7 @@
  *   (settlement/ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   2026-12-27 — A withheld action is one its provider never published (consumer accounts phase 5).
  *   2026-12-26 — An agent hidden from the requester is answered as one that does not exist (consumer accounts phase 3).
  *   2026-12-26 — providerExists is the one in services/work-record/parties.ts, which local work asks too; it also counts an
  *     ecosystem app's GEAI (security review portion 69, coherence C1).
@@ -60,6 +61,7 @@ import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire
 import { errorOf, linkRefusal, sendWorkStep } from './send.js';
 import { recordWorkUsage } from './internal/usage.js';
 import { periodOf, settlementTermsOf } from './settlement.js';
+import { contentWithheld, ownerWithheld } from '../../../storage/withheld.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Answer = { status: number; body: unknown };
@@ -121,8 +123,8 @@ export async function receiveRequest(
   const existing = await storage.getWork(tc);
   if (existing) return refuse(409, 'CONFLICT', `This server already holds a work item ${tc}.`);
   const action = await storage.getAction(action_id, provider);
-  if (!action || action.visibility === 'private') {
-    return await agentAddressHidden(storage, config, provider, { principal: requester })
+  if (!action || action.visibility === 'private' || contentWithheld(provider, 'action', action_id)) {
+    return ownerWithheld(provider) || await agentAddressHidden(storage, config, provider, { principal: requester })
       ? refuse(404, 'NOT_FOUND', `${provider} is not a person or agent of this server.`)
       : refuse(404, 'ACTION_NOT_FOUND', `${provider} publishes no action "${action_id}" here.`);
   }

@@ -18,6 +18,8 @@
  * @version-history
  *   2026-12-26 — An app tool delivered as a task carries the seller's fixed input over the buyer's, as a
  *     tool that is called does (security review portion 78).
+ *   2026-12-27 — An offer and an extension call of a closed account, and an offer of an agent a moderator decided
+ *     against, are refused as ones that do not exist (consumer accounts phase 5).
  *   2026-12-26 — Another owner's private offer answers OFFER_NOT_FOUND, and a tool of a closed or hidden app
  *     APP_TOOLS_NOT_FOUND, as an offer and an app that are not there do (consumer accounts phase 3).
  *   2026-12-26 — A paid extension call is not sold while the operator has extensions turned off: it could
@@ -102,6 +104,7 @@ import { appNameContext } from '../services/component-address/app-name-context.j
 import { resolveToolManifestId } from '../services/app-tools-record/manifest-read.js';
 import { appClosureOf } from '../services/app-access/access.js';
 import { extensionOff } from '../services/feature-switch/shipped.js';
+import { contentWithheld } from '../storage/withheld.js';
 
 /** Core 'pacing-pack' kind (pacing-pack.ts), re-exported so the route loader registers every core kind from one module. */
 export { pacingPackSellableResolver } from './pacing-pack.js';
@@ -197,7 +200,9 @@ export function offerSellableResolver(): SellableResolver {
       if (!ref.offer_id) throw new CommerceError('INVALID_ITEM', 400, 'Offer line items need an offer_id');
       const agentGaii = identifier.includes('#') ? identifier : `${identifier}#${buyerOwner}@${config.nodeId}`;
       const agent = await storage.getAgent(agentGaii);
-      if (!agent) throw new CommerceError('AGENT_NOT_FOUND', 404, `Agent not found: ${identifier}`);
+      if (!agent || (agent.owner !== buyerOwner && contentWithheld(agent.owner, 'agent', agentGaii))) {
+        throw new CommerceError('AGENT_NOT_FOUND', 404, `Agent not found: ${identifier}`);
+      }
 
       const agentName = agentGaii.split('#')[0] as string;
       const rec = await storage.getMemory(agentGaii, `agents.${agentName}.offers`);
@@ -425,7 +430,7 @@ export function extCallSellableResolver(): SellableResolver {
       // The name is read as the buyer's own call reads it; the price, the split and the token are kept
       // under the stored name, which is what the paywall asks of the token.
       const ext = await findExtension(storage, asked, buyerOwner);
-      if (!ext || ext.status !== 'active') {
+      if (!ext || ext.status !== 'active' || (ext.installedBy !== buyerOwner && contentWithheld(ext.installedBy, 'extension', ext.name))) {
         throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
       }
       const off = await extensionOff(storage, config, ext);

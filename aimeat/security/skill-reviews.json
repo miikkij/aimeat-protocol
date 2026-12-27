@@ -67,7 +67,7 @@
         "aimeat/src/services/app-agents/app-agent-link.ts",
         "aimeat/src/data/crew-runtime-scopes.ts"
       ],
-      "digest": "sha256:aabff5e25e12fc4a536d561f"
+      "digest": "sha256:ffa5e3a497585ff7e3bb809a"
     },
     "node:agent-avatar": {
       "reviewedOn": "2026-12-27",
@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:a0812fa08e279add0542a0ee"
+      "digest": "sha256:981d867f509a5d13853d9cb7"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-27",
@@ -445,7 +445,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:b88be4c1dfe4b94f5be5f031"
+      "digest": "sha256:f1dd97c471f170f5d6397d5d"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -526,7 +526,7 @@
         "aimeat/src/services/cultivar/input.ts",
         "aimeat/src/tool-catalog/definitions/cultivar.ts"
       ],
-      "digest": "sha256:75695a3d5e126cceff262213"
+      "digest": "sha256:6ad8dab384e5d207ad1602fa"
     },
     "node:aimeat-msc-applications": {
       "reviewedOn": "2026-12-27",
@@ -552,7 +552,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:b53fe6d8e76b2a088f45c429"
+      "digest": "sha256:d56b1c4fe10abbabd8ea1b52"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-27",
@@ -564,7 +564,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:630779e9d9a3a3cf3df21378"
+      "digest": "sha256:b9948350326e47cdfbc6e7e9"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-27",
@@ -575,7 +575,7 @@
         "aimeat/src/services/workspace/operations/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:2fdacfe3774def7cf7300969",
+      "digest": "sha256:a3000a24916a6846529f38df",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -618,7 +618,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:caf2ba54cf0344606f2d2431",
+      "digest": "sha256:2575cd68f3cd15cec5b57266",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -716,7 +716,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:da627dff52074efa7f0f322a",
+      "digest": "sha256:e3d7f5d8d59952dbc626afa4",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -797,7 +797,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:43fffb78a25750956ecddfef",
+      "digest": "sha256:305276e7a8905acab3a2b9d9",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -805,7 +805,7 @@
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:3a4bd5351b751daa35fc2fa6"
+      "digest": "sha256:f041d2b181d1a0db6f530fa0"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-11",
@@ -832,7 +832,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:ecf4980bad1a1423d09ff4f1",
+      "digest": "sha256:71b1cce58cb961f70ec5ba69",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -860,7 +860,7 @@
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:18882946de49cc4adb131b76",
+      "digest": "sha256:c16421099933b231b9410f3e",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1004,7 +1004,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "8e28f678a641b482",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "fd2d5aa70cc069a1"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "5b72527200cb3f78"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1049,10 +1049,10 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "09ba21d0ad6d8856",
       "aimeat/src/services/builder/app-prompt.ts": "bcb2b04076b457ed",
-      "aimeat/src/services/app/publish.ts": "ec1d0688605df826",
+      "aimeat/src/services/app/publish.ts": "f1ef64a9a9a32957",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "e3cda60a8bd138f3",
+      "aimeat/src/services/app/agent-deploy.ts": "9c49248db9fe8741",
       "aimeat/src/services/builder/internal/data-map-step.ts": "5b79636d34f37306"
     },
     "project:aimeat-design-language": {
@@ -1087,7 +1087,7 @@
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "22f1b869884dd7e0"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "3dc35f771beffb80"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "a67b79f918d196ef"
@@ -1143,7 +1143,7 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "f99e5f9488bac23f",
       "aimeat/src/cli/connect/mcp/local-server.ts": "20fbee270795f3bb",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "22f1b869884dd7e0",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "3dc35f771beffb80",
       "aimeat/src/routes/organisms/workspace-access.ts": "56882c0085fc14a3",
       "aimeat/src/services/agent/profile-write.ts": "84e2d03a8113c22a",
       "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8"
@@ -1155,14 +1155,14 @@
       "aimeat/src/services/extension-record/ctx-contract.ts": "a46fbc08e6694df4",
       "aimeat/src/services/extension/manifest.ts": "3079f881361be562",
       "aimeat/src/services/extension-access/paywall.ts": "8afa9b3f83591428",
-      "aimeat/src/routes/extensions/crud.ts": "e348cac00b9cf966",
-      "aimeat/src/routes/extensions/instances.ts": "d815aa818d7b18bd",
+      "aimeat/src/routes/extensions/crud.ts": "711d926ee0c7f694",
+      "aimeat/src/routes/extensions/instances.ts": "2f401ca6aefa3d51",
       "aimeat/src/services/extension/schedules.ts": "d17c14b4d34e4a96"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "e0cd40dbe76da3e8",
+      "aimeat/src/routes/memory/bulk.ts": "fcf8d6c8ed156fb3",
       "aimeat/src/routes/memory/key.ts": "21823dba68f23091",
-      "aimeat/src/services/memory-bin/bin.ts": "21386735371c3a56",
+      "aimeat/src/services/memory-bin/bin.ts": "50e8ffe1b8206a46",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",
       "aimeat/src/services/owner/erasure.ts": "5c08d3f8df4f1b8d",
@@ -1211,7 +1211,7 @@
       "aimeat/src/services/page/frame.ts": "055736ba13429209",
       "aimeat/src/services/workspace/share.ts": "2a5629d8e491919d",
       "aimeat/src/services/workspace/operations/opened.ts": "2ba6b23839b64312",
-      "aimeat/src/routes/page-host.ts": "1f9ba9b61eac4791"
+      "aimeat/src/routes/page-host.ts": "66fc041d20b54a1c"
     },
     "node:agent-avatar": {
       "aimeat/src/services/agent/avatar.ts": "39ca3a019de0fa21",
@@ -1251,7 +1251,7 @@
       "aimeat/src/models/crew-def-schemas.ts": "2b16b7aed5fe83a1",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "e3cda60a8bd138f3",
+      "aimeat/src/services/app/agent-deploy.ts": "9c49248db9fe8741",
       "aimeat/src/services/app-agents/app-agent-link.ts": "8fea85abd5a3b57d",
       "aimeat/src/data/crew-runtime-scopes.ts": "45981e0dd9b37409"
     },
@@ -1263,8 +1263,8 @@
       "aimeat/src/data/compliance-lia.ts": "4baff78212e9e913"
     },
     "node:aimeat-find-my-app": {
-      "aimeat/src/mcp/apps.ts": "a94deb1c487d4ab9",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "272925605dd8eff0",
+      "aimeat/src/mcp/apps.ts": "495607b7cbaee5c2",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "750ca26c5faa35e3",
       "aimeat/src/services/usage/usage-read.ts": "33cf81a9545088a6",
       "aimeat/public/views/appcat.js": "f48d0b01e627cadb"
     },
@@ -1277,7 +1277,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "e8e9a64bafbdf1ed"
+      "aimeat/test/run-e2e-ci.ts": "af9b3e39bdbcab75"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "b47c20c30139a021",
@@ -1286,7 +1286,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "e8e9a64bafbdf1ed"
+      "aimeat/test/run-e2e-ci.ts": "af9b3e39bdbcab75"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1325,7 +1325,7 @@
       "aimeat/src/static/sdk-libs/iam/membership.js": "c8ba7b5b9781bfdc"
     },
     "node:aimeat-cultivar": {
-      "aimeat/src/services/cultivar/service.ts": "d41158322008746b",
+      "aimeat/src/services/cultivar/service.ts": "441c525b759d165d",
       "aimeat/src/services/cultivar/copies.ts": "cd5040614df1e16a",
       "aimeat/src/services/cultivar/internal/sign.ts": "f7de4053931f2162",
       "aimeat/src/services/cultivar/marks.ts": "bde839610c06b45b",
@@ -1378,7 +1378,7 @@
       "aimeat/src/services/caller-context.ts": "48cd9a7620557606",
       "aimeat/src/utils/gaii.ts": "6d964ee49df71e06",
       "aimeat/src/services/record-cas.ts": "c84655df5c3eb368",
-      "aimeat/src/utils/scope-coverage.ts": "4afe00e40cad1cf2",
+      "aimeat/src/utils/scope-coverage.ts": "013b81c18d3d091c",
       "aimeat/.dependency-cruiser.cjs": "76b6d76daa52d7cc",
       ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "a47ce8b1298526fb"
     },

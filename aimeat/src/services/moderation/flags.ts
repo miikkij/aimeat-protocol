@@ -36,11 +36,16 @@
  *   - createModerationFlag() — validation, duplicate check, organism gate, record, side effects
  *   - inAppealOrder() — the run lock of one flag's appeal
  *   - reporterAccount() / activeReporterCount() — one reporting account, one vote toward a hide
+ *   - countingFlags() — the flags whose reporter's account is old enough and proven
+ *   - hiddenByFlags() — the one rule: a decision against the target, or the threshold
  *   - withoutFlagHiddenMemory() — memory records minus the ones review or the threshold hides
  * @usage
  *   const out = await createModerationFlag({ storage, config }, flaggedBy, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-27 — hiddenByFlags: the board, the summary, discovery and a new flag's answer ask one rule. A flag a
+ *     moderator actioned hides alone; before, it left the count and could bring a hidden post back
+ *     (consumer accounts phase 5, row 3).
  *   2026-12-25 — inAppealOrder: the same run lock for one flag's appeal (security review portion 61a,
  *     coherence C2).
  *   2026-12-25 — The check for an earlier flag of the same reporter and the insert run under one run
@@ -61,6 +66,8 @@ import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { RunLock } from '../process/run-lock.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { getContentOwner, resolveTargetId } from './target.js';
 
 const locks = new WeakMap<Storage, RunLock>();
 
@@ -106,6 +113,7 @@ function inModerationOrder<T>(storage: Storage, config: AimeatConfig, kind: 'fla
  */
 // In models/ since 2026-10-05: the tool catalog states them (secaudit 2026-10, M3).
 import { FLAG_TARGET_TYPES, FLAG_REASONS } from '../../models/tool-input-vocabulary.js';
+import { FLAG_TARGET_ID_MAX } from '../../models/tool-input-vocabulary.js';
 export { FLAG_TARGET_TYPES, FLAG_REASONS };
 
 export type FlagTargetType = typeof FLAG_TARGET_TYPES[number];
@@ -113,7 +121,7 @@ export type FlagReason = typeof FLAG_REASONS[number];
 
 /** The bounds FlagCreateSchema applies on the HTTP door, named here so both doors share them. */
 export const FLAG_LIMITS = {
-    targetIdMax: 256,
+    targetIdMax: FLAG_TARGET_ID_MAX,
     descriptionMax: 10_000,
 } as const;
 
@@ -161,11 +169,16 @@ export async function createModerationFlag(
     deps: { storage: Storage; config: AimeatConfig },
     flaggedBy: string,
     input: FlagCreateInput,
+    /**
+     * `staff`: the node's own decision (services/moderation/decision.ts), which an organism's flag setting does
+     * not stop. `contentOwner`: whose content it was, when it is deleted already.
+     */
+    opts: { staff?: boolean; contentOwner?: string } = {},
 ): Promise<FlagCreateResult> {
     const { storage, config } = deps;
 
     const targetType = String(input.targetType ?? '');
-    const targetId = String(input.targetId ?? '');
+    let targetId = await resolveTargetId(storage, targetType, String(input.targetId ?? ''), config);
     const reason = String(input.reason ?? '');
 
     if (!targetType || !targetId || !reason) {
@@ -199,6 +212,18 @@ export async function createModerationFlag(
         };
     }
 
+    // A message is reported by a person who received it, and only then can a moderator read it
+    // (services/content-review/kinds.ts). The id is looked up in the reporter's own mailbox, so the answer
+    // tells nothing about anybody else's messages.
+    if (targetType === 'message') {
+        const messageId = targetId.slice(targetId.lastIndexOf('::') + (targetId.includes('::') ? 2 : 1));
+        const held = await storage.getDirectMessage(messageId, reporterAccount(flaggedBy, config.nodeId));
+        if (!held || held.senderGhii === held.ownerGhii) {
+            return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such message in your inbox. You report a message that you received, by its id.' };
+        }
+        targetId = `${held.senderGhii}::${messageId}`;
+    }
+
     // An organism may turn flagging off for its own content. The tool surface never asked.
     const organism = await resolveOrganismForFlag(storage, targetType, targetId);
 
@@ -211,19 +236,16 @@ export async function createModerationFlag(
             return { ok: false, status: 409, code: 'ALREADY_FLAGGED', message: 'You have already flagged this target' };
         }
 
-        if (organism && !organism.moderationConfig.flagsEnabled) {
+        if (organism && !organism.moderationConfig.flagsEnabled && !opts.staff) {
             return {
                 ok: false, status: 403, code: 'FLAGS_DISABLED',
                 message: 'Flagging is disabled for this organism\'s content',
             };
         }
 
+        const contentOwner = opts.contentOwner ?? await getContentOwner(storage, targetType, targetId, config.nodeId);
         return storage.createFlag({
             id: `flag-${randomBytes(8).toString('hex')}`,
-            // FlagRecord still names four target types and five reasons, one list behind what both doors
-            // accept since the AI Act correction procedure added `app`, `ai_provenance` and
-            // `undisclosed_ai`. Widening the stored type is a storage change, which this move does not
-            // make; the value written is one of FLAG_TARGET_TYPES, checked above.
             targetType: targetType as FlagRecord['targetType'],
             targetId,
             flaggedBy,
@@ -231,6 +253,7 @@ export async function createModerationFlag(
             description: input.description ?? undefined,
             status: 'active',
             createdAt: new Date().toISOString(),
+            ...(contentOwner ? { contentOwner } : {}),
         });
     });
     if ('ok' in taken) return taken;
@@ -253,7 +276,7 @@ export async function createModerationFlag(
     // throwaway identity cannot hide content on its own. The threshold is the organism's when the
     // target belongs to one, the node's otherwise. One account is one reporter: its session and its
     // agents together weigh what the heaviest of them weighs (secaudit2026oct31w2 round 10, W2-8).
-    const activeFlags = await storage.getFlagsByTarget(targetType, targetId);
+    const activeFlags = await countingFlags(storage, config, await storage.getFlagsByTarget(targetType, targetId));
     const weightByAccount = new Map<string, number>();
     for (const f of activeFlags) {
         if (f.status !== 'active') continue;
@@ -274,7 +297,7 @@ export async function createModerationFlag(
     const autoHideThreshold = organism
         ? organism.moderationConfig.autoHideThreshold
         : config.autoHideThreshold;
-    const hidden = weightedFlagCount >= autoHideThreshold;
+    const hidden = weightedFlagCount >= autoHideThreshold || activeFlags.some(f => f.status === 'actioned');
 
     // A moderation queue open in a browser listens on this domain. Without the event a flag raised
     // by an agent sat unseen until somebody reloaded the page.
@@ -304,6 +327,50 @@ export function activeReporterCount(flags: ReadonlyArray<Pick<FlagRecord, 'statu
     return accounts.size;
 }
 
+/** Who filed a report made without an account: this, and the report's own random part (services/moderation/public-report.ts). */
+export const VISITOR_REPORTER = 'visitor:';
+export const isVisitorReport = (f: Pick<FlagRecord, 'flaggedBy'>): boolean => f.flaggedBy.startsWith(VISITOR_REPORTER);
+
+/**
+ * The flags whose reporter counts toward a hide. With moderation.reporter_min_age_days above 0 an active
+ * flag counts only when its reporter's account is that old and has a proven e-mail address, so a person
+ * cannot hide another's content with accounts made for it. The other flags stay, for the moderators; a
+ * decided flag is always kept. A reporter of another node has no account here to read, so it counts for none.
+ */
+export async function countingFlags<F extends Pick<FlagRecord, 'status' | 'flaggedBy'>>(
+    storage: Pick<Storage, 'getGHIIByOwner'>, config: Pick<AimeatConfig, 'nodeId' | 'reporterMinAgeDays'>, flags: F[],
+): Promise<F[]> {
+    // A report made without an account waits for a moderator and never hides anything by itself.
+    if (flags.some(f => isVisitorReport(f))) flags = flags.filter(f => f.status !== 'active' || !isVisitorReport(f));
+    if (!(config.reporterMinAgeDays > 0)) return flags;
+    const oldEnough = Date.now() - config.reporterMinAgeDays * 86_400_000;
+    const stands = new Map<string, boolean>();
+    const kept: F[] = [];
+    for (const f of flags) {
+        if (f.status !== 'active') { kept.push(f); continue; }
+        const account = reporterAccount(f.flaggedBy, config.nodeId);
+        let counts = stands.get(account);
+        if (counts === undefined) {
+            const name = localAccountOf(account);
+            const person = name ? await storage.getGHIIByOwner(name) : null;
+            counts = !!person?.emailVerifiedAt && Date.parse(person.createdAt) <= oldEnough;
+            stands.set(account, counts);
+        }
+        if (counts) kept.push(f);
+    }
+    return kept;
+}
+
+/**
+ * Do these flags hide their target? A moderator's decision against it hides it alone, and so do the
+ * active flags once `threshold` accounts have raised one. A dismissed flag counts for neither. A
+ * threshold of 0 or less switches the count off, and never the decision.
+ */
+export function hiddenByFlags(flags: ReadonlyArray<Pick<FlagRecord, 'status' | 'flaggedBy'>>, threshold: number, nodeId: string): boolean {
+    if (flags.some(f => f.status === 'actioned')) return true;
+    return Number.isFinite(threshold) && threshold > 0 && activeReporterCount(flags, nodeId) >= threshold;
+}
+
 /**
  * `records` without the memory records that flags hide from discovery and search.
  *
@@ -316,7 +383,7 @@ export function activeReporterCount(flags: ReadonlyArray<Pick<FlagRecord, 'statu
  * for neither. Only records whose counter is above 0 are looked up, one flag query each.
  */
 export async function withoutFlagHiddenMemory<T extends { ownerGaii: string; key: string; flagCount?: number }>(
-    deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'autoHideThreshold'> },
+    deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'autoHideThreshold' | 'reporterMinAgeDays'> },
     records: T[],
 ): Promise<T[]> {
     const flagged = records.filter(r => (r.flagCount ?? 0) > 0);
@@ -325,11 +392,10 @@ export async function withoutFlagHiddenMemory<T extends { ownerGaii: string; key
     const hidden = new Set<T>();
     for (const r of flagged) {
         const targetId = `${r.ownerGaii}::${r.key}`;
-        const flags = await storage.getFlagsByTarget('memory', targetId);
-        if (flags.some(f => f.status === 'actioned')) { hidden.add(r); continue; }
+        const flags = await countingFlags(storage, config, await storage.getFlagsByTarget('memory', targetId));
         const organism = await resolveOrganismForFlag(storage, 'memory', targetId);
         const threshold = organism ? organism.moderationConfig.autoHideThreshold : config.autoHideThreshold;
-        if (Number.isFinite(threshold) && threshold > 0 && activeReporterCount(flags, config.nodeId) >= threshold) hidden.add(r);
+        if (hiddenByFlags(flags, threshold, config.nodeId)) hidden.add(r);
     }
     return hidden.size === 0 ? records : records.filter(r => !hidden.has(r));
 }

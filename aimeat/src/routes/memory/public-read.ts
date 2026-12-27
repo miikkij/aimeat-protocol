@@ -16,6 +16,8 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   2026-12-27 — The public memory of an extension kept from the public answers its installer and its
+ *     buyers, and nobody else (services/extension/withheld.ts; consumer accounts phase 5).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
  *     only with the tools for sale (services/app-rights/tools-manifest-reach.ts appRecordFor).
  *   2026-12-25 — A signed-in account that names itself by its bare name reads its own record under its full
@@ -76,6 +78,7 @@ import { denyScope403 } from '../../auth/deny.js';
 import { readExtensionMemory } from '../../services/component-address/address.js';
 import { nameReaderOfRequest } from '../../services/component-address/app-name-context.js';
 import { appRecordFor } from '../../services/app-rights/tools-manifest-reach.js';
+import { withheldMemoryOpenTo } from '../../services/extension/withheld.js';
 
 export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, stats, resolve } = ctx;
@@ -142,6 +145,7 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     // one unrelated word read the owner's private records by key here.
     const decided = await readStoredRecord({ storage, config }, {
       auth: req.auth, accessorGaii, hasReadWord: () => callerOf(req, config.nodeId, storage).has('memory:read'),
+      withheldOpen: async owner => !isAnonymousReader && withheldMemoryOpenTo({ storage, config }, owner, accessorGaii, req.auth),
     }, stored);
     if (!decided.ok) {
       switch (decided.refusal) {

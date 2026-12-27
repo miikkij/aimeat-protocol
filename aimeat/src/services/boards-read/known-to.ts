@@ -22,6 +22,8 @@
  *   const board = await storage.getBoard(id);
  *   if (!board || !(await knowsBoard(deps, board, who))) return notFound();
  * @version-history
+ *   2026-12-27 — A public board of a closed account the node withholds needs a relation too (consumer
+ *     accounts phase 5).
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -32,6 +34,8 @@ import { auditDataAccess } from '../consent-audit/audit.js';
 import { actsForOperatorAccount } from '../operator/override.js';
 import type { BoardSessionAuth } from './keeper.js';
 import { boardOrganismAudience } from './read-access.js';
+import { isOpenBoard } from './read-scope.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 /** May this caller know that the board exists? */
 export async function knowsBoard(
@@ -42,7 +46,7 @@ export async function knowsBoard(
 ): Promise<boolean> {
     const { storage, config } = deps;
     const { gaii, auth } = who;
-    if (board.visibility === 'public' || board.visibility === 'system') return true;
+    if (isOpenBoard(board)) return true;
     if (!gaii) return false;
     if (isSameOwner(board.ownerGaii, gaii)) return true;
     if (board.allowedGaiis.some(g => g === gaii || personOwnsPrincipal(gaii, g))) return true;
@@ -53,7 +57,9 @@ export async function knowsBoard(
     // No consent reaches an organisation board (read-access.ts), and none is asked when consent is off.
     if (audience || !config.consentEnabled) return false;
 
-    const consent = await checkConsentForRead(storage, `board:${board.id}`, board.ownerGaii, gaii, board.visibility);
+    // A closed keeper's public board is asked about as a private one: a consent by name still opens it.
+    const level = ownerWithheld(board.ownerGaii) ? 'private' : board.visibility;
+    const consent = await checkConsentForRead(storage, `board:${board.id}`, board.ownerGaii, gaii, level);
     if (consent.allowed) return true;
     if (opts.denied) {
         await auditDataAccess(storage, consent.consentId ?? null, board.ownerGaii, gaii, `board:${board.id}`, 'read', false);

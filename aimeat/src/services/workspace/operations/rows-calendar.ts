@@ -18,6 +18,7 @@
  * @structure SharedRowSpace · sharedRowSpace · rowSpaceIcs
  * @usage const open = await sharedRowSpace(deps, orgId, ws, space, share); if (open) … rowSpaceIcs(deps, orgId, ws, open, reader, name)
  * @version-history
+ *   2026-12-27 — A share open beyond the organism writes no row of a closed account (consumer accounts phase 5).
  *   2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   2026-12-13 — The space opens only for the share's own entry of that name, set to true: a space named
  *     after a key every object inherits (`constructor`) was served with no entry (security audit
@@ -31,9 +32,15 @@ import { rowTarget } from '../../classification/labels.js';
 import { recordsToIcs, MAX_FEED_EVENTS, type IcsFeed } from '../../calendar/calendar-feed.js';
 import { isRowBackedSpace, readWorkspaceManifest } from '../../place/meta-read.js';
 import { isDocPublicAt } from '../share.js';
+import { withoutWithheld } from '../../../storage/withheld.js';
 import type { ResolvedShare } from '../../../routes/organisms/share-types.js';
 
-export interface SharedRowSpace { name: string; namespace: string }
+export interface SharedRowSpace {
+  name: string;
+  namespace: string;
+  /** The share admits the organism's members only, who keep the rows of a closed account. */
+  membersOnly: boolean;
+}
 
 /** The row space `space` names, when the share lists it by name and that entry is open now; else null. */
 export async function sharedRowSpace(
@@ -45,7 +52,7 @@ export async function sharedRowSpace(
   const manifest = await readWorkspaceManifest(deps.storage, orgId, ws, deps.config.nodeId);
   const types = (manifest?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown; backing?: unknown }>;
   const type = types.find(t => t.name === space && isRowBackedSpace(t));
-  return type && typeof type.namespace === 'string' ? { name: space, namespace: type.namespace } : null;
+  return type && typeof type.namespace === 'string' ? { name: space, namespace: type.namespace, membersOnly: share.access === 'organism' } : null;
 }
 
 /** The space's rows as an ICS calendar, newest first, at most MAX_FEED_EVENTS, as far as `reader` may see them. */
@@ -56,7 +63,7 @@ export async function rowSpaceIcs(
   let cursor: string | undefined;
   while (rows.length < MAX_FEED_EVENTS) {
     const page = await deps.storage.listWorkspaceRows({ organismId: orgId, wsId: ws, namespace: space.namespace, limit: 500, order: 'desc', ...(cursor ? { cursor } : {}) });
-    rows.push(...page.rows);
+    rows.push(...(space.membersOnly ? page.rows : withoutWithheld(page.rows, r => r.createdBy)));
     if (!page.cursor) break;
     cursor = page.cursor;
   }

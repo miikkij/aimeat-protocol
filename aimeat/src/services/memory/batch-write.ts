@@ -7,6 +7,8 @@
  * @version-history
  *   2026-12-27 A restored row stored without all of its tags is named in `warnings` with TAGS_LEFT_OUT
  *     (utils/memory-tags.ts; security review portion 72/73, 72-4).
+ *   2026-12-27 With quota.per_account a batch meets the key limit and the quota of the whole account
+ *     (services/quota-record/account-scope.ts; consumer accounts phase 5).
  *   2026-12-26 A row that waits for the owner frees no room for the rows after it: the batch measures with the
  *     same question (`waitsForOwner`) the rows are held by (security review portion 73, F-9eb24b659e).
  *   1.8.0 2026-12-26 A batch that writes a key of a kept skill version is measured with those versions
@@ -38,6 +40,7 @@ import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryDbService, BulkWriteItem, BulkWriteOptions } from '../db/memory-db-service.js';
 import { heldBytesFor } from '../quota/quota.js';
+import { countsTogether, memoryTotalsOf } from '../quota-record/account-scope.js';
 import { batchInMemoryRoom, type RoomWriter } from '../quota/room.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-content.js';
@@ -98,12 +101,16 @@ export async function writeMemoryBatch(
   const result = await batchInMemoryRoom({ storage, config }, caller.targetGaii, atMost, caller.session ?? null, async (totalAtMost) => {
     // The kept total leaves the versions of published skills out, so a batch that writes such a key
     // answers for them here (services/quota/quota.ts heldBytesFor): an account's own backup may hold some.
-    const versions = await heldBytesFor(storage, caller.targetGaii, items.map(item => item.key), 0);
+    const versions = await heldBytesFor(config, storage, caller.targetGaii, items.map(item => item.key), 0);
+    // writeMany measures the one namespace it writes, so what the rest of an account counted together holds
+    // is taken from its limits here.
+    const rest = countsTogether(config, caller.targetGaii)
+      ? await memoryTotalsOf({ storage, config }, caller.targetGaii, caller.targetGaii) : { keys: 0, bytes: 0 };
     const result = await memoryDb.writeMany(caller.targetGaii, items, {
       ...opts,
       // The batch measures against the kept total, which counts the bin; a deleted record makes room at
       // once, as for a single write (services/quota/quota.ts). What other writes are adding now takes room.
-      quota: { ...opts.quota, totalQuotaBytes: totalAtMost - versions },
+      quota: { ...opts.quota, totalQuotaBytes: totalAtMost - versions - rest.bytes, maxKeysPerOwner: opts.quota.maxKeysPerOwner - rest.keys },
       // Asked with the level and the tags writeMany gives the row when the item names none.
       waits: (item, before) => waitsForOwner(before, { value: item.value, visibility: item.visibility ?? 'private', tags: Array.isArray(item.tags) ? item.tags : [] }),
       prepare: async (records, existing) => {

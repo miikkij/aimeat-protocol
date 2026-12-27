@@ -18,6 +18,7 @@
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
  *   2026-12-27 — A refused input names the fields of an app that opens for some only to a caller who may read them.
+ *   2026-12-27 — A closed account's tool manifest with no published app is not listed (consumer accounts phase 5).
  *   2026-12-26 — The invoke answers 404 APP_TOOLS_NOT_FOUND for an app the operator hid, except to its own
  *     account, the operator, a member and a contract holder (security review portion 62, F-6f5f7b3ddc).
  *   2026-12-26 — The tools of an app only its owner opens answer the owner alone, as an app without tools.
@@ -129,6 +130,7 @@ import { appNameContext } from '../services/component-address/app-name-context.j
 import { invokeMeteredAppTool } from '../services/app-tools/metered-invoke.js';
 import { buildAppAgentSurface } from '../services/app/agent-surface.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
+import { appClosureOf } from '../services/app-access/access.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
 
 /** The WebMCP draft this bridge mirrors (W3C Web Machine Learning CG). */
@@ -213,7 +215,8 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     const app = await storage.getAppByOwnerName(ownerName, filename);
     // One sentence for an app closed to this caller and for an app that does not exist.
     const noApp = `No public app or tool manifest for "${ownerName}/${filename}"`;
-    if (app && isRestricted(config, app)) {
+    // With no app row the pair itself is asked, so the bare manifest of a closed account is a missing one too.
+    if (app ? isRestricted(config, app) : (await appClosureOf(storage, { ownerName, filename }))?.operatorHidden) {
       res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', noApp));
       return;
     }

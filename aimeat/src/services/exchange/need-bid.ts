@@ -21,6 +21,8 @@
  *   const out = await postNeed({ storage, config }, { requesterGaii, requesterOwner, description, appId, ... });
  *   const bid = await placeBid({ storage }, { needId, bidderGhii, bidderOwner, ext, action, ... });
  * @version-history
+ *   2026-12-27 — The matches of a need leave out what is not shown (./shown.ts), and the need of a closed
+ *     account takes no bid (consumer accounts phase 5).
  *   2026-12-26 — The refusal of another account's app does not say whether that account has it
  *     (consumer accounts phase 3).
  *   v1.2.1 — 2026-12-25 — postNeed refuses a budget in morsels without asking the node's version.
@@ -44,6 +46,7 @@ import { findExtension } from '../component-address/address.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { moneyPriceOf } from './accept.js';
 import { MARKET_LIMITS, overLimit } from './market-limits.js';
+import { needShown, shownOfferings } from './shown.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
@@ -123,7 +126,8 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
   };
   await putNeed(storage, need);
   // Offerings that already satisfy it, so the requester can accept directly with no bid.
-  const matches = await matchOfferings(storage, { ext: need.ext, action: need.action, text: need.description });
+  const matches = await shownOfferings(storage,
+    await matchOfferings(storage, { ext: need.ext, action: need.action, text: need.description }), i.requesterGaii);
   return { ok: true, need, matches: matches.slice(0, 10).map(o => presentOffering(config, o)) };
 }
 
@@ -160,7 +164,7 @@ export type BidOutcome = { ok: true; bid: Bid } | Refusal;
 export async function placeBid(deps: { storage: Storage }, i: BidInput): Promise<BidOutcome> {
   const { storage } = deps;
   const n = await getNeed(storage, i.needId);
-  if (!n) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such need' };
+  if (!n || !needShown(n)) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such need' };
   if (n.state !== 'open') return { ok: false, status: 409, code: 'NEED_CLOSED', message: `Need is ${n.state}` };
   if (!i.ext || !i.action) return { ok: false, status: 400, code: 'BAD_REQUEST', message: 'ext and action are required' };
   // The bidder's own first (services/component-address/address.ts).

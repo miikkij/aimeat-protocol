@@ -10,6 +10,8 @@
  * @version-history
  *   2026-12-27 — A copy never writes a package's record list for an agent (security review portion 73).
  *   2026-12-26 — A copy onto a company's public facts asks company:write (F-625e24d7b2).
+ *   2026-12-27 — The quota of a copy is asked with the config: it can be the whole account's (consumer accounts phase 5).
+ *   2026-12-27 — A record the node withholds is not copied (services/known/withheld.ts; consumer accounts phase 5).
  *   2026-12-26 — The room of a copy is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — The picture of an agent the node hides is not copied (services/known/agent-records.ts).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
@@ -123,6 +125,8 @@ import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-
 import { type MemoryRouteCtx, isAnonymousGaii } from './shared.js';
 import { withoutHiddenAgents } from '../../services/known/agent-records.js';
 import { appRecordFor } from '../../services/app-rights/tools-manifest-reach.js';
+import { withheldMemoryOpenTo } from '../../services/extension/withheld.js';
+import { keptFromReader, recordTarget } from '../../services/known/withheld.js';
 
 export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, resolve } = ctx;
@@ -212,7 +216,10 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // keeps about an agent it hides (services/known/agent-records.ts).
     const found = await storage.getMemory(source_gaii, key);
     const agentHidden = !!found && (await withoutHiddenAgents(storage, config, [found], { principal: callerGaii, auth: req.auth })).length === 0;
-    const stored = found && !agentHidden
+    // And what the node withholds (services/known/withheld.ts), except an extension's memory to its buyers.
+    const kept = !!found && await keptFromReader(storage, found.ownerGaii, recordTarget(found), { principal: callerGaii, auth: req.auth })
+      && !await withheldMemoryOpenTo({ storage, config }, found.ownerGaii, callerGaii, req.auth);
+    const stored = found && !agentHidden && !kept
       ? await appRecordFor(storage, config, found, { owner: req.auth!.owner as string, auth: req.auth }) : null;
     const presented = stored && stored.visibility === 'public'
       ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
@@ -254,7 +261,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     if (misdirected) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', misdirected)); return; }
     const replacedBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
     const measuredAt = performance.now();
-    const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes, replacedBytes, await heldBytesFor(storage, callerGaii, [key]));
+    const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes, replacedBytes, await heldBytesFor(config, storage, callerGaii, [key]));
     if (!quotaCheck.allowed) {
       // 413, the status every other memory write answers for the same condition (DATA-26): 429 is a
       // rate limit, which a client retries after a wait, and a full quota does not empty with time.

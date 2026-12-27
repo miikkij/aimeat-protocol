@@ -9,6 +9,8 @@
  *   threaded discussions. Translated 1:1 from the Prisma (Mongo/PG) implementation: the columns are
  *   scalar or text[], and `proposedEdit` is JSONB; rating recompute aggregates avg + count in-DB.
  * @version-history
+ *   2026-12-27 — The gallery's list, the reviews and the discussions leave out a closed account's
+ *     (consumer accounts phase 5).
  *   2026-12-26 — `proposedEdit`, `ifUpdatedAt` on updateTemplateListing, and the waiting edits in
  *     listPendingTemplates (migration 0200; security review portion 63, decision U4-5).
  *   v1.1.0 — 2026-09-09 — deleteReview and deleteDiscussion deleted: no caller.
@@ -20,6 +22,13 @@ import type { TemplateListingRecord, TemplateReview, TemplateDiscussion, Templat
 import type { TemplateListing, TemplateReview as TemplateReviewRow, TemplateDiscussion as TemplateDiscussionRow } from '../db-types.js';
 import { dbError, jsonb } from '../helpers.js';
 import type { PostgresKyselyStorage } from '../index.js';
+import { withheldForSql } from '../../../withheld-state.js';
+
+/** Of no closed account, by one identity column (../../../withheld-state.ts); null while nobody is withheld. */
+function ofOpenAccount(column: string) {
+  const { accounts } = withheldForSql();
+  return accounts.length ? sql<boolean>`${sql.ref(column)} <> ALL(${accounts}::text[])` : null;
+}
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -125,6 +134,8 @@ export const templateListingMethods = {
     let base = this.db.selectFrom('TemplateListing');
     if (filter.category) base = base.where('category', '=', filter.category);
     if (filter.status) base = base.where('status', '=', filter.status);
+    const open = filter.status === 'listed' ? [ofOpenAccount('publishedBy'), ofOpenAccount('packageAuthor')] : [];
+    for (const o of open) if (o) base = base.where(o);
     if (filter.featured !== undefined) base = base.where('featured', '=', filter.featured);
     if (filter.tags && filter.tags.length > 0) base = base.where(sql<boolean>`"tags" && ${sql.val(filter.tags)}`); // array-overlap (hasSome)
     if (filter.search) base = base.where(eb => eb.or([eb('title', 'ilike', `%${filter.search}%`), eb('description', 'ilike', `%${filter.search}%`)]));
@@ -202,7 +213,8 @@ export const templateListingMethods = {
   },
 
   async getReviewsByListing(this: PostgresKyselyStorage, listingId: string, limit?: number, offset?: number): Promise<{ reviews: TemplateReview[]; total: number }> {
-    const base = this.db.selectFrom('TemplateReview').where('listingId', '=', listingId);
+    const open = ofOpenAccount('authorGhii');
+    const base = this.db.selectFrom('TemplateReview').where('listingId', '=', listingId).$if(open !== null, q => q.where(open!));
     const rows = await base.selectAll().orderBy('createdAt', 'desc').limit(limit ?? 50).offset(offset ?? 0).execute();
     const totalRow = await base.select(this.db.fn.countAll<number>().as('n')).executeTakeFirst();
     return { reviews: rows.map(toTemplateReview), total: Number(totalRow?.n ?? 0) };
@@ -254,7 +266,8 @@ export const templateListingMethods = {
   },
 
   async getDiscussionsByListing(this: PostgresKyselyStorage, listingId: string, limit?: number, offset?: number): Promise<{ discussions: TemplateDiscussion[]; total: number }> {
-    const base = this.db.selectFrom('TemplateDiscussion').where('listingId', '=', listingId);
+    const open = ofOpenAccount('authorGhii');
+    const base = this.db.selectFrom('TemplateDiscussion').where('listingId', '=', listingId).$if(open !== null, q => q.where(open!));
     const rows = await base.selectAll().orderBy('createdAt', 'asc').limit(limit ?? 50).offset(offset ?? 0).execute();
     const totalRow = await base.select(this.db.fn.countAll<number>().as('n')).executeTakeFirst();
     return { discussions: rows.map(toTemplateDiscussion), total: Number(totalRow?.n ?? 0) };

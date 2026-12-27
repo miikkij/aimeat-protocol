@@ -25,6 +25,8 @@
  * @usage const organism = await knownOrganism(storage, id, { principal, owner, auth: req.auth });
  *   if (!organism) return notFound();   // hidden and missing are one answer
  * @version-history
+ *   2026-12-27 — An organism of a closed account, or one decided against, is private to everybody outside it
+ *     (place/withheld.ts, consumer accounts phase 5).
  *   2026-12-26 — hasRelation is a function of its own: a workspace in a public organism asks it too (workspace-known.ts).
  *   2026-12-26 — A caller given without its session is asked for the operator by its identity: the
  *     operator who reads another account's workspace meets the organism's own refusal again.
@@ -34,6 +36,7 @@ import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { actsForOperatorAccount, type OperatorAuth } from '../operator/override.js';
 import { isOrganismOwner } from './owners.js';
 import { barredAgentFor } from './agent-access.js';
+import { organismWithheld } from './withheld.js';
 
 /** The sentence a hidden and a missing organism share. */
 export const ORGANISM_NOT_FOUND = 'Organism not found';
@@ -65,7 +68,7 @@ export async function hasRelation(storage: Storage, organism: OrganismRecord | n
 /** The organism when the caller may know of it, else null, whether it exists or not. */
 export async function knownOrganism(storage: Storage, organismId: string, who: OrganismAsker): Promise<OrganismRecord | null> {
   const organism = await storage.getOrganism(organismId);
-  if (organism && organism.visibility !== 'private') return organism;
+  if (organism && organism.visibility !== 'private' && !organismWithheld(organism)) return organism;
   return await hasRelation(storage, organism, organismId, who) ? organism : null;
 }
 

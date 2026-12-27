@@ -21,6 +21,8 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-27 — A send refused because a message waits with the person already answers 409
+ *     AWAITING_ACCEPTANCE (services/message/account-limits.ts; consumer accounts phase 5).
  *   2026-12-26 — An answer to a question asked in a group is checked as in a one-to-one thread
  *     (services/message/interactive-answers.ts answersRefusal; security review portion 83).
  *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
@@ -428,6 +430,12 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       if (result.code === 'RECIPIENT_NOT_FOUND') {
         res.status(404).json(error(config.nodeId, 'RECIPIENT_NOT_FOUND',
           result.reason ?? `No such recipient: ${recipientGhii}`));
+        return;
+      }
+      // One message until accepted: nothing was stored, and the answer does not say whether the person
+      // blocked the sender or has not answered (services/message/account-limits.ts).
+      if (result.code === 'AWAITING_ACCEPTANCE') {
+        res.status(409).json(error(config.nodeId, result.code, result.reason ?? 'A message of this account waits with this person already.'));
         return;
       }
       // The named file is not in the sender's storage, so there would be nothing for the recipient to

@@ -17,6 +17,8 @@
  *   resolveAppOriginTarget · appAtRedirect · resolveFrameAppTarget · appRecordForAuthorize
  * @usage const resolved = await resolveAppOriginTarget(config, storage, req.query.origin);
  * @version-history
+ *   2026-12-27 — appRecordForAuthorize answers null for a hidden app with moderation.hide_closed_content on
+ *     (consumer accounts phase 5).
  *   2026-12-26 — The company of an erased account is no principal (utils/company-served.ts, security
  *     review portion 79, lead 1).
  *   2026-12-26 — The frame's target says when only its owner opens the app (`ownerOnly`).
@@ -61,6 +63,9 @@ import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE, draftBaseLabel, DRAFT_LABEL_SUFFIX }
 import { servedDomain } from '../app-domains-record/registry.js';
 import { siteOfOrigin, type OriginRequest } from '../subdomain/origin-site.js';
 import { appIsOwnerOnly } from '../app-access/access.js';
+import { closedContentHidden } from '../../storage/withheld-state.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { appClosureOf } from '../app-access/access.js';
 
 /**
  * A grant target for a portfolio origin reads `portfolio:<username>`. An app target reads
@@ -265,7 +270,8 @@ export async function resolveFrameAppTarget(
 
 /**
  * The record GET /v1/app-grants/authorize shows on the consent page for `app` ("owner/filename"):
- * the published app, or null when there is none. Without a published version the draft answers,
+ * the published app, or null when there is none, or when it is hidden and
+ * moderation.hide_closed_content is on: nobody signs in to an app that its address does not serve, and the answer is the one a missing app gets. Without a published version the draft answers,
  * but only when `redirectUri` is on the app's draft origin and that origin's label is bound to `app`.
  *
  * An app with a draft and no published version runs only at its draft origin. Its sign-in reached
@@ -281,7 +287,9 @@ export async function appRecordForAuthorize(
   const owner = app.slice(0, slash);
   const filename = app.slice(slash + 1);
   const published = await storage.getAppByOwnerName(owner, filename);
-  if (published) return published;
+  if (published) return published.operatorHidden && closedContentHidden() ? null : published;
+  // An app decided against, or of a closed account, answers the same way before it was ever published.
+  if ((await appClosureOf(storage, { ownerName: localAccountName(owner), filename }))?.operatorHidden) return null;
   const family = appOriginHostFamily(config, new URL(redirectUri).hostname);
   const draftOf = family?.family === 'app' ? draftBaseLabel(family.label) : null;
   if (draftOf === null) return null;

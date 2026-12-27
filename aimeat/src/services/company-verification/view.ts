@@ -20,6 +20,7 @@
  * @structure CheckWire · currentChecks · verificationWire · signingRule · cardView
  * @usage res.json(success(nodeId, { verification: await verificationWire(deps, company) }));
  * @version-history
+ *   v1.4.0 — 2026-12-27 — cardView leaves out the company of a closed account (consumer accounts phase 5).
  *   v1.3.0 — 2026-12-26 — name_matches is about the company's present name; cardView finds a business id in
  *     each of its valid forms and leaves out the kept row of an erased account (security review portion 79).
  *   v1.2.0 — 2026-12-24 — cardView names the signatories only when the register confirms the company and its
@@ -41,6 +42,7 @@ import { readFields } from './checks.js';
 import { nameMatchesNow } from './internal/register-name.js';
 import { lookupWire, signatoriesShown, signatoryLookup } from './signatory-lookup.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'baseUrl' | 'companyRegistryLookup'> };
 
@@ -127,13 +129,14 @@ export async function verificationWire(deps: Deps, company: CompanyRecord): Prom
 
 /**
  * The active companies here with this business id, whichever valid form each one wrote it in. The row
- * an account erasure keeps for the bookkeeping is nobody's company, so it is not one of them.
+ * an account erasure keeps for the bookkeeping is nobody's company, so it is not one of them; nor is the
+ * company of a closed account while the account is closed.
  */
 async function companiesWithBusinessId(storage: Storage, businessId: string): Promise<CompanyRecord[]> {
   const found = new Map<string, CompanyRecord>();
   for (const form of businessIdForms(businessId)) {
     for (const c of await storage.listCompanies({ businessId: form, status: 'active', limit: 1000 })) {
-      if (!isErasedPartyPseudonym(c.ownerGhii)) found.set(c.id, c);
+      if (!isErasedPartyPseudonym(c.ownerGhii) && !ownerWithheld(c.ownerGhii)) found.set(c.id, c);
     }
   }
   return [...found.values()];

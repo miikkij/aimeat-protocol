@@ -8,6 +8,7 @@
  *   Both endpoints are cached in-process (ticker 10 s, stats 60 s) and rate-limited.
  * @structure publicStatsRouter() — GET /v1/public/activity-ticker, GET /v1/public/node-stats-today
  * @version-history
+ *   2026-12-27 — A closed account has no row and is in no count (consumer accounts phase 5).
  *   2026-12-26 — The ticker has no row for an agent the node hides (visibility.hide_unlisted_agents).
  *   v1.0.0 — 2026-06-10 — Initial: landing redesign (live ticker + today's counters).
  *   v1.1.0 — 2026-06-16 — Exclude synthetic 'activity/' public-activity-feed entries from
@@ -47,6 +48,7 @@ import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
 import { withoutHiddenAgents } from '../services/known/agent-records.js';
 import { agentAddressHidden } from '../services/known/agent.js';
+import { withoutWithheldRecords } from '../services/known/withheld.js';
 import { readNodeTotals } from '../services/live/node-totals.js';
 
 export function publicStatsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -74,9 +76,9 @@ export function publicStatsRouter(config: AimeatConfig, storage: Storage): Route
         // fetched window was activity rows and post-filtering emptied the ticker completely.
         // Metadata only: the ticker shows the owner, the key and the time, never a value.
         const result = await storage.listAllMemoryMeta({
-          visibility: 'public', excludeOwnerPrefix: SYSTEM_OWNER, newestFirst: true, limit: 100,
+          visibility: 'public', excludeOwnerPrefix: SYSTEM_OWNER, newestFirst: true, limit: 100, leaveOutWithheld: true,
         });
-        const newest = (await withoutHiddenAgents(storage, config, result.items, null))
+        const newest = (await withoutHiddenAgents(storage, config, withoutWithheldRecords(result.items), null))
           .filter(m => m.updatedAt)
           .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
         // The row names the writer, so an agent the node hides has none (services/known/agent.ts).
@@ -93,9 +95,7 @@ export function publicStatsRouter(config: AimeatConfig, storage: Storage): Route
         }));
       } catch (err) { logger.warn('GET /v1/public/activity-ticker: fall through to empty — frontend has a static fallback', { error: String(err) }); }
       try {
-        const agents = await storage.listAgents();
-        const cutoff = Date.now() - 10 * 60 * 1000;
-        agentsOnline = agents.filter(a => a.lastSeen && new Date(a.lastSeen).getTime() > cutoff).length;
+        agentsOnline = (await storage.countAgents(new Date(Date.now() - 10 * 60 * 1000).toISOString())).seen;
       } catch (err) { logger.warn('GET /v1/public/activity-ticker: count stays 0', { error: String(err) }); }
       return { items, agents_online: agentsOnline };
     }, ['domain:memory', 'domain:agents']);
@@ -115,9 +115,9 @@ export function publicStatsRouter(config: AimeatConfig, storage: Storage): Route
         // real writes out of the window entirely.
         // Metadata only: the count reads the time of each write, never a value.
         const mem = await storage.listAllMemoryMeta({
-          visibility: 'public', excludeOwnerPrefix: SYSTEM_OWNER, newestFirst: true, limit: 500,
+          visibility: 'public', excludeOwnerPrefix: SYSTEM_OWNER, newestFirst: true, limit: 500, leaveOutWithheld: true,
         });
-        publicWrites = mem.items.filter(m => isToday(m.updatedAt)).length;
+        publicWrites = withoutWithheldRecords(mem.items).filter(m => isToday(m.updatedAt)).length;
       } catch (err) { logger.warn('GET /v1/public/node-stats-today: continuing after a suppressed failure', { error: String(err) }); }
       try {
         const jobs = await storage.listScheduledJobs();

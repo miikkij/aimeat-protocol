@@ -15,14 +15,16 @@
  * @structure listPricedActions() · listMoneyOfferings()
  * @usage products.push(...await listPricedActions(storage, config, cap));
  * @version-history
+ *   2026-12-27 — Nothing of a closed account and no listing EXCHANGE does not show (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-17 — An action with a free trial says so in `trial`: the free calls per caller and how
  *     they are run (POST /v1/ext/<ext>/<action> signed in, with no pay token).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.6).
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { listOfferings } from '../services/exchange/market.js';
 import { membersOnlyRefusal } from '../services/extension-access/members-only.js';
+import { shownListings } from '../services/exchange/shown.js';
+import { contentWithheld } from '../storage/withheld.js';
 import { logger } from '../utils/logger.js';
 
 type Product = Record<string, unknown>;
@@ -33,7 +35,7 @@ export async function listPricedActions(storage: Storage, config: Pick<AimeatCon
   const out: Product[] = [];
   try {
     for (const ext of await storage.listExtensions({ status: 'active', lean: true })) {
-      if (ext.status !== 'active') continue;
+      if (ext.status !== 'active' || contentWithheld(ext.installedBy, 'extension', ext.name)) continue;
       // An extension sold only to the members of its app is not offered to anyone outside them.
       if (await membersOnlyRefusal(storage, ext, '')) continue;
       for (const a of ext.actions) {
@@ -64,7 +66,7 @@ export async function listMoneyOfferings(storage: Storage, cap: number): Promise
   if (cap <= 0) return [];
   const out: Product[] = [];
   try {
-    for (const o of await listOfferings(storage)) {
+    for (const o of await shownListings(storage)) {
       if (o.unit !== 'money' || !o.currency || !(o.basePrice > 0)) continue;
       const purchase = o.kind === 'datapackage'
         ? { method: 'POST', url: `/v1/exchange/offerings/${encodeURIComponent(o.offeringId)}/buy`, account: 'optional' }

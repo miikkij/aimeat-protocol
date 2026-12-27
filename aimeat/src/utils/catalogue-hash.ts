@@ -9,10 +9,12 @@
  *   - computeCatalogueHash: filters federable CSMs, sorts entries, returns their SHA-256 digest
  *
  * @version-history
+ *   2026-12-27 — A closed account's CSM is not in the hash (consumer accounts phase 5).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import { createHash } from 'node:crypto';
 import type { Storage } from '../storage/interface.js';
+import { withoutWithheld } from '../storage/withheld.js';
 
 /**
  * Compute a SHA-256 catalogue hash over all federable entries.
@@ -22,7 +24,8 @@ import type { Storage } from '../storage/interface.js';
  * Only includes entries from CSMs with `federate: true`.
  */
 export async function computeCatalogueHash(storage: Storage): Promise<string> {
-  const csms = await storage.listCsms();
+  // The hash is over what is sent, so a closed account's CSM counts for nothing in it.
+  const csms = withoutWithheld(await storage.listCsms(), c => c.registeredBy);
   const federableCsms = csms.filter(csm => csm.federate === true);
 
   if (federableCsms.length === 0) {

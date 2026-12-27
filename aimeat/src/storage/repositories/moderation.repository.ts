@@ -10,6 +10,7 @@
  *     appeal ops (createAppeal/getAppealByFlagId/...)
  *
  * @version-history
+ *   2026-12-27 — listActionedTargets (services/moderation/withheld.ts).
  *   v1.3.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf: every flag of one account, for the
  *     data export (security review portion 72, F-baa78e5a19).
  *   v1.2.0 — 2026-12-25 — updateFlag and updateAppeal take `ifStatus`: a decision written only on the
@@ -31,6 +32,8 @@ export interface ModerationRepository {
    */
   updateFlag(id: string, updates: Partial<FlagRecord>, ifStatus?: FlagRecord['status']): Promise<FlagRecord | null>;
   listFlags(opts?: { status?: string; targetType?: string; page?: number; perPage?: number }): Promise<FlagRecord[]>;
+  /** Every target with at least one flag a moderator actioned, each once. */
+  listActionedTargets(opts: { limit: number }): Promise<Array<Pick<FlagRecord, 'targetType' | 'targetId'>>>;
   /** Every flag these identities, or an agent or outside app of the person among them, filed. Newest first, no page. */
   listFlagsFiledBy(identities: string[]): Promise<FlagRecord[]>;
   /**

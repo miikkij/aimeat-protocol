@@ -5,9 +5,10 @@
  * @description The HTTP gates for the node operator's routes: requireOperatorPrincipal (a door that
  *   names its own operator word) and requireOperator (operator:admin, every operator route). Moved
  *   unchanged out of auth/middleware.ts when that file passed 800 lines; middleware.ts re-exports both.
- * @structure requireOperatorPrincipal(storage, scope) · requireOperator(storage)
+ * @structure requireOperatorPrincipal(storage, scope) · requireOperator(storage) · requireModerator(storage)
  * @usage const operator = [requireAuth(), requireOperator(storage)]; then spread `...operator` into a route.
  * @version-history
+ *   2026-12-27 — requireModerator, for the routes a moderator of the node may use (consumer accounts phase 5).
  *   v1.0.2 — 2026-10-20 — The 401 asks isAnonymousPrincipal, so it refuses the minted anonymous token
  *     too (secaudit 2026-10, anonymous-claim-not-signed).
  *   v1.0.1 — 2026-10-07 — requireOperatorPrincipal refuses the anonymous identity with 401 (code scanning alert 1702).
@@ -22,6 +23,7 @@ import { OPERATOR_ORGANISM_REPAIR_SCOPE, OPERATOR_ADMIN_SCOPE } from '../utils/s
 import { deny401, deny403, denyScope403 } from './deny.js';
 import { isAnonymousPrincipal } from './anonymous-principal.js';
 import { askOperator } from '../services/operator/principal.js';
+import { moderatorCheck } from '../services/moderation/staff.js';
 
 /**
  * Require the NODE OPERATOR, or something the operator explicitly sent. For the break-glass doors
@@ -93,4 +95,23 @@ export function requireOperatorPrincipal(storage: Storage, scope: string = OPERA
  */
 export function requireOperator(storage: Storage) {
   return requireOperatorPrincipal(storage, OPERATOR_ADMIN_SCOPE);
+}
+
+/**
+ * The moderation routes: whoever requireOperator admits, and an account with the moderator role, in
+ * person or through its agent holding operator:moderate (services/moderation/staff.ts).
+ */
+export function requireModerator(storage: Storage) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.auth || isAnonymousPrincipal(req.auth)) {
+      deny401(req, res, 'Authentication required');
+      return;
+    }
+    if (!(await moderatorCheck(storage, req.auth)).ok) {
+      logger.warn(`[moderator-denied] ${req.auth.sub} on ${req.method} ${req.path}`);
+      deny403(req, res, 'ACCESS_DENIED', 'An operator or a moderator of this node is required. An agent acting for one needs the permission operator:moderate, which no wildcard includes.');
+      return;
+    }
+    next();
+  };
 }

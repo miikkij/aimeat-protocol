@@ -15,6 +15,7 @@
  *   browse offering-read.ts, needs and bids need-bid.ts, and accepting a bid accept-bid.ts.
  * @usage import { exchangeMarketRouter } from './routes/exchange-market.js'; app.use(exchangeMarketRouter(config, storage));
  * @version-history
+ *   2026-12-27 — The needs and the bids of a closed account are in no list (services/exchange/shown.ts; consumer accounts phase 5).
  *   2026-12-22 — Security review portion 36. POST /v1/exchange/offerings runs services/exchange/hand-listing.ts:
  *     a second listing of the same product changes the first one, every kind of product that delivers data
  *     passes the data intermediation gate, and sizes and counts have limits (coherence C7, C11;
@@ -81,13 +82,14 @@ import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import {
-  getOffering, deleteOffering, getNeed, listNeeds, listBids, enrichNeeds, presentOffering, offeringTollMorsels,
+  getOffering, deleteOffering, getNeed, enrichNeeds, presentOffering, offeringTollMorsels,
 } from '../services/exchange/market.js';
 import { acceptBid } from '../services/exchange/accept-bid.js';
 import { HandListingBody, listByHand } from '../services/exchange/hand-listing.js';
 import { pageOf, readPage } from '../services/exchange/market-limits.js';
 import { postNeed, placeBid, closeNeed } from '../services/exchange/need-bid.js';
 import { offeringContext, offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange-read/offering-read.js';
+import { shownBids, shownNeeds } from '../services/exchange/shown.js';
 import { offeringConsumers } from '../services/exchange/offering-stats.js';
 import { offeringToOdps, odpsToYaml, ODPS_VERSION } from '../services/exchange/odps.js';
 import { reconcileOwnerOfferings } from '../services/exchange/projection.js';
@@ -276,7 +278,7 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
     const openOnly = str(req.query.open) === '1';
     const mine = str(req.query.mine) === '1';
     const owner = mine ? (req.auth?.owner ?? undefined) : undefined;
-    const { rows, total, nextOffset } = pageOf(await listNeeds(storage, { openOnly, owner }), readPage(req.query));
+    const { rows, total, nextOffset } = pageOf(await shownNeeds(storage, { openOnly, owner }), readPage(req.query));
     const needs = await enrichNeeds({ storage, config }, rows, req.auth);
     return res.json(success(config.nodeId, { needs, count: needs.length, total, next_offset: nextOffset }));
   });
@@ -304,7 +306,7 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
 
   /** List bids on a need (public). */
   router.get('/v1/exchange/needs/:id/bids', async (req: Request, res: Response) => {
-    const bids = await listBids(storage, str(req.params.id));
+    const bids = await shownBids(storage, str(req.params.id));
     return res.json(success(config.nodeId, { bids, count: bids.length }));
   });
 

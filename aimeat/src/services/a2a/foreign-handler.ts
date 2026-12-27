@@ -31,10 +31,11 @@
  *   offering, which is public. `contextId` is the work id, `status.message` is the state, and the
  *   agent behind it stays an address on a card.
  *
- * @structure ForeignA2AHandler
+ * @structure peerPaidAgent · ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
+ *   2026-12-27 -- peerPaidAgent: who paid an agent for work before its account closed (consumer accounts phase 5).
  *   2026-12-25 -- Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   2026-12-25 -- Paid work is stored only while the provider's account stands: a payment made beside its
  *     erasure goes back, or the operator is told, and nothing of it is written under the erased name.
@@ -200,6 +201,22 @@ function workAsTask(work: AgentWork, quoted?: Record<string, unknown> | null): T
   };
 }
 
+/**
+ * Is this work the peer's? The gaii AND the pin the caller holds: two key holders may present one
+ * gaii (their pins differ by JWKS host, a2a/foreign.ts), and the gaii text alone let the second read,
+ * continue and cancel the first's work (F-b14783a1d8). Work written before the pin was recorded keeps
+ * matching on the gaii.
+ */
+function workIsOf(work: AgentWork, peer: ForeignPeer): boolean {
+  return work.consumerGaii === peer.gaii && (work.consumerPin === undefined || work.consumerPin === foreignPeerPin(peer));
+}
+
+/** Has this peer paid for work of the agent? Such a buyer still reaches an agent that is hidden from others. */
+export async function peerPaidAgent(storage: Storage, agent: AgentRecord, peer: ForeignPeer): Promise<boolean> {
+  return (await listWorkByProvider(storage, agent.owner)).some(w =>
+    w.agentGaii === agent.gaii && workIsOf(w, peer) && (w.chargedUnits > 0 || w.state === 'paying'));
+}
+
 export class ForeignA2AHandler implements A2ARequestHandler {
   constructor(
     private readonly storage: Storage,
@@ -218,15 +235,9 @@ export class ForeignA2AHandler implements A2ARequestHandler {
     return this.card;
   }
 
-  /**
-   * Is this work the caller's? The gaii AND the pin the caller holds: two key holders may present one
-   * gaii (their pins differ by JWKS host, a2a/foreign.ts), and the gaii text alone let the second read,
-   * continue and cancel the first's work (F-b14783a1d8). Work written before the pin was recorded keeps
-   * matching on the gaii.
-   */
+  /** Is this work the caller's (workIsOf above)? */
   private isOwn(work: AgentWork): boolean {
-    return work.consumerGaii === this.peer.gaii
-      && (work.consumerPin === undefined || work.consumerPin === foreignPeerPin(this.peer));
+    return workIsOf(work, this.peer);
   }
 
   /** Work this caller owns, or nothing. The fence on every read a stranger makes. */

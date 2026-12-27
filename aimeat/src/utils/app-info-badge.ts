@@ -28,6 +28,8 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   v1.5.0 — 2026-12-27 — `report`: the link that reports the app, for a visitor without an account. A spec
+ *     without it produces the same bytes (consumer accounts phase 5).
  *   v1.4.2 — 2026-12-24 — The panel's button and links show the keyboard's focus (WCAG 2.4.7): the
  *     button's `all:unset` had taken the outline away, and an app's own reset took it from the links.
  *   v1.4.1 — 2026-12-20 — The <label> carries no aria-label (a label may not, aria-prohibited-attr);
@@ -116,6 +118,8 @@ export interface AppInfoBadgeSpec {
   changes: string[];
   /** "More about this app". */
   more: string;
+  /** Where a visitor reports the app, with the link's words; on a node that takes reports without an account. */
+  report?: { url: string; text: string };
   words: AppInfoScriptWords;
   /**
    * The node shows its content to its own accounts only (config/visibility.ts signedInOnly). The script
@@ -222,6 +226,7 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
     + changes
     + '<span data-draft hidden></span>'
     + `<a href="${escapeHtml(spec.moreUrl)}" target="_blank" rel="noopener">${entities(spec.more)}</a>`
+    + (spec.report ? `<a href="${escapeHtml(spec.report.url)}" target="_blank" rel="noopener">${entities(spec.report.text)}</a>` : '')
     + '<button type="button" data-tuck hidden></button></span>'
     + `<script type="application/json" id="${id}-data">${scriptSafeJson(data)}</script>`
     // Same origin as the page, on every serving path: the app's own origin serves /js and /v1 too.

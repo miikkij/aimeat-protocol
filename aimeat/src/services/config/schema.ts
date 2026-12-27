@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-27 — messages.new_people_per_day, messages.new_account_people_per_day, messages.new_account_days,
+ *     messages.one_until_accepted and quota.per_account, all mutable (consumer accounts phase 5).
  *   2026-12-26 — quota.structure_lock_max_kb, quota.structure_locks_max_per_organism and
  *     quota.structure_locks_quota_mb, all mutable: the room of schema locks (security review portion 72).
  *   2026-12-26 — node.mode and registration.protect_names; registration.mode takes `provisioned` (consumer accounts phase 4).
@@ -221,6 +223,8 @@ import { eudiwSettingAllowed, EUDIW_SETTING_REFUSAL } from '../../config/eudiw-g
 import { ftnProviderLevelsAllowed } from '../../config/ftn-provider-levels.js';
 import { SITE_LINK_CONFIG_FIELDS } from './internal/schema-site-links.js';
 import { VISIBILITY_CONFIG_FIELDS } from './internal/schema-visibility.js';
+import { MODERATION_CONFIG_FIELDS } from './internal/schema-moderation.js';
+import { ACCOUNT_LIMIT_CONFIG_FIELDS } from './internal/schema-account-limits.js';
 import { DOCSIGN_CONFIG_FIELDS } from './internal/schema-docsign.js';
 import { APP_DOMAINS_CONFIG_FIELDS } from './internal/schema-app-domains.js';
 import { OPERATOR_CONFIG_FIELDS } from './internal/schema-operator.js';
@@ -336,8 +340,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'webhookMaxRetries', dotPath: 'work.webhook_max_retries', envVar: 'AIMEAT_WEBHOOK_MAX_RETRIES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Max webhook delivery retry attempts', range: '0-10' },
 
   // ── Quotas (mutable) ──
-  { key: 'memoryQuotaMb', dotPath: 'quota.memory_mb', envVar: 'AIMEAT_MEMORY_QUOTA_MB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Memory quota in MB, for each owner and for each agent separately', range: '1-10000' },
-  { key: 'storageQuotaMb', dotPath: 'quota.storage_mb', envVar: 'AIMEAT_STORAGE_QUOTA_MB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'File storage quota in MB, for each owner and for each agent separately', range: '1-100000' },
+  { key: 'memoryQuotaMb', dotPath: 'quota.memory_mb', envVar: 'AIMEAT_MEMORY_QUOTA_MB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Memory quota in MB, for each owner and for each agent separately; with quota.per_account on, for the owner and all their agents and apps together', range: '1-10000' },
+  { key: 'storageQuotaMb', dotPath: 'quota.storage_mb', envVar: 'AIMEAT_STORAGE_QUOTA_MB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'File storage quota in MB, for each owner and for each agent separately; with quota.per_account on, for the owner and all their agents and apps together', range: '1-100000' },
   // ── Where stored files keep their bytes ── config-schema-file-store.ts
   ...FILE_STORE_CONFIG_FIELDS,
 
@@ -522,7 +526,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
 
   // ── Quotas (mutable, additional) ──
   { key: 'memoryMaxValueSizeKb', dotPath: 'quota.memory_max_value_size_kb', envVar: 'AIMEAT_MEMORY_MAX_VALUE_SIZE_KB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max memory value size in KB', range: '1-10240' },
-  { key: 'memoryMaxKeysPerAgent', dotPath: 'quota.memory_max_keys_per_agent', envVar: 'AIMEAT_MEMORY_MAX_KEYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'The most memory keys each owner and each agent may hold', range: '1-100000' },
+  { key: 'memoryMaxKeysPerAgent', dotPath: 'quota.memory_max_keys_per_agent', envVar: 'AIMEAT_MEMORY_MAX_KEYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'The most memory keys each owner and each agent may hold; with quota.per_account on, the owner and all their agents and apps together', range: '1-100000' },
   // Archived rows are outside the key ceiling above, so an archive frees live room; without a ceiling
   // of their own, write, archive, write stored past every limit (secaudit2026nov08b round 15b).
   { key: 'memoryMaxArchivedKeysPerAgent', dotPath: 'quota.memory_max_archived_keys_per_agent', envVar: 'AIMEAT_MEMORY_MAX_ARCHIVED_KEYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10000000, immutable: false, description: 'The most archived memory keys each owner and each agent may hold. Archiving takes keys out of the memory keys cap and into this one; an archive that would pass it is refused and nothing is archived. Delete archived content that is no longer needed, or raise this value. This limit never refuses bringing content back from the archive or deleting it. 0: no limit', range: '0-10000000' },
@@ -665,7 +669,10 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'setupAllowedIps', dotPath: 'setup.allowed_ips', envVar: 'AIMEAT_SETUP_ALLOWED_IPS', type: 'string', validate: () => true, immutable: true, description: 'Comma-separated IPs allowed for setup', adminDisplay: 'configured' },
 
   // ── Moderation (mutable) ──
-  { key: 'autoHideThreshold', dotPath: 'moderation.auto_hide_threshold', envVar: 'AIMEAT_AUTO_HIDE_THRESHOLD', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Flag count to auto-hide content', range: '1-100' },
+  ...MODERATION_CONFIG_FIELDS,
+
+  // ── The limits of one account (mutable) ──
+  ...ACCOUNT_LIMIT_CONFIG_FIELDS,
 
   // ── Stats & Metrics (mutable) ──
   { key: 'statsEnabled', dotPath: 'stats.enabled', envVar: 'AIMEAT_STATS_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Enable stats API' },

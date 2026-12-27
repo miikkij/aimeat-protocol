@@ -14,6 +14,8 @@
  *   // … the share gate …
  *   const docs = await found.release(readerFor({ storage, config }, req.auth));
  * @version-history
+ *   2026-12-27 — A share hands out no page or record a moderator decided against, and one open beyond the
+ *     organism none of a closed account (consumer accounts phase 5).
  *   2026-12-23 — The member read gives an AI reader each record's risk marks, and a held record with no
  *     value, as the workspace read does (security review portion 41).
  *   v1.7.0 — 2026-12-23 — The public collectors take the record keys to read (`keys`), so a lookup of one
@@ -54,6 +56,8 @@ import { logger } from '../../../utils/logger.js';
 import { isDocPublicAt } from '../share.js';
 import { findWorkspaceRecord } from '../../place/find-record.js';
 import { isHtmlPageValue } from '../../page/html-page.js';
+import { ownerWithheld } from '../../../storage/withheld.js';
+import { decidedRecordOwner } from '../../classification/decided.js';
 import { spacePrefixesOf, spaceRowAt } from '../../place/record-key.js';
 import type { ResolvedShare, PublicDoc, PublicRecord } from '../../../routes/organisms/share-types.js';
 
@@ -125,10 +129,15 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
   /** Hold what a public read found until the caller has passed the share's access gate: the
    *  classification reader runs in `release`, so a visitor the gate refuses writes no audit row into
    *  the organism's log (TARGET-082 review). `count` is what the 404 no-disclosure check reads. */
-  const pending = <T extends { rec: MemoryRecord }, O>(found: T[], id: string, ws: string, pick: (f: T) => O): SharePending<O> => ({
-    count: found.length,
-    release: async (reader) => (await shareOut(reader, found, id, ws)).map(pick),
-  });
+  const pending = <T extends { rec: MemoryRecord }, O>(all: T[], id: string, ws: string, share: ResolvedShare, pick: (f: T) => O): SharePending<O> => {
+    // A closed account's pages stay in a share the organism's own members read; a decided one leaves both.
+    const found = all.filter(f => !(share.access !== 'organism' && ownerWithheld(f.rec.ownerGaii))
+      && decidedRecordOwner(memoryTarget(f.rec.ownerGaii, f.rec.key)) === null);
+    return {
+      count: found.length,
+      release: async (reader) => (await shareOut(reader, found, id, ws)).map(pick),
+    };
+  };
 
   /** Collect the PUBLISHED (.latest) document-space pages that the share meta marks public. An optional
    *  filter narrows to one space, or to one {type,id}; `keys` reads those record keys instead of
@@ -137,7 +146,7 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
     id: string, ws: string, share: ResolvedShare, filter?: { type: string; id?: string }, keys?: readonly string[],
   ): Promise<SharePending<PublicDoc>> => {
     const manifest = await readWsManifestValue(id, ws);
-    if (!manifest) return pending([], id, ws, (f: { doc: PublicDoc; rec: MemoryRecord }) => f.doc);
+    if (!manifest) return pending([], id, ws, share, (f: { doc: PublicDoc; rec: MemoryRecord }) => f.doc);
     const objectTypes = (manifest.objectTypes as Array<Record<string, unknown>> | undefined) ?? [];
     const root = `organism.${id}.w.${ws}`;
     const prefixes = spacePrefixesOf(root, objectTypes);
@@ -173,7 +182,7 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
         found.push({ rec: r, doc: toPublicDoc(name, namespace, docId, r) });
       }
     }
-    return pending(found, id, ws, f => f.doc);
+    return pending(found, id, ws, share, f => f.doc);
   };
 
   /** EVERY published (.latest) record of the workspace's record spaces, with the record it came from —
@@ -223,7 +232,7 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
   const collectPublicRecords = async (
     id: string, ws: string, share: ResolvedShare, filter?: { space?: string }, keys?: readonly string[],
   ): Promise<SharePending<PublicRecord>> =>
-    pending((await collectWsRecordsWithSource(id, ws, filter, keys)).filter(f => isDocPublic(share, f.out.type, f.out.id)), id, ws, f => f.out);
+    pending((await collectWsRecordsWithSource(id, ws, filter, keys)).filter(f => isDocPublic(share, f.out.type, f.out.id)), id, ws, share, f => f.out);
 
   /**
    * Render a list of public docs as a single markdown document (for ?format=md). `noteOf` gives a

@@ -22,6 +22,7 @@
  *     (`constructor`) counts like any other. An own entry about one app says so (names_app), so a page
  *     offers no share the node refuses. findEntryToChange: the flags, the report and the delete change
  *     the copy the caller can read before a hidden copy under the same key (security review portion 84).
+ *   2026-12-27 -- Other owners' shared entries leave out what the node withholds (consumer accounts phase 5).
  *   2026-11-21 -- reportLearnedPitfall moved to kb-report.ts (with its similarity check, fixed
  *     categories and severity cap). filterPitfalls and pitfallIndex take `areas`, the areas a draft
  *     uses; an index row says needs_recheck when it trails the node by more than two minor versions,
@@ -89,6 +90,7 @@ import { presentMemories, presentMemory, classificationWarningOf } from '../clas
 import { getAppdevPitfalls } from '../../data/appdev-pitfalls.js';
 import { ownerScopeView, hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_OWNER_NOTE, READ_AS_OWNER_SCOPE } from '../owner-scope/scope-read.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { withoutWithheldRecords } from '../known/withheld.js';
 import { getSoftwareVersion } from '../../utils/version.js';
 import { needsRecheck, aboutOneApp, SHARED_NAMES_NO_APP } from './internal/kb-quality.js';
 
@@ -343,8 +345,8 @@ export async function sharedPitfallRecords(
     storage: Storage, config: AimeatConfig, reader: ContentReader,
 ): Promise<MemoryRecord[]> {
     const ownIds = await ownIdentitySet(storage, config, reader.identity);
-    const { items } = await storage.listAllMemory({ prefix: PITFALL_PREFIX, visibility: 'public', limit: 500 });
-    return presentMemories(reader, items
+    const { items } = await storage.listAllMemory({ prefix: PITFALL_PREFIX, visibility: 'public', limit: 500, leaveOutWithheld: true });
+    return presentMemories(reader, withoutWithheldRecords(items)
         .filter(rec => rec.key !== PITFALL_MANIFEST_KEY)
         .filter(rec => !ownIds.has(rec.ownerGaii))
         .filter(rec => (rec.tags ?? []).includes('pitfall')));

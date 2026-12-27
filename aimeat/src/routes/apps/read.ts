@@ -11,6 +11,8 @@
  * @version-history
  *   2026-12-27 — The forks list and the lineage carry the content risk marks of other accounts' apps for an AI.
  *   2026-12-27 — The page of an app that is not open to anyone carries its layout (security review U4, decision 8).
+ *   2026-12-27 — With moderation.hide_closed_content the draft of a hidden app opens from no preview link; the app of a closed account opens for the
+ *     people who hold a licence of it (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/apps/:owner/:filename with a version that is no number answers 400 with the
  *     parameter's name (security review, decision U3-9).
  *   2026-12-26 — Whether an app is a page, and the type of the page, come from utils/app-content-type.ts,
@@ -181,6 +183,8 @@ import { listAppVersionsView } from '../../services/app/versions.js';
 import { verifyDraftToken, DraftTokenError } from '../../services/app/draft-token.js';
 import { generateAppAccessToken, appAccessGranted } from '../../services/app/access-token.js';
 import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app-access/access-code.js';
+import { mayReadBoughtApp } from '../../services/app/bought-app.js';
+import { draftClosedToLinks } from '../../services/app/draft-preview.js';
 import { setStoredImageHeaders, attachmentDisposition } from '../../utils/file-download-headers.js';
 import { ownerCoordinate, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
@@ -497,7 +501,7 @@ export function registerReadRoutes(
                 return;
             }
             const draft = await storage.getAppDraft(draftOwnerGhii, filename);
-            if (!draft) {
+            if (!draft || await draftClosedToLinks(storage, draftOwnerGhii, filename)) {
                 sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', `No draft exists for "${filename}"`));
                 return;
             }
@@ -558,7 +562,9 @@ export function registerReadRoutes(
         const operatorReads = async (): Promise<boolean> => (operatorRead ??= await operatorOverride(
             storage, config, req.auth, { ownerOf: appOwnerName, area: 'app', action: 'read', subject: filename }));
 
-        if (await hiddenFromReader(current, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))) {
+        // The app of a closed account stays with the people who took it before (services/app/bought-app.ts).
+        if (await hiddenFromReader(current, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))
+            && !(await mayReadBoughtApp(storage, config.nodeId, current, req.auth, app.versionNumber))) {
             sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"${version ? ` (version ${version})` : ''}`));
             return;
         }
@@ -707,7 +713,7 @@ export function registerReadRoutes(
                 return;
             }
             // The grant names the code it was minted under, so a changed code ends it (access-token.ts).
-            const grant = await generateAppAccessToken({ sub: app.ownerGaii, filename: app.filename, accessCode: current.accessCode ?? null, access: current.access });
+            const grant = await generateAppAccessToken({ sub: app.ownerGaii, filename: app.filename, accessCode: current.accessCode ?? null, access: current.access, operatorHidden: current.operatorHidden });
             const sep = target.includes('?') ? '&' : '?';
             // The app origin sends a browser here when it holds no usable grant, marking the hop
             // with ?unlock=1 (subdomains.ts unlockRedirect). Carrying the mark back onto the grant

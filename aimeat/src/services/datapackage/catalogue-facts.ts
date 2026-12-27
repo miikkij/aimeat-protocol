@@ -31,6 +31,7 @@
  * @usage
  *   const facts = (await allDatasetFacts(storage)).filter(f => f.audience === 'public');
  * @version-history
+ *   2026-12-27 — A closed account's packages are in no public list of data sets (consumer accounts phase 5).
  *   2026-12-25 — manifestFactsOf pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   2026-12-14 — No listing takes an address from the manifest any more: an older record gets the
  *     address and the tables from the once-only start step ./catalogue-address-keep.ts, and a record
@@ -59,13 +60,14 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { cached, invalidateKey, MEMORY_ANY_LEVEL_TAG, TTL } from '../cache.js';
 import { packageAudienceOf } from '../knowledge-record/audience.js';
-import { bare, bytesHash } from '../datapackage-record/contract.js';
 import type { AimeatConfig } from '../../config.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { readerFor } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
 import { recordedAudiencesOf, type RecordedAudience } from '../datapackage-record/audience-record.js';
+import { catalogueKeyRoot } from '../../utils/package-catalogue-key.js';
+import { packageWithheld } from '../stored-files/withheld-file.js';
 
 /** One resource of a dataset, as its catalogue entry states it. */
 export interface DatasetResourceFacts {
@@ -216,15 +218,6 @@ export function datasetFactsOf(rec: Pick<MemoryRecord, 'key' | 'ownerGaii' | 'va
     issued: str(v?.created) ?? rec.createdAt,
     modified: str(v?.updated) ?? rec.updatedAt,
   };
-}
-
-/**
- * The memory key root of a package's catalogue entry: `packages/{id}` with a deterministic id from the
- * packageId. The manifest is `{root}/manifest` and each resource's entry `{root}/{resource}`. Moved here
- * from ./version-audience.ts, which re-exports it, so a reader of the catalogue needs no writer import.
- */
-export function catalogueKeyRoot(packageIdValue: string): string {
-  return `packages/${bare(bytesHash(Buffer.from(packageIdValue, 'utf8'))).slice(0, 32)}`;
 }
 
 /** The cache key of the node-wide scan. */
@@ -382,7 +375,8 @@ export function datapackageListing(baseUrl: string, f: DatasetFacts): Record<str
  */
 export async function publicDatasetFacts(config: AimeatConfig, storage: Storage): Promise<DatasetFacts[]> {
   if (signedInOnly(config)) return [];
-  const pub = (await allDatasetFacts(storage)).filter(f => f.audience === 'public');
+  // Asked after the cached read, so a closing or a decision is seen at once.
+  const pub = (await allDatasetFacts(storage)).filter(f => f.audience === 'public' && !packageWithheld(f.ownerGhii, f.name));
   return readerFor({ storage, config }, null).show(pub, f => memoryTarget(f.ownerGhii, f.manifestKey));
 }
 
@@ -392,6 +386,7 @@ export async function publicDatasetFacts(config: AimeatConfig, storage: Storage)
  * whose manifest carries a label that keeps it from such a reader is out of all of them (C6).
  */
 export async function catalogueEntryShownToAnyone(deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, packageIdValue: string): Promise<boolean> {
+  if (packageWithheld(ownerGhii, /^pkg:[^/]+\/([^/@]+)/.exec(packageIdValue)?.[1])) return false;
   const target = memoryTarget(ownerGhii, `${catalogueKeyRoot(packageIdValue)}/manifest`);
   return (await readerFor(deps, null).show([target], t => t)).length > 0;
 }

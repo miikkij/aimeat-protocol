@@ -2028,6 +2028,9 @@ export interface Flag {
   reason: string;
   reviewedAt: Timestamp | null;
   reviewedBy: string | null;
+  contentOwner: string | null;
+  reviewedAs: string | null;
+  reviewNote: string | null;
   status: Generated<string>;
   targetId: string;
   targetType: string;

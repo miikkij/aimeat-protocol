@@ -13,10 +13,13 @@
  *   - DraftPreview / DraftPreviewRefusal — the contract
  *   - mintDraftPreview(storage, config, { owner, ownerGhii, filename }) — refuse when no draft
  *     exists, else sign a draft token and build the preview URL
+ *   - draftClosedToLinks(storage, ownerGhii, filename) — whether a hidden app's draft opens from no link
  * @usage
  *   const out = await mintDraftPreview(storage, config, { owner, ownerGhii, filename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-27 — With moderation.hide_closed_content the draft of a hidden app opens from no preview link, and none
+ *     is made (consumer accounts phase 5).
  *   2026-11-13 — appOriginUrl comes from services/app-urls.ts, not from a route file (structure
  *     programme 2026-11, unit 4).
  *   v1.1.0 — 2026-10-06 — On a per-app origin the link names the app's draft origin,
@@ -30,6 +33,9 @@ import type { Storage } from '../../storage/interface.js';
 import { generateDraftToken } from './draft-token.js';
 import { appOriginUrl } from '../app-address/urls.js';
 import { DRAFT_LABEL_SUFFIX } from '../app-address/origin-target.js';
+import { closedContentHidden } from '../../storage/withheld-state.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { appClosureOf } from '../app-access/access.js';
 
 /** How long a preview token stays valid, in seconds. */
 const PREVIEW_TTL_SECONDS = 600;
@@ -53,9 +59,18 @@ export interface DraftPreview {
     note: string;
 }
 
-/** The refusal when the app has no saved draft. Same shape as PublishAppRefusal. */
+/** The refusal when the app has no saved draft, or is hidden. Same shape as PublishAppRefusal. */
 export interface DraftPreviewRefusal {
-    refusal: { status: 404; code: 'NOT_FOUND'; message: string };
+    refusal: { status: 404; code: 'NOT_FOUND'; message: string } | { status: 409; code: 'APP_HIDDEN'; message: string };
+}
+
+/**
+ * Whether no preview link opens this app's draft: the app is hidden, by an operator, by a decision or by its
+ * owner's closed account. A link opens for whoever holds it, so a draft would show the hidden app to anybody. No with
+ * moderation.hide_closed_content off, where a hidden app's draft opens as it always did.
+ */
+export async function draftClosedToLinks(storage: Pick<Storage, 'findClosedApps'>, ownerGhii: string, filename: string): Promise<boolean> {
+    return closedContentHidden() && (await appClosureOf(storage, { ownerName: localAccountName(ownerGhii), filename }))?.operatorHidden === true;
 }
 
 /**
@@ -64,7 +79,7 @@ export interface DraftPreviewRefusal {
  * @param config - the node config (app origin, base URL)
  * @param input - owner is the bare account name, ownerGhii the canonical owner GHII the draft is
  *   stored under, filename the app filename
- * @returns the preview, or a NOT_FOUND refusal when no draft exists
+ * @returns the preview, or a refusal: NOT_FOUND when no draft exists, APP_HIDDEN for a hidden app
  */
 export async function mintDraftPreview(
     storage: Storage,
@@ -79,6 +94,15 @@ export async function mintDraftPreview(
                 status: 404,
                 code: 'NOT_FOUND',
                 message: `No draft exists for "${filename}". Save one with PUT .../draft first.`,
+            },
+        };
+    }
+    if (await draftClosedToLinks(storage, ownerGhii, filename)) {
+        return {
+            refusal: {
+                status: 409,
+                code: 'APP_HIDDEN',
+                message: `An operator of this AIMEAT has hidden "${filename}", so no preview link opens its draft. The draft is saved, and its owner can still read and change it.`,
             },
         };
     }

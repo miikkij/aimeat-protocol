@@ -7,6 +7,8 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — The public reads and the share's password check answer a non-member of an organism kept from
+ *     the public as a missing organism (services/place/withheld.ts; consumer accounts phase 5).
  *   2026-12-26 — Creating and updating a workspace answer 413 QUOTA_EXCEEDED where its schema locks go over
  *     the organism's room (services/place/lock-room.ts; security review portion 72, F-7e4aeccbbb).
  *   2026-12-25 — The three public reads answer a missing organism as one that shares nothing: the two
@@ -160,6 +162,7 @@ import { workspaceCallerOf, deleteRecordsBatchOp } from '../../services/workspac
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
 import { isOrgManager, canReadWorkspaceRecords } from '../../services/place/access.js';
 import { workspaceRegistrations } from '../../services/place/meta-read.js';
+import { organismForPublicRead } from '../../services/place/withheld.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { workspaceTarget } from '../../services/classification/containers.js';
@@ -543,9 +546,9 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     const id = req.params.id as string;
     const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
     const space = typeof req.query.space === 'string' ? req.query.space : undefined;
-    const organism = await storage.getOrganism(id);
+    const organism = await organismForPublicRead(storage, id, req.auth?.owner);
     if (!ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
-    // A missing organism takes the same reads and gives the same answer as one that shares nothing.
+    // A missing organism, or one kept from the public, takes the same reads and gives the same answer as one that shares nothing.
     const share = await readShareMeta(id, ws);
     // What the share opens (404 no-disclosure), then the share gate, then the classification reader:
     // a visitor the gate refuses leaves no classification audit row (TARGET-082 review).
@@ -579,7 +582,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
     const type = typeof req.query.type === 'string' ? req.query.type : '';
     const docId = typeof req.query.id === 'string' ? req.query.id : '';
-    const organism = await storage.getOrganism(id);
+    const organism = await organismForPublicRead(storage, id, req.auth?.owner);
     if (!ws || !type || !docId) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     const share = await readShareMeta(id, ws);
     const found = await collectPublicDocs(id, ws, share, { type, id: docId });
@@ -629,7 +632,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
     const space = typeof req.query.space === 'string' ? req.query.space : undefined;
     const asIcs = req.query.format === 'ics';
-    const organism = await storage.getOrganism(id);
+    const organism = await organismForPublicRead(storage, id, req.auth?.owner);
     if (!ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     if (asIcs && !space) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'format=ics takes one space: add space=<the records space that holds the events>')); return; }
     const share = await readShareMeta(id, ws);
@@ -744,7 +747,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
       const ws = typeof body.ws === 'string' ? body.ws : '';
       const password = typeof body.password === 'string' ? body.password : '';
       if (!ws || !password) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'ws and password are required')); return; }
-      const organism = await storage.getOrganism(id);
+      const organism = await organismForPublicRead(storage, id, req.auth?.owner);
       const share = organism ? await readShareMeta(id, ws) : null;
       const usable = !!share && share.access === 'password' && !!share.passwordHash;
       // The share's own count: wrong passwords from any number of addresses slow every check on this

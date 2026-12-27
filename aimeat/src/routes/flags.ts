@@ -10,6 +10,7 @@
  *   - flagsRouter(config, storage): POST /v1/flags plus flag listing/review routes
  *
  * @version-history
+ *   2026-12-27 — The summary's `hidden` follows the rule the board hide enforces: a moderator's decision, or the count of reporters (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-11-19 — GET /v1/flags and PUT /v1/flags/:id run services/moderation/review.ts
  *     (listFlagsForReview, reviewFlag), which the MCP tools aimeat_admin_flags and
@@ -31,7 +32,10 @@
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
+import { requireAuth, requireScope } from '../auth/middleware.js';
+import { requireModerator } from '../auth/operator-gate.js';
+import { resolveTargetId } from '../services/moderation/target.js';
+import { tellStaffOfReport } from '../services/moderation/tell-staff.js';
 import { listFlagsForReview, reviewFlag, pageOf } from '../services/moderation/review.js';
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
@@ -41,7 +45,8 @@ import {
     FLAG_TARGET_TYPES,
     createModerationFlag,
     resolveOrganismForFlag,
-    activeReporterCount,
+    countingFlags,
+    hiddenByFlags,
 } from '../services/moderation/flags.js';
 
 function param(p: string | string[]): string {
@@ -65,7 +70,9 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
             return;
         }
 
-        res.status(201).json(success(config.nodeId, { ...out.flag, hidden: out.hidden }, [
+        void tellStaffOfReport({ storage, config });
+        // Whose content it is, is for the review. The reporter knows only what they reported.
+        res.status(201).json(success(config.nodeId, { ...out.flag, contentOwner: undefined, hidden: out.hidden }, [
             { description: 'View flag summary for this target', method: 'GET', url: `/v1/flags/summary/${targetType}/${targetId}` },
             ...(out.hidden ? [{ description: 'Appeal this flag', method: 'POST', url: `/v1/flags/${out.flag.id}/appeal` }] : []),
         ]));
@@ -83,7 +90,10 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
             return;
         }
 
-        const summary = await storage.getFlagSummary(targetType, targetId);
+        // Reports are stored by one form of the id (services/moderation/target.ts); an older one by the form it came in.
+        const oneForm = await resolveTargetId(storage, targetType, targetId, config);
+        const storedAs = oneForm !== targetId && await storage.getFlagSummary(targetType, oneForm) ? oneForm : targetId;
+        const summary = await storage.getFlagSummary(targetType, storedAs);
 
         if (!summary) {
             res.json(success(config.nodeId, {
@@ -97,21 +107,20 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
             return;
         }
 
-        // Phase 2.4 — include hidden status based on active flag count (per-organism threshold).
-        // Counted once per reporting account, as the board hide enforces it (W2-8).
-        const activeFlags = await storage.getFlagsByTarget(targetType, targetId);
-        const activeFlagCount = activeReporterCount(activeFlags, config.nodeId);
+        // Phase 2.4 — include hidden status (per-organism threshold), by the rule the board hide
+        // enforces: a moderator's decision, or the count of reporting accounts (W2-8).
+        const raised = await countingFlags(storage, config, await storage.getFlagsByTarget(targetType, storedAs));
         const organism = await resolveOrganismForFlag(storage, targetType, targetId);
         const autoHideThreshold = organism
             ? organism.moderationConfig.autoHideThreshold
             : config.autoHideThreshold;
-        const hidden = activeFlagCount >= autoHideThreshold;
+        const hidden = hiddenByFlags(raised, autoHideThreshold, config.nodeId);
 
-        res.json(success(config.nodeId, { ...summary, hidden }));
+        res.json(success(config.nodeId, { ...summary, targetId, hidden }));
     });
 
-    // ── GET /v1/flags — List flags (operator only) ──
-    router.get('/v1/flags', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'status', 'targetType'), async (req, res) => {
+    // ── GET /v1/flags — List flags (an operator or a moderator) ──
+    router.get('/v1/flags', requireAuth(), requireModerator(storage), singleQuery(config.nodeId, 'status', 'targetType'), async (req, res) => {
         const status = req.query.status as string | undefined;
         const targetType = req.query.targetType as string | undefined;
         const { page, perPage } = pageOf(req.query.page, req.query.per_page);
@@ -128,7 +137,7 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
         const id = param(req.params.id);
         // Who may decide, and the order of the checks: services/moderation/review.ts reviewFlag, which
         // aimeat_admin_flag_review runs too.
-        const out = await reviewFlag({ storage, config }, req.auth!, id, req.body?.status);
+        const out = await reviewFlag({ storage, config }, req.auth!, id, req.body?.status, { reason: req.body?.reason });
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;

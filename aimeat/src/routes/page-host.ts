@@ -33,6 +33,8 @@
  * @structure pageHostRouter(config, storage) — GET /p/_/holder.js · GET/HEAD /p/:token/{*path} (the holder, index.html, the page's files)
  * @usage app.use(pageHostRouter(config, storage)); // only answers on the page host
  * @version-history
+ *   2026-12-27 — The frame of a shared page ends when its organism or its author is kept from the public,
+ *     or a moderator decided against the page (consumer accounts phase 5).
  *   v1.2.1 — 2026-12-22 — A refusal is readable in the frame that asked: it kept the node-wide
  *     X-Frame-Options, so the browser showed "refused to connect" and the reason was never seen.
  *   v1.2.0 - 2026-12-11 - An app of this node may frame the holder and the page: both policies name
@@ -65,6 +67,10 @@ import { localAccountName } from '../utils/gaii.js';
 import { decodeUriSegment } from '../utils/uri-decode.js';
 import { readerFor } from '../services/classification/reader.js';
 import { fileTarget } from '../services/classification/labels.js';
+import { memoryTarget } from '../services/classification/label-rows.js';
+import { decidedRecordOwner } from '../services/classification/decided.js';
+import { organismForPublicRead } from '../services/place/withheld.js';
+import { ownerWithheld } from '../storage/withheld.js';
 import { logger } from '../utils/logger.js';
 
 /** Plain words for a refusal: the frame shows them in place of the page. */
@@ -209,7 +215,11 @@ export function pageHostRouter(config: AimeatConfig, storage: Storage): Router {
         if (!rec || !isHtmlPageValue(rec.value)) { sendText(res, 404, 'This page is no longer here.'); return; }
         const share = await readShareMetaOf(storage, config, claims.org, claims.ws);
         const sharedNow = isDocPublicAt(share, claims.sp, claims.id);
-        if (claims.k === 'pub' && !sharedNow) {
+        // The token names no reader, so a shared frame asks as a visitor does. A member's frame was made for
+        // somebody the reader let in (routes/organisms/workspace-pages.ts) and ends within the hour.
+        const keptFromPublic = async (): Promise<boolean> => (share.access !== 'organism' && ownerWithheld(rec.ownerGaii))
+            || decidedRecordOwner(memoryTarget(rec.ownerGaii, rec.key)) !== null || !(await organismForPublicRead(storage, claims.org));
+        if (claims.k === 'pub' && (!sharedNow || await keptFromPublic())) {
             sendText(res, 404, 'This page is no longer shared.');
             return;
         }

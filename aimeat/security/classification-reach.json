@@ -479,7 +479,6 @@
     },
     "src/routes/knowledge/admin.ts": {
       "reads": {
-        "listMemory": 1,
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest lookup for delete, operator review (read-to-update) and an ownership existence check. 2026-12-13: the copy lookup moved to services/knowledge-record/package-copy.ts."
@@ -3798,10 +3797,9 @@
     },
     "src/services/moderation/review.ts": {
       "reads": {
-        "getMemory": 3,
-        "listMemoryKeysByPrefix": 1
+        "getMemory": 1
       },
-      "why": "Written 2026-11-19, the node's own read: moved from routes/appeals.ts; finds the record a flag names only to resolve its owner for an appeal, and the member who wrote a record an organism holds. No value is shown to anyone or sent to a model."
+      "why": "Written 2026-11-19, the node's own read: moved from routes/appeals.ts; finds the member who wrote a record an organism holds (the owner of a flagged record is found in services/moderation/target.ts). No value is shown to anyone or sent to a model."
     },
     "src/services/federation/network-policy.ts": {
       "reads": {
@@ -4513,17 +4511,10 @@
     },
     "src/services/quota/quota.ts": {
       "reads": {
-        "listStorageFiles": 1,
         "getMemory": 1,
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), read again 2026-12-22, the node's own read: File sizes (the size of the file a write replaces too) and key existence for quota."
-    },
-    "src/services/file-store/used-bytes.ts": {
-      "reads": {
-        "listStorageFiles": 1
-      },
-      "why": "Moved unchanged from services/quota/quota.ts 2026-12-27, with its review. Reviewed 2026-09-29 (TARGET-082 V4), read again 2026-12-22, the node's own read: File sizes for quota."
     },
     "src/services/quota/purchase-records.ts": {
       "reads": {
@@ -5467,6 +5458,33 @@
         "getMemoryByKeysAnyOwner": 1
       },
       "why": "Written 2026-12-26, the node's own read: whether an organism has a team record, for the sweep of last days and the erasure of a person. Only the key is read of each record, and nothing is shown to anyone."
+    },
+    "src/services/content-review/kinds.ts": {
+      "reads": {
+        "getMemory": 2,
+        "getStorageFile": 2
+      },
+      "why": "Written 2026-12-27, a moderator's reading: one record or file, opened by an operator or a moderator who judges it (services/content-review/decide.ts asks who may, and a private one is written on its owner's event list). A classification says who inside an organism may read; a report is judged on the content itself. Nothing goes to a model."
+    },
+    "src/services/knowledge/delete-package.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-27, the node's own read: moved from routes/knowledge/admin.ts; lists the entries of a package that is being deleted. No value is shown to anyone."
+    },
+    "src/services/moderation/target.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listMemoryKeysByPrefix": 2
+      },
+      "why": "Written 2026-12-27, the node's own read: moved from services/moderation/review.ts; finds the record a report names only to resolve its owner. No value is shown to anyone or sent to a model."
+    },
+    "src/services/quota-record/account-scope.ts": {
+      "reads": {
+        "listStorageFiles": 1,
+        "listStorageFilesForOwners": 1
+      },
+      "why": "Written 2026-12-27, the node's own read: moved from services/quota/quota.ts; the sizes of the files an account keeps, for its quota."
     }
   }
 }

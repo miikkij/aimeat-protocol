@@ -220,4 +220,14 @@ describe('an app deleted with a version', () => {
     expect(await run({ filename: 'notes.html', owner: 'carol', version: '' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     expect(paths).toHaveLength(4);
   });
+
+  it('the CLI call sends the operator\'s reason with the app it deletes', async () => {
+    const tool = appTools.find(t => t.name === 'aimeat_app_delete')!;
+    const paths: string[] = [];
+    const client = { delete: async (path: string) => { paths.push(path); return { ok: true, data: {} }; } };
+    await tool.handler({ client } as never, { filename: 'notes.html', owner: 'carol', reason: 'A copy of a paid app' } as never);
+    expect(paths).toHaveLength(1);
+    const sent = new URL(paths[0]!, 'http://node');
+    expect([sent.pathname, sent.searchParams.get('reason')]).toEqual(['/v1/admin/apps/carol/notes.html', 'A copy of a paid app']);
+  });
 });

@@ -18,6 +18,8 @@
  *   const out = await acceptContract({ storage, config }, { consumerGaii, owner, offeringId, capUnits, ... });
  *   if (!out.ok) → answer out.status with out.code and out.message; else contractView(config, out.entitlement)
  * @version-history
+ *   2026-12-27 — A new contract on a listing that is not shown (./shown.ts), or on an extension of a closed
+ *     account, is refused as on one that does not exist (consumer accounts phase 5).
  *   2026-12-25 — The price comparison is commerce/expected-price.ts, which a checkout line uses too; the
  *     answers are the same (security review portion 56).
  *   2026-12-22 — givenUpWords, taken out of proposals.ts: what a paid term leaves unused, in words, for a
@@ -49,6 +51,8 @@ import {
 } from './market.js';
 import { teamAgentGate } from '../team-record/action-gate.js';
 import { findExtension } from '../component-address/address.js';
+import { offeringShown } from './shown.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -270,7 +274,7 @@ export async function acceptContract({ storage, config }: Deps, input: AcceptInp
   // app tool's interface version); the pricing is authoritative. ──
   if (input.offeringId) {
     const o = await getOffering(storage, input.offeringId);
-    if (!o || o.state !== 'listed') return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such listed offering' };
+    if (!o || o.state !== 'listed' || !await offeringShown(storage, o, consumerGaii)) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such listed offering' };
     const priced = await resolveOfferingPricing(storage, o, planId);
     if (!priced.ok) return { ok: false, status: priced.status, code: priced.code, message: priced.message };
     return sign(priced, input.contractRef || `offering:${input.offeringId}`);
@@ -281,7 +285,7 @@ export async function acceptContract({ storage, config }: Deps, input: AcceptInp
   const action = input.action ?? '';
   // The extension by the namespace rule: a short name reaches `<holder>/<name>`, and the caller's own.
   const extRec = await findExtension(storage, ext, owner);
-  if (!extRec) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Extension "${ext}" not found` };
+  if (!extRec || (extRec.installedBy !== owner && contentWithheld(extRec.installedBy, 'extension', extRec.name))) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Extension "${ext}" not found` };
   const act = extRec.actions.find(a => a.id === action);
   if (!act) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Action "${action}" not found on "${ext}"` };
 

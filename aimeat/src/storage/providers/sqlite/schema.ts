@@ -188,6 +188,11 @@ export function initializeSchema(db: Database.Database): void {
   // Organism member-roster visibility (privacy fix 2026-07-03: rosters were world-readable).
   safeAddColumn('organisms', 'memberVisibility', 'TEXT');
   safeAddColumn('organisms', 'agentAccess', 'TEXT');
+  // Why a moderator decided a flag so (0207), and the two lists services/moderation/withheld.ts reads every few seconds.
+  safeAddColumn('flags', 'reviewNote', 'TEXT');
+  safeAddColumn('flags', 'reviewedAs', 'TEXT');
+  safeAddColumn('flags', 'contentOwner', 'TEXT');
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_flags_actioned ON flags(targetType, targetId) WHERE status = 'actioned'`);
   // Asking for access from a refusal page (mirrors Postgres migration 0129): the organism's switch,
   // and the app or page a join request was asked from.
   safeAddColumn('organisms', 'accessRequests', 'TEXT');

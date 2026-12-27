@@ -9,6 +9,7 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-27 — The lists, their totals and the hash leave out what the node withholds (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/catalogue, /v1/catalogue/actions and /v1/catalogue/:actionId show a signed-in account its
  *     own private actions, as GET /v1/actions and aimeat_catalogue_search do (services/cortex/action-reach.ts). The
  *     CLI's aimeat_catalogue_search reads the first of them, and it left out the caller's own.
@@ -97,7 +98,9 @@ import { visiblePackages, viewerOf } from '../services/datapackage/visible.js';
 import { mountCatalogueDcat } from './catalogue-dcat.js';
 import { isPeerAction, peerActionSource } from '../services/federation/peer-actions.js';
 import { listedAgents, matchDirectoryAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
+import { standingActions } from '../storage/withheld.js';
 import { CataloguePublishSchema, actionPublishRefusal } from '../services/catalogue/action-publish.js';
+import { packageWithheld } from '../services/knowledge-record/package-copy.js';
 import {
   LIBRARY_REACHES, LIBRARY_KINDS, answerLibraryReach, reachCounts, knowledgeItemOf, freshnessOfFacts, matchesQuery,
   manifestTexts, datasetTexts, publicKnowledgeRowsOnNode, type LibraryReach, type LibraryKind,
@@ -117,7 +120,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
    * cached row would show its private actions to the next holder of the name.
    */
   const actionsFor = async (req: Request, filter: { search?: string; category?: string } = {}) => {
-    if (!req.auth || req.auth.anonymous) return filter.search || filter.category ? storage.listActions(filter) : cachedActions();
+    if (!req.auth || req.auth.anonymous) return standingActions(await (filter.search || filter.category ? storage.listActions(filter) : cachedActions()));
     const asker = callerOf(req, config.nodeId, storage);
     return (await storage.listActions({ ...filter, includePrivate: true })).filter(a => seesAction(asker, a));
   };
@@ -251,7 +254,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
 
   // GET /v1/catalogue/hash — SHA-256 for change detection (§17.3 Tier 0)
   router.get('/v1/catalogue/hash', async (_req, res) => {
-    const actions = await cachedActions();
+    const actions = standingActions(await cachedActions());
     // The answer is public, so it covers what the public directory lists.
     const agents = listedAgents(await cachedAgents());
     const boards = publicBoards(await cachedBoards());
@@ -391,7 +394,8 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       [MEMORY_PACKAGES_TAG, 'domain:catalogue'],
     );
     // Copy before per-request filter/sort so an in-place sort never mutates the shared cached array.
-    let manifests = [...allManifests];
+    // What the node withholds is left out here, after the cache, so a closing or an opening counts at once.
+    let manifests = allManifests.filter(m => !packageWithheld(m));
 
     // Apply filters
     if (contentType) {

@@ -6,6 +6,8 @@
  *   system knowledge, delete a package, submit an operator review, plus the per-package reviews
  *   list. Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — The operator's delete is a decision on a node with moderation.binding_decisions: it needs a
+ *     reason and the owner is told (consumer accounts phase 5, row 10).
  *   2026-12-13 — The operator's delete and review find the package in every namespace by the rule the
  *     public read uses (findPackageCopy), so a package imported in person is in reach and a younger
  *     record of an agent at its key takes no action (F-21dd9ee1de). A review names the namespace of the
@@ -61,6 +63,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
 import { findPackageCopy } from '../../services/knowledge-record/package-copy.js';
+import { deletePackageCopy } from '../../services/knowledge/delete-package.js';
+import { actDone, actGate } from '../../services/moderation/decision.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { validateManifest } from '../../services/knowledge-record/manifest-validator.js';
 import { buildKnowledgeOverview, DEFAULT_PER_PAGE } from '../../services/knowledge/overview.js';
@@ -255,11 +259,16 @@ export function registerAdminRoutes(
     const hit = await findPackageCopy(storage, config.nodeId, manifestKey);
 
     if (hit) {
-      // Delete manifest and all entries under the owning identity
-      const allEntries = await storage.listMemory(hit.ownerGaii, { prefix: `packages/${packageId}/` });
-      for (const entry of allEntries) {
-        await storage.deleteMemory(hit.ownerGaii, entry.key);
+      const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
+      const target = { type: 'knowledge' as const, id: `${hit.ownerGaii}::${packageId}`, owner: hit.ownerGaii };
+      const held = await actGate({ storage, config }, req.auth!, target, 'delete', reason);
+      if (held) {
+        res.status(held.status).json(error(config.nodeId, held.code, held.message));
+        return;
       }
+      // The manifest and all entries under the owning identity (services/knowledge/delete-package.ts).
+      await deletePackageCopy(storage, hit.ownerGaii, packageId);
+      await actDone({ storage, config }, req.auth!, target, 'delete', reason);
     }
 
     if (!hit) {

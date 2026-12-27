@@ -8,6 +8,7 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-27 — listOrganisms takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — listOrganisms reads one page of a list without a city, interest or member filter with LIMIT
  *     and OFFSET, in one order; getOrganismsByIds reads many organisms in one query (security review U4-16).
  *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
@@ -60,6 +61,7 @@ import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } fr
 import { membershipChanged } from '../../../membership-change.js';
 import { organismSqlPage, sameText } from '../../../organism-filter.js';
 import { partyIdentities } from '../../../erased-party.js';
+import { withheldForSql } from '../../../withheld-state.js';
 
 /** A JSON value as the column gives it back: without its undefined fields, and null when there is none. */
 function asStored(value: unknown): unknown {
@@ -140,13 +142,14 @@ export const organismMethods = {
     return out;
   },
 
-  async listOrganisms(this: SqliteStorage, opts?: { type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]> {
+  async listOrganisms(this: SqliteStorage, opts?: { leaveOutWithheld?: boolean; type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]> {
     const page = opts?.page ?? 1;
     // Member-scoped queries return ALL matches by default (an owner's membership set is naturally bounded);
     // never silently truncate to a page, which drops the owner's oldest organisms from "My Organisms" once
     // they belong to more than one page. Only browse/discovery (no member filter) page-caps by default.
     const perPage = opts?.perPage ?? (opts?.member ? Number.MAX_SAFE_INTEGER : 20);
 
+    const gone = opts?.leaveOutWithheld ? withheldForSql('organism') : null;
     // Organisms made at the same moment keep one order, so no page repeats a row and none is left out.
     const sqlPage = organismSqlPage(opts, page, perPage);
     if (sqlPage) {
@@ -156,6 +159,10 @@ export const organismMethods = {
       else if (opts?.archived === 'only') where.push('archived != 0');
       if (opts?.type) { where.push('type = ?'); params.push(opts.type); }
       if (opts?.visibility) { where.push('visibility = ?'); params.push(opts.visibility); }
+      if (gone) {
+        where.push('creatorGhii NOT IN (SELECT value FROM json_each(?))', 'id NOT IN (SELECT value FROM json_each(?))');
+        params.push(JSON.stringify(gone.accounts), JSON.stringify(gone.ids));
+      }
       const paged = this.db.prepare(
         `SELECT * FROM organisms${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY createdAt DESC, rowid LIMIT ? OFFSET ?`,
       ).all(...params, sqlPage.limit, sqlPage.offset) as Record<string, unknown>[];
@@ -174,6 +181,7 @@ export const organismMethods = {
     if (opts?.interest) results = results.filter(o => o.interests.some(i => sameText(i, opts.interest!)));
     if (opts?.member) results = results.filter(o => o.members.includes(opts.member!));
     if (opts?.visibility) results = results.filter(o => o.visibility === opts.visibility);
+    if (gone) results = results.filter(o => !gone.accounts.includes(o.creatorGhii) && !gone.ids.includes(o.id));
 
     const start = (page - 1) * perPage;
     return results.slice(start, start + perPage);

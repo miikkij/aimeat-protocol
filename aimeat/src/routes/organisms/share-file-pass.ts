@@ -20,6 +20,7 @@
  * @structure sharedPageAdmitsFile(H, deps, req, file, ownerGaii, key)
  * @usage const served = await sharedPageAdmitsFile(H, { storage, config }, req, file, gaii, key); if (served) { …serve… }
  * @version-history
+ *   2026-12-27 — An organism kept from the public admits no file to a non-member (consumer accounts phase 5).
  *   v1.1.0 — 2026-10-16 — Answers the visibility the file is served on (or null), so its AI label is
  *     decided for the share's reader; it was decided as private.
  *   v1.0.0 — 2026-10-16 — Initial.
@@ -32,6 +33,7 @@ import { pubEmbedUrl } from '../../services/record/doc-images.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 import type { OrganismHelpers } from './shared.js';
 import { shareServedVisibility } from '../../services/workspace/share.js';
+import { organismForPublicRead } from '../../services/place/withheld.js';
 
 /** `<org>/<ws>/<space>/<id>`, each segment URL-encoded, or null. */
 function parseShareRef(raw: unknown): { org: string; ws: string; type: string; id: string } | null {
@@ -59,7 +61,7 @@ export async function sharedPageAdmitsFile(
     const ref = parseShareRef(req.query.share);
     if (!ref) return null;
     if (!(file.workspaceRef ?? '').split(/\s+/).includes(`${ref.org}/${ref.ws}`)) return null;
-    const organism = await deps.storage.getOrganism(ref.org);
+    const organism = await organismForPublicRead(deps.storage, ref.org, req.auth?.owner);
     if (!organism) return null;
     const share = await H.readShareMeta(ref.org, ref.ws);
     const found = await H.collectPublicDocs(ref.org, ref.ws, share, { type: ref.type, id: ref.id });

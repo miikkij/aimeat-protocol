@@ -22,6 +22,7 @@
  *   startNodeTotalsLive · stopNodeTotalsLive
  * @usage startNodeTotalsLive(storage, config); // at boot, beside the other process buffers
  * @version-history
+ *   2026-12-27 — Nothing of a closed account is counted (consumer accounts phase 5).
  *   v1.0.1 — 2026-11-19 — The agent figures come from storage.countAgents, not from every agent row.
  *   v1.0.0 — 2026-11-19 — Initial: the computation moved from routes/public-stats.ts unchanged, and
  *     the live domain (feature audit 2026-11-19, 4.6).
@@ -32,6 +33,7 @@ import { cached, TTL } from '../cache.js';
 import { emitChange, onChangeEvent, offChangeEvent, isRemoteEvent, type ChangeEvent } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { runAsNode } from '../../utils/gaii.js';
+import { withoutWithheldRecords } from '../known/withheld.js';
 
 /** The live domain: the public counters changed. Public, so a visitor's stream carries it. */
 export const NODE_TOTALS_DOMAIN = 'node-totals';
@@ -70,7 +72,7 @@ export async function computeNodeTotals(storage: Storage): Promise<NodeTotals> {
     downloads = list.reduce((s, a) => s + (Number(counts[`${a.ownerGaii} ${a.filename}`]) || 0), 0);
   } catch (err) { logger.warn('GET /v1/public/node-totals: continuing after a suppressed failure', { error: String(err) }); }
   try {
-    const orgs = await storage.listOrganisms({ visibility: 'public', perPage: 1000, archived: 'exclude' });
+    const orgs = await storage.listOrganisms({ visibility: 'public', perPage: 1000, archived: 'exclude', leaveOutWithheld: true });
     organisms = orgs.length;
   } catch (err) { logger.warn('GET /v1/public/node-totals: continuing after a suppressed failure', { error: String(err) }); }
   try {
@@ -85,8 +87,8 @@ export async function computeNodeTotals(storage: Storage): Promise<NodeTotals> {
     // memory gets swamped by the public activity feed (activity/…) on busy nodes, pushing
     // the manifests past the limit and undercounting to 0 (catalogue is unaffected: it
     // queries per-owner with the same prefix).
-    const mem = await storage.listAllMemoryMeta({ visibility: 'public', prefix: 'packages/', limit: 1000 });
-    knowledgePackages = mem.items.filter(m => /^packages\/[^/]+\/manifest$/.test(m.key)).length;
+    const mem = await storage.listAllMemoryMeta({ visibility: 'public', prefix: 'packages/', limit: 1000, leaveOutWithheld: true });
+    knowledgePackages = withoutWithheldRecords(mem.items).filter(m => /^packages\/[^/]+\/manifest$/.test(m.key)).length;
   } catch (err) { logger.warn('GET /v1/public/node-totals: continuing after a suppressed failure', { error: String(err) }); }
   return {
     apps, downloads, organisms,

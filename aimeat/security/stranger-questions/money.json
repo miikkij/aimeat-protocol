@@ -1,5 +1,22 @@
 {
   "routes": {
+    "GET /v1/moderation/content": {
+      "class": "operator",
+      "why": "The caller is an operator or a moderator of this node, or the agent of one that holds operator:moderate; everybody else is refused before the target is looked up (services/moderation/staff.ts)."
+    },
+    "GET /v1/moderation/content/file": {
+      "class": "operator",
+      "why": "The caller is an operator or a moderator of this node, or the agent of one that holds operator:moderate; everybody else is refused before the target is looked up (services/moderation/staff.ts)."
+    },
+    "POST /v1/moderation/decisions": {
+      "class": "operator",
+      "why": "The caller is an operator or a moderator of this node, or the agent of one that holds operator:moderate; everybody else is refused before the target is looked up (services/moderation/staff.ts)."
+    },
+    "POST /v1/reports": {
+      "class": "elsewhere",
+      "suite": "e2e-content-review.ts",
+      "why": "Anybody sends it without an account. The answer is a reference number and never says whether the target exists; the suite asks with an address that exists and one that does not."
+    },
     "POST /v1/compliance/agreements": {
       "class": "operator",
       "why": "The agreements of the node itself. Only the operator writes one, and the check is made before the body is read."
@@ -499,11 +516,23 @@
     },
     "aimeat_admin_flags": {
       "class": "operator",
-      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+      "why": "The caller is an operator or a moderator of this node, or the agent of one that holds operator:moderate; everybody else is refused before the target is looked up (services/moderation/staff.ts)."
     },
     "aimeat_admin_flag_review": {
       "class": "operator",
-      "why": "Offered only to an agent that holds the operator's permission. The decision itself is that of PUT /v1/flags/{id}, which a kind asks."
+      "why": "Offered only to an agent that holds operator:moderate, for an operator or a moderator. The decision itself is that of PUT /v1/flags/{id}, which a kind asks."
+    },
+    "aimeat_admin_content": {
+      "class": "operator",
+      "why": "The caller is an operator or a moderator of this node, or the agent of one that holds operator:moderate; everybody else is refused before the target is looked up (services/moderation/staff.ts)."
+    },
+    "aimeat_admin_content_decide": {
+      "class": "operator",
+      "why": "The caller is an operator or a moderator of this node, or the agent of one that holds operator:moderate; everybody else is refused before the target is looked up (services/moderation/staff.ts)."
+    },
+    "aimeat_admin_moderator_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the account's name."
     },
     "aimeat_appeals": {
       "class": "own",

@@ -14,10 +14,12 @@
  *   listingFor(listing, reader)
  * @usage if (!listingOpenTo(listing, reader)) return notFound(); res.json({ listing: listingFor(listing, reader) });
  * @version-history
+ *   2026-12-27 — A listing of a closed account is read by who manages it only (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-26 — `proposedEdit` is for the publisher and an operator (security review portion 63, U4-5).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 63, F-914a3432f6).
  */
 import type { TemplateListingRecord } from '../../../storage/interface.js';
+import { ownerWithheld } from '../../../storage/withheld.js';
 
 export interface ListingReader {
   /** The caller's account name (`req.auth.owner`): a visitor's is its whole home identity. Absent: no session. */
@@ -31,9 +33,10 @@ export function managesListing(listing: Pick<TemplateListingRecord, 'publishedBy
   return reader.operator || (!!reader.owner && listing.publishedBy === reader.owner);
 }
 
-/** Whether this reader may see the listing at all. */
-export function listingOpenTo(listing: Pick<TemplateListingRecord, 'publishedBy' | 'status'>, reader: ListingReader): boolean {
-  return listing.status === 'listed' || managesListing(listing, reader);
+/** Whether this reader may see the listing at all: a listed one while the accounts behind it are open. */
+export function listingOpenTo(listing: Pick<TemplateListingRecord, 'publishedBy' | 'packageAuthor' | 'status'>, reader: ListingReader): boolean {
+  return (listing.status === 'listed' && !ownerWithheld(listing.publishedBy) && !ownerWithheld(listing.packageAuthor))
+    || managesListing(listing, reader);
 }
 
 /** The listing as this reader sees it: whole for who manages it, without the operator's review for the rest. */

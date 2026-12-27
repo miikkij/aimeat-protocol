@@ -12,7 +12,7 @@
  *   (services/operator/override.ts) asks one operator question on both surfaces.
  *
  *   THE GATES, in order. A source the operator hid is not found for anyone but its owner and the
- *   operator. A source whose audience does not admit the caller (signInGateOf, the read gate's own
+ *   operator; its owner is refused with the reason when moderation.hide_closed_content is on. A source whose audience does not admit the caller (signInGateOf, the read gate's own
  *   question: an app opened to one organism, to signed-in people, or a node with signed-in content
  *   access) refuses everyone but its owner, the operator and the people it admits. A source not open for forking refuses everyone but its owner and the operator. A source
  *   behind an access code needs that code from everyone but its owner and the operator. A paced
@@ -25,6 +25,8 @@
  *   const gate = await forkSourceFor(storage, config, { owner, gaii, auth: req.auth }, { owner: srcOwner, filename, version });
  *   if (!gate.ok) return refuse(gate.refusal);
  * @version-history
+ *   2026-12-27 — With moderation.hide_closed_content the owner of a hidden app does not fork it: the copy was
+ *     not hidden (consumer accounts phase 5).
  *   2026-12-26 — An app only its owner opens is a missing one to another account (stranger-gate.ts).
  *   2026-12-25 — An unlisted app behind a code, not open for forking, is a missing one to a stranger
  *     (consumer accounts phase 1, row 7).
@@ -43,6 +45,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
+import { closedContentHidden } from '../../storage/withheld-state.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { appIsPaced, appToll } from '../app-record/pacing.js';
@@ -55,6 +58,8 @@ import { hasLicenseUnderAnyName } from '../app-rights/former-names.js';
 export type ForkRefusal =
     | { gate: 'missing' }
     | { gate: 'hidden' }
+    /** An operator hid the app, and the caller is its owner: 403 with FORK_OF_HIDDEN_REFUSED. */
+    | { gate: 'hidden-from-owner' }
     /** The read gate refuses this caller the app: `account` is whether it is an account of this node (403) or not (401). */
     | { gate: 'audience'; account: boolean }
     | { gate: 'not-forkable' }
@@ -62,6 +67,9 @@ export type ForkRefusal =
     /** The caller sent too many wrong access codes in the window (services/app-access/access-code.ts): 429. */
     | { gate: 'too-many-tries' }
     | { gate: 'purchase-required'; toll: number };
+
+/** What the owner of a hidden app hears, on REST and MCP. */
+export const FORK_OF_HIDDEN_REFUSED = 'An operator of this AIMEAT has hidden this app, so it cannot be forked, by its owner either: the copy would open to everyone what the operator closed. Ask the operator to show the app again, or appeal the decision.';
 
 export type ForkGate = { ok: true; source: AppRecord } | { ok: false; refusal: ForkRefusal };
 
@@ -92,10 +100,13 @@ export async function forkSourceFor(
     const operatorPass = async (): Promise<boolean> => (operatorAsked ??= await operatorOverride(storage, config, caller.auth, {
         ownerOf: source.ownerName, area: 'app', action: 'fork', subject: src.filename,
     }));
-    let isOperator = !sameOwner && (!!source.operatorHidden || !source.forkable || paced || !!audience) && await operatorPass();
+    const hidden = !!source.operatorHidden || !!current.operatorHidden;
+    let isOperator = !sameOwner && (hidden || !source.forkable || paced || !!audience) && await operatorPass();
 
-    // Mirrors the read gate's 404, so moderation status is not leaked through a fork.
-    if (source.operatorHidden && !isOperator && !sameOwner) return { ok: false, refusal: { gate: 'hidden' } };
+    // Mirrors the read gate's 404, so moderation status is not leaked through a fork. The owner knows of the
+    // hide, and is refused in words on a node that hides closed content everywhere: the copy would be the same app under another name, open to everyone.
+    if (hidden && !isOperator && !sameOwner) return { ok: false, refusal: { gate: 'hidden' } };
+    if (hidden && sameOwner && closedContentHidden() && !(await operatorPass())) return { ok: false, refusal: { gate: 'hidden-from-owner' } };
     // A fork copies the page the app's audience keeps from everybody else, so a caller the read gate
     // refuses (an app opened to one organism, and the caller not in it) is refused here as well.
     // An app only its owner opens is a missing one to an account that does not know it.

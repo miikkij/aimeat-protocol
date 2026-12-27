@@ -27,6 +27,7 @@
  * @version-history
  *   2026-12-26 — site.front_page_view after them: the front page a visitor sees (Jouni, 2026-12-26).
  *   2026-12-26 — site.home_view and site.home_view_choice in the front part (Jouni, 2026-12-26).
+ *   2026-12-27 — The group messages, and quota.per_account directly under the quotas (consumer accounts phase 5).
  *   2026-12-26 — quota.structure_lock* in the memory part of the quotas (security review portion 72).
  *   2026-12-24 — The group reuse (the open data catalogues a search asks), under reach.
  *   2026-12-24 — The group home_computers, under Federation.
@@ -52,7 +53,7 @@ export const DOMAINS = [
   { id: 'security', groups: ['security', 'usage_watch', 'compliance', 'consents', 'data_out', 'docsign', 'echat'] },
   { id: 'limits', groups: ['quota', 'rate_limits', 'storage'] },
   { id: 'money', groups: ['morsel_policy', 'commerce', 'work', 'help', 'portfolio'] },
-  { id: 'communication', groups: ['email', 'push', 'support', 'realtime', 'boards'] },
+  { id: 'communication', groups: ['email', 'push', 'messages', 'support', 'realtime', 'boards'] },
   { id: 'reach', groups: ['site', 'visibility', 'seo', 'app_domains', 'cors_geo', 'themes', 'reuse'] },
   { id: 'apps', groups: ['apps', 'packages', 'extensions', 'connections', 'descriptions'] },
   { id: 'federation', groups: ['federation', 'home_computers', 'personal_nodes', 'monitoring', 'consul'] },
@@ -166,6 +167,7 @@ export const GROUP_PARTS = {
     { id: 'network', paths: ['security.profile', 'security.trust_proxy', 'security.allow_private_egress', 'security.screenshot_egress'] },
   ],
   quota: [
+    { id: 'quota', paths: ['quota.per_account'] },
     { id: 'memory', paths: ['quota.memory_*', 'quota.structure_lock*'] },
     { id: 'files', paths: ['quota.storage_*', 'quota.table_file_*'] },
     { id: 'workspaces', paths: ['quota.ws_rows_*', 'quota.workspace_max_versions', 'quota.organism_decision_*', 'quota.approvals_export_max_rows'] },

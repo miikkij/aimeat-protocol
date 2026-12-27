@@ -41,6 +41,7 @@ const targetBefore = (separator: string): string =>
 
 /** A flag's target is content of the account. `post(boardId, id)`, from the statement's WITH, is its board posts. */
 const onContent = `(${theirs(targetBefore('::'))}
+    OR ${theirs("COALESCE(contentOwner, '')")}
     OR (targetType = 'app' AND ${theirs(targetBefore('/'))})
     OR (targetType = 'board_post' AND (targetId IN (SELECT id FROM post) OR targetId IN (SELECT boardId || '::' || id FROM post)))
     OR (targetType = 'action' AND targetId IN (SELECT id FROM actions WHERE ${theirs('providerGaii')})
@@ -54,12 +55,12 @@ export const moderationMethods = {
 
   async createFlag(this: SqliteStorage, record: FlagRecord): Promise<FlagRecord> {
     this.db.prepare(
-      `INSERT INTO flags (id, targetType, targetId, flaggedBy, reason, description, status, reviewedBy, reviewedAt, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO flags (id, targetType, targetId, flaggedBy, reason, description, status, reviewedBy, reviewedAt, createdAt, contentOwner)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.targetType, record.targetId, record.flaggedBy,
       record.reason, record.description ?? null, record.status,
-      record.reviewedBy ?? null, record.reviewedAt ?? null, record.createdAt,
+      record.reviewedBy ?? null, record.reviewedAt ?? null, record.createdAt, record.contentOwner ?? null,
     );
     return record;
   },
@@ -108,11 +109,11 @@ export const moderationMethods = {
     const updated = { ...this.deserializeFlag(row), ...updates };
     this.db.prepare(
       `UPDATE flags SET targetType = ?, targetId = ?, flaggedBy = ?, reason = ?,
-       description = ?, status = ?, reviewedBy = ?, reviewedAt = ?, createdAt = ? WHERE id = ?`
+       description = ?, status = ?, reviewedBy = ?, reviewedAt = ?, reviewNote = ?, reviewedAs = ?, contentOwner = ?, createdAt = ? WHERE id = ?`
     ).run(
       updated.targetType, updated.targetId, updated.flaggedBy, updated.reason,
       updated.description ?? null, updated.status,
-      updated.reviewedBy ?? null, updated.reviewedAt ?? null, updated.createdAt, id,
+      updated.reviewedBy ?? null, updated.reviewedAt ?? null, updated.reviewNote ?? null, updated.reviewedAs ?? null, updated.contentOwner ?? null, updated.createdAt, id,
     );
     return updated;
   },
@@ -132,6 +133,11 @@ export const moderationMethods = {
 
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     return rows.map(r => this.deserializeFlag(r));
+  },
+
+  async listActionedTargets(this: SqliteStorage, opts: { limit: number }): Promise<Array<Pick<FlagRecord, 'targetType' | 'targetId'>>> {
+    return this.db.prepare(`SELECT DISTINCT targetType, targetId FROM flags WHERE status = 'actioned' LIMIT ?`)
+      .all(Math.max(0, Math.floor(opts.limit))) as Array<Pick<FlagRecord, 'targetType' | 'targetId'>>;
   },
 
   async listFlagsFiledBy(this: SqliteStorage, identities: string[]): Promise<FlagRecord[]> {
@@ -163,6 +169,9 @@ export const moderationMethods = {
     if (row.description) record.description = row.description as string;
     if (row.reviewedBy) record.reviewedBy = row.reviewedBy as string;
     if (row.reviewedAt) record.reviewedAt = row.reviewedAt as string;
+    if (row.reviewNote) record.reviewNote = row.reviewNote as string;
+    if (row.contentOwner) record.contentOwner = row.contentOwner as string;
+    if (row.reviewedAs) record.reviewedAs = row.reviewedAs as FlagRecord['reviewedAs'];
     return record;
   },
 

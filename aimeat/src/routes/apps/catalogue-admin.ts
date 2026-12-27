@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-27 — Hiding an app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-27 — GET /v1/apps gives an AI the content risk marks of the words another account wrote about its app.
+ *   2026-12-27 — The operator's hide and delete of an app run services/content-review/app-acts.ts: the owner is told why and can appeal (consumer accounts phase 5).
+ *   2026-12-27 — The operator's hide closes the data map of an app that was hidden by a decision too (consumer accounts phase 5).
  *   2026-12-26 — Hiding an app makes its data map record private too (security review portion 72, F-3785c13f85).
  *   2026-12-25 — The step that added the 3.x `priceMorsels` mirror to a listed manifest is gone; the answers are unchanged.
  *   2026-12-25 — A negative limit or offset of GET /v1/apps and GET /v1/admin/apps is held to the page
@@ -97,7 +99,6 @@ import { requireAuth, optionalAuth, requireOperator } from '../../auth/middlewar
 import { success, error } from '../../middleware/envelope.js';
 import { singleQuery } from '../../middleware/single-query.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { emitChange } from '../../services/event-bus.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { decodeWatermark } from '../../utils/app-protect.js';
@@ -109,14 +110,10 @@ import { isAppOpenToInternet } from '../../services/internet-opening/opening-reg
 import type { CanonicalOwner } from './helpers.js';
 import { appSeoState } from '../../services/app/seo.js';
 import { stripLegalContent } from '../../services/app/legal.js';
-import { appDataMapId } from '../../services/app-record/app-ref.js';
-import { closeLayoutWithApp } from '../../services/app-ui/closed-record.js';
-import { closeMapWithApp } from '../../services/data-map/data-map-store.js';
-import { logger } from '../../utils/logger.js';
 import { dependencyIndex, appRef as depAppRef } from '../../services/dependency-map.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
-import { operatorDeleteApp } from '../../services/app/lifecycle.js';
+import { deleteAppAsStaff, hideApp } from '../../services/content-review/app-acts.js';
 import { listedScreenshotUrl } from './open.js';
 import { mayPassAppCode } from '../../services/app-access/read-gate.js';
 import { appRowsForReader, appWordsOf } from '../../services/app/listing-risk.js';
@@ -496,53 +493,28 @@ export function registerCatalogueAdminRoutes(
     // un-hide an app from every public surface. Body: { hidden: boolean, reason?: string }.
     // Unlike the owner's `parked` toggle, only an operator can lift this.
     router.post('/v1/admin/apps/:owner/:filename/moderate', requireAuth(), requireOperator(storage), async (req, res) => {
-        const ownerParam = req.params.owner as string;
         const filename = req.params.filename as string;
-        const owner = localAccountName(ownerParam);
-
         const body = req.body ?? {};
         if (typeof body.hidden !== 'boolean') {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'hidden must be a boolean'));
             return;
         }
-        const reason = typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined;
-
-        // Resolve the app's canonical bucket from the owner name, then flag every
-        // version row in that bucket.
-        const app = await storage.getAppByOwnerName(owner, filename);
-        if (!app) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
-            return;
-        }
-
+        // Every version row of the app, its data map, the notice to its owner and the kept decision:
+        // services/content-review/app-acts.ts hideApp.
         const { owner: operatorName } = await canonicalOwner(req);
-        const ok = await storage.setAppOperatorHidden(app.ownerGaii, filename, body.hidden, {
-            by: operatorName,
-            at: new Date().toISOString(),
-            reason,
+        const out = await hideApp({ storage, config }, req.auth!, {
+            owner: req.params.owner as string, filename, hidden: body.hidden, reason: body.reason, by: operatorName,
         });
-        if (!ok) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
+        if (!out.ok) {
+            res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;
         }
-
-        // The app's data map and its page layout are public memory records beside the app, so they are closed
-        // with the hide. The hide stands when that fails, and the operator is told by the log; every later
-        // write of them is private.
-        if (body.hidden) {
-            const hidden = { ...app, operatorHidden: true };
-            await closeMapWithApp(storage, hidden, appDataMapId(filename))
-                .catch(err => logger.error('The data map of an app the operator hid is still public', { owner, filename, error: String(err) }));
-            await closeLayoutWithApp(storage, hidden)
-                .catch(err => logger.error('The page layout of an app the operator hid is still public', { owner, filename, error: String(err) }));
-        }
-
-        emitChange('apps');
+        const { owner, reason } = out;
         res.json(success(config.nodeId, {
             owner,
             filename,
             operator_hidden: body.hidden,
-            operator_hide_reason: body.hidden ? (reason ?? null) : null,
+            operator_hide_reason: reason,
             note: body.hidden
                 ? 'App hidden by operator. It is removed from every public surface; the owner sees a "moderated by operator: hidden" badge but cannot unhide it.'
                 : 'App restored. It is visible in the public catalogue again.',
@@ -556,15 +528,19 @@ export function registerCatalogueAdminRoutes(
     // the soft alternative.
     router.delete('/v1/admin/apps/:owner/:filename', requireAuth(), requireOperator(storage), async (req, res) => {
         const filename = req.params.filename as string;
-        const owner = localAccountName(req.params.owner as string);
-        // Every bucket, every version, the screenshot and everything the app alone used, with the
-        // operator's log line (services/app/lifecycle.ts operatorDeleteApp, which aimeat_app_delete
-        // with `owner` calls too). Its address is held for its owner.
+        // Every bucket, every version, the screenshot and everything the app alone used, with the operator's
+        // log line, the notice to its owner and the kept decision (services/content-review/app-acts.ts
+        // deleteAppAsStaff, which aimeat_app_delete with `owner` calls too). Its address is held for its owner.
         const { owner: operatorName } = await canonicalOwner(req);
-        if (!(await operatorDeleteApp(storage, config, { owner, filename, operatorName }))) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
+        const out = await deleteAppAsStaff({ storage, config }, req.auth!, {
+            owner: req.params.owner as string, filename, by: operatorName,
+            reason: (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason,
+        });
+        if (!out.ok) {
+            res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;
         }
+        const { owner } = out;
         res.json(success(config.nodeId, {
             owner,
             filename,

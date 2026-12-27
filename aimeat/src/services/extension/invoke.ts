@@ -29,6 +29,8 @@
  * @version-history
  *   2026-12-26 — While the operator has extensions turned off a call is refused FEATURE_DISABLED on every
  *     path, unless the extension is one the node ships (feature-switch/shipped.ts; security review portion U8).
+ *   2026-12-27 — A closed account's extension answers as a missing one, except to who holds a right to the
+ *     call (./withheld.ts; consumer accounts phase 5).
  *   2026-12-25 — A call that finds the node's run slots all taken waits its turn, at most ten seconds,
  *     and is refused 503 only then (run-slots.ts requestExtensionRunSlot; Jouni, 2026-12-25).
  *   2026-12-25 — A plain extension name called from a published app is read for the app's owner, with the
@@ -158,8 +160,9 @@ import { recordCallDuration } from '../telemetry/call-timing.js';
 import { countCapabilityCall } from '../capabilities/record.js';
 import { getEncryptionKey } from '../encryption.js';
 import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from '../extension-record/secrets.js';
-import { resolveExtensionForCall } from '../component-address/versions.js';
+import { resolveExtensionForCall, splitPinnedName } from '../component-address/versions.js';
 import { readAdult, NOT_VERIFIED } from '../account-facts/adult-assurance.js';
+import { extensionWithheld, mayCallWithheld } from './withheld.js';
 import { activeSubscriptions } from '../../commerce/subscriptions.js';
 import { requestExtensionRunSlot, occupyExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from '../extension-record/run-slots.js';
 import { scriptRefusal, EXTENSION_REFUSED } from '../extension-access/script-refusal.js';
@@ -240,6 +243,8 @@ export interface ExtensionInvokeArgs {
   enforcePaywall: typeof EnforcePaywall;
   /** `name`, `<owner>/<name>`, either with `@version`. */
   extRef: string;
+  /** The name a 404 gives when the extension is kept from the caller and the path held more than `extRef`. */
+  unknownRef?: string;
   /** Run against this instance of the extension: its own config and namespace `ext:{name}.{id}`. */
   instanceId?: string;
   actionId: string;
@@ -361,6 +366,16 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   // A party runs only the extension that gates its own app, and learns nothing about any other:
   // a missing extension and somebody else's answer the same, before the status or an action is read.
   if (party && (!resolved.ok || await resolveGatedAppRef(storage, resolved.ext) !== party.appId)) return PARTY_NOT_FOR_EXTENSION;
+  // A closed account's extension, and one decided against, answers as a name nobody has, except to who
+  // holds a right to the call (./withheld.ts). The answer names the extension as the caller wrote it, never its stored name.
+  const installer = resolved.ok ? resolved.ext.installedBy : resolved.reason === 'version' ? (await storage.getExtension(extName))?.installedBy : null;
+  if (installer && extensionWithheld({ name: extName, installedBy: installer }) && !(resolved.ok && await mayCallWithheld({ storage, config }, resolved.ext, actionId, {
+    gaii: caller.metered ?? caller.gaii, bare: caller.kind === 'anonymous' || !!party,
+    payToken: args.paywall.payToken, internalPass: args.paywall.internalPass, purchases: args.purchases,
+  }))) {
+    return party ? PARTY_NOT_FOR_EXTENSION
+      : { kind: 'refused', status: 404, code: 'NOT_FOUND', message: `Extension "${splitPinnedName(args.unknownRef ?? args.extRef).name}" not found` };
+  }
   if (!resolved.ok) {
     return { kind: 'refused', status: 404, code: 'NOT_FOUND', message: resolved.reason === 'version'
       ? `Version "${resolved.pinned}" of extension "${extName}" is not kept on this node`

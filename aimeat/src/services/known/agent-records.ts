@@ -11,6 +11,7 @@
  * @structure AVATAR_KEY · withoutHiddenAgents(storage, config, records, who)
  * @usage if ((await withoutHiddenAgents(storage, config, [stored], who)).length === 0) return miss();
  * @version-history
+ *   2026-12-27 — An agent decided against is asked about too, so the setting alone ends nothing early here.
  *   2026-12-26 — Moved from services/agent/hidden-records.ts.
  *   2026-12-26 — Initial (consumer accounts phase 3).
  */
@@ -32,7 +33,6 @@ function agentOfNodeRecord(record: { ownerGaii: string; key: string }): string |
 export async function withoutHiddenAgents<T extends { ownerGaii: string; key: string }>(
   storage: Storage, config: Pick<AimeatConfig, 'hideUnlistedAgents' | 'nodeId'>, records: T[], who: AgentAsker | null,
 ): Promise<T[]> {
-  if (!config.hideUnlistedAgents) return records;
   const shown: T[] = [];
   for (const record of records) {
     const agent = agentOfNodeRecord(record);

@@ -14,6 +14,9 @@
  *   broadcastSummary(storage, senderGhii, id)
  * @usage import { resolveAudience, sendBroadcast } from './broadcast.js';
  * @version-history
+ *   v1.10.0 — 2026-12-27 — A broadcast counts every person who has not accepted the sender against the
+ *     account's number of the day (account-limits.ts), all of them before the first copy; one that does
+ *     not fit reaches nobody. An operator in person is not limited (consumer accounts phase 5).
  *   v1.9.2 — 2026-12-23 — broadcastSummary: an agent reads the broadcasts it sent itself, not those of a
  *     removed agent of its name (services/agent-record/dm-since.ts; security review portion 31, D6).
  *   v1.9.1 — 2026-12-22 — broadcastSummary reads the recipients' threads 20 at a time, not all at once
@@ -54,6 +57,7 @@ import { isAddressableRecipient } from '../../utils/messaging.js';
 import type { DeliveryCtx } from '../message-delivery/delivery.js';
 import { sendDirectMessage } from './send.js';
 import { takeSendTurn, type SendLimitMark } from '../message-record/send-limit.js';
+import { messageLimitsOn, newPeopleAmong, takeNewPeople } from './account-limits.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
 import { logger } from '../../utils/logger.js';
@@ -90,6 +94,8 @@ export interface BroadcastInput {
   /** The turn the whole broadcast was counted with (services/message-record/send-limit.ts). Every copy
    *  carries it, so the copies are not counted again one by one. */
   sendLimit: SendLimitMark;
+  /** What every copy says of the limits toward people who have not accepted the sender (send.ts). */
+  newPeople?: 'counted' | 'exempt';
 }
 
 export interface BroadcastResult {
@@ -163,6 +169,7 @@ export async function sendBroadcast(ctx: DeliveryCtx, input: BroadcastInput): Pr
         skipContactGate: input.skipContactGate,
         aiProvenanceId: input.aiProvenanceId,
         sendLimit: input.sendLimit,
+        newPeople: input.newPeople,
       });
       if (result.ok) sent++;
       else failed.push({ recipient: recipientGhii, code: result.code });
@@ -293,13 +300,21 @@ export async function broadcastFromPrincipal(
     return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No valid recipients in the audience' };
   }
 
-  // Nothing above this line has written anything, which is the point of the line being here.
+  // The people of the day, all of them before the first copy, so a broadcast that does not fit reaches
+  // nobody. An operator in person writes as an operator; an agent of theirs is counted.
+  const inPerson = input.isOperator && ownerGhiiOf(input.senderGhii) === input.senderGhii;
+  if (messageLimitsOn(ctx.config) && !isOperatorAudience && !inPerson) {
+    const full = await takeNewPeople(ctx, input.senderGhii, await newPeopleAmong(ctx, input.senderGhii, recipients));
+    if (full) return { ok: false, status: 429, code: 'RATE_LIMITED', message: full.message, retryAfterSec: full.retryAfterSec };
+  }
+
+  // Nothing above this line has written a message or a statement about one, which is the point of the line being here.
   const aiProvenanceId = await input.stampProvenance?.();
 
   const result = await sendBroadcast(ctx, {
     senderGhii: input.senderGhii, recipients, mode: input.mode, body: input.body, subject: input.subject,
     attachments: input.attachments, interactive: input.interactive, skipContactGate: isOperatorAudience,
-    aiProvenanceId, sendLimit: turn,
+    aiProvenanceId, sendLimit: turn, newPeople: inPerson ? 'exempt' : 'counted',
   });
 
   let federationPeers = 0;

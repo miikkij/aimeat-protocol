@@ -10,6 +10,7 @@
  *   - siteLink(key) — the URL, or '' when this node has no such link
  *   - hasSite(key)  — presence test for hiding a nav item or a whole section
  *   - siteContacts() — the people to show, in approach order (possibly none)
+ *   - publicReports() — whether the node takes a report without an account (/v1/report)
  *   - anonymousReads() — whether a read with the shared anonymous identity can succeed here
  *   - contactHref(subject) — mailto: for the first contact, or '' when nobody is configured
  *   - signedInOnly() — the node shows its content to signed-in accounts only (contentAccess)
@@ -21,6 +22,7 @@
  * @usage import { siteLink, hasSite } from '/js/site.js';
  * @version-history
  *   v1.9.0 — 2026-12-26 — frontPageSetting(): the operator's front page for visitors.
+ *   v1.9.0 — 2026-12-27 — publicReports(), and /v1/report is a sign-in step: anybody reports content there.
  *   v1.8.4 — 2026-12-26 — /v1/extension-allow is a sign-in step: a person allows an extension to use their data there.
  *   v1.8.3 — 2026-12-23 — /v1/report-mail-stop is a sign-in step: a reader with no account stops the mailed compliance report.
  *   v1.8.2 — 2026-12-06 — /v1/sign-link and /v1/attestation-open are sign-in steps too, as on the server
@@ -200,6 +202,11 @@ export function signedInOnly() {
   return site().contentAccess === 'signed-in';
 }
 
+/** Whether this node takes a report on content without an account, on /v1/report (moderation.public_reports). */
+export function publicReports() {
+  return site().publicReports === true;
+}
+
 /**
  * Whether a read with the shared anonymous identity can succeed here: the node gives that identity
  * its read scopes only in anonymous mode (window.__SITE.anonymous, routes/portal-spa.ts). Elsewhere
@@ -226,7 +233,7 @@ export function frontPageSetting() {
  * (/v1/agents/verify) and the OAuth consent are the server's own pages and never reach the SPA.
  */
 // The server holds the same list in src/data/sign-in-steps.ts (test/unit/sign-in-steps.test.ts).
-export const SIGN_IN_STEPS = new Set(['/v1/app-grant', '/v1/app-open', '/v1/app-join', '/v1/invite', '/v1/oauth-round', '/v1/allow', '/v1/secret-allow', '/v1/extension-allow', '/v1/eco-capability-allow', '/v1/secret-pickup', '/v1/secret-deposit', '/v1/sign-link', '/v1/booking-confirm', '/v1/attestation-open', '/v1/report-mail-stop']);
+export const SIGN_IN_STEPS = new Set(['/v1/app-grant', '/v1/app-open', '/v1/app-join', '/v1/invite', '/v1/oauth-round', '/v1/allow', '/v1/secret-allow', '/v1/extension-allow', '/v1/eco-capability-allow', '/v1/secret-pickup', '/v1/secret-deposit', '/v1/sign-link', '/v1/booking-confirm', '/v1/attestation-open', '/v1/report-mail-stop', '/v1/report']);
 
 /**
  * Whether the view at `pathname` gives way to the sign-in page: on a signed-in-only node, for a

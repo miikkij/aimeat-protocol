@@ -14,6 +14,8 @@
  *   const page = await browseOfferings({ storage, config }, { reconcileFor: gaii, ext, action, q, stats });
  *   const detail = await offeringDetail({ storage, config }, offering);
  * @version-history
+ *   v1.3.0 — 2026-12-27 — The browse and the detail leave out what the public does not see: a closed seller, a
+ *     hidden app, an agent decided against (./shown.ts). The seller and a contract holder read it (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-24 — The browse and the detail read a data package's freshness when they are asked
  *     (./listing-freshness.ts); the listing keeps no copy.
  *   v1.1.0 — 2026-12-22 — offeringFor: a listing that was taken down is read by its seller and its buyers only,
@@ -37,6 +39,7 @@ import {
 } from '../exchange/market.js';
 import { pageOf, type Page } from '../exchange/market-limits.js';
 import { offeringStats, offeringStatsOf } from '../exchange/offering-stats.js';
+import { offeringShown, shownOfferings } from '../exchange/shown.js';
 import { ODPS_VERSION } from '../exchange/odps.js';
 import { reconcileOwnerOfferingsThrottled } from '../exchange/projection.js';
 import { packageIfaceApp, DATAPACKAGE_ACTION } from '../datapackage-record/contract-hashes.js';
@@ -181,23 +184,25 @@ export async function offeringDetail({ storage, config }: Deps, o: Offering): Pr
 
 /**
  * What everyone else reads of a listing that was taken down: its id and that it is no longer for sale, with no
- * interface, price or use. Null when no offering has the id. The detail and aimeat_exchange_offering_get answer it.
+ * interface, price or use. Null when no offering has the id, and for one the public does not see (./shown.ts):
+ * its id says nothing. The detail and aimeat_exchange_offering_get answer it.
  */
 export async function takenDownOffering(storage: Storage, id: string): Promise<{ offering: { offeringId: string; state: string } } | null> {
   const found = await getOfferingWithMeta(storage, id);
-  return found && found.offering.state !== 'listed' ? { offering: { offeringId: found.offering.offeringId, state: found.offering.state } } : null;
+  if (!found || found.offering.state === 'listed' || !(await offeringShown(storage, found.offering))) return null;
+  return { offering: { offeringId: found.offering.offeringId, state: found.offering.state } };
 }
 
 /**
  * One offering by its id for `reader` (the resolved identity, null without a session), or null. What is listed
- * is everyone's to read. A listing that was taken down is read by its seller and by who holds a contract or a
- * grant on the product, because they need its call recipe; it went on showing the interface, the price and
- * the use to everyone who had the id (security review portion 36, F-a7382e6fd6). The detail, the ODPS
- * document and aimeat_exchange_offering_get ask here.
+ * and shown (./shown.ts) is everyone's to read. A listing that was taken down or is not shown is read by its
+ * seller and by who holds a contract or a grant on the product, because they need its call recipe; it went on
+ * showing the interface, the price and the use to everyone who had the id (security review portion 36,
+ * F-a7382e6fd6). The detail, the ODPS document and aimeat_exchange_offering_get ask here.
  */
 export async function offeringFor(storage: Storage, id: string, reader: string | null): Promise<{ offering: Offering; aiProvenanceId?: string } | null> {
   const found = await getOfferingWithMeta(storage, id);
-  if (!found || found.offering.state === 'listed') return found;
+  if (!found || (found.offering.state === 'listed' && await offeringShown(storage, found.offering))) return found;
   if (!reader) return null;
   const o = found.offering;
   if (localAccountName(reader) === o.providerOwner) return found;
@@ -228,9 +233,9 @@ export async function browseOfferings({ storage, config }: Deps, q: {
   // ANY supplied filter routes to the matcher. Requiring ext AND action together meant `ext` alone
   // fell through to "list everything", which reads as "this provider sells the whole market". A
   // filter the server accepts and drops is worse than one it rejects.
-  const found = ext || action || text
+  const found = await shownOfferings(storage, ext || action || text
     ? await filterOfferings(storage, { ext: ext || null, action: action || null, text: text || null })
-    : await listOfferings(storage);
+    : await listOfferings(storage), q.reconcileFor);
   const account = q.mine ? (q.reconcileFor ? localAccountName(q.reconcileFor) : '') : null;
   const { rows, total, nextOffset } = pageOf(account === null ? found : found.filter(o => o.providerOwner === account), q.page);
   // The contracts of the node are read once for the page, not once for each listing (F-9f5e00e0ad).

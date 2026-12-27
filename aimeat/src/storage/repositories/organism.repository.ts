@@ -11,6 +11,7 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-27 — listOrganisms takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — getOrganismsByIds: many organisms in one query (security review U4-16).
  *   2026-12-26 — listOpenApprovalsOfAccount: the undecided questions of an account, for its data export
  *     (security review portion 59).
@@ -51,7 +52,8 @@ export interface OrganismRepository {
   getOrganismsByIds(ids: readonly string[]): Promise<OrganismRecord[]>;
   /** The names of these organisms, by id, in ONE query; an id with no organism is absent. */
   organismNames(ids: readonly string[]): Promise<Record<string, string>>;
-  listOrganisms(opts?: { type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]>;
+  /** `leaveOutWithheld`: without the organisms of a closed account and those decided against (storage/withheld-state.ts). */
+  listOrganisms(opts?: { leaveOutWithheld?: boolean; type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]>;
   updateOrganism(id: string, updates: Partial<OrganismRecord>): Promise<OrganismRecord | null>;
   /** One name in (`add`) or out (`remove`) of the admins list, atomically; the list after it, or null. */
   changeOrganismAdmins(id: string, change: { add?: string; remove?: string }): Promise<string[] | null>;

@@ -20,6 +20,7 @@
  * @structure ErasureChoice · otherUsersOf · OutsideRow · outsideOf · erasurePlanOf · readErasureChoices
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   2026-12-27 — One choice for every app (`apps: "delete"`), and an app a moderator decided against is deleted when nobody chose (consumer accounts phase 5).
  *   v1.3.2 — 2026-12-23 — Comments: the node does not read or delete data outside it; it is not true that it never contacts a Central.
  *   v1.3.1 — 2026-12-17 — The app's grants are counted with storage listAppGrantsForApp instead of a read
  *     of every grant of the node (security review portion 24, F-09ff51d90a).
@@ -42,6 +43,7 @@ import { interimHolderOf } from '../organism-binding/hooks.js';
 import { readAppDataMap } from '../../data-map/data-map-store.js';
 import type { DataMap } from '../../data-map-record/data-map-types.js';
 import { appDataMapId } from '../../app-record/app-ref.js';
+import { standingDecision } from '../../moderation/standing.js';
 
 /** One app's choice: delete it, leave it to the operator, or give it to a named account. */
 export type ErasureChoice = 'delete' | 'operator' | { give: string };
@@ -69,9 +71,14 @@ export async function otherUsersOf(storage: Storage, app: AppIdentityRow): Promi
   return { signedInOpens, grants, members, parties, any: signedInOpens + grants + members + parties > 0 };
 }
 
+/** The choice for every app that has none of its own. No app has this name. */
+const EVERY_APP = '*';
+
 /** The `apps` field of an erasure request, read: per file name, one choice. A malformed entry is a refusal. */
 export function readErasureChoices(raw: unknown): Record<string, ErasureChoice> | string {
   if (raw === undefined || raw === null) return {};
+  // One word for every app: what the operator says who removes an account for its content.
+  if (raw === 'delete' || raw === 'operator') return { [EVERY_APP]: raw };
   if (typeof raw !== 'object' || Array.isArray(raw)) return 'apps is an object: { "<file name>": "delete" | "operator" | { "give": "<account>" } }.';
   const out: Record<string, ErasureChoice> = {};
   for (const [file, v] of Object.entries(raw as Record<string, unknown>)) {
@@ -170,11 +177,15 @@ export async function erasurePlanOf(
         continue;
       }
       if (app.custody) continue;
-      const chosen = choices[app.filename];
+      // An app the node decided against is deleted when nobody chose: it does not go on in another name.
+      const chosen = choices[app.filename] ?? choices[EVERY_APP];
+      const decidedAgainst = chosen ? null : await standingDecision(deps.storage, deps.config, 'app', `${app.ownerName}/${app.filename}`);
       if (chosen === 'delete' || chosen === 'operator') {
         out.push({ app_id: app.appId, filename: app.filename, will: chosen, chosen: true, other_users: other, ...extra, why: 'You chose it.' });
       } else if (chosen && typeof chosen === 'object') {
         out.push({ app_id: app.appId, filename: app.filename, will: 'give', give_to: chosen.give, chosen: true, other_users: other, ...extra, why: `You chose to give it to ${chosen.give}; the operator holds it until they accept.` });
+      } else if (decidedAgainst) {
+        out.push({ app_id: app.appId, filename: app.filename, will: 'delete', chosen: false, other_users: other, ...extra, why: 'A moderator of this node decided against it, so it is deleted with the account.' });
       } else if (other.any) {
         out.push({ app_id: app.appId, filename: app.filename, will: 'operator', chosen: false, other_users: other, ...extra, why: 'Other people use it, so with no choice it goes to the operator, who gives it to someone.' });
       } else {

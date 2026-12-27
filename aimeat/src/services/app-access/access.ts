@@ -140,8 +140,10 @@ export async function resolveServableApp(storage: Storage, target: string): Prom
  * reason matters to one caller only: a signed-out one, whom an app that is owner-only and not hidden
  * asks to sign in, because the owner's own page sends its first call without a session.
  *
- * Not a deactivated owner: their credentials end and their published pages stay
- * (docs/it-adoption/07-security.md, Deprovisioning). An app with no published version answers null.
+ * A closed account does not hide its apps unless the node does so (moderation.hide_closed_content; then
+ * storage/withheld-state.ts marks them): elsewhere the credentials end and the published pages stay
+ * (docs/it-adoption/07-security.md, Deprovisioning). An app with no published version answers null, except
+ * one of such an account or one a moderator decided against.
  */
 export async function appClosureOf(
   storage: Pick<Storage, 'findClosedApps'>, app: Pick<AppRecord, 'ownerName' | 'filename'>,

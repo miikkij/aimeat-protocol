@@ -1176,6 +1176,7 @@
       "/views/support.js": "/views/support.js",
       "/views/booking-confirm.js": "/views/booking-confirm.js",
       "/views/report-mail-stop.js": "/views/report-mail-stop.js",
+      "/views/report.js": "/views/report.js",
       "/views/build-story.js": "/views/build-story.js",
       "/views/business.js": "/views/business.js",
       "/views/changelog.js": "/views/changelog.js",
@@ -1307,7 +1308,7 @@
     // trip in front of every date on the screen.
     import { loadDisplayPrefs, onPrefsChange } from '/js/display-prefs.js';
     import { initThemeSystem, setTheme } from '/js/theme.js';
-    import { siteLink, signInFirst, signedInOnly, customerNode, devLinksShown } from '/js/site.js';
+    import { siteLink, signInFirst, signedInOnly, customerNode, devLinksShown, publicReports } from '/js/site.js';
     import { getSession, onAuthChange, showLoginModal } from '/js/services/auth.js';
     // Loaded here and not first by the page that needs it: what this browser kept before its keys named
     // a person is settled at the load, before anybody else can sign in.
@@ -1471,6 +1472,9 @@
       // The page the stop link of a mailed compliance report opens, with no account: one button
       // (services/compliance-report/report-mail.ts). In data/spa-page-paths.ts too, or F5 is a 404.
       '/v1/report-mail-stop': () => import('/views/report-mail-stop.js'),
+      // Anybody reports content, with no account (moderation.public_reports). In data/spa-page-paths.ts
+      // too, or F5 is a 404.
+      '/v1/report':      () => import('/views/report.js'),
       // A signed record opened by its address: a browser comes here from GET /v1/attestations/:id
       // (routes/attestations.ts). In data/spa-page-paths.ts too, or F5 is a 404.
       '/v1/attestation-open': () => import('/views/attestation-open.js'),
@@ -2307,6 +2311,9 @@
       '/v1/connect-your-ai', '/v1/members', '/v1/help', '/v1/glossary', '/v1/transparency', '/v1/everything', '/v1/all',
     ]);
 
+    // The pages that show what one person shared: a workspace, a knowledge package, a data package, a page.
+    const SHARED_VIEWS = /^\/v1\/(publicworkspaceviewer|publicknowledgeviewer|dataset\/.+|portfolio\/.+)$/;
+
     function SiteFooter({ navigate }) {
       const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
       const go = (e, path) => { e.preventDefault(); navigate(path); };
@@ -2328,11 +2335,21 @@
             <div class="site-footer-row">
               <a href=${getLocale() === 'en' ? '/v1/privacy' : '/v1/privacy/' + getLocale()}>${tr('footer.privacy', 'Privacy')}</a>
               <a href=${getLocale() === 'en' ? '/v1/terms' : '/v1/terms/' + getLocale()}>${tr('footer.terms', 'Terms')}</a>
+              ${publicReports() && html`<a href="/v1/report" onClick=${(e) => go(e, '/v1/report')}>${tr('footer.report', 'Report content')}</a>`}
             </div>
           </footer>`;
       }
       const signedOutDoor = location.pathname === '/v1/profile' && !session;
-      if (!FOOTER_ROUTES.has(location.pathname) && !signedOutDoor) return null;
+      if (!FOOTER_ROUTES.has(location.pathname) && !signedOutDoor) {
+        // A page one person made and anybody reads: on a node that takes reports without an account it
+        // ends with where to report it, filled in with the page's address.
+        if (!publicReports() || !SHARED_VIEWS.test(location.pathname)) return null;
+        const at = '/v1/report?url=' + encodeURIComponent(location.origin + location.pathname + location.search);
+        return html`
+          <footer class="site-footer">
+            <div class="site-footer-row"><a href=${at} onClick=${(e) => go(e, at)}>${tr('footer.report', 'Report content')}</a></div>
+          </footer>`;
+      }
       // On a node the store sold, the footer carries what the owner and a visitor need: help, the
       // AI transparency statement, the privacy policy and the terms. The marketing and developer
       // pages belong to the public site (Jouni v27 P3, the v10 rule "kehittäjälinkit pois
@@ -2345,6 +2362,7 @@
               <a href="/v1/transparency" onClick=${(e) => go(e, '/v1/transparency')}>${tr('footer.transparency', 'AI transparency')}</a>
               <a href=${getLocale() === 'en' ? '/v1/privacy' : '/v1/privacy/' + getLocale()}>${tr('footer.privacy', 'Privacy')}</a>
               <a href=${getLocale() === 'en' ? '/v1/terms' : '/v1/terms/' + getLocale()}>${tr('footer.terms', 'Terms')}</a>
+              ${publicReports() && html`<a href="/v1/report" onClick=${(e) => go(e, '/v1/report')}>${tr('footer.report', 'Report content')}</a>`}
             </div>
           </footer>`;
       }
@@ -2383,6 +2401,7 @@
                   a /v1/ address no view owns to the browser. */''}
             <a href=${getLocale() === 'en' ? '/v1/privacy' : '/v1/privacy/' + getLocale()}>${tr('footer.privacy', 'Privacy')}</a>
             <a href=${getLocale() === 'en' ? '/v1/terms' : '/v1/terms/' + getLocale()}>${tr('footer.terms', 'Terms')}</a>
+            ${publicReports() && html`<a href="/v1/report" onClick=${(e) => go(e, '/v1/report')}>${tr('footer.report', 'Report content')}</a>`}
             ${devLinksShown() && html`<a href="https://github.com/miikkij/aimeat-protocol" target="_blank" rel="noopener">GitHub</a>`}
           </div>
           ${/* For machines, and for the person who wants the contract. /v1/spec, /sitemap.md,

@@ -10,6 +10,7 @@
  *   import { registerCortexTools } from './cortex.js';
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-27 — Switching a cortex on asks the moderator's decision, and an operator's act against somebody's cortex asks a reason (consumer accounts phase 5).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller (security review portion 63, CB1).
  *   2026-12-26 — aimeat_cortex_install gives no upload address while the operator has cortex turned off
  *     (security review portion U8).
@@ -92,6 +93,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
+import { cortexActGate } from '../services/content-review/cortex-acts.js';
 
 export function registerCortexTools(
     mcp: McpServer,
@@ -326,6 +328,8 @@ export function registerCortexTools(
         },
         async ({ name }) => {
             const agentGaii = getAgentGaii();
+            const gate = await cortexActGate({ storage, config }, publishGate().caller.auth, name, 'on');
+            if (gate.refusal) return toolError(gate.refusal.code, gate.refusal.message);
             const out = await activateCortex({ storage, config }, agentCaller(await operatorAnswer()), name);
             if (!out.ok) {
                 return { content: [{ type: 'text' as const, text: refusalText(out.refusal, name) }], isError: true };
@@ -371,6 +375,8 @@ export function registerCortexTools(
         },
         async ({ name }) => {
             const agentGaii = getAgentGaii();
+            const gate = await cortexActGate({ storage, config }, publishGate().caller.auth, name, 'off');
+            if (gate.refusal) return toolError(gate.refusal.code, gate.refusal.message);
             const out = await deactivateCortex({ storage, config }, agentCaller(await operatorAnswer()), name);
             if (!out.ok) {
                 return { content: [{ type: 'text' as const, text: refusalText(out.refusal, name) }], isError: true };
@@ -415,6 +421,8 @@ export function registerCortexTools(
         async ({ name, force }) => {
             const agentGaii = getAgentGaii();
             // CORTEX_IN_USE while published apps load it, unless force (services/cortex/lifecycle.ts).
+            const gate = await cortexActGate({ storage, config }, publishGate().caller.auth, name, 'delete');
+            if (gate.refusal) return toolError(gate.refusal.code, gate.refusal.message);
             const out = await deleteCortex({ storage, config }, agentCaller(await operatorAnswer()), name, { force: force === true });
             if (!out.ok) {
                 return { content: [{ type: 'text' as const, text: refusalText(out.refusal, name) }], isError: true };

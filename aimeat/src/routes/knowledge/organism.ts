@@ -6,6 +6,7 @@
  *   list packages shared with an organism, and read a package's reputation/quality signals.
  *   Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — clone_count leaves out a clone kept from the public (consumer accounts phase 5).
  *   2026-12-13 — The reputation's clone_count counts the derived-from rows the clone route wrote, not a
  *     derived-from link any package adds (security review 2026-12-13, F-b46ff1cfaf).
  *   2026-12-13 — The reputation read's last review is one made on the caller's own account's package
@@ -56,6 +57,7 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { reviewsOfOwnPackage } from '../../services/knowledge-record/review-reach.js';
 import { linkSourceCopies, isCloneRow } from '../../services/knowledge/package-links.js';
+import { packageWithheld } from '../../services/knowledge-record/package-copy.js';
 import { ensureConsentGranted } from '../../services/consent/write.js';
 
 export function registerOrganismRoutes(
@@ -212,7 +214,10 @@ export function registerOrganismRoutes(
     // relation derived-from raised the count (F-b46ff1cfaf, security review 2026-12-13).
     const incomingLinks = await storage.listLinks(manifestKey, { direction: 'incoming', relation: 'derived-from' });
     const linkSources = await linkSourceCopies(storage, config, incomingLinks);
-    const cloneCount = incomingLinks.filter(l => isCloneRow(l, linkSources.get(l), manifestKey)).length;
+    const cloneCount = incomingLinks.filter(l => {
+      const source = linkSources.get(l);
+      return isCloneRow(l, source, manifestKey) && !(source && packageWithheld(source));
+    }).length;
 
     // Citation quality
     const refs = value.references || [];

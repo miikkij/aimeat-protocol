@@ -14,6 +14,9 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-27 — With messages.one_until_accepted on, one message of an account of another node waits with a
+ *     person who has not accepted it, and the next one is refused with 409 AWAITING_ACCEPTANCE, as a blocked
+ *     one is (account-limits.ts; consumer accounts phase 5).
  *   2026-12-25 — A copied file is noted on the message as it is then (storeAttachmentOutcome).
  *   2026-12-24 — Nothing is stored for a recipient erased meanwhile, and the sending node is told there is no
  *     such recipient (security review, item 51.4a).
@@ -49,6 +52,8 @@ import { notify } from '../notify.js';
 import { parseGaiiLoose, isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { settleFirstContact } from '../contact/acceptance.js';
+import { awaitingAcceptanceWords, claimFirstMessage } from './account-limits.js';
+import { AWAITING_ACCEPTANCE } from '../message-record/awaiting-acceptance.js';
 import { whileAccountStands } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
 import { messagePreviewWithAttachments, conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
@@ -192,9 +197,13 @@ export async function receiveFederatedMessage(
     // First-contact gate is the OWNER's (they decide who may reach them and their agents).
     // A block on the sender's person holds back their agents and apps too; the sender is on the
     // signing node (SENDER_NOT_OF_PEER above), so its owner GHII names a person of that node.
-    if (await blockedSenderAccount(storage, deliveryGhii, String(message.senderGhii))) {
-        return { status: 403, body: error(config.nodeId, 'BLOCKED', 'Recipient is not accepting messages from this sender') };
-    }
+    // With one message until accepted, a block has the answer of a message that waits. The copy of a
+    // message to a member account is not asked: the node it came to first asked it there.
+    const oneUntilAccepted = config.messagesOneUntilAccepted && !memberCopy;
+    const blocked = (): IntakeAnswer => (oneUntilAccepted
+        ? { status: 409, body: error(config.nodeId, AWAITING_ACCEPTANCE, awaitingAcceptanceWords(recipientGhii)) }
+        : { status: 403, body: error(config.nodeId, 'BLOCKED', 'Recipient is not accepting messages from this sender') });
+    if (await blockedSenderAccount(storage, deliveryGhii, String(message.senderGhii))) return blocked();
     const answersThisSide = async (): Promise<boolean> => {
         // A first contact from a stranger is held. Three things are not that: a reason every message
         // is asked for (1, contact/acceptance.ts: the recipient accepted an agent of the sender's
@@ -235,15 +244,22 @@ export async function receiveFederatedMessage(
             && (await listOperatorGhiis(storage, config)).includes(deliveryGhii);
         return knownThread || fromOurSupport;
     };
+    const marks = { mailbox: mailboxMark, sender: await accountMark(storage, String(message.senderGhii)) };
+    // Refused before anything is stored. A message that arrived already is answered as before when the
+    // sending node repeats it, so its copy is looked up first.
+    if (oneUntilAccepted && !await storage.getDirectMessage(message.id, deliveryGhii)) {
+        const claim = await claimFirstMessage({ storage, config }, {
+            senderGhii: String(message.senderGhii), recipientGhii, mailboxGhii: deliveryGhii, messageId: message.id, marks, alsoAccepted: answersThisSide,
+        });
+        if (claim === 'refused') return blocked();
+        if (claim === 'gone') return noRecipient();
+    }
     const state = await settleFirstContact({ storage, config }, {
-        mailboxGhii: deliveryGhii, senderGhii: String(message.senderGhii), messageId: message.id, callerAccepts: answersThisSide,
-        marks: { mailbox: mailboxMark, sender: await accountMark(storage, String(message.senderGhii)) },
+        mailboxGhii: deliveryGhii, senderGhii: String(message.senderGhii), messageId: message.id, callerAccepts: answersThisSide, marks,
     });
     if (state === null) return noRecipient();
     // Blocked since the check above: the same answer as there.
-    if (state === 'blocked') {
-        return { status: 403, body: error(config.nodeId, 'BLOCKED', 'Recipient is not accepting messages from this sender') };
-    }
+    if (state === 'blocked') return blocked();
     const isRequest = state === 'pending';
 
     // Idempotent: a retried delivery must not create a duplicate inbox copy.

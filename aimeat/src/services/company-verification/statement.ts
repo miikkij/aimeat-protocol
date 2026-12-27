@@ -23,6 +23,8 @@
  * @usage const s = await issueCompanyStatement(deps, ownerGhii, companyId, { includeSignatories: false });
  * @version-history
  *   v1.3.0 — 2026-12-26 — checkCompanyStatement(): the refusal of a statement, asked before a call stores anything.
+ *   v1.3.0 — 2026-12-27 — While the owner's account is closed, the names are not disclosed (consumer
+ *     accounts phase 5).
  *   v1.2.0 — 2026-12-26 — A statement says that the account behind the company is not checked, and the names
  *     are no longer disclosed after the owner's account is erased (security review portion 79).
  *   v1.1.0 — 2026-12-06 — The signatories' names are disclosed beside the signed record, not inside it:
@@ -36,6 +38,7 @@ import type { CompanyVerification, DisclosedSignatory } from '../../models/compa
 import { isErasedPartyPseudonym } from '../../storage/erased-party.js';
 import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 import { createNodeAttestation, canonicalJson } from '../attestation/attestation.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
 import { currentChecks, signingRule, type CheckWire } from './view.js';
 
@@ -134,9 +137,10 @@ export async function companyStatementDisclosure(storage: Storage, att: { id: st
   const payload = (att.payload ?? {}) as { signing?: { confirmed_signatories?: number }; signatories_disclosure?: { digests?: string[] } };
   const digests = payload.signatories_disclosure?.digests ?? [];
   if (!digests.length) return null;
-  // The row an account erasure keeps for the bookkeeping counts as a deleted company here.
+  // The row an account erasure keeps for the bookkeeping counts as a deleted company here, and so does the
+  // company of a closed account while the account is closed.
   const company = att.reference ? await storage.getCompany(att.reference) : null;
-  const fields = company && !isErasedPartyPseudonym(company.ownerGhii) ? await storage.getCompanyVerification(company.id) : null;
+  const fields = company && !isErasedPartyPseudonym(company.ownerGhii) && !ownerWithheld(company.ownerGhii) ? await storage.getCompanyVerification(company.id) : null;
   const entries = (fields?.verification?.disclosures?.[att.id] ?? []).filter(d => digests.includes(signatoryDigest(d)));
   if (entries.length) return { signatories: entries.map(d => ({ ...publicEntry(d), salt: d.salt })), method: DISCLOSURE_METHOD };
   return {

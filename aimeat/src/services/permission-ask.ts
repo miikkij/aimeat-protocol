@@ -29,6 +29,7 @@
  *   const text = permissionAskText({ baseUrl: config.baseUrl, agentGaii, tool: 'aimeat_dm_send', words: ['messages:send'] });
  * @version-history
  *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
+ *   2026-12-27 — OPERATOR_WORDS holds operator:moderate (moderation in an operator's or a moderator's name).
  *   2026-12-14 — When the agent already holds the words and only the request's token lacks them
  *     (heldNotOnToken), permissionAskText and serviceAsk tell it to renew the token at
  *     POST /v1/auth/refresh, and allowAddressFor gives no address: the person has nothing left to allow.
@@ -54,6 +55,7 @@ import { heldNotOnTokenFor } from '../utils/request-context.js';
 import {
   isOutsideWildcard, scopeIsCovered, uncoveredScopes, OPERATOR_ADMIN_SCOPE, OPERATOR_ORGANISM_REPAIR_SCOPE, COMPLIANCE_READ_SCOPE,
   COMPLIANCE_WRITE_SCOPE, SURFACE_LAYOUT_WRITE_SCOPE, THEME_WRITE_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE,
+  OPERATOR_MODERATE_SCOPE,
 } from '../utils/scope-coverage.js';
 import { logger } from '../utils/logger.js';
 import { POWERFUL_AGENT_SCOPES } from '../config/posture.js';
@@ -71,7 +73,7 @@ import { sessionConfig } from '../auth/node-auth.js';
  */
 export const OPERATOR_WORDS: readonly string[] = [
   OPERATOR_ADMIN_SCOPE, OPERATOR_ORGANISM_REPAIR_SCOPE, COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE,
-  SURFACE_LAYOUT_WRITE_SCOPE, THEME_WRITE_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE,
+  SURFACE_LAYOUT_WRITE_SCOPE, THEME_WRITE_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE, OPERATOR_MODERATE_SCOPE,
 ];
 
 /** A permission the person may give with one press on the allow page. */

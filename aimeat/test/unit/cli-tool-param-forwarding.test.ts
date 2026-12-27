@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-27 — aimeat_app_delete's reason rides with `owner`, measured in query-value-refusals.test.ts.
  *   2026-12-25 — aimeat_ecosystem_app_revoke gets a PROBE_SETUP entry (security review, item E2.3).
  *   2026-12-25 — aimeat_admin_agents: the parameters of anchor and move_to_key ride on those two actions and are
  *     measured in ai-tools-inventory-dispatch.test.ts (security review, item E2.5).
@@ -547,6 +548,10 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
     aimeat_skill_list: {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',
         workspace_id: 'Same condition.',
+    },
+    aimeat_app_delete: {
+        reason: "Conditional, not dropped: it rides with `owner`, on the operator's DELETE /v1/admin/apps/:owner/:filename; an owner who "
+            + 'deletes their own app gives none. Measured in test/unit/query-value-refusals.test.ts.',
     },
     aimeat_app_transfer: {
         offered_at: "Conditional, not dropped: it rides only on action='accept', in the body of POST /v1/apps/{appId}/transfer/accept, "

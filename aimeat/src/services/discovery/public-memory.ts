@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public cross-owner memory discovery; keeps the page-count response contract.
  * @version-history
+ *   2026-12-27 — A closed account's records and those decided against are left out (consumer accounts phase 5).
  *   2026-12-26 — What the node keeps in public about an agent it hides is left out (known/agent-records.ts;
  *     consumer accounts phase 3).
  *   2026-12-26 The tool manifest of an app that opens for some is named to those people only, so the
@@ -22,6 +23,7 @@ import type { Storage } from '../../storage/interface.js';
 import { organismKeysCarried } from '../classification/group-shares-classification.js';
 import { withoutHiddenToolManifests, type ManifestReader } from '../app-rights/tools-manifest-reach.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
+import { withoutWithheldRecords } from '../known/withheld.js';
 
 export async function discoverMemory(storage: Storage, config: AimeatConfig, caller: string, opts: {
   prefix?: string; owner?: string; q?: string; limit: number; offset: number;
@@ -40,8 +42,7 @@ export async function discoverMemory(storage: Storage, config: AimeatConfig, cal
   // Before paging, so a page never comes back short because of what it may not show.
   const { kept } = await organismKeysCarried({ storage, config }, matching, caller);
   if (opts.readerIsOperator) return kept.slice(opts.offset, opts.offset + opts.limit);
-  const open = await withoutHiddenToolManifests(storage, kept, opts.reader ?? null);
-  if (!config.hideUnlistedAgents) return open.slice(opts.offset, opts.offset + opts.limit);
+  const open = await withoutHiddenToolManifests(storage, withoutWithheldRecords(kept), opts.reader ?? null);
   // An agent is read for each of its records, so only as many rows are asked about as the page needs.
   const end = opts.offset + opts.limit;
   const shown: typeof open = [];

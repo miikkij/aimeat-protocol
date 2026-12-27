@@ -31,6 +31,8 @@
  * @usage
  *   if (!(await datapackageReadable(storage, ownerGhii, pointer?.visibility, req.auth))) return null;
  * @version-history
+ *   v1.7.0 — 2026-12-27 — A closed account's public and members packages, and one decided against, open to nobody; an organism's, a
+ *     party's share and a contract go on (consumer accounts phase 5).
  *   v1.6.0 — 2026-12-22 — A principal of the owner reads one private package with the word for it,
  *     datapackage:read:<name>, and packageReadAsk says which words would open a refused one.
  *   v1.5.0 — 2026-11-02 — A party whose share reads what a public reader reads (`publicOnly`, the share of
@@ -60,6 +62,7 @@ import { parseAudience, audienceAllows, isNodeAccount, type AudienceAuth, type A
 import { localAccountName, isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { packageReadScope } from '../../utils/package-read-scope.js';
+import { packageWithheld } from '../stored-files/withheld-file.js';
 
 /** What a data package's `visibility` takes. */
 export const DATAPACKAGE_LEVELS: readonly AudienceLevel[] = ['private', 'members', 'organism', 'public'];
@@ -190,6 +193,10 @@ export async function datapackageReadable(
   if (readsAsPackageOwner(ownerGhii, reader, name)) return true;
   const audience = parseAudience(visibility ?? 'public');
   if (!audience || audience.level === 'private') return false;
+  // A public or members package of a closed account, or one a moderator decided against, is kept from
+  // everybody (stored-files/withheld-file.ts). A party's share and a contract were answered above, and an
+  // organism's package stays its members'.
+  if (audience.level !== 'organism' && packageWithheld(ownerGhii, name)) return false;
   return audienceAllows(storage, audience, reader);
 }
 

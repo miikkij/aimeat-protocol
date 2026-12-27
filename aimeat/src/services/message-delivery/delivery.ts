@@ -12,6 +12,8 @@
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   2026-12-27 -- A 409 AWAITING_ACCEPTANCE from the receiving node (a message of the sender waits there until
+ *     the person accepts it) is undeliverable at once, direct and through a hub (consumer accounts phase 5).
  *   2026-12-25 -- The retry rounds are numbered, so every account's waiting messages have their turn
  *     (F-de32764715), and no read receipt is made for the reader's own sent message (F-a8093bfd30; security
  *     review portion 59).
@@ -61,12 +63,21 @@ import { claimedSweep } from '../process-lease.js';
 import { livePeersOf } from '../peer/registry.js';
 import { relaySend } from '../federation/network/relay-send.js';
 import { emitMailboxChange } from '../message-record/mailbox-change.js';
+import { AWAITING_ACCEPTANCE } from '../message-record/awaiting-acceptance.js';
 
 export interface DeliveryCtx {
   config: AimeatConfig;
   storage: Storage;
   peers: Map<string, PeerInfo>;
 }
+
+/**
+ * Did the receiving node refuse because a message of this sender waits there already, or the person
+ * blocked them (account-limits.ts)? Not sent again by itself: the sender writes again once the person
+ * has answered. Any other 409 stays in the queue, as before.
+ */
+const waitsForAcceptance = (answer: { status: number; json?: unknown }): boolean =>
+  answer.status === 409 && (answer.json as { error?: { code?: unknown } } | undefined)?.error?.code === AWAITING_ACCEPTANCE;
 
 /** Build the canonical signed payload for a message delivery. Key order MUST match the receiver.
  *  `recipientGhii` is the ACTUAL recipient (may be an agent/eco GAII) — preserved so the recipient node
@@ -221,7 +232,7 @@ export async function deliverDirectMessage(
       await log('undeliverable', { httpStatus: resp.status, errorMessage: reason });
       return 'undeliverable';
     }
-    if (resp.status === 403 || resp.status === 400) {
+    if (resp.status === 403 || resp.status === 400 || waitsForAcceptance(resp)) {
       // Recipient blocked the sender (or policy denied), or the message is over the receiver's limits
       // (services/message-record/inbound-limits.ts) — terminal, do not retry: the same bytes get the same answer.
       const reason = (resp.json as { error?: { code?: string } } | undefined)?.error?.code ?? 'rejected';
@@ -267,7 +278,7 @@ async function deliverByRelay(
     await log('delivered', { httpStatus: out.status, errorMessage: `${held ? 'held' : 'relayed'}:${out.network}` });
     return 'delivered';
   }
-  if (out.status === 400 || out.status === 403 || out.status === 410) {
+  if (out.status === 400 || out.status === 403 || out.status === 410 || waitsForAcceptance(out)) {
     const reason = (out.json as { error?: { code?: string } } | undefined)?.error?.code ?? 'rejected';
     await storage.updateMessageDeliveryStatus(record.id, 'undeliverable', { error: reason });
     await log('undeliverable', { httpStatus: out.status, errorMessage: reason });

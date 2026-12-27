@@ -12,6 +12,7 @@
  *   - ALLOWED_CATEGORIES: whitelist validated on publish/update
  *
  * @version-history
+ *   2026-12-27 — An action's address asks readsAction (consumer accounts phase 5).
  *   2026-12-26 — The trust score and the number of actions are asked in services/catalogue/action-publish.ts,
  *     which POST /v1/catalogue asks too; no answer here changed (security review portion 63).
  *   2026-12-26 — PUT refuses a schema or an annotation over 64 000 characters only when it is larger than the stored one.
@@ -48,7 +49,7 @@ import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/catalogue/action-pacing.js';
 import { callerOf } from '../middleware/caller.js';
-import { seesAction } from '../services/cortex/action-reach.js';
+import { readsAction, seesAction } from '../services/cortex/action-reach.js';
 
 const ALLOWED_CATEGORIES = [
   'language', 'translation', 'analysis', 'generation', 'coding',
@@ -280,7 +281,7 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     const id = req.params.id as string;
 
     const action = await storage.getAction(id, gaii);
-    if (!action || !seesAction(askerOf(req), action)) {
+    if (!action || !(await readsAction(askerOf(req), action))) {
       res.status(404).json(error(config.nodeId, 'ACTION_NOT_FOUND', `Action not found: ${id}`));
       return;
     }

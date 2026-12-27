@@ -32,7 +32,9 @@ import type { PublishExposure } from './publish-exposure.js';
 /** The operator's columns: the hide and the search block, with who set them, when and why. */
 export function carriedOperatorState(live: AppRecord | null | undefined): Partial<AppRecord> {
   return {
-    operatorHidden: !!live?.operatorHidden,
+    // Not the hide a closed account or an upheld report gives the row as it is read (AppRecord.withheld):
+    // stored, it would outlive the closing or the decision.
+    operatorHidden: !!live?.operatorHidden && !live.withheld,
     operatorHiddenBy: live?.operatorHiddenBy,
     operatorHiddenAt: live?.operatorHiddenAt,
     operatorHideReason: live?.operatorHideReason,

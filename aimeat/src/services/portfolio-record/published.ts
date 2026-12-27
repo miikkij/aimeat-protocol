@@ -10,6 +10,8 @@
  * @structure PortfolioResolution · resolvePublishedPortfolio()
  * @usage const resolved = await resolvePublishedPortfolio(storage, username); if (resolved.ok && resolved.html) …
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The page of a closed account, or one a moderator decided against, answers as for a
+ *     name nobody has (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-26 — The settings come from portfolioConfigInForce, as the settings page reads them:
  *     a page switched off or limited in the newer record is off or limited here (security review U9).
  *   v1.0.0 — 2026-11-12 — Extracted from routes/portfolio.ts; agents through loadOwnerAgents.
@@ -17,6 +19,7 @@
 import type { Storage, GHIIRecord, AgentRecord } from '../../storage/interface.js';
 import { PORTFOLIO_HTML_KEY, portfolioConfigInForce } from './config.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 /** Result of resolving a username to their published portfolio. */
 export type PortfolioResolution =
@@ -34,12 +37,17 @@ export type PortfolioResolution =
  *
  * `no_agent` is gone as a reason: a welcome mat exists before its owner has an agent, and
  * refusing to serve it would make the first thing anyone builds here invisible.
+ *
+ * `readerOwner` is the account name of the reader when the caller knows it: the owner still opens a page
+ * a moderator decided against.
  */
 export async function resolvePublishedPortfolio(
-  storage: Storage, username: string,
+  storage: Storage, username: string, readerOwner?: string,
 ): Promise<PortfolioResolution> {
   const ghii = await storage.getGHIIByOwner(username);
-  if (!ghii) return { ok: false, reason: 'user_not_found' };
+  if (!ghii || (readerOwner !== ghii.username && contentWithheld(ghii.ghii, 'portfolio', ghii.ghii))) {
+    return { ok: false, reason: 'user_not_found' };
+  }
 
   const agents = await loadOwnerAgents(storage, username);
   const candidates = [...agents.map(a => a.gaii), ghii.ghii];

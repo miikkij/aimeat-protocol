@@ -15,6 +15,8 @@
  * @structure listedOrganisms(deps, auth, params) → OrganismRecord[]
  * @usage const organisms = await listedOrganisms({ storage, config }, req.auth, { visibility, member });
  * @version-history
+ *   2026-12-27 — Nobody but its members and the operator is listed an organism of a closed account, or a closed
+ *     member of another one (place/withheld.ts, consumer accounts phase 5).
  *   2026-12-16 — An outsider lists only the organisms they are a member of (federation phase D.1).
  *   v1.1.0 — 2026-11-14 — A member list carries the archived organisms only for the owner or the
  *     operator in person; an agent gets the list aimeat_organism_list gives it (parity section
@@ -30,6 +32,8 @@ import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/
 import { organismsAdmitting } from '../place/agent-access.js';
 import { isOperatorCaller } from '../operator/override.js';
 import { isExternalAccount } from '../account/external.js';
+import { organismAsSeenBy } from '../place/withheld.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 /** What a caller who is neither the member asked about nor an operator browses: the same two
  *  visibilities the directory indexes (services/catalogue/directory.ts). */
@@ -60,7 +64,10 @@ export async function listedOrganisms(
     // private organism of the node to an anonymous caller. Only an operator browses past that.
     const asked = params.visibility || 'public';
     if (!params.member && !operator && !BROWSABLE_VISIBILITIES.has(asked)) return [];
-    const organisms = await storage.listOrganisms({
+    // Somebody else's list of a closed account is the list of a name nobody has.
+    if (!selfOrOperator && ownerWithheld(memberBare)) return [];
+    const stored = await storage.listOrganisms({
+        leaveOutWithheld: !selfOrOperator,
         type: params.type,
         city: params.city,
         interest: params.interest,
@@ -77,6 +84,8 @@ export async function listedOrganisms(
         // AI-facing material assembly (services/archive/archive.ts), as aimeat_organism_list leaves it out.
         archived: (params.member && selfOrOperator && isOwnerInPerson(auth)) ? 'include' : 'exclude',
     });
+    const reader = auth && !isAnonymousPrincipal(auth) ? auth.owner : null;
+    const organisms = operator ? stored : stored.map(o => organismAsSeenBy(o, reader));
 
     // A member list leaves out, for an agent, an organism that does not admit it, as
     // aimeat_organism_list does: its name is its own (services/place/agent-access.ts). Not an agent:

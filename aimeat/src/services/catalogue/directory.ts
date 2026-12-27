@@ -13,6 +13,8 @@
  *   - nodeDirectory(): the service this node runs, for a surface that is built without it
  *
  * @version-history
+ *   2026-12-27 — No search and no count shows a closed account, or its organisms; the index keeps the row, so it
+ *     is back when the account opens (standing(); consumer accounts phase 5).
  *   2026-12-26 — rebuildIndex() reads every organism, in pages; it had read the 20 newest. search() reads
  *     the matched organisms again many at a time (security review U4-16; Jouni, 2026-12-26).
  *   2026-12-26 — A profile record is used only at a level its reader may read: a public one for anyone, one
@@ -39,6 +41,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { GHIIRecord, MemoryRecord, OrganismRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { ownerWithheld } from '../../storage/withheld.js';
+import { organismAsSeenBy, organismWithheld } from '../place/withheld.js';
 
 export interface DirectoryEntry {
   entryType?: 'person' | 'organism';  // defaults to 'person' for backward compat
@@ -203,9 +207,13 @@ interface ProfileRecords { interests?: MemoryRecord; location?: MemoryRecord }
  * One row of the index: the entry as a reader with an account here sees it, and as anyone else does.
  * A person's row also has what search() reads again before it serves them, kept beside the entries
  * because they are served and an agent's GAII is no part of them: the person, and the identity that
- * holds the federation consent putting them here (their own GHII, or the agent's GAII).
+ * holds the federation consent putting them here (their own GHII, or the agent's GAII). An organism's row
+ * has its id and creator, which say whether it is kept from the public.
  */
-interface IndexedEntry { forAccounts: DirectoryEntry; forAnyone: DirectoryEntry; person?: ListedPerson; consentHolder?: string }
+interface IndexedEntry {
+  forAccounts: DirectoryEntry; forAnyone: DirectoryEntry; person?: ListedPerson; consentHolder?: string;
+  organism?: Pick<OrganismRecord, 'id' | 'creatorGhii'>;
+}
 
 const forReader = (row: IndexedEntry, reader: DirectoryReader): DirectoryEntry => (reader.accountReader ? row.forAccounts : row.forAnyone);
 
@@ -274,11 +282,11 @@ function personRow(person: ListedPerson, records: ProfileRecords, consentHolder:
   };
 }
 
-/** The entry of an organism the directory lists; null for a private or an archived one. */
-function organismEntry(org: OrganismRecord): DirectoryEntry | null {
+/** The index row of an organism the directory lists; null for a private or an archived one. */
+function organismRow(org: OrganismRecord): IndexedEntry | null {
   if (org.visibility === 'private' || org.archived) return null;
   const interests = textsOf(org.interests);
-  return {
+  const entry: DirectoryEntry = {
     entryType: 'organism',
     ghii: `organism:${org.id}`,  // synthetic GHII for organisms
     displayName: org.name,
@@ -286,7 +294,7 @@ function organismEntry(org: OrganismRecord): DirectoryEntry | null {
     interests,
     ...placeOf(org.location),
     organismId: org.id,
-    memberCount: org.members.length,
+    memberCount: organismAsSeenBy(org, null).members.length,
     joinPolicy: org.joinPolicy,
     semantic: {
       '@context': { schema: 'https://schema.org/' },
@@ -296,7 +304,12 @@ function organismEntry(org: OrganismRecord): DirectoryEntry | null {
       ...(interests.length > 0 ? { 'schema:knowsAbout': interests } : {}),
     },
   };
+  return { forAccounts: entry, forAnyone: entry, organism: { id: org.id, creatorGhii: org.creatorGhii } };
 }
+
+/** Is the person's account, or the organism's creator's, closed, so that no answer shows the row? */
+const rowWithheld = (row: IndexedEntry): boolean =>
+  (row.person ? ownerWithheld(row.person.ghii.ghii) : !!row.organism && organismWithheld(row.organism));
 
 /** Does the entry pass every filter of the search. Text is compared whatever its letter case. */
 function matchesSearch(entry: DirectoryEntry, opts: DirectorySearchOpts): boolean {
@@ -435,8 +448,8 @@ export class DirectoryService {
       const organisms = await this.storage.listOrganisms({ archived: 'exclude', page, perPage: ORGANISMS_PER_READ });
       for (const org of organisms) {
         // Only index public and listed organisms
-        const entry = organismEntry(org);
-        if (entry) newIndex.set(entry.ghii, { forAccounts: entry, forAnyone: entry });
+        const row = organismRow(org);
+        if (row) newIndex.set(row.forAnyone.ghii, row);
       }
       if (organisms.length < ORGANISMS_PER_READ) break;
     }
@@ -448,13 +461,18 @@ export class DirectoryService {
     logger.info('Directory index rebuilt', { entries: newIndex.size });
   }
 
+  /** The rows an answer may show: every one but those of closed accounts, which stay in the index. */
+  private standing(): IndexedEntry[] {
+    return [...this.index.values()].filter(row => !rowWithheld(row));
+  }
+
   /** Search the directory */
   async search(opts: DirectorySearchOpts): Promise<DirectorySearchResult> {
     const page = Math.max(1, opts.page ?? 1);
     const perPage = Math.min(100, Math.max(1, opts.perPage ?? 50));
 
     // Collect all entries that match filters
-    const matched = [...this.index.values()].filter(row => matchesSearch(forReader(row, opts), opts));
+    const matched = this.standing().filter(row => matchesSearch(forReader(row, opts), opts));
 
     // The index is a cache of decisions people make, so each is read again before anyone is served,
     // whether or not a rebuild has happened yet: the consent that lists a person, the level of their
@@ -529,8 +547,7 @@ export class DirectoryService {
     const now = rows.map((row): IndexedEntry | null => {
       if (row.person) return personRow(row.person, records.get(row.person.ghii.ghii) ?? {}, row.consentHolder!);
       const org = organisms.get(row.forAnyone.organismId!);
-      const entry = org && organismEntry(org);
-      return entry ? { forAccounts: entry, forAnyone: entry } : null;
+      return org ? organismRow(org) : null;
     });
     now.forEach((row, i) => {
       const key = rows[i].forAnyone.ghii;
@@ -563,8 +580,9 @@ export class DirectoryService {
     const interestCounts = new Map<string, number>();
     const cityCounts = new Map<string, number>();
     let totalOrganisms = 0;
+    const rows = this.standing();
 
-    for (const entry of [...this.index.values()].map(row => forReader(row, reader))) {
+    for (const entry of rows.map(row => forReader(row, reader))) {
       if (entry.entryType === 'organism') totalOrganisms++;
       for (const interest of entry.interests) {
         interestCounts.set(interest, (interestCounts.get(interest) ?? 0) + 1);
@@ -585,7 +603,7 @@ export class DirectoryService {
       .slice(0, 20);
 
     return {
-      totalPeople: this.index.size - totalOrganisms,
+      totalPeople: rows.length - totalOrganisms,
       totalOrganisms,
       topInterests,
       topCities,

@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
 const KINDS = ['refusal', 'operator', 'incident', 'team', 'trail', 'gateway', 'agent', 'stop', 'finding', 'ops'] as const;
-const ALERTS = ['security_incident', 'usage_watch_finding', 'agents_stopped', 'export_failed', 'node_degraded', 'certificate_failed', 'hook_action_missing', 'job_failed'] as const;
+const ALERTS = ['security_incident', 'usage_watch_finding', 'agents_stopped', 'export_failed', 'node_degraded', 'certificate_failed', 'hook_action_missing', 'job_failed', 'content_reported'] as const;
 const CHANNELS = ['off', 'bell', 'email', 'digest'] as const;
 
 export const eventTargetTools = [

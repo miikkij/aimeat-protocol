@@ -53,7 +53,7 @@ import { digestText } from './sweeps.js';
 
 export const OPERATOR_ALERTS = [
     'security_incident', 'usage_watch_finding', 'agents_stopped', 'export_failed', 'node_degraded',
-    'certificate_failed', 'hook_action_missing', 'job_failed',
+    'certificate_failed', 'hook_action_missing', 'job_failed', 'content_reported',
 ] as const;
 export type OperatorAlert = typeof OPERATOR_ALERTS[number];
 export const ALERT_CHANNELS = ['off', 'bell', 'email', 'digest'] as const;
@@ -67,7 +67,7 @@ export type AlertChannel = typeof ALERT_CHANNELS[number];
 export const ALERT_DEFAULTS: Readonly<Record<OperatorAlert, AlertChannel>> = {
     security_incident: 'email', node_degraded: 'email',
     usage_watch_finding: 'bell', agents_stopped: 'bell', export_failed: 'bell',
-    certificate_failed: 'bell', hook_action_missing: 'bell', job_failed: 'off',
+    certificate_failed: 'bell', hook_action_missing: 'bell', job_failed: 'off', content_reported: 'bell',
 };
 
 export const OPERATOR_ALERTS_KEY = 'security.operator-alerts';

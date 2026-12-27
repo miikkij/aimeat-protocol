@@ -27,6 +27,8 @@
  *   const h = await fileHandleFor(storage, config, `${ownerGhii}/${key}`, { gaii: agentGaii });
  *   if (h.access !== 'granted') return refuse(h.reason);
  * @version-history
+ *   v1.6.0 — 2026-12-27 — A closed account's public and members files resolve as refused to other accounts
+ *     without a share or a consent (consumer accounts phase 5).
  *   v1.5.0 — 2026-12-13 — resolveFileRef answers a caller of another account one 'denied' /
  *     'not_permitted' for a missing, refused or hidden file alike, so it no longer says which keys
  *     another account holds; the account and its own agents keep the exact verdict (review in
@@ -66,6 +68,7 @@ import { ownExtensionFileKey } from '../component-address/address.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { MailboxReader } from '../owner/mailbox-reads.js';
 import { mailboxAttachmentReadable } from '../mailbox/attachment-read.js';
+import { readTierOf } from '../stored-files/withheld-file.js';
 
 /** A handle for one of the caller's OWN files may live an hour (parity with GET /v1/storage?mode=handle). */
 export const OWN_HANDLE_TTL_SECONDS = 3600;
@@ -98,6 +101,8 @@ export interface ResolvedFileRef {
     file?: StorageFileRecord;
     /** Machine-readable cause on a non-granted verdict. */
     reason?: string;
+    /** Only the file's public or members visibility let the caller in (services/stored-files/download-token.ts `open`). */
+    open?: boolean;
 }
 
 export interface FileHandle {
@@ -207,11 +212,14 @@ async function resolveFileRefExact(
     // An attachment of a message the caller may read in its owner's name is read with the message;
     // every other file goes through the guard (mailbox/attachment-read.ts).
     const viaMailbox = !own && accessor.mailbox ? await mailboxAttachmentReadable(storage, accessor.mailbox, gaii, key) : false;
+    // A closed account's public file is read as a private one: a share or a consent still opens it.
+    const tier = readTierOf(gaii, key, file.visibility, accessor.owner ?? localAccountName(accessor.gaii));
     const decision = viaMailbox ? { allowed: true, reason: 'mailbox_attachment' } : await authorizeRead(storage, config, {
         ownerGaii: gaii,
         accessorGaii: accessor.gaii,
         resourceKey: `storage:${key}`,
-        visibility: file.visibility,
+        visibility: tier,
+        ...(tier !== file.visibility ? { noAudit: true } : {}),
         groupId: file.groupId,
         workspaceRef: file.workspaceRef,
         accessorSub: accessor.sub,
@@ -229,7 +237,8 @@ async function resolveFileRefExact(
         return { access: 'missing', ref: canonical, ownerGaii: gaii, key, reason: 'not_found' };
     }
 
-    return { access: 'granted', ref: canonical, ownerGaii: gaii, key, file: shown };
+    const open = decision.reason === 'public_data' || decision.reason === 'members_data';
+    return { access: 'granted', ref: canonical, ownerGaii: gaii, key, file: shown, open };
 }
 
 /**
@@ -258,7 +267,7 @@ export async function handleFromResolved(
     const ttl = resolved.ownerGaii === accessorGaii ? OWN_HANDLE_TTL_SECONDS : FOREIGN_HANDLE_TTL_SECONDS;
     // Bound to this version of the file: a write under the key after the mint is not served by it.
     const token = await generateDownloadToken(
-        { sub: file.ownerGaii, key: file.key, mimeType: file.mimeType, size: file.size, version: file.createdAt },
+        { sub: file.ownerGaii, key: file.key, mimeType: file.mimeType, size: file.size, version: file.createdAt, ...(resolved.open ? { open: true } : {}) },
         ttl,
     );
     return {

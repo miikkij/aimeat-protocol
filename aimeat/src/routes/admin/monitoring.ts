@@ -13,6 +13,7 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2026-12-27 — The role routes give and take the moderator role too (consumer accounts phase 5).
  *   2026-12-25 — The backup file holds private actions too, so a restore brings them back.
  *   2026-12-24 — POST /v1/admin/federation/join: tier home_account and end.
  *   2026-12-24 — POST /v1/admin/federation/join takes tier home and name.
@@ -83,7 +84,8 @@ import { RoleGrantSchema, validateBody } from '../../models/schemas.js';
 import { randomBytes } from 'node:crypto';
 import { emitChange } from '../../services/event-bus.js';
 
-import { changeOperatorRole, type OperatorRoleChange } from '../../services/operators.js';
+import { changeModeratorRole, changeOperatorRole, type OperatorRoleChange } from '../../services/operators.js';
+import { MODERATOR_ROLE } from '../../utils/operator-account.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { joinAnyTier } from '../../services/home-link/join-tier.js';
 import { recordOperatorAction, recordOperatorAccess, recordOperatorNodeAct, recordFederationJoin, operatorActor } from '../../services/operator-record/access-audit.js';
@@ -106,24 +108,24 @@ export function adminMonitoringRouter(
     const router = Router();
 
     /** The operator trail for an operator role given or taken (services/operator-record/access-audit.ts). */
-    const recordRoleChange = async (auth: VerifiedToken, owner: string, action: 'grant' | 'revoke'): Promise<void> => {
+    const recordRoleChange = async (auth: VerifiedToken, owner: string, action: 'grant' | 'revoke', subject: string): Promise<void> => {
         const actorGaii = resolveIdentity(auth, config.nodeId);
         await recordOperatorAction(storage, config, {
             operatorGhii: ownerGhiiOf(actorGaii), actorGaii, ownerOf: `${owner}@${config.nodeId}`,
-            area: 'role', action, subject: 'operator',
+            area: 'role', action, subject,
         });
     };
 
     /** Answers a role change that was not made (services/operators.ts); false when it was made. */
-    const refuseRoleChange = (res: Response, owner: string, outcome: OperatorRoleChange): boolean => {
+    const refuseRoleChange = (res: Response, owner: string, outcome: OperatorRoleChange, role = 'operator'): boolean => {
         if (outcome === 'changed') return false;
         if (outcome === 'no-account') {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${owner}`));
             return true;
         }
         res.status(409).json(error(config.nodeId, 'CONFLICT', {
-            'has-role': `Owner "${owner}" already has operator role`,
-            'lacks-role': `Owner "${owner}" does not have operator role`,
+            'has-role': `Owner "${owner}" already has ${role} role`,
+            'lacks-role': `Owner "${owner}" does not have ${role} role`,
             'last-operator': 'The last operator cannot be revoked',
             'own-role': 'You cannot revoke your own operator role',
         }[outcome]));
@@ -393,32 +395,36 @@ export function adminMonitoringRouter(
         emitChange('config');
     });
 
-    // POST /v1/admin/roles/grant — grant operator role (operator only)
+    // The moderator role (services/moderation/staff.ts) opens the reports and the content, no setting.
+    const changeRole = (action: 'grant' | 'revoke', owner: string, role: string, caller: string): Promise<OperatorRoleChange> =>
+        (role === MODERATOR_ROLE ? changeModeratorRole(storage, action, owner) : changeOperatorRole(storage, action, owner, caller));
+
+    // POST /v1/admin/roles/grant — grant the operator or the moderator role (operator only)
     router.post('/v1/admin/roles/grant', requireAuth(), requireOperator(storage), validateBody(RoleGrantSchema, config.nodeId), async (req, res) => {
-        const { owner } = req.body ?? {};
-        if (refuseRoleChange(res, owner, await changeOperatorRole(storage, 'grant', owner, req.auth!.owner))) return;
+        const { owner, role } = req.body ?? {};
+        if (refuseRoleChange(res, owner, await changeRole('grant', owner, role, req.auth!.owner), role)) return;
         // The largest privilege change on a node leaves a record: the operator's usage row, a log
         // line and a line on the person's feed (QA audit S1-02).
-        await recordRoleChange(req.auth!, owner, 'grant');
+        await recordRoleChange(req.auth!, owner, 'grant', role);
 
         res.json(success(config.nodeId, {
             owner,
-            role: 'operator',
+            role,
             granted: true,
         }));
         emitChange('config');
     });
 
-    // POST /v1/admin/roles/revoke — take the operator role away (operator only)
+    // POST /v1/admin/roles/revoke — take the operator or the moderator role away (operator only)
     router.post('/v1/admin/roles/revoke', requireAuth(), requireOperator(storage), validateBody(RoleGrantSchema, config.nodeId), async (req, res) => {
-        const { owner } = req.body ?? {};
+        const { owner, role } = req.body ?? {};
         // The last operator and the caller's own role stay, so the node keeps an administrator.
-        if (refuseRoleChange(res, owner, await changeOperatorRole(storage, 'revoke', owner, req.auth!.owner))) return;
-        await recordRoleChange(req.auth!, owner, 'revoke');
+        if (refuseRoleChange(res, owner, await changeRole('revoke', owner, role, req.auth!.owner), role)) return;
+        await recordRoleChange(req.auth!, owner, 'revoke', role);
 
         res.json(success(config.nodeId, {
             owner,
-            role: 'operator',
+            role,
             revoked: true,
         }));
         emitChange('config');

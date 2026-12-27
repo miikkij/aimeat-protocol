@@ -22,6 +22,7 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-27 — appAgentInstances leaves out an instance kept from the public (consumer accounts phase 5).
  *   2026-12-26 — appAgentInstances leaves out an agent of the same cut name that another app's proposal
  *     made, and finds the name a proposal gives instead (security review U8).
  *   2026-12-25 — An instance's offer answers `price: null` without asking the node's version.
@@ -95,6 +96,7 @@ import { notifyTaskWaiting, waitReason } from '../task/start-notice.js';
 import { signInGateOf, accountAppReader } from '../app-access/read-gate.js';
 import type { AudienceAuth } from '../audience.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 /** The most deployed instances of one bundled agent the instances read lists (storage's own ceiling). */
 const APP_AGENT_INSTANCES_MAX = 500;
@@ -625,7 +627,7 @@ export async function appAgentInstances(
   const derived = (a: AgentRecord) => derivedNames.has(a.name) && !isAnotherAppsAgent(proposalsOf.get(a.owner) ?? [], a.name, appId, agentName);
   const candidates = all.filter(a => a.gaii === ownGaii
     || ((derived(a) || (a.name === agentName && a.owner === app.ownerName))
-      && !(a.tags ?? []).includes('unlisted')));
+      && !(a.tags ?? []).includes('unlisted') && !contentWithheld(a.owner, 'agent', a.gaii)));
 
   // An instance's activity is told as its owner shows their presence; hidden, it reads as offline and
   // its offers stay listed.

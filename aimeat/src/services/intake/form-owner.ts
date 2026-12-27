@@ -19,12 +19,16 @@
  *   POST /v1/intake/forms the two are the same identity, so nothing changes. A config another writer
  *   stored writes as that writer: a manager's own write as the manager, a restored form as its
  *   importer, which is what an owner restoring their own backup gets as well.
- * @structure IntakeFormRecordValue · formConfigOfRecord
+ * @structure IntakeFormRecordValue · formConfigOfRecord · formWithheld
  * @usage const cfg = formConfigOfRecord<IntakeFormConfig>(await readWorkspaceMetaRecord(...));
  * @version-history
+ *   2026-12-27 — formWithheld: a form of a closed account, or of an organism kept from the public, answers
+ *     its visitor as a form that does not exist (consumer accounts phase 5).
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08b round 15).
  */
-import type { MemoryRecord } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { ownerWithheld } from '../../storage/withheld.js';
+import { organismWithheld } from '../place/withheld.js';
 
 /** The part of a form config this rule reads. */
 export interface IntakeFormRecordValue { ownerGhii: string }
@@ -37,4 +41,11 @@ export function formConfigOfRecord<T extends IntakeFormRecordValue>(rec: Pick<Me
   const v = rec?.value;
   if (!rec || !v || typeof v !== 'object' || Array.isArray(v)) return null;
   return { ...(v as unknown as T), ownerGhii: rec.ownerGaii };
+}
+
+/** Is the form kept from its visitors: its owner's account is closed, or its organism is kept from the public? */
+export async function formWithheld(storage: Pick<Storage, 'getOrganism'>, org: string, form: IntakeFormRecordValue): Promise<boolean> {
+  if (ownerWithheld(form.ownerGhii)) return true;
+  const organism = await storage.getOrganism(org);
+  return !!organism && organismWithheld(organism);
 }

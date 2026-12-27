@@ -8,6 +8,7 @@
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
+ *   2026-12-27 — countAgents counts no agent of a closed account and none decided against (consumer accounts phase 5).
  *   2026-12-26 — deleteOwner takes the account's GHII, for an account without a profile (security review portion 59).
  *   2026-12-25 — An agent's empty permission list is read as empty, and createAgent stores no list when it
  *     is given none, both as on SQLite; updateGHII stores `semantic` (security review portion 58, C5).
@@ -75,6 +76,7 @@ import type { Agent, Ghii, Owner } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError, scopeListIs } from '../helpers.js';
 import { floorListOf } from '../../../scope-list.js';
+import { withheldForSql } from '../../../withheld-state.js';
 import { deleteOwnerCascade, cascadeDeleteIdentityData, settleDeletedAgentWorkDb } from './owner-cascade.js';
 import { lockBoardsOfDb } from './board-threads.js';
 import { clearGrantsToIdentityDb } from './grantee-erasure.js';
@@ -201,9 +203,9 @@ export const identityMethods = {
       .orderBy('disabledAt').limit(Math.max(0, Math.floor(opts.limit))).execute();
     return rows.map(r => r.name);
   },
-  async listOperatorNames(this: PostgresKyselyStorage, opts: { limit: number }): Promise<string[]> {
+  async listOperatorNames(this: PostgresKyselyStorage, opts: { limit: number; role?: 'operator' | 'moderator' }): Promise<string[]> {
     const rows = await this.db.selectFrom('Owner').select('name')
-      .where(sql<boolean>`'operator' = any("roles")`).where('disabledAt', 'is', null)
+      .where(sql<boolean>`${opts.role ?? 'operator'} = any("roles")`).where('disabledAt', 'is', null)
       .orderBy('name').limit(Math.max(0, Math.floor(opts.limit))).execute();
     return rows.map(r => r.name);
   },
@@ -321,10 +323,11 @@ export const identityMethods = {
     return (await q.orderBy(sql`"gaii" COLLATE "C"`).limit(limit).execute()).map(toAgentRecord);
   },
   async countAgents(this: PostgresKyselyStorage, seenAfterIso: string): Promise<{ total: number; seen: number }> {
+    const { accounts, ids } = withheldForSql('agent');
     const r = await this.db.selectFrom('Agent').select([
       sql<string>`count(*)`.as('total'),
       sql<string>`count(*) filter (where ${sql.ref('lastSeen')} > ${new Date(seenAfterIso)})`.as('seen'),
-    ]).executeTakeFirst();
+    ]).where(sql<boolean>`"owner" <> ALL(${accounts}::text[]) AND "gaii" <> ALL(${ids}::text[])`).executeTakeFirst();
     return { total: Number(r?.total ?? 0), seen: Number(r?.seen ?? 0) };
   },
   async updateAgent(this: PostgresKyselyStorage, gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> {

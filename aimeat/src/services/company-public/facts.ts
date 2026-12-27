@@ -23,6 +23,8 @@
  *   readPublicFactsRecord · readOwnFacts · factsAsText
  * @usage const facts = await readPublicFacts({ storage, config }, company);
  * @version-history
+ *   v1.1.0 — 2026-12-27 — A closed account's company has no public facts, so no slots and no booking either
+ *     (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { z } from 'zod';
@@ -33,6 +35,7 @@ import { signedInOnly } from '../../config/visibility.js';
 import { requiredText } from '../../models/input-limits.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { readerFor } from '../classification/reader.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 /** A refusal of this feature: the REST status and code, and a sentence for the caller. */
 export class CompanyPublicError extends Error {
@@ -193,7 +196,7 @@ export async function readPublicFacts(deps: CompanyPublicDeps, company: CompanyR
 
 /** readPublicFacts with the record's AI-provenance id, for the route that serves the facts. */
 export async function readPublicFactsRecord(deps: CompanyPublicDeps, company: CompanyRecord): Promise<{ facts: CompanyFacts; aiProvenanceId: string | null } | null> {
-  if (company.status !== 'active') return null;
+  if (company.status !== 'active' || ownerWithheld(company.ownerGhii)) return null;
   const stored = await deps.storage.getMemory(company.ownerGhii, publicFactsKey(company.slug));
   if (!stored) return null;
   const shown = await presentMemory(readerFor(deps, null), stored);

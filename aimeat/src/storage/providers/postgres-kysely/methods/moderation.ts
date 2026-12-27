@@ -7,6 +7,7 @@
  *   against the same tables. Covers flag CRUD + per-target summary aggregation, the appeal ledger, and
  *   the match lifecycle (create/get/list/update + expiry cleanup + per-profile cleanup).
  * @version-history
+ *   2026-12-27 — A flag's reviewNote (migration 0207), and listActionedTargets (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf; eraseModerationParty takes the flags on
  *     board posts, actions and apps too (security review portion 72, F-baa78e5a19).
  *   2026-12-25 — updateFlag and updateAppeal take `ifStatus`, a condition in the UPDATE (security review portion 61a, coherence C2).
@@ -28,6 +29,8 @@ function toFlag(r: Selectable<Flag>): FlagRecord {
     id: r.id, targetType: r.targetType as FlagRecord['targetType'], targetId: r.targetId, flaggedBy: r.flaggedBy,
     reason: r.reason as FlagRecord['reason'], description: r.description ?? undefined, status: r.status as FlagRecord['status'],
     reviewedBy: r.reviewedBy ?? undefined, reviewedAt: isoU(r.reviewedAt), createdAt: iso(r.createdAt),
+    ...(r.reviewNote ? { reviewNote: r.reviewNote } : {}), ...(r.reviewedAs ? { reviewedAs: r.reviewedAs as FlagRecord['reviewedAs'] } : {}),
+    ...(r.contentOwner ? { contentOwner: r.contentOwner } : {}),
   };
 }
 function toAppeal(r: Selectable<Appeal>): AppealRecord {
@@ -47,6 +50,7 @@ function theirsOf(identities: string[]): (expr: RawBuilder<unknown>) => RawBuild
 /** A flag's target is content of the account. `post("boardId", "postId")`, from the statement's WITH, is its board posts. */
 function onContent(theirs: (expr: RawBuilder<unknown>) => RawBuilder<boolean>): RawBuilder<boolean> {
   return sql<boolean>`(${theirs(sql`split_part("targetId", '::', 1)`)}
+    OR ${theirs(sql`COALESCE("contentOwner", '')`)}
     OR ("targetType" = 'app' AND ${theirs(sql`split_part("targetId", '/', 1)`)})
     OR ("targetType" = 'board_post' AND ("targetId" IN (SELECT "postId" FROM post) OR "targetId" IN (SELECT "boardId" || '::' || "postId" FROM post)))
     OR ("targetType" = 'action' AND "targetId" IN (SELECT "actionId" FROM "Action" WHERE ${theirs(sql`"providerGaii"`)})
@@ -58,7 +62,7 @@ export const moderationMethods = {
   async createFlag(this: PostgresKyselyStorage, r: FlagRecord): Promise<FlagRecord> {
     await this.db.insertInto('Flag').values({
       id: r.id, targetType: r.targetType, targetId: r.targetId, flaggedBy: r.flaggedBy, reason: r.reason,
-      description: r.description ?? null, status: r.status, createdAt: new Date(r.createdAt),
+      description: r.description ?? null, status: r.status, contentOwner: r.contentOwner ?? null, createdAt: new Date(r.createdAt),
     }).execute();
     return r;
   },
@@ -91,6 +95,10 @@ export const moderationMethods = {
     if (updates.status) data.status = updates.status;
     if (updates.reviewedBy) data.reviewedBy = updates.reviewedBy;
     if (updates.reviewedAt) data.reviewedAt = new Date(updates.reviewedAt);
+    // Written also when it is empty: a decision without a reason does not keep the reason of the one before.
+    if ('reviewNote' in updates) data.reviewNote = updates.reviewNote ?? null;
+    if (updates.reviewedAs) data.reviewedAs = updates.reviewedAs;
+    if (updates.contentOwner) data.contentOwner = updates.contentOwner;
     if (Object.keys(data).length === 0) return this.getFlag(id);
     let q = this.db.updateTable('Flag').set(data as never).where('id', '=', id);
     if (ifStatus !== undefined) q = q.where('status', '=', ifStatus);
@@ -104,6 +112,11 @@ export const moderationMethods = {
     if (opts?.targetType) q = q.where('targetType', '=', opts.targetType);
     const rows = await q.orderBy('createdAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     return rows.map(toFlag);
+  },
+  async listActionedTargets(this: PostgresKyselyStorage, opts: { limit: number }): Promise<Array<Pick<FlagRecord, 'targetType' | 'targetId'>>> {
+    const rows = await this.db.selectFrom('Flag').select(['targetType', 'targetId']).distinct().where('status', '=', 'actioned')
+      .limit(Math.max(0, Math.floor(opts.limit))).execute();
+    return rows.map(r => ({ targetType: r.targetType as FlagRecord['targetType'], targetId: r.targetId }));
   },
   async listFlagsFiledBy(this: PostgresKyselyStorage, identities: string[]): Promise<FlagRecord[]> {
     const rows = await this.db.selectFrom('Flag').selectAll().where(theirsOf(identities)(sql`"flaggedBy"`)).orderBy('createdAt', 'desc').execute();

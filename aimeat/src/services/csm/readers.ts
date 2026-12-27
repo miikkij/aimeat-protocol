@@ -10,20 +10,23 @@
  *
  *   Ruling 2 of 2026-11-07: a CSM the caller may not read answers as a missing one does. The lock row a
  *   CSM owns (its jsonSchemaKey, `csm.<name>`) carries its compiled schema, so that row follows the
- *   CSM's visibility too (csmLockHiddenFrom).
- * @structure isRegisteringAccount() · csmMayReadAs() · csmLockHiddenFrom() · csmOfKey() ·
- *   csmLockHiddenFromWriter() · writerAudienceAuth()
+ *   CSM's visibility too (csmLockRowShownTo).
+ * @structure isRegisteringAccount() · csmMayReadAs() · csmShownTo() · csmLockRowShownTo() ·
+ *   csmOfKey() · csmLockHiddenFromWriter() · writerAudienceAuth()
  * @usage
  *   if (await csmLockHiddenFromWriter(storage, key, lock.keyPattern, writerAudienceAuth(principal, targetGaii))) … // no lock for this writer
  * @version-history
+ *   2026-12-27 — csmShownTo and csmLockRowShownTo: a closed account's public and members CSM is shown to
+ *     nobody else, and its lock goes on judging writes (consumer accounts phase 5).
  *   2026-12-25 — isRegisteringAccount serves an MSM too; unchanged (security review portion 60, C3).
  *   v1.0.0 — 2026-11-08 — Initial: isRegisteringAccount and the read test moved here from csm/csm-service.ts,
  *     unchanged, plus the lock test for a writer (secaudit2026nov08b round 15,
  *     csm-family-decided-by-name-not-registering-account, memory-write-violations-describe-unreadable-csm-lock).
  */
 import type { Storage, CsmRecord } from '../../storage/interface.js';
-import { parseAudience, audienceAllows, type AudienceAuth } from '../audience.js';
+import { parseAudience, audienceAllows, isNodeAccount, type AudienceAuth } from '../audience.js';
 import { localAccountOf } from '../../utils/gaii.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 /**
  * Whether `account` is the account that registered the CSM: the same name, and that name's account was
@@ -54,14 +57,29 @@ export async function csmMayReadAs(storage: Storage, record: CsmRecord, auth: Au
 }
 
 /**
- * Whether the lock row at `keyPattern` is the one a CSM owns (its jsonSchemaKey) and this caller may
- * not read that CSM. Such a row answers as no lock to that caller, as the missing CSM would.
+ * Whether a public or members CSM is kept from this caller because its registering account is closed
+ * (services/moderation/withheld.ts). The registering account itself still reads it. This is a question
+ * of SHOWING the CSM. No function that decides a lock asks it: the lock of a closed account's CSM goes
+ * on judging the writes under it.
  */
-export async function csmLockHiddenFrom(storage: Storage, keyPattern: string, auth: AudienceAuth | null): Promise<boolean> {
-  if (!keyPattern.startsWith('csm.')) return false;
+async function csmWithheldFrom(storage: Storage, record: CsmRecord, auth: AudienceAuth | null): Promise<boolean> {
+  if (!ownerWithheld(record.registeredBy)) return false;
+  const level = parseAudience(record.visibility ?? 'public')?.level;
+  if (level !== 'public' && level !== 'members') return false;
+  const account = isNodeAccount(auth) ? auth?.owner : undefined;
+  return !(account && account === record.registeredBy && await isRegisteringAccount(storage, record, account));
+}
+
+/** May this caller see the CSM in a list or by its name? csmMayReadAs, less a closed account's CSM. */
+export async function csmShownTo(storage: Storage, record: CsmRecord, auth: AudienceAuth | null): Promise<boolean> {
+  return await csmMayReadAs(storage, record, auth) && !(await csmWithheldFrom(storage, record, auth));
+}
+
+/** May this caller see the lock row at `keyPattern`? The row a CSM owns is shown as the CSM is. */
+export async function csmLockRowShownTo(storage: Storage, keyPattern: string, auth: AudienceAuth | null): Promise<boolean> {
+  if (!keyPattern.startsWith('csm.')) return true;
   const record = await storage.getCsm(keyPattern.slice('csm.'.length));
-  if (!record || record.jsonSchemaKey !== keyPattern) return false;
-  return !(await csmMayReadAs(storage, record, auth));
+  return !record || record.jsonSchemaKey !== keyPattern || await csmShownTo(storage, record, auth);
 }
 
 /**

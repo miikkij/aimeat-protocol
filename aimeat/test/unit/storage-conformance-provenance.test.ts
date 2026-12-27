@@ -13,14 +13,17 @@
  *   the suite.
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-provenance.test.ts
  * @version-history
+ *   2026-12-27 — The public test leaves out what the node withholds (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import type { AiProvenance } from '../../src/models/ai-provenance-schemas.js';
+import { setWithheldState } from '../../src/storage/withheld-state.js';
+import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 const SQLITE_PATH = `./test/.conformance-provenance-${process.pid}.db`;
@@ -97,6 +100,66 @@ describe('findAiProvenanceByHash', () => {
             const bob = await storage.findAiProvenanceByHash(hash, { ownerGhii: `bob-${RUN}@node` });
             expect({ ids: names(bob.items.map(r => r.id)), total: bob.total }, name).toEqual({ ids: ['mine', 'open'], total: 2 });
             expect(await storage.findAiProvenanceByHash(hashOf('nobody said'), {}), name).toEqual({ items: [], total: 0 });
+        }
+    });
+});
+
+describe('the public test, while the node withholds an account or an item', () => {
+    afterEach(() => { setWithheldState([], []); setThisNodeId(null); });
+
+    it('counts no item of a closed account and no item decided against, and keeps the record another account\'s open item carries', async () => {
+        setThisNodeId('node');
+        const [alice, bob] = [`al-${RUN}`, `bo-${RUN}`];
+        for (const { name, storage } of provs) {
+            const ids: Record<string, string> = {};
+            for (const n of ['w-memory', 'w-quote', 'w-app', 'w-legal', 'w-post', 'w-guest', 'w-file', 'w-icon', 'w-both', 'w-bob']) ids[n] = await record(storage, n, 'al', { created: 1 });
+            const memory = (key: string, ownerGaii: string, id: string) => storage.setMemory({
+                key, ownerGaii, value: {}, visibility: 'public', tags: [], ttlHours: null, version: 1, createdAt: minute(1), updatedAt: minute(1), aiProvenanceId: id,
+            } as MemoryRecord);
+            const file = (key: string, id: string) => storage.createStorageFile({
+                key, ownerGaii: `${alice}@node`, visibility: 'public', mimeType: 'text/plain', size: 1, data: Buffer.from('x'), createdAt: minute(1), aiProvenanceId: id,
+            } as never);
+            const post = (id: string, authorGaii: string, rec: string) => storage.createPost({
+                id, boardId: `b-${RUN}`, authorGaii, title: 't', body: 'b', tags: [], reactions: {}, createdAt: minute(1), aiProvenanceId: rec,
+            } as never);
+            await memory('w.memory', `agent#${alice}@node`, ids['w-memory']);
+            await memory('w.it\'s', `${alice}@node`, ids['w-quote']);
+            await memory('w.both', `${alice}@node`, ids['w-both']);
+            await memory('w.both', `${bob}@node`, ids['w-both']);
+            await memory('w.bob', `${bob}@node`, ids['w-bob']);
+            await storage.createApp({
+                ownerGaii: `${alice}@node`, ownerName: alice, filename: 'tide.html', versionNumber: 1, forkable: true, mimeType: 'text/html', size: 1, data: Buffer.from('x'), createdAt: minute(1),
+                manifest: { name: 'Tide', description: 'd', version: '1.0.0', category: 'utility', tags: [], authorDisplay: 'a', usesCortex: [], legal: { privacy: { aiProvenanceId: ids['w-legal'] } } },
+                aiProvenanceId: ids['w-app'],
+            } as never);
+            await storage.createBoard({ id: `b-${RUN}`, name: 'b', visibility: 'public', ownerGaii: `${bob}@node`, allowedGaiis: [], createdAt: minute(1) });
+            await post(`p-${RUN}`, `${alice}@node`, ids['w-post']);
+            await post(`g-${RUN}`, `${bob}@node`, ids['w-guest']);
+            await file('notes.txt', ids['w-file']);
+            await file('apps/icons/tide.html', ids['w-icon']);
+
+            const all = Object.values(ids);
+            const shown = async () => names(await storage.publiclyLinkedProvenanceIds(all)).sort();
+            const without = (...gone: string[]) => Object.keys(ids).filter(n => !gone.includes(n)).sort();
+            expect(await shown(), name).toEqual(without());
+
+            setWithheldState([alice], []);
+            expect(await shown(), `${name}: a closed account`).toEqual(['w-bob', 'w-both', 'w-guest']);
+            expect((await storage.listAiProvenance({ ownerGhii: `${alice}@node`, publicOnly: true })).total, name).toBe(3);
+
+            const decided: Array<[string, string, string[]]> = [
+                ['memory', `agent#${alice}@node::w.memory`, ['w-memory']],
+                ['memory', `${alice}@node::w.it's`, ['w-quote']],
+                ['app', `${alice}/tide.html`, ['w-app', 'w-legal', 'w-icon']],
+                ['board_post', `p-${RUN}`, ['w-post']],
+                ['ai_provenance', ids['w-both'], ['w-both']],
+            ];
+            for (const [targetType, targetId, gone] of decided) {
+                setWithheldState([], [{ targetType, targetId }]);
+                expect(await shown(), `${name}: ${targetType} ${targetId}`).toEqual(without(...gone));
+            }
+            setWithheldState([], []);
+            expect(await shown(), `${name}: open again`).toEqual(without());
         }
     });
 });

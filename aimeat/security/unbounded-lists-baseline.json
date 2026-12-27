@@ -173,7 +173,7 @@
       "listAgents": 1
     },
     "src/routes/public-stats.ts": {
-      "listAgents": 2
+      "listAgents": 1
     },
     "src/routes/sitemaps.ts": {
       "listSubdomainSites": 1

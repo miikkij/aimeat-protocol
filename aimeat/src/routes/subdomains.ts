@@ -18,6 +18,8 @@
  *   2026-12-27 — The page of an app that is not open to anyone carries its layout (security review U4, decision 8).
  *   2026-12-26 — Whether an app is a page is the test the main address asks (utils/app-content-type.ts
  *     isHtmlApp), so an app published as XHTML carries the AI label, the badge and its protection here too.
+ *   2026-12-27 — The draft of a hidden app opens from no preview link; the app of a closed account opens for its
+ *     buyers only (consumer accounts phase 5).
  *   2026-12-26 — The company of an erased account is not found at its address (utils/company-served.ts,
  *     security review portion 79, lead 1).
  *   2026-12-26 — An app only its owner opens is private to the content label, as an app behind a code is.
@@ -253,6 +255,8 @@ import { appAccessGranted } from '../services/app/access-token.js';
 import { appIsOwnerOnly } from '../services/app-access/access.js';
 import { prefersMarkdown } from '../services/node-docs/markdown-negotiation.js';
 import { serveAppAgentFace } from '../services/app/agent-face.js';
+import { resolveBoughtApp } from '../services/app/bought-app.js';
+import { draftClosedToLinks } from '../services/app/draft-preview.js';
 import { formatMdLang } from '../services/app/format-md.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
 import { logger } from '../utils/logger.js';
@@ -503,7 +507,7 @@ async function serveDraftPreview(
     return;
   }
   const draft = await storage.getAppDraft(claim.sub, filename);
-  if (!draft) {
+  if (!draft || await draftClosedToLinks(storage, claim.sub, filename)) {
     sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'No draft to preview'));
     return;
   }
@@ -738,7 +742,8 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       return;
     }
 
-    const app = await resolveServableApp(storage, site.target);
+    // The app of a closed account still opens for its buyers, by the grant below (services/app/bought-app.ts).
+    const app = await resolveServableApp(storage, site.target) ?? await resolveBoughtApp(config, storage, site.target);
     if (!app) return notFound();
     // A gated app is served here only against a grant the APEX issued after it checked the access
     // code or the licence (services/app/access-token.ts). This origin holds no session, so the
@@ -749,7 +754,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     if (appIsRestricted(config, app)) {
       const grant = await originGrant(req, res, config, { cookie: APP_ACCESS_COOKIE, path: '/', verify: t => appAccessGranted(t, app.ownerName, app.filename, app) });
       if (grant === 'answered') return;
-      if (grant === 'refused') return unlockRedirect(req, res, config, app) ? undefined : notFound();
+      if (grant === 'refused') return !app.operatorHidden && unlockRedirect(req, res, config, app) ? undefined : notFound();
     }
 
     // Agent Face: an agent preferring text/markdown (Accept negotiation, or ?format=md) gets the

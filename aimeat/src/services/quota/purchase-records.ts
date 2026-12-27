@@ -31,6 +31,8 @@
  * @structure PURCHASE_ROOM_VALUES · SMALL_INPUT_BYTES · checkoutRoomRefusal · writeCheckout
  * @usage const out = await writeCheckout({ storage, config }, buyerGhii, key, session, () => putRecord(…), writer); if (!out.ok) …
  * @version-history
+ *   v1.4.0 — 2026-12-27 — With quota.per_account a full account is one whose person, agents and apps
+ *     together are at the quota (consumer accounts phase 5).
  *   v1.3.0 — 2026-12-26 — Checkouts opened at one moment near the quota share the room that is left; each
  *     one read the total before the others were stored (security review portion 72, F-1ce80856da).
  *   v1.2.0 — 2026-12-22 — The free checkout of an account holder in person makes room in the bin, as
@@ -43,6 +45,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isTodaysCheckout } from './bin-room.js';
 import { checkMemoryQuota } from './quota.js';
+import { memoryTotalsOf } from '../quota-record/account-scope.js';
 import { sizeWords } from './full-words.js';
 import { lockMemoryRoom, memoryRoom, valueBytesOf, writeInRoom, type RoomRefused, type RoomWriter } from './room.js';
 
@@ -81,7 +84,7 @@ async function judge({ storage, config }: Deps, holder: string, key: string, ses
       : { refused: `This checkout is free, and what you send with it is kept in your memory. ${quota.reason} Or send a smaller input.` };
   }
 
-  const totals = await storage.getMemoryTotals(holder);
+  const totals = await memoryTotalsOf({ storage, config }, holder);
   if (totals.keys < config.memoryMaxKeysPerAgent && totals.bytes + size <= config.memoryQuotaMb * 1024 * 1024) return { full: false };
 
   // The buyer's other sessions stand under the same prefix as this one.
@@ -120,7 +123,7 @@ export async function writeCheckout<T>(
     if (roomy.ok) return roomy;
   }
   return deps.storage.transaction(async () => {
-    await lockMemoryRoom(deps.storage, holder);
+    await lockMemoryRoom(deps, holder);
     const refused = await checkoutRoomRefusal(deps, holder, key, session);
     return refused ? { ok: false, reason: refused } : { ok: true, value: await write() };
   });

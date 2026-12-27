@@ -28,6 +28,8 @@
  * @structure RETURN_MAX_PER_RUN · RETURN_RUN_MS · ReturnResult · returnUntakenFiles
  * @usage const r = await returnUntakenFiles({ storage, config });
  * @version-history
+ *   v1.2.0 — 2026-12-27 — With quota.per_account the room in the database is the whole account's
+ *     (services/quota-record/account-scope.ts; consumer accounts phase 5).
  *   v1.1.0 — 2026-12-26 — Each store has its own turn, and a run has a limit (approved after security
  *     review portion 59).
  *   v1.0.2 — 2026-11-08 — The header says how a move keeps a change made during it (secaudit2026nov08b
@@ -42,7 +44,7 @@ import { storeTakesFile, type StoreTakes } from '../../storage/blob/store-takes.
 import type { StorageFileRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { getStorageTotalBytes } from './used-bytes.js';
+import { fileBytesOf, quotaKeyOf } from '../quota-record/account-scope.js';
 import { storeTargetOf } from './file-store-resolver.js';
 import type { FileStoreCtx } from './owner-file-store.js';
 import { takeTurns, type StoreWork } from './internal/store-turns.js';
@@ -77,16 +79,17 @@ export async function returnUntakenFiles(ctx: FileStoreCtx, opts: {
   const places = (await ctx.storage.countStorageFilesByStore()).filter(p => p.store !== 'database' && p.count > 0);
   const perFile = mbSetting(ctx.config?.storageMaxFileSizeMb);
   const quota = mbSetting(ctx.config?.storageQuotaMb);
-  // The bytes each owner keeps in the database, read once per owner and run and grown by each move.
+  // The bytes each owner, or each account counted together, keeps in the database, read once per run and grown by each move.
   const used = new Map<string, number>();
   /** Move one file, when the store does not take it and the database has room for it. */
   async function returnFile(r: ReturnResult, ownStore: boolean, f: StorageFileRecord): Promise<void> {
     const keep = () => { r.kept = (r.kept ?? 0) + 1; };
     let room = perFile;
     let inDatabase = 0;
+    const key = ctx.config ? quotaKeyOf(ctx.config, f.ownerGaii) : f.ownerGaii;
     if (ownStore && quota !== Infinity) {
-      inDatabase = used.get(f.ownerGaii) ?? await getStorageTotalBytes(ctx.storage, f.ownerGaii);
-      used.set(f.ownerGaii, inDatabase);
+      inDatabase = used.get(key) ?? await fileBytesOf(ctx, f.ownerGaii);
+      used.set(key, inDatabase);
       room = Math.min(room, quota - inDatabase);
     }
     if (f.size > room) { keep(); return; }
@@ -96,7 +99,7 @@ export async function returnUntakenFiles(ctx: FileStoreCtx, opts: {
       const out = await relocateStorageFile(ctx.storage, f.ownerGaii, f.key, null, room === Infinity ? {} : { maxDatabaseBytes: room });
       if (out === 'moved') {
         r.moved++;
-        if (ownStore) used.set(f.ownerGaii, inDatabase + f.size);
+        if (ownStore) used.set(key, inDatabase + f.size);
       } else if (out === 'too-large') keep();
     } catch (err) {
       r.failed++;
@@ -109,7 +112,7 @@ export async function returnUntakenFiles(ctx: FileStoreCtx, opts: {
   const results: ReturnResult[] = [];
   const work = places.map((place): StoreWork & { r: ReturnResult } => {
     const r: ReturnResult = { storeId: place.store, checked: 0, moved: 0, failed: 0 };
-    // A file in a person's own store is outside their quota (quota/quota.ts getStorageTotalBytes); one in
+    // A file in a person's own store is outside their quota (quota-record/account-scope.ts fileBytesOf); one in
     // the node's store is counted already, so only the per-file ceiling applies to it.
     const ownStore = place.store.startsWith('owner:');
     let takes: StoreTakes | undefined;

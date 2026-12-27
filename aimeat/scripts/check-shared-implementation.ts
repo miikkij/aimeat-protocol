@@ -172,7 +172,7 @@ const CEILINGS: Record<string, number> = {
     'src/mcp/chat-instances.ts': 2,
     'src/mcp/core-resources.ts': 3,
     'src/mcp/core.ts': 5,
-    'src/mcp/extensions.ts': 2,
+    'src/mcp/extensions.ts': 1,
     'src/mcp/memory-extended.ts': 1,
     'src/mcp/skills.ts': 1,
 };

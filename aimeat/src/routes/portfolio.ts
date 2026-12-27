@@ -9,6 +9,8 @@
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
  *   (both in services/portfolio-record/config.ts, re-exported here)
  * @version-history
+ *   2026-12-27 — The data and open routes name the reader, so an owner still opens a page a moderator
+ *     decided against (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/portfolio/data/:username says the same for a page switched off and for an account
  *     that does not exist.
  *   2026-12-26 — GET /v1/portfolio/members lists the members whose page the caller may open (security review
@@ -469,7 +471,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
    */
   router.get('/v1/portfolio/data/:username', optionalAuth(), async (req, res) => {
     const username = req.params.username as string;
-    const resolved = await resolvePublishedPortfolio(storage, username);
+    const resolved = await resolvePublishedPortfolio(storage, username, isNodeAccount(req.auth) ? req.auth!.owner : undefined);
     if (!resolved.ok) {
       // One answer for a page switched off and for no such account: whether it was made is its owner's.
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No portfolio is open at "${username}"`));
@@ -526,7 +528,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
    */
   router.post('/v1/portfolio/:username/open', requireAuth(), requireRole('owner'), async (req, res) => {
     const username = req.params.username as string;
-    const resolved = await resolvePublishedPortfolio(storage, username);
+    const resolved = await resolvePublishedPortfolio(storage, username, isNodeAccount(req.auth) ? req.auth!.owner : undefined);
     if (!resolved.ok || !resolved.html) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No page here.'));
       return;

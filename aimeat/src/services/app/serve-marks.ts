@@ -208,6 +208,7 @@ function infoMarkup(info: NonNullable<ServeMarksSpec['info']>): string {
     changesTitle: t('appInfoBadge.changes'),
     changes: news.changes.map((c) => (c.version ? `${c.what} (${c.version})` : c.what)),
     more: t('appInfoBadge.more'),
+    ...(info.reportUrl ? { report: { url: info.reportUrl, text: t('appInfoBadge.report') } } : {}),
     words: {
       draft: t('appInfoBadge.draft'),
       draftBy: t('appInfoBadge.draftBy'),
@@ -325,9 +326,9 @@ export interface ServeMarksSpec {
   /**
    * The app-info mark (utils/app-info-badge.ts): the app's public news, the owner's starting state for
    * the row, the catalogue link and the visitor's language. Absent when the owner switched it off or
-   * the caller serves no visible chrome.
+   * the caller serves no visible chrome. `reportUrl`: where a visitor reports the app.
    */
-  info?: { news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean; gated?: boolean };
+  info?: { news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean; gated?: boolean; reportUrl?: string };
   /**
    * The feedback mark (utils/app-feedback-badge.ts): the app's feedback page and the visitor's
    * language. Given only when the owner set the feedback channel to `on`; absent otherwise.

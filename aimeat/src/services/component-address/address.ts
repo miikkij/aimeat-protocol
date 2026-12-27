@@ -41,6 +41,8 @@
  *   withOwnerFields · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-27 — unknownCallRef: the name in the 404 of a three-segment call to an extension of a closed
+ *     account is the one a missing extension gets (consumer accounts phase 5).
  *   2026-12-26 — In an app that moved to another account, a plain name beside a plain record means the
  *     author's own where the app was made after the author took it (findForCode, cortexMeantInPage). A
  *     cortex asked for in full, `<owner>/<name>`, meets the plain record its account holds, so one
@@ -730,6 +732,14 @@ export async function extensionCallTarget(
   }
   if (OWNER_SEGMENT.test(a)) return { extRef: `${a}/${b}` };
   return { extRef: a, instanceId: b };
+}
+
+/**
+ * The extension name a three-segment call is answered with when nobody has an extension `<a>`: what
+ * extensionCallTarget ends in. A closed account's extension is refused with it (services/extension/invoke.ts).
+ */
+export function unknownCallRef(a: string, b: string): string {
+  return OWNER_SEGMENT.test(a) ? `${a}/${b}` : a;
 }
 
 /**

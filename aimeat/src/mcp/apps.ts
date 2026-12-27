@@ -11,6 +11,8 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-27 — aimeat_app_delete with `owner` takes the reason the app's owner is told (consumer accounts phase 5).
+ *   2026-12-27 — aimeat_app_draft_save of a hidden app answers without a preview link and says why (consumer accounts phase 5).
  *   2026-12-27 — aimeat_app_list and aimeat_app_get give the content risk marks of another account's app words,
  *     the news of the app among them.
  *   2026-12-26 — The answer says who may open the app (services/app-access/access.ts openToAnswer).
@@ -171,9 +173,10 @@ import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
 import { modelResponse } from '../services/app/data-model-report.js';
 import {
     appFilenameRefusal, resolveAppOwnerScope, resolveAppTargetScope, stageAppDraft, discardAppDraft,
-    publishAppDraft, deleteOwnedApp, operatorDeleteApp,
+    publishAppDraft, deleteOwnedApp,
 } from '../services/app/lifecycle.js';
 import { isSharedApp, levelName } from '../services/app-rights/dev-grant.js';
+import { deleteAppAsStaff } from '../services/content-review/app-acts.js';
 import { catalogueAppPage, cataloguePageBounds } from '../services/app/catalogue-page.js';
 import { roadmapGate } from '../services/app/roadmap.js';
 import { draftToPublish } from '../services/app/draft-to-publish.js';
@@ -471,8 +474,10 @@ export function registerAppsTools(
                 // POST .../draft/preview-token calls, so both return the app-origin URL when it is on.
                 const preview = await mintDraftPreview(storage, config,
                     { owner: scope.ownerName, ownerGhii: scope.ownerGhii, filename });
-                if ('refusal' in preview) {
-                    return { content: [{ type: 'text' as const, text: refusalText(preview.refusal) }], isError: true };
+                // The draft of a hidden app is saved and gets no link (APP_HIDDEN), and the note says why.
+                const noLink = 'refusal' in preview ? preview.refusal : null;
+                if (noLink && noLink.code !== 'APP_HIDDEN') {
+                    return { content: [{ type: 'text' as const, text: refusalText(noLink) }], isError: true };
                 }
                 logger.info(`App draft saved via MCP: ${filename}`, { by: agentGaii });
                 return {
@@ -484,9 +489,9 @@ export function registerAppsTools(
                             has_live_version: staged.hasLiveVersion,
                             live_version_number: staged.liveVersionNumber,
                             version: staged.manifest.version,
-                            preview_url: preview.preview_url,
-                            preview_expires_in_seconds: preview.expires_in_seconds,
-                            note: 'Draft saved — the LIVE app is unchanged. Open preview_url in a browser to test this next version on a real origin (mic/camera prompts work). When it is good, call aimeat_app_draft_publish to make it live; to throw it away call aimeat_app_draft_discard. To ship straight to live without staging, use aimeat_app_publish instead.',
+                            preview_url: 'refusal' in preview ? null : preview.preview_url,
+                            preview_expires_in_seconds: 'refusal' in preview ? null : preview.expires_in_seconds,
+                            note: noLink ? noLink.message : 'Draft saved — the LIVE app is unchanged. Open preview_url in a browser to test this next version on a real origin (mic/camera prompts work). When it is good, call aimeat_app_draft_publish to make it live; to throw it away call aimeat_app_draft_discard. To ship straight to live without staging, use aimeat_app_publish instead.',
                             ...servedMarksResponse(staged),
                             ...modelResponse(staged),
                         }),
@@ -801,7 +806,7 @@ export function registerAppsTools(
             inputSchema: zodShapeFor('aimeat_app_delete'),
             annotations: annotationsFor('aimeat_app_delete'),
         },
-        async ({ filename, version, owner }) => {
+        async ({ filename, version, owner, reason }) => {
             const agentGaii = getAgentGaii();
             const scope = await resolveAppOwnerScope(storage, config, agentGaii);
             if (!scope) {
@@ -809,7 +814,7 @@ export function registerAppsTools(
             }
 
             // Another account's app: only the node operator's agent, through the same function
-            // DELETE /v1/admin/apps/:owner/:filename runs (services/app/lifecycle.ts operatorDeleteApp).
+            // DELETE /v1/admin/apps/:owner/:filename runs (services/content-review/app-acts.ts deleteAppAsStaff).
             // `owner` is the operator's field whichever account it names, as on the CLI dispatch, which
             // sends every call with it to the operator route: an own app is deleted without it.
             const target = typeof owner === 'string' && owner.trim() ? localAccountName(owner.trim()) : null;
@@ -820,8 +825,8 @@ export function registerAppsTools(
                     return toolError('INVALID_INPUT', 'The operator deletes another account\'s app whole; leave version out.');
                 }
                 try {
-                    const gone = await operatorDeleteApp(storage, config, { owner: target, filename, operatorName: scope.ownerName });
-                    if (!gone) return toolError('NOT_FOUND', `App "${filename}" not found for owner "${target}"`);
+                    const out = await deleteAppAsStaff({ storage, config }, caller().auth, { owner: target, filename, by: scope.ownerName, reason });
+                    if (!out.ok) return toolError(out.code, out.message);
                     logger.info(`App of ${target} deleted by the operator via MCP: ${filename}`, { by: agentGaii });
                     // The REST route's answer, so the node MCP and the CLI dispatch answer alike.
                     return { content: [{ type: 'text' as const, text: JSON.stringify({

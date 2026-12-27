@@ -36,6 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { ERASURE_RESERVED_BY } from '../account/erasure-reservation.js';
+import { refreshWithheld } from '../moderation/withheld.js';
 import { logger } from '../../utils/logger.js';
 
 /** The record under `system@<nodeId>` that names what an erasure left: `<prefix><name>`. */
@@ -77,6 +78,7 @@ export async function reserveErasedName(storage: Storage, nodeId: string, p: Pen
   // transaction.
   await storage.createOwner({ name: p.name, displayName: '', publicKey: '', roles: [], createdAt: p.at });
   await storage.updateOwner(p.name, { disabledAt: p.at, disabledBy: ERASURE_RESERVED_BY });
+  await refreshWithheld();
   await storage.setMemory({
     key: `${ERASURE_PENDING_PREFIX}${p.name}`, ownerGaii: systemOwner(nodeId), value: p as unknown as Record<string, unknown>,
     visibility: 'private', tags: ['erasure'], ttlHours: null, version: 1, createdAt: p.at, updatedAt: p.at,

@@ -22,6 +22,8 @@
  *   if (!out.ok) → out.status, out.code, out.message, out.details
  * @version-history
  *   2026-12-27 — A tool of an app that was removed with its package is not listed (409 APP_REMOVED).
+ *   2026-12-27 — With moderation.hide_closed_content a tool of an app the operator hid is not listed (409 APP_HIDDEN;
+ *     consumer accounts phase 5).
  *   2026-12-26 — A tool of an app only its owner opens is not listed (409 APP_OWNER_ONLY).
  *   2026-12-26 — A new ODPS address that is not http or https is refused (INVALID_ODPS); one the listing has stays.
  *   2026-12-25 — writtenPacing refuses price_morsels without asking the node's version.
@@ -38,11 +40,12 @@ import { ProvenanceSchema, OdpsExtrasSchema, odpsAddressesNotWeb, odpsAddressWor
 import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { ensureInterfaceVersion } from '../app-record/tool-interfaces.js';
-import { ownerOnlyAppsAmong } from '../app-access/access.js';
+import { ownerOnlyAppsAmong, appClosureOf } from '../app-access/access.js';
 import { resolveToolManifestId } from '../app-tools-record/manifest-read.js';
 import { findExtension } from '../component-address/address.js';
 import { offeringDeliversData } from '../data-intermediation-rule/contract.js';
 import { dataListingRefusal } from '../data-intermediation-rule/gate.js';
+import { closedContentHidden } from '../../storage/withheld-state.js';
 import {
   type Offering, type ActionCommercial, type OfferingPlan, type UsageTerms,
   agentWorkCoordinate, appToolCoordinate, listAllOfferings, moveOffering, newOfferingId, putOffering,
@@ -149,6 +152,9 @@ async function appToolDraft({ storage }: Deps, owner: string, sellerGhii: string
   const appId = await resolveToolManifestId(storage, owner, sellerGhii, namedApp);
   if ((await ownerOnlyAppsAmong(storage, owner, [appId])).has(appId)) {
     return refuse(409, 'APP_OWNER_ONLY', `Only you open the app "${appId}", so nobody else could call its tools. Let more people open the app first (open_to), then list the tool`);
+  }
+  if (closedContentHidden() && (await appClosureOf(storage, { ownerName: owner, filename: appId }))?.operatorHidden) {
+    return refuse(409, 'APP_HIDDEN', `The operator of this server hid the app "${appId}", so its tools cannot be listed. Ask the operator about the app first`);
   }
   const manifestRec = await storage.getMemory(sellerGhii, appToolsKey(appId));
   if (!manifestRec) return refuse(404, 'NOT_FOUND', `App "${appId}" declares no tool manifest (${appToolsKey(appId)}) under your account`);

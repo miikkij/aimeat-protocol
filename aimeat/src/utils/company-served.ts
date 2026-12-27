@@ -17,12 +17,15 @@
  * @structure companyAtAddress(company)
  * @usage if (!companyAtAddress(company)) return companyNotFound();
  * @version-history
+ *   v1.1.0 — 2026-12-27 — A closed account's company has no address while the account is closed (consumer
+ *     accounts phase 5).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79, lead 1).
  */
 import type { CompanyRecord } from '../models/company-schemas.js';
 import { isErasedPartyPseudonym } from '../storage/erased-party.js';
+import { ownerWithheld } from '../storage/withheld.js';
 
-/** The company is active and its owner's account was not erased. */
+/** The company is active, and its owner's account is neither erased nor closed. */
 export function companyAtAddress(company: CompanyRecord | null | undefined): company is CompanyRecord {
-  return !!company && company.status === 'active' && !isErasedPartyPseudonym(company.ownerGhii);
+  return !!company && company.status === 'active' && !isErasedPartyPseudonym(company.ownerGhii) && !ownerWithheld(company.ownerGhii);
 }

@@ -177,6 +177,7 @@ export const appPublishTools = [
             filename: { type: 'string', required: true, description: "App filename to delete (your own owner's)." },
             version: { type: 'number', description: 'A specific version number. Omit to delete all versions.' },
             owner: { type: 'string', description: 'The node operator only: the account whose app to delete, when it is not your own. The whole app is deleted; version is refused with it.' },
+            reason: { type: 'string', description: 'With `owner`: why, in words the app\'s owner reads with the notice that it was deleted. Needed on a node that asks for a reason (moderation.binding_decisions).' },
         },
     },
     {

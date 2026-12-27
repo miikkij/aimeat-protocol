@@ -30,6 +30,8 @@
  *   const out = await createBoardPost({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-27 — removePostAsStaff, for the content review. On a node with moderation.binding_decisions an
+ *     operator removes somebody else's post there, with a reason (consumer accounts phase 5, rows 7 and 10).
  *   2026-12-25 — A post, a reply and a change of a post on a board the caller has no relation to answer
  *     as on a missing board (known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 — ownPost asks managesBoard: any agent of the board's owner holding social:write moderates
@@ -75,6 +77,7 @@ import { boardOrganismAudience, organismBoardAdmits, boardReadRefusal } from '..
 import { keepsBoard, managesBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from '../boards-read/keeper.js';
 import { knowsBoard } from '../boards-read/known-to.js';
 import { postForReader } from '../boards-read/posts-page.js';
+import { isOperatorCaller } from '../operator/override.js';
 import { BOARD_RULE_LIMITS } from './write.js';
 import { accountLimiter } from '../account/limits.js';
 
@@ -361,6 +364,10 @@ async function ownPost(
     if (!wrotePost(post, caller.gaii) && !(await knowsBoard(deps, board, caller))) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Post not found: ${at.postId}` };
     }
+    if (deps.config.bindingDecisions && !wrotePost(post, caller.gaii) && !managesBoard(board, caller)
+        && caller.auth?.sub && await isOperatorCaller(deps.storage, { ...caller.auth, sub: caller.auth.sub })) {
+        return { ok: false, status: 400, code: 'REASON_REQUIRED', message: 'On this server an operator decides about somebody else\'s post with a reason its author reads: POST /v1/moderation/decisions, or aimeat_admin_content_decide, with type "board_post" and the post id.' };
+    }
     if (!wrotePost(post, caller.gaii) && !managesBoard(board, caller)
         && !(await operatorActsOnBoard(deps, caller.auth, board, action))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: refusal };
@@ -377,6 +384,14 @@ async function removePost(deps: { storage: Storage }, board: BoardRecord, postId
         }
     });
     emitChange('boards');
+}
+
+/** Remove a post for a moderator of the node (services/content-review/kinds.ts), who has been admitted already. False: no such post. */
+export async function removePostAsStaff(deps: { storage: Storage }, boardId: string, postId: string): Promise<boolean> {
+    const board = await deps.storage.getBoard(boardId);
+    if (!board || !(await deps.storage.getPost(boardId, postId))) return false;
+    await removePost(deps, board, postId);
+    return true;
 }
 
 /** Delete a post. Its author, the board's keeper or an operator may. */

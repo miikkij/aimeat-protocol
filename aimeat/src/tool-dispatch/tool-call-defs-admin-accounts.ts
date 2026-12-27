@@ -12,7 +12,7 @@
  *   v1.0.0 -- 2026-12-24 -- Extracted from tool-call-defs-core.ts (max-file-lines).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalArray } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalBoolean, optionalArray, query } from './tool-call-helpers.js';
 
 export const adminAccountCliTools: ConnectCliToolDefinition[] = [
     {
@@ -38,7 +38,7 @@ export const adminAccountCliTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_admin_owner_delete',
-        handler: ({ client }, input) => client.delete(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}`),
+        handler: ({ client }, input) => client.delete(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}${query({ apps: optionalString(input, 'apps') })}`),
     },
     {
         name: 'aimeat_admin_totp_reset',

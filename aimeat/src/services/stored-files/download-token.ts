@@ -17,6 +17,8 @@
  * @usage
  *   import { generateDownloadToken, verifyDownloadToken } from './download-token.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-27 -- `open`: a token given to a reader whom only the file's public or members
+ *     visibility let in, which ends while that content is hidden (consumer accounts phase 5).
  *   v1.4.0 -- 2026-11-04 -- Signed with the download purpose's own key (auth/node-signer.ts); a token
  *     signed before, with the node key, verifies as before until it expires (codebase analysis
  *     2026-11-03, item B9).
@@ -68,6 +70,11 @@ export interface DownloadTokenPayload {
     version: string;
     /** The name the file should be SAVED as, when the caller knows it and the key does not. */
     filename?: string;
+    /**
+     * Only the file's public or members visibility let this reader in, no share, consent or contract:
+     * the download route asks again whether that content is shown (stored-files/withheld-file.ts).
+     */
+    open?: boolean;
 }
 
 export interface VerifiedDownloadToken {
@@ -78,6 +85,7 @@ export interface VerifiedDownloadToken {
     /** The file version (its createdAt at the mint) this token may fetch. */
     version: string;
     filename?: string;
+    open: boolean;
 }
 
 export type DownloadTokenErrorCode = 'TOKEN_EXPIRED' | 'TOKEN_INVALID';
@@ -107,6 +115,7 @@ export async function generateDownloadToken(payload: DownloadTokenPayload, ttlSe
         size: payload.size,
         ver: payload.version,
         ...(payload.filename ? { filename: payload.filename } : {}),
+        ...(payload.open ? { open: true } : {}),
     })
         .setSubject(payload.sub)
         .setIssuedAt()
@@ -150,6 +159,7 @@ export async function verifyDownloadToken(token: string): Promise<VerifiedDownlo
         size: payload.size as number,
         version: payload.ver,
         filename: typeof payload.filename === 'string' ? payload.filename : undefined,
+        open: payload.open === true,
     };
 }
 

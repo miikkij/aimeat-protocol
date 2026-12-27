@@ -14,6 +14,8 @@
  * @usage
  *   const members = await listMembersFor(storage, config, req.auth);
  * @version-history
+ *   v1.3.0 — 2026-12-27 — A closed account and a page a moderator decided against are in no list; asked after
+ *     the cache (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-26 — listMembersFor: a member who keeps their page to signed-in people or to one organism
  *     is listed to those people only (security review U4-6; Jouni, 2026-12-26).
  *   v1.1.0 — 2026-12-26 — A member is listed by the settings in force (config.ts configInForce), the ones
@@ -26,6 +28,7 @@ import { portfolioSeoIndexable, type PortfolioSeoConfig } from './seo.js';
 import { configInForce, PORTFOLIO_CONFIG_KEY } from '../portfolio-record/config.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { mayOpenPage, pageNeedsSignIn } from '../page/access.js';
+import { withoutWithheld } from '../../storage/withheld.js';
 
 export interface PublishedMember {
   username: string;
@@ -81,7 +84,12 @@ export async function listSearchableMembers(storage: Storage, config: AimeatConf
     .map(r => r.member);
 }
 
+/** The cached rows without the pages kept from the public now: an account closes and opens inside a minute. */
 async function memberRows(storage: Storage): Promise<MemberRow[]> {
+  return withoutWithheld(await enabledRows(storage), r => r.member.ghii, r => ({ type: 'portfolio', id: r.member.ghii }));
+}
+
+async function enabledRows(storage: Storage): Promise<MemberRow[]> {
   if (membersCache && Date.now() - membersCache.at < MEMBERS_TTL_MS) return membersCache.data;
   const ghiis = await storage.listGHIIs();
   // Batch: owner→agents in one IN query, then the portfolio.config key across every identity a

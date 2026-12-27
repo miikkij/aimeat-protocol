@@ -8,6 +8,7 @@
  * @structure registerExtensionConfigRoutes(router, config, storage)
  * @usage registerExtensionConfigRoutes(router, config, storage) in routes/extensions.ts
  * @version-history
+ *   2026-12-27 — A closed account's extension answers as a missing one (consumer accounts phase 5).
  *   2026-12-10 — The body takes `shared_vault_secrets` instead of `config`: the installer's own vault
  *     secrets the extension uses for every caller (services/extension/shared-vault-secrets.ts).
  *   2026-10-25 — `:name` is read through services/component-address.ts (owner namespaces wish, secaudit2026oct22).
@@ -32,6 +33,7 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
 import { findExtension } from '../../services/component-address/address.js';
+import { extensionKnownTo } from '../../services/extension/withheld.js';
 import { requesterOf } from '../../services/publish-requests/ask.js';
 import { setSharedVaultSecrets } from '../../services/extension/shared-vault-secrets.js';
 
@@ -39,7 +41,7 @@ export function registerExtensionConfigRoutes(router: Router, config: AimeatConf
   // ── PATCH /v1/extensions/:name/config — set config values of an installed extension ──
   router.patch('/v1/extensions/:name/config', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       // Not found and not yours read the same, as on every other door of an installed extension.
       if (!ext || !(await mayManageInstalledExt(req, config, storage, ext.installedBy, { action: 'update', subject: name }))) {

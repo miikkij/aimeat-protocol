@@ -54,6 +54,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { success } from '../middleware/envelope.js';
 import { createMemoryTabService } from '../services/db/memory-tab-db-service.js';
+import { accountUsage } from '../services/quota-record/account-scope.js';
 import { createNotebookService } from '../services/db/notebook-db-service.js';
 import { readerFor } from '../services/classification/reader.js';
 import { organismsSeenBy } from '../services/organism/operations/privacy.js';
@@ -90,7 +91,7 @@ export function memoryRouter(config: AimeatConfig, storage: Storage, stats?: Sta
   // memory section is metadata-only (no values loaded). Owner-scope: requires 'owner' role — the Memory
   // tab is an owner view, stricter than the folded endpoints. MUST be registered before the /:key
   // captures below. The individual endpoints stay for interactive re-fetches (agent filter, archived).
-  const memoryTabDb = createMemoryTabService(config, storage);
+  const memoryTabDb = createMemoryTabService(config, storage, accountUsage);
   router.get('/v1/memory/tab', requireAuth(), requireRole('owner'), async (req, res) => {
     const owner = req.auth!.owner as string;
     // Additive: summary=true sends the cover's summary instead of every key row; today_from is the

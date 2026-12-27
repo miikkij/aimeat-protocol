@@ -13,7 +13,7 @@
  *     aimeat_appeals and aimeat_appeal_review.
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalNumber, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalNumber, optionalBoolean, inputError, query } from './tool-call-helpers.js';
 
 export const moderationCliTools: ConnectCliToolDefinition[] = [
     {
@@ -27,8 +27,34 @@ export const moderationCliTools: ConnectCliToolDefinition[] = [
     {
         // → PUT /v1/flags/:id
         name: 'aimeat_admin_flag_review',
-        handler: ({ client }, input) => client.put(`/v1/flags/${encodeURIComponent(requiredString(input, 'flag_id'))}`,
-            { status: requiredString(input, 'status') }),
+        handler: ({ client }, input) => {
+            const body: JsonObject = { status: requiredString(input, 'status') };
+            const reason = optionalString(input, 'reason'); if (reason !== undefined) body.reason = reason;
+            return client.put(`/v1/flags/${encodeURIComponent(requiredString(input, 'flag_id'))}`, body);
+        },
+    },
+    {
+        // → GET /v1/moderation/content?type=&id=
+        name: 'aimeat_admin_content',
+        handler: ({ client }, input) => client.get(`/v1/moderation/content${query({ type: requiredString(input, 'type'), id: requiredString(input, 'id') })}`),
+    },
+    {
+        // → POST /v1/moderation/decisions
+        name: 'aimeat_admin_content_decide',
+        handler: ({ client }, input) => {
+            const body: JsonObject = { type: requiredString(input, 'type'), id: requiredString(input, 'id'), act: requiredString(input, 'act') };
+            for (const k of ['reason', 'category'] as const) { const v = optionalString(input, k); if (v !== undefined) body[k] = v; }
+            return client.post('/v1/moderation/decisions', body);
+        },
+    },
+    {
+        // → POST /v1/admin/roles/grant | revoke
+        name: 'aimeat_admin_moderator_set',
+        handler: ({ client }, input) => {
+            const on = optionalBoolean(input, 'on');
+            if (on === undefined) throw inputError('on is true or false');
+            return client.post(`/v1/admin/roles/${on ? 'grant' : 'revoke'}`, { owner: requiredString(input, 'owner'), role: 'moderator' });
+        },
     },
     {
         // → POST /v1/flags/:flagId/appeal

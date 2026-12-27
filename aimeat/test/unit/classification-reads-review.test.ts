@@ -39,6 +39,7 @@ import { memoryRouter } from '../../src/routes/memory.js';
 import { storageFilesRouter } from '../../src/routes/storage-files.js';
 import { portfolioRouter } from '../../src/routes/portfolio.js';
 import { createMemoryTabService } from '../../src/services/db/memory-tab-db-service.js';
+import { accountUsage } from '../../src/services/quota-record/account-scope.js';
 import { createOrganismHelpers } from '../../src/routes/organisms/shared.js';
 import { registerOrganismWorkspaceOpsRoutes } from '../../src/routes/organisms/workspace-ops.js';
 import { registerOrganismWorkspaceReadRoutes } from '../../src/routes/organisms/workspace-read.js';
@@ -265,10 +266,10 @@ describe('TARGET-082 review: what a read hands out, and in which order it asks',
     });
 
     it('the Memory tab composite lists neither a key nor a file the reader may not see', async () => {
-      const tab = await createMemoryTabService(config, storage).overview(readerForAgent(deps(), AGENT), 'alice', ALICE);
+      const tab = await createMemoryTabService(config, storage, accountUsage).overview(readerForAgent(deps(), AGENT), 'alice', ALICE);
       expect(tab.memory.items.map(i => i.key)).not.toContain('tab.secret');
       expect(tab.files.files.map(f => f.key)).toEqual(['img/plain.png']);
-      const person = await createMemoryTabService(config, storage).overview(readerFor(deps(), ownerAuth), 'alice', ALICE);
+      const person = await createMemoryTabService(config, storage, accountUsage).overview(readerFor(deps(), ownerAuth), 'alice', ALICE);
       expect(person.memory.items.map(i => i.key)).toContain('tab.secret');
     });
 

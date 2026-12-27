@@ -14,6 +14,7 @@
  * @structure reuseFind · reuseTake · reuseUpdate · reuseUses · reuseUsers · reuseWant · reuseShare · reuseRuleRead · reuseRuleAsk · reuseRuleSet · reuseRuleClear
  * @usage const out = await reuseFind({ storage, config }, callerOf(req, config.nodeId, storage), { q: 'weather forecast, sääennuste' });
  * @version-history
+ *   2026-12-27 — A used offer that EXCHANGE does not show any more reads as gone (consumer accounts phase 5).
  *   v1.4.0 — 2026-12-24 — A new version of material in use (updates.ts).
  *   v1.3.0 — 2026-12-24 — Saved searches (watches.ts) and the person's own folders.
  *   v1.2.0 — 2026-12-24 — look and untake.
@@ -27,6 +28,7 @@ import { emitChange } from '../event-bus.js';
 import { findFolder } from '../folder-share/transfer.js';
 import { getOffering } from '../exchange/market.js';
 import { postNeed } from '../exchange/need-bid.js';
+import { offeringShown } from '../exchange/shown.js';
 import { visiblePackages, viewerOf } from '../datapackage/visible.js';
 import { termsOfLicence, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { changeFolder, endFolder, folderFiles, folderShares, type FolderChange } from '../folder-share/home.js';
@@ -138,7 +140,10 @@ export async function reuseUses(deps: ReuseDeps, caller: CallerContext, input: {
     const now = async (r: Receipt): Promise<NowState> => {
         const id = parseItemId(r.material.id, deps.config.nodeId);
         if (!id || id.kind === 'catalogue' || id.node) return null;
-        if (id.kind === 'offer') return (await getOffering(deps.storage, id.offeringId))?.state === 'listed' ? 'available' : 'gone';
+        if (id.kind === 'offer') {
+            const offer = await getOffering(deps.storage, id.offeringId);
+            return offer?.state === 'listed' && await offeringShown(deps.storage, offer, caller.principal) ? 'available' : 'gone';
+        }
         if (id.kind === 'folder') {
             const row = await findFolder(deps, id.owner, id.folder, person);
             return !row ? 'gone' : termsOfLicence(row.card.licence).licence !== r.terms.licence ? 'licence_changed' : 'available';

@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-27 -- moderation.ts: aimeat_admin_content, aimeat_admin_content_decide, aimeat_admin_moderator_set.
  *   v1.x -- 2026-12-26 -- extensionPermissionCatalogTools: aimeat_extension_permissions (definitions/extension-permissions.ts).
  *   v1.x -- 2026-12-24 -- reuseTools: aimeat_reuse (definitions/reuse.ts).
  *   v1.x -- 2026-12-24 -- aiPermissionTools: aimeat_ai_permission (definitions/ai-permission.ts).

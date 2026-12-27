@@ -9,6 +9,8 @@
  * @structure templateListingMethods
  * @usage Object.assign(SqliteStorage.prototype, templateListingMethods) in ../index.ts
  * @version-history
+ *   2026-12-27 — The gallery's list, the reviews and the discussions leave out a closed account's
+ *     (consumer accounts phase 5).
  *   2026-12-26 — `proposedEdit`, `ifUpdatedAt` on updateTemplateListing, and the waiting edits in
  *     listPendingTemplates (migration 0200; security review portion 63, decision U4-5).
  *   2026-12-25 — updateTemplateListing reads the row it writes with no await between them (security review portion 58, coherence C6).
@@ -20,6 +22,15 @@ import type {
   TemplateListingRecord, TemplateReview, TemplateDiscussion, TemplateFilter,
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import { withheldForSql } from '../../../withheld-state.js';
+
+/** ` AND <column> is of no closed account` (../../../withheld-state.ts), its value put in `params`; empty while nobody is withheld. */
+function ofOpenAccount(column: string, params: unknown[]): string {
+  const { accounts } = withheldForSql();
+  if (!accounts.length) return '';
+  params.push(JSON.stringify(accounts));
+  return ` AND ${column} NOT IN (SELECT value FROM json_each(?))`;
+}
 
 export const templateListingMethods = {
 
@@ -122,6 +133,9 @@ export const templateListingMethods = {
     }
     if (filter.featured !== undefined) { conditions.push('featured = ?'); params.push(filter.featured ? 1 : 0); }
     if (filter.status) { conditions.push('status = ?'); params.push(filter.status); }
+    if (filter.status === 'listed') {
+      conditions.push(`1 = 1${ofOpenAccount('publishedBy', params)}${ofOpenAccount('packageAuthor', params)}`);
+    }
     if (filter.search) {
       conditions.push('(title LIKE ? OR description LIKE ? OR tags LIKE ?)');
       const s = `%${filter.search}%`;
@@ -208,10 +222,12 @@ export const templateListingMethods = {
   async getReviewsByListing(this: SqliteStorage, listingId: string, limit?: number, offset?: number): Promise<{ reviews: TemplateReview[]; total: number }> {
     const lim = limit ?? 50;
     const off = offset ?? 0;
-    const total = (this.db.prepare('SELECT COUNT(*) as c FROM template_reviews WHERE listingId = ?').get(listingId) as { c: number }).c;
+    const params: unknown[] = [listingId];
+    const where = `listingId = ?${ofOpenAccount('authorGhii', params)}`;
+    const total = (this.db.prepare(`SELECT COUNT(*) as c FROM template_reviews WHERE ${where}`).get(...params) as { c: number }).c;
     const rows = this.db.prepare(
-      'SELECT * FROM template_reviews WHERE listingId = ? ORDER BY createdAt DESC LIMIT ? OFFSET ?'
-    ).all(listingId, lim, off) as Record<string, unknown>[];
+      `SELECT * FROM template_reviews WHERE ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`
+    ).all(...params, lim, off) as Record<string, unknown>[];
     return { reviews: rows.map(r => this.deserializeReview(r)), total };
   },
 
@@ -260,10 +276,12 @@ export const templateListingMethods = {
   async getDiscussionsByListing(this: SqliteStorage, listingId: string, limit?: number, offset?: number): Promise<{ discussions: TemplateDiscussion[]; total: number }> {
     const lim = limit ?? 50;
     const off = offset ?? 0;
-    const total = (this.db.prepare('SELECT COUNT(*) as c FROM template_discussions WHERE listingId = ?').get(listingId) as { c: number }).c;
+    const params: unknown[] = [listingId];
+    const where = `listingId = ?${ofOpenAccount('authorGhii', params)}`;
+    const total = (this.db.prepare(`SELECT COUNT(*) as c FROM template_discussions WHERE ${where}`).get(...params) as { c: number }).c;
     const rows = this.db.prepare(
-      'SELECT * FROM template_discussions WHERE listingId = ? ORDER BY createdAt ASC LIMIT ? OFFSET ?'
-    ).all(listingId, lim, off) as Record<string, unknown>[];
+      `SELECT * FROM template_discussions WHERE ${where} ORDER BY createdAt ASC LIMIT ? OFFSET ?`
+    ).all(...params, lim, off) as Record<string, unknown>[];
     return { discussions: rows.map(r => this.deserializeDiscussion(r)), total };
   },
 };

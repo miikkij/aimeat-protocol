@@ -19,6 +19,8 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-27 — A form kept from the public answers its visitor as one that does not exist
+ *     (services/intake/form-owner.ts formWithheld; consumer accounts phase 5).
  *   2026-12-26 — The forms of a private organism answer a stranger as those of an organism that is not there
  *     (services/place/known-to.ts; consumer accounts phase 3).
  *   2026-12-23 — A published submission is marked by the publish (`fromOutside`), on the record of whoever
@@ -111,7 +113,7 @@ import type { OrganismHelpers } from './shared.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { agentBarred, agentBarredMessage } from '../../services/place/agent-access.js';
 import { knownOrganism, ORGANISM_NOT_FOUND } from '../../services/place/known-to.js';
-import { formConfigOfRecord } from '../../services/intake/form-owner.js';
+import { formConfigOfRecord, formWithheld } from '../../services/intake/form-owner.js';
 import { formWriterOf } from '../../services/intake/form-writer.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 
@@ -384,7 +386,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
   router.get('/v1/intake/:org/:ws/:formId', async (req, res) => {
     const org = req.params.org as string, ws = req.params.ws as string, formId = req.params.formId as string;
     const cfg = await readForm(org, ws, formId);
-    if (!cfg || !cfg.enabled) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Form not found')); return; }
+    if (!cfg || !cfg.enabled || await formWithheld(storage, org, cfg)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Form not found')); return; }
     res.json(success(config.nodeId, {
       form_id: cfg.formId, title: cfg.title,
       // The form as a renderer needs it: the choices of a select or radio, the length limit, and a
@@ -407,7 +409,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
     async (req, res) => {
       const org = req.params.org as string, ws = req.params.ws as string, formId = req.params.formId as string;
       const cfg = await readForm(org, ws, formId);
-      if (!cfg || !cfg.enabled) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Form not found')); return; }
+      if (!cfg || !cfg.enabled || await formWithheld(storage, org, cfg)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Form not found')); return; }
       // A conversation form's records are written by its own routes, in the thread record's shape.
       if (cfg.thread) {
         res.status(400).json(error(config.nodeId, 'THREAD_FORM', 'This form takes a conversation, not a single submission. Send the message to the conversation address of the form.',

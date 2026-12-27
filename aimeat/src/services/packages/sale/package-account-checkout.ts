@@ -24,6 +24,7 @@
  * @version-history
  *   2026-12-26 — Not sold while the operator has packages turned off: the buyer could not install it here
  *     (services/feature-switch/switch.ts; security review portion U8).
+ *   2026-12-27 — A package of a closed account is not on sale (consumer accounts phase 5).
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   v1.1.0 — 2026-12-22 — A purchase paid with a test payment is marked, the test money rail completes no
  *     purchase from an author with a live key, and a stored key that cannot be opened counts as none
@@ -40,6 +41,7 @@ import { isTestPayment, testRailRefusal } from '../../../commerce/seller-money-m
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { featureOff } from '../../feature-switch/switch.js';
 import { ANONYMOUS_ACCOUNT } from '../../../auth/anonymous-principal.js';
+import { ownerWithheld } from '../../../storage/withheld.js';
 import {
     NS_PACKAGE_ACCOUNT_SALES, saleKey, parseSale, readAccountSale, currentPrice, activePurchase,
     type AccountSale,
@@ -58,7 +60,7 @@ export function packageAccountSellableResolver(): SellableResolver {
             if ((ref.quantity ?? 1) > 1) throw new CommerceError('INVALID_ITEM', 400, 'A package is bought once per account; the quantity is 1.');
             const sale = await readAccountSale(storage, groupId);
             const price = currentPrice(sale);
-            if (!sale || sale.state !== 'on_sale' || !price) {
+            if (!sale || sale.state !== 'on_sale' || !price || ownerWithheld(sale.author)) {
                 throw new CommerceError('NOT_FOR_SALE', 404, `${groupId} is not on sale now.`);
             }
             const pkg = await storage.getLatestPublished(groupId);

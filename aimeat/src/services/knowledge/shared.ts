@@ -16,6 +16,8 @@
  * @structure SharedKnowledgeManifest · sharedKnowledgeManifests · sharedKnowledgeFor
  * @usage const rows = await sharedKnowledgeFor({ storage, config }, req.auth, ownerName);
  * @version-history
+ *   2026-12-27 — A package a moderator decided against is not listed; the cached scan is unchanged
+ *     (consumer accounts phase 5).
  *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   2026-12-13 — The cached scan is dropped only by a memory change under `packages/` or one that names
  *     no keys, not by every memory write on the node (decision 7 of 2026-12-13).
@@ -31,7 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { cached, MEMORY_PACKAGES_TAG, TTL } from '../cache.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { firstPackageCopies } from '../knowledge-record/package-copy.js';
+import { firstPackageCopies, packageDecided } from '../knowledge-record/package-copy.js';
 import { packageAudienceOf, knowledgeAudienceAllows } from '../knowledge-record/audience.js';
 import { readerFor } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
@@ -82,7 +84,7 @@ export async function sharedKnowledgeFor(
     const kept: SharedKnowledgeManifest[] = [];
     for (const m of await sharedKnowledgeManifests(deps.storage, deps.config.nodeId)) {
         const author = localAccountName(m.ownerGaii);
-        if (author === ownerName) continue;
+        if (author === ownerName || packageDecided(m)) continue;
         if (await knowledgeAudienceAllows(deps.storage, m.audience, auth, author)) kept.push(m);
     }
     return presentMemories(readerFor(deps, auth as Parameters<typeof readerFor>[1]), kept);

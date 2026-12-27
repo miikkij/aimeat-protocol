@@ -19,6 +19,7 @@
  *   await save(collapseScopes(checked));
  * @version-history
  *   2026-12-27 — Moved from views/profile/agents/ (folder boundaries).
+ *   2026-12-27 — operator:moderate, outside every wildcard: an agent moderates content.
  *   2026-12-24 — classification:decide and help:decide, outside every wildcard (security review, items
  *     50.5d and 50.5f).
  *   2026-12-23 — rules:write, and rules:approve outside every wildcard: the rules every AI follows.
@@ -237,6 +238,8 @@ export const NOT_IN_WILDCARD = [
   // outside service the operator switched on for every account. Only an operator's own agent can be
   // given it at all.
   'operator:service-provision',
+  // Decide reports and hide or delete other people's content, for an operator or a moderator (2026-12-27).
+  'operator:moderate',
   // ── Added 2026-10-15 ─────────────────────────────────────────────────────────────────────────
   // Reading memory as the owner: with owner_scope, every record the owner and their other agents
   // hold, private ones included. Without it the agent sees what visibility gives it. A read leaves
@@ -489,7 +492,7 @@ export const SCOPE_DOMAINS = [
   //   switched on for every account (agents.operator_services): it asks for each person's agent of
   //   that service and reads the accounts the service covers (2026-11-26). Same caveat: on a normal
   //   account it grants nothing.
-  { key: 'operator',   permissions: ['organism-repair', 'admin', 'service-provision'] },
+  { key: 'operator',   permissions: ['organism-repair', 'admin', 'service-provision', 'moderate'] },
 
   // ── Added 2026-08-23 (BR-02) ─────────────────────────────────────────────────────────────────
   // compliance:read / compliance:write — the node-wide compliance report, and the use-case register

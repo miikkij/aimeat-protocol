@@ -26,6 +26,7 @@
  *   const page = await boardPostsPage({ storage, config }, { reader, viewer, auth: req.auth }, boardId, { category, cursor, limit });
  *   if ('missing' in page) …; if ('refusal' in page) refuse(page.refusal);
  * @version-history
+ *   2026-12-27 — A withheld post answers as missing (consumer accounts phase 5).
  *   2026-12-25 — A closed board and a missing one are one answer to a caller with no relation to the
  *     board (known-to.ts), and one 401 to a signed-out one (consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-12-22 — One post and the reply list run here instead of in routes/boards.ts; the reply
@@ -39,7 +40,7 @@ import type { Storage, BoardRecord, BoardPostRecord } from '../../storage/interf
 import type { ReaderAuth } from '../classification/reader.js';
 import { readerFor } from '../classification/reader.js';
 import { boardReadRefusal, classifiedBoardPosts, type BoardReadRefusal } from './read-access.js';
-import { hiddenBoardPostIds, maySeeHiddenPost, withoutHiddenPosts } from './moderation.js';
+import { hiddenBoardPostIds, maySeeHiddenPost, postWithheld, withoutHiddenPosts } from './moderation.js';
 import { closedBoardScopeRefusal, isOpenBoard } from './read-scope.js';
 import type { BoardSessionAuth } from './keeper.js';
 import { knowsBoard } from './known-to.js';
@@ -127,7 +128,7 @@ const TOO_DEEP: BoardReadRefusal = {
 
 /**
  * One post of a board the caller was admitted to, with the posts above it asked first: `missing` when it
- * or one above it is gone or kept from this reader, HIDDEN when flags have hidden one of them, and
+ * or one above it is gone, withheld (moderation.ts) or kept from this reader, HIDDEN when flags have hidden one of them, and
  * THREAD_DEPTH when it has THREAD_DEPTH_MAX posts above it.
  */
 export async function postForReader(
@@ -145,8 +146,9 @@ export async function postForReader(
     if (shown.length < thread.length) return { missing: true };
     // A post flags have hidden is refused to everyone but its author and the board's keeper, who are the
     // two who can appeal or remove it.
-    const asked = thread.filter(p => !maySeeHiddenPost(p, board, who.viewer)).map(p => p.id);
-    if ((await hiddenBoardPostIds(deps, asked)).size) return { refusal: HIDDEN };
+    const asked = thread.filter(p => !maySeeHiddenPost(p, board, who.viewer));
+    if (asked.some(p => postWithheld(p, board))) return { missing: true };
+    if ((await hiddenBoardPostIds(deps, asked.map(p => p.id))).size) return { refusal: HIDDEN };
     return { post: thread[0] };
 }
 

@@ -14,6 +14,7 @@
  *   organism threshold is here because an E2E node would need five accounts in one organism.
  * @usage cd aimeat && pnpm exec vitest run test/unit/moderation-flag-counting.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — countingFlags: whose reports count toward the hide (consumer accounts phase 5, row 5).
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -22,10 +23,12 @@ vi.mock('../../src/utils/logger.js', () => ({
     logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { activeReporterCount, reporterAccount, withoutFlagHiddenMemory } from '../../src/services/moderation/flags.js';
+import { activeReporterCount, reporterAccount, withoutFlagHiddenMemory, countingFlags } from '../../src/services/moderation/flags.js';
 import type { Storage, FlagRecord } from '../../src/storage/interface.js';
+import { setThisNodeId } from '../../src/utils/gaii.js';
 
 const NODE = 'aimeat-unit-001-flagcount';
+setThisNodeId(NODE);
 const flag = (flaggedBy: string, status: FlagRecord['status'] = 'active'): FlagRecord =>
     ({ id: `f-${Math.random()}`, targetType: 'memory', targetId: 'x', flaggedBy, reason: 'spam', status, createdAt: '' } as FlagRecord);
 
@@ -44,6 +47,23 @@ describe('activeReporterCount', () => {
     });
 });
 
+describe('countingFlags', () => {
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    const people: Record<string, { createdAt: string; emailVerifiedAt?: string }> = {
+        carol: { createdAt: days(8), emailVerifiedAt: days(8) }, dave: { createdAt: days(8) }, erin: { createdAt: days(6), emailVerifiedAt: days(6) },
+    };
+    const storage = { getGHIIByOwner: async (name: string) => people[name] ?? null } as unknown as Storage;
+    const flags = [flag('carol'), flag(`a1#carol@${NODE}`), flag('dave'), flag('erin'), flag('gone'), flag('carol@elsewhere-node'), flag('visitor:00ff'), flag('dave', 'actioned')];
+    const who = async (reporterMinAgeDays: number) => (await countingFlags(storage, { nodeId: NODE, reporterMinAgeDays }, flags)).map(f => `${f.flaggedBy} ${f.status}`);
+
+    it('counts an account that is old enough and has a proven address, its agents, and every decision', async () => {
+        expect(await who(7)).toEqual(['carol active', `a1#carol@${NODE} active`, 'dave actioned']);
+    });
+    it('counts every account at 0, and never a report made without one', async () => {
+        expect(await who(0)).toEqual(flags.filter(f => f.flaggedBy !== 'visitor:00ff').map(f => `${f.flaggedBy} ${f.status}`));
+    });
+});
+
 function stubStorage(flagsByTarget: Record<string, FlagRecord[]>, organismThreshold?: number): { storage: Storage; lookups: string[] } {
     const lookups: string[] = [];
     const storage = {
@@ -55,7 +75,7 @@ function stubStorage(flagsByTarget: Record<string, FlagRecord[]>, organismThresh
 }
 
 describe('withoutFlagHiddenMemory', () => {
-    const config = { nodeId: NODE, autoHideThreshold: 5 };
+    const config = { nodeId: NODE, autoHideThreshold: 5, reporterMinAgeDays: 0 };
     const rec = (key: string, flagCount: number) => ({ ownerGaii: `alice@${NODE}`, key, flagCount });
 
     it('keeps a record with one unreviewed flag, and does not look up a record with none', async () => {

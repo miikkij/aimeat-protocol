@@ -11,6 +11,9 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-27 -- The limits of an account toward people who have not accepted it (account-limits.ts): how many it
+ *     writes to in a day, and one message that waits until accepted. Refused before anything is stored; with
+ *     the second one on, a block answers as a message that waits does (consumer accounts phase 5).
  *   2026-12-26 -- The recipient's copy can land in another thread than the sender's (thread-binding.ts), so a
  *     sender is not told that the recipient holds a thread under the id they named.
  *   2026-12-26 -- The question-thread check (help-record/thread-reply.ts) is a plain import; it was loaded on use to
@@ -121,6 +124,8 @@ import { noteThreadReply } from '../help-record/thread-reply.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../account-name/local-identity.js';
 import { agentHiddenFrom } from '../known/agent.js';
 import { checkSendLimit, type SendLimitMark } from '../message-record/send-limit.js';
+import { AWAITING_ACCEPTANCE } from '../message-record/awaiting-acceptance.js';
+import { awaitingAcceptanceWords, claimFirstMessage, messageLimitsOn, senderIsOperator, standingWith, takeNewPeople } from './account-limits.js';
 import { boundConversationId } from './internal/thread-binding.js';
 import { movedAddress } from '../identity-record/move-store.js';
 import { logger } from '../../utils/logger.js';
@@ -203,6 +208,13 @@ export interface SendMessageInput {
    * one copy of a broadcast counted as a whole, or a door with a limit of its own.
    */
   sendLimit?: SendLimitMark;
+  /**
+   * The limits toward people who have not accepted the sender (account-limits.ts). Omitted, both are
+   * asked here. 'counted': a broadcast counted its people already. 'exempt': an operator's own mail.
+   * A send with skipContactGate is the node's own notice and exempt, except the opening of an app
+   * feedback thread, whose words are the sender's.
+   */
+  newPeople?: 'counted' | 'exempt';
   /** Set by services/help/ on the answers it sends itself, so the thread-reply check does not record
    *  the same answer twice. */
   helpHandled?: boolean;
@@ -302,7 +314,9 @@ export type SendMessageResult =
   }
   | {
     ok: false;
-    code: 'RECIPIENT_NOT_FOUND' | 'BLOCKED' | 'ATTACHMENT_NOT_FOUND' | 'RATE_LIMITED';
+    /** AWAITING_ACCEPTANCE: a message of this account waits with the person already, or they blocked it;
+     *  the answer does not say which (account-limits.ts). */
+    code: 'RECIPIENT_NOT_FOUND' | 'BLOCKED' | 'ATTACHMENT_NOT_FOUND' | 'RATE_LIMITED' | typeof AWAITING_ACCEPTANCE;
     /** What was wrong with the address, in the words of whoever wrote it. Callers show this instead
      *  of their own generic line when it is present. */
     reason?: string;
@@ -387,6 +401,16 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     })
     : { sender: minted, recipient: minted };
 
+  // The limits toward people who have not accepted the sender (account-limits.ts). A notice of the node
+  // is not limited. The opening of an app feedback thread is the sender's own words: it counts as a new
+  // person, and it does not wait for acceptance, because the app's owner opened that channel and it has
+  // a limit of its own (services/app/feedback-ops.ts).
+  const feedbackOpening = kind === 'app-feedback' && messageLimitsOn(config);
+  const strangerLimits = messageLimitsOn(config) && !ownAgent && input.newPeople !== 'exempt' && (!input.skipContactGate || feedbackOpening)
+    && !(input.senderInPerson === true && await senderIsOperator(storage, senderGhii));
+  const oneUntilAccepted = strangerLimits && config.messagesOneUntilAccepted && !feedbackOpening;
+  const awaiting = (): SendMessageResult => ({ ok: false, code: AWAITING_ACCEPTANCE, reason: awaitingAcceptanceWords(recipientGhii) });
+
   // For a local recipient, refuse before writing: the recipient has to exist, and it has to be the
   // one that was ADDRESSED. This checked the owner only, and an agent's or an app's mail is delivered
   // to its owner's inbox — so `typo#alice@node` passed, was written, was reported delivered with a
@@ -401,6 +425,8 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     }
     // A block on the sender's person blocks their agents and apps too (contact-same-account.ts).
     if (await blockedSenderAccount(storage, deliveryGhii, senderGhii)) {
+      // With one message until accepted, the sender is not told that this is a block, by a copy either.
+      if (oneUntilAccepted) return awaiting();
       // Record the sender's own copy as undeliverable; do not deliver to the recipient.
       await storage.createDirectMessage({
         id, ownerGhii: senderGhii, conversationId, subject, senderGhii, recipientGhii,
@@ -429,6 +455,22 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       await logDelivery(ctx, { messageId: id, origin: 'local', targetNodeId: config.nodeId, status: 'delivered', latencyMs: 0 });
       emitMailboxChange([senderGhii]);
       return { ok: true, message: note };
+    }
+  }
+
+  // Refused here, nothing is stored for either side. A recipient on another node is counted here, and
+  // whether a message waits with them is asked by their node, which holds their contacts.
+  if (strangerLimits) {
+    const standing = await standingWith(ctx, { senderGhii, recipientGhii, conversationId: input.conversationId });
+    if (standing === 'waiting' && oneUntilAccepted) return awaiting();
+    if (standing !== 'accepted' && input.newPeople !== 'counted') {
+      const full = await takeNewPeople(ctx, senderGhii, [deliveryGhii]);
+      if (full) return { ok: false, code: 'RATE_LIMITED', reason: full.message, retryAfterSec: full.retryAfterSec };
+    }
+    if (oneUntilAccepted && isLocal && standing === 'new') {
+      const claim = await claimFirstMessage(ctx, { senderGhii, recipientGhii, messageId: id, marks: { mailbox: mailboxMark, sender: senderMark } });
+      if (claim === 'refused') return awaiting();
+      if (claim === 'gone') return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: missingIdentityReason(recipientGhii) };
     }
   }
 
@@ -478,7 +520,9 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       // instead of the first-contact requests bucket. A notice that leaves the contacts alone and finds
       // none stored is read in the inbox, and the first message the sender writes themselves asks as it
       // would have.
-      const unknown = leaveContacts && !(await storage.getContact(deliveryGhii, senderGhii));
+      // The opening of an app feedback thread is read in the inbox too, and with the limits on it does
+      // not accept the sender: one feedback would open the way for any number of messages.
+      const unknown = (leaveContacts || feedbackOpening) && !(await storage.getContact(deliveryGhii, senderGhii));
       const state = unknown ? 'accepted' : await settleFirstContact(ctx, {
         mailboxGhii: deliveryGhii, senderGhii, messageId: id, callerAccepts: () => !!input.skipContactGate,
         marks: { mailbox: mailboxMark, sender: senderMark },
@@ -486,8 +530,8 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       if (state === null) return recipientGone();
       // Blocked since the check above: the answer is the one a block has always had.
       if (state === 'blocked') {
-        await storage.updateMessageDeliveryStatus(id, 'undeliverable', { error: 'blocked' });
-        return { ok: false, code: 'BLOCKED' };
+        await storage.updateMessageDeliveryStatus(id, 'undeliverable', { error: oneUntilAccepted ? 'awaiting_acceptance' : 'blocked' });
+        return oneUntilAccepted ? awaiting() : { ok: false, code: 'BLOCKED' };
       }
       isRequest = state === 'pending';
       awaitingApproval = isRequest;

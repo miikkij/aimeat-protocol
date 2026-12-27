@@ -58,6 +58,8 @@
  *   const done = await completePartyPurchase(deps, purchaseId, { handler: 'test.money', instrument: 'x' });
  *   const r = await completePartyPurchaseFromStripe(deps, sellerGhii, purchaseId, stripeSessionId);
  * @version-history
+ *   2026-12-27 -- A first purchase from a listing that is not shown (./shown.ts) is refused as from one that does
+ *     not exist; a renewal and an open purchase go on (consumer accounts phase 5).
  *   2026-12-25 -- A payment made while the seller's account was erased goes back, or the operator is told, and
  *     nothing is delivered under the erased name; it was answered as busy with the money kept.
  *   2026-12-23 -- A delivery is one storage transaction (writeDelivery) in place of steps undone one by one: a
@@ -114,6 +116,7 @@ import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CheckoutSessionRecord } from '../../commerce/types.js';
 import { getOffering, type Offering } from './market.js';
+import { offeringShown } from './shown.js';
 import {
     createEntitlement, readContractForCall, type MeteredEntitlement, type PricingSpec, type DatapackageSurface,
 } from '../metered/entitlements.js';
@@ -305,6 +308,8 @@ export async function openPartyPurchase(
     const found = await buyable(storage, offeringId);
     if (!found.ok) return found;
     const { o, surface } = found;
+    // A party that has bought before may buy more reads; nobody new buys from a listing that is not shown.
+    if (!renewal && !await offeringShown(storage, o)) return refuse(404, 'NOT_FOUND', 'No such listed offering.');
     const currency = o.currency ?? 'EUR';
     if (renewal && renewal.owner !== o.providerOwner) return refuse(403, 'FORBIDDEN', 'Your party key belongs to another provider. Buy without it to become this provider\'s party.');
     const handlerId = typeof body.handler === 'string' ? body.handler : TEST_MONEY_HANDLER_ID;

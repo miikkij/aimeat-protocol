@@ -24,6 +24,7 @@
  *   const refusal = await resultWriteRefusal({ storage, config }, { ownerGhii, key, startedBy, op, json });
  *   if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message);
  * @version-history
+ *   2026-12-27 — With quota.per_account the key limit is the whole account's (consumer accounts phase 5).
  *   2026-12-25 — The lock asked about is the one that governs the namespace the answer is written to.
  *   2026-12-22 — A result key that holds a record no AI job wrote needs memory:write of an app, and
  *     memory:write-as-owner of an agent in its owner's space (security review portion 33, F-2ab1206f01).
@@ -41,6 +42,7 @@ import { localAccountName } from '../../../utils/gaii.js';
 import { checkOrganismNamespaceAccess } from '../../place/namespace-access.js';
 import { isKeyArchived } from '../../archive-record/state.js';
 import { checkMemoryQuota } from '../../quota/quota.js';
+import { countsTogether, keysTogetherWords, memoryTotalsOf } from '../../quota-record/account-scope.js';
 import { aiRecordReplaceRefusal } from '../../ai/use-reach.js';
 import { jobWriter } from '../starter.js';
 import { csmLockHiddenFromWriter, writerAudienceAuth } from '../../csm/readers.js';
@@ -105,11 +107,11 @@ export async function resultWriteRefusal(
     }
 
     if (!existing) {
-        const count = await storage.countMemory([ownerGhii]);
+        const count = countsTogether(config, ownerGhii) ? (await memoryTotalsOf({ storage, config }, ownerGhii)).keys : await storage.countMemory([ownerGhii]);
         if (count >= config.memoryMaxKeysPerAgent) {
             return {
                 status: 413, code: 'QUOTA_EXCEEDED',
-                message: `${where} is a new key, and this account is at its memory key limit (${config.memoryMaxKeysPerAgent}). Name an existing key, or fold small keys into one record.`,
+                message: `${where} is a new key, and this account is at its memory key limit (${config.memoryMaxKeysPerAgent}). Name an existing key, or fold small keys into one record.${keysTogetherWords(config, ownerGhii)}`,
             };
         }
     }

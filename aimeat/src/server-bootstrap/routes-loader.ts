@@ -266,8 +266,7 @@ import { appMembersRouter } from '../routes/app-members.js';
 import { appMembershipRouter } from '../routes/apps/membership.js';
 import { appProductsRouter } from '../routes/apps/products.js';
 import { appStoreRouter } from '../routes/app-store.js';
-import { flagsRouter } from '../routes/flags.js';
-import { appealsRouter } from '../routes/appeals.js';
+import { mountModerationRouters } from './routes-loader-moderation.js';
 import { personalRouter } from '../routes/personal.js';
 import { pushRouter } from '../routes/push.js';
 import { verificationRouter } from '../routes/verification.js';
@@ -702,8 +701,7 @@ export async function mountRoutes(
   mountOutboundRouters(app, config, storage);    // connections, refinery, mcp-servers (routes-loader-outbound.ts)
   app.use(federationRouter(config, storage, peers, networkDirectory));
   app.use(disputesRouter(config, storage));
-  app.use(flagsRouter(config, storage));
-  app.use(appealsRouter(config, storage));
+  mountModerationRouters(app, config, storage);  // reports, a moderator's decisions, appeals (routes-loader-moderation.ts)
   app.use(storageFilesRouter(config, storage), fileStoreRouter(config, storage));
   mountDataRouters(app, config, storage);        // data packages, data products, OData (routes-loader-data.ts)
   app.use(validateRouter(config));

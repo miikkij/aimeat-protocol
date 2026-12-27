@@ -34,11 +34,12 @@ import { deleteSaleTerms } from '../datapackage-record/sale-terms-record.js';
 import { audienceRecordKey, forgetRecordedVersion, recordPackageWithdrawal, trustedPackageOf } from '../datapackage-record/audience-record.js';
 import { recordVersionLabelSource } from '../datapackage-record/source-labels.js';
 import { bare, emitPackageChange, latestKey, packageKeyRoot } from '../datapackage-record/contract.js';
-import { catalogueKeyRoot, readPointer, setVersionAudience } from './version-audience.js';
+import { readPointer, setVersionAudience } from './version-audience.js';
 import { recordVersionReturn } from './internal/version-returns.js';
 import { forgetPackageVersions } from '../datapackage-record/package-versions.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { catalogueKeyRoot } from '../../utils/package-catalogue-key.js';
 import { logger } from '../../utils/logger.js';
 import type { Storage } from '../../storage/interface.js';
 

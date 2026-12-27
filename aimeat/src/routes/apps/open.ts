@@ -18,6 +18,8 @@
  * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-27 — With moderation.hide_closed_content the screenshot of a hidden app takes only a grant minted while it is hidden, and a buyer's licence
+ *     when the owner's account is closed (consumer accounts phase 5).
  *   2026-12-26 — An app only its owner opens answers an account that does not know it as a missing app; its
  *     screenshot is never public, and the grant minted for it is marked (services/app/access-token.ts).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
@@ -63,6 +65,7 @@ import { appIsPaced } from '../../services/app-record/pacing.js';
 import { appAccessGranted, appShotGranted, generateAppAccessToken, generateAppShotToken } from '../../services/app/access-token.js';
 import { operatorOverride } from '../../services/operator/override.js';
 import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app-access/access-code.js';
+import { mayReadBoughtApp } from '../../services/app/bought-app.js';
 import { appAccessTarget } from '../../services/organism-join-requests/access-targets.js';
 import { validateBody } from '../../models/schemas.js';
 import { AccessRequestBody } from '../../models/write-body-schemas.js';
@@ -157,7 +160,8 @@ export async function screenshotGateRefused(
   let operatorRead: boolean | undefined;
   const operatorReads = async (): Promise<boolean> => (operatorRead ??= await operatorOverride(
     storage, config, req.auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: app.filename }));
-  if (await hiddenFromReader(app, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))) {
+  if (await hiddenFromReader(app, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))
+    && !(await mayReadBoughtApp(storage, config.nodeId, app, req.auth, app.versionNumber))) {
     sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', notFoundMessage));
     return true;
   }
@@ -179,7 +183,7 @@ export async function listedScreenshotUrl(
   if (!screenshotFollowsAccess(config, app)) return base;
   const may = viewer.isOwn || viewer.isOperator
     || (!app.operatorHidden && isNodeAccount(auth) && await mayOpenApp(storage, config, app, auth));
-  return may ? `${base}?shot=${encodeURIComponent(await generateAppShotToken(app.ownerName, app.filename, app.access))}` : null;
+  return may ? `${base}?shot=${encodeURIComponent(await generateAppShotToken(app.ownerName, app.filename, app))}` : null;
 }
 
 export function registerAppOpenRoutes(router: Router, config: AimeatConfig, storage: Storage, canonicalOwner: CanonicalOwner): void {
@@ -232,7 +236,7 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
     // handed to. The app origin moves the grant from the address to a cookie (routes/origin-grant-cookie.ts).
     const grant = await generateAppAccessToken({
       sub: app.ownerGaii, filename: app.filename, viewer: resolveIdentity(req.auth!, config.nodeId), session: req.auth!.sessionId,
-      accessCode: app.accessCode ?? null, access: app.access,
+      accessCode: app.accessCode ?? null, access: app.access, operatorHidden: app.operatorHidden,
     });
     const sep = target.includes('?') ? '&' : '?';
     res.setHeader('Cache-Control', 'no-store');

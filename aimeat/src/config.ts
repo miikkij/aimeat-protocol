@@ -16,6 +16,7 @@
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
  *   2026-12-26 — homeViewDefaults(): the view new accounts start with (config/home-view.ts; Jouni, 2026-12-26).
+ *   2026-12-27 — accountLimitDefaults(): the message limits and the shared quota of one account (config/account-limits.ts; consumer accounts phase 5).
  *   2026-12-26 — structureLockDefaults(): AIMEAT_STRUCTURE_LOCK_MAX_KB, _LOCKS_MAX_PER_ORGANISM and _LOCKS_QUOTA_MB (config/structure-locks.ts).
  *   2026-12-26 — nodeMode (AIMEAT_NODE_MODE), whose defaults are applied after the start check; protectAccountNames (consumer accounts phase 4).
  *   2026-12-26 — memoryArchivedQuotaMb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB, default 0: no limit; Jouni, 2026-12-26).
@@ -154,6 +155,9 @@ import { loadConnectionsConfig } from './config/load-connections.js';
 import { loadCompanyPublicConfig } from './config/types-company-public.js';
 import { securityDoorDefaults } from './config/security.js';
 import { usageWatchDefaults } from './config/usage-watch.js';
+import { moderationDefaults } from './config/moderation.js';
+import { monitoringDefaults } from './config/monitoring.js';
+import { accountLimitDefaults } from './config/account-limits.js';
 import { aiJobDefaults } from './config/ai-jobs.js';
 import { aiModelDefaults } from './config-ai-models.js';
 import { decideDefaults } from './config/decide.js';
@@ -728,11 +732,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     siteLbSyncIntervalMin: parseInt(process.env.AIMEAT_SITE_LB_SYNC_INTERVAL_MIN ?? '30', 10),
     siteLbSyncOnStartup: process.env.AIMEAT_SITE_LB_SYNC_ON_STARTUP !== 'false',
     setupAllowedIps: textList(process.env.AIMEAT_SETUP_ALLOWED_IPS),
-    autoHideThreshold: parseInt(process.env.AIMEAT_AUTO_HIDE_THRESHOLD ?? '5', 10),
-    statsEnabled: process.env.AIMEAT_STATS_ENABLED !== 'false',
-    statsAccess: (process.env.AIMEAT_STATS_ACCESS as 'public' | 'authenticated' | 'operator') ?? 'public',
-    metricsEnabled: process.env.AIMEAT_METRICS_ENABLED === 'true',
-    metricsAccess: (process.env.AIMEAT_METRICS_ACCESS as 'public' | 'authenticated' | 'operator') ?? 'operator',
+    ...moderationDefaults(),
+    ...accountLimitDefaults(),
+    ...monitoringDefaults(),
 
     // Scoped Agent Capabilities (REQ-006)
     defaultAgentScopes: textList(process.env.AIMEAT_DEFAULT_AGENT_SCOPES ?? SHIPPED_DEFAULT_AGENT_SCOPES),

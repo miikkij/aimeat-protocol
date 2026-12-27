@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-27 — An item of a closed account, or one a moderator decided against, does not make its record
+ *     public; PUBLICLY_LINKED is the function publiclyLinked() now (consumer accounts phase 5).
  *   2026-12-26 — The record of an app only its owner opens, and of its legal pages, is not public by that app.
  *   v1.17.0 — 2026-12-24 — createAiProvenance takes an account hold (account-hold.ts; security review, item 51.4a).
  *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
@@ -82,6 +84,7 @@ import type { AccountHold } from '../../../account-hold.js';
 import { writeHeld } from './account-hold.js';
 import type { SqliteStorage } from '../index.js';
 import { globPrefix, globShape } from '../../../key-prefix.js';
+import { withheldLinks } from '../../../withheld-links.js';
 
 /** The most key prefixes one scan names (workspaceProvenanceLinks); the caller asks in groups. */
 const SCAN_PREFIXES = 200;
@@ -113,12 +116,23 @@ function deserialize(row: Record<string, unknown>): AiProvenanceRecordRow {
  *
  * A stored file counts when it is public: GET /v1/pub serves it to anyone. A deleted file has no
  * row at all (the delete is physical), so it needs no `deletedAt` test.
+ *
+ * An item this node withholds (withheld-links.ts) counts for none of these; nothing is added to the
+ * statement on a node that hides nobody. Its lists go in as quoted JSON text and not as `?`: the test
+ * stands before other parameters in one statement and after them in the next.
  */
-const PUBLICLY_LINKED = `(
+const publiclyLinked = (): string => {
+  const off = withheldLinks();
+  const out = (column: string, list: string[]): string =>
+    (list.length ? ` AND ${column} NOT IN (SELECT value FROM json_each('${JSON.stringify(list).replaceAll("'", "''")}'))` : '');
+  const account = (column: string): string => `substr(${column}, instr(${column}, '#') + 1)`;
+  const ofOpen = (column: string): string => out(account(column), off.accounts);
+  const openApp = `${out('a.ownerName', off.owners)}${out("(a.ownerName || '/' || a.filename)", off.apps)}`;
+  return `((
   EXISTS (SELECT 1 FROM memory m WHERE m.aiProvenanceId = p.id AND m.visibility = 'public'
-          AND m.deletedAt IS NULL)
+          AND m.deletedAt IS NULL${ofOpen('m.ownerGaii')}${out("(m.ownerGaii || '::' || m.key)", off.memory)})
   OR EXISTS (SELECT 1 FROM apps a WHERE a.aiProvenanceId = p.id
-             AND a.parked = 0 AND a.operatorHidden = 0 AND a.accessCode IS NULL AND COALESCE(a.access, '') <> 'owner')
+             AND a.parked = 0 AND a.operatorHidden = 0 AND a.accessCode IS NULL AND COALESCE(a.access, '') <> 'owner'${openApp})
   /* app legal pages (aiprov D3): manifest.legal.<kind>.aiProvenanceId, public while the app is not
      operator-hidden and not its owner's only; served without the access code and while parked (pre-contract information).
      UNCORRELATED on purpose: SQLite evaluates the list once per statement and probes it per row.
@@ -129,12 +143,13 @@ const PUBLICLY_LINKED = `(
   OR p.id IN (SELECT CASE WHEN lg.type = 'object' THEN json_extract(lg.value, '$.aiProvenanceId') END
              FROM apps a, json_each(CASE WHEN json_valid(a.manifest) THEN a.manifest ELSE '{}' END, '$.legal') lg
              WHERE a.operatorHidden = 0 AND COALESCE(a.access, '') <> 'owner'
-               AND (CASE WHEN lg.type = 'object' THEN json_extract(lg.value, '$.aiProvenanceId') END) IS NOT NULL)
+               AND (CASE WHEN lg.type = 'object' THEN json_extract(lg.value, '$.aiProvenanceId') END) IS NOT NULL${openApp})
   /* end app legal pages */
   OR EXISTS (SELECT 1 FROM board_posts bp JOIN boards b ON b.id = bp.boardId
-             WHERE bp.aiProvenanceId = p.id AND b.visibility = 'public')
-  OR EXISTS (SELECT 1 FROM storage_files sf WHERE sf.aiProvenanceId = p.id AND sf.visibility = 'public')
-)`;
+             WHERE bp.aiProvenanceId = p.id AND b.visibility = 'public'${ofOpen('bp.authorGaii')}${ofOpen('b.ownerGaii')}${out('bp.id', off.posts)})
+  OR EXISTS (SELECT 1 FROM storage_files sf WHERE sf.aiProvenanceId = p.id AND sf.visibility = 'public'${ofOpen('sf.ownerGaii')}${out(`(${account('sf.ownerGaii')} || '::' || sf.key)`, off.files)})
+)${out('p.id', off.records)})`;
+};
 /**
  * The figures an agent keeps of its own runs (agents.<name>.statistics.*): readable by anyone, and
  * not content the agent publishes, so aiProvenanceActivity does not count them as public.
@@ -219,7 +234,7 @@ export const aiProvenanceMethods = {
     const rows = this.db.prepare(
       `SELECT r.* FROM (
          SELECT p.*, COUNT(*) OVER () AS total, ${HASH_RANK} FROM ai_provenance p
-          WHERE p.contentHash = ? AND (${PUBLICLY_LINKED} OR p.ownerGhii = ?)) r
+          WHERE p.contentHash = ? AND (${publiclyLinked()} OR p.ownerGhii = ?)) r
         WHERE r.nth <= ? OR r.ownerGhii = ?
         ORDER BY r.obs DESC, CASE WHEN r.ownerGhii = ? THEN 0 ELSE 1 END, ${HASH_ORDER} LIMIT ?`
     ).all(contentHash, owner, HASH_RECORDS_PER_ACCOUNT, owner, owner, limit) as Record<string, unknown>[];
@@ -230,7 +245,7 @@ export const aiProvenanceMethods = {
     if (ids.length === 0) return [];
     const placeholders = ids.map(() => '?').join(',');
     const rows = this.db.prepare(
-      `SELECT p.id FROM ai_provenance p WHERE p.id IN (${placeholders}) AND ${PUBLICLY_LINKED}`
+      `SELECT p.id FROM ai_provenance p WHERE p.id IN (${placeholders}) AND ${publiclyLinked()}`
     ).all(...ids) as { id: string }[];
     return rows.map((r) => r.id);
   },
@@ -244,7 +259,7 @@ export const aiProvenanceMethods = {
     if (query?.since) { where.push('p.generatedAt >= ?'); params.push(query.since); }
     const rows = this.db.prepare(
       `SELECT ${HUMAN_INVOLVEMENT} AS hi, ${LEVEL} AS lvl, substr(p.generatedAt, 1, 10) AS day,
-              CASE WHEN ${PUBLICLY_LINKED} THEN 1 ELSE 0 END AS pub,
+              CASE WHEN ${publiclyLinked()} THEN 1 ELSE 0 END AS pub,
               CASE WHEN ${DISCLOSURE_REQUIRED} THEN 1 ELSE 0 END AS req,
               ${REASON} AS rsn, ${MEDIA_KIND} AS mk,
               COUNT(*) AS n
@@ -275,7 +290,7 @@ export const aiProvenanceMethods = {
     if (query?.since) { where.push('p.generatedAt >= ?'); params.push(query.since); }
     const rows = this.db.prepare(
       `SELECT p.principal AS who, ${PIPELINE} AS pipe, ${MODEL} AS mdl,
-              CASE WHEN ${PUBLICLY_LINKED} AND NOT ${RUN_STATISTICS} THEN 1 ELSE 0 END AS pub,
+              CASE WHEN ${publiclyLinked()} AND NOT ${RUN_STATISTICS} THEN 1 ELSE 0 END AS pub,
               CASE WHEN ${HUMAN_INVOLVEMENT} IN ('editorial-control', 'full-human') THEN 1 ELSE 0 END AS rev,
               COUNT(*) AS n
          FROM ai_provenance p
@@ -296,10 +311,10 @@ export const aiProvenanceMethods = {
     if (query?.ownerGhii) { where.push('p.ownerGhii = ?'); params.push(query.ownerGhii); }
     if (query?.since) { where.push('p.generatedAt >= ?'); params.push(query.since); }
     if (query?.unreviewedPublicOnly) {
-      where.push(PUBLICLY_LINKED);
+      where.push(publiclyLinked());
       where.push(`${HUMAN_INVOLVEMENT} IN ('none', 'light-review')`);
     } else if (query?.publicOnly) {
-      where.push(PUBLICLY_LINKED);
+      where.push(publiclyLinked());
     }
     if (query?.facts) {
       // `IS` is SQLite's null-safe equality. A facet names an absent involvement or level `unstated`.
@@ -338,7 +353,7 @@ export const aiProvenanceMethods = {
     const params: unknown[] = [];
     // A scan is a report's population that the SQL rule does not count public; ids and a hash match either.
     if (scan) {
-      match.push(`NOT (${PUBLICLY_LINKED})`);
+      match.push(`NOT (${publiclyLinked()})`);
       if (scan.ownerGhii) { match.push('p.ownerGhii = ?'); params.push(scan.ownerGhii); }
       if (scan.since) { match.push('p.generatedAt >= ?'); params.push(scan.since); }
       if (prefixes) { match.push(`(${prefixes.map(() => 'm.key GLOB ?').join(' OR ')})`); params.push(...prefixes.map(globPrefix)); }
@@ -382,7 +397,7 @@ export const aiProvenanceMethods = {
     const rows = this.db.prepare(
       `SELECT DISTINCT p.id, p.createdAt
          FROM ai_provenance p JOIN storage_files sf ON sf.aiProvenanceId = p.id
-        WHERE ${where.join(' AND ')} AND sf.visibility <> 'public' AND NOT (${PUBLICLY_LINKED})
+        WHERE ${where.join(' AND ')} AND sf.visibility <> 'public' AND NOT (${publiclyLinked()})
         ORDER BY p.createdAt DESC, p.id DESC LIMIT ?`
     ).all(...params, limit) as { id: string }[];
     return rows.map((r) => r.id);

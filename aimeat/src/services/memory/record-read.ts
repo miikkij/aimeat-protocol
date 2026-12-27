@@ -22,6 +22,9 @@
  *   const d = await readStoredRecord({ storage, config }, { auth: req.auth, accessorGaii, hasReadWord }, stored);
  *   if (d.ok) send(d.record); else if (d.refusal === 'miss') miss(); …
  * @version-history
+ *   2026-12-27 — A record decided against, and a closed account's public and members records, answer 'miss'
+ *     (known/withheld.ts; consumer accounts phase 5). So does the public memory of an extension kept from
+ *     the public, except to the reader `withheldOpen` admits.
  *   2026-12-26 — The picture and the statistics of an agent the node hides answer 'miss' (consumer accounts phase 3).
  *   v1.1.0 — 2026-12-11 — A reader the guard refuses gets 'miss', the answer of a missing record, on
  *     every branch: CONSENT_DENIED and NOT_ORGANISM_MEMBER told a stranger that a private record exists
@@ -33,6 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { authorizeRead } from '../access-guard.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
+import { decisionKeepsFrom, keptFromReader, recordTarget } from '../known/withheld.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { readerFor } from '../classification/reader.js';
 import { shareCarriesKey } from '../classification/group-shares-classification.js';
@@ -48,6 +52,11 @@ export interface MemoryRecordReader {
     accessorGaii: string;
     /** Whether the session holds memory:read, which a record that is not public asks of a signed-in reader. */
     hasReadWord: () => boolean;
+    /**
+     * Whether this reader goes on reading the public memory of an extension kept from the public
+     * (services/extension/withheld.ts withheldMemoryOpenTo). Asked only for such a record. Left out: no.
+     */
+    withheldOpen?: (memoryOwner: string) => Promise<boolean>;
 }
 
 /** The answer, and for a refusal the answer the memory route gives for it. */
@@ -76,20 +85,31 @@ export async function readStoredRecord(
         return carried.carries ? null : { ok: false, refusal: 'kept_inside', via, label: carried.label, reason: carried.reason };
     };
 
+    // A record a moderator decided against is read by its owner's account and the operator only.
+    const asker = isAnonymousReader ? null : { principal: accessorGaii, auth };
+    if (await decisionKeepsFrom(storage, recordTarget(stored), stored.ownerGaii, asker)) return { ok: false, refusal: 'miss' };
+    // While the owner's account is closed, nobody reads a public or members record as the public does.
+    // What the owner opened to this one reader (a share, a consent by name) still opens it, and an
+    // extension's public memory stays open to the account that installed it and to its buyers.
+    const withheld = ['public', 'members'].includes(stored.visibility) && await keptFromReader(storage, stored.ownerGaii, null, asker);
+    const buyerReads = withheld && stored.visibility === 'public' && stored.ownerGaii.startsWith('ext:')
+        && await reader.withheldOpen?.(stored.ownerGaii) === true;
+    const visibility = withheld && !buyerReads ? 'private' : stored.visibility;
+
     // WHO MAY READ IT is decided first, on the stored record's visibility; the classification reader
     // runs below, only for a reader admitted here, so an outsider leaves no classification audit row
     // in the owner's log (TARGET-082 review).
-    if (stored.visibility === 'public') {
+    if (visibility === 'public') {
         // What the node keeps in public about an unlisted agent it hides (services/known/agent-records.ts).
-        const who = isAnonymousReader ? null : { principal: accessorGaii, auth };
-        if ((await withoutHiddenAgents(storage, config, [stored], who)).length === 0) return { ok: false, refusal: 'miss' };
-        // Shared guard: audits the public read when the consent layer is enabled.
-        await authorizeRead(storage, config, { ownerGaii: stored.ownerGaii, accessorGaii, resourceKey: key, visibility: 'public', action: 'read' });
+        if ((await withoutHiddenAgents(storage, config, [stored], asker)).length === 0) return { ok: false, refusal: 'miss' };
+        // Shared guard: audits the public read when the consent layer is enabled. Not asked for the reader
+        // admitted above: the guard knows the record as withheld and would audit a refusal that was none.
+        if (!buyerReads) await authorizeRead(storage, config, { ownerGaii: stored.ownerGaii, accessorGaii, resourceKey: key, visibility: 'public', action: 'read' });
         // Public visibility is the holder's word about their copy; an organism's record still leaves
         // the organism only when its classification lets it (TARGET-082 review, item 1).
         const kept = await keptInside('as a public record');
         if (kept) return kept;
-    } else if (stored.visibility === 'members') {
+    } else if (visibility === 'members') {
         // Members data: any authenticated user of this node, never the anonymous-mode shared identity
         // (global optionalAuth injects a truthy auth with anonymous: true for unauthenticated visitors).
         if (!auth || isAnonymousPrincipal(auth)) return { ok: false, refusal: 'miss' };
@@ -127,7 +147,7 @@ export async function readStoredRecord(
         // and the accessor's sub and owner, so a workspace member is recognised; group membership and
         // consent grants are keyed under the resolved identity (accessorGaii).
         const decision = await authorizeRead(storage, config, {
-            ownerGaii: stored.ownerGaii, accessorGaii, resourceKey: key, visibility: stored.visibility,
+            ownerGaii: stored.ownerGaii, accessorGaii, resourceKey: key, visibility,
             groupId: stored.groupId, workspaceRef: stored.workspaceRef,
             accessorSub: auth?.sub, accessorOwner: auth?.owner as string | undefined, action: 'read',
         });

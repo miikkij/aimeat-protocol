@@ -23,6 +23,7 @@
  *   await keepMemberDirectory(storage, network, member, items);   // the hub, POST .../directory
  *   const entries = await directoryFor(storage, config, network, member);   // the hub, GET .../directory
  * @version-history
+ *   2026-12-27 — The list for the network leaves out what the node withholds (consumer accounts phase 5).
  *   2026-12-23 — The requests to the hub are signed whole (member-request.ts; security review portion 47).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.3).
  */
@@ -55,7 +56,7 @@ const clean = (raw: unknown): DirectoryItem[] => (Array.isArray(raw) ? raw : [])
 
 /** This node's active capabilities for a network or a tag, as a directory lists them. */
 export async function ownNetworkCapabilities(storage: Storage): Promise<DirectoryItem[]> {
-  const { capabilities } = await storage.listCapabilities({ networkVisible: true, status: 'active', perPage: DIRECTORY_MAX });
+  const { capabilities } = await storage.listCapabilities({ networkVisible: true, status: 'active', leaveOutWithheld: true, perPage: DIRECTORY_MAX });
   return clean(capabilities.map(c => ({ id: c.id, name: c.name, summary: c.summary, visibility: c.visibility })));
 }
 

@@ -43,6 +43,7 @@
  *   subscriptionSellableResolver · activeSubscriptions · listSubscriptions · cancelSubscription ·
  *   runSubscriptionRenewals · renewalPossible · allowRaisedPrice
  * @version-history
+ *   2026-12-27 — A plan of a closed account opens no new sale (consumer accounts phase 5).
  *   2026-12-26 — A renewal's income is written in the renewal's own transaction (security review portion U3).
  *   2026-12-26 — An extension's plan is neither sold nor renewed while the operator has extensions turned
  *     off, as with an extension its owner switched off (services/feature-switch/shipped.ts; U8).
@@ -130,6 +131,7 @@ import { emitChange } from '../services/event-bus.js';
 import { logger } from '../utils/logger.js';
 import { extensionOff } from '../services/feature-switch/shipped.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
+import { contentWithheld } from '../storage/withheld.js';
 import { priceRose, askBuyerForPrice, type SubscriptionPriceQuestion } from './subscription-price-ask.js';
 
 /** Where a renewal notice leads: the wallet, with the purchases. No page lists subscriptions on their own. */
@@ -315,7 +317,7 @@ export function subscriptionSellableResolver(): SellableResolver {
       if (!asked || !planId) throw new CommerceError('INVALID_ITEM', 400, 'subscription items need app: "<extension>" and tool: "<plan id>"');
       requireOneUnit(ref, 'A subscription is bought one period at a time.');
       const ext = await findExtension(storage, asked, buyerOwner);
-      if (!ext || ext.status !== 'active') throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
+      if (!ext || ext.status !== 'active' || contentWithheld(ext.installedBy, 'extension', ext.name)) throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
       const off = await extensionOff(storage, config, ext);
       if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
       // The plan is read, and the subscription kept, under the stored name: what the extension's runs read.

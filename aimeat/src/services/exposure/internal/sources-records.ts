@@ -39,7 +39,7 @@ import { listPackages as listDataPackages } from '../../datapackage/store.js';
 import { packageFreshness } from '../../datapackage/freshness-read.js';
 import { MANIFEST_KEY_RE } from '../../skill/refs.js';
 import { memoryTarget, fileTarget } from '../../classification/labels.js';
-import { catalogueKeyRoot } from '../../datapackage/catalogue-facts.js';
+import { catalogueKeyRoot } from '../../../utils/package-catalogue-key.js';
 import type { ContentLabelTarget } from '../../../storage/types/content-labels.js';
 import {
   type ExposureFound, type ExposureSource, type ExposureClose,

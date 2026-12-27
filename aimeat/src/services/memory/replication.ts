@@ -19,6 +19,8 @@
  *     genesis push (services/genesis/sync.ts) uses both
  *
  * @version-history
+ *   2026-12-27 — A closed account's record and one a moderator decided against are not eligible, so a round
+ *     takes them back from the peers (consumer accounts phase 5).
  *   v1.9.0 — 2026-12-24 — A round sends an unchanged record again 72 hours after its last send, so the copy a
  *     peer holds does not run out while the record is public (federation/replica-life.ts; Jouni, 2026-12-24).
  *   v1.8.0 — 2026-12-23 — One person's records have at most 500 jobs waiting, a send says when the record never left
@@ -75,6 +77,8 @@ import { eachAtMost } from '../../utils/each-at-most.js';
 import { leaveMemoriesToPeer, WITHHELD_REASON } from '../classification-answer/exits.js';
 import { matchesRecipient } from '../../storage/consent-recipient.js';
 import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
+import { contentWithheld } from '../../storage/withheld.js';
+import { recordTarget } from '../known/withheld.js';
 
 export interface ReplicationResult {
   peer_node_id: string;
@@ -139,11 +143,18 @@ export function recordMark(ownerGaii: string, key: string): string {
   return `${ownerGaii}\u0000${key}`;
 }
 
+/** A record that goes to no peer: its owner's account is closed, or a moderator decided against it. */
+export function keptFromPeers(ownerGaii: string, key: string): boolean {
+  const target = recordTarget({ ownerGaii, key });
+  return contentWithheld(ownerGaii, target.type, target.id);
+}
+
 /**
  * Check if a memory entry is eligible for federation replication.
  * Requirements:
  * 1. visibility: 'public'
  * 2. A consent with scope 'federation' covers the key now, and names `peerNodeId` when one is given
+ * 3. The owner's account is open and no moderator decided against the record (keptFromPeers)
  */
 export async function isEligibleForReplication(
   storage: Storage,
@@ -156,7 +167,7 @@ export async function isEligibleForReplication(
   if (!memory) return { eligible: false };
 
   // Must be public visibility
-  if (memory.visibility !== 'public') return { eligible: false };
+  if (memory.visibility !== 'public' || keptFromPeers(ownerGaii, key)) return { eligible: false };
 
   // Check for active federation consent
   const consents = await storage.listConsents(ownerGaii);
@@ -511,6 +522,7 @@ export async function replicateMemoryToAllPeers(
               memory.key.includes('._conflict_')) {
             continue;
           }
+          if (keptFromPeers(agent.gaii, memory.key)) continue; // taken back below
 
           // Eligibility: the record is public (the listing filtered on that) and a federation
           // consent covers the key. Asked BEFORE the already-synced skip, so a record whose consent

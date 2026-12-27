@@ -14,15 +14,17 @@
  * @structure listedAgents · matchDirectoryAgents · publicBoards · listListedAgents · listPublicBoards
  * @usage const agents = await listListedAgents(storage);
  * @version-history
+ *   2026-12-27 — Neither list holds what the node withholds (storage/withheld.ts; consumer accounts phase 5).
  *   2026-12-14 — matchDirectoryAgents: the search and category filters, moved from the MCP tool so
  *     GET /v1/catalogue/agents applies them too.
  *   v1.0.0 — 2026-11-13 — Initial (structure programme unit 2).
  */
 import type { Storage, AgentRecord, BoardRecord } from '../../storage/interface.js';
+import { withoutWithheld, standingAgents } from '../../storage/withheld.js';
 
-/** The agents the public directory lists: every agent not tagged `unlisted`. */
+/** The agents the public directory lists: every standing agent not tagged `unlisted`. */
 export function listedAgents(agents: AgentRecord[]): AgentRecord[] {
-    return agents.filter(a => !(a.tags ?? []).includes('unlisted'));
+    return standingAgents(agents).filter(a => !(a.tags ?? []).includes('unlisted'));
 }
 
 /**
@@ -44,7 +46,7 @@ export function matchDirectoryAgents(agents: AgentRecord[], filter: { search?: s
 
 /** The boards the public directory lists: the public ones. */
 export function publicBoards(boards: BoardRecord[]): BoardRecord[] {
-    return boards.filter(b => b.visibility === 'public');
+    return withoutWithheld(boards, b => b.ownerGaii).filter(b => b.visibility === 'public');
 }
 
 /** The agents the public directory lists, read fresh. */

@@ -10,6 +10,7 @@
  * @usage Registered by mcp/index.ts per agent session; the shared write lives in
  *   services/capabilities/record.ts, which the REST routes call as well.
  * @version-history
+ *   2026-12-27 — The list leaves out what the node withholds (consumer accounts phase 5).
  *   2026-12-25 — aimeat_capabilities_invoke reads the caller's account before the call, as its REST route does
  *     (security review portion 60).
  *   2026-12-22 — aimeat_capabilities_get answers another owner's row in its public form, and the list takes
@@ -157,6 +158,7 @@ export function registerCapabilitiesTools(
                 sourceType: args.source_type,
                 visibility: 'public',
                 status: 'active',
+                leaveOutWithheld: true,
                 ...(words.length ? { alsoVisibilities: words } : {}),
             });
             const summary = result.capabilities.map(c => ({

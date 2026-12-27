@@ -23,6 +23,8 @@
  *   const r = await resolveExtensionForCall(storage, 'btc-price-data@1.2.0');
  *   const refusal = await keptVersionRefusal(storage, 'extension', name, record.version, extensionCodeOf(record));
  * @version-history
+ *   2026-12-27 — resolveCortexLib answers a closed account's cortex as a missing one (consumer accounts
+ *     phase 5).
  *   2026-12-25 — resolveExtensionForCall takes who the name is read for: a caller, or the code it is
  *     written in (./name-context.ts).
  *   2026-12-21 — A pinned call runs the kept code under the live action's terms: `commercial`,
@@ -55,6 +57,7 @@ import { findExtension, findCortex } from './address.js';
 import type { NameReader } from './name-context.js';
 import { snapshotCortexVersion, servedCortexLibs } from './cortex-snapshot.js';
 import { EXT_VERSION_MAX_LENGTH } from '../extension-record/manifest-bounds.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 /** A version an address can pin: a digit first, then letters, digits, dots, plus and minus. */
 const PINNABLE_VERSION = /^[0-9][A-Za-z0-9.+-]*$/;
@@ -290,7 +293,9 @@ export async function resolveCortexLib(storage: Storage, raw: string, libFile: s
   const { name: address, version } = splitPinnedName(raw);
   // Served without a sign-in, so only the stored name and the holder's alias count, never a caller's own.
   const live = await findCortex(storage, address);
-  if (!live) return { ok: false, name: address, reason: 'cortex' };
+  // The files of a closed account's cortex, or of one decided against, are served to nobody
+  // (services/moderation/withheld.ts): the address carries no sign-in, so its owner is not known here.
+  if (!live || contentWithheld(live.installedBy, 'cortex', live.name)) return { ok: false, name: address, reason: 'cortex' };
   const name = live.name;
   if (live.status !== 'active') return { ok: false, name, reason: 'inactive' };
   const kept = version ? await storage.getComponentVersion('cortex', name, version) : null;

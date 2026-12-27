@@ -22,6 +22,7 @@
  * @structure APP_JOIN_SCOPE · appSessionRef() · appJoinTarget() · joinAppsUpdate()
  * @usage const target = await appJoinTarget(storage, config, req.auth!, appSessionRef(req.auth)!, id);
  * @version-history
+ *   2026-12-27 — An organism kept from the public answers as missing to a person outside it (consumer accounts phase 5).
  *   v1.0.0 — 2026-11-29 — Initial (wish-sovellus-liitt-k-ytt-j-ns-omistajansa-ryhm-n).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -29,6 +30,7 @@ import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import type { JoinRequestVia } from '../../../storage/types/organisms-federation.js';
 import { appAccessTarget } from '../../organism-join-requests/access-targets.js';
 import { resolveOwnerAppRef } from '../../app-record/app-ref.js';
+import { organismForPublicRead } from '../../place/withheld.js';
 
 /** The word an app grant holds to join and remove its person (services/app-record/grant-vocabulary.ts). */
 export const APP_JOIN_SCOPE = 'organism:join';
@@ -62,7 +64,7 @@ export async function appJoinTarget(
 ): Promise<{ ok: true; organism: OrganismRecord; via: JoinRequestVia } | AppJoinRefusal> {
   const app = await appAccessTarget(storage, config, auth as Parameters<typeof appAccessTarget>[2], appRef);
   if (!app || !app.via) return { ok: false, status: 403, code: 'APP_NOT_FOUND', message: 'The app this session belongs to is no longer published.' };
-  const organism = await storage.getOrganism(organismId);
+  const organism = await organismForPublicRead(storage, organismId, auth.owner);
   if (!organism) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
   const named = (organism.joinApps ?? []).includes(app.via.ref);
   if (!named) {

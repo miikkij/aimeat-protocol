@@ -11,6 +11,8 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-27 — GET /v1/owners/:name and the trust route answer for a closed account as for a name nobody
+ *     has (consumer accounts phase 5).
  *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — GET /v1/owners/:ownerName@:node/trust counts only the agents the caller may know of
  *     (visibility.hide_unlisted_agents; services/known/agent.ts).
@@ -110,6 +112,7 @@ import { registerOwnerErasureRoutes } from './owners/erasure.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
+import { ownerWithheld } from '../storage/withheld.js';
 
 export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -286,6 +289,10 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     // isOperatorCaller, the question the MCP tools ask: the operator's agent holding operator:admin
     // passes too. A read of the profile card writes no operator trail; asked only when not self.
     const privileged = isSelf || (local && await isOperatorCaller(storage, req.auth));
+    if (!privileged && ownerWithheld(owner.name)) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${req.params.name}`));
+      return;
+    }
     const agents = privileged ? await storage.getAgentsByOwner(owner.name) : [];
     const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/owners/:name');
 
@@ -312,7 +319,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     const owner = await storage.getOwner(ownerName);
-    if (!owner) {
+    if (!owner || ownerWithheld(owner.name)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${ownerName}`));
       return;
     }

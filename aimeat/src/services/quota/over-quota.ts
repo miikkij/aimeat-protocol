@@ -9,15 +9,21 @@
  *   A quota is asked of each principal by itself: a person, each of their agents and each connected app.
  *   So this counts the principals over it and the accounts behind them. An app's own space has limits of
  *   its own, counted on the Apps page, and a service's or an extension's namespace has none of these.
+ *
+ *   With quota.per_account the quota is one for the account, so each account is one line, under the
+ *   person's identity, with the sum the write's own check uses (../quota-record/account-scope.ts). The candidates come
+ *   from the READ_LIMIT fullest principals of the node, so on a larger node an account that is over only
+ *   through many small ones past that number is not listed; its writes are refused all the same.
  * @structure OverQuota · accountsOverQuota(storage, config)
  * @usage const { accounts, principals, over } = await accountsOverQuota(storage, config);
  * @version-history
+ *   v1.1.0 — 2026-12-27 — With quota.per_account each account is one line with its sum (consumer accounts
+ *     phase 5). accountOf is in ../quota-record/account-scope.ts.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { localAccountOf } from '../../utils/gaii.js';
-import { isPartyRef } from '../parties/contract.js';
+import { accountOf, accountUsage, fileBytesOf } from '../quota-record/account-scope.js';
 
 const MB = 1024 * 1024;
 /** One read takes at most this many principals. */
@@ -34,19 +40,21 @@ export interface OverQuota {
   over: Array<{ principal: string; account: string; memory_bytes?: number; storage_bytes?: number }>;
 }
 
-/**
- * The name of the account of this node behind a principal, or null for a service, an extension, an app
- * space, a party, or an identity of another node.
- */
-function accountOf(principal: string, nodeId: string): string | null {
-  if (!principal.endsWith(`@${nodeId}`) || /^(svc|ext|app):/.test(principal) || isPartyRef(principal)) return null;
-  return localAccountOf(principal) || null;
+/** Whether the principals of one account together may be past `limit`: their GHIIs, for the exact question. */
+function accountsPast(rows: ReadonlyArray<{ ownerGaii: string; bytes: number }>, limit: number, nodeId: string): string[] {
+  const sums = new Map<string, number>();
+  for (const r of rows) {
+    const account = accountOf(r.ownerGaii, nodeId);
+    if (account) sums.set(account, (sums.get(account) ?? 0) + r.bytes);
+  }
+  return [...sums].filter(([, bytes]) => bytes > limit).map(([account]) => `${account}@${nodeId}`);
 }
 
 export async function accountsOverQuota(storage: Storage, config: AimeatConfig): Promise<OverQuota> {
   const limits = { memory_bytes: config.memoryQuotaMb * MB, storage_bytes: config.storageQuotaMb * MB };
+  const together = config.quotaPerAccount === true;
   const [memory, files] = await Promise.all([
-    storage.memoryTotalsOver(limits.memory_bytes, READ_LIMIT), storage.fileTotalsOver(limits.storage_bytes, READ_LIMIT),
+    storage.memoryTotalsOver(together ? 0 : limits.memory_bytes, READ_LIMIT), storage.fileTotalsOver(together ? 0 : limits.storage_bytes, READ_LIMIT),
   ]);
 
   // Asked once for each account that holds too much, never for the whole account list.
@@ -58,12 +66,23 @@ export async function accountsOverQuota(storage: Storage, config: AimeatConfig):
     if (!exists.has(account)) exists.set(account, (await storage.getOwner(account)) !== null);
     if (exists.get(account)) found.set(principal, { ...(found.get(principal) ?? { principal, account }), ...sizes });
   };
-  for (const m of memory) {
-    // What is in the bin makes room at once, as the write's own check counts it (services/quota/quota.ts).
-    const bytes = m.bytes - await storage.binnedMemoryBytes(m.ownerGaii);
-    if (bytes > limits.memory_bytes) await note(m.ownerGaii, { memory_bytes: bytes });
+  if (together) {
+    for (const ghii of accountsPast(memory, limits.memory_bytes, config.nodeId)) {
+      const bytes = (await accountUsage({ storage, config }, ghii))?.used_bytes ?? 0;
+      if (bytes > limits.memory_bytes) await note(ghii, { memory_bytes: bytes });
+    }
+    for (const ghii of accountsPast(files, limits.storage_bytes, config.nodeId)) {
+      const bytes = await fileBytesOf({ storage, config }, ghii);
+      if (bytes > limits.storage_bytes) await note(ghii, { storage_bytes: bytes });
+    }
+  } else {
+    for (const m of memory) {
+      // What is in the bin makes room at once, as the write's own check counts it (services/quota/quota.ts).
+      const bytes = m.bytes - await storage.binnedMemoryBytes(m.ownerGaii);
+      if (bytes > limits.memory_bytes) await note(m.ownerGaii, { memory_bytes: bytes });
+    }
+    for (const f of files) await note(f.ownerGaii, { storage_bytes: f.bytes });
   }
-  for (const f of files) await note(f.ownerGaii, { storage_bytes: f.bytes });
 
   const all = [...found.values()];
   const total = (r: OverQuota['over'][number]): number => (r.memory_bytes ?? 0) + (r.storage_bytes ?? 0);

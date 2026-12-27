@@ -19,6 +19,8 @@
  *   import { getPackageFor } from './package-read.js';
  *   const pkg = await getPackageFor(storage, groupId, req.auth?.owner);
  * @version-history
+ *   2026-12-27 — A public or members package of a closed account is read by whom has it installed; an
+ *     organism's package and a bought one stay (consumer accounts phase 5).
  *   2026-12-26 — packageVisibleTo: a draft and a withdrawn version are their author's; an account that has
  *     the version installed or bought keeps reading it, and the operator reads a withdrawn one. The lists
  *     follow (security review portion 63, decision U4-2).
@@ -46,6 +48,7 @@ import { parseAudience, audienceAllows, isNodeAccount, type AudienceAuth } from 
 import { readAccountSale, activePurchase, accountEntitled, currentPrice } from '../sale/package-account-entitlement.js';
 import { operatorOverride, type OperatorAuth } from '../../operator/override.js';
 import type { AimeatConfig } from '../../../config.js';
+import { ownerWithheld } from '../../../storage/withheld.js';
 
 /**
  * What the operator trail needs (services/operator/override.ts). A read path that passes it admits
@@ -83,6 +86,9 @@ function heldBackAs(pkg: PackageRecord): (typeof HELD_BACK)[number] | null {
  * A draft and a withdrawn version are their author's (Jouni, 2026-12-26). Of the version's audience, an
  * account that has it installed still reads it, and so does a buyer when it is withdrawn: they keep what
  * they have. The operator, who may put a withdrawn version back, reads it on a path that passes `trail`.
+ *
+ * A closed author's public or members version is held back the same way (authorClosed); an organism's
+ * version and a bought one are not.
  */
 export async function packageVisibleTo(
     storage: Storage, pkg: PackageRecord, caller: PackageReadCaller, trail?: OperatorTrailConfig,
@@ -91,13 +97,18 @@ export async function packageVisibleTo(
     if (name !== undefined && name === pkg.author) return true;
     const held = heldBackAs(pkg);
     if (!(await inAudience(storage, pkg, caller, name, held === 'draft' ? undefined : trail))) return false;
-    if (!held || await holdsVersion(storage, pkg, caller, name)) return true;
+    if ((!held && !authorClosed(pkg)) || await holdsVersion(storage, pkg, caller, name)) return true;
     if (held === 'draft') return false;
     // Whom a private package's own rule admits is a buyer or the operator already.
     if (pkg.visibility === 'private') return true;
     return !!trail && typeof caller === 'object' && operatorOverride(storage, trail, caller as OperatorAuth, {
         ownerOf: pkg.author, area: 'package', action: 'read', subject: `${pkg.name} ${pkg.version}`,
     });
+}
+
+/** A version open to anyone, or to every account here, whose author's account is closed (services/moderation/withheld.ts). */
+function authorClosed(pkg: PackageRecord): boolean {
+    return (pkg.visibility === 'public' || parseAudience(pkg.visibility)?.level === 'members') && ownerWithheld(pkg.author);
 }
 
 /** Whether the version's own visibility admits this caller, whatever its status. */
@@ -156,7 +167,7 @@ export async function knowsPackage(
 ): Promise<boolean> {
     if (caller.isOperator || await packageVisibleTo(storage, pkg, caller.owner)) return true;
     const sale = await readAccountSale(storage, pkg.packageGroupId);
-    if (sale && sale.state !== 'ended' && currentPrice(sale)) return true;
+    if (sale && sale.state !== 'ended' && currentPrice(sale) && !ownerWithheld(pkg.author)) return true;
     // A group may hold public and private versions: the one an install takes decides for the group.
     const latest = await storage.getLatestPublished(pkg.packageGroupId);
     if (latest && latest.id !== pkg.id && await packageVisibleTo(storage, latest, caller.owner)) return true;

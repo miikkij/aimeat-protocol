@@ -38,13 +38,13 @@ describe('isNodeSeedLock', () => {
 describe('canSeeCortex after a node id change', () => {
   const bob = { ownerName: 'bob', isOperator: false };
   it('shows a private shipped cortex stored under the earlier node id', () => {
-    expect(canSeeCortex(bob, { visibility: 'private', installedBy: 'system@old-node' }, 'new-node')).toBe(true);
+    expect(canSeeCortex(bob, { name: 'c', visibility: 'private', installedBy: 'system@old-node' }, 'new-node')).toBe(true);
   });
   it('shows a private shipped cortex stored under the current node id', () => {
-    expect(canSeeCortex(bob, { visibility: 'private', installedBy: 'system@new-node' }, 'new-node')).toBe(true);
+    expect(canSeeCortex(bob, { name: 'c', visibility: 'private', installedBy: 'system@new-node' }, 'new-node')).toBe(true);
   });
   it('still hides another account\'s private cortex', () => {
-    expect(canSeeCortex(bob, { visibility: 'private', installedBy: 'carol' }, 'new-node')).toBe(false);
+    expect(canSeeCortex(bob, { name: 'c', visibility: 'private', installedBy: 'carol' }, 'new-node')).toBe(false);
   });
 });
 

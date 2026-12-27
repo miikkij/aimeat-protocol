@@ -89,7 +89,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:22d021d3cc2472b53b251267"
+      "digest": "sha256:049a615e3b8f08d34dcc3eb8"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-27",
@@ -106,7 +106,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:a2c4998e0d77ee2755243df1"
+      "digest": "sha256:699754383a4e03f6ecab07ea"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-27",
@@ -129,7 +129,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:f16b2a07c728ab9078e06df3"
+      "digest": "sha256:25fff5ff6f983259230c2c4b"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-27",
@@ -172,7 +172,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:6408f5e8994a083da011aa3e"
+      "digest": "sha256:15edccf420c46053b88c880e"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-27",
@@ -226,7 +226,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:48e864f7ef0dd865fcb6e978"
+      "digest": "sha256:b20ce4e21142ea54e814dd70"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-27",
@@ -257,7 +257,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:6ba02d038951c9375b85208e"
+      "digest": "sha256:93381c293c2fe690b661c705"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-27",
@@ -279,7 +279,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:eb1c971f6655fa83fe8ea0c9"
+      "digest": "sha256:d64606a7f83ddd2560a49782"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-27",
@@ -331,7 +331,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:f46cc5117b602cb006f327c8"
+      "digest": "sha256:5cd2cd535b4506fc68aaad4f"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-27",
@@ -364,7 +364,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:d9f367b463beaa3e2b7b3ac2"
+      "digest": "sha256:a3289b90c5d419cf954e2438"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-27",
@@ -411,7 +411,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:b44d00f14806e25952f51236"
+      "digest": "sha256:98f95cc6278f8c6c70df3d08"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-12-26",
@@ -942,8 +942,8 @@
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
     "4. Access, consent and sharing": {
-      "aimeat/src/services/access-guard.ts": "8b7d2f45e167e8f1",
-      "aimeat/src/services/consent/consent.ts": "c0699e81d6d1cd31",
+      "aimeat/src/services/access-guard.ts": "cc6ceb515d7e5e42",
+      "aimeat/src/services/consent/consent.ts": "e128d00fec86ab56",
       "aimeat/src/services/consent-audit/audit.ts": "a14b7f672eeedf46",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "8dbc3d3bddab3836",
@@ -985,14 +985,14 @@
       "aimeat/src/routes/permissions.ts": "d0a183c11a0b4328"
     },
     "5. Memory, files and search": {
-      "aimeat/src/routes/memory.ts": "9e67997fae9ff80a",
+      "aimeat/src/routes/memory.ts": "44d227fba6ce708b",
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
-      "aimeat/src/routes/storage-files.ts": "9f4ab85c85dec74a",
+      "aimeat/src/routes/storage-files.ts": "73caa7ad74e94309",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "c54958c284cae7e9",
       "aimeat/src/services/memory-bin/sweep.ts": "04cab7a6d96e0b50",
       "aimeat/src/services/schema-lock/rule.ts": "7500dab7d37c1b2c",
-      "aimeat/src/services/discovery/librarian.ts": "8122d55bd6ec970b",
+      "aimeat/src/services/discovery/librarian.ts": "9a00aab505163274",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",
       "aimeat/src/routes/content.ts": "6b3c6caac5589cbe",
       "aimeat/src/services/open-items/open-items.ts": "a21babaf212ca071"
@@ -1004,7 +1004,7 @@
       "aimeat/src/services/organism-join-requests/requests.ts": "7f0f19cd3eccc4da",
       "aimeat/src/routes/organisms/membership.ts": "e2be6422d3c889fe",
       "aimeat/src/routes/organisms/workspace-rows.ts": "1aa56ee9a84b9069",
-      "aimeat/src/routes/organisms/intake.ts": "acceb4d124644acf",
+      "aimeat/src/routes/organisms/intake.ts": "4925fa67a8a42d2e",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4772d0a25c4a8cab",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d",
       "aimeat/src/services/calendar/calendar-feed.ts": "9a6c694fc4a053ef",
@@ -1018,18 +1018,19 @@
       "aimeat/src/services/workspace-rows/row-revisions.ts": "d3124c97d7f603e1",
       "aimeat/src/services/workspace-rows/row-schema.ts": "71d6a1d71f85d840",
       "aimeat/src/services/workspace-rows/row-service.ts": "0fd0a58877ad81d1",
+      "aimeat/src/services/knowledge/delete-package.ts": "2c270fac47fd0e6b",
       "aimeat/src/services/knowledge/knowledge.ts": "8f763d5ae3d29236",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "adb0ecd51b069315",
       "aimeat/src/services/knowledge/organism-contribute.ts": "67a19967948e154e",
       "aimeat/src/services/knowledge/overview.ts": "fd79693488920656",
       "aimeat/src/services/knowledge/package-entry.ts": "677e52eea8599b88",
       "aimeat/src/services/knowledge/package-import.ts": "918cc927d5ec6622",
-      "aimeat/src/services/knowledge/package-links.ts": "09a9d8f066e424e8",
+      "aimeat/src/services/knowledge/package-links.ts": "4a687d00cd6d544b",
       "aimeat/src/services/knowledge/package-read.ts": "8c1b8ec3d2cd5f29",
       "aimeat/src/services/knowledge/package-write.ts": "29e2be68fd9988a8",
       "aimeat/src/services/knowledge/publish-ask.ts": "4e4ddcc345bcab32",
       "aimeat/src/services/knowledge/restrict-audience-keep.ts": "3d835379816171c0",
-      "aimeat/src/services/knowledge/shared.ts": "a4d6790e50fcf31d",
+      "aimeat/src/services/knowledge/shared.ts": "d0e1b97e12e2174b",
       "aimeat/src/services/knowledge/sharing.ts": "eab4ea0d3a65f678",
       "aimeat/src/services/living/author-prompt.ts": "bff6c29be56cd5fc",
       "aimeat/src/services/living/author.ts": "b73b1fb9e36fe441",
@@ -1038,7 +1039,7 @@
       "aimeat/src/services/living/internal/source-labels.ts": "b2fa83881a282a12",
       "aimeat/src/services/living/pulse-spend.ts": "3be5722cbaa1bd39",
       "aimeat/src/services/living/pulse.ts": "b8679bf28dbf1e65",
-      "aimeat/src/services/organism/operations/app-join.ts": "02d7ac6734510c25"
+      "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c"
     },
     "7. The agent fleet": {
       "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8",
@@ -1102,7 +1103,7 @@
       "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "4d91f79c8fd8b405",
       "aimeat/src/routes/schedules.ts": "228ca04708072fc8",
       "aimeat/src/routes/workflows.ts": "6091dfc73b310f97",
-      "aimeat/src/routes/cortex.ts": "e474d7784e2faea5",
+      "aimeat/src/routes/cortex.ts": "a0dc3a6dbef4c568",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "67e5d2ba81d06551",
       "aimeat/src/tool-catalog/definitions/packages.ts": "b932ae7145729cd7",
       "aimeat/src/routes/tracked-responses.ts": "f7b22b42448d294d",
@@ -1141,10 +1142,10 @@
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "224b396df5aad305",
-      "aimeat/src/routes/apps/read.ts": "dc17ca29f9cf9e9a",
+      "aimeat/src/routes/apps/read.ts": "1e701e6ba7b42e51",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "25875b7b39b0afc7",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "272925605dd8eff0",
-      "aimeat/src/services/app/fork-gate.ts": "82eaeb01db3c3388",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "750ca26c5faa35e3",
+      "aimeat/src/services/app/fork-gate.ts": "dc6b260b9f9cea81",
       "aimeat/src/services/design-book/grown-genre.ts": "65c402dc6aee0725",
       "aimeat/src/services/app/lineage.ts": "3851d983b4f1b678",
       "aimeat/src/services/app/publish-gate.ts": "399e90a02779d87c",
@@ -1201,7 +1202,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "7f0a64fbd628b71f",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "fd2d5aa70cc069a1",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "5b72527200cb3f78",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "ff0201ed218e950b",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "40a2b08209c849fa",
       "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",
@@ -1213,19 +1214,19 @@
       "aimeat/src/services/refinery/runs.ts": "a6a8b56152894231",
       "aimeat/src/services/refinery/scheduled-job.ts": "976d650a200872b8",
       "aimeat/src/routes/unfurl.ts": "d74f501650576211",
-      "aimeat/src/services/message/broadcast.ts": "aa1b4f409fe473ac",
+      "aimeat/src/services/message/broadcast.ts": "0983d6558de917cc",
       "aimeat/src/tool-catalog/definitions/broadcast-summary.ts": "d5ea9728228daf8b"
     },
     "13. Notifications, boards and live updates": {
       "aimeat/src/tool-catalog/definitions/boards.ts": "4aec3f4aff8725f8",
       "aimeat/src/routes/sse.ts": "05eba83154a3939c",
-      "aimeat/src/routes/public-events.ts": "2259c5707031f1ee",
+      "aimeat/src/routes/public-events.ts": "1b01dd720b5b6cfb",
       "aimeat/src/routes/boards.ts": "3010fed7c46ef42d",
       "aimeat/src/services/boards/board-list.ts": "087b0db3abbe9ad1",
       "aimeat/src/services/boards/board-members.ts": "eeed2cea75d04b0f",
       "aimeat/src/services/boards/board-rules.ts": "1e3161924c40748c",
       "aimeat/src/services/boards/internal/subscribers.ts": "f0c9beb415fb39d7",
-      "aimeat/src/services/boards/post.ts": "8eb2da722a71e99a",
+      "aimeat/src/services/boards/post.ts": "085ab73167ae3a66",
       "aimeat/src/services/boards/subscriptions.ts": "1373c90bce284430",
       "aimeat/src/services/boards/visibility.ts": "95dd6778fd0ee72d",
       "aimeat/src/services/boards/write.ts": "19eb9723ebc414ce",
@@ -1238,7 +1239,7 @@
       "aimeat/src/services/notifications/localized-notice.ts": "8ce9b50088d2d273",
       "aimeat/src/services/notifications/node-state-watch.ts": "80f2f9454e76e45f",
       "aimeat/src/services/notifications/operator-alert-sources.ts": "8e8edebb009cff87",
-      "aimeat/src/services/notifications/operator-alerts.ts": "6ec24b93354153fc",
+      "aimeat/src/services/notifications/operator-alerts.ts": "dcced5adfafc8893",
       "aimeat/src/services/notifications/push-devices.ts": "acff5304abe70f4e",
       "aimeat/src/services/notifications/push-send.ts": "71b47817c615600b",
       "aimeat/src/services/notifications/push.ts": "d477d1a8a04ef0c1",
@@ -1252,11 +1253,19 @@
       "aimeat/src/routes/push.ts": "5ded11f6b9d6627b",
       "aimeat/src/routes/presence.ts": "4dffc4a62ec1e605",
       "aimeat/src/routes/realtime.ts": "bb30b70f7c7e1d65",
-      "aimeat/src/services/moderation/flags.ts": "ab6398a6d70255dd",
-      "aimeat/src/routes/flags.ts": "211c694e671d2157",
+      "aimeat/src/services/moderation/flags.ts": "3da65d45e137af23",
+      "aimeat/src/routes/flags.ts": "f31696cc940ace62",
       "aimeat/src/routes/appeals.ts": "149ebe75d9d293c5",
-      "aimeat/src/services/moderation/review.ts": "8292c54b4df1b635",
-      "aimeat/src/tool-catalog/definitions/moderation.ts": "aea24d9d9c14af8c"
+      "aimeat/src/services/moderation/decision.ts": "20e5f0019baa6020",
+      "aimeat/src/services/moderation/public-report.ts": "1808cd1fabe32639",
+      "aimeat/src/services/moderation/review.ts": "69ca7bbae6f90fbc",
+      "aimeat/src/services/moderation/staff.ts": "fedd77dba08bc203",
+      "aimeat/src/services/moderation/standing.ts": "3ef6521f6d88fdb3",
+      "aimeat/src/services/moderation/target.ts": "be4a0554af9be38a",
+      "aimeat/src/services/moderation/tell-owner.ts": "a1e17659bffd695e",
+      "aimeat/src/services/moderation/tell-staff.ts": "e5ee01420ce00389",
+      "aimeat/src/services/moderation/withheld.ts": "0653a40fa07f754c",
+      "aimeat/src/tool-catalog/definitions/moderation.ts": "dd3d394d90eccc68"
     },
     "14. Economy, marketplace and payments": {
       "aimeat/src/tool-catalog/definitions/commerce.ts": "8c246f7aac4b06b3",
@@ -1324,17 +1333,17 @@
       "aimeat/src/routes/sitemaps.ts": "00e42cfdd7ac56cb",
       "aimeat/src/routes/site.ts": "288f73fcd9869350",
       "aimeat/src/routes/site-layout.ts": "8b0e4ba81076e37c",
-      "aimeat/src/routes/portfolio.ts": "bcac7c8426fa7f1c",
+      "aimeat/src/routes/portfolio.ts": "078784cb24f13fe3",
       "aimeat/src/routes/markdown-mirrors.ts": "16b5e947fb29d3ab",
       "aimeat/src/services/seo/indexnow-site.ts": "9dfa500fa646a3a3",
       "aimeat/src/services/seo/seo-status.ts": "b888bbdb0c4b4152",
       "aimeat/src/services/site/site-sync.ts": "0e65dbd514894bd8",
-      "aimeat/src/services/site/site-tags.ts": "da5d6a70d25bc944",
+      "aimeat/src/services/site/site-tags.ts": "fcebd0f5ea8709ed",
       "aimeat/src/services/site/site.ts": "9580efe76d0fc246",
       "aimeat/src/services/site/template-languages.ts": "ae550a008dd9e1c2",
       "aimeat/src/services/site/template-ops.ts": "54c784dd0c7fa3e2",
       "aimeat/src/services/portfolio/body-live.ts": "21024e26c989dc7d",
-      "aimeat/src/services/portfolio/members.ts": "ac330d65638677b8",
+      "aimeat/src/services/portfolio/members.ts": "606cf00ab8e12aa0",
       "aimeat/src/services/portfolio/memory-gate.ts": "177db3203ac7b32b",
       "aimeat/src/services/portfolio/one-page.ts": "e93a96687a2d42eb",
       "aimeat/src/services/portfolio/page-write.ts": "6e2dd71b7c2ea734",
@@ -1367,7 +1376,7 @@
     },
     "18. Federation and your own node": {
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
-      "aimeat/src/services/federation.ts": "9adfc72992285745",
+      "aimeat/src/services/federation.ts": "6ae298a6bec269ea",
       "aimeat/src/services/settlement/ceiling.ts": "8db46d9de45896f1",
       "aimeat/src/routes/federation-peer/agreements.ts": "770fca2e7d57982d",
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
@@ -1394,7 +1403,7 @@
       "aimeat/src/services/federation/network/agreement-hub.ts": "a2fcfbfcde7fccda",
       "aimeat/src/services/federation/network/agreement-member.ts": "ee5db865c7c34c66",
       "aimeat/src/services/federation/network/agreement.ts": "19ce9d2ed1ee79e5",
-      "aimeat/src/services/federation/network/directory.ts": "2a981465f6d7db03",
+      "aimeat/src/services/federation/network/directory.ts": "da39697d40e907d8",
       "aimeat/src/services/federation/network/documents.ts": "8816276b2b06b1e9",
       "aimeat/src/services/federation/network/handover-ask.ts": "66e9b8393d984ca2",
       "aimeat/src/services/federation/network/hub-requests.ts": "cc80143076d8237c",
@@ -1460,7 +1469,7 @@
     "21. Standards the node speaks": {
       "aimeat/security/protocol-versions.json": "f56ab04a44ea4875",
       "aimeat/src/routes/wellknown.ts": "44f1f7483b6edcf9",
-      "aimeat/src/routes/a2a.ts": "76ca5614c51a3418",
+      "aimeat/src/routes/a2a.ts": "5bdbe4f023d483ec",
       "aimeat/src/routes/agui.ts": "77de49a9839de079",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",
       "aimeat/src/services/agent/oasf-projection.ts": "0fd4d8d6cf050d40",

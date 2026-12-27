@@ -25,6 +25,7 @@
  * @version-history
  *   2026-12-27 — A patch takes the tags the record already has whatever their number (utils/memory-tags.ts).
  *   2026-12-26 — A patch of a company's public facts asks company:write (F-625e24d7b2).
+ *   2026-12-27 — With quota.per_account the key limit is the whole account's (consumer accounts phase 5).
  *   2026-12-26 — The limit of `ttl_hours` is the one of every write (100 years, and the lifetime the record
  *     has is accepted); a second one of a year was here (utils/memory-lifetime.ts).
  *   2026-12-26 — The room of a patch is asked with its key (services/quota/room.ts; change-prover).
@@ -109,6 +110,7 @@ import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../value/write-tally-buffer.js';
 import { tallyWriterOf } from '../value/tally-writer.js';
 import { checkMemoryQuota, heldBytesFor } from '../quota/quota.js';
+import { countsTogether, keysTogetherWords, memoryTotalsOf } from '../quota-record/account-scope.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota/alarm.js';
 import { validateMemoryWrite } from '../schema-validator.js';
@@ -423,16 +425,16 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
                 `Merged value size ${mergedSize} bytes exceeds limit of ${MAX_VALUE_SIZE} bytes. Split the record by a stable partition (a date, a period) rather than by writer.`);
         }
         if (!existing) {
-            const keyCount = await storage.countMemory([gaii]);
+            const keyCount = countsTogether(config, gaii) ? (await memoryTotalsOf({ storage, config }, gaii)).keys : await storage.countMemory([gaii]);
             keyCountForAlarm = keyCount + 1;
             if (keyCount >= config.memoryMaxKeysPerAgent) {
                 return fail(413, 'QUOTA_EXCEEDED',
-                    `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold ${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}`);
+                    `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold ${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}${keysTogetherWords(config, gaii)}`);
             }
         }
         const existingSize = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
         const measuredAt = performance.now();
-        const quotaCheck = await checkMemoryQuota(config, storage, gaii, mergedSize, existingSize, await heldBytesFor(storage, gaii, [key]));
+        const quotaCheck = await checkMemoryQuota(config, storage, gaii, mergedSize, existingSize, await heldBytesFor(config, storage, gaii, [key]));
         if (!quotaCheck.allowed) return fail(413, 'QUOTA_EXCEEDED', quotaCheck.reason!);
         bytesForAlarm = quotaCheck.currentBytes - existingSize + mergedSize;
 

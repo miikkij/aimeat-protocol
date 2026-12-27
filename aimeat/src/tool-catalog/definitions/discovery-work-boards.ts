@@ -633,7 +633,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_owner_delete',
-        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. provider_access_left names the services where the person had connected an account and this server could not end its access; the person removes it there. Cannot be undone: confirm the name with the person who asked.',
+        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users: one that others use goes to an operator, unless `apps` says "delete", which is right when the account is removed for its content. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. provider_access_left names the services where the person had connected an account and this server could not end its access; the person removes it there. Cannot be undone: confirm the name with the person who asked.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Erase Deactivated Account', readOnlyHint: false, destructiveHint: true, idempotentHint: false },
@@ -641,6 +641,7 @@ export const discoveryWorkBoardsTools = [
         surfaces: ['admin'],
         input: {
             name: { type: 'string', required: true, description: 'The owner name of the deactivated account to erase.' },
+            apps: { type: 'string', enum: ['delete', 'operator'], description: 'What happens to every app of the account: "delete" takes them off the node, "operator" gives them to an operator. Left out: an app others use goes to an operator, any other app is deleted.' },
         },
     },
     {

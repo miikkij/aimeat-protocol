@@ -25,6 +25,8 @@
  * @structure SendAsOwnerInput · SendAsOwnerResult · sendAsOwner(ctx, input)
  * @usage const r = await sendAsOwner(ctx, { agentGaii, scopes, to, body, pipeline: 'rest.messages_send_as_owner' });
  * @version-history
+ *   v1.4.0 — 2026-12-27 — AWAITING_ACCEPTANCE is a 409, and a send over a limit says when to try again
+ *     (account-limits.ts; consumer accounts phase 5).
  *   v1.3.0 — 2026-12-23 — waitNote: a support message whose support server is away waits, and the answer says so.
  *   v1.2.0 — 2026-12-12 — The direct send passes the agent's scopes on (senderScopes), so a reply in a
  *     question's thread counts as the helper's answer only with help:answer (F-ca19a903fa).
@@ -146,8 +148,8 @@ export async function sendAsOwner(ctx: DeliveryCtx, input: SendAsOwnerInput): Pr
     sendLimit: turn,
   });
   if (!result.ok) {
-    if (result.code === 'RATE_LIMITED') return { ok: false, status: 429, code: 'RATE_LIMITED', message: result.reason ?? 'Too many messages; try again shortly.' };
-    const status = result.code === 'RECIPIENT_NOT_FOUND' ? 404 : result.code === 'ATTACHMENT_NOT_FOUND' ? 400 : 403;
+    if (result.code === 'RATE_LIMITED') return { ok: false, status: 429, code: 'RATE_LIMITED', message: result.reason ?? 'Too many messages; try again shortly.', retryAfterSec: result.retryAfterSec };
+    const status = result.code === 'RECIPIENT_NOT_FOUND' ? 404 : result.code === 'ATTACHMENT_NOT_FOUND' ? 400 : result.code === 'AWAITING_ACCEPTANCE' ? 409 : 403;
     const message = result.reason ?? (result.code === 'RECIPIENT_NOT_FOUND'
       ? `No such recipient: ${to}`
       : 'The recipient is not accepting messages (blocked or pending first-contact approval).');

@@ -16,6 +16,7 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-27 — The public scope leaves out a closed account the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
  *   2026-12-26 — The rule on an app's records is asked with the reader's session.
  *   2026-12-26 — A description's links are read in one pass (utils/markdown-link.ts), in time in
@@ -102,6 +103,7 @@ import { withoutFlagHiddenMemory } from '../../../moderation/flags.js';
 import { isPublicActivityRecord } from '../../../activity/public-activity.js';
 import { withoutHiddenAgents } from '../../../known/agent-records.js';
 import { withoutHiddenToolManifests } from '../../../app-rights/tools-manifest-reach.js';
+import { withoutWithheldRecords } from '../../../known/withheld.js';
 import { MANIFEST_KEY_RE, WS_MANIFEST_KEY_RE, manifestKeyOfPart } from '../../../skill/refs.js';
 import { manifestsAcrossOwners } from '../../../skill/records.js';
 import { pickByPurpose } from '../../../text-match/purpose-match.js';
@@ -428,7 +430,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
         // Query path: ranked FTS. Public scope restricts to the public levels node-wide, one search each.
         const raw = ownerGaiis
           ? await storage.searchText(q, { ownerGaiis, limit })
-          : (await Promise.all(levels.map(visibility => storage.searchText(q, { visibility, limit }))))
+          : (await Promise.all(levels.map(visibility => storage.searchText(q, { visibility, limit, leaveOutWithheld: true }))))
             .flat().sort((a, b) => b.score - a.score).slice(0, limit);
         const owners = ownerGaiis ? new Set(ownerGaiis) : null;
         const skills = (await manifestsAcrossOwners(storage, 'skills.', MANIFEST_KEY_RE))
@@ -442,7 +444,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
         hits = lists.flat().map(rec => toMemHit(rec, 0));
       } else {
         // No-query public scope: list the public levels' memory node-wide.
-        const pages = await Promise.all(levels.map(visibility => storage.listAllMemory({ visibility, limit })));
+        const pages = await Promise.all(levels.map(visibility => storage.listAllMemory({ visibility, limit, leaveOutWithheld: true })));
         hits = pages.flatMap(p => p.items).map(rec => toMemHit(rec, 0));
       }
       // A flag hides a record on review or on the threshold, not on its own, and a dismissed flag
@@ -468,6 +470,8 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       }
       // The public scope is other accounts' public records: an organism's record among them reaches a
       // caller outside that organism only when its label lets it leave (TARGET-082 review, item 1).
+      // A closed account's skill manifests come beside the search above, so they are left out here.
+      if (!ownerGaiis) candidates = withoutWithheldRecords(candidates);
       if (!ownerGaiis) candidates = (await organismKeysCarried({ storage, config }, candidates, ctx.caller.gaii)).kept;
       // And what the node keeps in public about an agent it hides (services/known/agent-records.ts).
       if (!ownerGaiis) candidates = await withoutHiddenAgents(storage, config, candidates, ctx.reader.identity ? { principal: ctx.caller.gaii, auth: ctx.reader.auth } : null);

@@ -26,6 +26,7 @@
  *   2026-12-26 — A restore of a team's record that turns its approval gate off, by anything but a person in
  *     person, waits for a lead (team-record/gate-hold.ts teamRecordWriteGate; security review portion 80).
  *   2026-12-26 — A company's public facts are removed and put back with company:write (F-625e24d7b2).
+ *   2026-12-27 — A record a moderator deleted is not restored by its owner while the decision stands (consumer accounts phase 5).
  *   2026-12-23 — The KYC_RETAINED answer names the clock of a suspicion and an officer's hold too (security
  *     review portion 44).
  *   2026-12-23 — A delete and a restore tell the removal hooks (./removal-hooks.ts), so what the content
@@ -158,6 +159,7 @@ import { serviceRecordRefusal } from '../../utils/own-door-keys.js';
 import { flipWithinCeilings } from '../memory/ceilings.js';
 import { teamDeleteGate, type TeamGateRefusal } from '../team-record/action-gate.js';
 import { teamRecordWriteGate } from '../team-record/gate-hold.js';
+import { decisionHoldRefusal, standingDecision } from '../moderation/standing.js';
 import { operatorServiceWriteRefusal, type OPERATOR_SERVICE_PREFIX_CODE } from '../operator-services/write-fence.js';
 import { SESSION_KEY_PREFIX, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { moveManifestEntryValues } from '../knowledge-record/manifest-entry-values.js';
@@ -180,7 +182,7 @@ export interface MemoryBinRefusal {
   code: 'NOT_FOUND' | 'NOT_RESTORABLE' | 'WRITE_CONFLICT' | 'AUTH_REQUIRED' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED' | 'RESERVED_KEY' | 'SECRET_RECORD'
     | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE' | 'SERVICE_RECORD' | 'QUOTA_EXCEEDED' | 'KYC_RETAINED'
     | LegacyPacingWriteRefusal['code'] | TeamGateRefusal['code'] | DecisionToolRefusal['code'] | typeof OPERATOR_SERVICE_PREFIX_CODE
-    | 'SESSION_COMPLETED' | 'SESSION_COMPLETING' | 'WORKFLOW_SPACE' | 'OWNER_APPROVES_SITES' | 'SCOPE_DENIED';
+    | 'SESSION_COMPLETED' | 'SESSION_COMPLETING' | 'WORKFLOW_SPACE' | 'OWNER_APPROVES_SITES' | 'SCOPE_DENIED' | 'DECIDED_BY_MODERATOR';
   message: string;
   /** The team gate's approval: its id and where a lead decides it (services/team-record/action-gate.ts). */
   details?: Record<string, unknown>;
@@ -636,6 +638,11 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
   if (found) {
     const legacy = legacyPacingWriteRefusal(req.key, binned);
     if (legacy) return { ok: false, code: legacy.code, message: legacy.message, status: legacy.status };
+    // What a moderator deleted stays in the bin until a moderator changes the decision (moderation/standing.ts).
+    // The operator's own restore goes on, and the admin route withdraws the decision after it.
+    const decidedAgainst = req.ownerOverride && (req.roles ?? []).includes('operator')
+      ? null : await standingDecision(deps.storage, deps.config, 'memory', `${found}::${req.key}`);
+    if (decidedAgainst) return decisionHoldRefusal(decidedAgainst);
     // A tool manifest that binds an action marked `decision: person` stays in the bin, as the write refuses it.
     const decision = await decisionToolRefusal(deps.storage, found, req.key, binned);
     if (decision) return { ok: false, code: decision.code, message: decision.message, status: decision.status };

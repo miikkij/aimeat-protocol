@@ -11,6 +11,7 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-27 — aimeat_admin_owner_delete takes `apps`, what happens to the account's apps (consumer accounts phase 5).
  *   2026-12-25 — aimeat_admin_owner_delete answers `provider_access_left` (security review, decisions of
  *     portions 53 and 54).
  *   2026-12-24 — aimeat_admin_owner_disable: actions `profile` and `clear_profile` read and clear what a
@@ -53,6 +54,7 @@ import { closeOwnerByOperator } from '../services/owner/operator-close.js';
 import { clearProfileContent, readProfileContent } from '../services/owner/operator-profile.js';
 import { resetTotpByOperator } from '../services/sign-in/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
+import { readErasureChoices } from '../services/app/transfer/erasure-plan.js';
 import { erasedChatNote } from '../services/chat/threads.js';
 import { emitChange } from '../services/event-bus.js';
 import { toolError } from './tool-error.js';
@@ -189,10 +191,12 @@ export function registerAdminSsoTools(
   mcp.registerTool('aimeat_admin_owner_delete', { description: descriptionFor('aimeat_admin_owner_delete'),
     inputSchema: zodShapeFor('aimeat_admin_owner_delete'),
     annotations: annotationsFor('aimeat_admin_owner_delete') },
-    async ({ name }) => {
+    async ({ name, apps }) => {
       const by = await operatorName();
       if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
-      const r = await eraseOwnerByOperator(storage, config, name, by, agentGaii);
+      const choices = readErasureChoices(apps);
+      if (typeof choices === 'string') return toolError('INVALID_INPUT', choices);
+      const r = await eraseOwnerByOperator(storage, config, name, by, agentGaii, { apps: choices });
       if (!r.ok) return toolError(r.code, r.message);
       emitChange('owners');
       emitChange('ghii');

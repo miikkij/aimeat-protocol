@@ -34,6 +34,7 @@
  *     answers 409 PART_LIMIT over MAX_PARTS_PER_ACCOUNT, counted under the account's offer lease.
  *     Decision 18 (C1): an agent an organism does not admit meets its parts as missing and offers none
  *     there (403 AGENT_NOT_ADMITTED).
+ *   2026-12-27 — A closed account's node-wide part answers as a missing one (consumer accounts phase 5).
  *   2026-12-26 — A first offer whose account is erased between its text and its card takes the text back,
  *     because no card names it for the erasure (change proof of portion 71).
  *   2026-12-26 — Security review portion 71. A write of a part runs while the caller's account is the
@@ -58,6 +59,7 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { takeOfferLease, takeRunLease, RUN_BUSY_MESSAGE } from './internal/run-lease.js';
 import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
 import { appFilenameCandidates, splitAppRef } from '../app-record/app-ref.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.js';
 import { LIB_PATH_RE } from './internal/promise-page.js';
 import { runPromises, summarise, type PromiseCount, type PromiseRun } from './internal/promise-run.js';
@@ -106,7 +108,8 @@ export async function canRead(deps: CultivarDeps, part: CultivarPart, actor: Act
   if (part.reach === 'organism' && part.organism && await barredAgentFor(deps.storage, part.organism, actor.principal)) return false;
   if (part.offered_by_owner === actor.ownerGhii) return true;
   if (part.status === 'proposed') return false;
-  if (part.reach === 'node') return true;
+  // A part for the whole node is gone while its offerer's account is closed; the copies apps took stay theirs.
+  if (part.reach === 'node') return !ownerWithheld(part.offered_by_owner);
   if (part.reach === 'organism') return !!part.organism && isActiveMember(deps, part.organism, actor.ownerGhii);
   return false;
 }

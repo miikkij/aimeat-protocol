@@ -21,12 +21,14 @@
  *   const out = await acceptBid({ storage, config }, { needId, bidId, consumerGaii, owner, capUnits });
  *   if (!out.ok) → answer out.status with out.code and out.message
  * @version-history
+ *   2026-12-27 — The bid of a closed account is not accepted: it reads as no bid (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-22 — acceptBid moved here from ./market.ts and onto signContract; the owner of the
  *     extension, the state of the need, the unit of its budget and the price of the bid are asked (F-473031f060).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { resolveExtActionPricing } from './internal/action-pricing.js';
 import { signContract, type AcceptRefusal } from './accept.js';
@@ -60,7 +62,7 @@ export async function acceptBid({ storage, config }: Deps, input: {
   const n = await getNeed(storage, input.needId);
   if (!n || n.requesterOwner !== input.owner) return refuse(404, 'NOT_FOUND', 'No such need of yours');
   const bid = await getBid(storage, n.needId, input.bidId);
-  if (!bid || bid.state !== 'open') return refuse(404, 'NOT_FOUND', 'No such open bid');
+  if (!bid || bid.state !== 'open' || ownerWithheld(bid.bidderGhii)) return refuse(404, 'NOT_FOUND', 'No such open bid');
   const closed = (state: string) => refuse(409, 'NEED_CLOSED', `This need is ${state}, so no bid on it can be accepted. Post a new need, or accept the seller's offering.`);
   if (n.state !== 'open') return closed(n.state);
 

@@ -18,6 +18,7 @@
  *   communityPackDetail() · libraryPackIds()
  * @usage app.use(libraryPacksRouter(config, storage)) from routes-loader.
  * @version-history
+ *   2026-12-27 — A closed account's community pack is neither listed nor read (consumer accounts phase 5).
  *   2026-12-26 — The proofs are read by the keys of the listed packs, so other records under the same key
  *     prefix cannot fill the read (security review portion 63, F-f460fe92db).
  *   2026-12-19 — GET /v1/library-packs/:id: the guide starts with when to use the library, when not
@@ -64,6 +65,7 @@ import { listVersions } from '../services/component-address/versions.js';
 import { librariesForNeed } from '../services/appdev/library-need.js';
 import { renderGuide, guideParts } from '../data/library-packs/guide.js';
 import { logger } from '../utils/logger.js';
+import { contentWithheld } from '../storage/withheld.js';
 
 /** The public memory prefix the proof ledger lives under — packProofsKey() in
  *  services/component/contribution-proofs.ts builds the same string on the write side. */
@@ -85,6 +87,7 @@ async function communityExtensions(storage: Storage): Promise<CortexExtensionRec
   const all = await storage.listCortexExtensions({ status: 'active' });
   return all.filter(ext =>
     ext.visibility === 'public'
+    && !contentWithheld(ext.installedBy, 'cortex', ext.name)
     && !staticIds.has(ext.name)
     && ext.components.some(c => c.type === 'lib'),
   );

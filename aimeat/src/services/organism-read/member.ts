@@ -15,6 +15,8 @@
  *   organismShownTo(storage, id, who) · organismRosterFor(storage, id, who, filter) · organismToJoin(storage, id, who)
  * @usage const gate = await organismMemberGate(storage, id, { sub: req.auth!.sub, owner: req.auth!.owner });
  * @version-history
+ *   2026-12-27 — An organism of a closed account is there for its members only, and a closed member's row and
+ *     name are left out for everybody outside it (place/withheld.ts, consumer accounts phase 5).
  *   2026-12-25 — organismToJoin: a private invite-only organism answers a person with no row in it as a
  *     missing one; nobody could join it that way (consumer accounts phase 1, row 7). organismMemberGate
  *     says NOT_FOUND for a private organism the caller has no relation to (place/known-to.ts).
@@ -37,6 +39,8 @@ import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../st
 import { memberRoleOf } from '../workspace/share.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { knownOrganism } from '../place/known-to.js';
+import { onRolls, organismAsSeenBy, organismWithheld } from '../place/withheld.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 export type MemberGate =
     | { ok: true; organism: OrganismRecord; role: string }
@@ -82,7 +86,7 @@ export async function organismRosterFor(
 ): Promise<{ ok: true; organism: OrganismRecord; members: OrganismMembershipRecord[] } | { ok: false; code: 'NOT_FOUND' | 'HIDDEN' }> {
     const organism = await storage.getOrganism(organismId);
     if (!organism) return { ok: false, code: 'NOT_FOUND' };
-    if (organism.visibility === 'private' && !who.operatorInPerson) {
+    if ((organism.visibility === 'private' || organismWithheld(organism)) && !who.operatorInPerson) {
         const m = who.owner ? await storage.getMembership(organismId, who.owner) : null;
         if (!m || m.status !== 'active') return { ok: false, code: 'HIDDEN' };
     }
@@ -93,7 +97,9 @@ export async function organismRosterFor(
     // and anyone else gets only their own row of such a status (F-552e80ee89).
     const manages = !!who.owner && (isOrganismOwner(organism, who.owner) || organism.admins.includes(who.owner));
     const members = status === 'active' || manages || who.operatorInPerson ? listed : listed.filter(m => !!who.owner && m.ghii === who.owner);
-    return { ok: true, organism, members };
+    if (who.operatorInPerson || onRolls(organism, who.owner)) return { ok: true, organism, members };
+    // Outside the organism, a member whose account is closed is on no list and in no count.
+    return { ok: true, organism: organismAsSeenBy(organism, who.owner), members: members.filter(m => !ownerWithheld(m.ghii)) };
 }
 
 /**
@@ -113,6 +119,7 @@ export async function organismToJoin(
     const organism = await storage.getOrganism(organismId);
     const m = who.owner ? await storage.getMembership(organismId, who.owner) : null;
     if (!organism) return { ok: false, code: 'NOT_FOUND' };
+    if (organismWithheld(organism) && m?.status !== 'active') return { ok: false, code: 'NOT_FOUND' };
     if (organism.visibility === 'private') {
         if (!who.inPerson && m?.status !== 'active') return { ok: false, code: 'NOT_FOUND' };
         // Nobody joins an invite-only organism by its id, so the refusal would only say that it exists.

@@ -31,6 +31,8 @@
  *   const offer = await readOffer(storage, groupId);
  *   const out = await setOffer(storage, { owner, isOperator }, groupId, { terms, state });
  * @version-history
+ *   2026-12-27 — publicOffer reads as paused while the author's account is closed: no new sale, and
+ *     renewals go on (consumer accounts phase 5).
  *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
  *     knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-22 — A support address is checked by the shared isValidEmail (utils/email-validator.ts).
@@ -52,6 +54,7 @@ import { bundleOfComponents } from '../../install-set/set-spec.js';
 import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { isValidEmail } from '../../../utils/email-validator.js';
+import { ownerWithheld } from '../../../storage/withheld.js';
 
 export type OfferGrant = 'payment' | 'approval' | 'automatic';
 export type OfferState = 'on_sale' | 'paused' | 'ended';
@@ -253,7 +256,11 @@ export async function offerCapabilities(
     return { version: pkg.version, name: pkg.name, items: summary.items, hash: summary.hash };
 }
 
-/** The offer as anyone may read it: the state and the current terms, with the earlier ones' ids. */
+/**
+ * The offer as anyone may read it: the state and the current terms, with the earlier ones' ids. A closed
+ * author's offer on sale reads as paused, which every selling node takes as no new sale.
+ */
 export function publicOffer(offer: PackageOffer): Record<string, unknown> {
-    return { group_id: offer.groupId, author: offer.author, state: offer.state, terms: currentTerms(offer), earlier_terms: offer.terms.slice(0, -1).map(t => t.id), updated_at: offer.updatedAt };
+    const state = offer.state === 'on_sale' && ownerWithheld(offer.author) ? 'paused' : offer.state;
+    return { group_id: offer.groupId, author: offer.author, state, terms: currentTerms(offer), earlier_terms: offer.terms.slice(0, -1).map(t => t.id), updated_at: offer.updatedAt };
 }

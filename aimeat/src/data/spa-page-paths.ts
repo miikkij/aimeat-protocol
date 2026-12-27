@@ -17,6 +17,7 @@
  * @usage import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
  * @version-history
  *   v1.9.0 — 2026-12-26 — /v1/all, the page the new front page links to (views/landing-all.js).
+ *   v1.9.0 — 2026-12-27 — /v1/report, where anybody reports content (consumer accounts phase 5).
  *   v1.9.0 — 2026-12-26 — /v1/extension-allow, where a person allows an extension to use their data (views/extension-allow.js).
  *   v1.8.0 — 2026-12-23 — /v1/report-mail-stop, the page the stop link of a mailed compliance report opens.
  *   v1.7.0 — 2026-12-11 — /v1/support, the Support form the header bar's Support item opens (views/support.js).
@@ -105,6 +106,7 @@ export const SPA_PAGE_PATHS: readonly string[] = [
   '/v1/file-open', // A file link a new tab opened with no session: the file read with the session (SPA, ?path=; middleware/file-open-redirect.ts)
   '/v1/booking-confirm', // A booker with no account confirms a booking from the mailed link (SPA, ?token=; services/company-public/internal/booking-mail.ts)
   '/v1/report-mail-stop', // A reader of the mailed compliance report stops the mails, with no account (SPA, ?token=; services/compliance-report/report-mail.ts)
+  '/v1/report', // Anybody reports content of this server, with no account (SPA, ?url=; routes/moderation/moderation.ts POST /v1/reports)
   '/v1/support', // The Support form the header bar's Support item opens (SPA, ?subject=; views/support.js)
   '/v1/attestation-open', // A signed record a person opened by its address: the record, or a privacy proof's document, and whether the signature holds (SPA, ?id=; routes/attestations.ts)
   // The public dataset page /v1/dataset/{owner}/{name} is parameterized, so routes/portal.ts serves it

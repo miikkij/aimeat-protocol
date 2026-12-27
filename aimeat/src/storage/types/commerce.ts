@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — FlagRecord: every target type and reason the reports take, and reviewNote (migration 0207).
  *   2026-12-25 — ActionRecord.visibility: an action a private cortex made (migration 0190).
  *   2026-12-24 — WorkFederation.forget, WorkToForget and WorkForgetResult: an erased person's name in finished work
  *     another server holds (Jouni, 2026-12-24).
@@ -42,6 +43,7 @@
  *   v1.0.0 — 2026-07-13 — Extracted from src/storage/interface.ts (max-file-lines)
  */
 import type { SemanticAnnotation } from './common.js';
+import type { FLAG_REASONS, FLAG_TARGET_TYPES } from '../../models/tool-input-vocabulary.js';
 
 /** Who may read a memory record or a stored file, as the column stores it. */
 export type StoredVisibility =
@@ -470,14 +472,20 @@ export interface BoardSubscriptionRecord {
 
 export interface FlagRecord {
   id: string;
-  targetType: 'memory' | 'board_post' | 'action' | 'agent';
+  targetType: typeof FLAG_TARGET_TYPES[number];
   targetId: string;
   flaggedBy: string;
-  reason: 'unreliable' | 'inappropriate' | 'illegal' | 'spam' | 'other';
+  reason: typeof FLAG_REASONS[number];
   description?: string;
   status: 'active' | 'dismissed' | 'actioned';
   reviewedBy?: string;
   reviewedAt?: string;
+  /** Why the moderator decided so, in their words. The content's owner reads it. */
+  reviewNote?: string;
+  /** In which role it was decided: for the node (an operator or a moderator), or as an admin of the content's organism. */
+  reviewedAs?: 'node' | 'organism';
+  /** Whose content it was when the flag was made. Only the review reads it: a reporter is never told. */
+  contentOwner?: string;
   createdAt: string;
 }
 

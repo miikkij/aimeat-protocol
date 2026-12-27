@@ -23,6 +23,7 @@
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-27 — A delete of somebody's record takes a reason and is kept as a decision, which a restore withdraws (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
  *     (security review, decision U3-9).
  *   v2.6.0 — 2026-12-08 — A read of a key of an app's own space (`app:<appId>`), one by key or a search
@@ -62,6 +63,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory-bin/bin.js';
+import { actDone, actGate, liftDecision, type ActTarget } from '../../services/moderation/decision.js';
 import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { recordOperatorAccess, type OperatorAccess } from '../../services/operator-record/access-audit.js';
@@ -377,6 +379,15 @@ export function adminMemoryRouter(
     // deleted but not that it could be taken back, or until when.
     router.delete('/v1/admin/memory/:owner/:key', ...operator, async (req, res) => {
         const ownerGaii = req.params.owner as string;
+        // On a node where a moderator's act is a decision (moderation.binding_decisions), it needs a reason,
+        // and it is kept with the reports: the owner is told, and does not restore the record.
+        const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
+        const record: ActTarget = { type: 'memory', id: `${ownerGaii}::${req.params.key as string}`, owner: ownerGaii };
+        const held = await actGate({ storage, config }, req.auth!, record, 'delete', reason);
+        if (held) {
+            res.status(held.status).json(error(config.nodeId, held.code, held.message));
+            return;
+        }
         const out = await deleteMemoryRecord({ storage, config }, {
             caller: resolveIdentity(req.auth!, config.nodeId),
             ownerName: req.auth!.owner,
@@ -393,6 +404,7 @@ export function adminMemoryRouter(
             return;
         }
         await trail(req, { ownerOf: out.ownerGaii, action: 'delete', key: out.key });
+        await actDone({ storage, config }, req.auth!, { ...record, id: `${out.ownerGaii}::${out.key}` }, 'delete', reason);
         res.json(success(config.nodeId, {
             deleted: true,
             owner_gaii: out.ownerGaii,
@@ -421,6 +433,7 @@ export function adminMemoryRouter(
             return;
         }
         await trail(req, { ownerOf: out.ownerGaii, action: 'restore', key: out.key });
+        if (config.bindingDecisions) await liftDecision({ storage, config }, req.auth!, { type: 'memory', id: `${out.ownerGaii}::${out.key}` });
         res.json(success(config.nodeId, { restored: true, owner_gaii: out.ownerGaii, key: out.key }));
     });
 

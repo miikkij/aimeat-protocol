@@ -18,11 +18,16 @@
  *   const v = parseSkillVisibility(req.body.visibility);    // null → 400
  *   if (!(await mayReadSkill(storage, record, 'user', owner, accessor))) → refuse
  * @version-history
+ *   v1.1.0 — 2026-12-27 — mayReadSkill refuses a closed owner's skill at the public and members levels, and a
+ *     skill a moderator decided against to everybody but its owner (consumer accounts phase 5).
  *   v1.0.0 — 2026-10-17 — Initial: mayRead moved here from skills.ts and made asynchronous for the
  *     organisation level (plan doc-mvcn6c7e4e5q, V3.9).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { parseAudience, audienceAllows, formatAudience, type Audience, type AudienceAuth } from '../audience.js';
+import { targetWithheld } from '../../storage/withheld-state.js';
+import { ownerWithheld } from '../../storage/withheld.js';
+import { MANIFEST_KEY_RE } from './refs.js';
 
 /** What a node or user skill's visibility may be set to. */
 export type SkillVisibility = 'owner' | 'members' | 'public' | `organism:${string}`;
@@ -88,11 +93,12 @@ export async function publisherMayName(storage: Storage, v: SkillVisibility, acc
  * The visibility gate shared by resolve and list. The owner of a skill always reads their own. A
  * node skill is the node-wide library: any signed-in identity, and 'public' anyone. A user skill at
  * an organisation level admits exactly what audienceAllows admits; 'members' any account of this
- * node; 'public' anyone.
+ * node; 'public' anyone. While the owner's account is closed, the last two admit nobody. A manifest
+ * record a moderator decided against, named by its `ownerGaii` and `key`, admits its owner only.
  */
 export async function mayReadSkill(
   storage: Storage,
-  record: Pick<MemoryRecord, 'value' | 'visibility'>,
+  record: Pick<MemoryRecord, 'value' | 'visibility'> & Partial<Pick<MemoryRecord, 'ownerGaii' | 'key'>>,
   scope: 'node' | 'user' | 'workspace',
   skillOwner: string | null,
   accessor: SkillAudienceAccessor,
@@ -102,8 +108,11 @@ export async function mayReadSkill(
     return accessor.ownerName !== null;
   }
   if (accessor.ownerName !== null && accessor.ownerName === skillOwner) return true;
+  const name = record.key ? MANIFEST_KEY_RE.exec(record.key)?.[1] : undefined;
+  if (name && targetWithheld('skill', `${record.ownerGaii}::${name}`)) return false;
   const audience = organismAudienceOf(record);
   if (audience) return audienceAllows(storage, audience, skillAudienceAuth(accessor));
+  if (ownerWithheld(skillOwner)) return false;
   if (record.visibility === 'public') return true;
   if (record.visibility === 'members') return accessor.ownerName !== null;
   return false;

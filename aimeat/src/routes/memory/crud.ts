@@ -5,6 +5,8 @@
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-27 — POST accepts the tags a record already has whatever their number; a new list keeps the limit.
+ *   2026-12-27 — With quota.per_account the `quota` of a list is what the account's one quota is checked
+ *     with (services/quota-record/account-scope.ts; consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
  *     (security review, decision U3-9).
  *   2026-12-24 — A list or a search an operator service's agent makes as the owner is one line on the
@@ -134,6 +136,7 @@ import { listMemoryMetaFor, listMemoryMetaPage, searchMemoryRecords } from '../.
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { memoryPageWithValues, shownMemoryBytes } from '../../services/memory/list-page.js';
 import { sortMetaRows } from '../../services/db/memory-tab-summary.js';
+import { accountUsage } from '../../services/quota-record/account-scope.js';
 import { memoryVisibilityDefault } from '../../services/content-defaults.js';
 import { recordsForReader, riskForRead, withRisk } from '../../services/content/risk-read.js';
 import { contentRiskTextOf } from '../../services/content/risk-intake.js';
@@ -537,6 +540,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
           used_keys: allMeta.length,
           max_bytes: config.memoryQuotaMb * 1024 * 1024,
           used_bytes: totalBytes,
+          ...(await accountUsage({ storage, config }, gaii)),
         },
       }, [
         { description: 'Write a new memory entry', method: 'POST', url: '/v1/memory',
@@ -636,6 +640,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         used_keys: total,
         max_bytes: config.memoryQuotaMb * 1024 * 1024,
         used_bytes: totalBytes,
+        ...(await accountUsage({ storage, config }, gaii)),
       },
     }, [
       {

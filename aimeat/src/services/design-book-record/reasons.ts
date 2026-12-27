@@ -30,6 +30,8 @@
  * @structure DesignBookReasons: record · keep · forPart · queue · forget
  * @usage await new DesignBookReasons(storage, config).record({ ... });
  * @version-history
+ *   2026-12-27 — forPart, queue and madeRows leave out the rows of a closed account's apps and of an app
+ *     decided against (consumer accounts phase 5).
  *   v1.3.1 — 2026-12-04 — Cultivar no longer reads madeRows: the rows are looks, not jobs.
  *   v1.3.0 — 2026-12-04 — madeRows(): every row of what builders made by hand, which queue() now
  *     reads through; Cultivar reads the same rows to see the same job made twice (cultivar/internal/sign.ts).
@@ -45,6 +47,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { systemGhiiFor } from '../compliance-record/register.js';
 import type { BuildNotes } from './build-notes.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { withoutWithheld } from '../../storage/withheld.js';
 
 export const REASONS_KEY_PREFIX = 'atelier.book.reasons.';
 export const MADE_KEY = 'atelier.book.made';
@@ -68,6 +71,10 @@ const parse = <T>(rec: MemoryRecord | null): T | null => {
   // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable reasons record starts again empty; it is commentary, never a gate
   try { return (typeof rec.value === 'string' ? JSON.parse(rec.value) : rec.value) as T; } catch { return null; }
 };
+
+/** The rows without those of an app kept from the public: a closed account's, or one a moderator decided against. */
+const shownRows = <T extends ReasonRow>(rows: T[]): T[] =>
+  withoutWithheld(rows, r => r.app.slice(0, r.app.indexOf('/')), r => ({ type: 'app', id: r.app }));
 
 export class DesignBookReasons {
   /** Only the node's id is needed (the Book lives under the node's system identity). */
@@ -184,8 +191,8 @@ export class DesignBookReasons {
   /** One part: how often it was taken, in how many apps somebody was satisfied with, and the words. */
   async forPart(id: string): Promise<{ taken: number; kept: number; passed_over: number; took: ReasonRow[]; passed: ReasonRow[] }> {
     const rec = parse<PartReasons>(await this.storage.getMemory(this.book(), REASONS_KEY_PREFIX + id));
-    const took = rec?.took ?? [];
-    const passed = rec?.passed ?? [];
+    const took = shownRows(rec?.took ?? []);
+    const passed = shownRows(rec?.passed ?? []);
     return { taken: took.length, kept: took.filter(r => r.kept).length, passed_over: passed.length, took, passed };
   }
 
@@ -204,7 +211,9 @@ export class DesignBookReasons {
     const records = await this.storage.listMemory(this.book(), { prefix: REASONS_KEY_PREFIX, tags: ['designbook'] });
     const passedOver = records
       .map(rec => parse<PartReasons>(rec))
-      .filter((r): r is PartReasons => !!r && r.passed.length > 0)
+      .filter((r): r is PartReasons => !!r)
+      .map(r => ({ id: r.id, passed: shownRows(r.passed) }))
+      .filter(r => r.passed.length > 0)
       .map(r => ({ part: r.id, times: r.passed.length, reasons: r.passed.slice(-8) }))
       .sort((a, b) => b.times - a.times);
     return {
@@ -220,7 +229,7 @@ export class DesignBookReasons {
    */
   async madeRows(): Promise<MadeRow[]> {
     const rows = parse<MadeRecord>(await this.storage.getMemory(this.book(), MADE_KEY))?.rows;
-    return Array.isArray(rows) ? rows.filter((r) => r && typeof r.app === 'string' && typeof r.name === 'string') : [];
+    return Array.isArray(rows) ? shownRows(rows.filter((r) => r && typeof r.app === 'string' && typeof r.name === 'string')) : [];
   }
 
   /** An app was deleted: its rows leave the Book's records. The owner's own record is theirs to keep. */

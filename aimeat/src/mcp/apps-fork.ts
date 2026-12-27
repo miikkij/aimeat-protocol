@@ -8,6 +8,7 @@
  * @structure registerAppForkTool(mcp, storage, config, getAgentGaii, emitResourceListChanged, caller)
  * @usage import { registerAppForkTool } from './apps-fork.js';
  * @version-history
+ *   2026-12-27 — The owner of an app an operator hid is refused a fork of it (consumer accounts phase 5).
  *   2026-12-26 — The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-16 — A wrong access code is counted against the caller's account (the MCP call has no
  *     address); past ten in fifteen minutes the tool answers TOO_MANY_TRIES (security review portion
@@ -49,7 +50,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { forkApp, resolveAppOwnerScope } from '../services/app/lifecycle.js';
 import { logger } from '../utils/logger.js';
-import { forkSourceFor } from '../services/app/fork-gate.js';
+import { forkSourceFor, FORK_OF_HIDDEN_REFUSED } from '../services/app/fork-gate.js';
 import { openToAnswer } from '../services/app-access/access.js';
 import { APP_CODE_TOO_MANY } from '../services/app-access/access-code.js';
 import { SIGN_IN_REFUSAL } from '../services/app-access/read-gate.js';
@@ -95,6 +96,7 @@ export function registerAppForkTool(
                 if (refusal.gate === 'access-code') {
                     return toolError('ACCESS_DENIED', 'This app is protected by an access code. Pass the code as access_code to fork it; the app\'s owner can give it to you.');
                 }
+                if (refusal.gate === 'hidden-from-owner') return toolError('FORBIDDEN', FORK_OF_HIDDEN_REFUSED);
                 // The app's audience does not admit this caller: the refusal the app's own read sends.
                 if (refusal.gate === 'audience') {
                     const r = refusal.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;

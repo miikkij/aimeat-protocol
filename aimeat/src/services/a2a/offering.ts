@@ -22,6 +22,8 @@
  * @structure offeringsForAgent() · findSellableOffering() · priceForForeignCaller()
  * @usage const o = await findSellableOffering(storage, config, agent, skillId);
  * @version-history
+ *   2026-12-27 -- The offerings are those EXCHANGE shows the public (exchange/shown.ts): none of a closed
+ *     account, and none of an agent a moderator decided against (consumer accounts phase 5).
  *   2026-12-12 -- findSellableOffering leaves out an offer its seller sells only to buyers with an account
  *     (buyersWithoutAccount false) and names it with ACCOUNT_REQUIRED when a stranger asks for it.
  *   v1.1.0 -- 2026-11-08 -- priceForForeignCaller refuses while the seller's account is deactivated, so a
@@ -35,6 +37,7 @@ import type { Storage, AgentRecord } from '../../storage/interface.js';
 import {
   filterOfferings, resolveOfferingPricing, agentWorkCoordinate, type Offering,
 } from '../exchange/market.js';
+import { shownOfferings } from '../exchange/shown.js';
 import { isMoneyCurrency } from '../../commerce/money.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { deactivatedSince } from '../account/deactivated.js';
@@ -71,7 +74,7 @@ export const A2A_X402_EXTENSION = 'https://github.com/google-a2a/a2a-x402/v0.1';
 export async function publishedAgentOfferings(
   storage: Storage, config: AimeatConfig,
 ): Promise<Array<{ agent: AgentRecord; offerings: Offering[] }>> {
-  const all = await filterOfferings(storage, {});
+  const all = await shownOfferings(storage, await filterOfferings(storage, {}));
   const sellable = all.filter(o => o.state === 'listed' && o.kind === 'agent-work' && o.surface?.kind === 'agent-work');
   // `ext` is `agentwork:{owner}/{agentName}` — the same coordinate offeringsForAgent matches on, so
   // this cannot drift from what the per-agent card believes about the same offering.
@@ -95,9 +98,10 @@ export async function publishedAgentOfferings(
   return out;
 }
 
-export async function offeringsForAgent(storage: Storage, agent: AgentRecord): Promise<Offering[]> {
+/** The agent's listings as `reader` sees them; without one, as the public does (exchange/shown.ts). */
+export async function offeringsForAgent(storage: Storage, agent: AgentRecord, reader?: string): Promise<Offering[]> {
   const { ext } = agentWorkCoordinate(agent.owner, agent.name, '');
-  const found = await filterOfferings(storage, { ext });
+  const found = await shownOfferings(storage, await filterOfferings(storage, { ext }), reader);
   return found.filter(o => o.state === 'listed' && o.kind === 'agent-work' && o.surface?.kind === 'agent-work');
 }
 

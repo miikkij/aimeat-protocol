@@ -6,6 +6,8 @@
  *   get/put, GET /v1/ghii/me, GET /v1/ghii/:ghii, PUT /v1/ghii, DELETE /v1/ghii. Extracted from
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — GET /v1/ghii/list and GET /v1/ghii/:ghii leave out a closed account, as for a name
+ *     nobody has (consumer accounts phase 5).
  *   2026-12-26 — PUT /v1/ghii/cors takes at most 300 origins of 300 characters (utils/origin-list.ts;
  *     security review portion 76).
  *   2026-12-15 — PUT /v1/ghii/cors checks the origin list with utils/origin-list.ts, the rule the memory
@@ -72,6 +74,7 @@ import { logger } from '../../utils/logger.js';
 import { membersSeeEachOther, nodeColleagues } from '../../services/contact/colleagues.js';
 import { registerShellPart, sendAnswer } from '../shell/shell.js';
 import { originListRefusal } from '../../utils/origin-list.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 export function registerProfileRoutes(
     router: Router,
@@ -117,7 +120,7 @@ export function registerProfileRoutes(
             const recs = await storage.getMemoryByKeysAnyOwner(keys);
             for (const m of recs) if (m.value === true) optInGaiis.add(m.ownerGaii);
         }
-        const listed = all.filter(r => r.ownerName === callerOwner || optInGaiis.has(r.ghii));
+        const listed = all.filter(r => r.ownerName === callerOwner || (optInGaiis.has(r.ghii) && !ownerWithheld(r.ghii)));
 
         res.json(success(config.nodeId, {
             humans: listed.map(r => ({
@@ -244,6 +247,10 @@ export function registerProfileRoutes(
         // The operator half asks isOperatorCaller, as the MCP tools do: the operator's agent holding
         // operator:admin passes too. A profile read writes no operator trail; asked only when not owner.
         const includeAgents = isOwner || await isOperatorCaller(storage, req.auth);
+        if (!includeAgents && ownerWithheld(record.ghii)) {
+            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII "${ghii}" not found`));
+            return;
+        }
         const agents = includeAgents ? await storage.getAgentsByOwner(record.ownerName) : [];
         const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/ghii/:ghii');
 

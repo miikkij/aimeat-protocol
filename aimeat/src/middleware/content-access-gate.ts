@@ -47,6 +47,7 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-27 — POST /v1/reports is open: the route takes a report only with moderation.public_reports on.
  *   2026-12-25 — The callback address of one federated instance (GET /v1/connections/callback/:issuer) is
  *     open, as the plain one is (security review portion 54).
  *   2026-12-24 — The address of a shared folder's file, which has its own signed ticket.
@@ -230,6 +231,8 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   // A reader of the mailed compliance report stops the mails, often with no account (credential kind
   // report-mail-stop); without the address's token it refuses (routes/admin/compliance-mail.ts).
   { method: 'POST', path: /^\/v1\/public\/compliance-report-mail\/stop$/, why: 'a mailed compliance report\'s stop link (its token)' },
+  // Anybody reports content, when the operator allows it; off, the route answers 404 (moderation.public_reports).
+  { method: 'POST', path: /^\/v1\/reports$/, why: 'a report on content, without an account' },
   { method: null, path: /^\/v1\/docsign\/wallet(\/.*)?$/, why: 'document-signing wallet session' },
   { method: 'POST', path: /^\/$/, why: 'document-signing wallet response' },
   { method: 'POST', path: /^\/v1\/commerce\/webhooks\/.+$/, why: 'payment webhooks (signed)' },

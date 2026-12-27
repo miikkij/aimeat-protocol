@@ -39,8 +39,9 @@ export interface OwnerRepository {
    * The names of the active accounts that hold the operator role (not disabled), at most
    * `opts.limit`, by name. One filtered query, for the sign-in policy's lockout guard
    * (services/sign-in/sign-in-policy.ts), which asks whether any operator can sign in without a password.
+   * `role: 'moderator'` answers the accounts with that role instead (services/moderation/tell-staff.ts).
    */
-  listOperatorNames(opts: { limit: number }): Promise<string[]>;
+  listOperatorNames(opts: { limit: number; role?: 'operator' | 'moderator' }): Promise<string[]>;
   /**
    * One keyset page of the accounts whose lifecycle this SSO connection manages (`managedBy`), in
    * byte order of the name, after `page.after` (exclusive), at most `page.limit` (1 to 500). One

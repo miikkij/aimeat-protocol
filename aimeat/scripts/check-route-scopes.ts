@@ -78,7 +78,7 @@ export const GATES = AUTHORIZATION_GATES;
  */
 const SCOPE_GATE_CALLS = [
     'requireScope(', 'requireAnyScope(', 'requireRestScope(', 'requireScopeOrOwnApp(', 'requireScopeUnlessSelf(',
-    'requireOwnerMailboxRead(', 'requireOperatorPrincipal(', 'requireOperator(', 'requireScimConnection',
+    'requireOwnerMailboxRead(', 'requireOperatorPrincipal(', 'requireOperator(', 'requireModerator(', 'requireScimConnection',
     'requireOwnerPrincipal(', 'requireOwnerSession(', 'requireOwnerPrincipalOrVerifiedRelay(',
     'requireOwnerPrincipalOrScope(', 'requireSchemaLockCaller(',
 ];

@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-27 — DELETE /v1/admin/owners/:name takes `apps`, what happens to the account's apps (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-25 -- POST /v1/admin/setup/token holds only its 410 answer: the account-key sign-in behind it,
  *     which no setting reached since node 4.0.0, is deleted.
@@ -123,6 +124,7 @@ import { stoppedClosings } from '../services/account/contracts-stopped.js';
 import { validateBody } from '../models/schemas.js';
 import { resetTotpByOperator } from '../services/sign-in/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
+import { readErasureChoices } from '../services/app/transfer/erasure-plan.js';
 import { erasedChatNote } from '../services/chat/threads.js';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -604,7 +606,13 @@ export function adminRouter(
     // shared with the MCP tool aimeat_admin_owner_delete.
     router.delete('/v1/admin/owners/:name', requireAuth(), requireOperator(storage), async (req, res) => {
         const name = req.params.name as string;
-        const r = await eraseOwnerByOperator(storage, config, name, req.auth!.owner as string, resolveIdentity(req.auth!, config.nodeId));
+        // What happens to the account's apps: "delete" or "operator" for all of them, or one choice per file.
+        const apps = readErasureChoices((req.body as { apps?: unknown } | undefined)?.apps ?? req.query.apps);
+        if (typeof apps === 'string') {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', apps));
+            return;
+        }
+        const r = await eraseOwnerByOperator(storage, config, name, req.auth!.owner as string, resolveIdentity(req.auth!, config.nodeId), { apps });
         if (!r.ok) {
             res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
             return;

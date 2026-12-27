@@ -11,6 +11,7 @@
  *   - gaiiCache/peerFailures: in-memory resolution cache and consecutive-failure counters
  *
  * @version-history
+ *   2026-12-27 — The heartbeat counts no agent or action the node withholds (consumer accounts phase 5).
  *   2026-12-25 — The service summary request is signed for every peer with no version to ask; the
  *     unsigned form and its retry are gone.
  *   2026-12-24 — A home computer is asked only for an agent whose GAII names it (resolveGaii step 4).
@@ -82,6 +83,7 @@ import { isHomePeer } from './federation-record/tiers.js';
 import { homeConnected, homeIdOf } from '../utils/home-route.js';
 import { peerFetch, type PeerAnswer } from '../utils/peer-fetch.js';
 import { LIVENESS_RECOVERABLE } from './peer/registry.js';
+import { standingActions, standingAgents } from '../storage/withheld.js';
 // The node's live peer map, made knowing the node's own id (peer-registry.ts).
 export { peerRegistry, LIVENESS_RECOVERABLE } from './peer/registry.js';
 
@@ -442,8 +444,8 @@ export async function runHeartbeatCycle(
         // Compute stats once per cycle
         const catalogueHash = await computeCatalogueHash(storage);
         const nodeKey = await storage.getNodeKey();
-        const agents = await storage.listAgents();
-        const actions = await storage.listActions();
+        const agents = standingAgents(await storage.listAgents());
+        const actions = standingActions(await storage.listActions());
 
         // Availability-measurement options (Phase B uptime tracking)
         const availOpts = {

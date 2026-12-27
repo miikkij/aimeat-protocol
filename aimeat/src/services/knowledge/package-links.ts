@@ -32,6 +32,7 @@
  *   linkSourceCopies(storage, config, rows) · isCloneRow(row, source, targetKey)
  * @usage const out = await packageLinksFor(storage, config, { caller, auth: req.auth }, id, { direction: 'both' });
  * @version-history
+ *   2026-12-27 — An incoming row from a package kept from the public is left out (consumer accounts phase 5).
  *   2026-12-25 — The caller's own copy of the package comes before another account's older public one.
  *   v1.3.1 — 2026-12-24 — A source package read as the owner is noted for the person's feed line (security review, item 49.5).
  *   v1.3.0 — 2026-12-13 — The package is found by readablePackageCopy (package-copy.ts), the rule
@@ -58,7 +59,7 @@ import type { AudienceAuth } from '../audience.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
-import { readablePackageCopy, packageAudienceAdmits } from '../knowledge-record/package-copy.js';
+import { readablePackageCopy, packageAudienceAdmits, packageWithheld } from '../knowledge-record/package-copy.js';
 
 type Link = Awaited<ReturnType<Storage['listLinks']>>[number];
 /** An incoming row from a package the reader may not read: no source package id and no linker. */
@@ -167,6 +168,8 @@ async function incomingOnSourceTerms(
     for (const row of rows) {
         if (!incoming.includes(row)) { out.push(row); continue; }
         const copy = sources.get(row) ?? null;
+        // A package kept from the public is in no list, not even as a row without its source.
+        if (copy && packageWithheld(copy) && !ownAccount(copy)) continue;
         const whole = !!copy && (isCloneRow(row, copy, key) || ownAccount(copy) || await audienceAdmits(storage, reader.auth, copy));
         out.push(whole ? row : { target: row.target, relation: row.relation, description: row.description, linked_at: row.linked_at, source_hidden: true });
     }

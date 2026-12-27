@@ -19,6 +19,8 @@
  *   closeMapWithApp · stampForApp
  * @usage import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
  * @version-history
+ *   v2.4.0 — 2026-12-27 — A hide that is not stored on the app (AppRecord.withheld) does not close its map
+ *     (consumer accounts phase 5).
  *   v2.3.0 — 2026-12-26 — An app the operator hid is closed too, and closeMapWithApp changes the visibility
  *     alone, so no rule about the value (a schema lock, a size, the archive) keeps a closed app's map public.
  *     readMapWithVersion is exported for a writer that changes the map it read (security review portion 72,
@@ -59,11 +61,15 @@ export async function readMapWithVersion(
 }
 
 /** What of an app says whether it is open to anyone. */
-export type AppExposure = Pick<AppRecord, 'parked' | 'accessCode' | 'access' | 'operatorHidden'>;
+export type AppExposure = Pick<AppRecord, 'parked' | 'accessCode' | 'access' | 'operatorHidden' | 'withheld'>;
 
-/** Whether an app is not open to anyone, so that its map is not public either. */
+/**
+ * Whether an app is not open to anyone, so that its map is not public either. An app that is hidden only as
+ * it is read (its owner's account is closed, or a moderator decided against it: `withheld`) keeps its map as
+ * it is: nothing opens a closed map again, and the hide ends with the closing or the decision.
+ */
 export const mapIsClosed = (app: AppExposure | null): boolean =>
-  !!app && (!!app.parked || !!app.accessCode || !!app.access || !!app.operatorHidden);
+  !!app && (!!app.parked || !!app.accessCode || !!app.access || (!!app.operatorHidden && !app.withheld));
 
 /**
  * Write one app's map.

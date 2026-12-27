@@ -25,7 +25,8 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { publishPackage, type ProducedBy } from '../../src/services/datapackage/store.js';
 import { recordDatapackageAudiencesOnce, audienceRecordKey } from '../../src/services/datapackage-record/audience-record.js';
-import { allDatasetFacts, catalogueKeyRoot, invalidateDatasetFacts, type DatasetFacts } from '../../src/services/datapackage/catalogue-facts.js';
+import { allDatasetFacts, invalidateDatasetFacts, type DatasetFacts } from '../../src/services/datapackage/catalogue-facts.js';
+import { catalogueKeyRoot } from '../../src/utils/package-catalogue-key.js';
 import { runOnceOnlyKeepSteps } from '../../src/server-bootstrap/once-only-keep-steps.js';
 
 requirePostgresWhenAsked('datapackage-catalogue-address-keep');

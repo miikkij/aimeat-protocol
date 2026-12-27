@@ -35,6 +35,7 @@
  *   const out = await setAccountPrice({ storage, config }, { owner }, groupId, { price, state, preview });
  *   const rows = await listForSale(storage, { category: 'paneeli' });
  * @version-history
+ *   2026-12-27 — listingFor and listForSale leave out what a closed account sells (consumer accounts phase 5).
  *   2026-12-26 — setAccountPrice reads the versions without component content (security review portion 63,
  *     F-a0f1331112).
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
@@ -69,6 +70,7 @@ import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { TEST_PURCHASE } from '../../../commerce/test-payment.js';
 import { nameHeldSince } from '../../account/instance.js';
 import { knowsPackage } from '../compose/package-read.js';
+import { ownerWithheld } from '../../../storage/withheld.js';
 
 type Fail ={ ok: false; status: number; code: string; message: string };
 const fail = (status: number, code: string, message: string): Fail => ({ ok: false, status, code, message });
@@ -129,7 +131,7 @@ export function listingOf(pkg: PackageRecord, sale: AccountSale): Record<string,
  */
 export async function listingFor(storage: Storage, groupId: string): Promise<{ sale: AccountSale; listing: Record<string, unknown> } | null> {
     const sale = await readAccountSale(storage, groupId);
-    if (!sale || sale.state === 'ended' || !currentPrice(sale)) return null;
+    if (!sale || sale.state === 'ended' || !currentPrice(sale) || ownerWithheld(sale.author)) return null;
     const latest = await storage.getLatestPublished(groupId);
     return latest ? { sale, listing: listingOf(latest, sale) } : null;
 }
@@ -229,7 +231,7 @@ export async function listForSale(storage: Storage, query: ForSaleQuery = {}): P
     const out: Array<{ at: string; listing: Record<string, unknown> }> = [];
     for (const row of rows) {
         const sale = parseSale(row.value);
-        if (!sale || sale.state === 'ended' || !currentPrice(sale)) continue;
+        if (!sale || sale.state === 'ended' || !currentPrice(sale) || ownerWithheld(sale.author)) continue;
         if (query.author && sale.author !== query.author) continue;
         const pkg = await storage.getLatestPublished(sale.groupId);
         if (!pkg || pkg.visibility !== 'private') continue;

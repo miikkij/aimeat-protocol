@@ -13,6 +13,7 @@
  *   - getNetworkStats: totals peers/organisms/owners/agents and derives networkReach
  *
  * @version-history
+ *   2026-12-27 — The public count leaves out the organisms kept from the public (consumer accounts phase 5).
  *   v1.4.0 — 2026-12-24 — getNetworkStats counts the servers and the public organisms for everybody, and the
  *     private organisms, the accounts and the agents for the operator only (Jouni, 2026-12-24). It counts
  *     every organism, not the first page of 20.
@@ -132,7 +133,7 @@ export function createGenesisPeeringService(config: AimeatConfig, storage: Stora
       const every = { perPage: Number.MAX_SAFE_INTEGER };
       if (view === 'public') {
         // The organisms the front page counts too (services/live/node-totals.ts).
-        const organisms = await storage.listOrganisms({ ...every, visibility: 'public', archived: 'exclude' });
+        const organisms = await storage.listOrganisms({ ...every, visibility: 'public', archived: 'exclude', leaveOutWithheld: true });
         return { ...servers, localOrganisms: organisms.length, ...reach };
       }
       const organisms = await storage.listOrganisms(every);

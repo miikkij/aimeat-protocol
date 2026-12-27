@@ -9,6 +9,7 @@
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
  *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
+ *   2026-12-27 — listAllMemory takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../repos/memory-removal.ts).
@@ -69,7 +70,7 @@ import {
   sumMemoryBytes as sumMemoryBytesRepo, sumMemoryBytesForOwners as sumMemoryBytesForOwnersRepo, archivedSql, tagsSql,
   archiveMemoryByKey as archiveMemoryByKeyRepo, unarchiveMemoryByRoot as unarchiveMemoryByRootRepo,
   unarchiveMemoryByKey as unarchiveMemoryByKeyRepo, countArchivedByKeyPrefix as countArchivedByKeyPrefixRepo,
-  NOT_DELETED_SQL, LIVE_SQL, deleteExpiredMemory as deleteExpiredMemoryRepo,
+  NOT_DELETED_SQL, allMemoryWhere, deleteExpiredMemory as deleteExpiredMemoryRepo,
   listKeyActivity as listKeyActivityRepo,
 } from '../repos/memory.js';
 import type { KeyActivityRow } from '../../../repositories/memory.repository.js';
@@ -329,39 +330,9 @@ export const memoryMethods = {
     return sumMemoryBytesForOwnersRepo(this.db, ownerGaiis);
   },
 
-  async listAllMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryRecord[]; total: number }> {
-    let whereClauses = '';
-    const params: unknown[] = [];
-
-    if (opts?.ownerPrefix) {
-      whereClauses += ' AND ownerGaii GLOB ?';
-      params.push(globPrefix(opts.ownerPrefix));
-    }
-    // Excluded IN SQL, not after the slice: a windowed read whose window is entirely unwanted
-    // rows would otherwise come back empty (how the landing ticker emptied itself).
-    if (opts?.excludeOwnerPrefix) {
-      whereClauses += ' AND ownerGaii NOT GLOB ?';
-      params.push(globPrefix(opts.excludeOwnerPrefix));
-    }
-    if (opts?.prefix) {
-      whereClauses += ' AND key GLOB ?';
-      params.push(globPrefix(opts.prefix));
-    }
-    if (opts?.visibility) {
-      whereClauses += ' AND visibility = ?';
-      params.push(opts.visibility);
-    }
-    // Workspace `.version.N` history rows are dropped IN SQL so the hot read paths never load
-    // (or JSON.parse) the historic full-copy values they always discard. See memory.repository.ts.
-    if (opts?.excludeVersionRows) {
-      whereClauses += " AND key NOT LIKE '%.version.%'";
-    }
-    whereClauses += archivedSql(opts?.archived);
-    // Live rows only, in SQL, so the page and the total agree with PostgreSQL (QA audit D4-05).
-    whereClauses += LIVE_SQL;
-    params.push(new Date().toISOString());
-
-    let whereStr = ' WHERE ' + whereClauses.slice(5);
+  async listAllMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean }): Promise<{ items: MemoryRecord[]; total: number }> {
+    const { where, params } = allMemoryWhere(opts, new Date().toISOString());
+    let whereStr = where;
 
     const countRow = this.db.prepare('SELECT COUNT(*) as cnt FROM memory' + whereStr).get(...params) as { cnt: number };
     const total = countRow.cnt;
@@ -818,19 +789,11 @@ export const memoryMethods = {
     return out;
   },
 
-  async listAllMemoryMeta(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryMetaRow[]; total: number }> {
+  async listAllMemoryMeta(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean }): Promise<{ items: MemoryMetaRow[]; total: number }> {
     // listAllMemory's filters + windowing with the META projection: the value column never leaves
     // the database. Lazily-expired rows are pruned here the same way the other meta reads do.
-    let whereClauses = '';
-    const params: unknown[] = [];
-    if (opts?.ownerPrefix) { whereClauses += ' AND ownerGaii GLOB ?'; params.push(globPrefix(opts.ownerPrefix)); }
-    if (opts?.excludeOwnerPrefix) { whereClauses += ' AND ownerGaii NOT GLOB ?'; params.push(globPrefix(opts.excludeOwnerPrefix)); }
-    if (opts?.prefix) { whereClauses += ' AND key GLOB ?'; params.push(globPrefix(opts.prefix)); }
-    if (opts?.visibility) { whereClauses += ' AND visibility = ?'; params.push(opts.visibility); }
-    if (opts?.excludeVersionRows) { whereClauses += " AND key NOT LIKE '%.version.%'"; }
-    whereClauses += archivedSql(opts?.archived) + LIVE_SQL;
-    params.push(new Date().toISOString());
-    let whereStr = ' WHERE ' + whereClauses.slice(5);
+    const { where, params } = allMemoryWhere(opts, new Date().toISOString());
+    let whereStr = where;
 
     const countRow = this.db.prepare('SELECT COUNT(*) as cnt FROM memory' + whereStr).get(...params) as { cnt: number };
     if (opts?.after) { whereStr += ' AND (key, ownerGaii) > (?, ?)'; params.push(opts.after.key, opts.after.ownerGaii); }

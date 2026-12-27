@@ -77,6 +77,7 @@ import { startEventTargetsSync } from '../services/node-admin/event-targets/stor
 import { startOperatorAlertSources } from '../services/notifications/operator-alert-sources.js';
 import { startNodeStateWatch } from '../services/notifications/node-state-watch.js';
 import { configureUsageWatch } from '../services/usage-watch/watch.js';
+import { startWithheldSync, stopWithheldSync } from '../services/moderation/withheld.js';
 import { setAgentStopped } from '../services/agent/stop.js';
 import { watchAgentLifecycle } from '../services/agent/lifecycle-events.js';
 import { initTelemetryBuffer } from '../services/activity/telemetry-buffer.js';
@@ -134,6 +135,9 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // The usage watch: it reads the usage stream and the refusal log above and judges each act; while
   // usage_watch.mode is off it reads nothing (services/usage-watch/watch.ts).
   configureUsageWatch(config, storage, setAgentStopped);
+  // The closed accounts and the decided reports whose content the public reads leave out, before the
+  // first request comes (services/moderation/withheld.ts).
+  await startWithheldSync(storage, config);
   // The life of an agent as events of the kind `agent`, read where every agent write ends
   // (services/agent/lifecycle-events.ts).
   watchAgentLifecycle(storage);
@@ -226,6 +230,7 @@ export async function flushProcessBuffers(): Promise<void> {
   await stopFindingsFlush();
   const { stopStepsSync } = await import('../services/usage-watch-record/steps-store.js');
   stopStepsSync();
+  stopWithheldSync();
   // One last send of what the event targets' queues hold, after the usage buffer above handed its
   // last calls over. A receiver that is down keeps its events only in memory, so they end with the process.
   const { flushSiem } = await import('../services/siem/siem-export.js');

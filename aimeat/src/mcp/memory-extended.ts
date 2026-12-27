@@ -11,6 +11,8 @@
  *   import { registerMemoryExtendedTools } from './memory-extended.js';
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-27 — aimeat_memory_read_public: the public memory of an extension kept from the public answers
+ *     its installer and its buyers, and nobody else (consumer accounts phase 5).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
  *     only with the tools for sale (services/app-rights/tools-manifest-reach.ts appRecordFor).
  *   2026-12-23 — aimeat_memory_read_public gives the record's content_risk, and a null value for a record
@@ -83,6 +85,7 @@ import { recordsForReader, riskForRead, withRisk } from '../services/content/ris
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { readStoredRecord } from '../services/memory/record-read.js';
+import { withheldMemoryOpenTo } from '../services/extension/withheld.js';
 
 export function registerMemoryExtendedTools(
     mcp: McpServer,
@@ -198,6 +201,7 @@ export function registerMemoryExtendedTools(
             // classification audit log, which the REST read never writes (coherence review m10, C6).
             const decision = await readStoredRecord({ storage, config }, {
                 auth: session.auth, accessorGaii: session.principal, hasReadWord: () => session.has('memory:read'),
+                withheldOpen: owner => withheldMemoryOpenTo({ storage, config }, owner, session.principal, session.auth),
             }, stored);
 
             if (stored.visibility !== 'public') {

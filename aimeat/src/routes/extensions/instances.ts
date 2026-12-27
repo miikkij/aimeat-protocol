@@ -5,6 +5,8 @@
  * @description Extension instance REST routes — create, list, get, update (PATCH), delete, and
  *   public per-instance translations. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — A closed account's extension answers as a missing one (services/extension/withheld.ts;
+ *     consumer accounts phase 5).
  *   2026-12-26 — A new instance stores its creator as the full identity (alice@node-id). It was the bare account
  *     name for an owner session; those rows are read, exported and erased as before.
  *   2026-12-25 — A new instance is stored only while the account that makes it stands, 410 ACCOUNT_GONE
@@ -45,6 +47,7 @@ import { accountsNow, AccountGoneError } from '../../services/account/late-write
 import { mayManageInstalledExt } from './permissions.js';
 import { canSeeExtensionInstanceAs } from '../../services/extension-access/manage.js';
 import { findExtension } from '../../services/component-address/address.js';
+import { extensionKnownTo } from '../../services/extension/withheld.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 
@@ -53,7 +56,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.post('/v1/extensions/:name/instances', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
       const accounts = await accountsNow(storage, req.auth!.owner);
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -154,7 +157,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   // ── GET /v1/extensions/:name/instances — List instances ───────────
   router.get('/v1/extensions/:name/instances', requireAuth(), requireRestScope('ext:invoke', { orScope: 'ext:write' }), async (req, res) => {
     try {
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -187,7 +190,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.get('/v1/extensions/:name/instances/:instanceId', requireAuth(), requireRestScope('ext:invoke', { orScope: 'ext:write' }), async (req, res) => {
     try {
       const instanceId = req.params.instanceId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -226,7 +229,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.patch('/v1/extensions/:name/instances/:instanceId', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
       const instanceId = req.params.instanceId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -324,7 +327,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.delete('/v1/extensions/:name/instances/:instanceId', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
       const instanceId = req.params.instanceId as string;
-      const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
+      const ext = await extensionKnownTo(storage, await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage'), req.auth);
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
@@ -373,11 +376,13 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   router.get('/v1/extensions/:name/instances/:instanceId/translations', async (req, res) => {
     try {
       // Public: the stored name or the holder's alias, never a caller's own (services/component-address/address.ts).
-      const name = (await findExtension(storage, req.params.name as string))?.name ?? (req.params.name as string);
+      const found = await findExtension(storage, req.params.name as string);
+      const ext = await extensionKnownTo(storage, found, req.auth);
+      const name = ext?.name ?? (req.params.name as string);
       const instanceId = req.params.instanceId as string;
       const locale = (req.query.locale as string) || 'en';
 
-      const instance = await storage.getExtensionInstance(name, instanceId);
+      const instance = found && !ext ? null : await storage.getExtensionInstance(name, instanceId);
       if (!instance) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND',
           `Instance "${instanceId}" not found for extension "${name}"`));

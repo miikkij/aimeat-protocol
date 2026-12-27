@@ -10,6 +10,7 @@
  *     home (services/welcome/start-message.ts).
  *   2026-12-26 -- GET /v1/portal/prompts/:promptId lists the cortexes with services/prompt-defaults/cortex-list.ts,
  *     as the MCP prompt does: one short line per cortex, with its installer.
+ *   2026-12-27 -- A prompt's counts leave out what the node withholds (consumer accounts phase 5).
  *   2026-12-14 -- GET /v1/agents/me/handbook/:module reads the module from services/prompts/handbook-module.ts,
  *     which aimeat_handbook_get { module } reads too.
  *   (2026-11-19) GET /v1/prompts/build-app answers with the Atelier specification in its paste
@@ -96,6 +97,7 @@ import { MODEL_RECOMMENDATION } from '../services/ai/model-recommendation.js';
 import { logger } from '../utils/logger.js';
 import { registerAgentHandbook } from './prompts-agent-handbook.js';
 import { readHandbookModule } from '../services/prompts/handbook-module.js';
+import { standingActions, standingAgents } from '../storage/withheld.js';
 
 export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -452,8 +454,8 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   // GET /v1/prompts/:tier — unified prompts endpoint (Tier 0)
   router.get('/v1/prompts/:tier', async (req, res) => {
     const tier = req.params.tier as string;
-    const agents = await storage.listAgents();
-    const actions = await storage.listActions();
+    const agents = standingAgents(await storage.listAgents());
+    const actions = standingActions(await storage.listActions());
 
     switch (tier) {
       case '0':

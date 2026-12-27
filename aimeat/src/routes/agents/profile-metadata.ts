@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — actions_published leaves out an action the node withholds (consumer accounts phase 5).
  *   2026-12-25 — GET /v1/agents/:gaii answers last_seen null when the agent's owner hides their presence
  *     from the caller (services/contact/presence.ts hiddenAgents).
  *   2026-12-25 — PATCH task-start-floor hands the caller to setAgentTaskStartFloor, which admits another of
@@ -136,6 +137,7 @@ import { portRedirectFor } from '../../services/agent/port-redirect.js';
 import { agentInstalls } from '../../services/connector/registry.js';
 import { avatarView } from '../../services/agent/avatar.js';
 import { agentListRows } from '../../services/agent/list-view.js';
+import { standingActions } from '../../storage/withheld.js';
 
 /** HTTP status for a refusal from services/agent/profile-write.ts. */
 function agentWriteStatus(code: AgentWriteRefusal['code']): number {
@@ -179,7 +181,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
     // The picture (services/agent/avatar.ts): a record that is there and cannot be shown says why, so an
     // agent that wrote its own avatar can read back what went wrong.
     const { agent, trust, avatar } = profile;
-    const actions = await storage.listActions();
+    const actions = standingActions(await storage.listActions());
     const actionsPublished = actions.filter(a => a.providerGaii === gaii).length;
     const hidden = await presence.hiddenAgents(presenceViewer(req.auth, config.nodeId), [agent.gaii]);
 

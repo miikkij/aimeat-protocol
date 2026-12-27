@@ -15,6 +15,8 @@
  * @structure personIdentityRouter(config, storage)
  * @usage app.use(personIdentityRouter(config, storage));
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The log of a closed account is answered as one this node does not keep
+ *     (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.1).
  */
 import { Router } from 'express';
@@ -26,6 +28,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { identityStatus } from '../../services/identity/person-status.js';
 import { personOfId, storedHomeLog } from '../../services/identity-record/person-store.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 export function personIdentityRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -41,7 +44,7 @@ export function personIdentityRouter(config: AimeatConfig, storage: Storage): Ro
   router.get('/v1/federation/person/:id/log', nodeRate, async (req, res) => {
     const id = String(req.params.id);
     const ghii = /^ap1-[A-Za-z0-9_-]{22}$/.test(id) ? await personOfId(storage, id) : null;
-    const log = ghii ? await storedHomeLog(storage, ghii) : null;
+    const log = ghii && !ownerWithheld(ghii) ? await storedHomeLog(storage, ghii) : null;
     if (!log) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'This node keeps no log for that identifier.')); return; }
     res.set('Cache-Control', 'no-store');
     res.json(success(config.nodeId, { log }));

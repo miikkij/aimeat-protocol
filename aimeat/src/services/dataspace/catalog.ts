@@ -22,6 +22,7 @@
  *   pricedTermsOf · CATALOG_PAGE
  * @usage const { datasets } = await catalogPage(deps, participant, 0, CATALOG_PAGE); res.json(catalogJson(config, datasets));
  * @version-history
+ *   2026-12-27 — A closed account's packages are offered to nobody new (consumer accounts phase 5).
  *   2026-12-23 — catalogPage (it replaces visibleDatasets) builds the offers of one page only, and one dataset reads the listings of its own
  *     owner instead of the node's (security review portion 48, F-1e5a14980a).
  *   2026-12-22 — pricedTermsOf: the price a listing asks now, also read beside the price of a signed request
@@ -49,6 +50,7 @@ import { offerOf, type PricedTerms } from './internal/policy.js';
 import { findParticipantParty, participantParties } from './internal/participant.js';
 import { nodeParticipantId } from './settings.js';
 import type { Participant } from './verifier.js';
+import { packageWithheld } from '../stored-files/withheld-file.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -152,7 +154,8 @@ async function offersOf(deps: Deps, src: OfferSources, ownerGhii: string, name: 
     }
     for (const o of src.offerings) {
         if (o.providerGhii !== ownerGhii || o.surface?.kind !== 'datapackage' || o.surface.packageName !== name) continue;
-        if (!(await src.openAllowed(owner))) continue;
+        // Nothing new is sold of a closed account or of a package decided against; the shares above go on.
+        if (packageWithheld(ownerGhii, name) || !(await src.openAllowed(owner))) continue;
         const priced = pricedTermsOf(o)!;
         offers.push({ kind: 'exchange', ref: o.offeringId, priced, offer: offerOf(offerIdOf(owner, name, 'exchange', o.offeringId), { usage: o.usageTerms ?? usage, priced }) });
     }

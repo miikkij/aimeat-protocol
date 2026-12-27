@@ -11,13 +11,15 @@
  * @structure offerPrice · offerItem · offersForData · howToRead
  * @usage const items = (await offersForData(storage)).map(o => offerItem(config, o));
  * @version-history
+ *   2026-12-27 — offersForData holds only what EXCHANGE shows the public (exchange/shown.ts; consumer accounts phase 5).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { termsOfLicence, termsWithSale } from '../../datapackage/reuse-terms.js';
-import { listOfferings, type Offering } from '../../exchange/market.js';
+import type { Offering } from '../../exchange/market.js';
+import { shownListings } from '../../exchange/shown.js';
 import { cut, REUSE_LIMITS, type ReuseItem, type ReusePrice } from '../contract.js';
 
 /** The least one charge of this offering, and the plan it belongs to. Null when it is free. */
@@ -37,7 +39,7 @@ export function offerPrice(o: Pick<Offering, 'unit' | 'basePrice' | 'currency' |
 
 /** The listed offerings that give data: packages, and services whose seller says so. */
 export async function offersForData(storage: Storage): Promise<Offering[]> {
-    return (await listOfferings(storage)).filter(o => o.kind === 'datapackage' || (o.deliversData === true && o.kind !== 'agent-work'));
+    return (await shownListings(storage)).filter(o => o.kind === 'datapackage' || (o.deliversData === true && o.kind !== 'agent-work'));
 }
 
 export function offerItem(config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, o: Offering, licence?: string | null): ReuseItem {

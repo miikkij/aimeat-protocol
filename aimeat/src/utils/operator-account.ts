@@ -11,13 +11,17 @@
  *   `roles.includes('operator')`, so a reader could not tell a record read from a caller check, and
  *   the October 2026 audit found caller checks among them that refused the operator's agent on REST
  *   (secaudit 2026-10, C2). A record read says so by calling this.
- * @structure isOperatorAccount(record) · oldestOperatorAccount(owners)
+ * @structure MODERATOR_ROLE · isOperatorAccount(record) · oldestOperatorAccount(owners)
  * @usage const operators = (await storage.listOwners()).filter(isOperatorAccount);
  * @version-history
+ *   2026-12-27 — MODERATOR_ROLE (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-16 — oldestOperatorAccount(): "the first operator" is the oldest one, not the
  *     row the store happened to return first.
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, C2).
  */
+
+/** The role of an account that moderates content for the operator (services/moderation/staff.ts). */
+export const MODERATOR_ROLE = 'moderator';
 
 /** True when the stored account record holds the operator role. */
 export function isOperatorAccount(record: { roles?: readonly string[] | null } | null | undefined): boolean {

@@ -17,6 +17,8 @@
  * @structure servedPageProvenanceIds(storage, config, ids) · servedPageProvenanceIn(storage, config, query)
  * @usage for (const id of await servedPageProvenanceIds(storage, config, rest)) visible.add(id);
  * @version-history
+ *   2026-12-27 — A closed account's page, and a record a moderator decided against, opens no record
+ *     (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-23 — A page that needs a sign-in does not open its record to anyone, and an
  *     inactive company serves none. servedPageProvenanceIn(): the records of served pages for a content
  *     hash or a report's population, which found none (security review portion 38, coherence C1).
@@ -28,6 +30,7 @@ import { localAccountOf } from '../../utils/gaii.js';
 import { PORTFOLIO_HTML_KEY, portfolioReadGaiis, portfolioSwitchState } from '../portfolio-record/config.js';
 import { companyPortfolioKey } from '../company/company-portfolio.js';
 import { pageNeedsSignIn } from '../page/access.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 /** The record ids of the pages one account serves to anyone now. */
 async function servedByOwner(storage: Storage, config: AimeatConfig, ownerGhii: string): Promise<Set<string>> {
@@ -60,6 +63,7 @@ export async function servedPageProvenanceIds(storage: Storage, config: AimeatCo
   if (ids.length === 0) return out;
   const served = new Map<string, Set<string>>();
   for (const row of await storage.getAiProvenanceMany(ids)) {
+    if (contentWithheld(row.ownerGhii, 'ai_provenance', row.id)) continue;
     let pages = served.get(row.ownerGhii);
     if (!pages) served.set(row.ownerGhii, pages = await servedByOwner(storage, config, row.ownerGhii));
     if (pages.has(row.id)) out.add(row.id);

@@ -29,13 +29,16 @@
  *   invoking whatever it pointed at is a legitimately issued pass excusing payment for someone
  *   else's capability. So the coordinate is a CLAIM the paywall verifies against the owner and the
  *   binding, not a permission the pass carries on its own.
- * @structure mintInternalPass(coordExt, coordAction, kind) · consumeInternalPass(token) · INTERNAL_PASS_HEADER
+ * @structure mintInternalPass(coordExt, coordAction, kind) · settledPassFor(token, sellerOwner) ·
+ *   consumeInternalPass(token) · INTERNAL_PASS_HEADER
  * @usage
  *   const pass = mintInternalPass(coordExt, toolName);              // after settling the contract
  *   const pass = mintInternalPass(coordExt, toolName, 'unpriced');  // the manifest prices this tool at nothing
  *   headers[INTERNAL_PASS_HEADER] = pass;                            // on the loopback invoke
  *   const upstream = consumeInternalPass(req.header(INTERNAL_PASS_HEADER));  // paywall
  * @version-history
+ *   2026-12-27 — settledPassFor: is a call settled upstream, without spending the pass (consumer accounts
+ *     phase 5).
  *   v1.2.1 — 2026-11-04 — Moved unchanged from routes/extensions/ with the paywall (codebase analysis
  *     2026-11-03, item D-f).
  *   v1.2.0 — 2026-08-11 — Document what the coordinate is for (August 2026 audit H-17). The two
@@ -90,6 +93,17 @@ export function mintInternalPass(coordExt: string, coordAction: string, kind: In
   const token = randomBytes(24).toString('base64url');
   passes.set(token, { pass: { kind, coordExt, coordAction }, expiresAt: now + TTL_MS });
   return token;
+}
+
+/**
+ * Is this a live pass of a settled call on an app tool of `sellerOwner`? It is not consumed: the paywall
+ * does that, and checks there that the tool sells the action. Asked for a closed account's extension,
+ * which only a settled call may still run (services/extension/withheld.ts).
+ */
+export function settledPassFor(token: string | undefined | null, sellerOwner: string): boolean {
+  const held = token ? passes.get(token) : undefined;
+  return !!held && held.expiresAt > Date.now() && held.pass.kind === 'settled'
+    && held.pass.coordExt.startsWith(`apptool:${sellerOwner}/`);
 }
 
 /**

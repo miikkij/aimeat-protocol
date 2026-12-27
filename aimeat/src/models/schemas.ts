@@ -18,6 +18,7 @@
  *   2026-12-27 — MemoryWriteBodySchema and MemoryUpdateBodySchema: the two routes take the tags a record
  *     already has, and the memory service asks the limit with the record in hand.
  *   2026-12-27 — The memory schemas read the tag limit from utils/memory-tags.ts, unchanged (security review portion 72/73, 72-4).
+ *   2026-12-27 — A report takes every kind of content, and a role change the moderator role (consumer accounts phase 5).
  *   2026-12-26 — A memory write and update take ttl_hours null (no end) and 0 (the same) and refuse a
  *     negative one (utils/memory-lifetime.ts, which holds the limit); a published action's schemas and
  *     annotation have a size limit (security review U8).
@@ -89,6 +90,7 @@ import { CONSENT_REACH_INPUTS } from '../utils/consent-reach.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
 import { INPUT_LIMITS, boundedJson } from './input-limits.js';
+import { FLAG_TARGET_ID_MAX, FLAG_TARGET_TYPES } from './tool-input-vocabulary.js';
 
 // ── Semantic Ontology (Phase 0.7b) ─────────────────────────
 
@@ -467,7 +469,7 @@ export const ConfigUpdateSchema = z.object({
 
 export const RoleGrantSchema = z.object({
     owner: z.string().min(1).max(INPUT_LIMITS.id),
-    role: z.enum(['operator']),
+    role: z.enum(['operator', 'moderator']),
 });
 
 // ── Wallet ──────────────────────────────────────────────────
@@ -654,8 +656,9 @@ export const FlagCreateSchema = z.object({
     // organism admins already review — rather than a fourth inbox nobody would watch. `app` names a
     // published app as `owner/filename`; `ai_provenance` names a record id from a label's own
     // "details" link, which is the identifier a reader actually has in front of them.
-    targetType: z.enum(['memory', 'board_post', 'action', 'agent', 'app', 'ai_provenance']),
-    targetId: z.string().min(1).max(256),
+    // The kinds and what each id looks like: services/moderation/target.ts.
+    targetType: z.enum(FLAG_TARGET_TYPES),
+    targetId: z.string().min(1).max(FLAG_TARGET_ID_MAX),
     reason: z.enum(['unreliable', 'inappropriate', 'illegal', 'spam', 'other', 'undisclosed_ai']),
     description: z.string().max(10_000).optional(),
 });

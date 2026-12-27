@@ -17,6 +17,10 @@
  *   2026-12-26 -- Add e2e-offers-record-version.ts: the offers document is written on the version its writer read, on REST and in the CLI handler (security review U7, decision 5, F-2052f2dd7e).
  *   2026-12-26 -- Add e2e-realtime-anonymous-upgrade-count.ts: a realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74, F-6deb2f4833).
  *   2026-12-26 -- Add e2e-cli-dispatch-route-decides.ts: the CLI dispatch handlers leave the storage key and the company fields to the route.
+ *   2026-12-27 -- Add e2e-account-limits.ts: the message limits and the shared quota of one account (consumer accounts phase 5).
+ *   2026-12-27 -- Add e2e-content-review.ts: a report without an account, and a moderator who opens and decides one piece of content (consumer accounts phase 5).
+ *   2026-12-27 -- Add e2e-moderation-decisions.ts: a moderator's act needs a reason, is told, can be appealed and holds (consumer accounts phase 5).
+ *   2026-12-27 -- Add e2e-closed-account.ts and its three areas: what a closed account made public is gone, and back when it opens.
  *   2026-12-26 -- Add e2e-consumer-mode.ts: a new account on a consumer node publishes nothing by accident.
  *   2026-12-26 -- check-stranger-questions.ts is on NOT_SUITES: it is a check that reads the stranger helpers.
  *   2026-12-26 -- A local run on SQLite says that the PostgreSQL run comes first (Jouni, 2026-12-26).
@@ -2772,6 +2776,16 @@ const ALL_SUITES = [
     // A node in consumer mode: accounts made of e-mail addresses alone, new content closed until its
     // owner opens it, and a deleted account's name given to nobody else.
     'test/e2e-consumer-mode.ts',
+    // The content of a closed account, by area (consumer accounts phase 5).
+    'test/e2e-moderation-decisions.ts',
+    'test/e2e-content-review.ts',
+    'test/e2e-closed-account.ts',
+    'test/e2e-closed-account-places.ts',
+    'test/e2e-closed-account-files.ts',
+    'test/e2e-closed-account-market.ts',
+    // The limits of one account: new people in a day, one message until accepted, one quota for the
+    // person and their agents (consumer accounts phase 5).
+    'test/e2e-account-limits.ts',
     // The install set records the owner's grant for each app it installs and lands the welcome link on
     // an app, which then signs in with no click; sign-in and registration from an app are refused.
     'test/e2e-install-set-grants.ts',

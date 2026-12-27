@@ -31,6 +31,8 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2026-12-27 — operator:moderate (OPERATOR_MODERATE_SCOPE), outside the wildcard: an agent moderates content
+ *     for an operator or a moderator (consumer accounts phase 5).
  *   2026-12-24 — classification:decide and help:decide, outside the wildcard: an agent decides on
  *     classifications, or on its owner's help questions, alone. agent:permissions-add may be passed on
  *     by an agent that holds it (security review, items 50.5d, 50.5e and 50.5f; Jouni, 2026-12-24).
@@ -203,6 +205,14 @@ export const OPERATOR_ADMIN_SCOPE = 'operator:admin';
  * it: the capability did not exist before, so no agent can lose one it had.
  */
 export const OPERATOR_SERVICE_PROVISION_SCOPE = 'operator:service-provision';
+
+/**
+ * The agent of an operator or of a moderator reads reported content, decides reports and appeals, and
+ * hides or deletes one piece of content (services/moderation/staff.ts). The account's role is asked
+ * first, so on any other account the word grants nothing. Narrower than operator:admin, which covers
+ * the same acts for an operator's agent. Outside every wildcard for the same reason.
+ */
+export const OPERATOR_MODERATE_SCOPE = 'operator:moderate';
 
 /**
  * The node-wide compliance report and the register behind it: read, and write.
@@ -486,7 +496,7 @@ export const SCOPES_OUTSIDE_WILDCARD: readonly string[] = [
     WRITE_RESERVED_SCOPE, ACCOUNT_SECURITY_SCOPE, OPERATOR_ORGANISM_REPAIR_SCOPE, OPERATOR_ADMIN_SCOPE,
     OPERATOR_SERVICE_PROVISION_SCOPE, COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, SURFACE_LAYOUT_WRITE_SCOPE, THEME_WRITE_SCOPE, SECRETS_MANAGE_SCOPE,
     SECRETS_SHARE_SCOPE, MCP_MANAGE_SCOPE, HELP_ASK_SCOPE, HELP_ANSWER_SCOPE, MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE, RULES_APPROVE_SCOPE,
-    HELP_DECIDE_SCOPE, CLASSIFICATION_DECIDE_SCOPE,
+    HELP_DECIDE_SCOPE, CLASSIFICATION_DECIDE_SCOPE, OPERATOR_MODERATE_SCOPE,
     ...OWN_TICK_SCOPES,
 ];
 
@@ -514,6 +524,8 @@ const COVERED_BY_WIDER_WORD: Readonly<Record<string, readonly string[]>> = {
     // Publishing packages was part of packages:write until 2026-12-05: a release key publishes the
     // owner's packages and installs nothing. Whoever held packages:write publishes as before.
     'packages:publish': ['packages:write'],
+    // An operator's agent that administers the node moderates it too, as it did before the narrower word.
+    [OPERATOR_MODERATE_SCOPE]: [OPERATOR_ADMIN_SCOPE],
 };
 
 /**
@@ -525,8 +537,9 @@ const COVERED_BY_WIDER_WORD: Readonly<Record<string, readonly string[]>> = {
  */
 export function scopeIsCovered(held: readonly string[], scope: string): boolean {
     if (held.includes(scope)) return true;
-    if (isOutsideWildcard(scope)) return false;
+    // A wider word covers by its exact string, so this also holds for a word outside every wildcard.
     if (COVERED_BY_WIDER_WORD[scope]?.some((w) => held.includes(w))) return true;
+    if (isOutsideWildcard(scope)) return false;
     if (held.includes('*')) return true;
     // The word for one data package (utils/package-read-scope.ts): storage:read opens every package.
     if (packageOfReadScope(scope)) return held.includes('storage:read') || held.includes('storage:*');

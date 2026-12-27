@@ -40,6 +40,7 @@
  *   noteGrantsEnded · endUnfinished · clearUnfinished · endOwnShare
  * @usage const m = await materialiseAgreement(deps, negotiation); if (!m.ok) terminate(m.message);
  * @version-history
+ *   2026-12-27 — No new agreement on a listing EXCHANGE does not show (consumer accounts phase 5).
  *   2026-12-26 — bookAgreementSale takes the accounts of the sale (security review portion U3).
  *   2026-12-24 — endGrants answers what the agreement had left of its paid month or block (Jouni, 2026-12-24).
  *   2026-12-23 — endAgreement is endGrants, the writes for the caller's transaction, and noteGrantsEnded after
@@ -76,6 +77,7 @@ import { partyRefOf } from '../../parties/contract.js';
 import { changeParty } from '../../parties/store.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { getOffering, type Offering } from '../../exchange/market.js';
+import { offeringShown } from '../../exchange/shown.js';
 import { changeEntitlement, createEntitlement, noteContractEnded, withoutPrepaid, type MeteredEntitlement } from '../../metered/entitlements.js';
 import { withPrepaid, type PrepaidSale } from '../../metered/meter.js';
 import { PER_MONTH_SECONDS } from '../../exchange/datapackage.js';
@@ -202,7 +204,7 @@ export async function materialiseAgreement(deps: Deps, n: NegotiationRecord): Pr
 
     if (n.offerKind === 'exchange') {
         const o = n.offerRef ? await getOffering(storage, n.offerRef) : null;
-        if (!o || o.state !== 'listed' || o.unit !== 'money' || o.surface?.kind !== 'datapackage') return { ok: false, code: 'OFFERING_GONE', message: 'The EXCHANGE listing this offer was based on is no longer listed.' };
+        if (!o || o.state !== 'listed' || o.unit !== 'money' || o.surface?.kind !== 'datapackage' || !await offeringShown(storage, o)) return { ok: false, code: 'OFFERING_GONE', message: 'The EXCHANGE listing this offer was based on is no longer listed.' };
         // The price of the signed request holds: the contract, the sale and its fee take it, whatever the listing
         // asks by now (Jouni, 2026-12-22). The owner reads both before the approval (./owner.ts).
         const priced = n.priced ?? pricedTermsOf(o)!;

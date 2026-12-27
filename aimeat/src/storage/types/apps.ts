@@ -553,6 +553,11 @@ export interface AppRecord {
   operatorHiddenAt?: string;   // ISO timestamp
   operatorHideReason?: string; // optional operator-supplied reason (shown to owner)
   /**
+   * `operatorHidden` is read, not stored: the owner's account is closed, or a moderator decided against
+   * the app (storage/withheld-state.ts). A write that copies the row's hide leaves this one out.
+   */
+  withheld?: true;
+  /**
    * Operator moderation of SEARCH VISIBILITY specifically, and a narrower instrument than
    * `operatorHidden`: the app stays fully usable, listed and shareable, and only stops being
    * findable through a search engine. That is the proportionate answer to someone using an app

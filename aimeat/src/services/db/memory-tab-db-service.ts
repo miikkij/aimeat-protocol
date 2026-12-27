@@ -14,6 +14,8 @@
  * @usage const m = await createMemoryTabService(config, storage).overview(readerFor({ storage, config }, req.auth), owner, `${owner}@${nodeId}`);
  * @version-history
  *   2026-12-27 — A consent says its `holder`, as GET /v1/consent does (security review portion 73, 73-5).
+ *   2026-12-27 — With quota.per_account the memory quota shows what the account's one quota is checked with
+ *     (services/quota-record/account-scope.ts; consumer accounts phase 5).
  *   2026-12-26 — The consents are listAccountConsents', the list GET /v1/consent and the Data Wallet show: the
  *     ones the account's agents gave were missing here (security review portion 73, coherence C3). `organisms`
  *     says that the route applies the member-list rule to its records (F-924d222497).
@@ -57,9 +59,12 @@ export interface MemoryTabOverview {
   organisms: { organisms: OrganismRecord[] };
 }
 
+/** What the account keeps, when its quota counts its agents and apps together, else null (quota-record/account-scope.ts accountUsage). Passed in, because the quota folder reads this one. */
+export type AccountUsageReader = (deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string) => Promise<{ used_keys: number; used_bytes: number } | null>;
+
 export class MemoryTabService {
   private readonly memoryDb: MemoryDbService;
-  constructor(private readonly config: AimeatConfig, private readonly storage: Storage) {
+  constructor(private readonly config: AimeatConfig, private readonly storage: Storage, private readonly accountUsage: AccountUsageReader) {
     // Assemble the memory service the same way createMemoryDbService does — inline to avoid a circular
     // import through services/db/index.js (which re-exports this file).
     this.memoryDb = new MemoryDbService(new MemoryRepository(new LegacyMemoryAdapter(storage)), {
@@ -103,6 +108,7 @@ export class MemoryTabService {
         quota: {
           max_keys: this.config.memoryMaxKeysPerAgent, used_keys: metaRows.length,
           max_bytes: this.config.memoryQuotaMb * 1024 * 1024, used_bytes: totalBytes,
+          ...(await this.accountUsage({ storage: this.storage, config: this.config }, ownerGhii)),
         },
       };
 
@@ -156,6 +162,6 @@ export class MemoryTabService {
 }
 
 /** Assemble the Memory tab composite over the given storage. */
-export function createMemoryTabService(config: AimeatConfig, storage: Storage): MemoryTabService {
-  return new MemoryTabService(config, storage);
+export function createMemoryTabService(config: AimeatConfig, storage: Storage, accountUsage: AccountUsageReader): MemoryTabService {
+  return new MemoryTabService(config, storage, accountUsage);
 }

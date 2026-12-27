@@ -17,6 +17,8 @@
  * @usage import { checkMemoryQuotaAlarm } from './alarm.js';
  *   void checkMemoryQuotaAlarm(config, storage, gaii, { keyCount, usedBytes });
  * @version-history
+ *   v1.1.0 — 2026-12-27 — With quota.per_account the alarm is about the whole account, raised once for it
+ *     and not once for each agent (consumer accounts phase 5).
  *   v1.0.0 — 2026-08-09 — Initial. Born from the memory-key-shape audit: aimeat.io runs the key
  *     ceiling at 100 000 against a shipped default of 1 000, so the two principals that would have
  *     failed loudest never failed at all and nobody learned anything. Monitoring is what makes a
@@ -33,6 +35,7 @@ import type { Storage } from '../../storage/interface.js';
 import { notify } from '../notify.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { memoryTotalsOf, quotaKeyOf } from '../quota-record/account-scope.js';
 
 /**
  * Where keys come from that nobody wrote one by one: a workspace publish (services/workspace/operations/gate.ts)
@@ -101,7 +104,8 @@ function principalWords(gaii: string): { kind: 'extension' | 'agent' | 'account'
 }
 
 /**
- * Raise a bell notification when `gaii` crosses a quota band. Both inputs are optional because the
+ * Raise a bell notification when the quota of `principal` crosses a band: their own, or the account's when
+ * it is counted together, and `usage` is then the account's too. Both inputs are optional because the
  * caller only has the ones it already computed: the write path counts keys just for new keys, and
  * knows the byte total from the quota check. Never throws — a warning that breaks a write would be
  * worse than the condition it warns about.
@@ -109,9 +113,10 @@ function principalWords(gaii: string): { kind: 'extension' | 'agent' | 'account'
 export async function checkMemoryQuotaAlarm(
   config: AimeatConfig,
   storage: Storage,
-  gaii: string,
+  principal: string,
   usage: { keyCount?: number; usedBytes?: number },
 ): Promise<void> {
+  const gaii = quotaKeyOf(config, principal);
   try {
     const maxKeys = config.memoryMaxKeysPerAgent;
     const maxBytes = config.memoryQuotaMb * 1024 * 1024;
@@ -187,9 +192,9 @@ export async function checkMemoryQuotaAlarmFromTotals(
   storage: Storage,
   gaiis: Iterable<string>,
 ): Promise<void> {
-  for (const gaii of new Set(gaiis)) {
+  for (const gaii of new Set([...gaiis].map(g => quotaKeyOf(config, g)))) {
     try {
-      const totals = await storage.getMemoryTotals(gaii);
+      const totals = await memoryTotalsOf({ storage, config }, gaii);
       await checkMemoryQuotaAlarm(config, storage, gaii, { keyCount: totals.keys, usedBytes: totals.bytes });
     } catch (err) {
       logger.warn('memory quota alarm is best-effort', { gaii, error: String(err) });

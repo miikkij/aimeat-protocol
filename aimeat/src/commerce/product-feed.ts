@@ -19,6 +19,7 @@
  * @structure FEED_PAGE · productFeed()
  * @usage const { products, truncated } = await productFeed(storage, config, { offset: 0, limit: FEED_PAGE });
  * @version-history
+ *   2026-12-27 — No offer of a closed account or of an agent a moderator decided against (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-22 — Moved here from routes/commerce-acp.ts; the offers by key shape, sellers in turns,
  *     pages. An offer priced only in `pricesMoney` is listed, as the checkout sells it.
  */
@@ -26,6 +27,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { Offer } from '../models/offer-schemas.js';
 import { localAccountName, parseGAII } from '../utils/gaii.js';
+import { contentWithheld } from '../storage/withheld.js';
 import { listPricedAppTools } from './app-tool-catalog.js';
 import { listPricedActions, listMoneyOfferings } from './feed-more.js';
 import { moneyPricesOf } from './money.js';
@@ -44,6 +46,7 @@ async function listedOffers(storage: Storage): Promise<Listed[]> {
   for (const rec of await storage.listAllMemoryByKeyShape('agents.', '.offers')) {
     const agent = parseGAII(rec.ownerGaii);
     if (!agent || rec.key !== `agents.${agent.agent}.offers`) continue;
+    if (contentWithheld(rec.ownerGaii, 'agent', rec.ownerGaii) || contentWithheld(rec.ownerGaii, 'memory', `${rec.ownerGaii}::${rec.key}`)) continue;
     const offers = (rec.value as { offers?: unknown } | null)?.offers;
     if (!Array.isArray(offers)) continue;
     for (const offer of offers as Offer[]) {

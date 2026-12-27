@@ -10,6 +10,7 @@
  * @structure workErrorText · WORK_TTL_MAX_HOURS · lifetimeRefusal · createWorkItem
  * @usage const result = await createWorkItem(config, storage, requesterGaii, body, peers, notificationService);
  * @version-history
+ *   2026-12-27 — A withheld action is one its provider never published (consumer accounts phase 5).
  *   2026-12-26 — A private action is an action the provider never published, as the federation intake answers it,
  *     and an agent hidden from the requester is a provider that does not exist (consumer accounts phase 3).
  *   v1.3.0 — 2026-12-26 — Local work for a provider this node does not hold is refused with 404 NOT_FOUND (providerExists,
@@ -40,6 +41,7 @@ import { createRemoteWork } from '../federation/work/requester.js';
 import type { PeerInfo } from '../federation.js';
 import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../work-record/work-payload.js';
 import { PENDING_WORK_STATUSES } from './work-inbox.js';
+import { contentWithheld, ownerWithheld } from '../../storage/withheld.js';
 
 /**
  * The text an MCP tool shows for a createWorkItem refusal: `CODE: message`. For PEER_REFUSED it
@@ -173,9 +175,10 @@ export async function createWorkItem(
   // A private action is its provider's own (routes/catalogue.ts actionsFor), and the requester is never of
   // the provider's account (refuseWorkBetween above).
   const stored = await storage.getAction(action_id, provider_gaii);
-  const action = stored?.visibility === 'private' && !personalNodeTarget ? null : stored;
+  // Nor is one the node withholds: its provider's account is closed, or a moderator decided against it.
+  const action = (stored?.visibility === 'private' || contentWithheld(provider_gaii, 'action', action_id)) && !personalNodeTarget ? null : stored;
   if (!action && !personalNodeTarget) {
-    if (await agentAddressHidden(storage, config, provider_gaii, { principal: requesterGaii })) return noProvider;
+    if (ownerWithheld(provider_gaii) || await agentAddressHidden(storage, config, provider_gaii, { principal: requesterGaii })) return noProvider;
     return {
       error: `${provider_gaii} publishes no action "${action_id}". Find the provider's actions with GET /v1/catalogue or aimeat_catalogue_search, and ask for one of them.`,
       status: 404,

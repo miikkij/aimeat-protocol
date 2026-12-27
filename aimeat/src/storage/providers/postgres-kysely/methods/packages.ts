@@ -10,6 +10,7 @@
  *   Mongo backend), a unique-version clash surfaces as PACKAGE_EXISTS, and archivePackageGroup flips every
  *   still-live version to archived.
  * @version-history
+ *   2026-12-27 — listPackages of the public ones leaves out a closed author's (consumer accounts phase 5).
  *   2026-12-26 — updateInstance `onlyWhile`: nothing is written when the stored component list is no
  *     longer the one the caller read (security review portion 73, F-985e55582c).
  *   2026-12-26 — `archivedFrom`: archiving keeps the status the version had, and listPackages leaves out by
@@ -38,6 +39,7 @@ import type { Package, PackageInstance } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
 import { PACKAGE_LIST_LIMITS as LIMIT, BUNDLE_SPEC_TEXT, BUNDLE_LEFT_OUT, listedComponents } from '../../../package-list-projection.js';
+import { withheldForSql } from '../../../withheld-state.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -165,6 +167,8 @@ export const packageMethods = {
     if (filter.category) q = q.where('category', '=', filter.category);
     if (filter.status) q = q.where('status', '=', filter.status);
     if (filter.visibility) q = q.where('visibility', '=', filter.visibility);
+    const { accounts: closed } = withheldForSql();
+    if (filter.visibility === 'public' && closed.length) q = q.where(sql<boolean>`"author" <> ALL(${closed}::text[])`);
     if (filter.notArchivedFrom?.length) {
       const from = filter.notArchivedFrom;
       q = q.where(eb => eb.or([eb('status', '<>', 'archived'), eb('archivedFrom', 'is', null), eb('archivedFrom', 'not in', from)]));

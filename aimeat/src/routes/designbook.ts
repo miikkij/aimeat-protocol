@@ -14,6 +14,7 @@
  * @structure designbookRouter(config, storage): Router
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-27 — The preview gives nothing of a closed account's part (consumer accounts phase 5).
  *   2026-12-26 — The part read and the preview give a part the reader may not see the one answer a
  *     missing id gets: a part in proposal to a caller signed out, a kit outside its reach, and a genre
  *     grown out of an app that does not admit the reader (consumer accounts phase 3).
@@ -108,6 +109,7 @@ import { z } from 'zod';
 import { validateBody } from '../models/schemas.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
+import { ownerWithheld } from '../storage/withheld.js';
 
 /** PUT /v1/designbook/kits/default: the kit id, or null to clear; the organism for an organism's default. */
 const KitDefaultSchema = z.object({
@@ -316,6 +318,10 @@ export function designbookRouter(config: AimeatConfig, storage: Storage): Router
       // A genre grown out of an app that does not admit this reader: missing to them, as its read says.
       if (part && !hidden && part.kind === 'genre' && isGrownGenreBody(part.body) && !(await designBookPreviewTokenOpens(req.query.t, id))
         && !(await grownGenreAdmits(storage, config, part.proposed_by_owner, part.body, await genreReaderOf(storage, config, isSignedIn(req) ? caller(req) : null)))) hidden = true;
+      // A closed account's part, also with the token a list handed out before the closing.
+      if (part && !hidden && ownerWithheld(part.proposed_by_owner)
+        && !(isSignedIn(req) && callerOf(req, config.nodeId, storage).ownerGhii === part.proposed_by_owner)
+        && !(kitReach(part) !== 'node' && isSignedIn(req) && await kitReadable(storage, config.nodeId, part, callerOf(req, config.nodeId, storage).ownerGhii))) hidden = true;
       if (hidden) part = null;
       const served = part ? null : getAppTemplates().find(t => t.kind === 'genre' && t.id === id);
       if (!part && !served) {

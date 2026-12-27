@@ -15,6 +15,7 @@
  *   - createAgentTasksSource() — agent_tasks table → type 'material'
  * @usage registry.register(createCapabilitiesSource(storage, config)); …
  * @version-history
+ *   2026-12-27 — The public scope lists no capability the node withholds (consumer accounts phase 5).
  *   2026-12-26 — An app only its owner opens is an entry of visibility 'owner'.
  *   v0.4.0 — 2026-12-23 — A query is matched by purpose over the caller's whole reach (purpose-match.ts); the
  *     tables were asked for the whole sentence as one piece of text. The own scope lists the capabilities
@@ -58,7 +59,7 @@ export function createCapabilitiesSource(storage: Storage, config: AimeatConfig)
       if (ctx.scope === 'shared') return [];
       const perPage = purposeQuery(ctx.filters.q) ? CANDIDATES : limitOf(ctx);
       const filter = ctx.scope === 'public'
-        ? { visibility: 'public', status: 'active', perPage }
+        ? { visibility: 'public', status: 'active', leaveOutWithheld: true, perPage }
         : { ownerSideOf: ghiiOf(ctx, config), perPage };
       const { capabilities } = await storage.listCapabilities(filter);
       return pickByPurpose(capabilities, ctx.filters.q, capabilityText, limitOf(ctx))

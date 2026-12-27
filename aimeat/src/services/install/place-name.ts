@@ -17,6 +17,7 @@
  * @structure placeOrganism(storage) · placeName(storage) · placeNameFor(storage, config, auth)
  * @usage const name = await placeNameFor(storage, config, req.auth);   // null: not sold, no place, or not for this caller
  * @version-history
+ *   2026-12-27 — A public place kept from the public names itself to its members only (consumer accounts phase 5).
  *   2026-12-21 — placeOrganism reads the start-up apply's first record by its key (set-trust.ts
  *     startupRecordPointer). It listed every install-set record of the node on each read of the open
  *     GET /v1/site/header-nav (security review portion 29, F-4dd7f187d2). A node whose start-up apply
@@ -32,6 +33,7 @@ import { isNodeAccount, isOrganismMember, type AudienceAuth } from '../audience.
 import { listAppliedSets, appliedValue, type AppliedRecord } from './set-apply.js';
 import { NS_INSTALL_SETS, rememberStartupRecord, startupRecordPointer } from '../install-set/set-trust.js';
 import { appliedRecordKey } from '../install-set/set-record-key.js';
+import { organismWithheld } from '../place/withheld.js';
 
 /**
  * The earliest start-up record. Read by the key the pointer holds (set-trust.ts); a node whose start-up
@@ -81,6 +83,6 @@ export async function placeNameFor(
   const org = await placeOrganism(storage);
   if (!org) return null;
   const name = org.name.trim();
-  if (org.visibility === 'public') return name;
+  if (org.visibility === 'public' && !organismWithheld(org)) return name;
   return (await isOrganismMember(storage, org.id, auth, org)) ? name : null;
 }

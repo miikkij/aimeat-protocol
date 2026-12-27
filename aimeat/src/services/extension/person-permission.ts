@@ -29,6 +29,7 @@
  *   const install = await installOf(storage, ext);
  *   const held = await permissionFor(storage, ghii, ext.name, install);   // { consent, areas } | null
  * @version-history
+ *   2026-12-27 — personExtensionView shows nothing of a closed account's extension (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-26 — An address names the extension stored under it before anything a plain name can
  *     mean (resolveName), and a permission is stored only while both accounts stand (accountsNow).
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25).
@@ -40,6 +41,7 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { accountsNow } from '../account/late-write.js';
 import { findExtension, isNamespacedName } from '../component-address/address.js';
+import { contentWithheld } from '../../storage/withheld.js';
 import { consentGranted, revokeConsent } from '../consent/write.js';
 import { consentAuditOf } from '../consent/consent-read.js';
 import { getPendingConsentAudit } from '../consent-audit/audit-buffer.js';
@@ -256,7 +258,10 @@ async function resolveName(
 
 /** One extension as the allow page and the Data Wallet show it. Not found: nothing is installed and the account holds nothing of it. */
 export async function personExtensionView(deps: PersonPermissionDeps, ghii: string, address: string): Promise<PersonResult<PersonExtensionDetail>> {
-    const { name, ext } = await resolveName(deps, ghii, address, true);
+    const meant = await resolveName(deps, ghii, address, true);
+    // A closed account's extension, or one decided against, is read as one no longer installed: what the person holds of it stays theirs.
+    const ext = meant.ext && meant.ext.installedBy !== localAccountName(ghii) && contentWithheld(meant.ext.installedBy, 'extension', meant.ext.name) ? null : meant.ext;
+    const name = meant.name;
     const all = await collect(deps, ghii, name);
     if (!ext && !all.mine.length && !all.spaces.size) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `No extension "${address}" is installed here, and your account holds nothing of one with that name.` };

@@ -13,6 +13,7 @@
  *   - syncCatalogueToPeer(peer, config, storage): diff, hash, sign, and push to one peer
  *
  * @version-history
+ *   2026-12-27 — An action the node withholds is not sent (consumer accounts phase 5).
  *   v1.4.1 — 2026-12-23 — The peer's refusal is cut by utils/peer-words.ts, the one place for it.
  *   v1.4.0 — 2026-12-23 — A copy of another node's action is not sent on, and the text of a peer's
  *     refusal is cut before it is logged and kept (security review portion 48).
@@ -36,6 +37,7 @@ import { peerWords } from '../../utils/peer-words.js';
 import { logger } from '../../utils/logger.js';
 import { presentActionPricing } from '../catalogue/action-pacing.js';
 import { isPeerAction } from '../federation/peer-actions.js';
+import { withoutWithheld, standingActions } from '../../storage/withheld.js';
 
 /** Per-peer sync metadata. */
 export interface PeerSyncState {
@@ -103,11 +105,11 @@ export async function syncCatalogueToPeer(
 
   try {
     // 1. Read local CSMs where federate: true
-    const csms = await storage.listCsms();
+    const csms = withoutWithheld(await storage.listCsms(), c => c.registeredBy);
     const federableCsms = csms.filter(c => c.federate === true);
 
     // 2. Gather all actions from federable CSMs
-    const allActions = await storage.listActions();
+    const allActions = standingActions(await storage.listActions());
     const federableActions = allActions.filter(action => {
       // A copy of another node's action is that node's to send, never this one's.
       if (isPeerAction(action)) return false;

@@ -8,6 +8,7 @@
  *   every symbol so no consumer import changes.
  * @version-history
  *   2026-12-26 — HomeViewConfig mixed in (config/home-view.ts; Jouni, 2026-12-26).
+ *   2026-12-27 — AccountLimitsConfig mixed in (config/account-limits.ts; consumer accounts phase 5).
  *   2026-12-26 — StructureLockConfig mixed in (config/structure-locks.ts): the room of schema locks.
  *   2026-12-26 — nodeMode, and the registration fields moved to config/types-registration.ts (consumer accounts phase 4).
  *   2026-12-26 — memoryArchivedQuotaMb (Jouni, 2026-12-26).
@@ -198,8 +199,10 @@ import type { FederationPeeringConfig } from './config/types-federation.js';
 import type { UsageWatchConfig } from './config/usage-watch.js';
 import type { StructureLockConfig } from './config/structure-locks.js';
 import type { NodeMode } from './config/node-mode.js';
+import type { ModerationConfig } from './config/moderation.js';
+import type { AccountLimitsConfig } from './config/account-limits.js';
 
-export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, RegistrationConfig, CapabilitiesConfig, ThemesConfig, HomeViewConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends UsageWatchConfig, ModerationConfig, AccountLimitsConfig, StructureLockConfig, SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, RegistrationConfig, CapabilitiesConfig, ThemesConfig, HomeViewConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**
@@ -778,9 +781,6 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
 
   // Setup Wizard (Phase 1.2)
   setupAllowedIps: string[];
-
-  // Content Moderation
-  autoHideThreshold: number;
 
   // Statistics
   statsEnabled: boolean;

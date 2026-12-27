@@ -62,6 +62,8 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   2026-12-27 — show() leaves out a memory record a moderator decided against (decided.ts), for every
+ *     reader but its owner and the operator, whether classification is on or off (consumer accounts phase 5).
  *   v2.13.0 — 2026-12-24 — What the one whose material it is allowed AI to do (permission-gate.ts)
  *     is asked after the label and before the regulated domain: show() and leave() for an AI or anonymous
  *     reader, useForAi() for every call to a model (wish-asiakkaan-lupa-ohjaa-teko-ly).
@@ -130,6 +132,7 @@ import { activeExceptionsFor, recordAutoException, recordExceptionUse, type Clas
 import { HELD, regulatedGate, regulatedRefusalMessage, type Covers, type ShowPath } from './regulated-gate.js';
 import { noteAiContentRank } from './ai-use-rank.js';
 import { permissionGate } from './permission-gate.js';
+import { withoutDecidedRecords } from './decided.js';
 
 /** The credential fields a reader is made from. `req.auth` fits. */
 export interface ReaderAuth {
@@ -380,10 +383,12 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
     ...who,
     warnings,
 
-    async show(items, targetOf, opts) {
+    async show(given, targetOf, opts) {
       // The node's own work (a background run with no caller) is not a reader of content here, so
       // it reads nothing; what it sends to a model still passes useForAi.
-      if (who.kind === 'system') return [...items];
+      if (who.kind === 'system') return [...given];
+      // A record a moderator decided against is gone for every reader but its owner and the operator.
+      const items = await withoutDecidedRecords(deps.storage, given, targetOf, { principal: who.identity, auth: who.auth });
       const targets = items.map(targetOf);
       const decided = await decideAll(deps, targets);
       // "The AI cannot send what it cannot see" (decided 2026-09-30): a person's 'ai-send' exception

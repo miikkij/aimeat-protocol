@@ -22,12 +22,15 @@
  * @usage
  *   if (!(await knowledgeAudienceAllows(storage, packageAudienceOf(manifest), req.auth, ownerName))) → 404
  * @version-history
+ *   2026-12-27 — The levels members and public admit the owner alone while the author's account is closed
+ *     (consumer accounts phase 5).
  *   v1.1.0 — 2026-11-28 — An organism audience admits a reader only while the package's author is an
  *     active member of that organism (authorIsActiveMember), asked at read time (secaudit2026nov26 F5).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V3.6).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { parseAudience, audienceAllows, type AudienceAuth, type AudienceLevel } from '../audience.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 
 /** The audiences a package takes, as audience.ts names them; the package spells 'private' as 'owner'. */
 export const KNOWLEDGE_PACKAGE_LEVELS: readonly AudienceLevel[] = ['private', 'members', 'organism', 'public'];
@@ -82,6 +85,8 @@ export async function knowledgeAudienceAllows(
 ): Promise<boolean> {
   const parsed = parseAudience(KNOWLEDGE_PACKAGE_SPELLING[audience] ?? audience);
   if (parsed?.level === 'organism' && !(await authorIsActiveMember(storage, parsed.organismId!, ownerName))) return false;
-  if (parsed && parsed.level !== 'private') return audienceAllows(storage, parsed, auth);
+  // What a closed account showed to every account or to anybody is its owner's alone while it is closed.
+  const everybody = parsed?.level === 'members' || parsed?.level === 'public';
+  if (parsed && parsed.level !== 'private' && !(everybody && ownerWithheld(ownerName))) return audienceAllows(storage, parsed, auth);
   return audienceAllows(storage, { level: 'private' }, auth, { ownerName });
 }

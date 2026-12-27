@@ -6,6 +6,7 @@
  *   (create/list/delete/broken-links). Extracted from src/routes/knowledge.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-27 — broken-links counts a target kept from the public as missing (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-23 — A link keeps the manifest's own record as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   2026-12-15 — GET /v1/knowledge/:id/entries: a package of the caller's own account with its entries and
@@ -96,6 +97,7 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { callerOf } from '../../middleware/caller.js';
 import { packageLinksFor } from '../../services/knowledge/package-links.js';
+import { withoutWithheldRecords } from '../../services/known/withheld.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { importKnowledgePackage } from '../../services/knowledge/package-import.js';
@@ -396,6 +398,6 @@ export function registerPackagesCoreRoutes(
   async function publicRecordAt(target: string): Promise<boolean> {
     const rows = await storage.getMemoryByKeysAnyOwner([target]);
     const ofThisNode = (gaii: string) => !gaii.startsWith('eco:') && !gaii.startsWith('ext:') && gaii.endsWith(`@${config.nodeId}`);
-    return rows.some(r => r.key === target && r.visibility === 'public' && !r.archived && ofThisNode(r.ownerGaii));
+    return withoutWithheldRecords(rows).some(r => r.key === target && r.visibility === 'public' && !r.archived && ofThisNode(r.ownerGaii));
   }
 }

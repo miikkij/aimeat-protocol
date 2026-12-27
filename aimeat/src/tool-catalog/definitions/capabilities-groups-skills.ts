@@ -394,7 +394,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_flag_report',
-        description: 'Flag content for operator moderation: specify the target type (memory, board_post, action, or agent), its id, and a reason (unreliable, inappropriate, illegal, spam, other), with optional context. Each agent can flag a given item once; duplicates are rejected. Flags are operator-reviewed — this tool only submits, it does not remove content.',
+        description: 'Report content to the people who run this node: specify the target type, its id, and a reason (unreliable, inappropriate, illegal, spam, other), with optional context. Each agent can flag a given item once; duplicates are rejected. Flags are operator-reviewed — this tool only submits, it does not remove content.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Report Content for Moderation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -402,8 +402,8 @@ export const capabilitiesGroupsSkillsTools = [
         scope: 'social:write',
         surfaces: ['admin'],
         input: {
-            target_type: { type: 'string', required: true, description: 'Type of content being reported.', zod: z.enum(FLAG_TARGET_TYPES) },
-            target_id: { type: 'string', required: true, description: 'Identifier of the reported content.' },
+            target_type: { type: 'string', required: true, description: 'Type of content being reported. "link" takes the address of a page on this node, when you know only that.', zod: z.enum(FLAG_TARGET_TYPES) },
+            target_id: { type: 'string', required: true, description: 'Identifier of the reported content: memory and file "<identity>::<key>", app "<owner>/<file>", skill and data_package "<owner>::<name>", agent its full name, message the id of a message you received, link the whole address, any other type its id.' },
             reason: { type: 'string', required: true, description: 'Reason for the report.', zod: z.enum(FLAG_REASONS) },
             description: { type: 'string', description: 'Optional additional context.' },
         },

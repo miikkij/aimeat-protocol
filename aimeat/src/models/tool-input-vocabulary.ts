@@ -10,6 +10,7 @@
  *   OVERVIEW_SECTIONS · BENEFICIARIES_MAX · MEMORY_LIST_MAX_LIMIT · FONT_KINDS
  * @usage import { FLAG_REASONS } from '../models/tool-input-vocabulary.js';
  * @version-history
+ *   2026-12-27 — FLAG_TARGET_TYPES: every kind of content, the account, and a bare link (consumer accounts phase 5).
  *   2026-12-25 — OVERVIEW_SECTIONS gains parts, the search over every kind of ready part.
  *   2026-12-23 — The limits of a revenue split declaration: weight, texts, splits per account (security review
  *     portion 43, F-dc545d91dd, F-fc3216e7c9).
@@ -68,9 +69,15 @@ export const USAGE_REPORT_PARAMS = ['report', 'owner', 'grain', 'series', 'limit
 
 /**
  * What a moderation flag may point at, and why (services/moderation/flags.ts). `ai_provenance` takes
- * a record id because that is the identifier a reader actually holds.
+ * a record id because that is the identifier a reader actually holds; `link` takes an address that the
+ * node cannot turn into one of the other kinds. The id of each kind: services/moderation/target.ts.
  */
-export const FLAG_TARGET_TYPES = ['memory', 'board_post', 'action', 'agent', 'app', 'ai_provenance'] as const;
+export const FLAG_TARGET_TYPES = [
+    'memory', 'board_post', 'action', 'agent', 'app', 'ai_provenance',
+    'file', 'skill', 'message', 'extension', 'cortex', 'data_package', 'knowledge', 'portfolio', 'organism', 'account', 'link',
+] as const;
+/** The longest target id: an identity and a memory key, or the address of a page. */
+export const FLAG_TARGET_ID_MAX = 1280;
 export const FLAG_REASONS = ['unreliable', 'inappropriate', 'illegal', 'spam', 'other', 'undisclosed_ai'] as const;
 
 /** The sections of aimeat_appdev_overview (services/appdev/overview.ts). `parts` alone answers part_matches and nothing else. */

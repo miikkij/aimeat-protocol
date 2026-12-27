@@ -377,3 +377,9 @@ e2e-workspace-reserved-parts
 e2e-workspace-row-revisions
 e2e-workspace-rows
 e2e-workspace-write-role
+e2e-moderation-decisions
+e2e-content-review
+e2e-closed-account
+e2e-closed-account-files
+e2e-closed-account-market
+e2e-account-limits

@@ -6,6 +6,7 @@
  *   PATCH /v1/apps/:filename (rename/access-code/parked/forkable/protection/cortex), DELETE /v1/apps/:filename.
  *   Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — With moderation.hide_closed_content the owner of an app an operator hid gets 403 for a fork of it (consumer accounts phase 5).
  *   2026-12-26 — The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-26 — DELETE /v1/apps/:filename with a version that names none (no number, below 1, empty) answers
  *     400 and deletes nothing; it deleted every version (security review, decision U3-9).
@@ -112,7 +113,7 @@ import {
 import { recordAppAudit, type AppAuditAction } from '../../services/app-audit/audit.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { appTargetOr, type AppTargetFor, type CanonicalOwner } from './helpers.js';
-import { forkSourceFor } from '../../services/app/fork-gate.js';
+import { forkSourceFor, FORK_OF_HIDDEN_REFUSED } from '../../services/app/fork-gate.js';
 import { APP_CODE_TOO_MANY } from '../../services/app-access/access-code.js';
 import { SIGN_IN_REFUSAL } from '../../services/app-access/read-gate.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -227,9 +228,9 @@ export function registerForkManageRoutes(
         // The source read and its gates, in order: a source the operator hid answers the read gate's
         // 404 so moderation status is not leaked through a fork; one not open for forking refuses; a
         // paced source needs a licence on the caller's owner GHII, the coordinate the purchase receipt
-        // stored (audit AI-triage 2026-08-23, invariant 1). The source's owner passes all three, and the
-        // operator passes them through operatorOverride, which writes the trail only for a fork that
-        // needed it. aimeat_app_fork asks the same function (services/app/fork-gate.ts).
+        // stored (audit AI-triage 2026-08-23, invariant 1). The source's owner passes the last two and is
+        // told of the hide. The operator passes them through operatorOverride, which writes the trail only
+        // for a fork that needed it. aimeat_app_fork asks the same function (services/app/fork-gate.ts).
         const gate = await forkSourceFor(storage, config, { owner: callerOwner, gaii: callerGaii, auth: req.auth, accessCode, address: limitCallerOf(req).address },
             { owner: sourceOwner, filename: sourceFilename, version });
         if (!gate.ok) {
@@ -238,6 +239,8 @@ export function registerForkManageRoutes(
                 // A missing source names the version asked for; a hidden one answers as the read gate does.
                 const suffix = refusal.gate === 'missing' && version ? ` (version ${version})` : '';
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${sourceFilename}" not found for owner "${sourceOwner}"${suffix}`));
+            } else if (refusal.gate === 'hidden-from-owner') {
+                res.status(403).json(error(config.nodeId, 'FORBIDDEN', FORK_OF_HIDDEN_REFUSED));
             } else if (refusal.gate === 'audience') {
                 // The refusal the app's own read sends this caller (services/app-access/read-gate.ts).
                 const r = refusal.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;

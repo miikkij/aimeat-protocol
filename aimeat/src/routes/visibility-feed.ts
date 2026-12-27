@@ -14,6 +14,7 @@
  * @structure visibilityFeedRouter
  * @usage router.use(visibilityFeedRouter(config, storage)); // from visibilityRouter
  * @version-history
+ *   2026-12-27 — The feeds of a closed account answer the same 404 (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-05 — The Google Merchant Center and OpenAI feed files, `currency`, `country` and
  *     `feeds` in the settings, `?currency=` on a fetch, and a note of each fetch on the feed record.
  *   v1.0.0 — 2026-10-08 — Initial (layer E).
@@ -27,6 +28,7 @@ import { success, error } from '../middleware/envelope.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { callerOf } from '../middleware/caller.js';
 import { localAccountOf } from '../utils/gaii.js';
+import { ownerWithheld } from '../storage/withheld.js';
 import {
   getFeedSettings, setFeedSettings, syncStripeCatalog, describeFeed, nodeAllowsFeeds, feedChannelOn, noteFeedFetch,
   FeedSettingsError, type FeedFile,
@@ -107,7 +109,7 @@ export function visibilityFeedRouter(config: AimeatConfig, storage: Storage): Ro
     const name = String(req.params.owner ?? '');
     if (!/^[a-z0-9_-]{1,60}$/i.test(name) || !nodeAllowsFeeds(config)) return notFound();
     const ghii = `${name}@${config.nodeId}`;
-    if (!localAccountOf(ghii) || !(await storage.getOwner(name))) return notFound();
+    if (!localAccountOf(ghii) || ownerWithheld(ghii) || !(await storage.getOwner(name))) return notFound();
     const feed = await getFeedSettings(storage, ghii);
     if (!feedChannelOn(feed, file)) return notFound();
     // The currency a fetch names, when it is one this place takes. Any other is refused by name: a

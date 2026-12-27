@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-27 — An item of a closed account, or one a moderator decided against, does not make its record
+ *     public (consumer accounts phase 5).
  *   2026-12-26 — The record of an app only its owner opens, and of its legal pages, is not public by that app.
  *   v1.17.0 — 2026-12-24 — createAiProvenance takes an account hold (account-hold.ts; security review, item 51.4a).
  *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
@@ -90,6 +92,7 @@ import { writeHeld } from './account-hold.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
 import { likePrefix, likeShape } from '../../../key-prefix.js';
+import { withheldLinks } from '../../../withheld-links.js';
 
 /** The most key prefixes one scan names (workspaceProvenanceLinks); the caller asks in groups. */
 const SCAN_PREFIXES = 200;
@@ -115,13 +118,21 @@ function toRecord(r: Selectable<AiProvenanceRow>): AiProvenanceRecordRow {
  * operator-hidden, and not behind an access code. A board post counts when its BOARD is public —
  * the visibility lives one table up, which is why this clause is the only one that joins. A stored
  * file counts when it is public: GET /v1/pub serves it to anyone, and its delete is physical.
+ *
+ * An item this node withholds (withheld-links.ts) counts for none of these; `off` adds nothing to the
+ * statement on a node that hides nobody.
  */
-const publiclyLinked = (idColumn: string) => sql<boolean>`(
+const publiclyLinked = (idColumn: string) => {
+  const off = withheldLinks();
+  const out = (column: string, list: string[]) => (list.length ? sql` AND ${sql.raw(column)} <> ALL(${list}::text[])` : sql``);
+  const ofOpen = (column: string) => out(`regexp_replace(${column}, '^.*#', '')`, off.accounts);
+  const openApp = sql`${out('a."ownerName"', off.owners)}${out(`(a."ownerName" || '/' || a."filename")`, off.apps)}`;
+  return sql<boolean>`((
   EXISTS (SELECT 1 FROM "Memory" m WHERE m."aiProvenanceId" = ${sql.raw(idColumn)} AND m."visibility" = 'public'
-          AND m."deletedAt" IS NULL)
+          AND m."deletedAt" IS NULL${ofOpen('m."ownerGaii"')}${out(`(m."ownerGaii" || '::' || m."key")`, off.memory)})
   OR EXISTS (SELECT 1 FROM "App" a WHERE a."aiProvenanceId" = ${sql.raw(idColumn)}
              AND a."parked" = false AND a."operatorHidden" = false AND a."accessCode" IS NULL
-             AND a."access" IS DISTINCT FROM 'owner')
+             AND a."access" IS DISTINCT FROM 'owner'${openApp})
   /* app legal pages (aiprov D3): manifest.legal.<kind>.aiProvenanceId, public while the app is not
      operator-hidden and not its owner's only; served without the access code and while parked (pre-contract information).
      UNCORRELATED on purpose, and an ARRAY(): the subquery does not name the outer id, so it is an
@@ -133,13 +144,14 @@ const publiclyLinked = (idColumn: string) => sql<boolean>`(
   OR ${sql.raw(idColumn)} = ANY(ARRAY(SELECT lg.value->>'aiProvenanceId'
              FROM "App" a, jsonb_each(CASE WHEN jsonb_typeof(a."manifest"->'legal') = 'object'
                                            THEN a."manifest"->'legal' ELSE '{}'::jsonb END) lg
-             WHERE a."operatorHidden" = false AND a."access" IS DISTINCT FROM 'owner' AND lg.value->>'aiProvenanceId' IS NOT NULL))
+             WHERE a."operatorHidden" = false AND a."access" IS DISTINCT FROM 'owner' AND lg.value->>'aiProvenanceId' IS NOT NULL${openApp}))
   /* end app legal pages */
   OR EXISTS (SELECT 1 FROM "BoardPost" bp JOIN "Board" b ON b."boardId" = bp."boardId"
-             WHERE bp."aiProvenanceId" = ${sql.raw(idColumn)} AND b."visibility" = 'public')
+             WHERE bp."aiProvenanceId" = ${sql.raw(idColumn)} AND b."visibility" = 'public'${ofOpen('bp."authorGaii"')}${ofOpen('b."ownerGaii"')}${out('bp."postId"', off.posts)})
   OR EXISTS (SELECT 1 FROM "StorageFile" sf WHERE sf."aiProvenanceId" = ${sql.raw(idColumn)}
-             AND sf."visibility" = 'public')
-)`;
+             AND sf."visibility" = 'public'${ofOpen('sf."ownerGaii"')}${out(`(regexp_replace(sf."ownerGaii", '^.*#', '') || '::' || sf."key")`, off.files)})
+)${out(idColumn, off.records)})`;
+};
 
 /**
  * The figures an agent keeps of its own runs (agents.<name>.statistics.*): readable by anyone, and

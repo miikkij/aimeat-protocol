@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { capabilityHiddenFrom, capabilityVisibilityRefusal, isCapabilityOwnersSide } from '../../src/services/capabilities-record/reach.js';
 
 const NODE = 'node-a';
-const cap = (visibility: string, status: string, ownerGhii = `alice@${NODE}`) => ({ ownerGhii, visibility, status }) as never;
+const cap = (visibility: string, status: string, ownerGhii = `alice@${NODE}`) => ({ ownerGhii, visibility, status, source: { type: 'extension', ref: 'ext:tide:look' } }) as never;
 
 describe('capability reach by id', () => {
     it('a draft, a pending review and a rejected capability are closed to another account', () => {

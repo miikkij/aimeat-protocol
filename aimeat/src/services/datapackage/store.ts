@@ -30,6 +30,7 @@
  * @version-history
  *   2026-12-26 — A new or grown text of a package past its limit is refused by name (./internal/text-limits.ts;
  *     security review portion 77).
+ *   2026-12-27 — "Open to anyone" is asked with the package's name, so a decided package is not (consumer accounts phase 5).
  *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-24 — A publish hands its producer to the pointer write, which records its schedule and time zone.
  *   2026-12-23 — A version states what its rows are (`content`, ./content.ts) and each table's period, and
@@ -708,7 +709,7 @@ export async function openPackage(
     // version's labels keep out of the file at GET /v1/pub gets it here neither (C1). Metadata, as a list
     // reads it (whole: false).
     if (!(await storedFileShownTo(deps, readerFor(deps, classificationReaderOf(reader)), ownerGhii, descriptorKey(name, hash), file, { whole: false }))) return null;
-    const openToAnyone = await datapackageReadable(deps.storage, ownerGhii, trusted.visibility, null)
+    const openToAnyone = await datapackageReadable(deps.storage, ownerGhii, trusted.visibility, null, name)
         && await versionOpenTo(deps.storage, ownerGhii, null, trusted.pointer, hash, versionFile);
     return {
         descriptor: JSON.parse(file.data.toString('utf8')) as Descriptor,

@@ -13,11 +13,13 @@
  *   never learned `workspaceRef` or `groupId`. A duplicate that nothing calls cannot be kept honest by
  *   a comment, so the copies were deleted rather than repaired. If you need memory CRUD, it lives in
  *   methods/memory.ts; do not reintroduce a second one here.
- * @structure archivedSql · sumMemoryBytes / sumMemoryBytesForOwners / countMemory / countMemoryWithOrigins ·
+ * @structure archivedSql · allMemoryWhere · sumMemoryBytes / sumMemoryBytesForOwners / countMemory / countMemoryWithOrigins ·
  *   searchTextMemory (+ its private FTS helpers) · archive/unarchive/countArchivedByKeyPrefix ·
  *   listKeyActivity
  * @usage import { searchTextMemory, archivedSql } from './repos/memory.js';
  * @version-history
+ *   2026-12-27 — notWithheldSql, and searchTextMemory takes leaveOutWithheld (consumer accounts phase 5). allMemoryWhere:
+ *     the one filter of listAllMemory and listAllMemoryMeta, moved from methods/memory.ts.
  *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
  *   2026-12-26 — sumMemoryBytesForOwners leaves archived rows out, as PostgreSQL's does (Jouni, 2026-12-26).
  *   2026-12-25 — An expired row goes with its kept versions (./memory-removal.ts, F-20a94978d1).
@@ -44,6 +46,7 @@ import type { KeyActivityRow, MemoryListOpts, MemoryTextHit, MemoryTextSearchOpt
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
 import { skillVersionKeySql } from '../../../memory-totals.js';
+import { withheldForSql } from '../../../withheld-state.js';
 import { deleteRowAndVersions, deleteRowsAndVersions, EXPIRED_SQL } from './memory-removal.js';
 
 /** SQL fragment (with leading ` AND`) restricting the `memory.archived` column by filter. Default
@@ -73,6 +76,14 @@ export const NOT_DELETED_SQL = ' AND deletedAt IS NULL';
  * PostgreSQL twin does (QA audit D4-05). createdAt is an ISO-8601 string, which julianday() reads.
  */
 export const LIVE_SQL = ' AND (ttlHours IS NULL OR ttlHours = 0 OR julianday(createdAt) + ttlHours / 24.0 >= julianday(?))';
+
+/** The rows of no closed account (../../../withheld-state.ts), with a leading ` AND`; its one value goes to `params`. No clause while nobody is withheld. */
+export function notWithheldSql(params: unknown[], ownerColumn = 'ownerGaii'): string {
+  const { accounts } = withheldForSql();
+  if (accounts.length === 0) return '';
+  params.push(JSON.stringify(accounts));
+  return ` AND substr(${ownerColumn}, instr(${ownerColumn}, '#') + 1) NOT IN (SELECT value FROM json_each(?))`;
+}
 
 /**
  * The TTL sweep: every row past its time to live, whoever owns it, in one statement. A hard delete,
@@ -107,6 +118,28 @@ export function memoryPageSql(opts: MemoryListOpts | undefined, nowIso: string):
     tail: ' ORDER BY key, ownerGaii' + (limited ? ' LIMIT ?' : ''),
     tailParams: limited ? [Math.max(0, Math.floor(opts.limit!))] : [],
   };
+}
+
+/** The filters of a whole-table read (methods/memory.ts listAllMemory and listAllMemoryMeta) as one WHERE. */
+export function allMemoryWhere(opts: {
+  prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; archived?: ArchiveFilter; excludeVersionRows?: boolean; leaveOutWithheld?: boolean;
+} | undefined, nowIso: string): { where: string; params: unknown[] } {
+  let where = '';
+  const params: unknown[] = [];
+  if (opts?.ownerPrefix) { where += ' AND ownerGaii GLOB ?'; params.push(globPrefix(opts.ownerPrefix)); }
+  // Excluded IN SQL, not after the slice: a windowed read whose window is entirely unwanted
+  // rows would otherwise come back empty (how the landing ticker emptied itself).
+  if (opts?.excludeOwnerPrefix) { where += ' AND ownerGaii NOT GLOB ?'; params.push(globPrefix(opts.excludeOwnerPrefix)); }
+  if (opts?.prefix) { where += ' AND key GLOB ?'; params.push(globPrefix(opts.prefix)); }
+  if (opts?.visibility) { where += ' AND visibility = ?'; params.push(opts.visibility); }
+  // Workspace `.version.N` history rows are dropped IN SQL so the hot read paths never load
+  // (or JSON.parse) the historic full-copy values they always discard. See memory.repository.ts.
+  if (opts?.excludeVersionRows) where += " AND key NOT LIKE '%.version.%'";
+  if (opts?.leaveOutWithheld) where += notWithheldSql(params);
+  // Live rows only, in SQL, so the page and the total agree with PostgreSQL (QA audit D4-05).
+  where += archivedSql(opts?.archived) + LIVE_SQL;
+  params.push(nowIso);
+  return { where: ' WHERE ' + where.slice(5), params };
 }
 
 /**
@@ -239,6 +272,7 @@ function searchOneFts(db: Database.Database, ftsTable: string, match: string, op
     where.push('m.visibility = ?');
     params.push(opts.visibility);
   }
+  const open = opts?.leaveOutWithheld ? notWithheldSql(params, 'm.ownerGaii') : '';
 
   const limit = opts?.limit ?? 50;
   // bm25(): lower is more relevant → ORDER BY ASC, fetch extra to survive TTL/flag filtering.
@@ -246,7 +280,7 @@ function searchOneFts(db: Database.Database, ftsTable: string, match: string, op
     SELECT m.*, bm25(${ftsTable}) AS _rank
     FROM ${ftsTable}
     JOIN memory m ON m.rowid = ${ftsTable}.rowid
-    WHERE ${where.join(' AND ')}
+    WHERE ${where.join(' AND ')}${open}
     ORDER BY _rank
     LIMIT ?`;
   return db.prepare(sql).all(...params, limit * 2) as Record<string, unknown>[];

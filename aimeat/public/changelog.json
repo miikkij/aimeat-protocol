@@ -4,6 +4,27 @@
     {
       "date": "2026-12-27",
       "kind": "feature",
+      "id": "2026-12-27-moderation-for-a-shared-aimeat",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Moderation for a shared AIMEAT",
+        "fi": "Moderointi yhteiseen AIMEATiin"
+      },
+      "body": {
+        "en": "An operator can set AIMEAT so that a closed account's content disappears for everyone else and returns when the account opens. Anyone can report content without an account. A moderator reads the reports and decides, and the content's owner gets the reason and can appeal.",
+        "fi": "Ylläpitäjä voi asettaa AIMEATin niin, että suljetun tilin sisältö katoaa muilta ja palaa, kun tili avataan. Sisällöstä voi ilmoittaa ilman tiliä. Moderaattori lukee ilmoitukset ja päättää niistä, ja sisällön omistaja saa päätöksen perustelun ja voi valittaa siitä."
+      },
+      "summary": {
+        "en": "A closed account's content can leave everybody's view, and anyone can report content without an account.",
+        "fi": "Suljetun tilin sisällön voi piilottaa muilta, ja sisällöstä voi ilmoittaa ilman tiliä."
+      }
+    },
+    {
+      "date": "2026-12-27",
+      "kind": "feature",
       "id": "2026-12-27-choose-the-new-view-what-matters-first",
       "highlight": true,
       "audience": [

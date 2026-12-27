@@ -15,6 +15,7 @@
  * @structure SCOPE_VOCABULARY_DOMAINS · SCOPE_VOCABULARY · isVocabularyWord
  * @usage if (!isVocabularyWord(word)) refuse();
  * @version-history
+ *   2026-12-27 — operator:moderate, as the agent page's operator row now lists it.
  *   v1.6.0 — 2026-12-24 — classification:decide and help:decide, as the agent page lists them (security
  *     review, items 50.5d and 50.5f).
  *   v1.5.0 — 2026-12-23 — matters:write and matters:agree, rules:write and rules:approve, as the agent page lists them.
@@ -69,7 +70,7 @@ export const SCOPE_VOCABULARY_DOMAINS: Readonly<Record<string, readonly string[]
   app: ['write', 'manage'],
   capability: ['write'],
   account: ['security'],
-  operator: ['organism-repair', 'admin', 'service-provision'],
+  operator: ['organism-repair', 'admin', 'service-provision', 'moderate'],
   compliance: ['read', 'write'],
   site: ['layout-write', 'theme-write'],
 };

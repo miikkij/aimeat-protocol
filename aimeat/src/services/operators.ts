@@ -21,6 +21,7 @@
  *   - chooseCustodyAccount(owners, setting) — which account holds the apps left to the operator
  * @usage const operators = await listOperatorGhiis(storage, config);
  * @version-history
+ *   2026-12-27 — changeModeratorRole (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-24 — chooseCustodyAccount: the account apps.custody_account names holds the apps while it
  *     is an active operator, and the Security overview says when it is not used (security review, item 45.2).
  *   v1.1.1 — 2026-12-23 — keepAnotherOperator: an operator who deactivates or erases another operator holds
@@ -37,7 +38,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { isOperatorAccount, oldestOperatorAccount } from '../utils/operator-account.js';
+import { MODERATOR_ROLE, isOperatorAccount, oldestOperatorAccount } from '../utils/operator-account.js';
 
 /** What the rule reads of an account row. */
 interface OperatorRow { name: string; createdAt?: string | null; roles?: readonly string[] | null; disabledAt?: string | null }
@@ -106,6 +107,24 @@ export async function changeOperatorRole(
     if (!(await activeOperatorAccounts(storage)).some(o => o.name !== owner)) return 'last-operator';
     if (caller === owner) return 'own-role';
     await storage.updateOwner(owner, { roles: record.roles.filter(r => r !== 'operator') });
+    return 'changed';
+  });
+}
+
+/**
+ * Give the moderator role to `owner` or take it from them (services/moderation/staff.ts). An operator
+ * moderates already, so the role is for the other accounts; one that has both keeps moderating when its
+ * operator role ends.
+ */
+export async function changeModeratorRole(storage: Storage, action: 'grant' | 'revoke', owner: string): Promise<OperatorRoleChange> {
+  return storage.transaction(async () => {
+    // The claim a change of the operator role holds: both write the one list of roles.
+    await storage.operatorAccountState({ claim: true });
+    const record = await storage.getOwner(owner);
+    if (!record) return 'no-account';
+    const has = record.roles.includes(MODERATOR_ROLE);
+    if (has === (action === 'grant')) return has ? 'has-role' : 'lacks-role';
+    await storage.updateOwner(owner, { roles: has ? record.roles.filter(r => r !== MODERATOR_ROLE) : [...record.roles, MODERATOR_ROLE] });
     return 'changed';
   });
 }

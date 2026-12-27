@@ -17,6 +17,10 @@
  *   anybody at all when the agent has a published offering, because its owner put it up for hire. The
  *   caller's own contacts give none: anybody can save an address.
  *
+ *   WITHHELD (services/moderation/withheld.ts), whatever the tag and the setting above say: an agent a
+ *   moderator decided against is known to its own account and the operator only, and an agent of a closed
+ *   account to those and to the active members of its owner's organisms.
+ *
  *   services/known/ holds the rules about who may learn that a thing exists which more than one service
  *   folder asks. It imports none of the folders that ask it.
  * @structure AgentAsker · agentAskerOf(auth, nodeId) · agentHiddenFrom(storage, config, agent, who) → boolean ·
@@ -24,6 +28,7 @@
  *   knownAgent(deps, account, gaii) → the agent or null
  * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
  * @version-history
+ *   2026-12-27 — An agent of a closed account and one decided against are hidden (consumer accounts phase 5).
  *   2026-12-26 — Moved from services/agent/known-to.ts, so memory/, federation/ and crews/ ask it without
  *     importing agent/.
  *   2026-12-26 — knownAgent: the record by address for the services that write an agent or its crew definition,
@@ -41,6 +46,7 @@ import { localAccountName, ownerGhiiOf, resolveIdentity } from '../../utils/gaii
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { actsForOperatorAccount, type OperatorAuth } from '../operator/override.js';
 import { offeringsForAgent } from '../a2a/offering.js';
+import { contentWithheld } from '../../storage/withheld.js';
 
 /** Who asks, or null for a caller signed out or holding the shared anonymous identity. */
 export interface AgentAsker {
@@ -64,14 +70,17 @@ async function shareOrganism(storage: Storage, a: string, b: string): Promise<bo
 export async function agentHiddenFrom(
   storage: Storage, config: Pick<AimeatConfig, 'hideUnlistedAgents' | 'nodeId'>, agent: AgentRecord, who: AgentAsker | null,
 ): Promise<boolean> {
-  if (!config.hideUnlistedAgents || !(agent.tags ?? []).includes('unlisted')) return false;
-  if ((await offeringsForAgent(storage, agent)).length > 0) return false;
+  const withheld = contentWithheld(agent.gaii, 'agent', agent.gaii);
+  if (!withheld && (!config.hideUnlistedAgents || !(agent.tags ?? []).includes('unlisted'))) return false;
+  if (!withheld && (await offeringsForAgent(storage, agent)).length > 0) return false;
   if (!who) return true;
   const holder = `${localAccountName(agent.owner)}@${config.nodeId}`;
   const asker = ownerGhiiOf(who.principal);
   // An account of another node keeps its node part here, so it is never taken for the local one.
   const account = asker.endsWith(`@${config.nodeId}`) ? localAccountName(asker) : asker;
   if (asker === holder || await actsForOperatorAccount(storage, who.auth, { principal: who.principal, owner: account })) return false;
+  // Decided against: nobody else. A closed account's agent stays with the members of its owner's organisms.
+  if (withheld) return contentWithheld(null, 'agent', agent.gaii) || !(await shareOrganism(storage, account, localAccountName(holder)));
   const contacts = await Promise.all([holder, agent.gaii].flatMap(by => [...new Set([asker, who.principal])].map(id => storage.getContact(by, id))));
   if (contacts.some(c => c?.state === 'accepted')) return false;
   return !(await shareOrganism(storage, account, localAccountName(holder)));
@@ -81,7 +90,7 @@ export async function agentHiddenFrom(
 export async function agentAddressHidden(
   storage: Storage, config: Pick<AimeatConfig, 'hideUnlistedAgents' | 'nodeId'>, gaii: string, who: AgentAsker | null,
 ): Promise<boolean> {
-  if (!config.hideUnlistedAgents) return false;
+  if (!config.hideUnlistedAgents && !contentWithheld(gaii, 'agent', gaii)) return false;
   const agent = await storage.getAgent(gaii);
   return !!agent && agentHiddenFrom(storage, config, agent, who);
 }

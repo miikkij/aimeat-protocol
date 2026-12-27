@@ -8,6 +8,7 @@
  * @structure capabilityMethods
  * @usage Object.assign(SqliteStorage.prototype, capabilityMethods) in ../index.ts
  * @version-history
+ *   2026-12-27 — listCapabilities: leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-25 — updateCapability and incrementCapabilityStats read the row they write with no await between
  *     them (security review portion 58, coherence C6).
  *   2026-12-25 — ofAccount and accountBinds are exported: the extension instances of an account are read
@@ -34,6 +35,8 @@ import type { CapabilityRecord, CapabilityLogEntry, CapabilityStats } from '../.
 import type { CapabilityVouchEntry } from '../../../repositories/capability.repository.js';
 import type { SqliteStorage } from '../index.js';
 import { tollNameOnRead } from '../../../../utils/toll-name.js';
+import { withheldCapabilitySources, withheldForSql } from '../../../withheld-state.js';
+import { notWithheldSql } from '../repos/memory.js';
 
 /** Refresh the trust blob's derived vouch count from the rows — one truth, copied for cheap reads. */
 async function syncVouchCount(storage: SqliteStorage, capabilityId: string): Promise<void> {
@@ -216,6 +219,25 @@ export const capabilityMethods = {
     // the MCP search apply (services/capabilities-record/reach.ts); the caller's own entries in any state.
     if (filters.publicOrOwner) { query += ` AND ((visibility = ? AND status = ?) OR ownerGhii = ?${alsoSql})`; params.push('public', 'active', filters.publicOrOwner, ...also); }
     if (filters.networkVisible) query += " AND (visibility = 'network' OR visibility LIKE 'tag:%')";
+    if (filters.leaveOutWithheld) {
+      query += notWithheldSql(params, 'ownerGhii');
+      const { ids } = withheldForSql('action');
+      // An action's row is `action:<provider>:<action id>`, a decided one is `<provider>::<action id>`; its provider's account still lists it.
+      if (ids.length) {
+        const asker = filters.publicOrOwner ?? '';
+        query += ` AND (sourceType <> 'action' OR ownerGhii || '::' || substr(sourceRef, length(ownerGhii) + 9) NOT IN (SELECT value FROM json_each(?))
+          OR substr(ownerGhii, instr(ownerGhii, '#') + 1) = ?)`;
+        params.push(JSON.stringify(ids), asker.slice(asker.indexOf('#') + 1));
+      }
+      // The same for the extension, the cortex or the app a row comes from: `<word>:<name>` and what follows.
+      const sources = withheldCapabilitySources();
+      if (sources.length) {
+        const asker = filters.publicOrOwner ?? '';
+        query += ` AND (NOT EXISTS (SELECT 1 FROM json_each(?) d WHERE sourceRef = d.value OR substr(sourceRef, 1, length(d.value) + 1) = d.value || ':')
+          OR substr(ownerGhii, instr(ownerGhii, '#') + 1) = ?)`;
+        params.push(JSON.stringify(sources), asker.slice(asker.indexOf('#') + 1));
+      }
+    }
     if (filters.status) { query += ' AND status = ?'; params.push(filters.status); }
     if (filters.sourceType) { query += ' AND sourceType = ?'; params.push(filters.sourceType); }
     if (filters.authRequired) { query += ' AND authRequired = ?'; params.push(filters.authRequired); }

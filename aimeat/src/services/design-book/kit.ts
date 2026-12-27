@@ -28,6 +28,8 @@
  *   const body = validateKitBody({ reach: 'own', look: 'editorial', tokens: { '--ak-accent': '#1d4ed8/#93c5fd' } });
  *   if (!(await kitReadable(storage, nodeId, part, readerOwnerGhii))) throw notFound;
  * @version-history
+ *   2026-12-27 — kitReadable: a closed account's node-wide part is kept from everybody else (consumer
+ *     accounts phase 5).
  *   2026-12-25 — assertAgentAdmitted names an organism only to an account that has a relation to it
  *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') reads no kit for that
@@ -54,6 +56,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { systemGhiiFor } from '../compliance-record/register.js';
 import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
 import { barredKnownAgent } from '../place/known-to.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 import { DesignBookError } from './internal/errors.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 import { SET_STAGE, STAGE_CSS } from './internal/ornament.js';
@@ -187,7 +190,8 @@ export function validateKitBody(o: Record<string, unknown>): KitBody {
 
 /**
  * Whether this reader may see this part at all. Every kind but a kit, and a kit for the whole node,
- * answers true here (its status rules apply on top). A narrower kit: its proposer, or for an
+ * answers true here (its status rules apply on top), unless its proposer's account is closed: then only
+ * the proposer and the node's own identity read it. A narrower kit: its proposer, or for an
  * organism kit an active member of that organism; the node's own identity reads every part, for
  * the aging round. A reader with no session is null and reads no narrower kit.
  */
@@ -195,7 +199,10 @@ export async function kitReadable(
   storage: Storage, nodeId: string, part: KitPart, readerOwnerGhii: string | null, principal?: string | null,
 ): Promise<boolean> {
   const reach = kitReach(part);
-  if (reach === 'node') return true;
+  if (reach === 'node') {
+    return !ownerWithheld(part.proposed_by_owner)
+      || (readerOwnerGhii !== null && (readerOwnerGhii === part.proposed_by_owner || readerOwnerGhii === systemGhiiFor(nodeId)));
+  }
   if (!readerOwnerGhii) return false;
   if (readerOwnerGhii === systemGhiiFor(nodeId) || readerOwnerGhii === part.proposed_by_owner) return true;
   if (reach !== 'organism') return false;

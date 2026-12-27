@@ -20,6 +20,7 @@
  *   import { checkConsentForRead, auditDataAccess } from './consent.js';
  * @version-history
  *   2026-12-27 — auditDataAccess moved to consent-audit/audit.ts (folder boundaries).
+ *   2026-12-27 — A consent to everyone opens nothing of a closed account the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The audit policy names the one allowed read it keeps (ctx.person).
  *   2026-12-13 — An organism consent a member gave as a member ends when the membership ends, for every
  *     key, not only under packages/ (services/consent/internal/organism-member.ts organismConsentInForce). A
@@ -54,6 +55,7 @@ import type { Storage } from '../../storage/interface.js';
 import { consentMatchPattern } from '../../storage/pattern-utils.js';
 export { matchesRecipient } from '../../storage/consent-recipient.js';
 import { parseGaiiLoose, localAccountName, localAccountOf } from '../../utils/gaii.js';
+import { ownerWithheld } from '../../storage/withheld.js';
 import { logger } from '../../utils/logger.js';
 import { barredAgentFor } from '../place/agent-access.js';
 import { organismConsentInForce } from './internal/organism-member.js';
@@ -159,7 +161,9 @@ export async function checkConsentForRead(
   // Private data requires explicit consent. A consent to everyone does not open a knowledge package
   // record that is not public: its visibility is the owner's word on who reads it.
   const matchingConsents = (await storage.findMatchingConsents(ownerGaii, memoryKey, accessorGaii))
-    .filter(c => !consentToEveryoneKeptOut(c.recipient, memoryKey));
+    .filter(c => !consentToEveryoneKeptOut(c.recipient, memoryKey)
+      // Nor does it open anything of a closed account the node withholds (services/moderation/withheld.ts).
+      && !(recipientMeansEveryone(c.recipient) && ownerWithheld(ownerGaii)));
 
   if (matchingConsents.length > 0) {
     return {

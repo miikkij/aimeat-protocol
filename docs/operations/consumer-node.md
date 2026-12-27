@@ -189,7 +189,26 @@ Make two test accounts with two addresses of your own, and check each line:
 Delete the two test accounts afterwards. Their names are not given to anybody again, so do not use a name
 a customer could want.
 
-## 8. Before the first real customer
+## 8. Name the moderators and try one report
+
+The mode turns on what moderation needs: a closed account's content is off the internet, a decision needs
+a reason and holds, and anybody can report content without an account.
+
+- Give the role to a person: tell your AI "make alice a moderator" (`aimeat_admin_moderator_set`), or call
+  `POST /v1/admin/roles/grant` with `{ "owner": "alice", "role": "moderator" }`. A moderator reads the
+  reports, and reads, hides and deletes content, everything of one account included. A moderator reaches no
+  settings, and only the operator closes or erases an account.
+- Open an app, open its information panel and press "Report this app". The page `/v1/report` opens with the
+  address filled in. Send the report. The operator and each moderator get a notification.
+- Ask your AI for the open reports (`aimeat_admin_flags`), read the content
+  (`aimeat_admin_content`) and decide (`aimeat_admin_content_decide`: hide, show or delete, with a
+  reason). The person whose content it is reads the reason and can appeal.
+- Set a contact address (`AIMEAT_SITE_CONTACTS`): the report page has a link to it for a person who wants an
+  answer.
+
+The limits of one account are in the same table of [the adoption package](../it-adoption/18-scope-and-deployment-patterns.md#one-node-for-many-customers).
+
+## 9. Before the first real customer
 
 - Turn on backups and restore one on another machine: [Backup and restore](backup-and-restore.md). A
   restore brings back the whole node, not one customer.
@@ -203,4 +222,3 @@ a customer could want.
 | A shop that makes, stops and renews accounts by itself | The operator, or a program with an operator agent's `operator:admin` scope, applies the sets of step 6 |
 | Limits that depend on what each customer bought | The same quotas hold for everybody (`AIMEAT_STORAGE_QUOTA_MB`, `AIMEAT_MEMORY_QUOTA_MB`) |
 | Restoring one customer's data from a backup | The customer exports their own data in the account settings |
-| Moderation made for this use | The operator reads reports and disables an account on the admin pages |

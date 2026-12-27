@@ -13,6 +13,7 @@
  *   - POST /v1/msm: parse (YAML or JSON), validate, and register an MSM integration
  *
  * @version-history
+ *   2026-12-27 — A closed account's integration answers as a missing one (consumer accounts phase 5).
  *   2026-12-26 — A new MSM is stored while the account stands (accountsNow), so none names an account
  *     erased beside the request (security review portion 65).
  *   2026-12-25 — The next holder of an erased account's name does not delete its integrations (security
@@ -40,6 +41,7 @@ import { logger } from '../utils/logger.js';
 import { operatorOverride } from '../services/operator/override.js';
 import { isRegisteringAccount } from '../services/csm/readers.js';
 import { accountsNow } from '../services/account/late-write.js';
+import { ownerWithheld, withoutWithheld } from '../storage/withheld.js';
 
 /**
  * The auth keys the public read must not carry, in BOTH spellings.
@@ -215,7 +217,8 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
   // GET /v1/msm — List registered MSM integrations
   router.get('/v1/msm', async (req, res) => {
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
-    const msms = await storage.listMsms({ category });
+    // A closed account's integrations are neither listed nor counted.
+    const msms = withoutWithheld(await storage.listMsms({ category }), m => m.registeredBy);
 
     res.json(success(config.nodeId, {
       integrations: msms.map(m => ({
@@ -268,7 +271,7 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/msm/:name', async (req, res) => {
     const name = req.params.name as string;
     const msm = await storage.getMsm(name);
-    if (!msm) {
+    if (!msm || ownerWithheld(msm.registeredBy)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `MSM integration "${name}" not found`));
       return;
     }
@@ -315,6 +318,10 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
     // (services/csm/readers.ts, the rule a CSM has).
     if (!(await isRegisteringAccount(storage, msm, ownerName))
       && !(await operatorOverride(storage, config, req.auth, { ownerOf: msm.registeredBy, area: 'msm', action: 'delete', subject: name }))) {
+      if (ownerWithheld(msm.registeredBy)) {
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `MSM integration "${name}" not found`));
+        return;
+      }
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You can only delete MSM integrations you registered'));
       return;
     }

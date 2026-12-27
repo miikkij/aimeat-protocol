@@ -14,6 +14,7 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-27 — A prompt's counts leave out what the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The head of an app's feedback page names only an app that anyone may open (security review
  *     portion 64, F-a756387565).
  *   2026-12-26 — /v1/extension-allow joins the SPA routes (data/spa-page-paths.ts): a person allows an
@@ -172,6 +173,7 @@ import { operatorPlaceVars } from '../services/operator/place.js';
 import { renderPolicyNotSetPage } from './portal-policy-not-set.js';
 import { bootSeedsState } from '../server-bootstrap/boot-seed-lock.js';
 import { signedInOnly } from '../config/visibility.js';
+import { standingActions, standingAgents } from '../storage/withheld.js';
 
 /**
  * Returns a Record<placeholder, value> for the templated static pages
@@ -497,8 +499,8 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     const [agents, actions] = await Promise.all([
-      storage.listAgents(),
-      storage.listActions(),
+      storage.listAgents().then(standingAgents),
+      storage.listActions().then(standingActions),
     ]);
 
     const path = variant?.path ?? 'prompt-package';
