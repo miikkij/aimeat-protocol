@@ -11,6 +11,7 @@
  *   set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-statistics.test.ts
  * @version-history
+ *   2026-12-27 — No fixed wait before a merge: flushVisibility waits for the counts under way.
  *   v1.1.0 — 2026-12-25 — Sources, events and who may read the posts, four-week trends, search state.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
@@ -247,7 +248,6 @@ describe.each(names)('the statistics of all of an owner\'s apps: %s', (which) =>
       countVisit(s, CONFIG, { ownerGaii: ghii, target: filename, app: true, userAgent: ua, utmSource, utmCampaign: utmSource ? 'launch' : null });
     for (const f of [file(150), file(151)]) { visit(f, 'linkedin'); visit(f, null); }
     visit('deleted.html', 'linkedin');
-    await new Promise((r) => setTimeout(r, 60));
     const r = await read({ limit: 500 });
     const row = r.apps.find((a) => a.filename === file(150));
     expect(row?.visitors).toBeNull();

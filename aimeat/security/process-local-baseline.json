@@ -2186,6 +2186,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/visibility/visibility-counter.ts :: set :: counting": {
+      "count": 1,
+      "reason": "Each process waits only for the counts it runs itself; another process's counts are in its own buffer, and its own merge waits for them."
+    },
     "src/services/visibility/visibility-counter.ts :: set :: liveStorages": {
       "count": 1,
       "reason": "DEBT"

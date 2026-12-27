@@ -12,6 +12,7 @@
  *   sends them, and nothing but flushProcessBuffers merges them.
  * @usage cd aimeat && pnpm exec vitest run test/unit/process-buffers-visibility-flush.test.ts
  * @version-history
+ *   2026-12-27 — No fixed wait before a merge: flushVisibility waits for the counts under way.
  *   2026-12-13 — Initial (review in portions, unit M3, item M3-14): red before flushProcessBuffers
  *     flushed the two counters.
  */
@@ -31,11 +32,9 @@ let p: People;
 const months = async (ghii: string) => (await storage.listMemory(ghii, { prefix: VISIBILITY_MONTH_PREFIX })).map(r => r.key);
 const behaviour = (ghii: string) => storage.getMemory(ghii, behaviourAppKey('app.html'));
 /** One page load and its behaviour report, as a served app sends them. */
-async function visit(ghii: string): Promise<void> {
+function visit(ghii: string): void {
   countVisit(storage, {} as AimeatConfig, { ownerGaii: ghii, target: 'app.html' });
   recordBehaviour(storage, { ownerGhii: ghii, app: 'app.html', optedOut: false });
-  // The visit reads the owner's switch before its count lands in the buffer.
-  await new Promise(r => setTimeout(r, 50));
 }
 
 beforeAll(async () => {
@@ -51,7 +50,7 @@ afterAll(async () => {
 
 describe('the shutdown flush writes the visibility and behaviour counts still waiting', () => {
   it('FAILURE: counts inside the ten-second window are in the records after flushProcessBuffers', async () => {
-    await visit(p.aliceGhii);
+    visit(p.aliceGhii);
     // Nothing merged yet: the counts wait for their timer.
     expect(await months(p.aliceGhii)).toEqual([]);
     expect(await behaviour(p.aliceGhii)).toBeNull();
@@ -64,7 +63,7 @@ describe('the shutdown flush writes the visibility and behaviour counts still wa
   });
 
   it('USE KEPT: a count after the shutdown flush still goes in the buffer and merges on its own flush', async () => {
-    await visit(p.bobGhii);
+    visit(p.bobGhii);
     expect(await months(p.bobGhii)).toEqual([]);
     await flushVisibility(storage);
     await flushBehaviour(storage);

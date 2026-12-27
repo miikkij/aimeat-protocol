@@ -30,6 +30,8 @@
  *   flushVisibility · mergeDay · resetVisibilityState (tests) · holdVisibilityForErasure
  * @usage countVisit(storage, config, { ownerGaii, target: app.filename, ...visit });
  * @version-history
+ *   2026-12-27 — A merge waits for the counts that are under way: a visit is counted after a read of the
+ *     owner's settings, so a report or a shutdown right after a visit missed it.
  *   v1.3.0 — 2026-12-25 — A visit to an app is also counted by source and campaign, in a month record of
  *     its own (app-sources.ts), under the same switch, opt-out, merge and erasure hold.
  *   2026-12-23 — A deactivated operator account is not the place's owner (services/operators.ts).
@@ -148,6 +150,16 @@ const liveStorages = new Set<Storage>();
 /** The owners whose erasure runs now, whose counts are not kept or merged, and the merges in
  *  progress an erasure waits for (holdVisibilityForErasure). */
 const erasing = new ErasureHolds();
+/** The counts under way: each reads the owner's switch before it lands in the buffer, and a merge
+ *  waits for the ones that began before it (flushVisibility). */
+// process-local: each process waits only for the counts it runs itself; another process's counts are in its own buffer, and its own merge waits for them.
+const counting = new Set<Promise<void>>();
+
+/** Run one count without making the caller wait. `work` catches its own errors. */
+function inBackground(work: () => Promise<void>): void {
+  const count = work().finally(() => { counting.delete(count); });
+  counting.add(count);
+}
 
 function pendingFor(storage: Storage): Pending {
   let p = pendingByStorage.get(storage);
@@ -211,7 +223,7 @@ export interface VisitInput {
 /** Count one request. Fire and forget: callers do not await this. */
 export function countVisit(storage: Storage, config: AimeatConfig, input: VisitInput): void {
   if (!nodeCountsVisibility(config)) return;
-  void (async () => {
+  inBackground(async () => {
     try {
       const ownerGhii = ownerGhiiOf(input.ownerGaii);
       if (!(await ownerCounts(storage, ownerGhii))) return;
@@ -246,7 +258,7 @@ export function countVisit(storage: Storage, config: AimeatConfig, input: VisitI
     } catch (e) {
       logger.warn('visibility: a visit could not be counted', { error: String(e) });
     }
-  })();
+  });
 }
 
 export interface PurchaseInput {
@@ -270,7 +282,7 @@ export const isMorselCurrency = (currency: string): boolean => /^morsels?$/i.tes
 /** Count one completed purchase under the channel it came from. Never throws. */
 export function recordPurchase(storage: Storage, config: AimeatConfig, input: PurchaseInput): void {
   if (!nodeCountsVisibility(config)) return;
-  void (async () => {
+  inBackground(async () => {
     try {
       const ownerGhii = ownerGhiiOf(input.sellerGhii);
       if (!(await ownerCounts(storage, ownerGhii))) return;
@@ -288,7 +300,7 @@ export function recordPurchase(storage: Storage, config: AimeatConfig, input: Pu
     } catch (e) {
       logger.warn('visibility: a purchase could not be counted', { error: String(e) });
     }
-  })();
+  });
 }
 
 /** A short key part from a free string: the error code or tool name a caller gives. */
@@ -305,7 +317,7 @@ export function recordCheckoutStage(
   input: { sellerGhii: string; family: string | null; stage: CheckoutStage; code?: string | null },
 ): void {
   if (!nodeCountsVisibility(config) || !nodeWatchesAgents(config)) return;
-  void (async () => {
+  inBackground(async () => {
     try {
       const ownerGhii = ownerGhiiOf(input.sellerGhii);
       if (!(await ownerCounts(storage, ownerGhii))) return;
@@ -317,7 +329,7 @@ export function recordCheckoutStage(
     } catch (e) {
       logger.warn('visibility: a checkout stage could not be counted', { error: String(e) });
     }
-  })();
+  });
 }
 
 /**
@@ -329,7 +341,7 @@ export function recordAgentCall(
   input: { ownerGhii: string; family: string | null; tool: string; outcome: 'ok' | 'refused' | 'error'; reason?: string | null },
 ): void {
   if (!nodeCountsVisibility(config) || !nodeWatchesAgents(config)) return;
-  void (async () => {
+  inBackground(async () => {
     try {
       const ownerGhii = ownerGhiiOf(input.ownerGhii);
       if (!(await ownerCounts(storage, ownerGhii))) return;
@@ -340,7 +352,7 @@ export function recordAgentCall(
     } catch (e) {
       logger.warn('visibility: an agent call could not be counted', { error: String(e) });
     }
-  })();
+  });
 }
 
 // ── Merging ───────────────────────────────────────────────────────────────────────────────────
@@ -488,9 +500,10 @@ async function pruneOldMonths(storage: Storage, ownerGhii: string, prefix: strin
 /**
  * Merge every buffered count for one storage (or one owner on it) into the month records. Called
  * by the timer, by the buffer limit, and by the report before it reads, so an owner who asks
- * always sees what this process has counted.
+ * always sees what this process has counted. A count that was under way at the call is merged too.
  */
 export async function flushVisibility(storage: Storage, onlyOwner?: string): Promise<void> {
+  if (counting.size) await Promise.all(counting);
   const p = pendingByStorage.get(storage);
   if (!p) return;
   if (!onlyOwner) p.soon = false;
@@ -571,6 +584,7 @@ export async function holdVisibilityForErasure(account: ErasedAccount): Promise<
 
 /** Merge everything waiting on every storage. For a clean shutdown. */
 export async function flushAllVisibility(): Promise<void> {
+  if (counting.size) await Promise.all(counting);
   for (const storage of [...liveStorages]) await flushVisibility(storage);
 }
 

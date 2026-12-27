@@ -9,6 +9,7 @@
  *   month past the retention goes, and an erased account leaves no record.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-sources.test.ts
  * @version-history
+ *   2026-12-27 — No fixed wait before a merge: flushVisibility waits for the counts under way.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -32,7 +33,6 @@ const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_UR
 const config = {} as AimeatConfig;
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36';
 const today = (): string => dayOf(new Date().toISOString());
-const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 60));
 
 describe('the name of a source', () => {
   const nameOf = (referer: string | null, utmSource: string | null = null): string | null => {
@@ -123,7 +123,6 @@ describe.each(names)('%s: the sources of an owner\'s apps', (provider) => {
     visit(p.aliceGhii, { userAgent: 'GPTBot/1.2', utmSource: 'linkedin' });            // a machine comes from nowhere
     visit(p.aliceGhii, { utmSource: 'linkedin', optedOut: true });                      // counted in the total only
     visit(p.aliceGhii, { target: 'portfolio', app: false, utmSource: 'linkedin' });    // no app
-    await settle();
     await flushVisibility(st());
     const r = await readAppSources(st(), p.aliceGhii, today(), today());
     expect(r.since).toBe(today());
@@ -145,7 +144,6 @@ describe.each(names)('%s: the sources of an owner\'s apps', (provider) => {
       visit(p.aliceGhii, { utmSource: 'x' });
       other.countVisit(st(), config, { ownerGaii: p.aliceGhii, target: 'app.html', app: true, userAgent: CHROME, utmSource: 'x' });
     }
-    await settle();
     await Promise.all([flushVisibility(st()), other.flushVisibility(st())]);
     expect((await readAppSources(st(), p.aliceGhii, today(), today())).apps.get('app.html')!.labels[0]).toMatchObject({ source: 'x', people: 10 });
 
@@ -161,7 +159,6 @@ describe.each(names)('%s: the sources of an owner\'s apps', (provider) => {
     const p = await people(st());
     await setVisibilitySettings(st(), p.bobGhii, { enabled: false });
     visit(p.bobGhii, { utmSource: 'linkedin' });
-    await settle();
     await flushVisibility(st());
     expect(await keys(p.bobGhii)).toEqual([]);
   });
@@ -174,7 +171,6 @@ describe.each(names)('%s: the sources of an owner\'s apps', (provider) => {
       await st().setMemory({ key: appSourcesMonthKey(m), ownerGaii: p.aliceGhii, value: emptyAppSourcesMonth(m, at) as never, visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at } as never);
     }
     visit(p.aliceGhii);
-    await settle();
     await flushVisibility(st());
     const left = await keys(p.aliceGhii);
     expect(left).toHaveLength(13);
@@ -187,7 +183,6 @@ describe.each(names)('%s: the sources of an owner\'s apps', (provider) => {
     vi.resetModules();
     const other = await import('../../src/services/visibility/visibility-counter.js');
     other.countVisit(s, config, { ownerGaii: p.aliceGhii, target: 'app.html', app: true, userAgent: CHROME, utmSource: 'x' });
-    await settle();
     const held = holdFirst(s, 'createMemoryIfAbsent', 'before', (a) => String((a[0] as { key: string }).key).startsWith(APP_SOURCES_PREFIX));
     try {
       const merge = other.flushVisibility(s);

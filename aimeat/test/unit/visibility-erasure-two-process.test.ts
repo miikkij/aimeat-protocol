@@ -18,6 +18,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/visibility-erasure-two-process.test.ts
  *   With PostgreSQL: node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/visibility-erasure-two-process.test.ts
  * @version-history
+ *   2026-12-27 — No fixed wait before a merge: flushVisibility waits for the counts under way.
  *   v1.0.0 — 2026-12-13 — Initial (finding F-6ead598f33).
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -63,7 +64,6 @@ describe.each(names)('%s: an erasure and a second process\'s counter merge', pro
     const p = await people(s);
     const b = await secondProcess();
     b.visibility.countVisit(s, visibilityConfig, { ownerGaii: p.aliceGhii, target: 'app.html' });
-    await new Promise((r) => setTimeout(r, 50));
     await eraseWhileWriteHeld(s, p.alice, VISIBILITY_MONTH_PREFIX, () => b.visibility.flushVisibility(s));
     expect(await months(p.aliceGhii)).toEqual([]);
   });
@@ -114,7 +114,6 @@ describe.each(names)('%s: an erasure and a second process\'s counter merge', pro
     const b = await secondProcess();
     b.visibility.countVisit(s, visibilityConfig, { ownerGaii: p.bobGhii, target: 'app.html' });
     b.behaviour.recordBehaviour(s, { ownerGhii: p.bobGhii, app: 'app.html', optedOut: false });
-    await new Promise((r) => setTimeout(r, 50));
     await b.visibility.flushVisibility(s);
     await b.behaviour.flushBehaviour(s);
     expect((await months(p.bobGhii)).length).toBe(1);
