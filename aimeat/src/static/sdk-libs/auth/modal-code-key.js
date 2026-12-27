@@ -16,12 +16,14 @@
  * @structure codeKeyViewHtml(i, field) · wireCodeKeyStep(ctx) → { open(), keep(), resume(state) }
  * @usage import { codeKeyViewHtml, wireCodeKeyStep } from './modal-code-key.js';
  * @version-history
+ *   2026-12-27 -- The step's field takes the focus through focusSoon (modal-focus.js), never from another field.
  *   v1.1.0 — 2026-12-21 — EMAIL_NOT_VERIFIED for the right key opens the address step with the username
  *     the node answers and the key as password; before, a node that requires a confirmed address showed
  *     its raw English message and the keyholder could not go on.
  *   v1.0.0 — 2026-12-21 — Initial (wish-sdk-in-app-password-form-moves-to-the-signin-popup).
  */
 import { escHtml } from './theme.js';
+import { focusSoon } from './modal-focus.js';
 
 /**
  * The step's markup, hidden until open().
@@ -103,7 +105,7 @@ export function wireCodeKeyStep(ctx) {
 
   function open() {
     ctx.showView('code-key');
-    setTimeout(function () { input.focus(); }, 30);
+    focusSoon(input, 30);
   }
   return {
     open: open,

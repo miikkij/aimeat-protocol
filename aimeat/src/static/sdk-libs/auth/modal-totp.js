@@ -26,6 +26,7 @@
  *   wireTotpStep(ctx) → { openTotpStep, openLinkStep, keep, resume }
  * @usage import { totpViewHtml, wireTotpStep } from './modal-totp.js';
  * @version-history
+ *   2026-12-27 -- The step's field takes the focus through focusSoon (modal-focus.js), never from another field.
  *   v1.2.1 -- 2026-11-28 -- The code field's example reads "6 digits" (modal.codePlaceholder): "123456"
  *     looked like a value already typed (usability review of the public pages, 2026-11-28).
  *   v1.2.0 -- 2026-11-08 -- keep() and resume(): the language switch draws the code step again with the
@@ -39,6 +40,7 @@
 import { escHtml } from './theme.js';
 import { api } from './http.js';
 import { authErrorText } from './auth-error.js';
+import { focusSoon } from './modal-focus.js';
 
 /** Keep a six-digit field to digits, so a pasted "123 456" still submits. */
 function onlyDigits(value) {
@@ -198,7 +200,7 @@ export function wireTotpStep(ctx) {
     goBtn.textContent = i.totpSubmit || 'Sign in';
     goBtn.disabled = false;
     ctx.showView('totp');
-    setTimeout(function () { codeEl.focus(); }, 50);
+    focusSoon(codeEl, 50);
   }
 
   return {

@@ -22,6 +22,7 @@
  * @structure keyCredentialsViewHtml(i, field) · wireKeyCredentialsStep(ctx) → { open(details), keep(), resume(state) }
  * @usage import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
  * @version-history
+ *   2026-12-27 -- The step's field takes the focus through focusSoon (modal-focus.js), never from another field.
  *   v1.2.1 -- 2026-12-21 -- The fallback texts call the code an invitation code, as the locales do.
  *   v1.2.0 -- 2026-11-08 -- keep() and resume(): the language switch draws the step again in the new
  *     language with the username, the password, the address step and the passkey line it showed
@@ -32,6 +33,7 @@
  */
 import { escHtml } from './theme.js';
 import { authApi } from './http.js';
+import { focusSoon } from './modal-focus.js';
 import { passkeySupported, passkeyAdd } from './passkey.js';
 
 /** Go to `target` on this node or an address the node named, http(s) only, unless it is this page. */
@@ -152,7 +154,7 @@ export function wireKeyCredentialsStep(ctx) {
       $('aimeat-kc-email-ask').style.display = 'none';
       $('aimeat-kc-email-code-step').style.display = '';
       emailMsg.style.display = 'none';
-      setTimeout(function () { $('aimeat-kc-email-code').focus(); }, 50);
+      focusSoon($('aimeat-kc-email-code'), 50);
     }).catch(function (e) { say(emailMsg, e.message); }).finally(function () { btn.disabled = false; });
   });
 

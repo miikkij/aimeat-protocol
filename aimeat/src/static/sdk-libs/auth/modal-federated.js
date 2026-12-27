@@ -21,9 +21,11 @@
  *   federatedStartViewHtml(i) · wireFederatedStartStep(ctx) → { open(req), keep(), resume(state) }
  * @usage import { federatedStartViewHtml, wireFederatedStartStep } from './modal-federated.js';
  * @version-history
+ *   2026-12-27 -- The step's field takes the focus through focusSoon (modal-focus.js), never from another field.
  *   v1.0.0 — 2026-12-13 — Initial.
  */
 import { escHtml } from './theme.js';
+import { focusSoon } from './modal-focus.js';
 
 /**
  * The tab's pending request while the person signs in first: a page that sends a signed-in person
@@ -115,7 +117,7 @@ export function wireFederatedStartStep(ctx) {
     go.textContent = i.fedStartGo || 'Continue';
     go.disabled = false;
     ctx.showView('fed-start');
-    setTimeout(function () { if (go && go.focus) go.focus(); }, 30);
+    focusSoon(go, 30);
   }
 
   async function attest() {

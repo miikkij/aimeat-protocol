@@ -19,6 +19,7 @@
  * @structure twoStepViewHtml(i, field) · wireTwoStepStep(ctx) → { open(setupToken), keep(), resume(state) }
  * @usage import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
  * @version-history
+ *   2026-12-27 -- The step's field takes the focus through focusSoon (modal-focus.js), never from another field.
  *   v1.3.0 -- 2026-12-25 -- Under the backup codes, one line: devices that were already signed in stay so,
  *     and where to sign them out (security review, decisions of portions 53 and 54).
  *   v1.2.1 -- 2026-11-28 -- The code field's example reads "6 digits" (modal.codePlaceholder): "123456"
@@ -32,6 +33,7 @@
  */
 import { escHtml } from './theme.js';
 import { api } from './http.js';
+import { focusSoon } from './modal-focus.js';
 
 /** Keep a six-digit field to digits, so a pasted "123 456" still submits. */
 function onlyDigits(value) {
@@ -143,7 +145,7 @@ export function wireTwoStepStep(ctx) {
       codesEl.innerHTML = codes.map(function (c) { return '<li><code>' + escHtml(String(c)) + '</code></li>'; }).join('');
       setupEl.style.display = 'none';
       doneEl.style.display = '';
-      setTimeout(function () { continueBtn.focus(); }, 50);
+      focusSoon(continueBtn, 50);
     } catch (e) {
       if (e.code === 'SETUP_TOKEN_EXPIRED') { token = null; fail(expiredText()); }
       else if (e.code === 'TOTP_LOCKED') fail(e.message);
@@ -195,7 +197,7 @@ export function wireTwoStepStep(ctx) {
         // phone. A copy gives the key without the spaces (the copy listener below).
         rawSecret = String(d.secret || '');
         if (secretEl) secretEl.textContent = rawSecret.replace(/(.{4})(?=.)/g, '$1 ');
-        setTimeout(function () { codeEl.focus(); }, 50);
+        focusSoon(codeEl, 50);
       })
       .catch(function (e) {
         if (e.code === 'SETUP_TOKEN_EXPIRED') { token = null; fail(expiredText()); }

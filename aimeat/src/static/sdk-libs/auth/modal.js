@@ -181,7 +181,7 @@ import { federatedReturnViewHtml, wireFederatedReturnStep } from './modal-federa
 import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
 import { bandOpenHtml, bandCloseHtml, bandCss } from './modal-band.js';
-import { holdFocus } from './modal-focus.js';
+import { focusSoon, holdFocus } from './modal-focus.js';
 import { speakMessages, closeOnEscape, ESC_NOTE_HTML } from './modal-speech.js';
 
 /** The domain in the crumb above the headline: this node's own, so a self-hosted node shows its
@@ -575,7 +575,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         render(false);
         restoreInputs(vals);
         var focusId = tab === 'register' ? 'aimeat-reg-username' : 'aimeat-username';
-        setTimeout(function () { var el = document.getElementById(focusId); if (el) el.focus(); }, 30);
+        focusSoon(document.getElementById(focusId), 30);
       });
     });
 
@@ -702,7 +702,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       var errEl = document.getElementById('aimeat-reg-error');
       if (errEl) { errEl.textContent = text; errEl.style.display = 'block'; }
       var el = /** @type {any} */ (document.getElementById('aimeat-reg-email'));
-      if (el) setTimeout(function () { el.focus(); }, 30);
+      if (el) focusSoon(el, 30);
     }
     var emailStep = wireEmailStep({ i: i, api: api, auth: auth, showView: showView, finishLogin: finishLogin, twoStepAsked: twoStepAsked, totpStep: totpStep, refuseEmail: refuseEmail });
     var openEmailCompletion = emailStep.open;

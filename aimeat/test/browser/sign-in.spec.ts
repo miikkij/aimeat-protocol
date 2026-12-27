@@ -5,6 +5,7 @@
  * @description The way in and out through the pages: a new account, a wrong password, and a sign-out that
  *   ends the session for the page and for the node.
  * @version-history
+ *   2026-12-27 — The dialog draws itself again while the password is typed, and the password stays in its field.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { api, expect, fillSignIn, newOwner, openTab, PASSWORD, signedIn, test, uniqueName, visitor } from './kit.js';
@@ -40,6 +41,28 @@ test('a wrong password is refused in words, and the right one then signs in', as
     await fillSignIn(page, bob);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('main').getByText(new RegExp(`${bob.name}@\\S+`)).first()).toBeVisible();
+});
+
+test('the dialog gets its words while the password is typed, and every character stays in the password field', async ({ browser }) => {
+    const bob = await newOwner('bob');
+    const page = await visitor(browser);
+    // The dialog opens with the words it has and draws itself again when the page's language file comes.
+    let wordsMayCome!: () => void;
+    const typing = new Promise<void>(r => { wordsMayCome = r; });
+    await page.goto('/v1/home');
+    await page.route('**/locales/en.json*', async route => { await typing; await route.continue(); });
+    await page.getByRole('button', { name: 'Sign in or register' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'Username or email' }).fill(bob.name);
+    const password = dialog.getByRole('textbox', { name: 'Password' });
+    await password.click();
+    await page.keyboard.type(bob.password.slice(0, 4));
+    const drawnBefore = await password.elementHandle();
+    wordsMayCome();
+    await expect.poll(() => drawnBefore!.evaluate(el => el.isConnected), 'the dialog draws itself again').toBe(false);
+    await page.keyboard.type(bob.password.slice(4));
+    await expect(password).toHaveValue(bob.password);
+    await expect(dialog.getByRole('textbox', { name: 'Username or email' })).toHaveValue(bob.name);
 });
 
 test('after a sign-out a private page is not readable, and the session is dead on the node', async ({ browser }) => {

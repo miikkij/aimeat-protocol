@@ -11,6 +11,7 @@
  * @structure wireEmailStep(ctx) → { open(user, pass, hasEmail, mode, displayName, prefillEmail, optional), keep(), resume(state) }
  * @usage import { wireEmailStep } from './modal-email-step.js';
  * @version-history
+ *   2026-12-27 -- The step's field takes the focus through focusSoon (modal-focus.js), never from another field.
  *   v1.2.0 -- 2026-12-15 -- A new account's code step adds that an address which already has an account
  *     gets a sign-in link to it in place of the code: registration no longer refuses such an address
  *     with EMAIL_TAKEN, so the answer does not tell whether it has an account (F-fb2e87eb74). The
@@ -23,6 +24,7 @@
  *     (secaudit2026nov08b round 15b).
  */
 import { currentModalLang } from './i18n.js';
+import { focusSoon } from './modal-focus.js';
 
 /**
  * Wire the step. Called once per modal render, alongside the other views' wiring.
@@ -85,7 +87,7 @@ export function wireEmailStep(ctx) {
     }
     document.getElementById('aimeat-em-err').style.display = 'none';
     if (prefillEmail) { sendEmailCode(); return; }
-    setTimeout(function () { emailInput.focus(); }, 50);
+    focusSoon(emailInput, 50);
   }
 
   /** POST /v1/ghii/login/attach-email: checks the password, records the address, mails a code. */
@@ -161,7 +163,7 @@ export function wireEmailStep(ctx) {
       pending.verificationId = res.data && res.data.verification_id;
       document.getElementById('aimeat-em-step1').style.display = 'none';
       document.getElementById('aimeat-em-step2').style.display = '';
-      setTimeout(function () { /** @type {any} */ (document.getElementById('aimeat-em-code')).focus(); }, 50);
+      focusSoon(document.getElementById('aimeat-em-code'), 50);
     } catch (e) {
       // The node's refusal of the address, in the dialog's language: no account was made.
       var emailRefusal = e.code === 'EMAIL_TAKEN'

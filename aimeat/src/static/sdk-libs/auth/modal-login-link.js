@@ -26,6 +26,7 @@
  *   sendFailureText(i, failure) · hereAddress() · wireLoginLinkStep(ctx) → { open, keep, resume }
  * @usage import { loginLinkAskHtml, loginLinkViewHtml, wireLoginLinkStep } from './modal-login-link.js';
  * @version-history
+ *   2026-12-27 -- The step's field takes the focus through focusSoon (modal-focus.js), never from another field.
  *   v1.11.0 — 2026-12-01 — After a send the button waits RESEND_WAIT_MS and counts down ("Send again
  *     in 42 s"), then reads "Send again"; before, it came back at once with nothing changed and could
  *     be pressed ten times. A 429 and a request that got no answer say that nothing was sent
@@ -67,6 +68,7 @@ import { EMAIL_LOGIN, APEX_URL, NODE_URL, signInText } from './config.js';
 import { inIsolatedFrame } from './app-frame.js';
 import { currentModalLang } from './i18n.js';
 import { EMAIL_RE } from './modal-constants.js';
+import { focusSoon } from './modal-focus.js';
 
 /** The link in the sign-in form's link row, or nothing on a node that sends no mail. */
 export function loginLinkAskHtml(i) {
@@ -181,7 +183,7 @@ export function wireLoginLinkStep(ctx) {
     msgEl.style.display = 'none';
     errEl.style.display = 'none';
     ctx.showView('login-link');
-    setTimeout(function () { emailEl.focus(); }, 30);
+    focusSoon(emailEl, 30);
   }
   ask.addEventListener('click', function (e) {
     e.preventDefault();
