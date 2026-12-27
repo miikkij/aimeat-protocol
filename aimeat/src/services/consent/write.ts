@@ -30,6 +30,7 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-27 — accountConsentHolders starts its direct storage read first.
  *   2026-12-26 — revokeConsent answers 404 for a consent the caller has no relation to (known-to.ts).
  *   2026-12-25 — A consent is stored only while its giver's and its recipient's accounts are the ones they
  *     were when it was asked for (security review portion 58, C1): 410 ACCOUNT_GONE otherwise.
@@ -175,10 +176,11 @@ export function accountHoldsConsent(account: string, consentOwner: string): bool
 export async function accountConsentHolders(storage: Storage, account: string): Promise<string[]> {
     const name = localAccountName(account);
     if (!name || account.includes('#')) return [account];
-    const [agents, pats, ecoApps] = await Promise.all([
+    const [pats, agents, ecoApps] = await Promise.all([
         // Revoked tokens too: a consent a token gave stays the person's grant after the token ends,
-        // so it stays in their list, where they can withdraw it.
-        loadOwnerAgents(storage, name), storage.listPats(name, { includeRevoked: true }), loadOwnerEcoApps(storage, name),
+        // so it stays in their list, where they can withdraw it. The direct storage call is first: one
+        // that throws at once then leaves no read behind that nobody waits for.
+        storage.listPats(name, { includeRevoked: true }), loadOwnerAgents(storage, name), loadOwnerEcoApps(storage, name),
     ]);
     // A full-access token acts as the account itself (its gaii is the GHII), so only the others add one.
     const others = [...agents.map(a => a.gaii), ...pats.map(p => p.gaii), ...ecoApps.map(e => e.geai)];

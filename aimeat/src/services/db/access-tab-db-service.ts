@@ -178,10 +178,9 @@ export class AccessTabService {
    */
   overview(ownerName: string, ownerGhii: string, currentSessionId?: string, opts: { isOperator?: boolean } = {}): Promise<AccessOverview> {
     return runInReadScope(async () => {
-      const [consents, owner, appGrantsListed, pats, ownedGroups, memberGroups, defaults, ghiiRecord, passkeys, sessions] = await Promise.all([
-        listAccountConsents(this.storage, ownerGhii),
+      // The direct storage calls first: one that throws at once then leaves no started read that nobody waits for.
+      const [owner, pats, ownedGroups, memberGroups, defaults, ghiiRecord, passkeys, sessions, appGrantsListed, consents] = await Promise.all([
         this.storage.getOwner(ownerName),
-        listActiveAppGrants(this.storage, ownerName),
         this.storage.listPats(ownerName),
         this.storage.listSharingGroups(ownerGhii),
         this.storage.listSharingGroupsByMember(ownerGhii),
@@ -189,6 +188,8 @@ export class AccessTabService {
         this.storage.getGHIIByOwner(ownerName),
         this.storage.listPasskeysByOwner(ownerName),
         this.storage.listActiveSessions(ownerName),
+        listActiveAppGrants(this.storage, ownerName),
+        listAccountConsents(this.storage, ownerGhii),
       ]);
 
       // ── consent: the rows of GET /v1/consent, `holder` naming who gave each one. The person's own are all
