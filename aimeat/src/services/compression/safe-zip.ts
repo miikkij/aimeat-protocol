@@ -15,6 +15,8 @@
  * @structure ZipSecurityError; SafeZipLimits; safeUnzip(buffer, limits) -> Map<string, Buffer>
  * @usage import { safeUnzip, ZipSecurityError } from './safe-zip.js';
  * @version-history
+ *   2026-12-27 -- A value that is not a Buffer is refused as NOT_A_ZIP before a limit is computed from
+ *     its size (code scanning 1980).
  *   v1.3.0 -- 2026-12-26 -- A message shows at most 200 characters of an entry's name; `entry` still has
  *     the whole name (security review portion 72, F-ddc5b42ad9).
  *   v1.2.0 -- 2026-12-14 -- Entries are read through inflate-step.ts openEntryStream: a deflated entry
@@ -87,7 +89,9 @@ const shownName = (name: string): string => (name.length > SHOWN_NAME_CHARS
  * be processed.
  */
 export function safeUnzip(buffer: Buffer, limits: SafeZipLimits): Promise<Map<string, Buffer>> {
-  const zipSize = buffer.length;
+  // A caller hands over bytes. Another value has no byte length, and the ratio cap would not hold on it.
+  if (!Buffer.isBuffer(buffer)) return Promise.reject(new ZipSecurityError('NOT_A_ZIP', 'Not a valid ZIP archive'));
+  const zipSize = buffer.byteLength;
   const maxDecompressed = Math.min(limits.maxTotalBytes, zipSize * limits.maxRatio);
 
   return new Promise((resolve, reject) => {

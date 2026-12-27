@@ -17,6 +17,8 @@
  *   entraTenantGate/mapGoogleClaims/mapCasdoorClaims/makeEntraMapper/makeEntraValidator/isEntraGuest — pure, exported for tests.
  * @usage const providers = buildOidcProviders(config); app.use(oauthLoginRouter(config, storage, providers));
  * @version-history
+ *   2026-12-27 — The boot warning about a pinned Entra tenant names the two settings and how many
+ *     tenants are allowed, not their values (code scanning 1985).
  *   2026-12-17 — googleSignInOffered(config): the one answer to whether this node offers Google sign-in, which an
  *     email invitation with the Google way asks too (services/invitation/email.ts).
  *   2026-12-15 — An Entra guest account of the tenant (Entra B2B: `acct` = 1, or `#EXT#` in `upn` or
@@ -297,6 +299,7 @@ export function buildOidcProviders(config: AimeatConfig): OidcProvider[] {
     let client: OidcClient | null = null;
     if (enabled) {
       client = createOidcClient({
+        provider: 'Google',
         issuerUrl: 'https://accounts.google.com',
         clientId: config.googleOAuthClientId,
         clientSecret: config.googleOAuthClientSecret,
@@ -319,6 +322,7 @@ export function buildOidcProviders(config: AimeatConfig): OidcProvider[] {
     let client: OidcClient | null = null;
     if (enabled) {
       client = createOidcClient({
+        provider: 'Casdoor',
         issuerUrl: config.casdoorOAuthEndpoint,
         clientId: config.casdoorOAuthClientId,
         clientSecret: config.casdoorOAuthClientSecret,
@@ -348,12 +352,13 @@ export function buildOidcProviders(config: AimeatConfig): OidcProvider[] {
         logger.warn('AIMEAT_ENTRA_ALLOWED_TENANTS contains values that are not tenant GUIDs — they can never match a token and will refuse that organisation', { malformed });
       }
       if (isTenantGuid(tenant) && allowedTenants.some(t => t !== tenant.trim().toLowerCase())) {
-        logger.warn('AIMEAT_ENTRA_OAUTH_TENANT is pinned to one tenant GUID while AIMEAT_ENTRA_ALLOWED_TENANTS names others — a single-tenant app registration cannot sign anyone else in. Set the tenant to `organizations` and register the app as multi-tenant.', { tenant, allowedTenants });
+        logger.warn('AIMEAT_ENTRA_OAUTH_TENANT is pinned to one tenant GUID while AIMEAT_ENTRA_ALLOWED_TENANTS names others — a single-tenant app registration cannot sign anyone else in. Set the tenant to `organizations` and register the app as multi-tenant.', { allowedTenantCount: allowedTenants.length });
       }
     }
     let client: OidcClient | null = null;
     if (enabled) {
       client = createOidcClient({
+        provider: 'Entra',
         issuerUrl: entraIssuerUrl(tenant),
         clientId: config.entraOAuthClientId,
         clientSecret: config.entraOAuthClientSecret,

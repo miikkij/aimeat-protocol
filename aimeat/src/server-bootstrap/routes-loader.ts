@@ -759,6 +759,7 @@ export async function mountRoutes(
   let oidcClient: OidcClient | null = null;
   if (config.ftnEnabled && config.ftnProviderUrl && config.ftnClientId) {
     oidcClient = createOidcClient({
+      provider: 'FTN',
       issuerUrl: config.ftnProviderUrl,
       clientId: config.ftnClientId,
       clientSecret: config.ftnClientSecret,

@@ -23,6 +23,8 @@
  *   import { resolveTags, extractTags } from './site-tags.js';
  *   const html = await resolveTags(template, { config, storage, ownerGaii: SITE_OWNER_GAII });
  * @version-history
+ *   2026-12-27 — A tag's key ends at the next brace of either kind: a template of unclosed tags took a
+ *     time that grew with the square of its length (code scanning 1979).
  *   v1.1.0 — 2026-12-22 — A board named in a tag is looked up among the node's own boards first, and its
  *     posts are read as GET /v1/boards/:id/posts reads them for a caller with no sign-in, so a post flags
  *     have hidden is not on the front page (security review portion 32, boards lead).
@@ -52,7 +54,8 @@ export const CONFIG_WHITELIST = new Set([
     'federationName', 'locale', 'version',
 ]);
 
-export const TAG_REGEX = /\{\{(config|memory|storage|kv|board):([^}]+)\}\}/g;
+/** A key holds no brace, so the search for a tag's end stops at the next `{{` and the template is read once. */
+export const TAG_REGEX = /\{\{(config|memory|storage|kv|board):([^{}]+)\}\}/g;
 
 /** What the resolver needs to answer a tag. */
 export interface TagDeps {

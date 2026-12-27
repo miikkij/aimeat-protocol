@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:2a1444f594fa4648e790e083"
+      "digest": "sha256:881d9b638174b02fcf8d046d"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-27",
@@ -467,7 +467,7 @@
       "aimeat/src/services/federation/network/store.ts": "c766476b4e821c45",
       "aimeat/src/services/federation/home-attestation.ts": "9af796c93aacce28",
       "aimeat/src/services/sso/external-login.ts": "3be8a23e172b81af",
-      "aimeat/src/services/sign-in/oidc-providers.ts": "27644f7aace02d0e",
+      "aimeat/src/services/sign-in/oidc-providers.ts": "bc3adf9891011547",
       "aimeat/src/routes/scim.ts": "7bdd645828c5488f",
       "aimeat/src/routes/saml-login.ts": "1253070742c7846a",
       "aimeat/src/config/types-account-security.ts": "fc71008d6e3b16bf",

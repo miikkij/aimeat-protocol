@@ -5,6 +5,8 @@
  * @description Generic OIDC Relying Party wrapper built on openid-client v6.
  *   Broker-agnostic: works with any standard OIDC provider (FTN, BankID, MitID).
  * @version-history
+ *   2026-12-27 — The log names the provider and not the issuer address from the settings (code
+ *     scanning 1983, 1984).
  *   v1.0.0 — 2026-05-02 — Initial implementation
  *   v1.1.0 — 2026-06-20 — exchangeCode now reconstructs the callback URL with state + iss
  *     (RFC 9207) and passes expectedState, fixing "invalid response encountered" against
@@ -16,6 +18,8 @@ import { randomUUID } from 'node:crypto';
 import { logger } from '../../utils/logger.js';
 
 export interface OidcClientConfig {
+  /** The provider's name in the log, such as 'Google'. The log never holds a value from the settings. */
+  provider: string;
   issuerUrl: string;
   clientId: string;
   clientSecret: string;
@@ -51,15 +55,18 @@ export function createOidcClient(clientConfig: OidcClientConfig): OidcClient {
 
     async initialize(): Promise<void> {
       try {
+        const issuer = new URL(clientConfig.issuerUrl);
+        // fetch refuses such an address with an error that quotes it, and the error is logged.
+        if (issuer.username || issuer.password) throw new Error('The issuer address holds a user name or a password; write it without them');
         serverConfig = await oidc.discovery(
-          new URL(clientConfig.issuerUrl),
+          issuer,
           clientConfig.clientId,
           clientConfig.clientSecret,
         );
         isInitialized = true;
-        logger.info(`OIDC client initialized for issuer: ${clientConfig.issuerUrl}`);
+        logger.info('OIDC client initialized', { provider: clientConfig.provider });
       } catch (err) {
-        logger.error('OIDC discovery failed', { issuer: clientConfig.issuerUrl, error: String(err) });
+        logger.error('OIDC discovery failed', { provider: clientConfig.provider, error: String(err) });
         throw err;
       }
     },

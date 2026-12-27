@@ -41,7 +41,7 @@
         "aimeat/src/services/account-facts/adult-assurance.ts",
         "aimeat/src/services/credentials/vc-issuer.ts"
       ],
-      "digest": "sha256:1b4216ba937e94201602cd54"
+      "digest": "sha256:85b5662a11b86e242b53815a"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-27",
@@ -327,7 +327,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:f1b5d44b2a9ccb16c874d0a4"
+      "digest": "sha256:fdd82dc0c76259a148efb0be"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-27",
@@ -875,7 +875,7 @@
     "2. Accounts and sign-in": {
       "aimeat/src/services/sign-in/sign-in-policy.ts": "14912c958c8d1e7e",
       "aimeat/src/services/sso/external-login.ts": "3be8a23e172b81af",
-      "aimeat/src/services/sign-in/oidc-providers.ts": "27644f7aace02d0e",
+      "aimeat/src/services/sign-in/oidc-providers.ts": "bc3adf9891011547",
       "aimeat/src/services/sign-in/two-step-setup.ts": "d441f79ddb452f7b",
       "aimeat/src/services/passkeys.ts": "07fe54b24e6f00ab",
       "aimeat/src/services/login-link.ts": "b9d7208f1ecfcda7",
@@ -1317,7 +1317,7 @@
       "aimeat/src/services/seo/indexnow-site.ts": "9dfa500fa646a3a3",
       "aimeat/src/services/seo/seo-status.ts": "b888bbdb0c4b4152",
       "aimeat/src/services/site/site-sync.ts": "eae45dc4470495b5",
-      "aimeat/src/services/site/site-tags.ts": "4df5688d7104d930",
+      "aimeat/src/services/site/site-tags.ts": "611825b3a0883844",
       "aimeat/src/services/site/template-languages.ts": "c914cf3fc48b3761",
       "aimeat/src/services/site/template-ops.ts": "4e97773ce8230240",
       "aimeat/src/services/portfolio/body-live.ts": "21024e26c989dc7d",
