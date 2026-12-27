@@ -4,6 +4,28 @@
     {
       "date": "2026-12-27",
       "kind": "feature",
+      "id": "2026-12-27-test-and-staging-copies-of-your-application-on-microservices-central",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Test and staging copies of your application on Microservices Central",
+        "fi": "Sovellukselle testi- ja esituotantoympäristöt Microservices Centralissa"
+      },
+      "body": {
+        "en": "Once people use your application, your AI can run copies of it beside production: dev, test and staging, each with its own address and data. A change reaches production only after it worked in the copies, and production data reaches a copy only masked. The copies sleep when nobody uses them, so they cost little.",
+        "fi": "Kun sovelluksellasi on käyttäjiä, tekoälysi voi tehdä siitä kopiot tuotannon rinnalle: kehitys, testi ja esituotanto, jokaisella oma osoite ja omat tiedot. Muutos pääsee tuotantoon vasta, kun se on toiminut kopioissa, eikä tuotannon dataa siirretä kopioihin naamioimatta. Kopiot lepäävät, kun kukaan ei käytä niitä, joten ne maksavat vähän."
+      },
+      "summary": {
+        "en": "Your AI can run test and staging copies of your application, so a change breaks nothing.",
+        "fi": "Tekoälysi voi tehdä sovelluksestasi testikopiot, jotta muutos ei riko mitään."
+      }
+    },
+    {
+      "date": "2026-12-27",
+      "kind": "feature",
       "id": "2026-12-27-limits-for-one-account",
       "highlight": false,
       "audience": [
