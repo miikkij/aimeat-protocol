@@ -17,9 +17,11 @@
  *   this page until 2026-08-07 — "MCP" appeared three times, never in a heading or a button, and
  *   the guided path lived behind the profile menu (UX-remake v3, P1, measured). It is named in
  *   plain language on purpose: "Hello MCP" is jargon to the person this door is for.
- * @structure storeWish · hasStoredWish · wishPath · hasJwt · WishBox · ConnectInvite · BuildHero
- * @usage import { WishBox, ConnectInvite, BuildHero, storeWish, hasStoredWish, wishPath } from './landing-doors.js';
+ * @structure storeWish · hasStoredWish · wishPath · hasJwt · sendWish · WishBox · ConnectInvite · BuildHero
+ * @usage import { WishBox, ConnectInvite, BuildHero, storeWish, hasStoredWish, wishPath, sendWish } from './landing-doors.js';
  * @version-history
+ *   v1.2.0 — 2026-12-26 — sendWish(): what WishBox does with the wish, exported for the new front page
+ *     (landing-focus.js). WishBox behaves as before.
  *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v1.1.1 — 2026-11-28 — The connect block's note is common.aiWorksWith, the one statement of which
  *     AIs connect; landing.connectWorks is gone.
@@ -69,6 +71,21 @@ function hasJwt() {
   catch (err) { swallowed('landing: read session', err); return false; }
 }
 
+/**
+ * Keep the wish in this tab and take the person on with it: with a session to where the wish lands,
+ * without one to making an account. Nothing happens for an empty wish.
+ */
+export function sendWish(wish, navigate) {
+  const text = String(wish ?? '').trim();
+  if (!text) return;
+  storeWish(text);
+  if (hasJwt()) { wishPath().then((path) => navigate(path)); return; }
+  // The auth modal is the real thing; Landing's auth-change listener routes to the chat
+  // when a wish is waiting. If the auth library has not loaded, the wish keeps sitting in
+  // the box — a dead click, but never a lost sentence.
+  showLoginModal({ tab: 'register', onLogin: () => window.dispatchEvent(new Event('aimeat-auth-change')) });
+}
+
 /* One field, one button. The answer to "what is this place" is the visitor's own need coming
    back as a thing, and this is the door that promise walks through: signed in you land in the
    chat with your words already in the composer, new here you register on the way and land in
@@ -82,14 +99,7 @@ export function WishBox({ navigate }) {
 
   const go = (e) => {
     e.preventDefault();
-    const text = wish.trim();
-    if (!text) return;
-    storeWish(text);
-    if (hasJwt()) { wishPath().then((path) => navigate(path)); return; }
-    // The auth modal is the real thing; Landing's auth-change listener routes to the chat
-    // when a wish is waiting. If the auth library has not loaded, the wish keeps sitting in
-    // the box — a dead click, but never a lost sentence.
-    showLoginModal({ tab: 'register', onLogin: () => window.dispatchEvent(new Event('aimeat-auth-change')) });
+    sendWish(wish, navigate);
   };
 
   return html`

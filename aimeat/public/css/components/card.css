@@ -15,6 +15,10 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.9.0 — 2026-12-26 — .card-grid--fit (CardGrid cols 'fit'): at most three to a row and never under
+ *     200px, measured from the grid's own box and not from the window; additive.
+ *   v1.8.0 — 2026-12-26 — .card-tile--beside and .card-tile-words: a framed tile's picture at its start
+ *     with the words beside it (the new Apps page); additive.
  *   v1.7.0 — 2026-12-04 — A framed tile's picture (.card-tile-picture): across the tile's top, edge to
  *     edge, 16:10 and cut to its top, the frame's line under it; without a picture the thing's sign
  *     large with its name under it (.card-tile-picture--sign), the same height either way; a tile
@@ -168,6 +172,9 @@
 .card-grid--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .card-grid--fill { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .card-grid--one { grid-template-columns: minmax(0, 1fr); }
+/* At most three to a row, by the grid's own width: beside a list column the window's width says nothing
+   about how wide a tile gets. 2.4rem is the two widest gaps of the grid. */
+.card-grid--fit { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(200px, (100% - 2.4rem) / 3)), 1fr)); }
 .card-grid:has(> .card-tile--framed) { gap: .8rem; }
 /* Section cards side by side (an agent's tabs pair short groups); `wide` spans every column. */
 .card-grid--sections { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 0 2rem; align-items: stretch; }
@@ -224,6 +231,16 @@
 .card-tile--framed .card-tile-picture-title { font-size: 1.15rem; font-weight: 800; line-height: 1.25; color: var(--text); }
 /* A tile with a picture keeps its meta line at its foot, so the lines of a row of tiles stand level. */
 .card-tile--framed.card-tile--pictured .card-tile-meta { margin-top: auto; padding-top: .3rem; }
+/* The picture at the tile's start, the words beside it. The two wrap by themselves: in a tile too
+   narrow for both, the words stand under the picture. */
+.card-tile.card-tile--framed.card-tile--beside { flex-flow: row wrap; align-items: flex-start; gap: .9rem 1.4rem; padding: 1.1rem 1.2rem; }
+.card-tile--beside > .card-tile-picture { flex: 1 1 11rem; min-width: 0; margin: 0; border: 1px solid var(--border); }
+.card-tile--beside > .card-tile-words { flex: 4 1 17rem; min-width: 0; display: flex; flex-direction: column; gap: .45rem; }
+.card-tile--beside > .card-tile-words .card-tile-name { font-size: 1.15rem; }
+.card-tile--beside > .card-tile-words .card-tile-text { font-size: .95rem; }
+.card-tile--beside > .card-tile-words .card-tile-text--clamp { -webkit-line-clamp: 3; }
+.card-tile--beside > .card-tile-words .card-tile-meta { margin-top: 0; padding-top: 0; font-size: .85rem; font-family: inherit; }
+.card-tile--beside > .card-tile-words .card-tile-doors { margin-top: 0; }
 /* A hint beside a tile's door stands in its line (main's Packages .pk-road .pk-hint; page group G7). */
 .card-tile-doors > .poster-hint { margin: 0; }
 

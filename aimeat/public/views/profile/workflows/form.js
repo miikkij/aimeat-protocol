@@ -49,7 +49,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { PageSection } from '/components/PageSection.js';
 import { FoldSection } from '/components/FoldSection.js';
-import { timeOfCron, withTime } from '../scheduler/cron-words.js';
+import { timeOfCron, withTime } from '/js/cron-words.js';
 import { c, loc, triggerWords, signalWords, kindWords, renderPage } from './frame.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { Field, Fields } from '/components/Field.js';

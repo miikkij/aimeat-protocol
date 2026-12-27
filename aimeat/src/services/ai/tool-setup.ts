@@ -44,6 +44,8 @@
  *   (aliases, resolveAiClient, decideBranch, the question options) is in ai-tool-branch.ts.
  * @usage import { buildAiToolSetup } from './tool-setup.js';
  * @version-history
+ *   v1.13.0 — 2026-12-26 — `mcp.quick` on claude.ai, ChatGPT and Grok: the plan in one line and three
+ *     steps, for the new home's start card (tool-setup-quick.ts).
  *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.12.1 — 2026-12-23 — The approved wording: connect, client program and transport in Finnish, server URL in English.
  *   v1.12.0 — 2026-12-13 — Spanish (?lang=es): a Spanish page showed the agent card's connect panel
@@ -116,6 +118,7 @@ import { MODEL_RECOMMENDATION as MODEL } from './model-recommendation.js';
 import { MCP_INSTALL_SCRIPT_OS, mcpConfigFile, mcpInstallLink, mcpInstallScript, type McpInstallClientId } from '../mcp/install.js';
 import { desktopAppOffer, type DesktopAppOffer } from './internal/desktop-app-offer.js';
 import { TOOL_SETUP_ES } from './internal/tool-setup.es.js';
+import { quickStartOf, type ToolQuickStart } from './tool-setup-quick.js';
 
 export interface AiToolParam {
     /** The field label as the tool's own UI spells it. */
@@ -163,6 +166,8 @@ export interface AiTool {
     mcp: {
         docs: string;
         steps: string[];
+        /** The plan in one line and three short steps, for the tools that have it (tool-setup-quick.ts). */
+        quick?: ToolQuickStart;
         /** A literal command line, when the tool is attached from a terminal instead of a form. */
         command?: string;
         /** The one-click link and the ready-made config file, for the clients that have them. */
@@ -270,7 +275,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             'Jätä molemmat tyhjiksi. Tämä palvelin rekisteröi asiakasohjelman automaattisesti (RFC 7591), joten liitettävää ei ole. Jos ikkuna kysyy sen sijaan, mitä OAuth-asiakasohjelmaa käytetään, pidä oletus (Use Claude’s published identity) tai valitse Register automatically: kumpikin toimii tässä.'),
     });
 
-    return [
+    const tools: AiTool[] = [
         // claude.ai first ON PURPOSE (UX-remake v3, K2): it is the recommended first path — the
         // free tier's single custom-connector slot is enough to start, and the array order is
         // also the default selection in every picker built on this table.
@@ -809,5 +814,9 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             },
         },
     ];
+    return tools.map((tool) => {
+        const quick = quickStartOf(tool.id, l);
+        return quick ? { ...tool, mcp: { ...tool.mcp, quick } } : tool;
+    });
 }
 

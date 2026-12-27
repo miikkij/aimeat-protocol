@@ -42,7 +42,7 @@ const html = htm.bind(h);
 import { t, getLocale } from '/js/i18n.js';
 import { date as fmtDate, money } from '/js/format.js';
 import { formatRelativeTime } from '/views/profile/memory-tab/helpers.js';
-import { cronWords } from '../scheduler/cron-words.js';
+import { cronWords } from '/js/cron-words.js';
 import { SettingsPage } from '/components/SettingsPage.js';
 import { List, Row, Name, Desc, Cell, Doors } from '/components/List.js';
 import { Action, Actions } from '/components/Action.js';

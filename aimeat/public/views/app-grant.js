@@ -90,6 +90,10 @@
  *   v1.14.0 — 2026-12-22 — Every screen of the window says when the code that asks is a draft or other code
  *     than the app's published version, and that somebody with the right to edit the app may have
  *     written it (`unpublished` on the request; Jouni, 2026-12-22). The sign-in dialog says it too.
+ *   v1.15.0 — 2026-12-26 — In both views the four answers about this app's data (AppDataAnswer: where it is
+ *     stored, who sees it, what goes elsewhere, what stays) stand in place of the one sentence about who
+ *     sees what, which was the same for every app and false for some. In the new view they come right
+ *     under the question and the permissions follow (Jouni, 2026-12-26).
  *   v1.15.0 — 2026-12-26 — The owner's own app shows the screen once after the owner ended its whole
  *     grant, with one line that says so (Jouni, 2026-12-26; security review portion 81). A publisher
  *     whose account was deleted reads "a deleted account".
@@ -97,14 +101,16 @@
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
-import { t, tPrefix } from '/js/i18n.js';
+import { t, tPrefix, getLocale } from '/js/i18n.js';
 import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { showLoginModal, getStoredGhii, getNodeUrl, restoreSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
+import { useHomeView } from '/js/home-view.js';
 import { scopeSentence, areaLine, boundaryLines } from '/js/consent-vocab.js';
 import { grantHolds, isOwnApp, autoApproves, ownAppAsks, endedByOwner, onlyContinues } from './app-grant-auto.js';
 import { AskPage } from '/components/AskPage.js';
+import { AppDataAnswer } from '/components/data-map/AppDataAnswer.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
 import { Check } from '/components/Check.js';
@@ -131,6 +137,11 @@ const unpublishedNotice = (request) => (request?.unpublished
   ? html`<${Box} tone="edge"><${Note} kind="lead">${unpublishedWords(request)}<//><//>`
   : null);
 
+/** The four answers about the data of the app this request is for, or null when the node gives none. */
+const readDataAnswer = (requestId) => api(`/v1/app-grants/request/${encodeURIComponent(requestId)}/data-answer?lang=${encodeURIComponent(getLocale())}`)
+  .then((res) => res.data?.person_answer || null)
+  .catch((err) => { swallowed('app-grant: the data answer', err); return null; });
+
 export default function AppGrant() {
   const [state, setState] = useState({ status: 'loading', request: null, error: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -144,7 +155,9 @@ export default function AppGrant() {
   const requestId = new URLSearchParams(window.location.search).get('req') || '';
   // Reactive to login: the consent popup may open with no one logged in (login_required) and the
   // user signs in right here — the session hook flips this to the consent view on success.
-  const authed = !!useSession();
+  const session = useSession();
+  const authed = !!session;
+  const focus = useHomeView(session?.owner) === 'focus';
   // The sign-in dialog opens once by itself; after that only the Log in button opens it.
   const loginOpened = useRef(false);
 
@@ -239,7 +252,10 @@ export default function AppGrant() {
         // manage / add-scopes, or the owner's own app asking after all → the exact list + checkboxes up
         // front, so the scopes the notice calls "marked new below" are in view.
         if (grant || (isOwnApp(res.data, myOwner) && ownAppAsks(res.data, grant, revokedByMe))) setDetails(true);
-        setState({ status: 'ready', request: res.data });
+        // The question is drawn with its answers, so nobody presses Connect before they are on the page.
+        const dataAnswer = await readDataAnswer(requestId);
+        if (!live) return;
+        setState({ status: 'ready', request: res.data, dataAnswer });
       })
       .catch((e) => {
         if (!live) return;
@@ -366,8 +382,10 @@ export default function AppGrant() {
   const iconIsUrl = /^(https?:\/\/|\/)/.test(icon);
   const monogram = (Array.from(String(req.app_name || '?').trim())[0] || '?').toUpperCase();
 
-  // The guarantees, said as promises: each one a ticked line.
-  const boundaries = boundaryLines(t);
+  // The guarantees, said as promises: each one a ticked line. Who sees the data is not one of them: it
+  // differs from app to app, so the app's own answers say it (v1.15.0).
+  const boundaries = boundaryLines(t).filter((line) => line !== t('consent.boundary.visibility'));
+  const dataAnswer = state.dataAnswer ? html`<${AppDataAnswer} bare newTab answer=${state.dataAnswer} />` : null;
   const promises = [
     ...boundaries,
     tr('appGrant.assureKey', 'It gets its own key, never your password.'),
@@ -411,7 +429,7 @@ export default function AppGrant() {
           ${submitting ? tr('appGrant.approving', 'Allowing…') : (existingGrant ? tr('appGrant.saveCta', 'Save changes') : tr('appGrant.connectCta', 'Connect'))}
         <//>`}>
       ${unpublishedNotice(req)}
-      ${!existingGrant && html`<${Note} kind="lead">${tr('consent.priming.appGrant', '{app} is asking to use part of your AIMEAT account.', { app: req.app_name })}<//>`}
+      ${!existingGrant && !focus && html`<${Note} kind="lead">${tr('consent.priming.appGrant', '{app} is asking to use part of your AIMEAT account.', { app: req.app_name })}<//>`}
       ${ownAsks
         ? html`<${Box} tone="edge"><${Note} kind="lead">${req.published_by_other
           ? tr('appGrant.publisherNotice', 'This version of your app was published by {who}, who may publish it for you. It asks for permissions you have not given it, marked new below. Nothing changes until you allow them.', { who: req.published_by_other.startsWith('erased:') ? tr('appGrant.deletedAccount', 'a deleted account') : req.published_by_other })
@@ -422,6 +440,7 @@ export default function AppGrant() {
           'This app has been updated and now asks for new permissions. Approve them to keep using the app.',
         )}<//><//>`}
       ${req.app_description && html`<${Note} kind="lead">${req.app_description}<//>`}
+      ${focus ? dataAnswer : null}
 
       <${Box} tone="dim"><b>${tr('appGrant.worksWith', 'Works with:')}</b> ${summaryLine}<//>
       <${Action} small expanded=${details} onClick=${() => setDetails((v) => !v)}>
@@ -443,6 +462,7 @@ export default function AppGrant() {
         <//>
         <${Note}>${tr('appGrant.subsetHint', 'Uncheck anything you would rather not give. The app gets exactly what stays checked.')}<//>`}
 
+      ${focus ? null : dataAnswer}
       <${Space} above="medium">
         <${List} cols="mark-name" keepCols small>
           ${promises.map((line) => html`<${Row} key=${line}><${Tick} bare state="done" /><${Cell}>${line}<//><//>`)}

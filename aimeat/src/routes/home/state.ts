@@ -12,6 +12,8 @@
  * @structure registerHomeStateRoutes(router, ctx): GET /v1/home/state
  * @usage Registered from src/routes/home.ts.
  * @version-history
+ *   v1.5.0 — 2026-12-26 — The response carries `view`: which view of the signed-in pages this account
+ *     sees and whether it may choose (services/home-record/view.ts; Jouni, 2026-12-26).
  *   v1.4.1 — 2026-11-09 — The state, the rooms, the playbooks and the journey are read in one read
  *     scope, so the agent list and the onboarding records are read once for the whole answer.
  *   v1.4.0 — 2026-10-01 — The response carries `journey`: the seven stages of the path and what the
@@ -32,6 +34,7 @@ import { aiClientQuestionOptions, aiClientVariantOptions, resolveAiClient, decid
 import { openRooms } from '../../services/home/rooms.js';
 import { openPlaybooks } from '../../services/home/playbooks.js';
 import { readJourney } from '../../services/situation/journey-state.js';
+import { readHomeView } from '../../services/home-record/view.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import type { HomeRouteCtx } from './welcome-mat.js';
 import { requireOwnerSession } from '../shell/require-owner-session.js';
@@ -51,7 +54,7 @@ export function registerHomeStateRoutes(router: Router, ctx: HomeRouteCtx): void
         const lang = typeof req.query.lang === 'string' ? req.query.lang : undefined;
         // One read scope for the whole answer: the state, the rooms and the journey read the same
         // agent list and onboarding records, once (the journey read them again outside it).
-        const { state, rooms, playbooks, journey } = await runInReadScope(async () => {
+        const { state, rooms, playbooks, journey, view } = await runInReadScope(async () => {
             const state = await readHomeState(storage, config, owner);
 
             // Only the rooms that are really there. The view renders what it is given and never
@@ -68,7 +71,8 @@ export function registerHomeStateRoutes(router: Router, ctx: HomeRouteCtx): void
             // The seven stages and the person's own words, so the page draws the same path their AI
             // reads in its handbook (services/situation/journey-state.ts).
             const journey = await readJourney(storage, config, owner, state);
-            return { state, rooms, playbooks, journey };
+            const view = await readHomeView(storage, config, resolveIdentity(req.auth!, config.nodeId));
+            return { state, rooms, playbooks, journey, view };
         });
 
         // Re-derive the pending question from what is known, rather than storing it: the answer
@@ -83,6 +87,7 @@ export function registerHomeStateRoutes(router: Router, ctx: HomeRouteCtx): void
         res.json(success(config.nodeId, {
             state,
             journey,
+            view,
             rooms,
             playbooks,
             /** The connection prerequisite shared by every surface. */

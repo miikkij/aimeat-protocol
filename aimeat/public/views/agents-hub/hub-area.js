@@ -14,9 +14,10 @@
  *   in the address (`t=`), so the browser's Back returns to it.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer })
+ * @structure AREA_TABS · firstTab(item, focus) · HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer, focus, navigate })
  * @usage html`<${HubArea} item=${item} record=${rec} work=${work} problem=${p} connectors=${list} tab=${t} onTab=${setTab} onChanged=${reload} onAddComputer=${addPc} />`
  * @version-history
+ *   v1.3.0 — 2026-12-26 — In the new view a worker opens on "Now" (hub-now.js), before the five tabs.
  *   v1.2.1 — 2026-12-23 — A basic agent's own description is shown in the page's language (js/services/seeded-text.js).
  *   v1.2.0 — 2026-12-13 — The subject ends with how well it uses AIMEAT (capabilityWord).
  *   v1.1.0 — 2026-12-12 — The head's mark is one short word (needs you, working now, stopped) and
@@ -36,10 +37,16 @@ import { HubRoutines } from '/views/agents-hub/hub-routines.js';
 import { ResultsPart, LinksPart, SettingsPart } from '/views/agents-hub/hub-panel.js';
 import { howItWorks } from '/views/agents-hub/hub-howto.js';
 import { basicAgentText } from '/js/services/seeded-text.js';
-import { w, whereLine, stateLine, capabilityWord } from '/views/agents-hub/hub-words.js';
+import { HubNow } from '/views/agents-hub/hub-now.js';
+import { w, whereLine, stateLine, capabilityWord, isTalkAi } from '/views/agents-hub/hub-words.js';
 
 /** The tabs of one agent, in their order. */
 export const AREA_TABS = ['talk', 'routines', 'results', 'links', 'settings'];
+/** The new view's tabs: a worker opens on what it last gave (hub-now.js). */
+const NOW_TABS = ['now', ...AREA_TABS];
+
+/** The tab an agent opens on when the address names none. */
+export const firstTab = (item, focus) => (focus && !isTalkAi(item) ? 'now' : 'talk');
 
 /** Whether it starts by itself, in the head's words. */
 function startWord(item, record) {
@@ -52,10 +59,13 @@ function startWord(item, record) {
 
 /**
  * @param {{ item: any, record: any, work: any, problem: any, connectors: Array<any>, tab: string,
- *   onTab: (t: string) => void, onChanged: () => void, onAddComputer?: () => void }} props
+ *   onTab: (t: string) => void, onChanged: () => void, onAddComputer?: () => void, focus?: boolean, navigate?: (p: string) => void }} props
+ * `focus`: the new view (js/home-view.js), where a worker's first tab is hub-now.js.
  */
-export function HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer }) {
-  const open = AREA_TABS.includes(tab) ? tab : 'talk';
+export function HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer, focus = false, navigate }) {
+  const first = firstTab(item, focus);
+  const tabs = first === 'now' ? NOW_TABS : AREA_TABS;
+  const open = tabs.includes(tab) ? tab : first;
   const reload = () => { work.reload(); onChanged?.(); };
   // The head's mark is one short word, so the name keeps its room on a phone; the whole state line
   // leads the line under the name, and a problem is said in full by its card just below.
@@ -65,7 +75,7 @@ export function HubArea({ item, record, work, problem, connectors, tab, onTab, o
   const subject = [problem ? '' : stateLine(item, null), basicAgentText(item.name, item.description),
     whereLine({ ...item, client: record?.mcp_client || item.client }), startWord(item, record), capabilityWord(item)]
     .filter(Boolean).join(' · ');
-  const label = (t) => w(`tab.${t}`, { talk: 'Conversation', routines: 'Routines', results: 'Results', links: 'Connections', settings: 'Settings' }[t]);
+  const label = (t) => w(`tab.${t}`, { now: 'Now', talk: 'Conversation', routines: 'Routines', results: 'Results', links: 'Connections', settings: 'Settings' }[t]);
   return html`
     <${Pane}>
       <${PaneHead} name=${item.display_name || item.name} nameTitle=${record?.gaii || item.name} subject=${subject}
@@ -73,9 +83,12 @@ export function HubArea({ item, record, work, problem, connectors, tab, onTab, o
         ${mark ? html`<${Mark} kind="status" tone=${problem ? 'attention' : 'fine'}>${mark}<//>` : null}
       <//>
       <${Tabs} kind="view" label=${w('area.label', 'About {name}').replace('{name}', item.display_name || item.name)} value=${open} onSelect=${onTab}
-        items=${AREA_TABS.map((t) => ({ value: t, label: label(t) }))} />
+        items=${tabs.map((t) => ({ value: t, label: label(t) }))} />
       <${PaneScroll}>
         <${HubProblem} item=${item} record=${record} problem=${problem} connectors=${connectors} onChanged=${reload} onAddComputer=${onAddComputer} />
+        ${tabs.includes('now') ? html`<${TabPanel} value="now" label=${label('now')} hidden=${open !== 'now'}>
+          <${HubNow} item=${item} work=${work} onChanged=${reload} navigate=${navigate} />
+        <//>` : null}
         <${TabPanel} value="talk" label=${label('talk')} hidden=${open !== 'talk'}>
           <${ConversationBody} item=${item} work=${work} problem=${problem} active=${open === 'talk'} />
         <//>

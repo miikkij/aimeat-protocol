@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-26 — GET /v1/app-grants/request/:requestId/data-answer: the four answers about the app's data
+ *     that the consent page shows (services/app/person-answer-read.ts).
  *   2026-12-26 — The silent bridge asks the owner of an app once after they ended its whole grant
  *     (`why: owner_revoked`, services/app/own-app-consent.ts; Jouni, 2026-12-26).
  *   2026-12-26 — The silent bridge answers only a page's own fetch: a picture address in a text another
@@ -178,7 +180,10 @@ import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireRole } from '../auth/middleware.js';
+import { optionalAuth, requireAuth, requireRole } from '../auth/middleware.js';
+import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
+import { callerOf } from '../middleware/caller.js';
+import { answerAtConsent } from '../services/app/person-answer-read.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { issueJWT } from '../auth/jwt.js';
@@ -205,7 +210,7 @@ import { logger } from '../utils/logger.js';
 
 import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES, appScopeDescription, isAppGrantable } from '../services/app-record/grant-vocabulary.js';
 import { isPackageApp } from '../services/packages/install/package-approvals.js';
-import { LOCALES } from '../i18n.js';
+import { LOCALES, resolveLocale } from '../i18n.js';
 import { oneTimeStore, type ClaimEntry } from '../services/ephemeral-claims.js';
 import { resolveOwnerAppRef } from '../services/app-record/app-ref.js';
 import { approvingPat, patStillLive, endAppGrantApproval } from '../services/owner/pat-approvals.js';
@@ -551,6 +556,23 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // the code key field (signIn({ key: true })).
       prompt: pending.prompt || null,
       scopes: pending.scopes.map(s => ({ scope: s, description: appScopeDescription(s), description_keys: scopeDescriptionKeys(s) })),
+    }));
+  });
+
+  // ── GET /v1/app-grants/request/:requestId/data-answer ── where the asking app's data goes, who sees it,
+  // what leaves and what happens when the permission ends. A signed-in person gets it for the app they are
+  // asked about; without a sign-in it is given only for an app whose data map anyone may read, else null.
+  router.get('/v1/app-grants/request/:requestId/data-answer', optionalAuth(), async (req: Request, res: Response) => {
+    const pending = live(await pendingRequests.get(req.params.requestId as string));
+    if (!pending) {
+      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Authorization request not found or expired'));
+    }
+    const caller = req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
+    const lang = resolveLocale(typeof req.query.lang === 'string' ? req.query.lang : undefined, req.headers.cookie, req.headers['accept-language']);
+    return res.json(success(config.nodeId, {
+      app: pending.app,
+      person_answer: await answerAtConsent(storage, config, pending,
+        caller?.isPerson && !caller.visitor ? { owner: caller.owner, auth: caller.auth } : null, lang),
     }));
   });
 

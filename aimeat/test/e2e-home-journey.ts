@@ -19,6 +19,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-home-journey
  * @version-history
+ *   2026-12-26 — A new account's next stage is its AI; tests 10 and 11: the view of the signed-in pages.
  *   2026-12-14 — Tests 5 and 5a: a stored page that is not served answers published: false and stored: true.
  *   2026-11-14 — Test 5 expects share next: sharing with someone is the fourth stage (Ask someone who knows).
  *   v1.2.0 — 2026-10-12 — The connector's upload (5c) and the agent refusal (6) use the agent's own
@@ -145,12 +146,12 @@ console.log('\n=== Home journey E2E (the seven stages and the person\'s own word
 const me = await provision('a');
 const other = await provision('b');
 
-await test('1. a new account starts at the profile, with seven stages open', async () => {
+await test('1. a new account has seven open stages, and connecting an AI is the next one', async () => {
     const j = await journeyOf(me.ownerToken);
     assert(Array.isArray(j.stages) && j.stages.length === 7, `seven stages: ${JSON.stringify(j.stages)}`);
     assert(j.stages[0].id === 'first-result', `the profile is the first stage: ${JSON.stringify(j.stages.map((s: any) => s.id))}`);
     assert(j.stages.every((s: any) => !s.done && !s.declined), `none done: ${JSON.stringify(j.stages)}`);
-    assert(j.next === 'first-result', `next is first-result, got ${j.next}`);
+    assert(j.next === 'ai', `connecting an AI comes first, got ${j.next}`);
     assert(j.want === null && j.road === null, 'no words of theirs yet');
     assert(j.profile && Object.values(j.profile).every(v => v === null), `no interview answers yet: ${JSON.stringify(j.profile)}`);
 });
@@ -288,6 +289,25 @@ await test('9. once every stage is done or declined, the handbook says nothing a
     assert(j.next === null, `nothing left, got ${j.next}`);
     const text = await handbook(rpc, 10);
     assert(!text.includes(SECTION), 'the path section is gone');
+});
+
+// The view of the signed-in pages (services/home-record/view.ts). What the operator's default does to a new
+// account, and choosing switched off, is test/unit/home-view.test.ts: the setting is the node's own.
+const viewOf = async (token: string) => (await json('/v1/home/state', auth(token))).body.data.view;
+
+await test('10. the person\'s AI chooses the view, and the person\'s home reads it', async () => {
+    const before = await viewOf(me.ownerToken);
+    assert(before?.active === 'classic' && before.personal_choice === true, `an account that never chose: ${JSON.stringify(before)}`);
+    await writeOwnerMemory(rpc, 'home.prefs', { view: 'focus' }, 11);
+    assert((await viewOf(me.ownerToken)).active === 'focus', 'the choice is the view');
+    assert((await viewOf(other.ownerToken)).active === 'classic', 'and only on the account that made it');
+    await writeOwnerMemory(rpc, 'home.prefs', { view: 'classic' }, 12);
+    assert((await viewOf(me.ownerToken)).active === 'classic', 'and it goes back');
+});
+
+await test('11. FAILURE: a view this node does not have is no choice', async () => {
+    await writeOwnerMemory(rpc, 'home.prefs', { view: 'wide' }, 13);
+    assert((await viewOf(me.ownerToken)).active === 'classic', 'the first view stays');
 });
 
 finish();

@@ -6,6 +6,8 @@
  *   openclaw, package-builder) and prompt packages. Each tier provides progressively
  *   more context to AI agents based on their authentication level.
  * @version-history
+ *   2026-12-26 -- GET /v1/prompts/hello-mcp?start=1 answers with the one start message of the new
+ *     home (services/welcome/start-message.ts).
  *   2026-12-26 -- GET /v1/portal/prompts/:promptId lists the cortexes with services/prompt-defaults/cortex-list.ts,
  *     as the MCP prompt does: one short line per cortex, with its installer.
  *   2026-12-14 -- GET /v1/agents/me/handbook/:module reads the module from services/prompts/handbook-module.ts,
@@ -75,6 +77,7 @@ import { buildExtensionPrompt } from '../services/builder/extension-prompt.js';
 import { registerBuildCortexPrompt } from './prompts-cortex.js';
 import { buildAppdevFlowPrompt } from '../services/appdev/flow-prompt.js';
 import { HELLO_MCP_KEY, buildHelloMcpPrompt, buildOrganismSetupPrompt } from '../services/node-docs/hello-mcp.js';
+import { buildStartMessage } from '../services/welcome/start-message.js';
 import { registerIntentPoolPrompt } from './prompts-intent-pool.js';
 import { registerHomeIdeasPrompt } from './prompts-home-ideas.js';
 import { registerOpenItemsPrompt } from './prompts-open-items.js';
@@ -372,10 +375,12 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   // Hello MCP. Served from the node, and from the same module that exports the key, so the text
   // and the key it names can never drift apart: that drift would be a silent failure in exactly
   // the way this whole feature exists to prevent. Public — onboarding guidance, not a secret.
-  // ?lang=en|fi, ?format=txt. MUST be registered before /v1/prompts/:tier.
+  // ?lang=en|fi, ?format=txt. ?start=1 (en|fi|es) gives the longer message of the new home: the same
+  // proof, then the welcome's acknowledgement and the profile interview.
+  // MUST be registered before /v1/prompts/:tier.
   router.get('/v1/prompts/hello-mcp', optionalAuth(), (req, res) => {
     const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
-    const prompt = buildHelloMcpPrompt(config, { lang });
+    const prompt = req.query.start === '1' ? buildStartMessage(config, { lang }) : buildHelloMcpPrompt(config, { lang });
     // Onboarding funnel: a signed-in owner fetching this prompt = the hello page was opened.
     // The route stays public; the marker only exists for authenticated owners.
     if (req.auth && !isAnonymousPrincipal(req.auth) && req.auth.owner) {

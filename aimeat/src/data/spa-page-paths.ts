@@ -16,6 +16,7 @@
  * @structure SPA_PAGE_PATHS
  * @usage import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
  * @version-history
+ *   v1.9.0 — 2026-12-26 — /v1/all, the page the new front page links to (views/landing-all.js).
  *   v1.9.0 — 2026-12-26 — /v1/extension-allow, where a person allows an extension to use their data (views/extension-allow.js).
  *   v1.8.0 — 2026-12-23 — /v1/report-mail-stop, the page the stop link of a mailed compliance report opens.
  *   v1.7.0 — 2026-12-11 — /v1/support, the Support form the header bar's Support item opens (views/support.js).
@@ -77,6 +78,9 @@ export const SPA_PAGE_PATHS: readonly string[] = [
   // Everything in AIMEAT (2026-09-15): the whole feature list as a page. Registered here AND in
   // spa.html's ROUTES, or F5 is a 404; /everything is its short address.
   '/v1/everything',
+  // What the new front page leaves out: the steps, the slides, the prompts and the published apps
+  // (views/landing-all.js). Here AND in spa.html's ROUTES.
+  '/v1/all',
   '/v1/glossary',
   '/v1/business',
   // The human sibling of the machine-readable statement at /v1/ai-transparency. A different

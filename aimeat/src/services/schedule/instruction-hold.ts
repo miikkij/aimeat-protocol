@@ -15,7 +15,8 @@
  *
  *   WHEN IT HOLDS. The edit changes the schedule's input or prompt; the editor is an agent and not the
  *   maker; the maker is an agent; the editor does not hold memory:read-as-owner; and the maker does, or
- *   the input names the maker's own namespace (records only the maker reads). The owner in person, an
+ *   the input names the maker's own namespace (records only the maker reads). It also holds when the
+ *   schedule sends its answer to the owner and the editor may not notify the owner itself. The owner in person, an
  *   app, the maker itself and an editor that holds the word edit and fire exactly as before.
  *   A `function` schedule is held by the same rule since 2026-12-23: it runs the function its input names
  *   with the maker's permissions, so the editor must hold every permission the maker holds.
@@ -38,6 +39,10 @@
  *   const need = await instructionHoldNeeded(storage, caller, job, nextInput);   // schedule-write.ts
  *   const held = await instructionHoldAtFire({ storage, config }, job);           // scheduler-ai-job.ts
  * @version-history
+ *   v1.4.1 — 2026-12-27 — An `ai` schedule that sends its answer to the owner (`deliver`) is held when its
+ *     editor lacks notifications:send.
+ *   v1.4.0 — 2026-12-26 — An `ai` schedule that reads a list of the node (`input_sources`) is held when its
+ *     editor may not read that list and its maker may.
  *   v1.3.0 — 2026-12-23 — A hold is removed for good, not to the bin, and dropInstructionHold does it for the
  *     erasure of an account, where a failure is reported (security review portion 40, C7).
  *   v1.2.0 — 2026-12-23 — A `function` schedule's new input is held as an `ai` schedule's is, when the editor
@@ -58,6 +63,8 @@ import { updateMemoryRecord } from '../record-cas.js';
 import { makerOf } from './actor.js';
 import { aiScheduleInputFingerprint } from './ai-read.js';
 import { saverAuthority } from '../workflow-authority/trigger-authority.js';
+import { NODE_SOURCES } from '../../data/schedule-node-sources.js';
+import { DELIVER_SCOPE, nodeSourcesOf } from './source-ids.js';
 import { fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { readPublishRequest, type PublishRequester } from '../publish-requests/store.js';
 import { publishRequestExpired } from '../publish-requests/policy.js';
@@ -89,7 +96,8 @@ export const HELD_KINDS: ReadonlySet<ScheduledJobRecord['type']> = new Set(['ai'
  * maker has and the editor has not when it does, else null. Asked only for an edit that changes the input
  * or the prompt.
  *
- * An `ai` schedule only reads for its maker, so only the reading word is asked. A `function` schedule runs
+ * An `ai` schedule reads for its maker and may send the owner its answer, so the reading words and the
+ * notifying word are asked. A `function` schedule runs
  * a function the edit chooses, and what a function does with its caller's permissions is the function's
  * own, so every word the maker holds is asked.
  */
@@ -97,14 +105,20 @@ export async function instructionHoldNeeded(
   storage: Storage, editor: HoldEditor, job: ScheduledJobRecord, nextInput: Record<string, unknown>,
 ): Promise<{ maker: string; missing: string[] } | null> {
   if (!HELD_KINDS.has(job.type) || editor.isOwnerSession || editor.isApp || editor.appGrant || editor.isEcosystem) return null;
-  if (job.type === 'ai' && scopeIsCovered(editor.scopes, READ_AS_OWNER_SCOPE)) return null;
+  // A list of the node the editor may not read and a notification it may not send (source-ids.ts) are the
+  // maker's reach too.
+  const lists = job.type === 'ai' ? nodeSourcesOf(nextInput.inputSources) : null;
+  const uses = [...(lists?.ok ? lists.ids.map((id) => NODE_SOURCES[id]) : []), ...(job.type === 'ai' && nextInput.deliver === 'owner' ? [DELIVER_SCOPE] : [])];
+  const useWords = uncoveredScopes(editor.scopes, uses);
+  const readsAsOwner = job.type === 'ai' && scopeIsCovered(editor.scopes, READ_AS_OWNER_SCOPE);
+  if (readsAsOwner && !useWords.length) return null;
   const maker = makerOf(job);
   if (maker === 'unknown-app' || maker.kind !== 'agent' || maker.id === editor.identity) return null;
-  if (job.type === 'ai' && namespacesOf(nextInput).includes(maker.id)) return { maker: maker.id, missing: [READ_AS_OWNER_SCOPE] };
+  if (job.type === 'ai' && !readsAsOwner && namespacesOf(nextInput).includes(maker.id)) return { maker: maker.id, missing: [READ_AS_OWNER_SCOPE, ...useWords] };
   const now = await saverAuthority(storage, maker);
   if (now.gone) return null;
   const missing = job.type === 'ai'
-    ? (scopeIsCovered(now.scopes, READ_AS_OWNER_SCOPE) ? [READ_AS_OWNER_SCOPE] : [])
+    ? [...(!readsAsOwner && scopeIsCovered(now.scopes, READ_AS_OWNER_SCOPE) ? [READ_AS_OWNER_SCOPE] : []), ...useWords]
     : uncoveredScopes(editor.scopes, now.scopes);
   return missing.length ? { maker: maker.id, missing } : null;
 }
@@ -143,6 +157,9 @@ export async function holdInstruction(
         why: args.job.type === 'function'
           ? `${editor} changed which AI function the schedule ${maker} made runs, or what it gets. The schedule runs with ${maker}'s permissions, `
             + `and ${editor} does not have all of them, so its next run waits for you. If you do not allow it, the schedule goes back to the instruction it had.`
+          : args.missing.every((word) => word === DELIVER_SCOPE)
+          ? `${editor} changed what the schedule ${maker} made asks the model. The schedule sends you its answer as a notification, `
+            + `which ${editor} may not do itself, so its next run waits for you. If you do not allow it, the schedule goes back to the instruction it had.`
           : `${editor} changed what the schedule ${maker} made asks the model. The schedule reads your records with ${maker}'s reach, `
             + `which includes records ${editor} may not read, so its next run waits for you. If you do not allow it, the schedule goes back to the instruction it had.`,
         approve_scope: args.missing[0] ?? READ_AS_OWNER_SCOPE,

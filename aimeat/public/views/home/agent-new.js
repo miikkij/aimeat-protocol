@@ -23,6 +23,11 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.19.0 — 2026-12-26 — In the new view a draft is first one card with "Change" and "Start"
+ *     (agent-draft-card.js), and "Change" opens this form; `say` draws the page under the field that
+ *     asked (views/agents-hub/hub-start.js). The current view opens on the form, as before.
+ *   v1.18.0 — 2026-12-26 — Approving a proposal makes its schedule on the server; the page no longer
+ *     makes one after the approval (services/schedule/proposal-schedule.ts).
  *   v1.17.1 — 2026-12-26 — A sentence in the address alone fills the box; the model writes the draft after
  *     a press (security review portion 81).
  *   v1.17.0 — 2026-12-20 — A waiting proposal whose permissions no crew runtime counted (`scope_check.checked`
@@ -137,7 +142,9 @@ import { Action, Actions, Loud } from '/components/Action.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { Stack } from '/components/Layout.js';
 import { SubHeading } from '/components/SubHeading.js';
-import { timeOfCron } from '/views/profile/scheduler/cron-words.js';
+import { cronWords, timeOfCron } from '/js/cron-words.js';
+import { useHomeView } from '/js/home-view.js';
+import { AgentDraftCard } from './agent-draft-card.js';
 import {
   draftAgent, ownAiRequest, cronFor, daysOfCron, startAgent, approveProposal, runtimeMenu, readHomeAgents, offerShown, scopesFor,
 } from '/js/services/agent-draft.js';
@@ -205,17 +212,29 @@ function EmbeddedFrame({ loading, children }) {
   return loading ? html`<${Spinner} />` : html`<${Stack} gap="medium">${children}<//>`;
 }
 
+/** The words over the draft where the sentence's own field is just above: a line, no page heading. */
+function UnderField({ sub }) {
+  return html`<${Note} kind="hint">${sub}<//>`;
+}
+
 /**
- * @param {{ navigate: (p: string) => void, embedded?: boolean, onDone?: (name: string) => void, onBack?: () => void }} props
+ * @param {{ navigate: (p: string) => void, embedded?: boolean, onDone?: (name: string) => void, onBack?: () => void, say?: string }} props
  * `embedded`: drawn inside the Agents page (views/agents-hub/agents-page.js), so it has no frame and no way
  * back of its own, and a made agent opens there (`onDone`).
+ * `say`: the sentence, given by the field it stands under (views/agents-hub/hub-start.js), so it draws
+ * no heading of its own and leaves asking to that field.
  */
-export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
+export default function AgentNewView({ navigate, embedded, onDone, onBack, say }) {
   const Frame = embedded ? EmbeddedFrame : PageFrame;
+  const Intro = say ? UnderField : PageIntro;
   const session = useSession();
   const query = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
-  const proposalId = query.get('proposal') || '';
-  const said = query.get('say') || '';
+  const proposalId = say ? '' : query.get('proposal') || '';
+  const said = say || query.get('say') || '';
+  // The new view shows a drafted agent as one card first; "Change" opens the form with the same draft.
+  // A proposal opens on the form, which lists every permission it would give.
+  const asCard = useHomeView(session?.owner) === 'focus' && !proposalId;
+  const [whole, setWhole] = useState(false);
   // An example chosen on the home arrives as ?idea=<id> and fills the box, nothing more.
   const ideaId = query.get('idea') || '';
   // From a goal's proposal (goal-new.js): the skill tag the goal's open work asks for, given to the
@@ -423,7 +442,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
       const made = { ...draft, name, purpose: draft.purpose.trim(), displayName: String(draft.displayName || '').trim() || name };
       // The list this page showed goes with the press, so a word the proposal gained since is refused, not given.
       const out = proposal
-        ? await approveProposal(proposal.id, name, made, { ...choice, seenScopes: proposal.holds ?? proposal.scopes ?? [] })
+        ? await approveProposal(proposal.id, { ...choice, seenScopes: proposal.holds ?? proposal.scopes ?? [] })
         : await startAgent(made, choice);
       const state = out?.attached ? 'running' : out?.waiting_for_connector ? 'waiting' : 'made';
       // Where its work goes, when the person named a workspace. The agent is made either way: a
@@ -514,8 +533,8 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     return html`
       <${Frame} width="narrow">
         ${back}
-        <${PageIntro} title=${n('title', 'This is how it would work')}
-          sub=${n('asked', 'You asked: "{sentence}"').replace('{sentence}', sentence.trim())} />
+        ${say ? null : html`<${PageIntro} title=${n('title', 'This is how it would work')}
+          sub=${n('asked', 'You asked: "{sentence}"').replace('{sentence}', sentence.trim())} />`}
         <${Spinner} text=${n('writing', 'Your AI model is writing the agent. This takes a moment.')} />
       <//>`;
   }
@@ -524,7 +543,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     return html`
       <${Frame} width="narrow">
         ${back}
-        <${PageIntro} title=${n('ownAiTitle', 'Create the agent with your own AI')}
+        <${Intro} title=${n('ownAiTitle', 'Create the agent with your own AI')}
           sub=${n('ownAiSub', 'No AI model answers on this AIMEAT right now, so the agent is written by the AI you already use. Copy this to it. Its proposal arrives on your home, and you approve it there.')} />
         <${PromptCard} label=${n('ownAiLabel', 'What to say to your AI')} prompt=${ownAiRequest(sentence.trim(), chosen && machines.length > 1 ? machineName(chosen) : '')}
           loud copiedLabel=${tr('common.copied', 'Copied')} />
@@ -533,6 +552,9 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         <//>
       <//>`;
   }
+
+  // The field above asks again; here stands only why the sentence gave no agent.
+  if (phase === 'ask' && say) return html`<${Note} kind="message" error>${problem}<//>`;
 
   if (phase === 'ask') {
     return html`
@@ -610,10 +632,31 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
   // proposed; the person's sentence is shown only for a draft written from one.
   const fromSentence = !proposal && !draft.template;
 
+  // The card, when the draft leaves the person nothing to choose first: a workspace to watch, an hour
+  // that cannot be read, "always on" where the computer cannot, or several computers and none picked.
+  const cron = when === 'clock' ? cronFor(days, clock, day) : '';
+  const settled = when !== 'records' && (when !== 'clock' || !!cron) && (when !== 'always' || residentHere) && (!!chosen || machines.length === 0);
+  if (asCard && !whole && settled) {
+    const whenLabel = whenOptions.find((o) => o.value === when)?.label ?? '';
+    return html`
+      <${Frame} width="narrow">
+        ${back}
+        ${say ? null : html`<${PageIntro} title=${n('title', 'This is how it would work')}
+          sub=${sentence.trim() ? n('asked', 'You asked: "{sentence}"').replace('{sentence}', sentence.trim()) : undefined} />`}
+        <${AgentDraftCard} draft=${draft} when=${cron ? cronWords(cron) : whenLabel} busy=${busy} problem=${problem}
+          place=${chosen ? { v: machineName(chosen), sub: machineHint(chosen) } : { v: tr('agentsHub.panel.noComputer', 'No computer yet'), sub: n('noMachine', 'You can start it now: it is made, and it begins working when a computer is connected.') }}
+          reach=${areaLine(scopes, t)}
+          uses=${[...named.apps.map((a) => decodeEntities(a.name)), ...named.places.map((pl) => decodeEntities(pl.workspace_name))]}
+          sites=${browserSites} model=${n('modelComputer', 'The computer\'s default model')}
+          notes=${machines.length === 0 ? html`<${Action} tone="more" href="/v1/home?agents=1&view=computers&pc=add">${tr('home.agents.noMachineDoor', 'Add a computer →')}<//>` : null}
+          onChange=${() => setWhole(true)} onStart=${start} onCancel=${goHome} />
+      <//>`;
+  }
+
   return html`
     <${Frame} width="narrow">
       ${back}
-      <${PageIntro} title=${n('title', 'This is how it would work')}
+      <${Intro} title=${n('title', 'This is how it would work')}
         sub=${proposal
           ? n('fromProposal', 'Nothing has been made yet. Read the proposal, choose, and start it.')
           : n('fromDraft', 'The agent has not been created yet. Read the proposal, change it if you need to, and start the agent.')} />

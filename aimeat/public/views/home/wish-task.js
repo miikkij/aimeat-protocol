@@ -18,6 +18,8 @@
  * @structure useWaitingWish() · WishTask({ connected, journey })
  * @usage html`<${WishTask} connected=${connected} journey=${journey} />`   // views/home.js
  * @version-history
+ *   v1.2.0 — 2026-12-26 — `startsBelow`: over the new home's start card, which connects the AI, the
+ *     card points to it and has no connect button of its own.
  *   v1.1.0 — 2026-11-28 — Usability review of the new person's home: one next step with one loud
  *     action (connect, then copy the message) in place of a two-step list whose first step repeated its
  *     own heading as a link and ended in an arrow that was no link; "Remove the wish" stands beside the
@@ -67,9 +69,11 @@ export function useWaitingWish() {
 
 /**
  * The waiting wish and its one next step, or nothing when no wish waits.
- * @param {{ connected: boolean, journey?: any }} props
+ * `startsBelow`: the page's start card under it connects the AI, so this card points there and draws
+ * no connect button of its own.
+ * @param {{ connected: boolean, journey?: any, startsBelow?: boolean }} props
  */
-export function WishTask({ connected, journey }) {
+export function WishTask({ connected, journey, startsBelow = false }) {
   const [wish, remove] = useWaitingWish();
   if (!wish) return null;
   // The same test the new entry uses: with a profile, the message tells the AI to read it.
@@ -86,6 +90,7 @@ export function WishTask({ connected, journey }) {
           <${Note} kind="hint">${tr('home.wishTask.giveLine', 'Copy the message and paste it into the chat of your connected AI.')}<//>
           <${PromptCard} loud label=${t('goalStart.messageLabel')} prompt=${composeMessage('solo', wish, '', hasProfile)} />
           <${Note} kind="hint">${t('goalStart.after')}<//>`
+        : startsBelow ? html`<${Note} kind="hint">${t('homeStart.wishBelow')}<//>`
         : html`
           <${Note} kind="hint">${tr('home.wishTask.connectFirst', 'First connect the AI you already use. Then this card gives you the message for it.')}<//>
           <${Actions}><${Loud} href=${stepHref('connect')}>${t('common.connectAiCta')}<//><//>`}

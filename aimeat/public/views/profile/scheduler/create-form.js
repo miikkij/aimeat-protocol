@@ -45,7 +45,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { createSchedule } from '/js/services/schedules.js';
 import { refusalText } from '/js/refusal-words.js';
-import { cronWords, timeOfCron, withTime } from './cron-words.js';
+import { cronWords, timeOfCron, withTime } from '/js/cron-words.js';
 import { resolvedTimeZone } from '/js/display-prefs.js';
 import { Field, Fields, FormActions } from '/components/Field.js';
 import { TextField, TextArea } from '/components/TextField.js';

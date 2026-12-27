@@ -11,6 +11,7 @@
  *   by looking like code.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-tool-setup-es.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The short form of the start card's three AI chats.
  *   v1.0.0 — 2026-12-13 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -59,6 +60,17 @@ describe('the AI tool setup table in Spanish', () => {
         const es = buildAiToolSetup(config, { lang: 'es' });
         expect(es.length).toBe(en.length);
         expect(untranslated(en, es)).toEqual([]);
+    });
+
+    it('gives the three AI chats of the start card a short form in every language, and no other tool one', () => {
+        for (const l of ['en', 'fi', 'es']) {
+            const quick = buildAiToolSetup(config, { lang: l }).filter((tool) => tool.mcp?.quick);
+            expect(quick.map((tool) => tool.id).sort()).toEqual(['chatgpt', 'claude-web', 'grok']);
+            for (const tool of quick) {
+                expect(tool.mcp!.quick!.plan).toBeTruthy();
+                expect(tool.mcp!.quick!.steps).toHaveLength(3);
+            }
+        }
     });
 
     it('offers the desktop app in Spanish', () => {

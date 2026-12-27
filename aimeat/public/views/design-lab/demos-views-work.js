@@ -7,6 +7,7 @@
  * @structure WORK_VIEW_DEMOS — { [id]: { variants: [{ name, render() }] } }
  * @usage import { WORK_VIEW_DEMOS } from './demos-views-work.js';
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The demo of app-data-answer, the four answers about an app's data.
  *   v1.2.0 — 2026-12-05 — The demo of workflow-flow, the lane diagram.
  *   v1.1.0 — 2026-09-27 — The work views' demos, each calling its component with data: the task graph, the
  *     series bars, the peek, the plan steps, the run view and the step strip (new), and the schedule
@@ -40,6 +41,7 @@ import { WorkflowFlow } from '/components/WorkflowFlow.js';
 import { FlowCard, FlowStep, StatusTimeline, StatusStep, RunLog } from '/components/EcoAutomation.js';
 import { ScoreChart } from '/components/ScoreChart.js';
 import { MorselFlow, MorselPace } from '/components/MorselFlow.js';
+import { AppDataAnswer } from '/components/data-map/AppDataAnswer.js';
 import { OfferMap } from '/components/OfferMap.js';
 import { Stars } from '/components/Stars.js';
 import { JobPrompt } from '/components/JobPrompt.js';
@@ -51,6 +53,26 @@ const root = (children) => html`<${SettingsRoot}>${children}<//>`;
 const LONG = 'A name long enough to wrap onto a second line, or to be cut, on a narrow phone screen';
 
 /* ── Sample data ─────────────────────────────────────────────────────────────────────────────── */
+
+const answerRow = (title, lines, facts = [], stated = true) => ({ title, stated, lines, facts });
+const ANSWER_FLOW = {
+  you: 'You', app: 'Customer notes', place: 'A workspace of a shared place', readers: 'The members of the shared place', outside: ['an AI model', 'the person you write to'],
+  text: 'You give data to the app Customer notes. Where it is stored: A workspace of a shared place. Who sees it: The members of the shared place. Data can go elsewhere: an AI model, the person you write to.',
+};
+const APP_ANSWER = {
+  app: 'alice/customer-notes.html', name: 'Customer notes', stated: true, updated_at: '2026-12-20T09:00:00.000Z', by: 'alice', lang: 'en', flow: ANSWER_FLOW,
+  stored: answerRow('Where it is stored', ['In a workspace of a shared place on this server: “contacts”, “notes”, “call texts”.']),
+  seen_by: answerRow('Who sees it', ['The members of the shared place: “contacts”, “notes”, “call texts”.']),
+  leaves: answerRow('What goes elsewhere', ['“an AI model” gets: “the notes of the customer you ask about”. You cannot take this back.'], ['The app asks for permission to use AI through your account and give it data.']),
+  when_you_stop: answerRow('When you stop', ['When you end the app\'s permission, the app can no longer get into your account.', 'Ending the permission does not delete stored data. It stays until it is deleted.']),
+};
+const UNTOLD = ['The maker has not told this.'];
+const APP_ANSWER_NONE = {
+  ...APP_ANSWER, stated: false, updated_at: null, flow: { ...ANSWER_FLOW, place: null, readers: null, outside: ['AI'] },
+  stored: answerRow('Where it is stored', UNTOLD, [], false), seen_by: answerRow('Who sees it', UNTOLD, [], false),
+  leaves: answerRow('What goes elsewhere', UNTOLD, APP_ANSWER.leaves.facts, false),
+};
+const APP_ANSWER_LONG = { ...APP_ANSWER, flow: { ...ANSWER_FLOW, app: LONG, place: LONG, outside: [] } };
 
 const TASKS = [
   { id: 'collect', agent: 'bot' },
@@ -325,6 +347,11 @@ export const WORK_VIEW_DEMOS = {
   // draws its classes, so this demo writes the old markup: it is the only way the lab can show the sheet.
   'offer-request': { variants: [
     { name: 'the old markup (no page draws it)', render: () => root(html`<div class="og og-op"><p class="op-ask">Draft an invoice from the hours logged this month, in the client's currency.</p><textarea class="og-textarea op-request" rows="3" placeholder="What exactly do you need?"></textarea><div class="op-ask-row"><button type="button" class="poster-slab poster-slab--control">Ask</button><span class="op-warn">It sends mail outside: external send</span></div><div class="op-result">The request went to invoice-drafter.<small>Provenance: invoice-drafter · task t-123</small></div></div>`) },
+  ] },
+  'app-data-answer': { variants: [
+    { name: 'stated, goes elsewhere', render: () => root(html`<${AppDataAnswer} answer=${APP_ANSWER} />`) },
+    { name: 'not told', render: () => root(html`<${AppDataAnswer} answer=${APP_ANSWER_NONE} />`) },
+    { name: 'bare, long names, nothing elsewhere', render: () => root(html`<${AppDataAnswer} bare answer=${APP_ANSWER_LONG} />`) },
   ] },
   'rating-stars': { variants: [
     { name: 'to give', render: () => root(html`<${Stars} value=${3} onPick=${noop} label="Rate the delivery" />`) },

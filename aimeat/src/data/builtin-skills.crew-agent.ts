@@ -12,6 +12,8 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-27 -- Section 2, step 5: the approval makes the schedule the proposal names
+ *     (services/schedule/proposal-schedule.ts).
  *   2026-12-22 -- Section 3: the definition's `tool_limits`, proposed only to a runtime that declares it,
  *     and its mark on a run (services/crews/internal/consumption.ts).
  *   2026-12-21 -- Section 1: an agent whose crew file is on the person's computer is proposed with
@@ -232,8 +234,11 @@ examples: email, a calendar, meeting notes from a recording.
    refusal, and its next step then saved three findings it had invented). So when the work
    searches, reads sources or runs in many steps, tell the owner to pick a strong model on the
    page. \`aimeat_crew_llm_set\` sets it after the approval, which is after the first run began.
-5. **Scheduled work comes after.** "Every morning" is a schedule of kind \`agent_task\` for the new
-   agent (\`aimeat_schedule_create\`), made once the agent exists. Say so when you propose it.
+5. **Name the time in the proposal.** "Every morning" is the proposal's \`schedule\` (a five-field
+   cron in the person's time zone). The approval page starts with it, the approval makes the schedule
+   and its answer says which one (\`schedule\`; with \`problem\` when it could not be made). Do not make
+   the same schedule again with \`aimeat_schedule_create\`: the work would run twice. That tool is for a
+   time agreed after the agent exists.
 
 Always send the \`crew_def\`. An agent approved without one exists and cannot start, and
 \`aimeat_crew_publish\` cannot repair that, because publishing asks the agent's own runtime to

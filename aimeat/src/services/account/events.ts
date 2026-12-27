@@ -30,6 +30,7 @@
  * @usage
  *   void recordAccountEvent(storage, { ownerGhii, kind: 'app_published', data: { name } });
  * @version-history
+ *   2026-12-26 — A task row stored with the address no page read is read with the task's own page as its link.
  *   2026-12-27 — An event is recorded only while its account stands. Many callers do not wait for it, so a
  *     row could land after the account was erased and stay under its name.
  *   2026-12-25 — agent_acted_for_you holds at most a fifth of the window too (security review, item E1.4).
@@ -48,6 +49,7 @@ import type {
 } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { AccountGoneError, accountsNow } from './late-write.js';
+import { eventLinkNow } from '../home-record/task-address.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -197,17 +199,21 @@ export function resetFirstUseCache(): void {
   firstUseSeen.clear();
 }
 
+/** Rows as they lead now: a task row stored with the address no page read gets the task's own page. */
+const withLinksNow = (rows: AccountEventRecord[]): AccountEventRecord[] =>
+  rows.map(r => { const link = eventLinkNow(r); return link === r.link ? r : { ...r, link }; });
+
 /** The window, newest first. Always owner-scoped — there is no cross-owner read of this. */
-export function readAccountEvents(
+export async function readAccountEvents(
   storage: Storage, ownerGhii: string, opts: Omit<AccountEventFilter, 'ownerGhii'> = {},
   config?: Pick<AimeatConfig, 'accountEventWindow'>,
 ): Promise<AccountEventRecord[]> {
-  return storage.listAccountEvents({ ownerGhii, limit: windowSize(config), ...opts });
+  return withLinksNow(await storage.listAccountEvents({ ownerGhii, limit: windowSize(config), ...opts }));
 }
 
 /** Everything that fell out of the window. Browsable, and slower by design. */
-export function readAccountEventArchive(
+export async function readAccountEventArchive(
   storage: Storage, ownerGhii: string, opts: Omit<AccountEventFilter, 'ownerGhii'> = {},
 ): Promise<AccountEventRecord[]> {
-  return storage.listAccountEventArchive({ ownerGhii, limit: 50, ...opts });
+  return withLinksNow(await storage.listAccountEventArchive({ ownerGhii, limit: 50, ...opts }));
 }

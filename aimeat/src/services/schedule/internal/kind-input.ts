@@ -28,6 +28,8 @@
  *   const made = await scheduleInputOf({ storage, config }, caller, 'ai', body, { owner });            // create
  *   const made = await scheduleInputOf({ storage, config }, caller, job.type, patch.input, { owner, job });  // edit
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An `ai` schedule may read a list of the node (`input_sources`, source-ids.ts) and
+ *     have its answer sent to the owner (`deliver`).
  *   v1.0.0 — 2026-12-23 — The checks of each kind moved out of write.ts (createScheduleRecord and
  *     updateScheduleRecord), where the edit had some of them; the edit now asks all (security review
  *     portion 40, C1).
@@ -46,11 +48,13 @@ import { FunctionRunError } from '../../ai-functions-record/run-error.js';
 import { checkRefineryScheduleInput, refineryRunAs } from '../../refinery-record/schedule-input.js';
 import { checkDataproductScheduleInput } from '../../dataproduct-record/schedule-input.js';
 import { withDeliver } from '../../task/result-delivery.js';
+import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { agentTaskInput } from './agent-task-input.js';
 import { scheduleActor } from '../actor.js';
 import { aiScheduleInputRefusal } from '../ai-read.js';
 import { scheduleFileDenial } from '../file-access.js';
 import { fromCreateBody, inStoredSpelling } from '../stored-names.js';
+import { DELIVER_SCOPE, nodeSourcesOf, sourceRefusal } from '../source-ids.js';
 import type { ScheduleWriteCaller, ScheduleWriteErrorCode, ScheduleWriteRefusal } from './write-types.js';
 
 type Input = Record<string, unknown>;
@@ -221,9 +225,28 @@ async function aiInput(deps: InputDeps, caller: ScheduleWriteCaller, p: Input, a
     const hidden = await aiScheduleInputRefusal(storage, caller, at.owner,
         { inputKeys: p.inputKeys, inputNamespaces: p.inputNamespaces, outputKey: p.outputKey }, config);
     if (hidden) return { ok: false, ...hidden };
+    // The lists of this node it reads: each asks its saver what its own tool asks (source-ids.ts). The
+    // fire asks the maker again.
+    const lists = nodeSourcesOf(p.inputSources);
+    if (!lists.ok) return { ok: false, status: 400, code: 'INVALID_AI_JOB', message: lists.message };
+    const who = { isOwner: caller.isOwnerSession, scopes: caller.scopes };
+    const notYours = sourceRefusal(lists.ids, who);
+    if (notYours) return { ok: false, status: 403, code: 'SCOPE_DENIED', message: notYours };
+    // Who gets the answer besides its record. An edit that does not name it leaves it as it was, as an
+    // agent_task's edit does; "none" takes it off.
+    const before = (at.job?.input as { deliver?: unknown } | undefined)?.deliver;
+    const deliver = p.deliver ?? before;
+    if (p.deliver !== undefined && p.deliver !== 'owner' && !(at.job && p.deliver === 'none')) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'deliver is "owner", or "none" on an edit.' };
+    }
+    if (p.deliver === 'owner' && !who.isOwner && !scopeIsCovered(caller.scopes, DELIVER_SCOPE)) {
+        return { ok: false, status: 403, code: 'SCOPE_DENIED', message: `deliver: "owner" sends the owner a notification, which needs the permission ${DELIVER_SCOPE}.` };
+    }
     return {
         ok: true,
         input: {
+            ...(lists.ids.length ? { inputSources: lists.ids } : {}),
+            ...(deliver === 'owner' ? { deliver: 'owner' } : {}),
             inputKeys: Array.isArray(p.inputKeys) ? p.inputKeys : [],
             inputNamespaces: Array.isArray(p.inputNamespaces) ? p.inputNamespaces : undefined,
             prompt,

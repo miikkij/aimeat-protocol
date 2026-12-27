@@ -18,6 +18,8 @@
  * @structure meta · agentsOfMap(map) · DataMapSection({ d })
  * @usage const mod = await import('./sections/datamap.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   2026-12-26 — In the new view the section is called "Data map for developers": the four answers for
+ *     people stand at the top of the app's page (components/data-map/AppDataAnswer.js).
  *   2026-12-24 — A balancing test is approved as the text this page read, says when its register changed
  *     after the approval, and says when the approval took newer details of the app than the test had
  *     (security review portion 52, F-21a5d03c9a, F-df6df630bc and F-56f93b1dca).
@@ -56,7 +58,8 @@ import { Note } from '/components/Note.js';
 import { Action, Actions } from '/components/Action.js';
 import { Space } from '/components/Layout.js';
 import { swallowed } from '/js/swallowed.js';
-import { authHeaders } from '/js/services/auth.js';
+import { authHeaders, getSession } from '/js/services/auth.js';
+import { rememberedView } from '/js/home-view.js';
 import { readHomeAgents } from '/js/services/agent-draft.js';
 import { untieApp } from '/js/services/agent-ties.js';
 import { readBalancingTests, approveBalancingTest, downloadBalancingTest, setOwnerApproves } from '/js/services/balancing-test.js';
@@ -66,7 +69,12 @@ import { t, tOr } from '/js/i18n.js';
 
 const html = htm.bind(h);
 
-export const meta = { id: 'datamap', title: 'dataMap.title', show: () => true };
+/** In the new view the four answers for people stand at the top of the page, so this map says whom it is for. */
+export const meta = {
+  id: 'datamap',
+  get title() { return rememberedView(getSession()?.owner) === 'focus' ? 'dataMap.devTitle' : 'dataMap.title'; },
+  show: () => true,
+};
 
 /** The agents a map's rows name, each once: { name, madeFor }. A row's `agent` is the tie. */
 export function agentsOfMap(map) {

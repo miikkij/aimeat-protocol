@@ -128,7 +128,7 @@ export function HomeJourney({ nextAbove = false } = {}) {
   return html`
     <${Chooser} titleId="home-journey-title" title=${customerNode() ? t('buyerSteps.more') : t('homeJourney.destinationTitle')}
       lead=${t(connected ? 'homeJourney.returning' : 'homeJourney.destinationLead')}>
-      ${customerNode() ? null : html`<${JourneyPath} journey=${journey} connected=${connected} taskShown=${connected ? action : null} showNext=${!nextAbove} />`}
+      ${customerNode() ? null : html`<${JourneyPath} journey=${journey} taskShown=${connected ? action : null} showNext=${!nextAbove} />`}
       ${!connected && html`<${RoadChooser} road=${chosenRoad} onRoad=${setRoad} onMessage=${setMessage} />`}
       ${/* Every task below runs in a connected AI, so before the first connection the page asks only
             which AI the person uses and how to connect it; the road for an AI that cannot connect

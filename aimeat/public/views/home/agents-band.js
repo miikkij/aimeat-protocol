@@ -22,6 +22,7 @@
  *   stateWords(worker)
  * @usage html`<${AgentsBand} data=${homeAgents} navigate=${ctx.navigate} />`
  * @version-history
+ *   2026-12-26 — Approve sends the person's time zone: the approval makes the schedule a proposal names.
  *   2026-12-26 — The new agent's page writes the draft at once only after this press
  *     (js/services/pressed-sentence.js; security review portion 81).
  *   2026-12-12 — An agent's row opens it on the Agents page (/v1/home?agents=1&a=<name>), the one page
@@ -51,6 +52,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { ago } from '/js/format.js';
+import { resolvedTimeZone } from '/js/display-prefs.js';
 import { customerNode } from '/js/site.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
@@ -63,7 +65,7 @@ import { TextField } from '/components/TextField.js';
 import { Action, Loud } from '/components/Action.js';
 import { Mark, Marks } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
-import { cronWordsIn } from '/views/profile/scheduler/cron-words.js';
+import { cronWordsIn } from '/js/cron-words.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { GoalsPart } from './goals-part.js';
 
@@ -170,7 +172,9 @@ export function AgentsBand({ data, navigate }) {
     const name = p.display_name || p.name;
     setBusy(true);
     try {
-      const resp = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(p.id)}/${decision}`, {});
+      const resp = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(p.id)}/${decision}`,
+        // A proposal can carry a rhythm; its hour is on this person's clock (services/schedule/proposal-schedule.ts).
+        decision === 'approve' ? { timezone: resolvedTimeZone() } : {});
       const d = resp?.data;
       const key = decision === 'decline' ? 'declined' : d?.attached ? 'done' : d?.waiting_for_connector ? 'madeWaiting' : 'madeNotRunning';
       setSettled((s) => ({ ...s, [p.id]: tr('profile.agents.new.' + key, '').replaceAll('{name}', name) }));

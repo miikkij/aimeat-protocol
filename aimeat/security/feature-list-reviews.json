@@ -89,7 +89,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:dfc2ccae5401c3a21ecf64de"
+      "digest": "sha256:22d021d3cc2472b53b251267"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-27",
@@ -106,7 +106,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:4ae2ec4828aac3521ba4705d"
+      "digest": "sha256:a2c4998e0d77ee2755243df1"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-27",
@@ -151,7 +151,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:15ffe54c3f5912f2b9e7d92a"
+      "digest": "sha256:e82b268ab7d80bac3f618614"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-27",
@@ -172,7 +172,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:8b93e38997e4816a10bc1732"
+      "digest": "sha256:6408f5e8994a083da011aa3e"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-27",
@@ -953,7 +953,7 @@
       "aimeat/src/services/consent/organism-member-stamp.ts": "d08628b470db8cdd",
       "aimeat/src/services/consent/write.ts": "271280183ff70525",
       "aimeat/src/routes/consent.ts": "e6ea16bc22e119ff",
-      "aimeat/src/routes/app-grants.ts": "614d4d820042e2ad",
+      "aimeat/src/routes/app-grants.ts": "91fd340d95033b2d",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "b088309c42bcf52a",
       "aimeat/src/services/publishing/publish-gate.ts": "7f875f34af07552c",
       "aimeat/src/services/internet-opening/intake-forms.ts": "eb8a75be3ca1f0b3",
@@ -989,7 +989,7 @@
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/storage-files.ts": "9f4ab85c85dec74a",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "e3a2ac559a5adcb4",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "c54958c284cae7e9",
       "aimeat/src/services/memory-bin/sweep.ts": "04cab7a6d96e0b50",
       "aimeat/src/services/schema-lock/rule.ts": "7500dab7d37c1b2c",
       "aimeat/src/services/discovery/librarian.ts": "8122d55bd6ec970b",
@@ -1046,7 +1046,7 @@
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
       "aimeat/src/services/agent/proposals.ts": "7efa5126023370b1",
       "aimeat/src/services/task/start-op.ts": "82f14bd9c529065c",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "e3a2ac559a5adcb4",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "c54958c284cae7e9",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agent-tasks/completion.ts": "1a3fe8afed0b090e",
@@ -1055,7 +1055,7 @@
       "aimeat/src/routes/agent-tasks/helpers.ts": "152e387475340638",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "587ef966a03f7283",
       "aimeat/src/routes/agents/stop-start.ts": "557aaa4ce4fd6f4f",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "79dc2493ac38c4e4",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "990fce4b5bc7d1cf",
       "aimeat/src/routes/agent-webhook.ts": "2e0a20391dc0f92c",
       "aimeat/src/routes/agent-telemetry.ts": "e25da314bc20b788",
       "aimeat/src/routes/connect-tunnel.ts": "9a1daf3d0a6eee2a",
@@ -1064,10 +1064,10 @@
     },
     "8. Automation: schedules, workflows and extensions": {
       "aimeat/src/services/hooks/hooks.ts": "0444eecd9313e7f5",
-      "aimeat/src/mcp/agent-schedules.ts": "1944c37198a045b4",
+      "aimeat/src/mcp/agent-schedules.ts": "8e6e6695cf3dda0e",
       "aimeat/src/services/schedule/actor.ts": "bb58d3acaeb512c4",
       "aimeat/src/services/schedule/agent-task.ts": "c06e3aae8c0b39e2",
-      "aimeat/src/services/schedule/ai-job.ts": "14baef5ff1693be2",
+      "aimeat/src/services/schedule/ai-job.ts": "177ac2865fb1976c",
       "aimeat/src/services/schedule/ai-read.ts": "20defd913e2f9ec9",
       "aimeat/src/services/schedule/catch-up.ts": "700bc515e2e46736",
       "aimeat/src/services/schedule/constraints.ts": "c6e7802641546022",
@@ -1081,21 +1081,24 @@
       "aimeat/src/services/schedule/fire-work.ts": "94faa3b64ccc92bd",
       "aimeat/src/services/schedule/forget.ts": "9cd1671cc5cfb994",
       "aimeat/src/services/schedule/function-job.ts": "0f11b8d9053f01f9",
-      "aimeat/src/services/schedule/instruction-hold.ts": "ac8b3331d48ea564",
+      "aimeat/src/services/schedule/instruction-hold.ts": "da5ff60c099a5776",
       "aimeat/src/services/schedule/internal/agent-task-input.ts": "849d44546ef85db8",
-      "aimeat/src/services/schedule/internal/kind-input.ts": "4a9ffc72cf9fa6ab",
+      "aimeat/src/services/schedule/internal/kind-input.ts": "c39cfe9b017b3e93",
       "aimeat/src/services/schedule/internal/known-to.ts": "8b9579501d8aaccb",
       "aimeat/src/services/schedule/internal/write-types.ts": "6532c378b93449c4",
+      "aimeat/src/services/schedule/node-sources.ts": "6a81b365aee5496f",
       "aimeat/src/services/schedule/occurrences.ts": "441b14ac0e9f88aa",
       "aimeat/src/services/schedule/prompt.ts": "24254de13e962a41",
+      "aimeat/src/services/schedule/proposal-schedule.ts": "3d845738a1f4716b",
       "aimeat/src/services/schedule/remote-jobs.ts": "c25b9e28f01644da",
       "aimeat/src/services/schedule/run-limit.ts": "65dc6f8021cca863",
       "aimeat/src/services/schedule/self-report.ts": "bf0304bdb9fe7f25",
-      "aimeat/src/services/schedule/stored-names.ts": "fbbc29a532f2220b",
+      "aimeat/src/services/schedule/source-ids.ts": "67ab16aec75694a2",
+      "aimeat/src/services/schedule/stored-names.ts": "38cbfa415885df67",
       "aimeat/src/services/schedule/system-fault-report.ts": "4c96a794658618cc",
       "aimeat/src/services/schedule/types.ts": "a99f648ab79a6977",
       "aimeat/src/services/schedule/workflow-timer.ts": "e99ea79dc8bacd6f",
-      "aimeat/src/services/schedule/write.ts": "4c0b68f05b65170d",
+      "aimeat/src/services/schedule/write.ts": "801ed671b4dd7869",
       "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "4d91f79c8fd8b405",
       "aimeat/src/routes/schedules.ts": "228ca04708072fc8",
       "aimeat/src/routes/workflows.ts": "6091dfc73b310f97",

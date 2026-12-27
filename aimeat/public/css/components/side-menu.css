@@ -11,6 +11,9 @@
  *   read, under the component's names (UI consolidation phase 5, a move).
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.8.0 — 2026-12-26 — .side-menu-group--framed and .side-menu-group-framed: a group whose name is a
+ *     framed row with the number of its pages (the settings menu of the new view); a long name takes a
+ *     second line. Additive.
  *   v1.7.1 — 2026-12-24 — Under 900px the open row of the index keeps its own ink on the sun: the strip's
  *     text colour replaced it, 1.54:1 in the dark theme.
  *   v1.7.0 — 2026-11-30 — The column of marks (.side-menu-item--mark, .side-menu-mark-count,
@@ -60,6 +63,16 @@
 
 .side-menu-group { margin-top: 1.1rem; }
 .side-menu-group-title { font-size: 0.66rem; font-weight: var(--font-poster-strong-weight); letter-spacing: calc(var(--shape-tracking-label) * 1.2); text-transform: var(--shape-case-label); color: var(--accent-text); padding: 0 0 0.35rem; border-bottom: var(--shape-frame) solid var(--shape-rule-colour); }
+/* A group whose name is a framed row with the number of its pages (SideMenuGroup framed). */
+/* The extra class keeps the frames close together under a theme that spaces the menu's plain groups. */
+.side-menu .side-menu-group.side-menu-group--framed, .settings-frame-menu .side-menu-group.side-menu-group--framed { margin-top: 0.6rem; }
+.settings-frame-menu .side-menu-item + .side-menu-group.side-menu-group--framed { margin-top: 1rem; }
+.side-menu-group-framed {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; box-sizing: border-box; min-height: 40px; padding: 0.5rem 0.7rem;
+  border: var(--shape-frame) solid var(--shape-frame-colour); border-radius: var(--shape-corner); background: var(--card-bg); color: var(--text);
+  cursor: pointer; font: inherit; font-size: 0.95rem; font-weight: var(--font-poster-strong-weight); text-align: left;
+}
+.side-menu-group-framed:hover { color: var(--accent-text); }
 .side-menu-item {
   display: flex; align-items: center; gap: 0.6rem; width: 100%;
   padding: 0.45rem 0; border: none; border-bottom: 1px solid var(--border); background: none; color: var(--text);
@@ -70,6 +83,8 @@
 /* The one toggle between the basic menu and every tool. Reads as an action, not a tab. */
 .side-menu-more { margin-top: 0.9rem; border-bottom: 0; font-family: var(--font-mono); font-size: 0.8rem; font-weight: 400; color: var(--accent-text); text-decoration: underline; text-underline-offset: 4px; }
 .side-menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A group's own name is read whole: it takes a second line where a row would cut it. */
+.side-menu-group-framed .side-menu-label { white-space: normal; line-height: 1.25; }
 /* The count is the waiting Count (poster.css); its place in the row only. */
 .side-menu-item .poster-count { margin-left: auto; }
 

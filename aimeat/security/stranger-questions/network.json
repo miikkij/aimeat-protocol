@@ -25,6 +25,7 @@
     "POST /v2/mcp/{role}": { "class": "public", "why": "The role is one of a fixed list. The tools a session calls are asked by the kinds." },
     "DELETE /v2/mcp/{role}": { "class": "public", "why": "The role is one of a fixed list. It ends the session whose random id the caller sends." },
     "GET /v1/app-grants/request/{requestId}": { "class": "public", "why": "The consent page reads the request it was opened with, by a random id that only that browser holds." },
+    "GET /v1/app-grants/request/{requestId}/data-answer": { "class": "public", "why": "The same consent page asks what the app of that request does with data, by the same random id. An app the caller may not see answers null, as a missing one does (services/app/person-answer-read.ts; test/unit/data-map-person-answer.test.ts)." },
     "GET /v1/auth/challenge": { "class": "public", "why": "It makes a random challenge for any gaii in the question and looks nothing up." },
     "GET /v1/connections/callback/{issuer}": { "class": "public", "why": "The provider sends the browser back here. The round is found by its random single-use state." },
     "GET /v1/connections/media/{token}/{name}": { "class": "public", "why": "A provider fetches one picture by a random token that ends after a short time. An unknown and an ended token answer alike." },

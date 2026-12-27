@@ -15,11 +15,12 @@
  *   defined here rather than inside HomeView, because HomeView re-renders on every
  *   `aimeat-live-update` and a component whose identity is recreated per render makes Preact
  *   unmount and remount the OPEN dialog, the documented strobe in components/Modal.js.
- * @structure HomeSettingsDialog({ open, onClose, session, showToast, sections, fold }) · SectionsSetting
+ * @structure HomeSettingsDialog({ open, onClose, session, showToast, sections, fold }) · ViewSetting · SectionsSetting
  * @usage
  *   import { HomeSettingsDialog } from '/views/home/settings-dialog.js';
  *   html`<${HomeSettingsDialog} open=${open} onClose=${close} />`
  * @version-history
+ *   2026-12-26: The view of the home, new or current (home.prefs `view`), first in the dialog.
  *   2026-12-02: Sections of the home: each section open or closed and moved up or down, every section
  *     closed or opened at once, and the node's order back (views/home/home-fold.js, home.prefs
  *     `sections` and `sectionOrder`).
@@ -72,6 +73,10 @@ import { SettingsSwitch } from '/components/SettingsSwitch.js';
 import { SwatchPicker } from '/components/SwatchPicker.js';
 import { SettingsDoor } from '/components/SettingsDoor.js';
 import { Hint } from '/components/Hint.js';
+import { Choice } from '/components/Choice.js';
+import { useHomeState } from '/js/home-state.js';
+import { useHomePrefs } from '/js/home-prefs.js';
+import { invalidateShared } from '/js/shared-read.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 
@@ -88,6 +93,35 @@ async function writeHomePrefs(patch, fallback) {
     .catch((e) => { swallowed('home settings: prefs re-read', e); return fallback; });
   await api('/v1/memory', { method: 'POST', body: JSON.stringify({ key: 'home.prefs', value: { ...stored, ...patch }, visibility: 'private' }) })
     .catch((e) => swallowed('home settings: prefs write', e));
+}
+
+/**
+ * Which of the two views the person uses: the new one or the current one. Both show the same data.
+ * Kept in home.prefs `view`, so it follows the account to every device; the home reads its state
+ * again and draws the chosen view at once. Not drawn where the operator decides for everyone
+ * (`view.personal_choice`, src/config/home-view.ts).
+ */
+function ViewSetting() {
+  const { view } = useHomeState();
+  const { writePrefs } = useHomePrefs();
+  const [picked, setPicked] = useState('');
+  if (!view?.personal_choice) return null;
+  const choose = async (value) => {
+    setPicked(value);
+    await writePrefs({ view: value });
+    // The server says which view is on now; a refused write shows as the old choice again.
+    await invalidateShared('home-state', '/v1/home/state');
+    // Another page stands behind the dialog now, so it is seen from its start.
+    window.scrollTo(0, 0);
+    setPicked('');
+  };
+  return html`
+    <${SettingsSection} title=${t('homeView.title')}>
+      <${Choice} ariaLabel=${t('homeView.title')} value=${picked || view.active}
+        options=${[['focus', t('homeView.new')], ['classic', t('homeView.current')]]} onChange=${choose} />
+      <${Hint}>${t('homeView.hint')}<//>
+      <${Hint}>${t('homeView.allDevices')}<//>
+    <//>`;
 }
 
 /**
@@ -224,6 +258,7 @@ export function HomeSettingsDialog({ open, onClose, session, showToast, sections
     <${Modal} open=${open} onClose=${onClose} size="md"
       title=${tr('home.settings.title', 'Home settings')}>
       <${SettingsStack}>
+        <${ViewSetting} />
         ${/* Inside a dialog a section starts the way it does on the page: the slab, a size smaller. */''}
         <${SettingsAccount} title=${t('homeJourney.account')}>
           <${Action} onClick=${() => setPanel('password')}>${t('profile.landing.changePasswordBtn')}<//>

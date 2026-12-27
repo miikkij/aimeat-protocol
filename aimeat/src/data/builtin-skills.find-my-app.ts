@@ -15,6 +15,7 @@
  * @usage
  *   import { FIND_MY_APP_SKILL_ENTRY } from './builtin-skills.find-my-app.js';
  * @version-history
+ *   2026-12-27 — The catalogue's first page in the new view.
  *   v1.1.0 — 2026-12-08 — An organisation's apps: aimeat_app_organism list, and the view orgapps.
  *   v1.0.0 — 2026-11-14 — Initial (wish-omien-sovellusten-l-yt-minen-kun-niit-on-satoja).
  */
@@ -79,9 +80,11 @@ have another person as its responsible person: \`aimeat_app_organism\` with \`li
 
 ## Where it shows on a screen
 
-The App Catalog (\`/v1/appcat\`) shows the same thing: the apps opened most recently at the
+The App Catalog (\`/v1/appcat?view=library\`) shows the same thing: the apps opened most recently at the
 top, and the person's own apps not opened nor changed in six months in a collapsed
 section under the list. A search there looks through all of them. The apps of their
-organisations have a view of their own there (\`/v1/appcat?view=orgapps\`).
+organisations have a view of their own there (\`/v1/appcat?view=orgapps\`). A person who chose the new
+view in Home settings opens \`/v1/appcat\` on a page where they write what they need, and it searches
+their own apps and the shared ones.
 `,
   };

@@ -38,6 +38,8 @@
  *     { message, deliverableKey, pipeline: 'rest.task_complete' }, resolve(req));
  *   if (!done.ok) { … done.status / done.code / done.message … }
  * @version-history
+ *   2026-12-26 — A finished, failed or declined task's event row leads to the task on the home; it led to
+ *     an address whose task no page read (services/home-record/task-address.ts).
  *   2026-12-16 — completeTask, failTask and declineTask move the task only from the status they read
  *     (services/agent-tasks/move.ts); a move another writer got to first answers 409 INVALID_STATE and runs no
  *     event, provenance record or fan-out. The from-lists are task-rules.ts TASK_MOVES_FROM (security
@@ -104,6 +106,7 @@ import { shareFinishedWork } from '../agent/workplace.js';
 import { onGoalTaskSettled } from '../goals/goals-hooks.js';
 import { TASK_MOVES_FROM } from '../agent/task-rules.js';
 import { moveTask } from '../agent-tasks/move.js';
+import { taskHomePath } from '../home-record/task-address.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -173,7 +176,7 @@ export async function afterTaskCompleted(
             kind: 'agent_task_done',
             actorGaii: task.agentGaii,
             subject: id,
-            link: `/v1/profile?tab=agents&task=${encodeURIComponent(id)}`,
+            link: taskHomePath(task.agentGaii, id),
             data: { agent: task.agentGaii.split('#')[0], title: task.title ?? '' },
         }, config);
     })().catch(e => logger.error('recording a finished task for the home feed failed', { taskId: id, error: String(e) }));
@@ -248,7 +251,7 @@ export async function afterTaskFailed(
         kind: 'agent_task_failed',
         actorGaii: task.agentGaii,
         subject: task.id,
-        link: `/v1/profile?tab=agents&task=${encodeURIComponent(task.id)}`,
+        link: taskHomePath(task.agentGaii, task.id),
         data: { agent: task.agentGaii.split('#')[0], title: task.title ?? '' },
     }, deps.config);
     nodeContext().workflow?.onTaskTerminal(task, 'failed')
@@ -576,7 +579,7 @@ export async function declineTask(
         kind: 'agent_task_declined',
         actorGaii: task.agentGaii,
         subject: task.id,
-        link: `/v1/profile?tab=agents&task=${encodeURIComponent(task.id)}`,
+        link: taskHomePath(task.agentGaii, task.id),
         data: { agent: task.agentGaii.split('#')[0], title: task.title ?? '', reason: why.slice(0, 280) },
     }, deps.config);
     // The step a workflow dispatched this task for has ended; the engine judges it by its output.

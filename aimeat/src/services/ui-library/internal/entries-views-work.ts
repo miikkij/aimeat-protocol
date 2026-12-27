@@ -7,6 +7,8 @@
  * @structure WORK_VIEW_ENTRIES
  * @usage import { WORK_VIEW_ENTRIES } from './entries-views-work.js';
  * @version-history
+ *   v1.4.0 — 2026-12-26 — AppDataAnswer: where one app stores a person's data, who sees it, what goes
+ *     elsewhere and what stays (components/data-map/AppDataAnswer.js).
  *   v1.3.1 — 2026-12-06 — Week rhythm: the last-run head goes with its column on a narrow screen.
  *   v1.3.0 — 2026-12-05 — Workflow flow: a workflow as a lane diagram (components/WorkflowFlow.js).
  *   v1.2.1 — 2026-11-15 — EcoAutomation's note names a job's actions, not its doors.
@@ -330,6 +332,29 @@ export const WORK_VIEW_ENTRIES: UiEntryWritten[] = [
             legend: [{ kind: 'event', label: 'Workspace event' }, { kind: 'auto', label: 'Agent' }, { kind: 'human', label: 'Person' }],
         },
         note: 'Added on 2026-12-05 for the Workflows page, beside Workflow steps: the same workflow drawn as lanes.',
+    },
+    {
+        id: 'app-data-answer', name: 'AppDataAnswer', kind: 'component', status: 'active',
+        summary: 'Where one app stores a person\'s data, who sees it, what goes elsewhere and what happens when the person ends the permission. First a picture of the way the data goes: you, the app, the place on the sun ground and the readers, with an arrow between them, and under the app a dashed box with whoever gets something elsewhere. Then the four answers as named rows in the Object box, and a grey line with the date of the maker\'s statement and the way to the full data map. Where the part is narrow the boxes stand under each other.',
+        module: '/components/data-map/AppDataAnswer.js', sheet: '/css/components/app-data-answer.css',
+        data: {
+            shape: 'AppDataAnswer({ owner, app, answer, bare, newTab })',
+            fields: {
+                owner: 'the app owner\'s account name', app: 'the app\'s filename, or "owner/filename"',
+                answer: 'the person_answer the server made (GET /v1/datamap/apps/{owner}/{file}, /v1/datamap/connected, or the consent request\'s data-answer). Left out: the component reads it itself; null: nothing is drawn',
+                bare: 'no heading of its own: the place around it has one',
+                newTab: 'the full data map opens in a tab of its own, for a window that must stay open',
+            },
+        },
+        useFor: ['Show a person, before they connect an app or while they use it, what happens to the data they give it.'],
+        variants: [
+            { name: 'stated', prop: 'answer.stated', class: 'data-flow-node--place', when: 'the maker has written a data map: the place on the sun ground' },
+            { name: 'not told', prop: 'answer.stated=false', class: 'data-flow-node--untold', when: 'the maker has not told the place or the readers: a dashed box with grey words' },
+            { name: 'goes elsewhere', prop: 'answer.flow.outside', class: 'data-flow-node--out', when: 'somebody outside gets something: AI, a mail\'s receiver, a connected account' },
+            { name: 'bare', prop: 'bare', when: 'the place around it has the heading (the consent question, an opened row)' },
+        ],
+        example: { owner: 'alice', app: 'notes.html' },
+        note: 'Added on 2026-12-26. Every sentence comes from the server (src/services/data-map/person-answer.ts), so the consent question, the app\'s page, the Data wallet and the person\'s own AI say the same words. The maker\'s map for developers is DataMap.',
     },
     {
         id: 'morsel-flow', name: 'Morsel flow', kind: 'component', status: 'active',

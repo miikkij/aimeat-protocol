@@ -23,6 +23,8 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-26 — The approval makes the schedule the proposal names, or the one the body names, and
+ *     answers with `schedule`: only the new-agent page made one, so an agent approved elsewhere ran once.
  *   2026-12-25 — An approved agent is stored while its account stands (services/account/late-write.ts;
  *     security review portion 58, F-041e263869).
  *   2026-12-22 — An approval of a removed agent's proposal records nobody as the one who registered the new
@@ -104,6 +106,8 @@ import { executeHooks } from '../../services/hooks/hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { giveFirstRun } from '../../services/task/agent-first-run.js';
+import { askedSchedule, makeProposalSchedule } from '../../services/schedule/proposal-schedule.js';
+import { callerOf } from '../../middleware/caller.js';
 import { withDefaultOffer, firstRequestOf } from '../../services/agent/default-offer.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { checkLlmChoice, writeLlmChoice } from '../../services/crews/menu.js';
@@ -312,6 +316,14 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     const taskStart: 'automatic' | 'confirm' | undefined = askedStart === 'confirm' ? 'confirm'
       : mayLoosen ? 'automatic' : undefined;
 
+    // WHEN IT WORKS. The proposal's own rhythm unless the body names another one or none. Read before
+    // any write, so a rhythm or a time zone the node cannot read is refused with nothing created.
+    const rhythm = askedSchedule(req.body, proposal);
+    if (!rhythm.ok) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', rhythm.message));
+      return;
+    }
+
     // WHICH MODEL, when the owner picked one for this agent on the approval (`llm_choice`). Checked
     // before any write, as the connector is: a choice the node would not store is refused with
     // nothing created. `null` or absent means no choice, and the owner's default or the agent's
@@ -510,6 +522,11 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
         })
       : null;
 
+    // ── Its work, from now on, when a rhythm was asked for (services/schedule/proposal-schedule.ts) ──
+    const schedule = await makeProposalSchedule({ storage, config }, callerOf(req, config.nodeId, storage), {
+      name: proposal.name, displayName: proposal.display_name, purpose: proposal.purpose,
+    }, rhythm.asked);
+
     fireHook(config, storage, 'post_agent_registration', { gaii, owner, via: 'proposal' });
     void recordAccountEvent(storage, {
       ownerGhii: `${owner}@${config.nodeId}`,
@@ -551,6 +568,9 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       first_run: firstRun === null ? null
         : firstRun.ok ? { task_id: firstRun.task_id, started: firstRun.started }
           : { task_id: null, started: false, problem: { code: firstRun.code, message: firstRun.message } },
+      // The schedule this approval made; null when no rhythm was asked for; `problem` when it was
+      // asked for and could not be made.
+      schedule,
       next_step: nextStep(proposal.display_name, !!proposal.crew_def, enrolment.ok,
         !enrolment.ok && NO_CONNECTOR.has(enrolment.code), enrolment.ok ? undefined : { code: enrolment.code, message: enrolment.message },
         proposal.crew_file === true),

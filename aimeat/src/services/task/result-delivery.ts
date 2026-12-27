@@ -26,9 +26,13 @@
  *   the node sends mail, the owner has one, and the deliverable's classification lets it leave the node
  *   (the same leave() check the automation report makes). A result with no words sends nothing.
  * @structure DELIVERY_SCOPE · deliveryScopeEntry(timezone) · withDeliver(kind, input, deliver) ·
- *   deliveringSchedule(storage, task) · deliverTaskResult(storage, config, task, message)
+ *   deliveringSchedule(storage, task) · deliverTaskResult(storage, config, task, message) ·
+ *   deliverScheduleAnswer(storage, config, job, maker, record)
  * @usage void deliverTaskResult(storage, config, task, message).catch(…);
  * @version-history
+ *   2026-12-26 — An `ai` schedule may deliver its answer too (deliverScheduleAnswer); both go through sendToOwner.
+ *   2026-12-26 — resultOf and withoutHeading are exported: the home's rows say a result's first sentence
+ *     (services/home/feed-results.ts).
  *   2026-12-26 — plainText reads the links in one pass (utils/markdown-link.ts) and a run of spaces once
  *     (security review portion 65).
  *   2026-12-23 — The lines about a result that was not mailed, in the approved words.
@@ -58,6 +62,8 @@ import { nodeContext } from '../node/context.js';
 import { mailOwnerFrom, ownerMailLimitReached } from '../notifications/create.js';
 import { notificationEmailUnverified } from '../email/owner-mail-address.js';
 import { displayPrefsFor, formatForPerson, type DisplayPrefs } from '../display-prefs.js';
+import type { NotifSource } from '../notifications/settings.js';
+import { serverWorkPath, taskHomePath } from '../home-record/task-address.js';
 import { logger } from '../../utils/logger.js';
 import { replaceLinks } from '../../utils/markdown-link.js';
 
@@ -78,12 +84,18 @@ export function deliveryScopeEntry(timezone?: string): AgentTaskScope {
 
 /**
  * A schedule's input with `deliver` set: 'owner' (the node hands each finished task's result over) or
- * 'none' (the agent alone), on an agent_task schedule only. The rest of the input stays as it was.
+ * 'none' (the agent alone), on an agent_task schedule, or on an ai schedule for its answer. The rest of
+ * the input stays as it was.
  */
 export function withDeliver(kind: string, input: unknown, deliver: unknown):
   { ok: true; input: Record<string, unknown> } | { ok: false; message: string } {
-  if (kind !== 'agent_task' || (deliver !== 'owner' && deliver !== 'none')) {
-    return { ok: false, message: 'deliver is "owner" or "none", on an agent_task schedule only.' };
+  if ((kind !== 'agent_task' && kind !== 'ai') || (deliver !== 'owner' && deliver !== 'none')) {
+    return { ok: false, message: 'deliver is "owner" or "none", on an agent_task or an ai schedule only.' };
+  }
+  if (kind === 'ai') {
+    const { deliver: _was, ...rest } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+    void _was;
+    return { ok: true, input: { ...rest, ...(deliver === 'owner' ? { deliver: 'owner' } : {}) } };
   }
   const cur = (input && typeof input === 'object' ? input : {}) as { taskTemplate?: Record<string, unknown> };
   const { deliver: _old, ...tmpl } = cur.taskTemplate ?? {};
@@ -111,7 +123,7 @@ function dayOf(prefs: DisplayPrefs, iso: string, locale: string, timezone?: stri
 }
 
 /** A record's value as text, or ''. */
-function textOf(v: unknown): string {
+export function textOf(v: unknown): string {
   if (typeof v === 'string') return v;
   if (v && typeof v === 'object') {
     const o = v as Record<string, unknown>;
@@ -124,7 +136,7 @@ function textOf(v: unknown): string {
  * The result: the deliverable record when it has words (with the record, which the email's
  * classification check needs), else the completion message.
  */
-async function resultOf(storage: Storage, task: AgentTaskRecord, message?: string): Promise<{ text: string; record: MemoryRecord | null }> {
+export async function resultOf(storage: Storage, task: AgentTaskRecord, message?: string): Promise<{ text: string; record: MemoryRecord | null }> {
   if (task.deliverableKey) {
     const rec = await storage.getMemory(task.agentGaii, task.deliverableKey).catch((err: Error) => {
       logger.warn(`[delivery] the deliverable of task ${task.id} could not be read: ${err.message}`);
@@ -164,7 +176,7 @@ export function plainText(text: string): string {
 }
 
 /** The body with a leading heading line (Markdown # or a whole **bold** line) taken off. */
-function withoutHeading(text: string): string {
+export function withoutHeading(text: string): string {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   while (lines.length && !lines[0].trim()) lines.shift();
   const first = (lines[0] ?? '').trim();
@@ -207,6 +219,89 @@ const LIMIT_LINE: Record<string, (agent: string, n: number) => string> = {
     + 'Todos los resultados siguen apareciendo en tus notificaciones. Quien gestiona este servicio puede cambiar el límite en la página Configuración: "Correos por agente o aplicación al día" (0 quita el límite).',
 };
 
+/** One finished result on its way to its owner. `what` names it in the log. */
+interface Delivery {
+  what: string; ownerGhii: string; title: string; at: string; timezone?: string;
+  text: string; record: MemoryRecord | null; link: string; source: NotifSource;
+}
+
+/** An agent as a sender (notifications/create.ts names one the same way), so the owner's settings for it apply. */
+const agentSource = (gaii: string): NotifSource => ({ kind: 'agent', name: gaii.includes('#') ? gaii.split('#')[0] : gaii, id: gaii });
+
+/** The result into the owner's notifications, and by email when it may leave the node. */
+async function sendToOwner(storage: Storage, config: AimeatConfig, d: Delivery): Promise<void> {
+  const { ownerGhii, source } = d;
+  const body = withoutHeading(d.text).slice(0, MAX_BODY);
+  const bellText = plainText(body);
+  if (!body) {
+    logger.warn(`[delivery] ${d.what} finished with no result to deliver`);
+    return;
+  }
+  const ghii = await storage.getGHII(ownerGhii).catch((err: Error) => {
+    logger.warn(`[delivery] the owner of ${d.what} could not be read: ${err.message}`);
+    return null;
+  });
+  const locale = ghii?.locale || config.siteLinks?.defaultLocale || 'en';
+  const prefs = await displayPrefsFor(storage, ownerGhii);
+  const heading = `${d.title} – ${dayOf(prefs, d.at, locale, d.timezone)}`;
+  const mail = nodeContext().email;
+  // The result is mailed only to an address the owner confirmed (owner-mail-address.ts). When the
+  // address is not confirmed, the bell says so and where to confirm it.
+  const unverified = !!mail?.enabled && notificationEmailUnverified(ghii);
+  const excerpt = bellText.length > BELL_EXCERPT ? `${bellText.slice(0, BELL_EXCERPT)}…` : bellText;
+  const sender = `${source.kind}:${source.id ?? source.name}`;
+  // A mail this result would have caused past the sender's daily limit: the bell says so and why.
+  const limitHit = !!mail?.enabled && !unverified && !!ghii?.notificationEmail
+    ? ownerMailLimitReached(config, ownerGhii, sender) : 0;
+  const note = unverified ? (UNVERIFIED_LINE[locale] ?? UNVERIFIED_LINE.en)
+    : limitHit ? (LIMIT_LINE[locale] ?? LIMIT_LINE.en)(source.name, limitHit) : '';
+  const told = await notify(storage, ownerGhii, {
+    type: 'agent_result', title: heading,
+    body: note ? `${excerpt}\n\n${note}` : excerpt,
+    link: d.link,
+    source,
+  });
+  if (told.muted) {
+    logger.info(`[delivery] ${d.what}: the owner muted ${source.name}, so neither the bell nor the email`);
+    return;
+  }
+
+  if (!mail?.enabled || !ghii?.notificationEmail) {
+    logger.info(`[delivery] ${d.what}: in the bell only (${!mail?.enabled ? 'no mail on this node' : 'the owner has no notification address'})`);
+    return;
+  }
+  if (!await mayEmail(storage, config, ownerGhii, d.record)) {
+    logger.info(`[delivery] ${d.what}: in the bell only (its classification keeps it inside the node)`);
+    return;
+  }
+  // The same path, address check and per-sender daily limit as an agent's own mailed notices.
+  const sent = await mailOwnerFrom(storage, config, ownerGhii, sender, heading, body);
+  if (sent !== 'sent') logger.info(`[delivery] ${d.what}: the email was not sent (${sent})`);
+}
+
+/**
+ * Hand the answer of an `ai` schedule that says `deliver: "owner"` to its owner, sent as what made the
+ * schedule: the owner's own comes from AIMEAT, an agent's or an app's under its name, so the owner can
+ * mute it. The caller has asked the maker's permission. Never throws: the answer is stored already.
+ */
+export async function deliverScheduleAnswer(
+  storage: Storage, config: AimeatConfig, job: ScheduledJobRecord,
+  maker: { principal: string; isOwner: boolean; roles: readonly string[]; appRef?: string }, record: MemoryRecord | null,
+): Promise<void> {
+  try {
+    const source: NotifSource = maker.isOwner ? { kind: 'aimeat', name: 'AIMEAT' }
+      : maker.appRef ? { kind: 'app', name: maker.appRef.split('/').pop() ?? maker.appRef, id: maker.appRef }
+        : maker.roles.includes('ecosystem') ? { kind: 'ecosystem', name: maker.principal, id: maker.principal }
+          : agentSource(maker.principal);
+    await sendToOwner(storage, config, {
+      what: `schedule ${job.id}`, ownerGhii: job.ownerScope!, title: job.displayName || job.name, at: new Date().toISOString(),
+      ...(job.timezone ? { timezone: job.timezone } : {}), text: textOf(record?.value), record, link: serverWorkPath(job.id), source,
+    });
+  } catch (err) {
+    logger.error('[delivery] delivering a schedule\'s answer failed', { scheduleId: job.id, error: String(err) });
+  }
+}
+
 /** Hand a scheduled task's result to its owner, when its schedule said so. Never throws. */
 export async function deliverTaskResult(
   storage: Storage, config: AimeatConfig, task: AgentTaskRecord, message?: string,
@@ -216,59 +311,11 @@ export async function deliverTaskResult(
     if (!job) return;
     const entry = (task.scope ?? []).find((s) => s.name === DELIVERY_SCOPE && s.value === 'owner');
     const result = await resultOf(storage, task, message);
-    const body = withoutHeading(result.text).slice(0, MAX_BODY);
-    const bellText = plainText(body);
-    if (!body) {
-      logger.warn(`[delivery] task ${task.id} finished with no result to deliver`);
-      return;
-    }
-    const ownerGhii = task.ownerGaii;
-    const ghii = await storage.getGHII(ownerGhii).catch((err: Error) => {
-      logger.warn(`[delivery] the owner of task ${task.id} could not be read: ${err.message}`);
-      return null;
+    await sendToOwner(storage, config, {
+      what: `task ${task.id}`, ownerGhii: task.ownerGaii, title: task.title, at: task.completedAt ?? task.createdAt,
+      timezone: job.timezone ?? (entry ? zoneOf(entry) : undefined), text: result.text, record: result.record,
+      link: taskHomePath(task.agentGaii, task.id), source: agentSource(task.agentGaii),
     });
-    const locale = ghii?.locale || config.siteLinks?.defaultLocale || 'en';
-    const prefs = await displayPrefsFor(storage, ownerGhii);
-    const heading = `${task.title} – ${dayOf(prefs, task.completedAt ?? task.createdAt, locale, job.timezone ?? (entry ? zoneOf(entry) : undefined))}`;
-    const mail = nodeContext().email;
-    // The result is mailed only to an address the owner confirmed (owner-mail-address.ts). When the
-    // address is not confirmed, the bell says so and where to confirm it.
-    const unverified = !!mail?.enabled && notificationEmailUnverified(ghii);
-    const excerpt = bellText.length > BELL_EXCERPT ? `${bellText.slice(0, BELL_EXCERPT)}…` : bellText;
-
-    // The agent's result, sent as that agent (notification-create.ts names an agent the same way): the
-    // owner's settings for that agent apply, mute included, as they do to its own notices.
-    const agentName = task.agentGaii.includes('#') ? task.agentGaii.split('#')[0] : task.agentGaii;
-    const source = { kind: 'agent' as const, name: agentName, id: task.agentGaii };
-    // A mail this result would have caused past the agent's daily limit: the bell says so and why.
-    const limitHit = !!mail?.enabled && !unverified && !!ghii?.notificationEmail
-      ? ownerMailLimitReached(config, ownerGhii, `${source.kind}:${source.id}`) : 0;
-    const note = unverified ? (UNVERIFIED_LINE[locale] ?? UNVERIFIED_LINE.en)
-      : limitHit ? (LIMIT_LINE[locale] ?? LIMIT_LINE.en)(agentName, limitHit) : '';
-    const told = await notify(storage, ownerGhii, {
-      type: 'agent_result', title: heading,
-      body: note ? `${excerpt}\n\n${note}` : excerpt,
-      // The task itself on the home (views/home/agent-work.js reads agent and work); `?tab=agents&task=`
-      // was read by no page, so the press opened the list of agents.
-      link: `/v1/home?agent=${encodeURIComponent(agentName)}&work=${encodeURIComponent(task.id)}`,
-      source,
-    });
-    if (told.muted) {
-      logger.info(`[delivery] task ${task.id}: the owner muted ${agentName}, so neither the bell nor the email`);
-      return;
-    }
-
-    if (!mail?.enabled || !ghii?.notificationEmail) {
-      logger.info(`[delivery] task ${task.id}: in the bell only (${!mail?.enabled ? 'no mail on this node' : 'the owner has no notification address'})`);
-      return;
-    }
-    if (!await mayEmail(storage, config, ownerGhii, result.record)) {
-      logger.info(`[delivery] task ${task.id}: in the bell only (its classification keeps it inside the node)`);
-      return;
-    }
-    // The same path, address check and per-sender daily limit as the agent's own mailed notices.
-    const sent = await mailOwnerFrom(storage, config, ownerGhii, `${source.kind}:${source.id}`, heading, body);
-    if (sent !== 'sent') logger.info(`[delivery] task ${task.id}: the email was not sent (${sent})`);
   } catch (err) {
     // Never in the way of a completion: the result is on the task either way.
     logger.error('[delivery] delivering a task result failed', { taskId: task.id, error: String(err) });

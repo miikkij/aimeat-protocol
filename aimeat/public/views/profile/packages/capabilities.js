@@ -19,7 +19,7 @@ import { h } from 'preact';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { areaLine } from '/js/consent-vocab.js';
-import { cronWords } from '/views/profile/scheduler/cron-words.js';
+import { cronWords } from '/js/cron-words.js';
 import { x, isSystem } from './frame.js';
 
 const html = htm.bind(h);

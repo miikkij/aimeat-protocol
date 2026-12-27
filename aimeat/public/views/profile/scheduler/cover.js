@@ -80,7 +80,7 @@ import { WeekRhythm } from '/components/WeekRhythm.js';
 import { JobChips } from '/components/JobChips.js';
 import SchedulerCalendar from '../scheduler-calendar.js';
 import { formatUntil } from '../schedule-item.js';
-import { cronWords, cronWordsFor } from './cron-words.js';
+import { cronWords, cronWordsFor } from '/js/cron-words.js';
 import { kindOf, nameOf, dayLabel } from './model.js';
 import { CreateForm } from './create-form.js';
 import { renderDetail } from './detail.js';

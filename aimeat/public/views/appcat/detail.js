@@ -36,6 +36,10 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-26 — In the new view (js/home-view.js) the layer starts with focus-detail.js: the name, who
+ *     can open the app, Share, Open, the wish box and one line of links. The page as it was stands
+ *     under it, unchanged, once the person presses a link there or the address names a section. The
+ *     current view and a visitor see no difference (Jouni, 2026-12-26).
  *   2026-12-20 — The section "Roles in Central services" (sections/msc-roles.js), after Organisation:
  *     what each person may do in the Central services the app calls, for its owner and organism managers.
  *   2026-12-15 — The section "Microservices Central" (sections/msc.js), after "Application data": the
@@ -114,6 +118,9 @@ import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { DetailHead, DetailBand } from '/views/appcat/detail-head.js';
 import { GROUPS, SECTION_IDS as GROUPED_IDS, attentionOf } from '/views/appcat/detail-groups.js';
 import { kunto } from '/views/appcat/model.js';
+import { useHomeView } from '/js/home-view.js';
+import { Stack } from '/components/Layout.js';
+import { FocusStart } from './focus-detail.js';
 
 const html = htm.bind(h);
 
@@ -178,6 +185,8 @@ function loadSections() {
 }
 
 const DOM_ID = (id) => 'appcat-sec-' + id;
+/** Where the full page starts under the new view's start; a place to scroll to, never a section's id. */
+const FULL = 'full-page';
 const two = (n) => (n < 10 ? '0' : '') + n;
 
 /** A section that throws draws nothing; the rest of the detail stands. */
@@ -199,6 +208,9 @@ export function Detail({ app, onClose }) {
   return html`<${DetailView} given=${given} onClose=${onClose || closeDetail} />`;
 }
 
+/** The section a link opens the detail at (`?section=feedback`), or null. */
+const namedSection = () => (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('section') : null);
+
 /** The working-copy state before an app's own has been opened (one render, while openApp runs). */
 const BLANK = { ref: '', owner: '', b64: null, bytes: 'loading', hasWork: false, savedAt: null, proposal: null, proposalNote: '',
   checkpoints: null, ckBusy: false, ai: null, aboutEditing: false, versionsTick: 0, shotAt: 0, version: 0 };
@@ -216,6 +228,11 @@ function DetailView({ given, onClose }) {
   const [legal, setLegal] = useState(null);
   const bodyRef = useRef(null);
   const scrollRef = useRef(null);
+  // The new view starts with a page of its own (focus-detail.js), and the full page stands under it
+  // for the app named here: once the person opens it, or when the address names a section.
+  const focus = useHomeView(me) === 'focus';
+  const [fullFor, setFullFor] = useState(() => (namedSection() ? ref : ''));
+  const full = !focus || fullFor === ref;
 
   useEffect(() => { loadSections().then(() => setLoaded((n) => n + 1)); }, []);
   // Opening an app: its bytes, working copy, checkpoints and AI key, and the listing read again (F115).
@@ -331,12 +348,12 @@ function DetailView({ given, onClose }) {
   const groups = order.map((g) => ({ ...g, mods: g.ids.map((id) => modules[id]).filter((mod) => mod && shows(mod, d)) }))
     .filter((g) => g.mods.length);
   const visible = groups.flatMap((g) => g.mods.map((mod) => ({ mod, group: g })));
-  visible.forEach(({ mod }) => ids.push(DOM_ID(mod.meta.id)));
+  if (full) visible.forEach(({ mod }) => ids.push(DOM_ID(mod.meta.id)));
   const rail = useDetailRail(bodyRef, ids, ref);
   scrollRef.current = rail.scrollToId;
   // A link may open the detail at one section, `?section=feedback` (services/app/feedback-notice.ts):
   // brought up once it shows, and taken off the address so a reload does not jump again.
-  const wantedSection = useRef(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('section') : null);
+  const wantedSection = useRef(namedSection());
   useEffect(() => {
     const id = wantedSection.current;
     if (!id || !visible.some(({ mod }) => mod.meta.id === id)) return;
@@ -348,6 +365,13 @@ function DetailView({ given, onClose }) {
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   });
   const total = two(visible.length);
+  // From the new view's start: `id` opens the full page at that section, '' opens and closes it.
+  const openFull = (id) => {
+    if (!id && full) { setFullFor(''); return; }
+    setFullFor(ref);
+    // Brought up again as the sections above it load their own content and grow.
+    for (const ms of [0, 700, 1600]) setTimeout(() => d.scrollTo(id || FULL), ms);
+  };
 
   let n = 0;
   const railGroups = groups.map((g) => ({
@@ -363,14 +387,18 @@ function DetailView({ given, onClose }) {
   const railNode = html`<${Rail} ...${railData} />`;
 
   // The toolbar (F57, F124): the icon, the name, and the pencil into the About editor while it is shut.
+  // The rail's column stays while the full page is closed, so opening it moves nothing under the reader.
+  // In the new view an address that names no list has the first page under this layer (appcat.js).
+  const fromStart = focus && !/[?&](view|q|filter)=/.test(location.search);
   return html`<${Overlay} normalLeading smallWords belowBar label=${meta.name} glyph=${meta.icon} title=${meta.name}
-      onEdit=${work.aboutEditing || !isOwn ? null : () => setAboutEditing(true)} editLabel=${x('detail.editDetails')}
-      back=${{ label: '← ' + x(isOwn ? 'view.library' : isBuilder ? 'view.building' : 'view.community'), onClick: onClose }} onClose=${onClose}
-      closeLabel=${x('common.close')} rail=${railNode} bodyRef=${bodyRef}>
-    <${DetailHead} d=${d} />
-    <${DetailBand} d=${d} />
-    ${visible.length ? railFold([railData]) : null}
-    ${visible.map(({ mod, group }, i) => {
+      onEdit=${work.aboutEditing || !isOwn ? null : () => { setAboutEditing(true); if (focus) openFull('about'); }} editLabel=${x('detail.editDetails')}
+      back=${{ label: '← ' + x(fromStart ? 'focus.view' : isOwn ? 'view.library' : isBuilder ? 'view.building' : 'view.community'), onClick: onClose }} onClose=${onClose}
+      closeLabel=${x('common.close')} rail=${full ? railNode : html`<${Stack} />`} bodyRef=${bodyRef}>
+    ${focus ? html`<${FocusStart} key=${ref} d=${d} shown=${visible.map(({ mod }) => mod.meta.id)} open=${full} onOpen=${openFull} />` : null}
+    ${focus && full ? html`<${Stack} id=${DOM_ID(FULL)} above="section" />` : null}
+    ${full ? html`<${DetailHead} d=${d} /><${DetailBand} d=${d} />` : null}
+    ${full && visible.length ? railFold([railData]) : null}
+    ${full && visible.map(({ mod, group }, i) => {
       const Body = mod.default;
       const doors = typeof mod.meta.doors === 'function' ? mod.meta.doors(d) : null;
       return html`<${Section} key=${ref + ':' + mod.meta.id} id=${DOM_ID(mod.meta.id)} first=${i === 0}

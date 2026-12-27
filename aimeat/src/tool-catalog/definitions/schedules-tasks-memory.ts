@@ -6,6 +6,7 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-12-27 — aimeat_memory_write's tags state their limit.
+ *   2026-12-26 — aimeat_schedule_create takes input_sources; `deliver` is for an ai schedule too.
  *   2026-12-26 — aimeat_agent_workplace_set says when a move waits for a team's lead (security review portion 80).
  *   2026-12-26 — aimeat_memory_write's ttl_hours takes null for no end and says its limits (security review U8, C3 and C4).
  *   2026-12-25 — aimeat_workflow_save says a save that sets costCapMorsels is refused.
@@ -140,6 +141,7 @@ import { MEMORY_LIST_MAX_LIMIT } from '../../models/tool-input-vocabulary.js';
 import { INPUT_LIMITS, documentText } from '../../models/input-limits.js';
 import { z } from 'zod';
 import { memoryWriteVisibilitySchema } from '../../utils/visibility-words.js';
+import { NODE_SOURCE_IDS } from '../../data/schedule-node-sources.js';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 import { workflowRunLogTools } from './workflow-run-log.js';
@@ -186,6 +188,7 @@ export const schedulesTasksMemoryTools = [
             purpose: { type: 'string', description: 'Why this runs (shown to the owner).' },
             prompt: { type: 'string', description: 'ai: instruction applied to the input memory values.' },
             input_keys: { type: 'array', description: 'ai: owner memory keys fed in as context. Each one goes to the model provider, so a key naming a record this node keeps for itself (an AI key, a payout setting, a spend limit) is refused with RESERVED_KEY.', zod: z.array(z.string().max(INPUT_LIMITS.key)) },
+            input_sources: { type: 'array', description: 'ai: lists of this server each run reads fresh and gives the model beside input_keys: "team_waiting" (what waits for the owner in their teams; needs organism:read) and "late_invoices" (the owner\x27s unpaid invoices past their due date; needs finance:read).', zod: z.array(z.enum(NODE_SOURCE_IDS)) },
             output_key: { type: 'string', description: 'ai: memory key for the result (auto-generated if omitted). A record this node keeps for itself is refused with RESERVED_KEY. A record there already that no AI wrote is replaced only when you hold memory:write-as-owner; without it, name a new key.' },
             task_title: { type: 'string', description: 'agent_task: title of the task created each fire.' },
             extension_name: { type: 'string', description: 'extension: installed extension name.' },
@@ -193,7 +196,7 @@ export const schedulesTasksMemoryTools = [
             input: { type: 'object', description: 'refinery: { prefix }, the definition to run. extension: the action\'s own parameters, passed on every fire. Without this the action runs on its built-in defaults, which is rarely what a schedule is for: the AI Music Charts radar searched the same thirty terms every night for six days and added nothing, while the same action given a wider term list found sixty-three tracks it had never seen.' },
             instance_id: { type: 'string', description: 'extension: run the action on one named instance of the extension rather than the default one.' },
             task_description: { type: 'string', description: 'agent_task: the instruction for each created task.' },
-            deliver: { type: 'string', enum: ['owner'], description: 'agent_task: "owner" makes the node send each finished task\x27s result to the owner itself (the bell, and email when the owner has a notification address), with the date written by the node. Use it when the person was promised the result, so it does not depend on the agent calling a tool.' },
+            deliver: { type: 'string', enum: ['owner'], description: 'agent_task: "owner" makes the node send each finished task\x27s result to the owner itself (the bell, and email when the owner has a notification address), with the date written by the node. Use it when the person was promised the result, so it does not depend on the agent calling a tool. ai: "owner" sends each run\x27s answer the same way, and needs notifications:send.' },
             model: { type: 'string', description: '' },
             system_prompt: { type: 'string', description: '' },
             target_agent: { type: 'string', description: 'agent_task only: target agent name (defaults to yourself; must be same owner).' },
@@ -231,7 +234,7 @@ export const schedulesTasksMemoryTools = [
             timezone: { type: 'string', description: 'New IANA timezone.' },
             display_name: { type: 'string', description: 'New label.' },
             prompt: { type: 'string', description: 'New prompt: an ai schedule\x27s instruction, or the description of the task an agent_task schedule creates.' },
-            deliver: { type: 'string', enum: ['owner', 'none'], description: 'agent_task only: "owner" makes the node send each finished task\x27s result to the owner; "none" leaves it to the agent.' },
+            deliver: { type: 'string', enum: ['owner', 'none'], description: 'agent_task and ai: "owner" makes the node send each finished task\x27s result, or each answer of the ai schedule (needs notifications:send), to the owner; "none" stops that.' },
             // The fields below are the ones PATCH /v1/schedules/:id takes on workflow:write
             // (structure programme 2026-11, unit 3b); updateScheduleRecord checks them for both callers.
             purpose: { type: 'string', description: 'Why this runs, shown to the owner.', zod: z.string().max(500) },

@@ -10,6 +10,7 @@
  * @structure USE_OF — { [entryId]: UiUse[] }
  * @usage import { USE_OF } from './entries-use.js';
  * @version-history
+ *   v1.83.0 — 2026-12-26 — AppDataAnswer, the four answers about an app's data: view, explain.
  *   v1.82.0 — 2026-12-24 — The parts of a page that compares things (appcat's Statistics): series-dot,
  *     compare-bar, compare-lines, compare-map, spark and split-bars.
  *   v1.81.0 — 2026-12-13 — The guided tour (page-tour): explain, navigate, open.
@@ -211,7 +212,7 @@ export const USE_OF: Record<string, UiUse[]> = {
     'slot-bars': ['count', 'compare', 'view'], 'world-map': ['count', 'compare', 'view', 'pick'], 'world-map-model': ['count'],
     'series-dot': ['compare', 'view'], 'compare-bar': ['compare', 'pick'], 'compare-lines': ['compare', 'count', 'view'],
     'compare-map': ['compare', 'count', 'view'], spark: ['compare', 'view'], 'split-bars': ['compare', 'count', 'view'],
-    'data-map': ['view', 'explain'], 'day-window': ['pick'], 'list-tones': ['list', 'view'], modal: ['confirm', 'edit'],
+    'data-map': ['view', 'explain'], 'app-data-answer': ['view', 'explain'], 'day-window': ['pick'], 'list-tones': ['list', 'view'], modal: ['confirm', 'edit'],
     // The shapes of poster.css
     'page-title': ['explain'], section: ['layout'], panel: ['layout'], row: ['layout', 'list'], label: ['explain'],
     action: ['act', 'navigate', 'pick'], slab: ['act'], icon: ['act'], 'menu-row': ['pick', 'act'], 'box-shape': ['view'], frame: ['view'], record: ['view', 'open'], 'choice-shape': ['pick'],

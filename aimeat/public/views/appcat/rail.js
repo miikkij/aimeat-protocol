@@ -6,9 +6,11 @@
  *   page's name with its 📚, the three views with their counts, the state rows and the "Something
  *   missing" rows (the own list only), and the tags of the list on screen with their counts, folded
  *   after eight. Drawn with the SideMenu in its index tone; this file gives data and never a class.
- * @structure CatRail(props)
+ * @structure BUILDER_PAGES · CatRail(props)
  * @usage html`<${CatRail} view=${view} onView=${setView} … />`
  * @version-history
+ *   v1.13.0 — 2026-12-26 — The new view (`focus`): Find an app stands first, and For builders is one
+ *     row that opens to libraries, extensions, own parts, capabilities and app building (BUILDER_PAGES).
  *   v1.12.0 — 2026-12-24 — Statistics as the second view, under Your apps, for a signed-in person
  *     (wish-tilastosivu-sovelluskatalogiin).
  *   v1.11.0 — 2026-12-08 — Organisation apps among the views, when the person's organisations have
@@ -51,7 +53,21 @@ const html = htm.bind(h);
 const TAGS_FOLDED = 8;
 
 /**
- * @param {{ view: string, onView: (v: string) => void, loaded: boolean, signedIn?: boolean,
+ * What a person who builds apps uses, on its pages in Settings & Controls: one row in the new view
+ * that opens to these. The names are the ones that menu uses (profile/landing-page.cards.js).
+ */
+export const BUILDER_PAGES = [
+  { id: 'libraries', labelKey: 'librariesTab.tabLabel' },
+  { id: 'extensions', labelKey: 'profile.tabs.extensions' },
+  { id: 'cultivar', labelKey: 'myParts.title' },
+  { id: 'capabilities', labelKey: 'capabilities.tabLabel' },
+  { id: 'appdev', labelKey: 'profile.tabs.appDev' },
+];
+
+/**
+ * `focus`: the new view (js/home-view.js): its first page stands first among the views, and the
+ * builder's pages stand in one row that opens.
+ * @param {{ view: string, onView: (v: string) => void, loaded: boolean, signedIn?: boolean, focus?: boolean,
  *   counts: { library: number, templates?: number|string, get?: number|string, community: number, favorites: number, building: number, orgapps?: number },
  *   states: { listed: number, community: number, unlisted: number, draft: number, kunto: Record<string, number> } | null,
  *   stateFilter: string|null, onState: (s: string) => void,
@@ -59,10 +75,13 @@ const TAGS_FOLDED = 8;
  */
 export function CatRail(p) {
   const [kuntoOpen, setKuntoOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
   // Your apps and Favourites are a signed-in person's own: once the listing says nobody is signed in,
   // the rows go, so a visitor is not offered an empty list of their own with a 0 beside it.
   const visitor = p.loaded && !p.signedIn;
   const views = [
+    // The new view's first page, where a person says what they need (appcat/start.js).
+    ...(p.focus ? [{ value: 'start', label: x('focus.view'), n: '' }] : []),
     ...(visitor ? [] : [{ value: 'library', label: x('view.library'), n: p.loaded ? p.counts.library : '' }]),
     // The use of the person's own apps (appcat/stats/view.js).
     ...(p.signedIn ? [{ value: 'stats', label: x('stats.view'), n: '' }] : []),
@@ -105,6 +124,11 @@ export function CatRail(p) {
         ${views.map((v) => html`<${SideMenuItem} key=${v.value} tab tally active=${p.view === v.value} count=${v.n}
           onClick=${() => p.onView(v.value)}>${v.label}<//>`)}
       <//>
+      ${p.focus ? html`<${SideMenuGroup} framed title=${t('profile.landing.focusBuilder')} tally=${BUILDER_PAGES.length}
+        collapsed=${!builderOpen} onToggle=${() => setBuilderOpen(!builderOpen)}>
+        ${BUILDER_PAGES.map((page) => html`<${SideMenuItem} key=${page.id} tally
+          onClick=${() => location.assign('/v1/profile?tab=' + page.id)}>${t(page.labelKey)}<//>`)}
+      <//>` : null}
       ${p.states ? html`
         <${SideMenuGroup} title=${folded ? null : x('rail.state')}>
           ${folded ? html`<${SideMenuMore} onClick=${() => setKuntoOpen(true)}>${x('rail.kuntoShow')}<//>` : html`

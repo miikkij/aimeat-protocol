@@ -15,6 +15,8 @@
  * @structure BEATS · BeatRail · default export ConnectStory({ navigate })
  * @usage routed at /v1/connect-your-ai by spa.html; listed in routes/portal.ts spaRoutes
  * @version-history
+ *   v1.4.0 -- 2026-12-26 -- An account on the new view without a connected AI goes to the starting
+ *     card on the home, where the steps are; the others go to the guide in the settings as before.
  *   v1.3.0 -- 2026-11-28 -- "Works with" is common.aiWorksWith, the one statement of which AIs
  *     connect over MCP and which only with a copied prompt; the row of pictures shows only AI chats
  *     that connect (Claude, ChatGPT, Grok), where Copilot, Gemini, DeepSeek and LM Studio stood over
@@ -35,6 +37,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { showLoginModal, getSession } from '/js/services/auth.js';
+import { apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { CopyButton } from '/components/CopyButton.js';
 
@@ -97,7 +100,12 @@ export default function ConnectStory({ navigate }) {
   }, []);
 
   const toDoor = (e) => { e.preventDefault(); document.getElementById('cs-door')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
-  const toGuidedPath = () => { window.dispatchEvent(new Event('aimeat-auth-change')); navigate(GUIDED_PATH); };
+  // In the new view the connecting steps are on the home until an AI is connected, so the path ends
+  // there. Everyone else goes to the guide in the settings, as before.
+  const goToSteps = () => apiGet('/v1/home/state')
+    .then((r) => navigate(r?.data?.view?.active === 'focus' && !r.data.connected ? '/v1/home' : GUIDED_PATH))
+    .catch((err) => { swallowed('connect-story: home state', err); navigate(GUIDED_PATH); });
+  const toGuidedPath = () => { window.dispatchEvent(new Event('aimeat-auth-change')); void goToSteps(); };
   // The auth lib loads beside the page; a click that lands before it is ready is retried for a
   // couple of seconds before the full-page sign-in route takes over, so the door never goes dead.
   const tryOpen = (tab, tries) => {
@@ -107,7 +115,7 @@ export default function ConnectStory({ navigate }) {
   };
   const open = (tab) => (e) => {
     e.preventDefault();
-    if (signedIn) { navigate(GUIDED_PATH); return; }
+    if (signedIn) { void goToSteps(); return; }
     tryOpen(tab, 8);
   };
 

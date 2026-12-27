@@ -17,6 +17,9 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-12-26: The new view's home (`ctx.focusView`): what waits is one list, the feed says each
+ *     result's first sentence (home/away-results.js), and the agents band has no proposals, because
+ *     the list above it has them.
  *   2026-12-12: The agents band's count is every agent, the connected AIs included, as the Agents page
  *     counts them; it counted the agents the node runs only, so the home said 4 and the page 7.
  *   2026-12-02: What a closed section shows (FoldFacts, views/home/home-fold.js): what waits and
@@ -112,6 +115,7 @@ import { AccountEmailLine } from '../shared/account-email.js';
 import { placeBuyer } from '../home/place-buyer.js';
 import { useWaitingWish } from '../home/wish-task.js';
 import { HomeFeed } from '/views/home/feed.js';
+import { AwayResults } from '/views/home/away-results.js';
 import { AgentsBand } from '/views/home/agents-band.js';
 import { AskBand } from '/views/home/ask-band.js';
 import { TeamsBand } from '/views/home/teams-band.js';
@@ -300,7 +304,7 @@ export function WaitingBlock(/** @type {{ ctx?: any, props?: Record<string, any>
   return html`<div class="rail-mark" data-rail-count=${data.total ? String(data.total) : ''}>
     <${FoldFacts} summary=${Number(data.total) > 0 ? counted('home.fold.sum.waiting', '{n} waiting', Number(data.total)) : tr('home.fold.sum.none', 'nothing waiting')}
       times=${(data.items ?? []).map((it) => it.at)} />
-    <${WaitingBand} data=${data} navigate=${ctx?.navigate} />
+    <${WaitingBand} data=${data} navigate=${ctx?.navigate} stacked=${!!ctx?.focusView} />
   </div>`;
 }
 
@@ -363,7 +367,8 @@ export function AgentsBlock(/** @type {{ ctx?: any, props?: Record<string, any>,
   ].filter(Boolean).join(' · ');
   return html`<div class="rail-mark" data-rail-count=${total ? String(total) : ''}>
     <${FoldFacts} summary=${summary} />
-    <${AgentsBand} data=${data} navigate=${ctx?.navigate} />
+    ${/* The new home lists every proposal under "Waiting for you" at its top, so not here again. */''}
+    <${AgentsBand} data=${ctx?.focusView ? { ...data, proposals: [] } : data} navigate=${ctx?.navigate} />
   </div>`;
 }
 
@@ -515,7 +520,12 @@ export function AchievementsBlock() {
 
 // ── What has happened ──
 
-export function FeedBlock(/** @type {{ ctx?: any, props?: Record<string, any>, title?: string, text?: string, blockKey?: string }} */ { props = {} }) {
+/** The latest events; on the new view's home the finished work with what each result says (away-results.js). */
+export function FeedBlock(/** @type {{ ctx?: any, props?: Record<string, any>, title?: string, text?: string, blockKey?: string }} */ { ctx, props = {} }) {
+  return ctx?.focusView ? html`<${AwayResults} navigate=${ctx.navigate} />` : html`<${LatestEvents} props=${props} />`;
+}
+
+function LatestEvents({ props }) {
   const limit = Number.isFinite(props.limit) ? props.limit : 6;
   const { data } = useShared('home-feed', '/v1/home/feed', ['home'], (d) => d?.items ?? []);
   if (!data?.length) return null;

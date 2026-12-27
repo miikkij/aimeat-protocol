@@ -25,6 +25,8 @@
  *   - entryMatches / pageRank / groupOfPath / domainOf / groupRank / partsOf
  * @usage import { DOMAINS, groupOfPath, partsOf } from './config-layout.js';
  * @version-history
+ *   2026-12-26 — site.front_page_view after them: the front page a visitor sees (Jouni, 2026-12-26).
+ *   2026-12-26 — site.home_view and site.home_view_choice in the front part (Jouni, 2026-12-26).
  *   2026-12-26 — quota.structure_lock* in the memory part of the quotas (security review portion 72).
  *   2026-12-24 — The group reuse (the open data catalogues a search asks), under reach.
  *   2026-12-24 — The group home_computers, under Federation.
@@ -144,7 +146,7 @@ export const GROUP_PARTS = {
     { id: 'transparency', paths: ['ai.label_public', 'ai.provenance', 'ai.provenance_detail', 'ai.cop_*', 'ai.supervisory_*', 'ai.privacy_demo_notice'] },
   ],
   site: [
-    { id: 'front', paths: ['site.enabled', 'site.front_page', 'site.default_locale', 'site.home_room_monetise', 'site.signage_*', 'site.contacts', 'site.dev_links', 'site.app_badge', 'site.kv'] },
+    { id: 'front', paths: ['site.enabled', 'site.front_page', 'site.default_locale', 'site.home_room_monetise', 'site.home_view', 'site.home_view_choice', 'site.front_page_view', 'site.signage_*', 'site.contacts', 'site.dev_links', 'site.app_badge', 'site.kv'] },
     { id: 'crawlers', paths: ['site.content_signal', 'site.ai_training'] },
     { id: 'links', paths: ['site.learn_url', 'site.exchange_url', 'site.assessment_url', 'site.roadmap_url', 'site.paper_url', 'site.crm_url', 'site.radar_url', 'site.briefing_url', 'site.api_accelerator_url', 'site.playbooks_url', 'site.showcase_url', 'site.incubator_url', 'site.desktop_app_url'] },
     { id: 'store', paths: ['site.store_*', 'site.purchase_*', 'site.build_queue_url', 'site.build_code', 'site.ai_credit_eur_per_usd'] },

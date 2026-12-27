@@ -14,6 +14,8 @@
  * @structure meta · ManageSection({ d }) · AccessCode({ d, onSaved, onCancel }) · OpenTo({ d, raw, onSet, busy })
  * @usage const mod = await import('./sections/manage.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   2026-12-26 — OpenTo is exported, and `quiet` leaves its sentence out: the Share dialog of the new
+ *     view uses the same choice.
  *   2026-12-26 — Who can open it gains "Only you" (`open_to` owner). While it is on, the line under the
  *     listing says the app is in nobody else's list, and the screenshot's choice is not shown.
  *   2026-11-22 — The invitation to the tour, under who sees the screenshot, only for an app whose
@@ -104,9 +106,10 @@ function AccessCode({ d, onSaved, onCancel }) {
  * Who can open the app (PATCH /v1/apps/:filename `open_to`), beside its listing: anyone with the link,
  * people signed in here, the members of one shared place the owner belongs to, or the owner alone. Choosing a place
  * writes nothing until the place is picked. The sentence under it is the one the app's detail head
- * shows to everybody (appcat.openTo.*).
+ * shows to everybody (appcat.openTo.*); `quiet` leaves it out where the caller says it itself (the
+ * Share dialog, dialogs/share.js). The choice reads only `d.ref`.
  */
-function OpenTo({ d, raw, onSet, busy }) {
+export function OpenTo({ d, raw, onSet, busy, quiet }) {
   const row = { open_to: raw };
   const value = openToOf(row) || 'anyone';
   const place = openToPlace(row);
@@ -152,7 +155,7 @@ function OpenTo({ d, raw, onSet, busy }) {
           options=${places.map((o) => [o.id, o.name || o.id])}
           onChange=${(id) => { if (id && id !== place) onSet('organism:' + id); }} />` : null}
     <//>
-    ${sentence ? html`<${Note} kind="quiet" chapter>${sentence}<//>` : null}`;
+    ${sentence && !quiet ? html`<${Note} kind="quiet" chapter>${sentence}<//>` : null}`;
 }
 
 export default function ManageSection({ d }) {

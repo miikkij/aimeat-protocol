@@ -21,9 +21,10 @@
  *   On a node the store sold, the tabs show the chat AIs (Claude, ChatGPT, Grok) and one link opens
  *   the rest.
  * @structure SetupGuide({ poster, asideInstall, facts, stepRows, lead }) · InstructionsDialog({ open, onClose }) ·
- *   rememberTool(id)
+ *   rememberTool(id) · rememberedTool()
  * @usage html`<${SetupGuide} poster facts stepRows />` · html`<${InstructionsDialog} open=${o} onClose=${close} />`
  * @version-history
+ *   v1.4.2 — 2026-12-26 — rememberedTool() exported, for the start card of the new home.
  *   v1.4.1 — 2026-12-13 — Label fallbacks are common nouns: "Field values", "Organism".
  *   v1.4.0 — 2026-11-04 — A tool's `mcp.troubleshooting` lines show under "If it does not work".
  *   v1.3.0 — 2026-11-01 — On a node the store sold the tool tabs are the chat AIs, with "Other AI
@@ -62,7 +63,8 @@ const html = htm.bind(h);
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 
 const LAST_TOOL_KEY = 'aimeat.setup.tool';
-const rememberedTool = () => {
+/** The tool this browser remembers, or '' (the home's start card opens on it). */
+export const rememberedTool = () => {
   // eslint-disable-next-line aimeat/no-silent-catch -- blocked storage means "no remembered choice", which is the same answer as an empty slot; the caller falls back to the first tool either way
   try { return localStorage.getItem(LAST_TOOL_KEY) || ''; } catch { return ''; }
 };

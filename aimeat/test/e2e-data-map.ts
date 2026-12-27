@@ -11,6 +11,7 @@
  *   that guessing cannot come back without turning this suite red.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=data-map
  * @version-history
+ *   2026-12-26 — The four answers for a person: the consent question, the map read, the list of connected apps and aimeat_datamap_get say the same; an app with no map says so; the list is the caller's own, an agent without the permission gets 403.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — A comment says the MCP refusal now carries its code; no assertion changed (portion 17 remark 8).
  *   2026-12-15 — leaves, held, elsewhere or machinery sent as anything but a list is refused naming its
@@ -28,6 +29,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { askApp } from './helpers/app-grant.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
@@ -505,6 +507,58 @@ async function publish(o: Owner, filename: string, htmlText: string = APP_HTML):
         const no = await propose(`${stem}b`, ['memory:read']);
         assert(no.status === 201, `propose ${no.status}`);
         assert(!String(no.body.data.next_step).includes('invite people'), `and only then: ${no.body.data.next_step}`);
+    });
+
+    // The four answers a person reads before they connect an app (services/data-map/person-answer.ts):
+    // the map read, the consent question, the list of connected apps and the MCP tool say one text.
+    const ask = (app: string, scope: string) => askApp(BASE, { app, scope });
+    const consentAnswer = (id: string, token?: string) =>
+        json(`/v1/app-grants/request/${encodeURIComponent(id)}/data-answer?lang=en`, token ? { headers: auth(token) } : {});
+    const STORED = 'In a workspace of a shared place on this server: “the entries”.';
+    const SEEN = 'The members of the shared place: “the entries”.';
+
+    await test('a person reads the same four answers at the consent question, on the map read, in their list of apps and over MCP', async () => {
+        const app = `${o.name}/probe-good.html`;
+        const { requestId: id, approve } = await ask(app, 'memory:read');
+        const asked = await consentAnswer(id, other.token);
+        const at = asked.body.data?.person_answer;
+        assert(asked.status === 200 && at?.stated === true, `the consent answer: ${asked.status} ${JSON.stringify(asked.body).slice(0, 300)}`);
+        assert(at.stored.lines[0] === STORED && at.seen_by.lines[0] === SEEN, `its sentences: ${JSON.stringify([at.stored, at.seen_by])}`);
+        assert(at.when_you_stop.lines.length >= 2, `what ending does: ${JSON.stringify(at.when_you_stop)}`);
+
+        const read = await json(`/v1/datamap/apps/${app}?lang=en`, { headers: auth(other.token) });
+        assert(sameJson(read.body.data?.person_answer?.stored, at.stored) && sameJson(read.body.data?.person_answer?.seen_by, at.seen_by),
+            `the map read says the same: ${JSON.stringify(read.body.data?.person_answer?.stored)}`);
+        const viaMcp = await mcpCall(await agentOf(other), 'aimeat_datamap_get', { app });
+        assert(!viaMcp.isError && viaMcp.parsed?.person_answer?.lang && viaMcp.parsed.person_answer.stored.lines[0].includes('the entries'),
+            `the person's AI gets the answer: ${viaMcp.raw.slice(0, 300)}`);
+
+        assert(!!(await approve(other.token)).access_token, 'the person allows it');
+
+        const mine = await json('/v1/datamap/connected?lang=en', { headers: auth(other.token) });
+        const listed = (mine.body.data?.apps ?? []).find((a: { app: string }) => a.app === app);
+        assert(mine.status === 200 && listed?.answer?.stored.lines[0] === STORED, `the list has the app: ${JSON.stringify(mine.body).slice(0, 300)}`);
+        const theirs = await json('/v1/datamap/connected?lang=en', { headers: auth(o.token) });
+        assert(!(theirs.body.data?.apps ?? []).some((a: { grant_id: string }) => a.grant_id === listed.grant_id), 'another person\'s list does not have it');
+        const agent = await json('/v1/datamap/connected', { headers: auth(await agentOf(other)) });
+        assert(agent.status === 403, `an agent without the permission is refused: ${agent.status}`);
+        assert((await json('/v1/datamap/connected')).status === 401, 'and a caller with no token');
+
+        const end = await json(`/v1/app-grants/${listed.grant_id}`, { method: 'DELETE', headers: auth(other.token) });
+        assert(end.status === 200, `end the permission: ${end.status}`);
+        const after = await json('/v1/datamap/connected', { headers: auth(other.token) });
+        assert(!(after.body.data?.apps ?? []).some((a: { app: string }) => a.app === app), 'an ended permission is not in the list');
+    });
+
+    await test('an app with no map says that its maker has not told, and nobody signed out reads a private app\'s answer', async () => {
+        const none = (await consentAnswer((await ask(`${o.name}/probe-none.html`, 'memory:read ai:use')).requestId, other.token)).body.data?.person_answer;
+        assert(none?.stated === false && none.stored.stated === false && none.stored.lines[0] === 'The maker has not told this.', `no map: ${JSON.stringify(none?.stored)}`);
+        assert(none.leaves.facts.some((f: string) => f.includes('use AI')), `the permission is the node's own fact: ${JSON.stringify(none.leaves)}`);
+        const closed = await consentAnswer((await ask(`${o.name}/probe-unlisted.html`, 'memory:read')).requestId);
+        assert(closed.status === 200 && closed.body.data?.person_answer === null, `signed out, an unlisted app: ${JSON.stringify(closed.body.data)}`);
+        const open = await consentAnswer((await ask(`${o.name}/probe-good.html`, 'memory:read')).requestId);
+        assert(open.body.data?.person_answer?.stated === true, `signed out, a public app: ${JSON.stringify(open.body.data).slice(0, 200)}`);
+        assert((await consentAnswer('no-such-request', other.token)).status === 404, 'an unknown request is a 404');
     });
 
     await test('an unknown app is a 404, not an empty map', async () => {

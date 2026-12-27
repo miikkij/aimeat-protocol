@@ -9,6 +9,7 @@
  * @structure KIT_DEMOS — { [id]: { variants: [{ name, render() }] } }
  * @usage import { KIT_DEMOS } from './demos-kit.js';
  * @version-history
+ *   v1.5.0 — 2026-12-26 — The card's picture beside the words, and the grid's `fit`.
  *   v1.4.1 — 2026-11-15 — Demo names say actions and tiles that open, not doors.
  *   v1.4.0 — 2026-10-19 — The AgentAvatar demos, their own entry: a picture (an SVG as a data: URL) at both sizes, an emoji without its address, and the stand-in.
  *   v1.3.0 — 2026-10-18 — The figure strip's stacked cut.
@@ -238,6 +239,10 @@ export const KIT_DEMOS = {
     { name: 'figures', render: () => root(html`<${CardGrid} cols="figures"><${Card} tone="figure" figure="12" name="apps" onOpen=${noop} openLabel="Open Apps" /><${Card} tone="figure" figure="0" name="boards" /><//>`) },
     { name: 'two and one column', render: () => root(html`<${CardGrid} cols="two"><${Card} name="Last letter" meta="today" /><${Card} name=${LONG} meta="yesterday" /><//>
       <${CardGrid} cols="one"><${Card} tone="framed" mark="#" name="Charts" text="Draw your records as charts." onOpen=${noop} /><//>`) },
+    { name: 'at most three, by its own width', render: () => root(html`<${CardGrid} cols="fit">${['Orders', 'Late invoices', 'Quotes'].map((n) => html`<${Card} key=${n} tone="framed" name=${n} text=${LONG} onOpen=${noop} />`)}<//>`) },
+    { name: 'picture beside the words', render: () => root(html`<${CardGrid} cols="one">
+      <${Card} tone="framed" picture=${{ glyph: '📇', beside: true }} name="Customer register" text=${LONG} clamp meta="For a team"
+        doors=${html`<${Loud} control onClick=${noop}>Open<//><${Action} control onClick=${noop}>Share<//>`} /><//>`) },
     { name: 'strip: tiles in one sideways line', render: () => root(html`<${CardGrid} cols="strip">
       ${['harbour-sounds', 'ferry-timetables', 'bakery-orders', 'invoice-drafter', 'weather-notes'].map((n) => html`<${Card} key=${n} tone="framed"
         name=${'📦 ' + n} meta="2 libs · 1 schema" onOpen=${noop} openLabel=${n} />`)}<//>`) },

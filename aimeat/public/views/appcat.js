@@ -21,6 +21,10 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-26 — In the new view (js/home-view.js, `focus`) an address that names no view, search or
+ *     filter opens the page where a person says what they need (appcat/start.js; ?for= and ?need= hold
+ *     its search), and Your apps is ?view=library, unchanged. The current view and a visitor see no
+ *     difference (Jouni, 2026-12-26).
  *   2026-12-24 — ?view=stats: Statistics, the use of all the person's apps together and up to four of
  *     them beside the whole (appcat/stats/view.js), signed-in only (wish-tilastosivu-sovelluskatalogiin).
  *   2026-12-23 — The installed app has the page's name, App Catalog, in the page's language: one
@@ -106,6 +110,8 @@ import { GapLead, GapBox } from '/views/appcat/gaps.js';
 import { customerNode } from '/js/site.js';
 import { useGetApps } from '/views/profile/packages/get-state.js';
 import { GetAppsView } from '/views/appcat/get-list.js';
+import { useHomeView } from '/js/home-view.js';
+import { StartView, START_PARAMS } from './appcat/start.js';
 
 const html = htm.bind(h);
 const VIEWS = ['library', 'stats', 'templates', 'get', 'community', 'favorites', 'building', 'orgapps', 'org'];
@@ -120,10 +126,15 @@ export function readView() {
   return VIEWS.includes(v) ? v : 'library';
 }
 
-/** Keep the chosen view in the address, so a reload or a shared link opens it again. */
-export function writeView(v) {
+/**
+ * Keep the chosen view in the address, so a reload or a shared link opens it again. `named`: Your apps
+ * is written too; in the new view an address without ?view= is the first page (appcat/start.js).
+ */
+export function writeView(v, named) {
   const url = new URL(location.href);
-  if (v === 'library') url.searchParams.delete('view'); else url.searchParams.set('view', v);
+  if (v === 'start' || (v === 'library' && !named)) url.searchParams.delete('view'); else url.searchParams.set('view', v);
+  // The sentence and the group of the first page belong to it only.
+  if (v !== 'start') for (const name of START_PARAMS) url.searchParams.delete(name);
   // An entry of Get apps belongs to that view only.
   url.searchParams.delete('entry');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
@@ -132,13 +143,23 @@ export function writeView(v) {
 /** The entry of Get apps the address names (?view=get&entry=<group id>), or null. */
 const addressEntry = () => (readView() === 'get' ? (new URLSearchParams(location.search).get('entry') || '').trim() || null : null);
 
+/** Whether the address asks for no list: no view, no search of a list and no filter of one. In the new
+ *  view it is then the first page; the links of other pages that carry ?q= or ?filter= open Your apps. */
+const asksNoList = () => { const p = new URLSearchParams(location.search); return !['view', 'q', 'filter'].some((name) => p.get(name)); };
+
 /** Whether a dialog of the page is open (F173): the page's own keys stand aside then. */
 const dialogOpen = () => !!document.querySelector('dialog[open]');
 
 export default function AppCat() {
   const cat = useCatalog();
   const params = useMemo(() => new URLSearchParams(location.search), []);
-  const [view, setView] = useState(readView);
+  const [picked, setView] = useState(readView);
+  const session = useSession();
+  // The new view (js/home-view.js) opens on the page where a person says what they need. A visitor and
+  // the current view have no such page.
+  const focus = useHomeView(session?.owner) === 'focus' && !!session;
+  const [unnamed, setUnnamed] = useState(asksNoList);
+  const view = focus && unnamed && picked === 'library' ? 'start' : picked;
   const [q, setQ] = useState(() => (params.get('q') || '').trim());
   const [tag, setTag] = useState(null);
   const [stateFilter, setStateFilter] = useState(() => {
@@ -148,7 +169,6 @@ export default function AppCat() {
   const [sort, setSort] = useState('newest');
   const [tagsOpen, setTagsOpen] = useState(false);
   const viewer = useRef(null);
-  const session = useSession();
   // The person's app templates: one read for the rail's count and the view (appcat/templates.js).
   const tpl = useTemplates(!!cat.me);
   // Get apps: the package repository's catalogue, read while the view is open (appcat/get-state.js),
@@ -171,7 +191,7 @@ export default function AppCat() {
     window.scrollTo(0, 0);
   };
   useEffect(() => {
-    const onPop = () => { setView(readView()); setEntry(addressEntry()); };
+    const onPop = () => { setView(readView()); setUnnamed(asksNoList()); setEntry(addressEntry()); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -270,10 +290,10 @@ export default function AppCat() {
     if (!row) { notice(x('deepLink.notFound', { app: ref }), 'error'); return; }
     const next = isOwn(row) ? 'library'
       : (cat.building || []).some((b) => appRef(b) === appRef(row)) ? 'building' : 'community';
-    setView(next);
-    writeView(next);
+    // In the new view an address that names no list keeps the first page under the app's details.
+    if (view !== 'start') { setView(next); writeView(next, focus); }
     openDetail(row);
-  }, [cat.loaded, cat.me, cat.building, params]);
+  }, [cat.loaded, cat.me, cat.building, params, view, focus]);
 
   // The page's keys (F170–F173).
   useEffect(() => {
@@ -309,7 +329,14 @@ export default function AppCat() {
     return () => clearTimeout(tm);
   }, [shownNotice]);
 
-  const chooseView = (v) => { const next = VIEWS.includes(v) ? v : 'library'; setView(next); setEntry(null); writeView(next); };
+  const chooseView = (v) => {
+    const next = VIEWS.includes(v) ? v : 'library';
+    const toStart = focus && v === 'start';
+    setUnnamed(toStart);
+    setView(next);
+    setEntry(null);
+    writeView(toStart ? 'start' : next, focus);
+  };
   const chooseState = (s) => setStateFilter((cur) => (cur === s ? null : s));
 
   const favRowsAll = cat.all.filter((sa) => cat.favourites.has(appRef(sa)));
@@ -342,14 +369,16 @@ export default function AppCat() {
   const getView = view === 'get';
   // Statistics reads numbers and lists no apps to open: it draws its own head and choices too.
   const statsView = view === 'stats';
-  const tagRows = view === 'org' || view === 'orgapps' || templatesView || getView || statsView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
-  const wall = view === 'org' || view === 'orgapps' || templatesView || getView || statsView;
+  // The new view's first page draws its own head, search and results (appcat/start.js).
+  const startView = view === 'start';
+  const tagRows = view === 'org' || view === 'orgapps' || templatesView || getView || statsView || startView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
+  const wall = view === 'org' || view === 'orgapps' || templatesView || getView || statsView || startView;
   const Detail = detailModule.Detail || detailModule.default;
 
   // The state rows count the person's own apps, so a visitor and a person with no apps get none: a
   // column of zeros told a visitor nothing.
   const ownStates = view === 'library' && cat.me && cat.own.length > 0;
-  const rail = html`<${CatRail} view=${view} onView=${chooseView} loaded=${cat.loaded} signedIn=${!!cat.me}
+  const rail = html`<${CatRail} view=${view} onView=${chooseView} loaded=${cat.loaded} signedIn=${!!cat.me} focus=${focus}
     counts=${{ library: cat.own.length, templates: tpl.loaded ? tpl.rows.length : '', get: get.read?.entries ? get.read.entries.length : '', community: cat.community.length, favorites: favRowsAll.length, building: (cat.building || []).length, orgapps: orgApps.count }}
     states=${ownStates ? counts : null} stateFilter=${stateFilter} onState=${chooseState}
     tagRows=${tagRows} tag=${tag} onTag=${setTag} tagsOpen=${tagsOpen} onTagsOpen=${() => setTagsOpen(!tagsOpen)} />`;
@@ -359,7 +388,8 @@ export default function AppCat() {
 
   return html`
     <${IndexFrame} dense index=${rail} label=${x('header.title')}>
-      ${templatesView ? html`<${TemplatesView} data=${tpl} />`
+      ${startView ? html`<${StartView} cat=${cat} onOwn=${() => chooseView('library')} />`
+        : templatesView ? html`<${TemplatesView} data=${tpl} />`
         : statsView ? html`<${StatsView} signedIn=${!!cat.me} />`
         : getView ? html`<${GetAppsView} get=${get} signedIn=${!!cat.me} loaded=${cat.loaded} entry=${entry} onOpen=${openEntry} onView=${chooseView} />`
         : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}

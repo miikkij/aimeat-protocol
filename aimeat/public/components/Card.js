@@ -29,7 +29,8 @@
  *
  *   The parts of a tile (ruled and framed): `picture` (framed only: { src, alt, none, glyph, title },
  *   a picture across the tile's top, loaded through js/session-src.js; without one, `glyph` large
- *   with `title` under it), `mark` (an Avatar or a sign before the name), `kicker`
+ *   with `title` under it; `beside` stands it at the tile's start with every other part beside it),
+ *   `mark` (an Avatar or a sign before the name), `kicker`
  *   (a small coral typewriter line over the name), `name`, `sub` (the same small line under the
  *   name), `text` (the sentence; `clamp` cuts it after two lines), `code` (a code block to copy),
  *   children (a field, a form), `meta` (the grey typewriter line), `codeLine` (a line of code at the
@@ -42,7 +43,8 @@
  *   `onOpen` on a tile that has `doors` is not allowed: a door inside a door. Give the tile one or
  *   the other.
  *
- *   CardGrid cols = 'three' (the default) | 'two' | 'fill' (as many 180px tiles as fit) | 'one' |
+ *   CardGrid cols = 'three' (the default) | 'two' | 'fill' (as many 180px tiles as fit) | 'fit' (at
+ *   most three, fewer where a tile would be under 200px, by the grid's own width) | 'one' |
  *   'sections' (section cards side by side, 340px or wider) | 'panels' (the overview's two columns
  *   of panels) | 'figures' (figure doors in a line).
  *
@@ -55,6 +57,11 @@
  *        html`<${Card} tone="section" title=${t('x.title')}>…<//>`
  *        html`<${CardGrid} cols="figures"><${Card} tone="figure" figure=${n} name=${t('x.apps')} onOpen=${go} /><//>`
  * @version-history
+ *   v2.6.0 — 2026-12-26 — CardGrid cols 'fit' (the ideas of the Agents page, which stand beside a list);
+ *     additive, card.css .card-grid--fit.
+ *   v2.5.0 — 2026-12-26 — `picture.beside`: the picture at the start of a framed tile with the words
+ *     beside it, the words under it where the tile is narrow (the new Apps page); additive, card.css
+ *     .card-tile--beside.
  *   v2.4.0 — 2026-12-04 — A framed tile's `picture` { src, alt, none, glyph, title }: across the tile's
  *     top, cut to its top; without a picture the thing's sign large with its name under it, or the
  *     words `none`; such a tile keeps its meta line at its foot (Get apps' cards); additive, card.css
@@ -81,7 +88,7 @@ const html = htm.bind(h);
 const cx = (...parts) => parts.filter(Boolean).join(' ');
 // 'strip' (added for appcat): the tiles in one line that scrolls sideways (the app catalogue's
 // active extensions).
-const GRID_COLS = new Set(['three', 'two', 'fill', 'one', 'sections', 'panels', 'figures', 'strip']);
+const GRID_COLS = new Set(['three', 'two', 'fill', 'fit', 'one', 'sections', 'panels', 'figures', 'strip']);
 const FRAMED_STATES = new Set(['current', 'off', 'raised']);
 
 /**
@@ -191,7 +198,7 @@ function FigureCard({ figure, name, onOpen, openLabel }) {
  *   mark?: any, kicker?: any, sub?: any, text?: any, clamp?: boolean, code?: string, meta?: any,
  *   lines?: Array<{ label?: any, count?: any, dim?: boolean, key?: any }>,
  *   codeLine?: any, doors?: any, onOpen?: (e: Event) => void, openLabel?: string, figure?: any,
- *   picture?: { src?: string, alt?: string, none?: any, glyph?: any, title?: any },
+ *   picture?: { src?: string, alt?: string, none?: any, glyph?: any, title?: any, beside?: boolean },
  *   title?: any, aside?: any, note?: any, rule?: boolean, wide?: boolean, inRow?: boolean, id?: string,
  *   subtitle?: any, onClick?: (e: Event) => void, hoverable?: boolean, className?: string,
  *   variant?: string, children?: any }} props
@@ -206,6 +213,12 @@ export function Card(props) {
     const cls = cx(framed && boxClass(state === 'raised' ? 'raised' : FRAMED_STATES.has(state) ? state : undefined),
         'card-tile', framed ? 'card-tile--framed' : 'card-tile--ruled', onOpen && 'card-tile--door', props.picture && 'card-tile--pictured');
     const door = onOpen ? { role: 'button', tabIndex: 0, title: openLabel, onClick: onOpen, onKeyDown: keyOpen(onOpen) } : {};
+    if (framed && props.picture?.beside) {
+        return html`<div class=${cx(cls, 'card-tile--beside')} id=${id} ...${door}>
+            <${TilePicture} key=${props.picture.src || ''} ...${props.picture} />
+            <div class="card-tile-words">${tileParts({ ...props, picture: undefined })}</div>
+        </div>`;
+    }
     return html`<div class=${cls} id=${id} ...${door}>${tileParts(props)}</div>`;
 }
 

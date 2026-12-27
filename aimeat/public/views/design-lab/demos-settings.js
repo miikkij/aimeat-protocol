@@ -133,6 +133,9 @@ const menu = (collapsed) => html`
   <${SideMenuGroup} title="Automation" collapsed=${collapsed} onToggle=${noop}>
     <${SideMenuItem} onClick=${noop} count=${12} pin=${pin(false)}>Agents<//>
   <//>
+  <${SideMenuGroup} framed title="For your company" tally=${8} mark="building" collapsed=${collapsed} onToggle=${noop}>
+    <${SideMenuItem} onClick=${noop}>Companies<//>
+  <//>
   <${SideMenuMore} onClick=${noop}>Show all tools<//>`;
 
 /** A page's own index (SideMenu index), bare as the app catalogue draws it outside the Settings root. */

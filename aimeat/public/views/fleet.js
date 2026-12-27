@@ -30,6 +30,8 @@
  * @usage routed at /v1/fleet by spa.html and routes/portal.ts, and embedded as the "Your agents"
  *   section of Settings & Controls via views/profile/fleet-tab.js, which passes `embedded`.
  * @version-history
+ *   v2.7.0 -- 2026-12-26 -- `onOpenAgent`: the Agents page's new view holds this list too, and a row
+ *     opens the agent on that page (views/agents-hub/hub-all.js).
  *   v2.6.0 -- 2026-11-27 -- Usability round 3. The list comes first, with this week's work at its top;
  *     the offer of a new sign-in (MigrateBanner) is MigrateFold, one closed row under the list that
  *     says whether the connector it needs runs (`signinNum` numbers it on the Settings page). "Needs
@@ -134,10 +136,11 @@ import { WeekBlock } from './fleet-week.js';
  * standalone /v1/fleet page all need a real one, and on that page nothing is listening for the
  * event, so the navigation is the correct behaviour rather than a fallback.
  */
-function openAgent(e, name, embedded) {
+function openAgent(e, name, embedded, onOpenAgent) {
   if (!embedded) return;                                  // standalone page: let the link navigate
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;   // a new tab is not our call
   e.preventDefault();
+  if (onOpenAgent) { onOpenAgent(name); return; }         // the Agents page opens its own agent view
   try { sessionStorage.setItem('aimeat.agents.open', name); } catch (err) { swallowed('fleet: prime agent', err); }
   window.dispatchEvent(new CustomEvent('aimeat-open-tab', { detail: { tabId: 'agents' } }));
 }
@@ -252,9 +255,10 @@ function MigrateFold({ migration, migrating, outcome, onPress, id, num, open, on
  * a second heading of the same words is the thing a reader has to work out is not a mistake.
  * @param {{ embedded?: boolean, starter?: any,
  *   onFigures?: ((f: { agents: number, problems: number, connected: number, doneWeek: number, movable: number }) => void) | null,
- *   listId?: string, listNum?: string, signinNum?: string }} [props]
+ *   listId?: string, listNum?: string, signinNum?: string, onOpenAgent?: (name: string) => void }} [props]
+ * `onOpenAgent` (embedded): the page that holds the fleet opens the agent itself, not the Settings tab.
  */
-export default function FleetView({ embedded = false, starter = null, onFigures = null, listId, listNum, signinNum } = {}) {
+export default function FleetView({ embedded = false, starter = null, onFigures = null, listId, listNum, signinNum, onOpenAgent } = {}) {
   const [agents, setAgents] = useState(null);
   const [migration, setMigration] = useState(null);
   // The row that offers a new sign-in is closed until the person opens it (usability round 3).
@@ -539,8 +543,8 @@ export default function FleetView({ embedded = false, starter = null, onFigures 
                           default, so only a departure from it is worth a badge. */''}
                     <${Name} title=${a.gaii}
                       before=${avatarOf(a) ? html`<${AgentAvatar} agent=${a} size="small" />` : undefined}
-                      href=${`/v1/profile?tab=agents&agent=${encodeURIComponent(a.name)}`}
-                      onFollow=${(e) => openAgent(e, a.name, embedded)}
+                      href=${onOpenAgent ? `/v1/home?agents=1&a=${encodeURIComponent(a.name)}` : `/v1/profile?tab=agents&agent=${encodeURIComponent(a.name)}`}
+                      onFollow=${(e) => openAgent(e, a.name, embedded, onOpenAgent)}
                       after=${html`
                         ${a.credential?.connected && html`<${Mark} kind="status" tone="fine">${t('fleet.connectedNow')}<//>`}
                         ${a.mode && a.mode !== 'interactive' && html`<${Mark}>${t(`profile.agents.mode.${a.mode}`)}<//>`}

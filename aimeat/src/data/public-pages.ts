@@ -34,6 +34,9 @@
  *   import { sitemapPages } from '../data/public-pages.js';
  *   for (const page of sitemapPages()) { ... }
  * @version-history
+ *   2026-12-26 - /v1/all, the page with the sections the new front page leaves out; not in the llms.txt
+ *     index. /v1/how-an-app-builds says the public list of published apps, which is on the front page
+ *     only while the classic front page is shown.
  *   2026-12-23 - Everything's Markdown and HTML are read when a request asks for them, not at start.
  *   2026-11-21 - `ownContent` is required on a registry entry (RegistryPage), so a new page decides
  *     it; the thirteen software pages say `false`. Nothing served changes.
@@ -382,7 +385,7 @@ change, each with a date, a kind, a title and a body in English and Finnish.
    No connector is needed for this.
 3. Bring the file back: paste the code or upload the file, making an account on the way if you
    have none. If the AI you used is connected to this node, it publishes the app for you instead.
-4. The app goes into the front page's list of published apps at its own address, with your name, the date and a
+4. The app goes into the public list of published apps at its own address, with your name, the date and a
    live count of opens. Anyone can open it; anyone who likes it can copy it and make it their own.
 
 The page at [{{BASE_URL}}/v1/how-an-app-builds]({{BASE_URL}}/v1/how-an-app-builds) tells the
@@ -401,6 +404,24 @@ same story with the real pieces, and ends with the generator itself, open.
     priority: '0.7',
     get markdown() { return everythingMarkdown(); },
     get generatedHtml() { return everythingHtml(); },
+  },
+  {
+    // What the new front page leaves out (site.front_page_view focus): the classic front page's
+    // sections on a page of their own, served under both settings.
+    path: '/v1/all',
+    ownContent: false,
+    title: 'All of AIMEAT: the pages, the apps and how to start',
+    description: 'How to start with the AI you already use, slides of the pages and the apps, prompts to try with their results, the applications people have published, and how your data is protected.',
+    changefreq: 'weekly',
+    priority: '0.6',
+    markdown: `All of AIMEAT on one page: the three steps to start with the AI you already use, slides of the
+pages and the apps, prompts you can copy with what they produced, the applications people have
+published here, and how your data is protected.
+
+- Connect an AI: [Connect]({{BASE_URL}}/v1/connect)
+- The whole feature list: [Everything in AIMEAT]({{BASE_URL}}/v1/everything)
+- The published applications: [app list]({{BASE_URL}}/v1/app-store)
+`,
   },
   {
     path: '/v1/app-store',
@@ -532,9 +553,11 @@ export function mirroredPages(): PublicPage[] {
 
 /**
  * Paths the llms.txt index already names in its Documentation section. Listing them again under
- * "Human pages" costs an index whose whole value is being short.
+ * "Human pages" costs an index whose whole value is being short. /v1/all is left out for the same
+ * reason: it repeats pages the index names (the feature list, the app list, the connect page), and the
+ * index has a ceiling of 8192 bytes (test/api-full.ts).
  */
-const LLMS_INDEX_DOCUMENTED = new Set(['/v1/docs', '/v1/glossary']);
+const LLMS_INDEX_DOCUMENTED = new Set(['/v1/docs', '/v1/glossary', '/v1/all']);
 
 /**
  * Paths that belong in the index's "Optional" section — the llmstxt.org convention for links an

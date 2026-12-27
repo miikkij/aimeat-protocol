@@ -37,6 +37,10 @@
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.11.0 — 2026-12-26 — `server_work` with `all`: the account's `ai` schedules with their newest
+ *     answers (home/server-work.ts).
+ *   v1.10.0 — 2026-12-26 — `latest` on a worker and a connected agent with `all`: its newest finished or
+ *     failed task and what it said (home/latest-results.ts; Jouni, 2026-12-26).
  *   2026-12-25 — The chat agent's name comes from agent-record/chat-agent-name.ts, which ends an import cycle.
  *   v1.9.2 — 2026-12-21 — A connector's anchor is no worker (isWorker), so the Agents page lists it
  *     on no row of its own (services/agent-record/anchor.ts).
@@ -81,6 +85,8 @@ import { stoppedView } from '../agent-record/stop-rules.js';
 import { publicCapabilityMap } from '../onboarding/capability-test.js';
 import { readRecentWork, failingAgents, type WorkItem } from './internal/agent-work-feed.js';
 import { isAnchor } from '../agent-record/anchor.js';
+import { readLatestResults, type LatestResult } from './latest-results.js';
+import { readServerWork, type ServerWork } from './server-work.js';
 
 /** How many of the person's newest tasks the whole list reads for `recent` and `failing`. */
 const RECENT_WORK = 60;
@@ -151,6 +157,8 @@ export interface HomeWorker {
   work_goes_to: AgentWorkplace | null;
   /** Its webhook URL (v2 push target), when it has one: the node wakes it there. */
   webhook: WebhookView | null;
+  /** With `all`: its newest finished or failed task and what it said; else null. */
+  latest: LatestResult | null;
 }
 
 /**
@@ -181,13 +189,15 @@ export interface HomeAgentsView {
    * first, as many as `limit`. The home's agent page does not show them; `href` is their card in
    * Settings & Controls.
    */
-  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string; introduced: boolean; capability: CapabilityBrief | null; webhook: WebhookView | null }>;
+  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string; introduced: boolean; capability: CapabilityBrief | null; webhook: WebhookView | null; latest: LatestResult | null }>;
   /** How many such agents the person has in all. */
   connected_total: number;
   /** With `all`: the person's newest tasks across all agents, newest change first; else empty. */
   recent: WorkItem[];
   /** With `all`: the agents whose two newest tasks both failed; else empty. */
   failing: string[];
+  /** With `all`: the AI work this server does on a clock, with each one's newest answer; else empty. */
+  server_work: ServerWork[];
   connectors: Array<{
     id: string; name: string | null; online: boolean; last_seen: string;
     run_modes: string[] | null; features: string[] | null; runs_crews: boolean; agents: number; waiting: number;
@@ -360,10 +370,16 @@ async function readHomeAgentsNow(
       apps: ties.apps[a.name] ?? [],
       work_goes_to: ties.workplaces[a.name] ?? null,
       webhook: webhooks.get(a.gaii) ?? null,
+      latest: null,
     });
   }
 
   const recent = everything ? await readRecentWork(storage, ownerGhii, agents, RECENT_WORK) : [];
+  const latest = everything
+    ? await readLatestResults(storage, ownerGhii,
+      agents.filter(a => counts[a.gaii]?.lastTaskUpdateAt).sort((x, y) => stamp(y) - stamp(x)), recent, recent.length < RECENT_WORK)
+    : new Map<string, LatestResult>();
+  for (const w of workers) w.latest = latest.get(w.name) ?? null;
 
   return {
     proposals: proposals.filter(p => p.state === 'proposed').map(p => ({
@@ -381,10 +397,12 @@ async function readHomeAgentsNow(
         last_seen: a.lastSeen || null, href: agentPageHref(a),
         introduced: !!a.platform, capability: capabilityBrief(a),
         webhook: webhooks.get(a.gaii) ?? null,
+        latest: latest.get(a.name) ?? null,
       })),
     connected_total: others.length,
     recent,
     failing: failingAgents(recent),
+    server_work: everything ? await readServerWork(storage, ownerGhii, jobs) : [],
     connectors: connectors.map(c => ({
       id: c.id, name: c.name, online: c.online, last_seen: c.last_seen,
       run_modes: c.run_modes, features: c.features, runs_crews: c.runs_crews, agents: c.agents.length, waiting: c.waiting.length,

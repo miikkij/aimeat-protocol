@@ -39,7 +39,7 @@ import { t } from '/js/i18n.js';
 import { num, when, Empty, useToast, Toast } from './shared.js';
 import { triggerSchedulerJob, updateSchedulerJob, deleteSchedulerJob, pruneSchedulerLog } from '/js/services/admin.js';
 import { useConfirm } from '/components/Modal.js';
-import { cronWords } from '/views/profile/scheduler/cron-words.js';
+import { cronWords } from '/js/cron-words.js';
 import { Section } from '/components/Section.js';
 import { FigureStrip } from '/components/FigureStrip.js';
 import { Figure, Tinted } from '/components/Figure.js';

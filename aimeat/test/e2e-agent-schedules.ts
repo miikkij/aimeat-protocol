@@ -6,6 +6,7 @@
  *   authorization, lifecycle, agent budget defaults, cross-agent targeting, occurrences.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-schedules
  * @version-history
+ *   2026-12-26 — 8e: an ai schedule takes `deliver`, which it refused until then; the kinds that still refuse it are in test/unit/schedule-ai-node-sources.test.ts.
  *   2026-12-26 — Another owner's schedule is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   2026-12-25 — Rule 2b: the pause, the resume and the delete are read from the schedule.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -419,14 +420,14 @@ await test('8d2. a deliver entry written into a task\'s scope by hand does not m
     assert(!delivered, `the node delivered a task no delivering schedule made: ${JSON.stringify(delivered)}`);
 });
 
-await test('8e. deliver is refused on another kind and with another value, and "none" takes it off', async () => {
-    const bad = await json(`/v1/schedules/${aiScheduleId}`, { method: 'PATCH', headers: auth1, body: JSON.stringify({ deliver: 'owner' }) });
-    assert(bad.status === 400 && bad.body.error?.code === 'INVALID_INPUT', `ai schedule: ${bad.status} ${JSON.stringify(bad.body)}`);
-    const odd = await json(`/v1/schedules/${deliverScheduleId}`, { method: 'PATCH', headers: auth1, body: JSON.stringify({ deliver: 'everyone' }) });
-    assert(odd.status === 400, `another value: ${odd.status}`);
-    const off = await json(`/v1/schedules/${deliverScheduleId}`, { method: 'PATCH', headers: auth1, body: JSON.stringify({ deliver: 'none' }) });
-    assert(off.status === 200 && off.body.data.schedule.input.taskTemplate.deliver === undefined, `none: ${JSON.stringify(off.body.data?.schedule?.input)}`);
-    assert(off.body.data.schedule.input.taskTemplate.title === 'SCHED_DELIVER', 'the rest of the template stays');
+await test('8e. deliver goes on an ai schedule too, another value is refused, and "none" takes it off', async () => {
+    const patch = (id: string, deliver: string) => json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth1, body: JSON.stringify({ deliver }) });
+    assert((await patch(aiScheduleId, 'owner')).body.data?.schedule?.input?.deliver === 'owner', 'an ai schedule takes it');
+    for (const id of [aiScheduleId, deliverScheduleId]) assert((await patch(id, 'everyone')).body.error?.code === 'INVALID_INPUT', `another value on ${id}`);
+    const offAi = await patch(aiScheduleId, 'none'), kept = (await json(`/v1/schedules/${aiScheduleId}`, { headers: auth1 })).body.data.schedule.input;
+    assert(offAi.status === 200 && kept.deliver === undefined && !!kept.prompt, `the prompt stays and deliver is gone: ${JSON.stringify(kept)}`);
+    const off = await patch(deliverScheduleId, 'none'), template = off.body.data?.schedule?.input?.taskTemplate;
+    assert(off.status === 200 && template?.deliver === undefined && template?.title === 'SCHED_DELIVER', `none, and the rest of the template stays: ${JSON.stringify(template)}`);
 });
 
 await test('8f. A delivering schedule takes notify out of its agent\'s live definition, as a new revision', async () => {

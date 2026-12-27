@@ -18,6 +18,9 @@
  *   - useAiConnected() — whether the person's AI has connected, and the road they named
  * @usage import { openSteps, stepTitle, useJourney } from './home/journey-steps.js';
  * @version-history
+ *   v1.2.0 — 2026-12-26 — openSteps keeps every open stage, `next` first: the server may put the
+ *     connection before the profile, and a stage listed earlier than `next` was left out. Choosing an
+ *     AI and connecting it are one step while the connection is open, as on the home.
  *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.1.0 — 2026-10-25 — useAiConnected(): Generate app with AI and the front page's builder drop
  *     their "connect your AI" step for a person whose AI is connected (Jouni).
@@ -42,16 +45,18 @@ export const STEP = {
 export const VISITOR_STEPS = ['first-result', 'connect', 'organise', 'apps', 'agents'];
 
 /**
- * The stages still open, `journey.next` first and the open ones after it in the server's order.
+ * The stages still open, `journey.next` first and every other open one after it in the server's order.
  * An empty list means the path is walked; null means there is no journey to read.
  */
 export function openSteps(journey) {
   if (!journey || !Array.isArray(journey.stages)) return null;
   if (!journey.next) return [];
-  const from = journey.stages.findIndex((s) => s.id === journey.next);
-  return journey.stages.slice(Math.max(from, 0))
-    .filter((s) => !s.done && !s.declined && STEP[s.id])
-    .map((s) => s.id);
+  const all = journey.stages.filter((s) => !s.done && !s.declined && STEP[s.id]).map((s) => s.id);
+  // Choosing an AI and connecting it are one job done in one place, so the list names it once.
+  const oneJob = all.includes('connect');
+  const open = oneJob ? all.filter((id) => id !== 'ai') : all;
+  const next = oneJob && journey.next === 'ai' ? 'connect' : journey.next;
+  return [next, ...open.filter((id) => id !== next)].filter((id) => open.includes(id));
 }
 
 export const stepTitle = (id) => t('homeJourney.step' + STEP[id].part);

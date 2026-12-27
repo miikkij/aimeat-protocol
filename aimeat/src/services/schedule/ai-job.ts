@@ -15,6 +15,8 @@
  * @structure answerWriteRefusal() · writeScheduleAnswer(deps, by, answer) · runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.6.0 -- 2026-12-26 -- The prompt also carries the lists of the node the schedule names
+ *     (`input_sources`, node-sources.ts), and `deliver: "owner"` sends the answer to the owner.
  *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out (ai-inputs/inputs.ts).
  *   v1.4.9 -- 2026-12-23 -- A row an earlier edit stored with the names of the create call reads as its
  *     editor wrote it (stored-names.ts; security review portion 40, C1).
@@ -76,8 +78,11 @@ import { scopeIsCovered, READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.
 import { AiInputHiddenError } from '../ai/read-viewer.js';
 import { aiScheduleAnswerRefusal, aiScheduleFireViewer } from './ai-read.js';
 import { instructionHoldAtFire } from './instruction-hold.js';
+import { readNodeSource } from './node-sources.js';
+import { DELIVER_SCOPE, nodeSourcesOf, sourceRefusal } from './source-ids.js';
 import { inStoredSpelling } from './stored-names.js';
 import { noteAgentRefusal } from '../agent-record/refusals.js';
+import { deliverScheduleAnswer } from '../task/result-delivery.js';
 import { agentSessionCaller, callerFromAuth } from '../caller-context.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
@@ -163,6 +168,7 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
     inputKeys?: string[]; inputNamespaces?: string[]; prompt?: string;
     systemPrompt?: string; model?: string; outputKey?: string;
     outputVisibility?: MemoryRecord['visibility'];
+    inputSources?: unknown; deliver?: unknown;
   };
   if (!cfg.prompt || typeof cfg.prompt !== 'string') {
     throw new Error(`AI job "${job.id}" missing prompt`);
@@ -256,6 +262,15 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
       : (typeof value === 'string' ? value : JSON.stringify(value, null, 2));
     parts.push(`\n--- INPUT: ${key} ---\n${valueText}`);
   }
+  // The lists of this node it reads, asked for the maker's permission again (source-ids.ts).
+  const lists = nodeSourcesOf(cfg.inputSources);
+  if (!lists.ok) throw new Error(`AI job "${job.id}": ${lists.message}`);
+  const notReadable = sourceRefusal(lists.ids, actor);
+  if (notReadable) throw new Error(`AI job "${job.id}": ${notReadable} Give it the permission, or delete this schedule.`);
+  for (const id of lists.ids) {
+    parts.push(`\n--- INPUT: ${id} ---\n${await readNodeSource({ storage, config }, id, { actor, owner })}`);
+    reads.push(`node:${id}`);
+  }
   const composedPrompt = parts.join('\n');
 
   const account = watchAccount(storage, owner);
@@ -317,6 +332,10 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
   // rising count, where an append log would have been one row per fire. `schedule:{id}` is the same
   // identity string the AI ledger already uses for this job, so the two agree about whose hand it was.
   recordMemoryTouch({ ownerGaii: owner, key: outputKey, writerPrincipal: `schedule:${job.id}`, kind: 'write' });
+
+  if (cfg.deliver === 'owner' && (actor.isOwner || scopeIsCovered(actor.scopes, DELIVER_SCOPE))) {
+    await deliverScheduleAnswer(storage, config, job, actor, await storage.getMemory(owner, outputKey));
+  }
 
   return { reads, writes: [outputKey] };
 }

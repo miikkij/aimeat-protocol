@@ -12,6 +12,8 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · changeProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-26 — readProgramMap answers `about`, the app's own name and the permissions it asks for, which
+ *     the four answers for a person are made from (person-answer-read.ts).
  *   2026-12-26 — Security review portion 72. An outside app is refused a hosted app's map, and an agent opens
  *     a part of the app's space to more people only with app:write or memory:write-as-owner; otherwise the
  *     space stays and the answer says so (F-bca65f6aec). Every map write states the version it read and
@@ -94,7 +96,7 @@ import { mayViewApp } from '../app-access/visibility.js';
 import { closeMapWithApp, mapIsClosed, readMapWithVersion, writeAppDataMap } from '../data-map/data-map-store.js';
 import { OUTSIDE_APP_MAP_KEY, forgetOutsideAppMap, mayStateOutsideAppMap, outsideAppOf, readOutsideAppMap, writeOutsideAppMap } from '../data-map/outside-app-map.js';
 import { checkMap, stampFor, type MapCheck } from '../data-map/data-map-check.js';
-import { aiAnswersOf, heldRows, personalMarkOf } from '../data-map-record/map-read.js';
+import { aiAnswersOf, heldRows, personalMarkOf, textOf } from '../data-map-record/map-read.js';
 import { DATA_MAP_SPEC, type AiActStatement, type DataMap, type DataMapRow, type DataMapStamp, type InvitesStatement, type RegistersStatement } from '../data-map-record/data-map-types.js';
 import { readAppParties, signupOpen } from '../app-parties/store.js';
 import { appAiSignals } from '../data-map-record/app-signals.js';
@@ -128,6 +130,8 @@ export interface ProgramMapResult {
   /** Null when the app has no map. The surfaces render that as a sentence, never as a blank. */
   dataMap: DataMap | null;
   stamp: DataMapStamp;
+  /** The app's own name and the permissions its page asks for. Read only; absent for an outside app. */
+  about?: { name: string; scopes: string[] };
   /** Owner-only: everything still missing from the map, worst first. */
   findings?: MapCheck['findings'];
   /**
@@ -281,6 +285,7 @@ export async function readProgramMap(
     ...told,
     ...(dataProducts ? { dataProducts } : {}),
     stamp,
+    about: { name: textOf(record.manifest?.name) || record.filename, scopes },
     ...(isOwn ? { findings: check.findings } : {}),
     ...(caller !== NODE_READ && !isOwn && map && mapRecord ? { mapRecord } : {}),
     records: registers.map(r => ({

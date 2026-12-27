@@ -12,6 +12,8 @@
  * @structure registerHomeFeedRoutes(router, ctx): GET /v1/home/feed, POST /v1/home/room
  * @usage Registered from src/routes/home.ts.
  * @version-history
+ *   v1.4.0 — 2026-12-26 — `?results=1`: for the owner in person, a finished task's row says the first
+ *     sentence of its result in `data.result`.
  *   v1.3.0 — 2026-11-02 — GET /v1/home/feed answers homeFeedAnswer (services/home-feed.ts), the answer aimeat_home_feed gives too.
  *   v1.2.1 — 2026-10-22 — The reader comes from accountEventReader: an app grant that existed before v1.2.0, held memory:read and not task:read, keeps the title and reason while its token covers what it held then (services/account-event-task-keep.ts; the developer's ruling, 2026-10-22).
  *   v1.2.0 — 2026-10-22 — GET /v1/home/feed passes its reader to readHomeFeed: a task row's title and decline reason reach only the owner in person, an app grant holding task:read and the task's own agent. Every other reader with memory:read keeps every row, its kind, time, link and agent name, and the answer carries a `note` when fields were taken out (secaudit 2026-10, v89).
@@ -26,6 +28,7 @@ import type { Router } from 'express';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { homeFeedAnswer } from '../../services/home/feed.js';
+import { withTaskResults } from '../../services/home/feed-results.js';
 import { ONBOARDING_KEYS, recordOnboardingEvent, type OnboardingRoom } from '../../services/onboarding/funnel.js';
 import { ROOMS, openRooms } from '../../services/home/rooms.js';
 import { resolveIdentity } from '../../utils/gaii.js';
@@ -59,7 +62,12 @@ export function registerHomeFeedRoutes(router: Router, ctx: HomeRouteCtx): void 
             // An app grant that existed before that rule keeps reading them (services/account/event-task-keep.ts).
             // "An agent is knocking" is live state, read in the same answer (services/home/feed.ts).
             const reader = await accountEventReader(callerOf(req, config.nodeId, storage), req.auth!, storage, config.nodeId);
-            res.json(success(config.nodeId, await homeFeedAnswer(storage, config, req.auth!.owner, reader)));
+            const answer = await homeFeedAnswer(storage, config, req.auth!.owner, reader);
+            // What each finished task said, for the person's own home (services/home/feed-results.ts).
+            if (req.query.results === '1' && reader.inPerson) {
+                answer.items = await withTaskResults(storage, reader.principal, answer.items);
+            }
+            res.json(success(config.nodeId, answer));
         });
 
     /**

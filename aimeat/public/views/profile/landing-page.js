@@ -17,6 +17,8 @@
  *   - PresencePill + PresenceDialog — header status pill that opens the availability settings dialog
  *   - LandingPage — main orchestrator (default export)
  * @version-history
+ *   v3.32.0 — 2026-12-26 — In the new view the menu is focus-menu.js: twelve pages in sight and the rest in
+ *     groups that open. A link to a page opens no group; the current view's menu is unchanged.
  *   v3.31.1 — 2026-12-26 — An operator's page named in the address, or remembered, opens the overview for
  *     anybody else on the first load too, as Back and the menu did already.
  *   v3.31.0 — 2026-12-05 — One press on a menu item shows that page at its start, whatever was open
@@ -181,6 +183,8 @@ import {
   CommerceCard, ContinueCard, AgentsCard, CortexSection, InboxNavButton,
   SIDEBAR_GROUPS, SIDEBAR_ITEM_BY_ID, INFRA_TAB_IDS, DEFAULT_PINS, BASIC_TAB_IDS, CUSTOMER_TAB_IDS,
 } from "./landing-page.cards.js";
+import { FOCUS_ELSEWHERE, FOCUS_TOP, FocusMenu, focusFindGroups, focusPlaces, groupAnchor, groupOf, pageName, useOpenGroups } from './focus-menu.js';
+import { useHomeView } from '/js/home-view.js';
 import { customerNode, storeOrdersHref, contactHref } from '/js/site.js';
 import { Rail } from '/components/Rail.js';
 import { railFold } from '/components/SettingsPage.js';
@@ -189,13 +193,14 @@ import { useRailSections, contentsRail } from '/components/ContentsRail.js';
 /** The menu before "Show all tools": the customer's eight on a node the store made, else the basic one. */
 const basicTabs = () => (customerNode() ? CUSTOMER_TAB_IDS : BASIC_TAB_IDS);
 
-/** A menu item's name; on a customer's node its `<labelKey>Place` words when there are some (review of v33). */
+/** A menu item's name; on a customer's node its `<labelKey>Place` words when there are some (review of v33),
+ *  and in the new view the page's name there (focus-menu.js). */
 const labelOf = (it) => {
   if (customerNode()) {
     const place = t(it.labelKey + 'Place');
     if (place && place !== it.labelKey + 'Place') return place;
   }
-  return t(it.labelKey);
+  return pageName(it.id, it.labelKey);
 };
 
 /**
@@ -242,7 +247,7 @@ export function tierLevel(tier) {
 
 /* ───── Main landing page ───── */
 
-export default function LandingPage({ tier, stats, homeUsage, homeAgents, session, showToast, renderTab, getTabLabel }) {
+export default function LandingPage({ tier, stats, homeUsage, homeAgents, session, navigate, showToast, renderTab, getTabLabel }) {
   const isOperator = (session?.roles || []).includes('operator');
   // A tab id a page answers for this person: one in the menu, or one the profile's registry names
   // (getTabLabel gives an unknown id back unchanged). An operator's page is one for an operator alone.
@@ -310,6 +315,13 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
 
   const owner = session.owner;
 
+  // The view the person uses (js/home-view.js). In the new one the menu is focus-menu.js: the pages in
+  // sight and three groups that open; everything else on this page is the same in both.
+  const focus = useHomeView(owner) === 'focus';
+  const openGroups = useOpenGroups();
+  const places = focusPlaces(SIDEBAR_GROUPS.flatMap((g) => g.items.map((it) => it.id)),
+    { top: customerNode() ? CUSTOMER_TAB_IDS : FOCUS_TOP, operator: isOperator });
+
   // Has this account produced ANYTHING yet? Gates the inventory cards (quotas, spend, commerce)
   // off a brand-new account's first screen (UX-remake v3, P5). Only KNOWN-positive counts flip it,
   // so the cards never flash in before the stats land and then disappear.
@@ -369,6 +381,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
   const openStart = useCallback((rawTabId) => {
     const tabId = canonicalTab(rawTabId);
     if (INFRA_TAB_IDS.has(tabId) && !isOperator) return;
+    if (focus && FOCUS_ELSEWHERE[tabId]) { navigate(FOCUS_ELSEWHERE[tabId].href); return; }
     forgetOpenItem(tabId);
     const next = { tabId, slot: 'main' };
     // A blocked store only costs the remembered page.
@@ -378,7 +391,15 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
     setVisit((v) => v + 1);
     // The page's top: the content column, wherever the last page was scrolled to.
     requestAnimationFrame(() => document.querySelector('.settings-frame-content')?.scrollIntoView({ block: 'start' }));
-  }, [isOperator]);
+  }, [isOperator, focus, navigate]);
+  // A page the new view shows on the Agents page (focus-menu.js FOCUS_ELSEWHERE), reached by a link, a
+  // search or a remembered tab: go there, in the place of this address, so Back does not return to it.
+  const elsewhere = focus && openView && FOCUS_ELSEWHERE[openView.tabId]?.row === false ? FOCUS_ELSEWHERE[openView.tabId].href : null;
+  useEffect(() => {
+    if (!elsewhere) return;
+    try { sessionStorage.removeItem('aimeat-profile-tab'); } catch (err) { swallowed('landing-page: forget the open page', err); }
+    navigate(elsewhere, true);
+  }, [elsewhere, navigate]);
 
   /* ── The menu find (components/MenuFind.js): the menu's own places with their other words and
      the sections inside a page (public/data/places.json), and for an operator the admin pages.
@@ -408,7 +429,12 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
   const findGroups = [
     { key: 'yours', title: t('menuFind.yours'), items: yours, byScore: true, max: 8 },
     { key: 'top', title: '', items: [{ id: 'messages', label: t('profile.tabs.inbox'), words: placeWords('settings', 'messages', 'profile.tabs.inbox') }] },
-    ...SIDEBAR_GROUPS.filter(g => !g.adminOnly || isOperator).map(g => ({
+    ...focus ? focusFindGroups(places, (id) => {
+      const it = SIDEBAR_ITEM_BY_ID[id];
+      const words = placeWords('settings', id, it.labelKey);
+      // A page with another name in this view is found by its usual name too.
+      return { id, label: labelOf(it), words: labelOf(it) === t(it.labelKey) ? words : [t(it.labelKey), ...words], sections: sectionsOf(placesIndex, 'settings', id) };
+    }) : SIDEBAR_GROUPS.filter(g => !g.adminOnly || isOperator).map(g => ({
       key: g.titleKey, title: t(g.titleKey),
       items: g.items.map(it => ({
         id: it.id, label: t(it.labelKey), words: placeWords('settings', it.id, it.labelKey),
@@ -439,7 +465,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
   // eight and the basic menu the fifteen, and default pins there only repeated four of the rows
   // under them, with the open page marked twice (2026-11-26).
   const [ownPins, setOwnPins] = useState(null);
-  const pins = ownPins ?? (customerNode() || !showAllTools ? [] : DEFAULT_PINS);
+  const pins = ownPins ?? (focus || customerNode() || !showAllTools ? [] : DEFAULT_PINS);
   // A toggle saves the whole list, so it waits for the stored list: built on the defaults after a
   // failed read, it would replace the person's own pins.
   const [pinsLoaded, setPinsLoaded] = useState(false);
@@ -574,19 +600,36 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
         />
 
         ${(() => {
+          const adminRow = html`<${SideMenuItem} key="admin" mark="wrench" onClick=${() => { window.location.href = '/v1/admin'; }}>${t('nav.admin')}<//>`;
+          const customerGroup = customerNode() && html`
+              <${SideMenuGroup} title=${t('profile.landing.menuCustomer')}>
+                ${storeOrdersHref(getLocale()) && html`
+                  <${SideMenuItem} mark="receipt" onClick=${() => window.open(storeOrdersHref(getLocale()), '_blank', 'noopener')}>
+                    ${t('profile.landing.ordersInvoices')}
+                  <//>`}
+                <${SideMenuItem} mark="lifebuoy" onClick=${() => { window.location.href = contactHref(t('profile.landing.supportSubject')) || '/v1/help'; }}>
+                  ${t('profile.landing.contactSupport')}
+                <//>
+              <//>`;
           // A pinned page has two rows, the pinned one at the top and its own in its group. The
           // open page is marked on the pinned row, which is in sight without scrolling.
-          const renderItem = (it, pinned) => html`
-            <${SideMenuItem} active=${isOpen(it.id) && (pinned || !pins.includes(it.id))} key=${(pinned ? 'pin-' : '') + it.id} mark=${it.mark}
+          const renderItem = (it, pinned, words, key = (pinned ? 'pin-' : '') + it.id) => html`
+            <${SideMenuItem} active=${isOpen(it.id) && (pinned || !pins.includes(it.id))} key=${key} mark=${it.mark}
               onClick=${() => { openStart(it.id); setDrawerOpen(false); }}
               count=${waitsOn(it.id) || (it.badgeStat && typeof stats?.[it.badgeStat] === 'number' ? stats[it.badgeStat] : null)}
               pin=${{ on: pins.includes(it.id),
                 title: pins.includes(it.id) ? (t('profile.landing.pinRemove') || 'Unpin') : (t('profile.landing.pinAdd') || 'Pin'),
                 onToggle: () => togglePin(it.id) }}>
-              ${labelOf(it)}
+              ${words || labelOf(it)}
             <//>`;
           const pinnedItems = pins.map(id => SIDEBAR_ITEM_BY_ID[id]).filter(Boolean)
             .filter(it => !(INFRA_TAB_IDS.has(it.id) && !isOperator));
+          if (focus) return html`
+            <${FocusMenu} places=${places} groups=${openGroups} openId=${openView?.tabId} pins=${pinnedItems.map(it => it.id)} waitsOn=${waitsOn}
+              nameOf=${(id) => labelOf(SIDEBAR_ITEM_BY_ID[id])}
+              renderItem=${(id, /** @type {{ words?: string, key?: string }} */ { words, key = id } = {}) => renderItem(SIDEBAR_ITEM_BY_ID[id], true, words, key)}
+              extra=${{ operator: customerNode() ? adminRow : null }} />
+            ${customerGroup}`;
           return html`
             ${pinnedItems.length > 0 && html`
               <${SideMenuGroup} title=${t('profile.landing.menuPinned') || 'Pinned'}>
@@ -606,20 +649,11 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
                 <${SideMenuGroup} key=${g.titleKey} title=${t(g.titleKey)} collapsed=${collapsed}
                   onToggle=${() => toggleGroup(g.titleKey)}>
                   ${items.map(it => renderItem(it, false))}
-                  ${adminLink && html`<${SideMenuItem} key="admin" mark="wrench" onClick=${() => { window.location.href = '/v1/admin'; }}>${t('nav.admin')}<//>`}
+                  ${adminLink && adminRow}
                 <//>
               `;
             })}
-            ${customerNode() && html`
-              <${SideMenuGroup} title=${t('profile.landing.menuCustomer')}>
-                ${storeOrdersHref(getLocale()) && html`
-                  <${SideMenuItem} mark="receipt" onClick=${() => window.open(storeOrdersHref(getLocale()), '_blank', 'noopener')}>
-                    ${t('profile.landing.ordersInvoices')}
-                  <//>`}
-                <${SideMenuItem} mark="lifebuoy" onClick=${() => { window.location.href = contactHref(t('profile.landing.supportSubject')) || '/v1/help'; }}>
-                  ${t('profile.landing.contactSupport')}
-                <//>
-              <//>`}
+            ${customerGroup}
             <${SideMenuMore} onClick=${() => setShowAllTools(v => {
               const next = !v;
               // eslint-disable-next-line aimeat/no-silent-catch -- a blocked store only costs the remembered choice
@@ -656,6 +690,15 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       if (title instanceof HTMLElement) title.focus();
     });
   };
+  const showFocusGroup = (key) => {
+    openGroups.show(key);
+    if (window.matchMedia?.('(max-width: 900px)').matches) setDrawerOpen(true);
+    requestAnimationFrame(() => {
+      const title = document.getElementById(groupAnchor(key));
+      title?.scrollIntoView({ block: 'nearest' });
+      title?.focus();
+    });
+  };
   const placeOf = (word, at) => {
     if (at === 0 && word === (t('nav.profile') || 'Settings')) {
       return { href: '/v1/profile', onClick: (e) => { if (plainPress(e)) { e.preventDefault(); close(); } } };
@@ -666,6 +709,12 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       return { href: `/v1/profile?tab=${encodeURIComponent(tabId)}`, onClick: (e) => { if (plainPress(e)) { e.preventDefault(); openStart(tabId); } } };
     }
     const group = SIDEBAR_GROUPS.find((g) => (!g.adminOnly || isOperator) && t(g.titleKey) === word);
+    // The new view's menu has its own groups: the word becomes the group this page is in there, and a
+    // page that is in sight has none.
+    if (group && focus) {
+      const own = tabId ? groupOf(places, tabId) : null;
+      return own ? { word: t(own.titleKey), onClick: () => showFocusGroup(own.key), title: t('profile.landing.crumbGroupTitle') } : { hide: true };
+    }
     if (group) return { onClick: () => showGroup(group.titleKey), title: t('profile.landing.crumbGroupTitle') };
     return null;
   };

@@ -14,13 +14,19 @@
  *   one): the long prompt (buildPrompt), which is the Atelier specification for pasting with how the
  *   person publishes the file by hand, its preview and copy, and "Add your app", which signs the
  *   person in when needed and opens Add on its Paste tab. Opening the fold reads the specification.
- * @structure default GenerateDialog({ app }) · OtherAi
+ *   In the new view (js/home-view.js) a new app's description first shows the ready apps that answer it
+ *   (app-search.js readyAppsFor), under the field, with Open and Make your own.
+ * @structure default GenerateDialog({ app, description, skipReady }) · OtherAi · ReadyApps
  * @usage openDialog('generate')  — new app.
+ *        openDialog('generate', { description, skipReady: true })  — new app with the description
+ *        written; skipReady: the person has already seen the ready apps.
  *        openDialog('generate', { app: { name, filename, owner, own, track, html } })  — improve that
  *        app (html: its source as text; track: the manifest's track, 'atelier' or anything else for
  *        an app built on the Classic track; owner and filename: where it is on the node; own: false
  *        for somebody else's app).
  * @version-history
+ *   v3.1.0 — 2026-12-26 — `description` fills the field, and in the new view the ready apps that answer
+ *     the description stand under it (`skipReady` leaves them out; Jouni, 2026-12-26).
  *   v3.0.0 — 2026-11-19 — Atelier is the only build guide: the long prompt is the Atelier
  *     specification for pasting (?delivery=paste) for every app, plus section `from-classic` for an
  *     app built on the Classic track. The capability packs and the Classic guide are gone from it.
@@ -35,7 +41,7 @@
  *   v1.0.0 — 2026-09-27 — Initial (appcat, dialogs builder 2), from the old cortex.js prompt builder.
  */
 import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Action, Loud } from '/components/Action.js';
 import { Label, Code } from '/components/Mark.js';
@@ -51,6 +57,14 @@ import { useFlash } from '/views/appcat/dialogs/parts.js';
 import { signInThen } from '/views/appcat/dialogs/app-io.js';
 import { buildPrompt, connectedPrompt } from '/views/appcat/dialogs/generate-prompt.js';
 import { useAiConnected } from '/js/journey-steps.js';
+import { useHomeView } from '/js/home-view.js';
+import { getSession } from '/js/services/auth.js';
+import { Box } from '/components/Box.js';
+import { appDesc, appName } from '/views/appcat/model.js';
+import { openApp } from '/views/appcat/rows.js';
+import { appRef, useCatalog } from '/views/appcat/store.js';
+import { makeOwn } from '../app-card.js';
+import { readyAppsFor } from '../app-search.js';
 
 const html = htm.bind(h);
 
@@ -101,10 +115,27 @@ function OtherAi({ app, description, l }) {
   <//>`;
 }
 
-export default function GenerateDialog({ app, close }) {
+/** The ready apps that answer the description, each with Open and Make your own (the new view). */
+function ReadyApps({ description }) {
+  const cat = useCatalog();
+  const ready = useMemo(() => readyAppsFor(description, cat.all), [description, cat.all]);
+  if (!ready.length) return null;
+  return html`<${Stack} gap="small">
+    ${ready.map((sa) => html`<${Box} key=${appRef(sa)} tone="current" name=${x('focus.exists', { name: appName(sa) })}
+        doors=${html`
+          <${Action} control onClick=${() => openApp(sa)}>${x('card.open')}<//>
+          <${Action} control onClick=${() => makeOwn(sa, description)}>${x('focus.makeOwn')}<//>`}>
+      ${appDesc(sa) ? html`<${Note} kind="hint">${appDesc(sa)}<//>` : null}
+    <//>`)}
+    <${Note} kind="hint">${x('focus.existsElse')}<//>
+  <//>`;
+}
+
+export default function GenerateDialog({ app, close, description: given = '', skipReady = false }) {
   const improving = !!app;
   const l = lang();
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(given);
+  const offersReady = useHomeView(getSession()?.owner) === 'focus' && !improving && !skipReady;
   const [other, setOther] = useState(false);
   const [copied, flashCopied] = useFlash(1400);
   // The node knows whether this person's AI has connected: then there is nothing to connect, and the
@@ -129,6 +160,7 @@ export default function GenerateDialog({ app, close }) {
         ${improving ? html`<${Note} kind="report" tone="refused" role="note"><strong>${x('pb.improving')}: ${app.name || app.filename || x('pb.thisApp')}</strong><//>` : null}
         <${TextArea} autoFocus rows=${3} ariaLabel=${x(improving ? 'pb.changeStep' : 'pb.step1')} placeholder=${x(improving ? 'pb.changePh' : 'pb.descPhNew')}
           value=${description} onInput=${setDescription} />
+        ${offersReady ? html`<${ReadyApps} description=${description} />` : null}
       <//>
     <//>
     <${StepCard} rule num=${String(first + 2)} title=${x('pb.giveStep')}>

@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-26 — HomeViewConfig mixed in (config/home-view.ts; Jouni, 2026-12-26).
  *   2026-12-26 — StructureLockConfig mixed in (config/structure-locks.ts): the room of schema locks.
  *   2026-12-26 — nodeMode, and the registration fields moved to config/types-registration.ts (consumer accounts phase 4).
  *   2026-12-26 — memoryArchivedQuotaMb (Jouni, 2026-12-26).
@@ -172,6 +173,7 @@ import type { AccountSecurityConfig } from './config/types-account-security.js';
 import type { RegistrationConfig } from './config/types-registration.js';
 import type { CapabilitiesConfig } from './config/types-capabilities.js';
 import type { ThemesConfig } from './config/themes.js';
+import type { HomeViewConfig } from './config/home-view.js';
 import type { PackagesConfig } from './config/types-packages.js';
 import type { AmlMode, KycAi, BalancingTestMode, ClassificationConfig, DataIntermediationMode, PartySelfRegistration } from './config/data-access.js';
 import type { UpdateCheckConfig } from './config/update-check.js';
@@ -197,7 +199,7 @@ import type { UsageWatchConfig } from './config/usage-watch.js';
 import type { StructureLockConfig } from './config/structure-locks.js';
 import type { NodeMode } from './config/node-mode.js';
 
-export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, RegistrationConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, RegistrationConfig, CapabilitiesConfig, ThemesConfig, HomeViewConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**

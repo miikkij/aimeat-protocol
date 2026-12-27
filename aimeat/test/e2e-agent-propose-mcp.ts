@@ -11,6 +11,8 @@
  *   approval that reaches the machine a proposal names.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-propose-mcp
  * @version-history
+ *   2026-12-26 — A proposal's `schedule` becomes the agent's schedule at the approval, and the
+ *     approver may take it away or is refused a broken one.
  *   2026-12-21 — `crew_file`: an agent that runs a crew file is proposed and approved with no
  *     definition and no "needs a crew definition"; with a crew_def it is refused (crewfive recommendation 08).
  *   2026-12-14 — Initial, moved out of e2e-agent-connectors.ts, which crossed the 800-line limit (Rule 2b,
@@ -66,6 +68,42 @@ await test('the owner approves: created, and the owner\'s /v1/agents lists the n
     const made = await agentNamed(NAME);
     assert(!!made && made.owner === A.name, `the owner's /v1/agents lists the new agent: ${JSON.stringify(made)}`);
     expectRefusal(await approve(A.token), 409, 'ALREADY_SETTLED');
+});
+
+const proposeOnClock = async (name: string) => {
+    const s = await openSession(BASE, seat.token, `agent-propose-${name}`);
+    const r = await callTool(s, 'aimeat_agent_propose', {
+        name, purpose: 'Reads the orders of the day and lists the open ones.', scopes: ['memory:read'], crew_def: DEF, schedule: '0 7 * * 1-5',
+    });
+    assert(!r.isError && typeof r.data.proposal?.id === 'string', `aimeat_agent_propose with a schedule: ${r.text.slice(0, 300)}`);
+    return r.data.proposal.id as string;
+};
+const approveWith = (id: string, body: unknown) =>
+    json(`/v1/agents/v2/agent-proposals/${id}/approve`, { method: 'POST', headers: auth(A.token), body: JSON.stringify(body) });
+const schedulesOf = async (name: string) =>
+    ((await json(`/v1/agents/${name}/schedules`, { headers: auth(A.token) })).body.data.managed ?? []) as any[];
+
+await test('a proposal that names a rhythm gets its schedule from the approval, whoever approves it and from where', async () => {
+    const name = `clocked${STAMP}`;
+    // The home's waiting list sends no rhythm of its own, only the reader's time zone.
+    const ok = await approveWith(await proposeOnClock(name), { timezone: 'Europe/Helsinki' });
+    assert(ok.status === 200 && ok.body.data.created === true, `approve: ${ok.status} ${JSON.stringify(ok.body.data ?? ok.body.error)}`);
+    const made = await schedulesOf(name);
+    assert(made.length === 1, `one schedule was made: ${JSON.stringify(made)}`);
+    assert(made[0].cron === '0 7 * * 1-5' && made[0].timezone === 'Europe/Helsinki' && made[0].enabled !== false,
+        `the proposal's rhythm on the person's clock: ${JSON.stringify(made[0])}`);
+    assert(ok.body.data.schedule?.id === made[0].id, `the answer names it: ${JSON.stringify(ok.body.data.schedule)}`);
+});
+
+await test('the approver may take the rhythm away, and a broken rhythm creates nothing', async () => {
+    const name = `unclocked${STAMP}`;
+    const id = await proposeOnClock(name);
+    expectRefusal(await approveWith(id, { schedule: 'every morning' }), 400, 'INVALID_INPUT');
+    expectRefusal(await approveWith(id, { timezone: 'Mars/Olympus' }), 400, 'INVALID_INPUT');
+    assert(!(await agentNamed(name)), 'the refused approvals created nothing');
+    const ok = await approveWith(id, { schedule: null });
+    assert(ok.status === 200 && ok.body.data.schedule === null, `approve without a schedule: ${JSON.stringify(ok.body.data ?? ok.body.error)}`);
+    assert((await schedulesOf(name)).length === 0, 'no schedule was made');
 });
 
 const FILE_NAME = `filed${STAMP}`;

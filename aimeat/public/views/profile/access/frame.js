@@ -14,6 +14,7 @@
  * @version-history
  *   v1.5.0 — 2026-12-27 — ownConsents, agentConsents and giverName: the overview gives the consents the
  *     person's agents gave too (security review portion 73, 73-5).
+ *   v1.4.1 — 2026-12-26 — The link to the Data Wallet has the page's name in the view the person uses.
  *   v1.4.0 — 2026-12-05 — The token form's words: levelOf, presetOf (a key made from a preset is tagged
  *     with it in the list), rightsLine (what a token opens, one sentence, before and after it is made);
  *     familyWord falls back to the agent editor's name for a family
@@ -29,6 +30,7 @@
  */
 import { t } from '/js/i18n.js';
 import { customerNode } from '/js/site.js';
+import { pageName } from '../focus-menu.js';
 import { date as fmtDate, time as fmtTime, num as fmtNum } from '/js/format.js';
 
 /**
@@ -292,7 +294,7 @@ export function crumb() {
 export function pageLinks(isOperator) {
   return [
     { tab: 'fleet', label: t('profile.tabs.fleet') },
-    { tab: 'dataWallet', label: t('profile.tabs.dataWallet') },
+    { tab: 'dataWallet', label: pageName('dataWallet', 'profile.tabs.dataWallet') },
     { tab: 'mcp', label: t('profile.tabs.mcp') },
     isOperator && !customerNode() ? { tab: 'security', label: t('profile.tabs.security'), count: x('operatorOnly') } : null,
   ];

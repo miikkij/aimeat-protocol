@@ -57,7 +57,7 @@ import { Action, Loud } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { JobPrompt } from '/components/JobPrompt.js';
 import { formatUntil, scheduleIo, describeDispatch } from '../schedule-item.js';
-import { cronWordsFor, zoneOf } from './cron-words.js';
+import { cronWordsFor, zoneOf } from '/js/cron-words.js';
 import { kindOf, nameOf, dayLabel } from './model.js';
 import { ScheduleEditForm } from './edit-form.js';
 import { renderPage, whoRuns, resultWord, resultMark, resultStripTone, c, hhmm } from './frame.js';

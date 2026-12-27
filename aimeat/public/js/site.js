@@ -17,8 +17,10 @@
  *     session reaches on such a node, and whether this one shows the sign-in page instead
  *   - customerNode() · storeOrdersHref(locale) — a node the store made for a buyer, and their orders
  *   - devLinksShown() — whether the footer shows the developer links (site.dev_links)
+ *   - frontPageSetting() — the front page the operator chose for visitors (site.front_page_view)
  * @usage import { siteLink, hasSite } from '/js/site.js';
  * @version-history
+ *   v1.9.0 — 2026-12-26 — frontPageSetting(): the operator's front page for visitors.
  *   v1.8.4 — 2026-12-26 — /v1/extension-allow is a sign-in step: a person allows an extension to use their data there.
  *   v1.8.3 — 2026-12-23 — /v1/report-mail-stop is a sign-in step: a reader with no account stops the mailed compliance report.
  *   v1.8.2 — 2026-12-06 — /v1/sign-link and /v1/attestation-open are sign-in steps too, as on the server
@@ -205,6 +207,15 @@ export function signedInOnly() {
  */
 export function anonymousReads() {
   return site().anonymous === true && !signedInOnly();
+}
+
+/**
+ * The operator's front page for a visitor without a session (site.front_page_view). Which front page
+ * this reader sees is decided in views/landing-focus-choice.js.
+ * @returns {'classic'|'focus'}
+ */
+export function frontPageSetting() {
+  return site().frontPageView === 'focus' ? 'focus' : 'classic';
 }
 
 /**

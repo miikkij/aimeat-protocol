@@ -24,6 +24,7 @@
  *   - an app's own rows (POST /v1/account/events) come back to it unchanged.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=account-events-readers
  * @version-history
+ *   2026-12-26 — Tests 7b and 7c: `?results=1` gives the owner in person what a task said, and nobody else.
  *   2026-12-15 — Test 9 fills the window with six apps' rows, each app writing its share, in place of
  *     one app's burst: one app now holds at most a fifth of the window (F-6b7b3042ff). Its assertions
  *     are unchanged.
@@ -211,6 +212,44 @@ await test('6. An app grant holding task:read gets them, as on the task route', 
 await test('7. The task\'s own agent gets them', async () => {
     assertFull((await windowRows(worker.token)).rows, 'own agent, window');
     assertFull((await feedRows(worker.token)).rows, 'own agent, feed');
+});
+
+/** `data.result` of the two task rows about finished work, as this reader gets them on the feed the home asks for. */
+const resultsFor = async (token: string) => {
+    const r = await json('/v1/home/feed?results=1', { headers: bearer(token) });
+    assert(r.status === 200, `feed with results ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    const rows = r.body.data.items as Row[];
+    const done = rows.find(i => i.kind === 'agent_task_done' && i.data?.agent === worker.name);
+    assert(!!failedRow(rows) && !!done, `both rows are there: ${JSON.stringify(rows.map(i => i.kind))}`);
+    return { failed: failedRow(rows)!.data?.result, done: done!.data?.result };
+};
+
+await test('7b. The home asks what each task said: the owner in person reads the first sentence of the result', async () => {
+    const t = await json(`/v1/agents/${worker.name}/tasks`, { method: 'POST', headers: bearer(O.token), body: JSON.stringify({ title: `probe-title-done-${TAG}`, description: 'probe' }) });
+    assert(t.status === 201, `task ${t.status}: ${JSON.stringify(t.body)}`);
+    const path = `/v1/agents/${worker.name}/tasks/${t.body.data.task.id}`;
+    const st = await json(`${path}/start`, { method: 'POST', headers: bearer(O.token) });
+    assert(st.status === 200, `start ${st.status}: ${JSON.stringify(st.body)}`);
+    const c = await json(`${path}/complete`, { method: 'POST', headers: bearer(worker.token), body: JSON.stringify({ message: 'Two orders are late. The rest left on time.' }) });
+    assert(c.status === 200, `complete ${c.status}: ${JSON.stringify(c.body)}`);
+    let seen = false;
+    for (let i = 0; i < 40 && !seen; i++) {
+        seen = (await windowRows(O.token)).rows.some(r => r.kind === 'agent_task_done');
+        if (!seen) await new Promise(r => setTimeout(r, 250));
+    }
+    assert(seen, 'the owner never saw the finished task');
+    const mine = await resultsFor(O.token);
+    assert(mine.done === 'Two orders are late.', `the finished task's sentence: ${JSON.stringify(mine)}`);
+    assert(mine.failed === 'probe failure', `the failed task's reason: ${JSON.stringify(mine)}`);
+    const plain = (await feedRows(O.token)).rows;
+    assert(plain.every(r => r.data?.result === undefined), 'the feed without results=1 is as it was');
+});
+
+await test('7c. REFUSED: no agent and no app gets a result by asking for it', async () => {
+    for (const [who, tok] of [['sibling', sibling.token], ['own agent', worker.token], ['ecosystem app', eco], ['app with task:read', appTasks], ['app without task:read', appMemory]] as const) {
+        const got = await resultsFor(tok);
+        assert(got.done === undefined && got.failed === undefined, `the ${who} read a result: ${JSON.stringify(got)}`);
+    }
 });
 
 await test('8. An app\'s own rows come back to it unchanged, and other kinds pass every reader unchanged', async () => {

@@ -23,14 +23,16 @@
  *   apps and workspaces the agent uses before the person approves.
  * @structure WHEN_KINDS · DEFAULT_TOOLS · draftPrompt(tools, known, features) · parseDraft(text, opts) · draftAgent(sentence, opts) ·
  *   scopesFor(draft, choice) · templateDraft(id) · ownAiRequest(sentence, connectorName) · cronFor(days, hhmm, day) · daysOfCron(cron) ·
- *   definitionFor(draft, when, watch) · startAgent(draft, choice) · approveProposal(id, name, draft, choice) ·
- *   scheduleFor(name, draft, choice) · runtimeMenu(agents) · runtimeToolMenu(agents) · runtimeTools(agents) ·
+ *   definitionFor(draft, when, watch) · startAgent(draft, choice) · approveProposal(id, choice) ·
+ *   runtimeMenu(agents) · runtimeToolMenu(agents) · runtimeTools(agents) ·
  *   readHomeAgents(limit) · moveAgent(name, connectorId) · setAgentStopped(name, stop)
  * @usage
  *   const tools = await runtimeToolMenu(online);
  *   const draft = await draftAgent('Sort my incoming mail and draft the answers', { tools, known: { apps, places } });
  *   const out = await startAgent(draft, { when: 'clock', cron: '0 7 * * 1-5', connector: id });
  * @version-history
+ *   v1.12.0 — 2026-12-26 — The approval makes the schedule on the node, so an agent approved anywhere
+ *     else gets it too: approveProposal sends the rhythm and the time zone, and scheduleFor is gone.
  *   v1.11.0 — 2026-12-20 — approveProposal sends `seen_scopes` when the choice carries the list the page showed.
  *   v1.10.0 — 2026-12-12 — cronFor writes a weekly cron with its day, and daysOfCron reads one back,
  *     so a sentence such as "every Friday" keeps its day on the new-agent form.
@@ -85,6 +87,7 @@ import { api, apiGet, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { buildTemplate } from '/js/crew-templates.js';
 import { SCOPE_TEMPLATES } from '/js/scope-model.js';
+import { resolvedTimeZone } from '/js/display-prefs.js';
 import {
   DEFAULT_TOOL_MENU, knownBlock, namedIn, withNeededTools, readOnlyTools, extraScopes,
   RECORDS_FEATURE, recordsBlock, watchedPlace, withRecordSpaces, withSpaceNote, browserBlock, withBrowserSites, withToolSkus,
@@ -364,35 +367,23 @@ export function definitionFor(draft, when, watch) {
  * agent before its first run (agent-draft-known.js llmChoiceOf), or nothing. Returns the approve answer's data with `schedule_problem`
  * when the agent was made and its schedule was not.
  */
-export async function approveProposal(id, name, draft, choice) {
+export async function approveProposal(id, choice) {
   const body = {
     ...(choice.connector ? { install_id: choice.connector } : {}),
     ...(choice.llm ? { llm_choice: choice.llm } : {}),
     // The list the page showed: the node refuses an approval of a word that is not in it (SCOPES_CHANGED).
     ...(Array.isArray(choice.seenScopes) ? { seen_scopes: choice.seenScopes } : {}),
+    // The approval makes the schedule (services/schedule/proposal-schedule.ts). The page's own answer
+    // goes with it, null included: a person who took the proposed rhythm away gets no schedule.
+    schedule: choice.when === 'clock' && choice.cron ? choice.cron : null,
+    timezone: resolvedTimeZone(),
+    // 'owner': the node hands each run's result to the person itself (services/task/result-delivery.ts).
+    ...(choice.deliver === 'owner' ? { deliver: 'owner' } : {}),
   };
   const approved = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(id)}/approve`, body);
   const data = { ...(approved?.data ?? {}) };
-  if (choice.when === 'clock' && choice.cron) {
-    try { await scheduleFor(name, draft, choice); }
-    catch (err) { swallowed('agent-draft: schedule', err); data.schedule_problem = err?.message || String(err); }
-  }
+  if (data.schedule?.problem) data.schedule_problem = data.schedule.problem.message;
   return data;
-}
-
-/** The schedule that gives a clock agent its work: one task per fire, in the reader's time zone. */
-export function scheduleFor(name, draft, choice) {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return apiPost(`/v1/agents/${encodeURIComponent(name)}/schedules`, {
-    kind: 'agent_task',
-    cron: choice.cron,
-    ...(zone ? { timezone: zone } : {}),
-    display_name: draft.displayName || name,
-    task_title: draft.displayName || name,
-    task_description: draft.purpose,
-    // 'owner': the node hands each run's result to the person itself (services/task-result-delivery.ts).
-    ...(choice.deliver === 'owner' ? { deliver: 'owner' } : {}),
-  });
 }
 
 /**
@@ -416,7 +407,7 @@ export async function startAgent(draft, choice) {
   });
   const id = proposed?.data?.proposal?.id;
   if (!id) throw new Error('NO_PROPOSAL');
-  return approveProposal(id, draft.name, draft, choice);
+  return approveProposal(id, choice);
 }
 
 /**

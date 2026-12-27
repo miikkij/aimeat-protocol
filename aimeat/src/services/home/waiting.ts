@@ -32,6 +32,7 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-26 — An `agent_proposal` row carries `schedule`, the rhythm its approval starts.
  *   2026-12-26 — The help questions are read unmarked: this list marks its own rows.
  *   2026-12-26 — An agent reads the waiting tasks of the person's other agents only when it may read
  *     those agents' task lists; otherwise its own, and `withheld` names the kind. Questions, join
@@ -143,6 +144,8 @@ export interface HomeWaitingItem {
     subject: string;
     /** One more line of data, at most DETAIL_MAX characters. */
     detail?: string;
+    /** The rhythm an agent proposal names (a five-field cron): approving it makes this schedule. */
+    schedule?: string;
     /** ISO time it began to wait. */
     at?: string;
     /**
@@ -292,6 +295,7 @@ const agentProposals: WaitingSource = {
                 ...proposer,
                 subject: p.display_name || p.name,
                 ...detailOf(p.purpose),
+                ...(p.schedule ? { schedule: p.schedule } : {}),
                 at: p.proposed_at,
                 href: `/v1/home?new-agent=1&proposal=${encodeURIComponent(p.id)}`,
                 // Approving is the person's own press (requireOwnerPrincipal); no tool approves it.

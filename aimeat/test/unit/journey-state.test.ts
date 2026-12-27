@@ -5,6 +5,7 @@
  *   path is walked. The profile comes first, and the interview's answers reach the handbook.
  * @usage cd aimeat && pnpm exec vitest run test/unit/journey-state.test.ts
  * @version-history
+ *   2026-12-26 — While nothing is connected the connection is first; the pages' list of open steps.
  *   2026-12-03 — The free road is gone; a stored `free` reads as subscription.
  *   2026-11-14 — Sharing with someone is the fourth stage: next after the connection is share.
  *   v1.4.0 — 2026-11-01 — The place's own chat agent does not count as a connected AI (isOutsideMcpAgent).
@@ -17,18 +18,42 @@ import { describe, it, expect } from 'vitest';
 import {
     deriveJourney, parseJourneyRecord, journeyHandbookSection, isWorker, isOwnWorker, isOutsideMcpAgent, JOURNEY_STAGES, type JourneySignals,
 } from '../../src/services/situation/journey-state.js';
+// @ts-expect-error a browser module under public/ with no declaration file
+import { openSteps } from '../../public/js/journey-steps.js';
 
 const nothing: JourneySignals = {
     connected: false, ownKey: false, firstResult: false, organisms: 0, sharedWithSomeone: false, apps: 0, workers: 0, workersRun: 0,
 };
 
 describe('the journey', () => {
-    it('a new account starts at the profile, with every stage open', () => {
+    // The home put the connection first while the settings page, the help page and the chat read
+    // `next` and put the profile first, so one person met two different first steps (2026-12-26).
+    it('while nothing is connected the first step is the AI and then its connection, before the profile', () => {
+        expect(deriveJourney(nothing, {}).next).toBe('ai');
+        expect(deriveJourney(nothing, { road: 'subscription' }).next).toBe('connect');
+        expect(deriveJourney({ ...nothing, ownKey: true }, {}).next).toBe('connect');
+    });
+
+    it('a person whose AI cannot connect, or who declined connecting, starts at the profile', () => {
+        expect(deriveJourney(nothing, { road: 'prompt' }).next).toBe('first-result');
+        expect(deriveJourney(nothing, { road: 'subscription', declined: [{ stage: 'connect', at: '2026-12-01' }] }).next).toBe('first-result');
+    });
+
+    it('the pages list the next step first and every other open step after it', () => {
+        // Choosing an AI and connecting it are one job, so the list names it once.
+        const start = ['connect', 'first-result', 'share', 'organise', 'apps', 'agents'];
+        expect(openSteps(deriveJourney(nothing, {}))).toEqual(start);
+        expect(openSteps(deriveJourney(nothing, { road: 'subscription' }))).toEqual(start);
+        expect(openSteps(deriveJourney(nothing, { declined: [{ stage: 'connect', at: '2026-12-01' }] }))).toEqual(['first-result', 'ai', 'share', 'organise', 'apps', 'agents']);
+        expect(openSteps(deriveJourney({ ...nothing, connected: true }, {}))![0]).toBe('first-result');
+        expect(openSteps(null)).toBeNull();
+    });
+
+    it('a new account has every stage open', () => {
         const j = deriveJourney(nothing, {});
         expect(j.stages.map(s => s.id)).toEqual([...JOURNEY_STAGES]);
         expect(JOURNEY_STAGES[0]).toBe('first-result');
         expect(j.stages.every(s => !s.done && !s.declined)).toBe(true);
-        expect(j.next).toBe('first-result');
         expect(j.profile).toEqual({ work: null, needs: null, challenges: null, repetitive: null, unclear: null });
     });
 

@@ -41,6 +41,7 @@
  *   const out = await createScheduleRecord({ storage, config, scheduler }, caller, body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — `deliver` works on an `ai` schedule too: its answer goes to the owner's notifications.
  *   2026-12-26 — Editing, deleting or running another account's schedule answers as for an id that names nothing (known-to.ts).
  *   2026-12-24 — A new time for a workflow's timer, and its removal, are made in the workflow (workflow-timer.ts):
  *     the workflow's next save undid both. Pause, resume and Run now are as before.
@@ -137,6 +138,8 @@ import { nodeContext } from '../node/context.js';
 import { withSchedulePrompt } from './prompt.js';
 import { withDeliver } from '../task/result-delivery.js';
 import { agentNotifiesItself, dropNotifyOfAgent } from '../crews/delivery-crew.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { DELIVER_SCOPE } from './source-ids.js';
 
 export type { ScheduleWriteCaller, ScheduleWriteErrorCode, ScheduleWriteRefusal } from './internal/write-types.js';
 
@@ -469,6 +472,9 @@ export async function updateScheduleRecord(
     if (patch.deliver !== undefined) {
         const next = withDeliver(job.type, updates.input ?? job.input, patch.deliver);
         if (!next.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: next.message };
+        if (job.type === 'ai' && patch.deliver === 'owner' && !caller.isOwnerSession && !scopeIsCovered(caller.scopes, DELIVER_SCOPE)) {
+            return { ok: false, status: 403, code: 'SCOPE_DENIED', message: `deliver: "owner" sends the owner a notification, which needs the permission ${DELIVER_SCOPE}.` };
+        }
         updates.input = next.input;
     }
     if (updates.input || updates.constraints) {
@@ -498,7 +504,7 @@ export async function updateScheduleRecord(
     const nowDelivers = deliversToOwner(updates.input) && !deliversToOwner(job.input);
     const warnings: ScheduleWarning[] = [
         ...(asked && 'warnings' in asked ? asked.warnings : []),
-        ...(patch.deliver === 'owner' || nowDelivers ? await deliverByNode({ storage, config }, caller, job.agentGaii, job.ownerScope ?? ownerScope) : []),
+        ...(job.type === 'agent_task' && (patch.deliver === 'owner' || nowDelivers) ? await deliverByNode({ storage, config }, caller, job.agentGaii, job.ownerScope ?? ownerScope) : []),
     ];
     await (deps.scheduler ?? nodeContext().scheduler)?.reschedule(id);
     emitChange('scheduler');

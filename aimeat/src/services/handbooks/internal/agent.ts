@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-26 — The person's view of the home: the field \`view\` of their \`home.prefs\`.
  *   2026-12-26 — Report subscriptions: an organism admin who is not an owner takes the report for themselves only
  *     (security review U5, decision 1).
  *   2026-12-25 — Connected accounts: aimeat_connection_waiting (security review, decisions of portions 53 and 54).
@@ -1009,6 +1010,9 @@ Say it in their words, then give them the page: \`/v1/home?overview=1&focus=<ite
 
 **What their home shows — \`aimeat_home_feed\`.** When the person asks what is on their home page, what
 has happened lately or what is new: the rows their home lists, newest first. Read it before you answer.
+When they ask for the new view of the home, or for the old one back: read their record \`home.prefs\`
+(owner_scope true), set its field \`view\` to \`focus\` (new) or \`classic\`, and write the whole record back,
+because the same record holds their other choices for the home. They can also choose in Home settings.
 
 **What waits for them — \`aimeat_home_waiting\`.** When the person asks what waits for them or what needs
 them now: one call lists every kind, yes-or-no decisions first, then people waiting for their words, then

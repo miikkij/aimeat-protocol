@@ -16,6 +16,8 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-26: The new view (focus-home.js) for an account that has it on: `view.active` of the home
+ *     state. This page picks the view; the current one is drawn as before.
  *   2026-12-27: Moved from views/home/ (folder boundaries).
  *   2026-12-25: Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   2026-12-22: The next message starts its own time in the toast (components/Toast.js useToastState).
@@ -139,6 +141,9 @@ import { AwayCard } from './home/away.js';
 import { BuildWithYou } from './home/build-with-you.js';
 import { MadeForYouOffer } from './home/made-for-you.js';
 import { useHomeVisit } from './home/visits.js';
+import { FocusHome, FocusStart, isStarting } from './home/focus-home.js';
+import { useHomePrefs } from '/js/home-prefs.js';
+import { rememberView, useHomeView } from '/js/home-view.js';
 import { Rail } from '/components/Rail.js';
 import { railFold } from '/components/SettingsPage.js';
 import { useRailSections, contentsRail, readSections } from '/components/ContentsRail.js';
@@ -187,7 +192,7 @@ export default function HomeView({ navigate }) {
 
 function AccountHome({ navigate }) {
   const session = useSession();
-  const { state, journey, ready: stateReady } = useHomeState();
+  const { state, journey, view, ready: stateReady } = useHomeState();
   // The page asks to connect an AI until one has: by the same test the getting-started steps tick
   // "connected" with (any AI of theirs has reached this node), so the two never disagree.
   const connected = !!state?.initialized || !!journey?.stages?.find((s) => s.id === 'connect')?.done;
@@ -229,7 +234,15 @@ function AccountHome({ navigate }) {
   }, [answered, owner]);
   const finished = useSurfaceLayout('home');
   const onboarding = useSurfaceLayout('home-onboarding');
-  const surface = initialized ? finished : onboarding;
+  // The new view (focus-home.js) or the current one: the server's answer, and until it comes the view
+  // this browser remembers for the account. A buyer who is still starting keeps the current page,
+  // whose steps are the store's own (buyer-steps.js).
+  const shownView = useHomeView(owner);
+  const { prefs, ready: prefsReady, writePrefs } = useHomePrefs();
+  useEffect(() => { if (view?.active) rememberView(owner, view.active); }, [view?.active, owner]);
+  const starting = isStarting(state, prefs);
+  const focus = (view?.active ?? shownView) === 'focus' && !(customerNode() && starting);
+  const surface = initialized || focus ? finished : onboarding;
   // Which visit this is: the store's place times its two offers by it (visits.js).
   const visit = useHomeVisit(!!session);
   // The contents rail reads the sections the page column has drawn (components/ContentsRail.js).
@@ -270,7 +283,8 @@ function AccountHome({ navigate }) {
   // screen reader hears the menu word and the eye sees nothing new. Signed in only, so no search
   // engine reads it.
   const heading = html`<h1 class="visually-hidden">${tr('nav.home', 'Home')}</h1>`;
-  if ((!stateReady && initialized === null) || !surface.ready) {
+  // The new view waits for the state and the preferences: they decide which of its two pages it is.
+  if ((!stateReady && (focus || initialized === null)) || (focus && !prefsReady) || !surface.ready) {
     return html`<${PageFrame} loading=${true}>${heading}<${Spinner} /><//>`;
   }
 
@@ -299,7 +313,8 @@ function AccountHome({ navigate }) {
 
   // The contents rail: on the finished home, unless the operator turned it off in Admin > Portal >
   // Home (the layout's `contentsMenu`). The onboarding home has its steps instead (Jouni, 2026-11-14).
-  const withRail = !!initialized && surface.layout?.contentsMenu !== false;
+  // The new view has the same rail (Jouni, 2026-12-26), except on its starting page.
+  const withRail = (focus ? !starting : !!initialized) && surface.layout?.contentsMenu !== false;
   // The sections the person can close and move: those the layout draws with a heading, in the order
   // they stand on the page (the rail's list, without the system updates, which keep their own place).
   // Without the rail (the operator turned it off) the page column is read the same way, unnumbered.
@@ -333,7 +348,12 @@ function AccountHome({ navigate }) {
     ],
   }) : null;
 
-  const page = html`
+  const page = focus ? (starting
+    ? html`<${FocusStart} session=${session} state=${state} journey=${journey} navigate=${navigate}
+        openSettings=${openSettings} writePrefs=${writePrefs} />`
+    : html`<${FocusHome} Renderer=${SurfaceRenderer} session=${session} state=${state} journey=${journey} prefs=${prefs} writePrefs=${writePrefs}
+        surface=${surface} ctx=${ctx} fold=${fold} visit=${visit} navigate=${navigate} />`)
+    : html`
       ${/* A wish typed on the front page that the chat could not take: the first task, first on the
             page, outside the layout's blocks so no layout hides it; nothing without a wish (wish-task.js). */''}
       <${WishTask} connected=${connected} journey=${journey} />
@@ -341,7 +361,7 @@ function AccountHome({ navigate }) {
             which their AI acknowledges it (welcome.js). Its copy is the loud action only where no
             other next step is drawn. */''}
       <${Welcome} session=${session} loud=${!nextStepOnTop && !wish && !customerNode()} />
-      ${nextStepOnTop && html`<${NextStep} journey=${journey} connected=${connected} />`}
+      ${nextStepOnTop && html`<${NextStep} journey=${journey} />`}
       ${/* A buyer back after a while away: what their agents did and what the node said meanwhile
             (away.js); nothing on a first visit or anywhere else. */''}
       <${AwayCard} />
@@ -366,7 +386,8 @@ function AccountHome({ navigate }) {
 
   return html`
     <${PageFrame} width=${withRail ? 'rail' : 'wide'}>
-      ${heading}
+      ${/* The new view's starting page greets the person in an h1 of its own. */''}
+      ${!(focus && starting) && heading}
       ${withRail ? html`
         ${rail && railFold([rail])}
         <div class="og-grid">
@@ -376,7 +397,7 @@ function AccountHome({ navigate }) {
         </div>` : html`<div class="surface-fold-root" ref=${setPageRoot}>${page}</div>`}
       <${HomeSettingsDialog} open=${settingsOpen} onClose=${closeSettings}
         session=${session} showToast=${showToast}
-        sections=${initialized ? homeSections : []} fold=${fold} />
+        sections=${focus ? (starting ? [] : homeSections) : (initialized ? homeSections : [])} fold=${fold} />
       <${ToastBox} toast=${toast} hold role="status" />
     <//>`;
 }

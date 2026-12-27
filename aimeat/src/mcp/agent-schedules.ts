@@ -18,6 +18,7 @@
  *   import { registerAgentScheduleTools } from './agent-schedules.js';
  *   registerAgentScheduleTools(mcp, storage, config, () => agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-26 — aimeat_schedule_create forwards `input_sources` (services/schedule/source-ids.ts).
  *   2026-12-14 — aimeat_schedule_report_internal calls services/schedule/self-report.ts, which
  *     PUT /v1/schedules/self-report runs for the CLI and connector tool.
  *   2026-12-12 — aimeat_schedule_create hands `function` and `function_version` to createScheduleRecord (AI functions phase 2).
@@ -139,6 +140,7 @@ export function registerAgentScheduleTools(
         agent_name: targetName,
         prompt: a.prompt,
         input_keys: a.input_keys,
+        input_sources: a.input_sources,
         system_prompt: a.system_prompt,
         model: a.model,
         output_key: a.output_key,

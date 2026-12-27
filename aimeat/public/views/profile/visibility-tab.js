@@ -26,6 +26,7 @@
  * @structure PARTS · PERIODS · VisibilityTab (default) · the six parts as small functions
  * @usage Registered in views/profile.js as the `visibility` tab; menu entry in landing-page.cards.js.
  * @version-history
+ *   v1.4.2 — 2026-12-26 — The title and the path name the page as the view the person uses names it.
  *   v1.4.1 — 2026-12-06 — The answer test is read on its own: a failed read shows its error in its own
  *     section, and the report and the settings load as before.
  *   v1.4.0 — 2026-12-05 — Section "What AIs say about you" (vis-answers, visibility-answers.js): the
@@ -56,6 +57,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { SettingsPage } from '/components/SettingsPage.js';
+import { pageName } from './focus-menu.js';
 import { PageSection } from '/components/PageSection.js';
 import { FoldSection } from '/components/FoldSection.js';
 import { PageStart } from '/components/PageStart.js';
@@ -409,8 +411,8 @@ export default function VisibilityTab() {
 
   return html`
     <${SettingsPage}
-      crumb=${[t('nav.profile'), t('profile.landing.menuBusiness'), t('profile.tabs.visibility')]}
-      title=${v('title')}
+      crumb=${[t('nav.profile'), t('profile.landing.menuBusiness'), pageName('visibility', 'profile.tabs.visibility')]}
+      title=${pageName('visibility', 'profile.aivis.title')}
       help="concept.ai_visibility"
       desc=${v('intro')}
       strip=${strip}

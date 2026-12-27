@@ -20,6 +20,8 @@
  *   import { scopeSentence, boundaryLines } from '/js/consent-vocab.js';
  *   scopeSentence('storage:write', t)  // "Upload, replace and delete files in your storage."
  * @version-history
+ *   2026-12-26 — The visibility sentence names the members of a shared place and of a team's app: it
+ *     promised that nothing is visible until shared, also in front of apps that show it to a team.
  *   2026-12-22 — scopeSentence says which data package a datapackage:read:<name> word opens.
  *   2026-12-13 — asYouLines(scopes, t): saving under the person's name and saying how a text was made,
  *     each in its own sentence when the permissions cover it (the MCP consent page shows them).
@@ -159,7 +161,8 @@ export function asYouLines(scopes, t) {
 
 /**
  * The three boundary sentences, in the order they answer fear: what this can never reach (not the
- * person's computer, files on disk, or outside accounts), who can see it (nobody, until shared),
+ * person's computer, files on disk, or outside accounts), who can see it (the person's own data nobody
+ * until shared; what goes into a shared place or a team's app, its members),
  * and who stays in control (every action recorded, revocable at Profile › Access).
  */
 export function boundaryLines(t) {

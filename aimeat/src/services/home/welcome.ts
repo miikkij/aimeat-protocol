@@ -26,6 +26,8 @@
  * @usage
  *   const welcome = await readWelcome(storage, config, owner, ghiiRecord?.createdAt ?? null);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `newAccount`: the account is younger than WELCOME_DAYS, also after the
+ *     welcome is acknowledged. The new home shows its two starting steps to such an account.
  *   v1.0.0 — 2026-12-10 — Initial (wish-uuden-k-ytt-j-n-tervetuloviesti-kotin-kym-ss).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -45,6 +47,8 @@ export interface HomeWelcome {
     acknowledgedAt: string | null;
     /** The identity that wrote the record (an agent's GAII, or the owner's GHII); null without one. */
     acknowledgedBy: string | null;
+    /** The account is younger than WELCOME_DAYS, whether or not the welcome was acknowledged. */
+    newAccount: boolean;
 }
 
 /**
@@ -59,15 +63,15 @@ export function deriveWelcome(
 ): HomeWelcome {
     const value = record && record.value && typeof record.value === 'object' && !Array.isArray(record.value)
         ? record.value as Record<string, unknown> : null;
-    if (value && value.acknowledged === true) {
-        const at = typeof value.acknowledged_at === 'string' && value.acknowledged_at ? value.acknowledged_at : record!.updatedAt;
-        return { open: false, acknowledgedAt: at ?? null, acknowledgedBy: record!.ownerGaii ?? null };
-    }
     const created = accountCreatedAt ? Date.parse(accountCreatedAt) : NaN;
     // An account with no readable creation time is treated as new: the welcome is the safe side,
     // since one acknowledgement ends it.
     const young = Number.isNaN(created) || nowMs - created < WELCOME_DAYS * 24 * 60 * 60 * 1000;
-    return { open: young, acknowledgedAt: null, acknowledgedBy: null };
+    if (value && value.acknowledged === true) {
+        const at = typeof value.acknowledged_at === 'string' && value.acknowledged_at ? value.acknowledged_at : record!.updatedAt;
+        return { open: false, acknowledgedAt: at ?? null, acknowledgedBy: record!.ownerGaii ?? null, newAccount: young };
+    }
+    return { open: young, acknowledgedAt: null, acknowledgedBy: null, newAccount: young };
 }
 
 /** The welcome for one owner. */

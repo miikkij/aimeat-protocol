@@ -1,0 +1,47 @@
+/**
+ * @file app-data-answer.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description "Your data in this app", drawn by components/data-map/AppDataAnswer.js: the picture of
+ *   the way the data goes. Four boxes with an arrow between them, the place on the chosen ground, and
+ *   under the app a dashed box with whoever gets something elsewhere. Where the part itself is narrow
+ *   (a phone, the consent card) the boxes stand under each other and the arrows point down, and the
+ *   four answers have their names over them. The part measures itself, not the window. The rest is the
+ *   Object box, Facts and Note. Reads only theme tokens.
+ *   NOTE: this file must be linked in spa.html, after facts.css.
+ * @version-history
+ *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-26).
+ */
+
+.app-data-answer { container-type: inline-size; }
+
+.data-flow {
+  display: grid;
+  grid-template-columns: auto 1.6rem minmax(0, 1fr) 1.6rem minmax(0, 1.3fr) 1.6rem minmax(0, 1.5fr);
+  gap: .5rem; align-items: center; margin: .9rem 0;
+}
+.data-flow-node {
+  min-width: 0; box-sizing: border-box; padding: .6rem .75rem;
+  border: var(--shape-frame) solid var(--shape-frame-colour); border-radius: var(--shape-corner);
+  background: var(--card-bg); color: var(--text);
+  font-size: .9rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere;
+}
+.data-flow-node--place { background: var(--shape-chosen-ground); color: var(--on-sun); }
+/* What the maker has not told, and what goes elsewhere: dashed, as the Object box's "off" tone is. */
+.data-flow-node--untold { border-style: dashed; color: var(--text-dim); font-weight: 400; }
+.data-flow-node--out { grid-column: 3 / -1; border-style: dashed; }
+.data-flow-label { display: block; font-size: .8rem; font-weight: 400; color: var(--text-dim); }
+.data-flow-arrow { text-align: center; font-size: 1.3rem; font-weight: 700; line-height: 1; color: var(--text); }
+.data-flow-arrow::before { content: '→'; display: inline-block; }
+.data-flow-arrow--out { grid-column: 3 / 4; }
+.data-flow-arrow--out::before { transform: rotate(90deg); }
+
+@container (max-width: 38rem) {
+  .data-flow { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  .data-flow-arrow::before { transform: rotate(90deg); }
+  /* The column's arrows run from the person to the readers; the dashed box stands apart from them. */
+  .data-flow-arrow--out { display: none; }
+  .data-flow-node--out { grid-column: 1 / -1; margin-top: .6rem; }
+  .app-data-answer .facts { grid-template-columns: minmax(0, 1fr); gap: .3rem 0; }
+  .app-data-answer .facts-k:not(:first-child) { padding-top: .6rem; }
+}

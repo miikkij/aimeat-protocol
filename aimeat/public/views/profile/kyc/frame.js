@@ -11,6 +11,7 @@
  *   gapWords · endOfLocalDay · timeWord · today · crumb · pageLinks · kycApi · ORG_ROLES
  * @usage import { x, word, kycApi } from './frame.js';
  * @version-history
+ *   v1.3.1 — 2026-12-26 — The link to the Data Wallet has the page's name in the view the person uses.
  *   v1.3.0 — 2026-12-24 — The words of KYC_NO_OFFICER.
  *   v1.2.0 — 2026-12-23 — The words of a screening's gaps (gapWords), of a hit found by parts of the name,
  *     of a country the server did not recognise, and of a name difference; the call that saves a finished
@@ -22,6 +23,7 @@
  */
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost, apiPut, apiPatch } from '/js/api.js';
+import { pageName } from '../focus-menu.js';
 import { date as fmtDate, dateTime as fmtDateTime } from '/js/format.js';
 
 /** The page's words: every key sits under `kyc.`. */
@@ -172,7 +174,7 @@ export const crumb = () => [t('nav.profile'), t('profile.landing.menuAccount'), 
 /** The sibling pages in the rail: each opens a Settings tab. */
 export const pageLinks = () => [
   { tab: 'organisms', label: t('profile.tabs.organisms') },
-  { tab: 'dataWallet', label: t('profile.tabs.dataWallet') },
+  { tab: 'dataWallet', label: pageName('dataWallet', 'profile.tabs.dataWallet') },
   { tab: 'security', label: t('profile.tabs.security') },
 ];
 

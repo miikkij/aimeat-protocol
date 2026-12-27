@@ -13,9 +13,12 @@
  *   same schedule the new-agent page makes.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure HubRoutines({ name, onChanged })
+ * @structure choiceOf(cron) · cronOf(often, at, day) · WhenFields(props) · HubRoutines({ name, onChanged })
  * @usage html`<${HubRoutines} name=${item.name} onChanged=${reload} />`
  * @version-history
+ *   v1.4.0 — 2026-12-26 — cronOf and WhenFields are exported and choiceOf reads a cron back: the work
+ *     this AIMEAT does by itself asks for its time with the same fields (hub-server-work.js). "Run now"
+ *     says a skipped or failed run as one (it said "Started" for every outcome but busy).
  *   v1.3.0 — 2026-12-12 — The tab's line explains what a routine is (concept.routine).
  *   v1.2.0 — 2026-12-12 — Opening the form brings it into view, for a phone where it stands below.
  *   v1.1.0 — 2026-12-12 —In the wide Routines tab (canvas M1): the form for a new routine stands
@@ -29,6 +32,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { swallowed } from '/js/swallowed.js';
 import { ago, dateTime } from '/js/format.js';
+import { runOutcomeWords } from '/js/refusal-words.js';
 import { Box } from '/components/Box.js';
 import { Note } from '/components/Note.js';
 import { HelpLabel } from '/components/HelpTip.js';
@@ -51,8 +55,16 @@ function timeOf(at) {
   return { hh: m ? Math.min(23, Number(m[1])) : 8, mm: m ? Math.min(59, Number(m[2])) : 0 };
 }
 
+/** The choice a cron of cronOf() was made from, or null for a timetable the form cannot show. */
+export function choiceOf(cron) {
+  const m = /^(\d{1,2}) (\*|\d{1,2}) \* \* (\*|1-5|[0-6])$/.exec(String(cron || '').trim());
+  if (!m || (m[2] === '*' && m[3] !== '*')) return null;
+  const often = m[2] === '*' ? 'hourly' : m[3] === '*' ? 'daily' : m[3] === '1-5' ? 'weekdays' : 'weekly';
+  return { often, at: `${m[2] === '*' ? 0 : m[2]}.${m[1].padStart(2, '0')}`, day: often === 'weekly' ? m[3] : '1' };
+}
+
 /** The cron for a choice of how often, a time and, weekly, a day (0 Sunday … 6 Saturday). */
-function cronOf(often, at, day) {
+export function cronOf(often, at, day) {
   const { hh, mm } = timeOf(at);
   if (often === 'hourly') return `${mm} * * * *`;
   if (often === 'weekdays') return `${mm} ${hh} * * 1-5`;
@@ -78,7 +90,7 @@ function firstRun(often, at, day) {
 }
 
 /** How often, on which day, at what time, and when it would first run. */
-function WhenFields({ often, setOften, at, setAt, day, setDay }) {
+export function WhenFields({ often, setOften, at, setAt, day, setDay }) {
   return html`
     <${Choice} boxed cols=${4} label=${w('routine.often', 'Frequency')} value=${often} onChange=${setOften}
       options=${OFTEN.map((o) => ({ value: o, label: w(`routine.often.${o}`, { hourly: 'Every hour', daily: 'Every day', weekdays: 'On weekdays', weekly: 'Once a week' }[o]) }))} />
@@ -103,6 +115,12 @@ function Routine({ job, onChanged }) {
     catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
     finally { setBusy(false); }
   };
+  // A run that was skipped or failed is said as one, never as a start.
+  const runNow = () => run(async () => {
+    const out = await triggerSchedule(job.id);
+    const words = runOutcomeWords(out?.outcome);
+    if (words.error) throw new Error(words.text);
+  }, w('routine.ran', 'Started. The result comes to the conversation.'));
   const task = job.input?.taskTemplate?.description || job.input?.taskTemplate?.title || '';
   const last = job.lastRunAt
     ? (job.lastRunResult === 'error'
@@ -127,9 +145,7 @@ function Routine({ job, onChanged }) {
           <//>` : html`
           <${Actions}>
             <${Action} small disabled=${busy} onClick=${() => setEditing(true)}>${w('routine.change', 'Change the time')}<//>
-            <${Action} small disabled=${busy} onClick=${() => run(() => triggerSchedule(job.id), (out) => (out?.outcome === 'busy'
-              ? w('routine.busy', 'Not run now: {why}').replace('{why}', out.reason || '')
-              : w('routine.ran', 'Started. The result comes to the conversation.')))}>${w('routine.runNow', 'Run now')}<//>
+            <${Action} small disabled=${busy} onClick=${runNow}>${w('routine.runNow', 'Run now')}<//>
             <${Action} small tone="danger" disabled=${busy} onClick=${() => run(() => deleteSchedule(job.id), w('routine.removed', 'Removed.'))}>${w('routine.remove', 'Remove')}<//>
           <//>`}
         ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}

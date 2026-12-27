@@ -30,7 +30,7 @@ import { Check } from '/components/Check.js';
 import { t } from '/js/i18n.js';
 import { areaLine } from '/js/consent-vocab.js';
 import { packageSheetText } from '/js/services/seeded-text.js';
-import { cronWords } from '/views/profile/scheduler/cron-words.js';
+import { cronWords } from '/js/cron-words.js';
 import { x } from './frame.js';
 
 const html = htm.bind(h);

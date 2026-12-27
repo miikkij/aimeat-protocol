@@ -18,9 +18,10 @@
  *
  *   Composed from library components only (Band, BandNote, Action, Actions, PromptCard); no sheet of
  *   its own.
- * @structure Welcome({ session, loud }) · welcomePrompt(origin, locale)
+ * @structure Welcome({ session, loud }) · welcomePrompt(origin, locale) · chatLine(start) · realName(session)
  * @usage html`<${Welcome} session=${session} loud=${!nextStepOnTop} />`
  * @version-history
+ *   v3.1.0 — 2026-12-26 — chatLine and realName are exported for the new home (start-card.js, focus-home.js).
  *   v3.0.0 — 2026-12-10 — The welcome of every node, not only a node the store sold (it was
  *     customer-welcome.js): it says where the home, Messages and Apps are, what the node's own chat
  *     offers, and leaves when an AI of the person acknowledges it, not when the AI connects.
@@ -124,7 +125,7 @@ export function Welcome({ session, loud = false }) {
 }
 
 /** One sentence on the node's own chat: who pays, or that its credit is spent. */
-function chatLine(start) {
+export function chatLine(start) {
   if (start.kind === 'credit') {
     return tr('home.welcomeBand.chatCredit', 'You can also start now in Chat in the top menu. The operator of this server gave you AI allowance for it: {amount}.')
       .replace('{amount}', money(start.amount, start.currency));
@@ -135,7 +136,7 @@ function chatLine(start) {
 }
 
 /** The person's own name, or '' when the only name is the account id. */
-function realName(session) {
+export function realName(session) {
   const display = String(session?.displayName || '').trim();
   return display && display !== session?.owner ? display : '';
 }

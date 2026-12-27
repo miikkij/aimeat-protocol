@@ -20,6 +20,9 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.40.0 — 2026-12-26 — In the new view the first part is "The data of your apps" (app-answers.js); the
+ *     parts after it are unchanged.
+ *   v1.39.1 — 2026-12-26 — The title is the page's name in the view the person uses (focus-menu.js pageName).
  *   v1.40.0 — 2026-12-26 — 01.5 the extensions that keep data about the person or read theirs
  *     (extensions.js), an open part of 01.
  *   v1.39.0 — 2026-12-24 — 07 Delete my account (delete-account.js), a closed row. What stays after an
@@ -148,6 +151,8 @@ import { secExtensionData, extensionDataCount } from './extensions.js';
 import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
 import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
+import { pageName } from '../focus-menu.js';
+import { appAnswersSection, AppAnswers } from './app-answers.js';
 import { secDeleteAccount } from './delete-account.js';
 import { secBackupComputers, backupComputersCount } from './backup-computers.js';
 
@@ -156,7 +161,11 @@ const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text
 export function renderPage(ctx) {
   if (ctx.federated) return federated(ctx);
   const ov = ctx.ov;
+  // The new view opens with the data of the person's apps; it reads its own data, so it stands above
+  // the page's own read (app-answers.js).
+  const apps = appAnswersSection(ctx.session?.owner);
   const sections = [
+    ...(apps ? [apps] : []),
     // Four whole-numbered sections, each with its parts under it: who reaches the data (and the
     // parties and the form that add to it), what happened, what is known about the content, and
     // the export. The ids are the old ones, so a link to one of them still opens it.
@@ -182,8 +191,9 @@ export function renderPage(ctx) {
     <${SettingsPage} name="dw" crumb=${crumb()} ...${head(ctx)} start=${start} strip=${strip(ctx)}
       railTitle=${x('railTitle')} sections=${sections} pagesLabel=${x('pages')} pages=${pageLinks()}
       after=${html`<${ctx.ConfirmUI} />`}>
+      ${apps ? html`<${AppAnswers} session=${ctx.session} />` : null}
       ${!ov ? (ctx.failed ? html`<${Note} kind="quiet">${x('loadFailed')}<//>` : html`<${Note} kind="loading">${x('loading')}<//>`) : html`
-        ${secTargets(ctx)}
+        ${secTargets(ctx, !apps)}
         ${secParties(ctx, '01.1')}
         ${secGrant(ctx)}
         ${secEmbedApps(ctx, '01.3')}
@@ -203,7 +213,7 @@ export function renderPage(ctx) {
 
 function federated(ctx) {
   return html`
-    <${SettingsPage} name="dw" crumb=${crumb()} title=${t('profile.tabs.dataWallet')} help="concept.data_wallet" sub=${x('titleSub')} desc=${x('desc')}>
+    <${SettingsPage} name="dw" crumb=${crumb()} title=${pageName('dataWallet', 'profile.tabs.dataWallet')} help="concept.data_wallet" sub=${x('titleSub')} desc=${x('desc')}>
       <${SettingBox} label=${x('federatedLabel')} irreversible>${x('federatedBody', { node: ctx.session?.homeNode || '?' })}<//>
     <//>`;
 }
@@ -223,7 +233,7 @@ function head(ctx) {
       <${Action} small onClick=${() => ctx.goToExport()}>${x('exportDoor')}<//>
       <${Action} small onClick=${() => ctx.goToPart('dw-approvals')}>${ax('start.own')}<//>
     <//>`;
-  return { title: t('profile.tabs.dataWallet'), help: 'concept.data_wallet', sub: x('titleSub'), marks, desc: x('desc'), actions };
+  return { title: pageName('dataWallet', 'profile.tabs.dataWallet'), help: 'concept.data_wallet', sub: x('titleSub'), marks, desc: x('desc'), actions };
 }
 
 function strip(ctx) {
@@ -244,7 +254,7 @@ function strip(ctx) {
 
 /* ── 01 ───────────────────────────────────────────────────────────────────────────────────────── */
 
-function secTargets(ctx) {
+function secTargets(ctx, first) {
   const f = ctx.filter;
   // Who first (Jouni's choice "Group by who", 2026-11-09): the question the page answers first is who
   // reaches my data. The places stay one tab away.
@@ -254,7 +264,7 @@ function secTargets(ctx) {
   const people = ctx.people.filter((p) => !foldedIds.has(p.id));
   const shown = ctx.personFocus && f === 'people' ? people.filter((p) => p.name === ctx.personFocus).concat(people.filter((p) => p.name !== ctx.personFocus)) : people;
   return html`
-    <${Section} id="dw-targets" num="01" title=${x('secTargets')} count=${x('secTargetsSub', { n: ctx.active.length, targets: ctx.targets.length })} first=${true}>
+    <${Section} id="dw-targets" num="01" title=${x('secTargets')} count=${x('secTargetsSub', { n: ctx.active.length, targets: ctx.targets.length })} first=${first}>
       <${Note} kind="lead">${x('targetsIntro')}<//>
       ${ctx.active.length || ctx.revokedList.length ? html`
         <${Tabs} tone="filter" value=${f} onSelect=${(v) => ctx.setFilter(v)}

@@ -34,6 +34,7 @@ import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import type { TaskStartDecision } from '../agent/task-rules.js';
 import { TASK_START_FLOOR } from '../agent/task-rules.js';
 import { notify } from '../notify.js';
+import { taskHomePath } from '../home-record/task-address.js';
 import { logger } from '../../utils/logger.js';
 
 /** What the floor and the declared effects mean, as a person would say it. */
@@ -124,8 +125,7 @@ export async function notifyTaskWaiting(
         const steps = (task.todos ?? []).filter(t => t.status !== 'outdated').length;
         const reason = waitReason(who, decision ?? { waitsBecause: 'setting', floorScopes: [], effects: [] });
         const held = decision?.waitsBecause === 'floor' || decision?.waitsBecause === 'effects';
-        // The task on the home (views/home/agent-work.js); `?tab=agents&task=` was read by no page.
-        const link = `/v1/home?agent=${encodeURIComponent(agentName)}&work=${encodeURIComponent(task.id)}`;
+        const link = taskHomePath(task.agentGaii, task.id);
         await notify(storage, task.ownerGaii, {
             type: 'task_waiting',
             title: `${who} waits for your OK: ${task.title}`.slice(0, 200),

@@ -11,6 +11,7 @@
  * @usage import { SHELL_ENTRIES } from './entries-shell.js';
  * @version-history
  *   v1.10.0 — 2026-12-27 — Toast: EdgeNotice, the place of a notice that stays.
+ *   v1.10.0 — 2026-12-26 — Card: the framed tile's picture, and `beside` (the picture at the start, the words beside it), and CardGrid's `fit`.
  *   v1.9.0 — 2026-12-22 — Toast: useToastState, newToast and toastMs; a long message holds itself.
  *   v1.8.1 — 2026-11-15 — Card and Modal summaries name links, buttons and actions, not doors.
  *   v1.8.0 — 2026-11-01 — DataTable's `stack` and `form` (the data product wizard's columns, WP9c).
@@ -82,6 +83,7 @@ export const SHELL_ENTRIES: UiEntryWritten[] = [
                 mark: 'an Avatar or a sign before the name', kicker: 'a small coral typewriter line over the name', name: 'the tile\'s name in bold',
                 sub: 'the same small line under the name', text: 'the sentence; clamp cuts it after two lines', code: 'a code block to copy',
                 meta: 'the grey typewriter line', lines: '[{ key, label, count, dim }]: named counts under the meta line, a hairline over each, the count at the right',
+                picture: 'framed: { src, alt, none, glyph, title, beside }: a picture across the tile\'s top; without one the glyph large with the title under it; beside puts it at the start with the words beside it',
                 codeLine: 'a line of code at the foot', doors: 'the row of actions at the foot (never with onOpen)',
                 onOpen: 'the whole tile (or a panel\'s headline, or a figure) is one button: a press, Enter or Space opens it; openLabel is its tooltip',
                 title: 'section and panel: the headline', aside: 'section: what stands at the right of the title', note: 'panel: a grey typewriter line after the headline',
@@ -97,6 +99,7 @@ export const SHELL_ENTRIES: UiEntryWritten[] = [
         variants: [
             { name: 'ruled tile', prop: 'name (no tone)', class: 'card-tile--ruled', when: 'one thing among many: name, words, meta line, a thin rule under it' },
             { name: 'framed tile', prop: 'tone="framed"', class: 'card-tile--framed', when: 'a thing with its own actions, in the Object box' },
+            { name: 'picture beside the words', prop: 'tone="framed" picture={{ src, glyph, beside: true }}', class: 'card-tile--beside', when: 'a result to compare with others: its picture at the start and the words, the meta line and the actions beside it; they stand under the picture where the tile is narrow (the Apps page)' },
             { name: 'tile that opens', prop: 'onOpen', class: 'card-tile--door', when: 'the whole tile opens the thing: coral name and frame on hover and focus' },
             { name: 'clamp', prop: 'clamp', class: 'card-tile-text--clamp', when: 'a description cut after two lines' },
             { name: 'lines', prop: 'lines', class: 'card-tile-lines', when: 'named counts under the meta line (a place and its workspaces)' },
@@ -107,6 +110,7 @@ export const SHELL_ENTRIES: UiEntryWritten[] = [
             { name: 'panel headline that opens', prop: 'tone="panel" onOpen', class: 'card-panel-title--door', when: 'the headline opens its tab' },
             { name: 'figure', prop: 'tone="figure"', class: 'card-figure', when: 'a number that opens its tab, a small grey word beside it' },
             { name: 'grid', prop: 'CardGrid cols', class: 'card-grid', when: 'the tiles in three, two or one columns, as many as fit, sections, panels or figures' },
+            { name: 'fit', prop: 'CardGrid cols="fit"', class: 'card-grid--fit', when: 'at most three tiles to a row and none under 200px, by the grid\'s own width: a grid beside a list or a menu' },
             { name: 'strip', prop: 'CardGrid cols="strip"', class: 'card-grid--strip', when: 'a few tiles in one line that scrolls sideways; a framed tile in it is small and soft: a hairline frame with the small corner on the card ground, its name in semibold, its meta line small and grey in the body face, the surface ground under the pointer (the app catalogue\'s active extensions)' },
             { name: 'classic', prop: 'title, subtitle (no tone, no name)', class: 'card', when: 'the classic shell\'s card' },
             { name: 'glass', prop: 'variant="glass"', class: 'card-glass', when: 'the classic card on the glass ground' },

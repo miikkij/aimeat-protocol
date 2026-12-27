@@ -121,7 +121,8 @@ export function capabilityWord(item) {
 /** Where the agent works, in one line under its name. */
 export function whereLine(item) {
   if (isTalkAi(item)) {
-    const app = typeof item.client === 'string' ? item.client : '';
+    // A program that did not name itself is recorded as "unknown" (services/connections).
+    const app = typeof item.client === 'string' && item.client !== 'unknown' ? item.client : '';
     return app
       ? w('where.aiIn', 'Used in {app}').replace('{app}', app)
       : w('where.ai', 'Used in its own program');

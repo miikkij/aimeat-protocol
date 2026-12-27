@@ -35,6 +35,7 @@
  * @usage openDialog('add'); html`<${DialogHost} />`
  *   In a dialog file: html`<${Dialog} title=${x('publish.title')} size="md" footer=${…} onClose=${close}>…<//>`
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The dialog `share` (the new view: the link, an invitation, who has access).
  *   v1.1.0 — 2026-09-27 — Parity: every dialog reads at the browser's own line spacing (Modal
  *     leading="normal"), as the old catalogue's dialogs did. Fix: the dialog's own name reaches it as
  *     `dialog`; it had been passed as `name` and overwrote the app's or extension's name the caller
@@ -75,6 +76,7 @@ const LOADERS = {
   agents: () => import('/views/appcat/dialogs/agents.js'),
   source: () => import('/views/appcat/dialogs/source.js'),
   'share-prompt': () => import('/views/appcat/dialogs/share-prompt.js'),
+  share: () => import('./share.js'),
 };
 
 /**

@@ -21,9 +21,14 @@
  *   order no longer lists (the showroom's hero, wall introduction, gallery, rooms, change log and
  *   close; landing-doors.js, landing-builder.js, landing-prompts.js, home/welcome-door.js) are
  *   still in the block catalogue for an operator to put back.
- * @structure default export Landing({ navigate })
+ *   TWO FRONT PAGES since 2026-12-26: everything above describes the classic one (LayoutFront). The
+ *   new one is landing-focus.js, and landing-focus-choice.js decides which one a reader sees: the
+ *   operator's setting for a visitor (site.front_page_view), the person's own view when signed in.
+ * @structure default export Landing({ navigate }) · LayoutFront({ navigate, reader, view })
  * @usage routed at /v1/portal (and '/' for browsers) by spa.html
  * @version-history
+ *   v7.4.0 — 2026-12-26 — The new front page as a choice (site.front_page_view; Jouni, 2026-12-26). The
+ *     fallback's sections under the hero are landing-sections.js, shared with /v1/all.
  *   v7.3.2 — 2026-11-28 — A waiting wish forwards to the chat while it answers and to the home while it
  *     does not (landing-doors.js wishPath); the home shows the wish as the first task.
  *   v7.3.1 — 2026-11-28 — The last word gets navigate: it ends on connecting the AI, in the SPA.
@@ -115,26 +120,36 @@
  *     not a copy control at all — is now .ld-gen-action. No prompt text changed.
  */
 import { h } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { getLocale } from '/js/i18n.js';
 import { apiGet } from '/js/api.js';
 import { SurfaceRenderer, useSurfaceLayout } from '/views/surface/renderer.js';
-import NodeTotals from './landing-node-totals.js';
 import { storeWish, hasStoredWish, wishPath } from './landing-doors.js';
-import { StoreSection, TrustList } from './landing-showroom-rooms.js';
-import { Hero2, TenSeconds, LinuxLine, Close2 } from './landing-v2.js';
-import { Projector } from './landing-v2-projector.js';
-import { PromptCards, Wall2 } from './landing-v2-cards.js';
-import { SignageShowcase } from './landing-v2-signage.js';
-import { storeHref, customerNode } from '/js/site.js';
+import { Hero2 } from './landing-v2.js';
+import { LandingSections } from './landing-sections.js';
+import FocusFront from './landing-focus.js';
+import { frontPageView } from './landing-focus-choice.js';
+import { customerNode, frontPageSetting } from '/js/site.js';
+import { useSession } from '/js/use-session.js';
+import { useHomeView } from '/js/home-view.js';
 import { OwnerStart } from './owner-start.js';
 import { swallowed } from '/js/swallowed.js';
 import { signInReturnTarget } from '/js/sign-in-return.js';
 
 export default function Landing({ navigate }) {
-  const surface = useSurfaceLayout('portal');
+  // Which front page this reader sees (landing-focus-choice.js). The operator's setting is in the
+  // page's boot values and the person's own view is remembered in the browser, so the first paint
+  // is already the right page; only a layout the operator may have saved has to be asked for.
+  const session = useSession();
+  const ownView = useHomeView(session?.owner);
+  // A visitor who signs in here stays on the visitor's page until the forward below takes them on:
+  // the person's own view would otherwise replace the page for the moment the forward takes.
+  const [visitor, setVisitor] = useState(!session);
+  useEffect(() => { if (!session) setVisitor(true); }, [session]);
+  const reader = { setting: frontPageSetting(), signedIn: !visitor, ownView, customerNode: customerNode() };
+  const view = frontPageView(reader);
 
   // A signed-in person arriving at the site's ROOT (bookmark, external link, the bare address) goes
   // straight to their start page. This same view at /v1/portal is the front page itself, reached on
@@ -194,6 +209,21 @@ export default function Landing({ navigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  if (view === 'focus') return html`<${FocusFront} navigate=${navigate} signedIn=${reader.signedIn} />`;
+  return html`<${LayoutFront} navigate=${navigate} reader=${reader} view=${view} />`;
+}
+
+/**
+ * The front page the operator arranges. `view` is `wait` for a person whose own view is the new one
+ * on a node where visitors see this page: they see the new one unless the operator saved a layout.
+ */
+function LayoutFront({ navigate, reader, view }) {
+  const surface = useSurfaceLayout('portal');
+  if (view === 'wait' && surface.ready
+    && frontPageView({ ...reader, source: surface.source ?? null }) === 'focus') {
+    return html`<${FocusFront} navigate=${navigate} signedIn=${reader.signedIn} />`;
+  }
+
   // The front page is a layout the operator can arrange. The server answers with the built-in one
   // when nobody has configured this node, so the ordinary case needs no decision here.
   //
@@ -235,34 +265,9 @@ export default function Landing({ navigate }) {
       <!-- 0. The hero: the claim, the wish box, the two doors, the showroom picture. -->
       <${Hero2} navigate=${navigate} />
 
-      <!-- 1. Live counters, directly under the claim, as its first evidence. -->
-      <${NodeTotals} />
-
-      <!-- 2. Ten seconds under the hood, and the hinge: your AI gets these powers, you get them
-              through it. -->
-      <${TenSeconds} navigate=${navigate} />
-
-      <!-- 3. The slide projector: optional, for whoever wants to see everything. -->
-      <${Projector} />
-
-      <!-- 4. One whole system built by asking, live in the page: the signage screen. Then the
-              prompts and what they produced. -->
-      <${SignageShowcase} />
-      <${PromptCards} />
-
-      <!-- 5. Built by people and their AI: the community first, then the house. -->
-      <${Wall2} />
-
-      <!-- 6. Liked the demo? Get your own. Only when this node has a store to send people to. -->
-      ${storeHref() ? html`<${StoreSection} fromPrice="19 €/mo"
-        tiers="Solo: 19 · Team: 59 · Office: 99 · Own machine: 179 · Compliance: 369 · Managed: from 2 000" />` : ''}
-
-      <!-- 7. Safe? See for yourself. The Linux line is the reason the list can be checked. -->
-      <${LinuxLine} />
-      <${TrustList} navigate=${navigate} />
-
-      <!-- 8. The last word, and the page's one next step: connect the AI the visitor already uses. -->
-      <${Close2} navigate=${navigate} />
+      <!-- 1 to 8. The counters, ten seconds under the hood, the projector, the prompts, the
+                   published apps, the store, ownership, the safety list and the closing links. -->
+      <${LandingSections} navigate=${navigate} />
 
       ${/* The footer this page used to carry (Docs, Run your own node, GitHub, For developers,
             AI transparency) is the shell's SiteFooter now — spa.html renders it under every

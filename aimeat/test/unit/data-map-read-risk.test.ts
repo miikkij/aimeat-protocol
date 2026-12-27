@@ -83,6 +83,7 @@ describe('the map of another person\'s app', () => {
     const out = await ask(agent('bob'));
     expect(out.data_map).toBeNull();
     expect(out.content_risk.held).toBeTruthy();
+    expect(out).not.toHaveProperty('person_answer');
     expect(JSON.stringify(out)).not.toContain(PHRASE);
     expect(out.app).toBe('alice/shop.html');
   });
@@ -92,6 +93,7 @@ describe('the map of another person\'s app', () => {
     for (const as of [person('alice'), agent('alice'), person('bob'), undefined]) {
       const out = await read(as);
       expect(out.data_map.arrangement).toBe(INJECTION);
+      expect(out.person_answer).toMatchObject({ stated: true });
       expect(out).not.toHaveProperty('content_risk');
       expect(out).not.toHaveProperty('content_risk_warning');
     }
@@ -104,5 +106,49 @@ describe('the map of another person\'s app', () => {
     const out = await read(agent('bob'));
     expect(out.data_map).toBeNull();
     expect(out).not.toHaveProperty('content_risk');
+  });
+});
+
+describe('the answers for the apps an account has connected', () => {
+  const HOLDS = 'the orders you place';
+  const steward = (name: string): Auth => ({ ...agent(name), scopes: ['consent:manage'] });
+  async function connected(as: Auth): Promise<Record<string, any>> {
+    auth = as;
+    const res = await fetch(`${base}/v1/datamap/connected`);
+    expect(res.status).toBe(200);
+    return (await res.json() as { data: Record<string, any> }).data;
+  }
+  beforeEach(async () => {
+    await w.put(ghii('alice'), KEY, {
+      ...MAP, held: [{ what: 'shop.orders', holds: HOLDS, where: 'owner-memory-private', owner: 'person', readers: 'owner-only' }],
+    }, { visibility: 'public', version: 2 });
+    for (const who of ['alice', 'bob']) {
+      await w.storage.createAppGrant({
+        grantId: `g-${who}`, app: 'alice/shop.html', appName: 'Shop', appOrigin: 'https://shop.node.test', owner: who, gaii: ghii(who),
+        scopes: ['memory:read'], refreshTokenHash: null, createdAt: new Date().toISOString(), lastUsedAt: null, revoked: false,
+      } as never);
+    }
+  });
+
+  it('come to an AI with the map\'s risk field and a warning', async () => {
+    const out = await connected(steward('bob'));
+    expect(out.apps[0].answer.stored.lines[0]).toContain(HOLDS);
+    expect(out.apps[0].content_risk).toMatchObject({ marked: true, use: 'prepare-only' });
+    expect(out.content_risk_warning).toContain('Content risk');
+  });
+
+  it('say that the map is held, with no word of it, to an AI alone', async () => {
+    await hold();
+    const out = await connected(steward('bob'));
+    expect(out.apps).toHaveLength(1);
+    expect(out.apps[0]).toMatchObject({ app: 'alice/shop.html', answer: null });
+    expect(out.apps[0].content_risk.held).toBeTruthy();
+    expect(JSON.stringify(out)).not.toContain(HOLDS);
+    for (const as of [person('bob'), person('alice'), steward('alice')]) {
+      const seen = await connected(as);
+      expect(seen.apps[0].answer.stored.lines[0]).toContain(HOLDS);
+      expect(seen.apps[0]).not.toHaveProperty('content_risk');
+      expect(seen).not.toHaveProperty('content_risk_warning');
+    }
   });
 });

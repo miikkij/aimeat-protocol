@@ -31,6 +31,8 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-27 -- Section 4: the approval makes the schedule the proposal names.
+ *   2026-12-26 -- Section 5: an ai schedule takes input_sources and deliver.
  *   2026-12-24 -- A workflow's timer: workflow:read lists it, workflow:write pauses and resumes it, and its time is
  *     changed by saving the workflow.
  *   2026-12-23 — Section 5: a sibling's function schedule waits for the owner too (security review portion 40).
@@ -231,10 +233,12 @@ Their press on the approval is their OK: the agent is made with its work startin
 without a second question. An agent that can spend money, or send or delete in their name, still
 waits for them each time, and that work is listed under "Waiting for you" on their home with one
 Start press (\`aimeat_home_waiting\`, kind \`agent_task\`). The proposal's page lists every permission
-the agent will hold, the place's default included on a place bought from the store. Once it runs,
-section 2 applies: a
-schedule of \`kind: "agent_task"\` gives it the work on a schedule. How to write the definition and how
-to check it is in the skill \`node:add-a-crew-agent\`.
+the agent will hold, the place's default included on a place bought from the store.
+
+Put the time in the proposal's \`schedule\` (a five-field cron in the person's time zone): the approval
+makes that schedule, so do not make it again afterwards, or the work runs twice. A time agreed later
+is a schedule of \`kind: "agent_task"\` (section 5). How to write the definition and how to check it is
+in the skill \`node:add-a-crew-agent\`.
 
 Say what this needs before you propose it: a connector of theirs running on a computer of theirs,
 and a model that computer can reach. Without the connector the agent is created and waits, and the
@@ -263,7 +267,7 @@ sees every schedule and can pause or delete any of them.
 
 | kind | Fields | The caller needs |
 |---|---|---|
-| \`ai\` | \`prompt\`, \`input_keys\` (the owner's memory keys given to the model), \`output_key\` (where the result is written, private) | \`ai:use\`; an owner's or another agent's private record also needs \`memory:read-as-owner\`; an \`output_key\` that already holds a record no AI wrote needs \`memory:write-as-owner\`, a new key does not |
+| \`ai\` | \`prompt\`, \`input_keys\` (the owner's memory keys given to the model), \`input_sources\` (lists of this node read fresh at each run: \`team_waiting\`, what waits for the owner in their teams, and \`late_invoices\`, their unpaid invoices past the due date), \`output_key\` (where the result is written, private), \`deliver: "owner"\` when the person was promised the answer | \`ai:use\`; \`organism:read\` for \`team_waiting\`, \`finance:read\` for \`late_invoices\`, \`notifications:send\` for \`deliver\`; an owner's or another agent's private record also needs \`memory:read-as-owner\`; an \`output_key\` that already holds a record no AI wrote needs \`memory:write-as-owner\`, a new key does not |
 | \`agent_task\` | \`target_agent\` (an agent of the same owner; yourself when left out), \`task_title\`, \`task_description\`, \`deliver: "owner"\` when the person was promised the result | \`task:write\` |
 | \`extension\` | \`extension_name\`, \`action_id\`, \`input\` (the action's parameters on every fire), \`instance_id\` | \`ext:invoke\` |
 | \`refinery\` | \`input: { prefix }\` | \`connections:read-through\`, \`ai:use\`, \`organism:rows\`, \`memory:write\` |
@@ -271,8 +275,8 @@ sees every schedule and can pause or delete any of them.
 | \`function\` | \`function\` (the AI function's id, \`aifn:<owner>/<name>\`), \`function_version\` (left out, each fire runs its current version), \`input\` (checked against its input schema when the schedule is made), \`output_key\` (where its output object is written, private unless \`output_visibility\` says otherwise) | \`ai:use\`, \`memory:write\`; \`memory:write-as-owner\` as for \`ai\` |
 
 **When the person was promised the result** ("it comes to your email every morning"), give the
-\`agent_task\` schedule \`deliver: "owner"\`. The node then sends each finished task's result to the
-owner itself, into their bell and by email when they have a notification address, under a heading
+\`agent_task\` or \`ai\` schedule \`deliver: "owner"\`. The node then sends each finished task's result,
+or each answer, to the owner itself, into their bell and by email when they have a notification address, under a heading
 with the date the node writes. Do not leave that promise to the agent's notify tool: a model can
 forget the call, and it can get the date wrong. \`aimeat_schedule_update\` with \`deliver: "owner"\`
 adds it to a schedule that has none, and \`"none"\` takes it off. Setting it also takes the notify

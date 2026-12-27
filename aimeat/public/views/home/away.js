@@ -17,9 +17,12 @@
  *   without a card, and blocked storage only means no card.
  *
  *   ONLY ON A NODE THE STORE SOLD (site.js customerNode()), and only from the second visit.
- * @structure AwayCard() · internal: readVisit, noteVisit, AWAY_AFTER_MS, ROWS
+ *   THE NEW VIEW has its own card on every node (away-results.js), which shares noteVisit, NOT_NEWS
+ *   and notifHref with this one.
+ * @structure AwayCard() · noteVisit() · NOT_NEWS · notifHref(n) · internal: readVisit, AWAY_AFTER_MS, ROWS
  * @usage html`<${AwayCard} />`
  * @version-history
+ *   v1.3.0 — 2026-12-26 — noteVisit, NOT_NEWS and notifHref are exported for away-results.js.
  *   v1.2.0 — 2026-11-02 — The row rules (shown names, the new-agent sentence, no cost line) live in
  *     feed.js (shownLine, isBookkeeping) and useAgentNames in agent-names.js, so the Home feed follows
  *     them too (commercial's crew64 round). The card is unchanged.
@@ -70,7 +73,7 @@ function readVisit() {
  * A look after a gap of AWAY_AFTER_MS starts a visit: the gap's start is kept as `awaySince` for the
  * whole visit, so a reload does not empty the card.
  */
-function noteVisit(now = Date.now()) {
+export function noteVisit(now = Date.now()) {
   const v = readVisit();
   const last = Date.parse(v.lastSeenAt || '') || 0;
   const awaySince = last && now - last > AWAY_AFTER_MS ? new Date(last).toISOString() : (v.awaySince || '');
@@ -85,10 +88,10 @@ function noteVisit(now = Date.now()) {
 }
 
 /** Rows that are not news for a person coming back: the live "agent knocking" state. */
-const NOT_NEWS = new Set(['agent_knocking']);
+export const NOT_NEWS = new Set(['agent_knocking']);
 
 /** A notification's own address when it is a page of this node, else the Notifications page. */
-const notifHref = (n) => (typeof n?.link === 'string' && n.link.startsWith('/') && !n.link.startsWith('//') ? n.link : '/v1/profile?tab=notifications');
+export const notifHref =(n) => (typeof n?.link === 'string' && n.link.startsWith('/') && !n.link.startsWith('//') ? n.link : '/v1/profile?tab=notifications');
 
 export function AwayCard() {
   const customer = customerNode();

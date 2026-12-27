@@ -12,6 +12,7 @@
  *   groupWords · consentEvents · dateWord · timeWord · spanWord · crumb · pageLinks · openTab
  * @usage import { x, targetRows, groupWords } from './frame.js';
  * @version-history
+ *   v1.3.1 — 2026-12-26 — The path names the page as the view the person uses names it.
  *   v1.4.0 — 2026-12-26 — accessorWords names an extension that read on the person's permission.
  *   v1.3.0 — 2026-11-27 — foldOf: the props that make a section one of the page's closed rows.
  *   v1.2.0 — 2026-11-08 — roleOf reads the role the server stamped (metadata.wsRole); a purpose typed
@@ -23,6 +24,7 @@
  */
 import { t } from '/js/i18n.js';
 import { openTab } from '/components/Rail.js';
+import { pageName } from '../focus-menu.js';
 import { date as fmtDate, time as fmtTime, num as fmtNum } from '/js/format.js';
 
 export const x = (key, vars) => t('dwpage.' + key, vars);
@@ -266,7 +268,7 @@ export function consentEvents(consents, days, names) {
 /* ── The crumb and the rail ───────────────────────────────────────────────────────────────────── */
 
 /** The crumb's steps (components/Crumb.js): Settings / Account / Data wallet, the last one here. */
-export const crumb = () => [t('nav.profile'), t('profile.landing.menuAccount'), t('profile.tabs.dataWallet')];
+export const crumb = () => [t('nav.profile'), t('profile.landing.menuAccount'), pageName('dataWallet', 'profile.tabs.dataWallet')];
 
 export { openTab };
 /** The sibling pages in the rail (components/Rail.js): each opens a Settings tab, → … →. */

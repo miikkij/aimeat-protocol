@@ -16,6 +16,8 @@
  * @structure startFakeMailServer(port) · decideAnswer · chatAnswer · the CLI entry (`tsx scripts/lib/fake-mail-server.ts <port>`)
  * @usage node --import tsx scripts/lib/fake-mail-server.ts 40703
  * @version-history
+ *   v1.10.0 — 2026-12-26 — A scheduled job that reads a list of the node (late invoices, what waits in the
+ *     teams) is answered from the list's rows (fake-node-list-answers.ts).
  *   v1.9.0 — 2026-12-09 — A prompt that carries STUDIO_MARK (the game-pipeline sandbox demo) is answered
  *     with its own last line and a charge of STUDIO_CALL_USD, so a workflow's spending limit can be
  *     reached and each round of a loop produces something new.
@@ -51,6 +53,7 @@ import { randomBytes } from 'node:crypto';
 import { buildMailbox, MAILBOX_ADDRESS, SAMPLE_MESSAGES, type SampleMessage } from './fake-mailbox.js';
 import { contentDecideAnswer, contentChatAnswer } from './fake-content-model.js';
 import { answerServiceAnswer } from './fake-answer-services.js';
+import { nodeListAnswer } from './fake-node-list-answers.js';
 import { registerStandIn, extractChatAnswer } from './fake-company-registers.js';
 import { createCalendarStandIn, type CalendarStandIn } from './fake-calendar.js';
 
@@ -213,7 +216,7 @@ function chatAnswer(body: Record<string, unknown>): Record<string, unknown> {
   const content = sample
     ? JSON.stringify({ ...(sample.fields ?? {}), _confidence: sample.sure ?? 0.9, _note: '' })
     : text.includes(AGENT_DRAFT_MARK) ? agentDraft(body)
-      : 'The sandbox model answers extraction prompts about the sample mailbox and agent drafts only.';
+      : nodeListAnswer(text) ?? 'The sandbox model answers extraction prompts about the sample mailbox and agent drafts only.';
   return {
     id: 'chatcmpl-sandbox', object: 'chat.completion', model: body.model ?? 'sandbox-model',
     choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],

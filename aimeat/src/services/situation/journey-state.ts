@@ -22,8 +22,9 @@
  *   decision-a-newcomer-s-first-result-is-their-profile-made-in-an-interv).
  *
  *   The stages after the first result are not a fixed order: a shop owner goes to apps, a team
- *   lead to an organism. `next` is the first stage that is neither done nor declined, which is a
- *   default for a page; the guided-journey skill picks from what the person said they want.
+ *   lead to an organism. `next` is the first stage that is neither done nor declined, with the AI and
+ *   its connection first while nothing is connected. It is a default for a page; the guided-journey
+ *   skill picks from what the person said they want.
  * @structure
  *   - JOURNEY_KEY, JOURNEY_STAGES, JOURNEY_ROADS
  *   - deriveJourney(signals, record) — the pure decision, tested without a database
@@ -34,6 +35,8 @@
  * @usage
  *   const journey = await readJourney(storage, config, owner, homeState);
  * @version-history
+ *   v1.8.0 — 2026-12-26 — `next` is the AI and its connection while nothing is connected, so every page
+ *     names the same first step.
  *   v1.7.0 — 2026-12-03 — The free road is gone (JOURNEY_ROADS is subscription and prompt); a stored
  *     `free` reads as `subscription` (Jouni, 2026-12-03: a paid AI is needed).
  *   v1.6.2 — 2026-11-30 — "Connect your AI" reads the home's `connected` (home/state.ts), and
@@ -217,7 +220,12 @@ export function deriveJourney(s: JourneySignals, record: JourneyRecord): Journey
     // An AI that cannot connect never will: on the prompt road the connection is not the next step.
     if (record.road === 'prompt') declined.add('connect');
     const stages = JOURNEY_STAGES.map(id => ({ id, done: done[id], declined: !done[id] && declined.has(id) }));
-    const next = stages.find(st => !st.done && !st.declined)?.id ?? null;
+    const open = stages.filter(st => !st.done && !st.declined);
+    // The profile interview runs in a connected AI, so while nothing is connected the AI and its
+    // connection come first. The page that decided this by itself (views/home/journey-roads.js) told
+    // one first step and the settings, the help page and the chat, which read `next`, another.
+    const connecting = open.some(st => st.id === 'connect') ? open.find(st => st.id === 'ai' || st.id === 'connect') : undefined;
+    const next = (connecting ?? open[0])?.id ?? null;
     const profile = Object.fromEntries(PROFILE_FIELDS.map(f => [f, record[f] ?? null])) as JourneyProfile;
     return { stages, next, want: record.want ?? null, road: record.road ?? null, profile };
 }

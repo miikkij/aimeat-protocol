@@ -1,5 +1,5 @@
 /**
- * @file public/views/profile/scheduler/cron-words.js
+ * @file public/js/cron-words.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A cron expression said in words, in the reader's language: "every day at 07:00",
@@ -7,8 +7,10 @@
  *   cron string stays beside it as evidence; this is what a person reads. A shape the function does
  *   not recognise comes back as the cron itself, so nothing is ever mistranslated into a wrong time.
  * @structure cronWords(cron) · timeOfCron(cron) · withTime(cron, hhmm)
- * @usage import { cronWords } from './cron-words.js';
+ * @usage import { cronWords } from '/js/cron-words.js';
  * @version-history
+ *   2026-12-27 — Moved from views/profile/scheduler/: the home, the admin pages and what waits for the
+ *     person say a rhythm in the same words.
  *   v1.0.0 — 2026-08-30 — Initial, for the scheduler in the poster face.
  */
 import { t } from '/js/i18n.js';

@@ -20,6 +20,8 @@
  * @usage html`<${HubList} items=${items} problems=${byName} waitingCount=${n} selected=${name} view=${v} pc=${id} computers=${pcs}
  *          onOpen=${open} onOverview=${home} onNew=${newAgent} onComputers=${pcsView} />`
  * @version-history
+ *   v3.1.0 — 2026-12-26 — `results`: in the new view a row shows the agent's newest result.
+ *     `serverWork`: the work this AIMEAT does with no agent has a section of its own there.
  *   v3.0.2 — 2026-12-23 — A basic agent's own description is shown and found in the page's language
  *     (js/services/seeded-text.js).
  *   v3.0.1 — 2026-12-19 — The search field reads its text from the input event. It stored the event
@@ -48,11 +50,16 @@ const lastOf = (it) => Date.parse(it.last_at || it.last_seen || '') || 0;
 
 /**
  * @param {{ items: Array<any>, problems: Map<string, any>, waitingCount: number, selected: string|null,
- *   view?: string|null, pc?: string|null, computers?: Array<any>, onOpen: (name: string) => void, onOverview: () => void,
+ *   view?: string|null, pc?: string|null, computers?: Array<any>, serverWork?: Array<any>, work?: string|null, results?: boolean,
+ *   onOpen: (name: string) => void, onOpenServer?: (id: string) => void, onOverview: () => void,
  *   onNew: () => void, onComputers: (pc: string) => void }} props
  * `pc`: the computer open in the working area (its id, or `add`), the only computer row lit.
+ * `results` (the new view): an agent at rest shows its newest result on its row, not when it worked.
+ * `serverWork` (the new view): the work this AIMEAT does on a clock with no agent, a section of its own
+ * when there is some; `work` is the open one.
  */
-export function HubList({ items, problems, waitingCount, selected, view, pc, computers, onOpen, onOverview, onNew, onComputers }) {
+export function HubList({ items, problems, waitingCount, selected, view, pc, computers, serverWork = [], work = null, onOpen, onOpenServer, onOverview, onNew, onComputers, results = false }) {
+  const [serverOpen, setServerOpen] = useState(true);
   const [find, setFind] = useState('');
   const [open, setOpen] = useState(true);
   const [pcsOpen, setPcsOpen] = useState(true);
@@ -77,18 +84,28 @@ export function HubList({ items, problems, waitingCount, selected, view, pc, com
       <${ConversationRows}>
         <${ConversationRow} title=${w('overview.title', 'Overview')}
           preview=${overviewLine} unread=${waitingCount || undefined}
-          active=${!selected && !view} onOpen=${onOverview} />
+          active=${!selected && !view && !work} onOpen=${onOverview} />
       <//>
       <${ConversationSection} kind="agents" label=${w('list.label', 'Agents')} count=${items.length} unread=${problems.size}
         open=${open} onToggle=${() => setOpen(!open)}>
         ${shown.map((it) => html`
           <${ConversationRow} key=${it.name} title=${it.display_name || it.name}
             mark=${it.avatar ? { avatar: it.avatar } : { word: initialsOf(it.display_name || it.name) }}
-            preview=${stateLine(it, problems.get(it.name))}
+            preview=${(results && !problems.has(it.name) && !it.stopped && !(it.active > 0) && (it.latest?.said || it.latest?.title)) || stateLine(it, problems.get(it.name))}
             unread=${problems.has(it.name) ? 1 : undefined}
             active=${selected === it.name} onOpen=${() => onOpen(it.name)}
             openLabel=${`${whereLine(it)}${it.description ? ' · ' + basicAgentText(it.name, it.description) : ''}`} />`)}
       <//>
+      ${serverWork.length ? html`
+        <${ConversationSection} kind="agents" label=${w('server.here', 'In this AIMEAT')} count=${serverWork.length}
+          unread=${serverWork.filter((s) => s.latest?.status === 'failed').length}
+          open=${serverOpen} onToggle=${() => setServerOpen(!serverOpen)}>
+          ${serverWork.map((s) => html`
+            <${ConversationRow} key=${s.id} title=${s.name}
+              preview=${!s.enabled ? w('state.stopped', 'Stopped') : s.latest?.said || w('server.notYet', 'Not run yet')}
+              unread=${s.latest?.status === 'failed' ? 1 : undefined}
+              active=${work === s.id} onOpen=${() => onOpenServer?.(s.id)} />`)}
+        <//>` : null}
       <${ConversationSection} kind="agents" label=${w('list.computers', 'Computers')} count=${(computers ?? []).length}
         open=${pcsOpen} onToggle=${() => setPcsOpen(!pcsOpen)}>
         ${(computers ?? []).map((c) => html`

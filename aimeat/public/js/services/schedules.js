@@ -18,6 +18,7 @@
  *     setScheduleCron (PATCH /:id { cron } — change cadence of an existing schedule).
  *   v1.3.0 -- 2026-07-03 -- Add listScheduleOccurrences (GET /v1/schedules/occurrences?from&to):
  *     projected cron fire-times for the Profile › Scheduler calendar.
+ *   v1.3.1 -- 2026-12-26 -- triggerSchedule names the outcomes the route answers (JobOutcome).
  */
 import { apiGet, apiPost, apiPatch, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
@@ -86,9 +87,11 @@ export async function setScheduleEnabled(id, enabled) {
 /**
  * Run a schedule now. Returns the trigger result payload (the envelope `data`)
  * so the caller can branch on the HONEST outcome:
- *   { triggered, outcome: 'success'|'error'|'busy', reason?, task_id?, schedule }
- * `'busy'` means the run was SKIPPED (e.g. the eco app is offline / the connect
- * tunnel is unavailable, or a previous run is still active) — `reason` says why.
+ *   { triggered, outcome: 'created'|'ran'|'busy'|'stopped'|'limited'|'error', reason?, task_id?, schedule }
+ * `'ran'` means the work was done in this call and `'created'` that an agent got a task.
+ * `'busy'`, `'stopped'` and `'limited'` mean the run was SKIPPED (e.g. the eco app is offline, a
+ * previous run is still active) — `reason` says why in English for an AI; runOutcomeWords
+ * (refusal-words.js) has the person's words.
  */
 export async function triggerSchedule(id) {
   const res = await apiPost(`/v1/schedules/${encodeURIComponent(id)}/trigger`, {});

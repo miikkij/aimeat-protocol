@@ -24,6 +24,11 @@
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   v4.2.0 — 2026-12-26 — The new view (js/home-view.js): the first screen starts from a sentence and
+ *     shows each agent's newest result (hub-start.js), a worker opens on its result (hub-now.js), and
+ *     `&view=settings` holds sign-ins, basic agents and defaults (hub-all.js). `&s=<id>` opens work
+ *     this AIMEAT does on a clock with no agent (hub-server-work.js), in both views, because a
+ *     notification links there. The current view draws the same as before.
  *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v4.1.1 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v4.1.0 — 2026-12-12 — One low head row with the page's question mark (concept.agent); the panes
@@ -60,7 +65,11 @@ import { useWaiting } from '/js/waiting-data.js';
 import { StopAllSection } from '/views/profile/fleet-tab.stop-all.js';
 import { HubList } from '/views/agents-hub/hub-list.js';
 import { HubOverview, AGENT_WAITS } from '/views/agents-hub/hub-overview.js';
-import { HubArea } from '/views/agents-hub/hub-area.js';
+import { HubArea, firstTab } from '/views/agents-hub/hub-area.js';
+import { HubStart } from '/views/agents-hub/hub-start.js';
+import { HubAll } from '/views/agents-hub/hub-all.js';
+import { HubServerWork } from '/views/agents-hub/hub-server-work.js';
+import { useHomeView } from '/js/home-view.js';
 import { useAgentWork } from '/views/agents-hub/hub-work.js';
 import { problemOf } from '/views/agents-hub/hub-problem.js';
 import { w } from '/views/agents-hub/hub-words.js';
@@ -72,10 +81,10 @@ const PAGE = '/v1/home?agents=1';
 /** The live-update domains that change what this page shows. */
 const DOMAINS = ['agents', 'agent-tasks', 'agent-messages', 'open-items', 'scheduler'];
 
-/** What the address opens: an agent (`a`, or the old page's `agent`), its tab (`t`), or a view. */
+/** What the address opens: an agent (`a`, or the old page's `agent`), its tab (`t`), work of this AIMEAT (`s`), or a view. */
 function readAddress() {
   const q = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
-  return { name: q.get('a') || q.get('agent') || null, tab: q.get('t') || 'talk', view: q.get('view') || null, pc: q.get('pc') || null };
+  return { name: q.get('a') || q.get('agent') || null, tab: q.get('t') || null, view: q.get('view') || null, pc: q.get('pc') || null, work: q.get('s') || null };
 }
 
 /** The recent tasks of one agent from the whole list's `recent`, in the shape problemOf reads. */
@@ -124,6 +133,10 @@ export default function AgentsPageView({ navigate }) {
   const [address, setAddress] = useState(readAddress());
   const [toast, setToast] = useState(/** @type {{ ok: boolean, text: string }|null} */ (null));
   const waiting = useWaiting(!!session);
+  // The view the person uses (js/home-view.js): in the new one the first screen is hub-start.js, a
+  // worker opens on its newest result, and view=settings holds what is about all agents.
+  const focus = useHomeView(session?.owner) === 'focus';
+  const showToast = (text, isError) => setToast({ ok: !isError, text });
   const selected = address.view ? null : address.name;
   // The open agent's work, read once for its tabs (views/agents-hub/hub-work.js).
   const openItem = hub && records && selected ? itemsOf(hub, records).find((it) => it.name === selected) ?? null : null;
@@ -131,7 +144,7 @@ export default function AgentsPageView({ navigate }) {
   // The panes reach from their top to the window's foot, measured as Messages measures them, and
   // again when the list loads or another thing opens; on a phone the open pane keeps to the
   // visible area above the keyboard.
-  useMobileComposerKeyboard(`${hub ? 1 : 0}:${selected ?? ''}:${address.view ?? ''}`);
+  useMobileComposerKeyboard(`${hub ? 1 : 0}:${selected ?? ''}:${address.view ?? ''}:${address.work ?? ''}`);
 
   const load = useCallback(async () => {
     try {
@@ -165,7 +178,8 @@ export default function AgentsPageView({ navigate }) {
 
   const go = useCallback((query) => navigate(query ? `${PAGE}&${query}` : PAGE), [navigate]);
   const open = useCallback((name) => go(name ? `a=${encodeURIComponent(name)}` : ''), [go]);
-  const openTab = (tab) => go(`a=${encodeURIComponent(selected)}${tab && tab !== 'talk' ? `&t=${tab}` : ''}`);
+  const openTab = (tab) => go(`a=${encodeURIComponent(selected)}${tab && tab !== firstTab(openItem, focus) ? `&t=${tab}` : ''}`);
+  const openWork = useCallback((id) => go(id ? `s=${encodeURIComponent(id)}` : ''), [go]);
   const openNew = () => go('view=new');
   const openComputers = (pc) => go(`view=computers${pc ? `&pc=${encodeURIComponent(pc)}` : ''}`);
 
@@ -194,18 +208,29 @@ export default function AgentsPageView({ navigate }) {
     <//><//>`;
   } else if (address.view === 'computers') {
     area = html`<${Pane}><${PaneScroll}><${MachinesView} navigate=${navigate} embedded focus=${address.pc} /><//><//>`;
+  } else if (address.view === 'settings') {
+    area = html`<${HubAll} session=${session} computers=${computers} onComputers=${() => openComputers('add')} onOpen=${open} showToast=${showToast} />
+      ${toast ? html`<${Note} kind="message" error=${!toast.ok}>${toast.text}<//>` : null}`;
   } else if (item) {
     area = html`<${HubArea} key=${item.name} item=${item} record=${record} work=${work} problem=${problems.get(item.name) ?? null}
-      connectors=${computers} tab=${address.tab} onTab=${openTab} onChanged=${load} onAddComputer=${() => openComputers('add')} />`;
+      connectors=${computers} tab=${address.tab} onTab=${openTab} onChanged=${load} onAddComputer=${() => openComputers('add')} focus=${focus} navigate=${navigate} />`;
   } else if (selected) {
     area = html`<${Pane}><${Note} kind="quiet">${w('missing', 'You have no agent by that name.')}<//><//>`;
+  } else if (address.work) {
+    const job = (hub.server_work ?? []).find((s) => s.id === address.work);
+    area = job ? html`<${HubServerWork} key=${job.id} work=${job} onChanged=${load} onGone=${() => openWork(null)} />`
+      : html`<${Pane}><${Note} kind="quiet">${w('server.missing', 'This work has been removed.')}<//><//>`;
   } else {
     area = html`
       <${Pane}>
         <${PaneHead} name=${w('overview.title', 'Overview')} subject=${overviewLine(agentWaits + problems.size, hub.recent)} />
         <${PaneScroll}>
-          <${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} navigate=${navigate} onOpen=${open} />
-          <${StopAllSection} showToast=${(text, isError) => setToast({ ok: !isError, text })} />
+          ${focus
+            ? html`<${HubStart} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} computers=${computers}
+                navigate=${navigate} onOpen=${open} onOpenServer=${openWork} onDone=${(name) => { load(); open(name); }}
+                onServerDone=${async (id) => { await load(); openWork(id); }} onSettings=${() => go('view=settings')} />`
+            : html`<${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} navigate=${navigate} onOpen=${open} />`}
+          <${StopAllSection} showToast=${showToast} />
           ${toast ? html`<${Note} kind="message" error=${!toast.ok}>${toast.text}<//>` : null}
         <//>
       <//>`;
@@ -218,9 +243,10 @@ export default function AgentsPageView({ navigate }) {
           (items.length === 1 ? w('sub.one', '1 agent') : w('sub.many', '{n} agents').replace('{n}', String(items.length))),
           computers.length ? w('sub.computers', 'Computers on: {on} of {all}').replace('{on}', String(onComputers)).replace('{all}', String(computers.length)) : '',
         ].filter(Boolean).join(' · ')} />
-      <${Panes} open=${!!selected || !!address.view} backLabel=${w('back', 'All agents')} onBack=${() => open(null)}
+      <${Panes} open=${!!selected || !!address.view || !!address.work}backLabel=${w('back', 'All agents')} onBack=${() => open(null)}
         side=${html`<${HubList} items=${items} problems=${problems} waitingCount=${agentWaits + problems.size}
-          selected=${selected} view=${address.view} pc=${address.pc} computers=${computers}
+          selected=${selected} view=${address.view} pc=${address.pc} computers=${computers} results=${focus}
+          serverWork=${focus ? hub.server_work : undefined} work=${address.work} onOpenServer=${openWork}
           onOpen=${open} onOverview=${() => open(null)} onNew=${openNew} onComputers=${openComputers} />`}>
         ${area}
       <//>

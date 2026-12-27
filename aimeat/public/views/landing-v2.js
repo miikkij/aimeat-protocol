@@ -21,6 +21,7 @@
  * @structure Hero2 · Steps2 · WishBox2 · TenSeconds · LinuxLine · Close2
  * @usage import { Hero2, TenSeconds, LinuxLine, Close2 } from '/views/landing-v2.js';
  * @version-history
+ *   2026-12-26 — Steps2 is exported: the page /v1/all (landing-all.js) shows the steps too.
  *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v1.7.0 - 2026-12-13 - The hero shows the product film (landing-film.js) in place of the
  *     ribbon-cutting picture; `picture` still turns it off.
@@ -127,7 +128,7 @@ const OPENS = [
  * 2026-09-19, TARGET-080): a visitor who has not yet heard what is possible cannot fill an empty
  * box, and one who has read this can.
  */
-function Steps2() {
+export function Steps2() {
   return html`
     <div class="ld-v2-steps">
       <h2 class="ld-v2-steps-title">${tr('landing2.stepsTitle', 'Three steps, and your AI gets to work.')}</h2>

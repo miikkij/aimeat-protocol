@@ -21,6 +21,7 @@
  *   v1.0.0 — 2026-07-31 — Initial.
  *   v1.1.0 — 2026-11-15 — Audit L059: anonymous prompt fetches leave the operator's funnel count and
  *     a fresh owner unmarked.
+ *   2026-12-26 — `?start=1`: the new home's message names the same key in three languages.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
 
@@ -172,6 +173,25 @@ await test('The Finnish prompt names the same key', async () => {
     const { body } = await json('/v1/prompts/hello-mcp?lang=fi');
     assert(body.data?.prompt?.includes(HELLO_KEY), 'fi prompt must name the same key');
 });
+
+await test('?start=1 gives the new home\'s message in three languages: the same proof key, the welcome and the interview', async () => {
+    const plain = (await json('/v1/prompts/hello-mcp')).body.data.prompt as string;
+    const said: string[] = [];
+    for (const lang of ['en', 'fi', 'es']) {
+        const { status, body } = await json(`/v1/prompts/hello-mcp?start=1&lang=${lang}`);
+        assert(status === 200 && body.data?.key === HELLO_KEY, `${lang}: ${status} key ${body.data?.key}`);
+        const text = body.data.prompt as string;
+        for (const name of [HELLO_KEY, 'home.welcome', 'aimeat_handbook_get', 'aimeat-guided-journey']) {
+            assert(text.includes(name), `${lang}: the message must name ${name}`);
+        }
+        assert(text !== plain, `${lang}: this is not the proof prompt`);
+        said.push(text);
+    }
+    assert(new Set(said).size === 3, 'each language has its own text');
+});
+
+// The AI that follows the message writes the proof and acknowledges the welcome; what the home then
+// answers is test/e2e-home-journey.ts test 2b and test/unit/home-welcome.test.ts.
 
 // ── Phase 5: the funnel marker — a signed-in owner opening the page is recorded ──
 console.log('\nPhase 5: hello_page_opened funnel marker');

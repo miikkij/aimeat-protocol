@@ -13,9 +13,14 @@
  *   Composed only from the existing parts: NamedRow and CheckItem (the tried-so-far row), the
  *   Chooser, the setup guide, PromptCard, PasteBox and ErrorNote. Nothing here writes a class of
  *   its own.
- * @structure nextStage(journey, connected) · NextStep · JourneyPath · RoadChooser · ConnectBox (moved from journey.js) · PromptRoad
+ * @structure nextStage(journey) · NextStep · JourneyPath · RoadChooser · useConnectionCheck · ConnectionAnswer ·
+ *   ConnectBox (moved from journey.js) · PromptRoad
  * @usage html`<${JourneyPath} journey=${journey} />  <${RoadChooser} journey=${journey} />`
  * @version-history
+ *   v1.8.0 — 2026-12-26 — "Check connection now" asks the node and says what it found; it redrew the page
+ *     and said nothing. The check message is in the page's language, not always in English. The next
+ *     step is the server's `next`, the same one the settings, the help page and the chat show.
+ *     PromptRoad and saveRoad are exported for the start card of the new home (start-card.js).
  *   v1.7.0 — 2026-12-03 — The free road (free Claude plan, own OpenRouter credit) is gone: a paid AI is
  *     needed (Jouni, 2026-12-03). ConnectBox takes no claudeNote and RoadChooser no chatEnabled.
  *   v1.6.0 — 2026-11-28 — Usability review of the new person's home: NextStep, the home's one next step
@@ -58,7 +63,7 @@ import { ErrorNote, ErrorNoteFallback } from '/components/ErrorNote.js';
 import { Hint } from '/components/Hint.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Band, BandNote } from '/components/Band.js';
-import { stepTitle, stepLine, stepHref } from '/js/journey-steps.js';
+import { openSteps, stepTitle, stepLine, stepHref } from '/js/journey-steps.js';
 import { ChooserChoices, ChooserChoice, ChooserBox, ChooserFold, ChooserLinks, ChooserResult } from '/components/Chooser.js';
 import { McpSetupGuide } from '/views/profile/ai-setup-guide.js';
 import { StepAgent } from './step-agent.js';
@@ -95,18 +100,11 @@ export const refreshHome = () => {
  * the next one says it out loud.
  */
 /**
- * The page's next stage, or null when the path is walked: while nothing is connected and connecting
- * is still open, the AI and the connection come first, because the profile task the path lists first
- * runs in a connected AI (the road for an AI that cannot connect declines `connect`, and then the
- * profile is next again).
+ * The next stage, or null when the path is walked: the server's `next`, the one every page reads
+ * (services/journey-state.ts deriveJourney).
  */
-export function nextStage(journey, connected) {
-  const stages = journey?.stages;
-  if (!stages?.length) return null;
-  const open = (s) => !s.done && !s.declined;
-  const connectFirst = !connected && stages.some((s) => s.id === 'connect' && open(s));
-  return (connectFirst && stages.find((s) => (s.id === 'ai' || s.id === 'connect') && open(s)))
-    || stages.find(open) || null;
+export function nextStage(journey) {
+  return journey?.stages?.find((s) => s.id === journey.next) ?? null;
 }
 
 
@@ -115,12 +113,11 @@ export function nextStage(journey, connected) {
  * loud action. Connecting goes to the person's connect settings under the one name for that action
  * (common.connectAiCta); any other stage goes where it is done (journey-steps.js). Nothing when the
  * path is walked.
- * @param {{ journey: any, connected: boolean }} props
+ * @param {{ journey: any }} props
  */
-export function NextStep({ journey, connected }) {
-  const next = nextStage(journey, connected);
-  if (!next) return null;
-  const id = !connected && (next.id === 'ai' || next.id === 'connect') ? 'connect' : next.id;
+export function NextStep({ journey }) {
+  const id = openSteps(journey)?.[0];
+  if (!id) return null;
   return html`
     <${Band} title=${t('homeJourney.nextTitle')}>
       <${BandNote}><strong>${stepTitle(id)}</strong>. ${stepLine(id)}<//>
@@ -130,11 +127,11 @@ export function NextStep({ journey, connected }) {
     <//>`;
 }
 
-export function JourneyPath({ journey, connected = true, taskShown = null, showNext = true }) {
+export function JourneyPath({ journey, taskShown = null, showNext = true }) {
   if (!journey?.stages?.length) return null;
   const stages = journey.stages;
   const done = stages.filter((s) => s.done).length;
-  const next = nextStage(journey, connected);
+  const next = nextStage(journey);
   // The task chooser below already shows this step with its own button: name it, without a second link.
   const shownBelow = next && next.id === 'first-result' && taskShown === 'profile';
   // The row is state, not seven more links: where each stage is done is one press away from the next
@@ -152,7 +149,7 @@ export function JourneyPath({ journey, connected = true, taskShown = null, showN
 /** Write the chosen road into the person's record, keeping whatever their AI wrote there. The read is
  *  strict: a failed read throws and nothing is written, because a write built on {} would replace
  *  what their AI wrote with the road alone. A record that does not exist yet reads as {} (soft=1). */
-async function saveRoad(road) {
+export async function saveRoad(road) {
   let current = {};
   const got = await readForWrite(() => api(`/v1/memory/${JOURNEY_KEY}?soft=1`));
   const value = got?.data?.value;
@@ -160,9 +157,44 @@ async function saveRoad(road) {
   await api('/v1/memory', { method: 'POST', body: JSON.stringify({ key: JOURNEY_KEY, value: { ...current, road }, visibility: 'private' }) });
 }
 
+/**
+ * Ask the node whether this person's AI has connected, and say the answer. `state.connected` is the
+ * home's own rule (services/home/state.ts): an AI of theirs called this node over MCP, or the check
+ * message wrote its record. The home itself is refreshed after a yes.
+ * @returns {{ answer: '' | 'busy' | 'yes' | 'no' | 'failed', check: () => Promise<void> }}
+ */
+export function useConnectionCheck() {
+  const [answer, setAnswer] = useState('');
+  const check = async () => {
+    setAnswer('busy');
+    try {
+      const r = await api('/v1/home/state');
+      const yes = !!r?.data?.state?.connected;
+      setAnswer(yes ? 'yes' : 'no');
+      if (yes) refreshHome();
+    } catch (e) {
+      swallowed('home journey: connection check', e);
+      setAnswer('failed');
+    }
+  };
+  return { answer, check };
+}
+
+/**
+ * What the check found, in one sentence that a screen reader hears too. `noWords` is the sentence for
+ * "no connection yet" on a page that calls its text something else than a prompt.
+ */
+export function ConnectionAnswer({ answer, noWords = '' }) {
+  if (!answer || answer === 'busy') return null;
+  const key = { yes: 'checkYes', no: 'checkNo', failed: 'checkFailed' }[answer];
+  return html`<p role="status">${(answer === 'no' && noWords) || t('homeJourney.' + key)}</p>`;
+}
+
 /** How to connect an AI and prove it: the block journey.js drew under "Connect my AI". */
 export function ConnectBox({ onMessage }) {
-  const { data: proof } = useShared('home-proof-prompt', '/v1/prompts/hello-mcp?lang=en', []);
+  const lang = getLocale();
+  const { data: proof } = useShared('home-proof-prompt-' + lang, `/v1/prompts/hello-mcp?lang=${encodeURIComponent(lang)}`, []);
+  const { answer, check } = useConnectionCheck();
   return html`<${ChooserBox}>
     <p>${t('homeJourney.consent')}</p>
     <${McpSetupGuide} poster />
@@ -170,7 +202,8 @@ export function ConnectBox({ onMessage }) {
     <p>${t('homeJourney.proveHint')}</p>
     <${PromptCard} label=${t('homeJourney.prove')} prompt=${proof?.prompt || ''} quiet showPrompt=${false}
       copiedLabel=${t('common.copied')} />
-    <${Action} onClick=${refreshHome}>${t('homeJourney.check')}<//>
+    <${Action} onClick=${check} disabled=${answer === 'busy'}>${t(answer === 'busy' ? 'homeJourney.checking' : 'homeJourney.check')}<//>
+    <${ConnectionAnswer} answer=${answer} />
     <${ChooserFold} summary=${t('homeJourney.deviceFlow')}>
       <${StepAgent} onChanged=${refreshHome} showToast=${onMessage} />
     <//>
@@ -190,7 +223,7 @@ function pasteRefusal(reason) {
  * answers block) is pasted back to POST /v1/home/welcome-mat, which publishes the card and keeps
  * the answers in `journey.state`. A refused paste keeps the text in the box.
  */
-function PromptRoad() {
+export function PromptRoad() {
   const lang = getLocale();
   const { data: served } = useShared('home-profile-prompt-' + lang, `/v1/prompts/welcome-mat?lang=${encodeURIComponent(lang)}`, []);
   const { state } = useHomeState();

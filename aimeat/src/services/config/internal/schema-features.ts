@@ -18,6 +18,9 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   2026-12-26 — site.front_page_view: the front page a visitor sees (Jouni, 2026-12-26).
+ *   2026-12-26 — site.home_view and site.home_view_choice: the view new accounts start with, and whether
+ *     a person may change it (Jouni, 2026-12-26).
  *   2026-12-27 — packages.enabled says that a renewal can be stopped while it is off.
  *   2026-12-26 — packages.enabled is off at once and on at the next start.
  *   2026-12-25 — extensions.max_pay_morsels is gone; a value stored for it is ignored.
@@ -62,7 +65,7 @@ type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' 
   | 'messageRetryTtlHours' | 'taskStallThresholdMinutes' | 'executionLogRetentionDays' | 'organismDecisionLogCap'
   | 'organismDecisionArchiveMonths' | 'approvalsExportMaxRows'
   | 'workspaceMaxVersions' | 'appAssetProbe' | 'screenshotAutoCapture' | 'screenshotIntervalMin' | 'screenshotSettleMs'
-  | 'screenshotOnDemandPerHour' | 'homeRoomMonetise' | 'buildCode' | 'siteKv' | 'inactivityNudge';
+  | 'screenshotOnDemandPerHour' | 'homeRoomMonetise' | 'homeView' | 'homeViewChoice' | 'frontPageView' | 'buildCode' | 'siteKv' | 'inactivityNudge';
 
 export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   // ── AI: the compliance statement, provenance and speech limits ──
@@ -138,6 +141,9 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'screenshotSettleMs', dotPath: 'apps.screenshot_settle_ms', envVar: 'AIMEAT_SCREENSHOT_SETTLE_MS', type: 'number', validate: whole(0), immutable: false, description: 'Milliseconds to wait after an app loads before its picture is taken (default 6000)', range: '0-60000' },
   { key: 'screenshotOnDemandPerHour', dotPath: 'apps.screenshot_on_demand_per_hour', envVar: 'AIMEAT_SCREENSHOT_ONDEMAND_PER_HOUR', type: 'number', validate: whole(0), immutable: false, description: 'App pictures one account may ask for in an hour (default 20)', range: '0-10000' },
   { key: 'homeRoomMonetise', dotPath: 'site.home_room_monetise', envVar: 'AIMEAT_HOME_ROOM_MONETISE', type: 'boolean', validate: bool, immutable: false, description: 'Show the front page\'s third card, the one that sells. Off until the operator has checked that it leads somewhere' },
+  { key: 'homeView', dotPath: 'site.home_view', envVar: 'AIMEAT_HOME_VIEW', type: 'string', ...oneOf('classic', 'focus'), immutable: false, description: 'The view a new account starts with: classic is the one that was there first; focus puts first what a person needs most on the home, in the settings menu, on Agents, Apps and the front page, and keeps the rest one press away. Accounts that exist keep the view they have. With site.home_view_choice off, every account sees this one' },
+  { key: 'homeViewChoice', dotPath: 'site.home_view_choice', envVar: 'AIMEAT_HOME_VIEW_CHOICE', type: 'boolean', validate: bool, immutable: false, description: 'Each person may choose the view in their home settings. Off: every account sees the view named in site.home_view' },
+  { key: 'frontPageView', dotPath: 'site.front_page_view', envVar: 'AIMEAT_FRONT_PAGE_VIEW', type: 'string', ...oneOf('classic', 'focus'), immutable: false, description: 'The front page a visitor sees: classic is the one that was there first; focus says what AIMEAT is for, shows three examples and moves everything else to the page /v1/all. A signed-in person sees the front page in the view they use. With focus a layout saved for the front page is not shown; it stays saved. A front page of your own (site.front_page) and the start page of a node bought from the store are shown under both values' },
   { key: 'buildCode', dotPath: 'site.build_code', envVar: 'AIMEAT_SITE_BUILD_CODE', type: 'string', validate: (v) => v === '' || (typeof v === 'string' && BUILD_CODE.test(v)), immutable: false, description: 'The store\'s build code for this place (RK-XXXX-XXXX-XXXX), set by the store\'s fleet service for a paid order. The owner and their AI read it to send the place\'s one build request with their own account; visitors never see it. Empty: no code' },
   { key: 'siteKv', dotPath: 'site.kv', envVar: 'AIMEAT_SITE_KV', type: 'object', validate: textPairs, immutable: false, description: 'Values the site templates read by name, as JSON {"name": "text"}. Each AIMEAT_SITE_KV_<NAME> variable adds one and wins over the same name here' },
   { key: 'inactivityNudge', dotPath: 'features.inactivity_nudge', envVar: 'AIMEAT_INACTIVITY_NUDGE', type: 'boolean', validate: bool, immutable: false, description: 'Email a person who has not been here for two weeks. Off by default: it is mail nobody asked for' },

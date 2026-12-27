@@ -13,6 +13,7 @@
  * @structure STORED_NAMES · inStoredSpelling(kind, input) · fromCreateBody(kind, body)
  * @usage const cfg = inStoredSpelling(job.type, job.input);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `input_sources` of an ai schedule (source-ids.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 40, C1).
  */
 import type { ScheduledJobRecord } from '../../storage/interface.js';
@@ -24,7 +25,7 @@ type Input = Record<string, unknown>;
 const STORED_NAMES: Partial<Record<ScheduledJobRecord['type'], Readonly<Record<string, string>>>> = {
     ai: {
         input_keys: 'inputKeys', input_namespaces: 'inputNamespaces', system_prompt: 'systemPrompt',
-        output_key: 'outputKey', output_visibility: 'outputVisibility',
+        output_key: 'outputKey', output_visibility: 'outputVisibility', input_sources: 'inputSources',
     },
     function: { function_version: 'version', output_key: 'outputKey', output_visibility: 'outputVisibility' },
 };

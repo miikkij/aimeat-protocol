@@ -10,6 +10,7 @@
  *   updateStats, navigate, renderTab) rendering LandingPage + a toast pill.
  * @usage Lazy-loaded route component for /v1/profile.
  * @version-history
+ *   2026-12-26 — A page's name is the one of the view the person uses (profile/focus-menu.js pageName).
  *   2026-12-26 — A tab whose code did not load says so as an alert, so a screen reader reads it.
  *   2026-12-25 — TAB_ALIASES: the page ids that notices already sent carry open the page they meant.
  *   2026-12-25 — The page after an account's deletion names the services that still list this server's access
@@ -102,6 +103,7 @@ import { LoadingLine } from './profile/shared.js';
 
 // === Landing page (adaptive dashboard) ===
 import LandingPage, { computeTier } from './profile/landing-page.js';
+import { pageName } from './profile/focus-menu.js';
 // === The door a signed-out visitor sees ===
 import SignedOutDoor, { AccountDeleted } from './profile/door.js';
 
@@ -384,7 +386,7 @@ export default function Profile({ navigate, locale }) {
   // Get tab label by ID
   const getTabLabel = useCallback((tabId) => {
     const tab = TABS.find(t => t.id === tabId);
-    return tab ? t(tab.key) : tabId;
+    return tab ? pageName(tabId, tab.key) : tabId;
   }, []);
 
   // Not logged in — guard placed AFTER the hooks above (Rules of Hooks). The door says where the

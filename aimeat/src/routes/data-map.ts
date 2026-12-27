@@ -17,6 +17,9 @@
  * @structure dataMapRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-26 — GET carries person_answer, the four answers a person reads about the app's data, in the
+ *     language of `lang` or of the request; GET /v1/datamap/connected gives them for every app the person
+ *     has given a permission to (services/app/person-answer-read.ts).
  *   2026-12-26 — GET carries content_risk and content_risk_warning for a reader who is not the app's owner,
  *     and PUT answers space_kept when the app space did not change (security review portion 72).
  *   2026-12-24 — `:filename` may be `eco:<app>`, an outside app of the account; that app states its own map on
@@ -42,8 +45,10 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope, requireAnyScope, optionalAuth } from '../auth/middleware.js';
-import { buildGEAI } from '../utils/gaii.js';
+import { requireAuth, requireScope, requireAnyScope, requireRoleOrScope, optionalAuth } from '../auth/middleware.js';
+import { buildGEAI, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
+import { localeFromCookie, resolveLocale, type Locale } from '../i18n.js';
+import { recipientLocale } from '../services/notifications/recipient-words.js';
 import { outsideAppOf } from '../services/data-map/outside-app-map.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -52,6 +57,7 @@ import { stateProgramMap, regulatedAiOut, dataLinksOut, type DataMapCaller } fro
 import { mapRiskOut, readProgramMapForReader } from '../services/compliance/map-risk.js';
 import { tieAgent, untieAgent } from '../services/compliance/data-map-agent-tie.js';
 import type { DataMap } from '../services/data-map-record/data-map-types.js';
+import { answerOfRead, answersOfConnectedApps } from '../services/app/person-answer-read.js';
 
 export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -69,6 +75,32 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       auth: c.auth,
     };
   };
+
+  /**
+   * The language of a person's answer: `?lang`, the language cookie, then the browser's. A caller that
+   * names none of them is a program (the connector's aimeat_datamap_get, whose fetch sends `*`), and gets
+   * the language of the account it acts for, as the MCP tool does.
+   */
+  const langOf = async (req: Request): Promise<Locale> => {
+    const accepts = req.headers['accept-language'];
+    const named = typeof req.query.lang === 'string' ? req.query.lang : undefined;
+    if (named || localeFromCookie(req.headers.cookie) || (accepts && accepts.trim() !== '*')
+      || !req.auth || isAnonymousPrincipal(req.auth)) return resolveLocale(named, req.headers.cookie, accepts);
+    return recipientLocale(storage, requestCaller(req, config.nodeId, storage).ownerGhii);
+  };
+
+  // GET /v1/datamap/connected — the four answers for every app the account has given a permission to.
+  // The same callers as GET /v1/app-grants: the owner, or a principal holding consent:manage, and always
+  // the account of the session itself.
+  router.get('/v1/datamap/connected', requireAuth(), requireRoleOrScope('owner', 'consent:manage'), async (req, res) => {
+    if (isForeignPrincipal(req.auth)) {
+      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'This action requires a local session'));
+      return;
+    }
+    const caller = requestCaller(req, config.nodeId, storage);
+    res.json(success(config.nodeId, await answersOfConnectedApps(
+      storage, config, { owner: localAccountName(caller.owner), auth: caller.auth }, caller, await langOf(req))));
+  });
 
   /**
    * Who may state a map: `memory:write`, and for an outside app stating its OWN map the `ai:use` it sends
@@ -94,9 +126,11 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message));
       return;
     }
+    const person = answerOfRead(out, await langOf(req));
     res.json(success(config.nodeId, {
       ...mapRiskOut(out),
       app: out.app, data_map: out.dataMap, stamp: out.stamp, ...dataLinksOut(out),
+      ...(person ? { person_answer: person } : {}),
       ...(out.findings ? { findings: out.findings } : {}),
       records_of_processing: out.records, privacy_notice: out.privacyNotice,
       privacy_notice_recommended: out.privacyNoticeRecommended === true,

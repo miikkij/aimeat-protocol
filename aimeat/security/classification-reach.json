@@ -766,6 +766,18 @@
       },
       "why": "Written 2026-12-27, the node's own read: the last-day marks the node wrote about outsider accounts, to name the accounts in one incident for the operator. No record of a person is read."
     },
+    "src/services/home-record/view.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-27, the node's own read: home.prefs, the person's choices about their own home, read for the one field that names the view. No content goes to anyone."
+    },
+    "src/services/home/server-work.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-27: the record a person's own ai schedule wrote its answer to, for its first sentence on their Agents page. The one route that answers it (GET /v1/home/agents?all=1, src/routes/home/agents.ts) admits the owner in person alone, who reads the whole record on the same page; no agent, app or model gets it."
+    },
     "src/services/owner/external-round.ts": {
       "reads": {
         "listAllMemoryPages": 1
@@ -4618,9 +4630,9 @@
     },
     "src/services/schedule/ai-job.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 3
       },
-      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the record at the schedule's answer key, read to learn whether the schedule may replace it, and for its version. Its content goes nowhere."
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the record at the schedule's answer key, read to learn whether the schedule may replace it, and for its version. Its content goes nowhere. Reviewed 2026-12-27: the third read is the answer the run has just written, handed to the schedule's own owner as a notification when the schedule asks for it (services/task/result-delivery.ts, which mails it only as the record's label allows)."
     },
     "src/services/schedule/ai-read.ts": {
       "reads": {

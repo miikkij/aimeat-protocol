@@ -22,6 +22,8 @@
  * @structure PLACES · loadTours() · tourFor(tours, path, search) → def|null · stepsNow(def, t) → kit steps
  * @usage const tours = await loadTours(); const def = tourFor(tours, location.pathname, location.search);
  * @version-history
+ *   v2.2.0 — 2026-12-26 — The Agents overview is known by its activity section, which both views draw. The new first page of the
+ *     app catalogue has its own places: apps.need, apps.groups, apps.own and apps.pages.
  *   v2.1.0 — 2026-12-16 — An app's details page (/v1/appcat?app=<owner>/<file>) has a tour of its
  *     own: the places `app.*`, and a query value `*` in a match, which takes any value that is not
  *     empty (wish-sovelluksen-tietojen-opastus-oma-kierros-ei-sovellukset-sivu).
@@ -91,7 +93,8 @@ export const PLACES = {
   'agents.list': () => first('.conversation-panes-side .conversation-section'),
   'agents.new': () => first('.conversation-tools .poster-slab--control'),
   // On a phone the overview is a row of the list that opens it; on a wide screen it stands open beside.
-  'agents.overviewRow': (t) => (sectionTitled(t('agentsHub.waits.title')) ? null : first('.conversation-panes-side .conversation-row')),
+  // The activity section is drawn on every overview; "Waits for you" only when something waits (the new view).
+  'agents.overviewRow': (t) => (sectionTitled(t('agentsHub.feed.title')) ? null : first('.conversation-panes-side .conversation-row')),
   'agents.waits': (t) => sectionTitled(t('agentsHub.waits.title')),
   'agents.feed': (t) => sectionTitled(t('agentsHub.feed.title')),
   'agents.stop': (t) => sectionTitled(t('agentStop.own.title')),
@@ -103,11 +106,17 @@ export const PLACES = {
   'chat.rail': () => first('.poster-conversation .poster-conversation-rail'),
   'chat.composer': () => first('.poster-conversation-main .poster-composer-row'),
   'chat.off': () => first('.poster-conversation-main .poster-conversation-cap'),
-  'apps.menu': () => first('.index-frame-index'),
+  // The new view's first page of the catalogue (views/appcat/start.js) is known by its list of results.
+  // It has the same menu, search field and own apps as the list page, with other words about them.
+  'apps.menu': () => (first('#appcat-start-results') ? null : first('.index-frame-index')),
   'apps.create': () => first('.index-frame-main .og-mast-actions .poster-slab'),
   'apps.attention': () => first('.index-frame-main > .poster-box'),
-  'apps.search': () => first('.index-frame-main .search-line'),
-  'apps.list': () => first('.index-frame-main section.og-sec--list'),
+  'apps.search': () => (first('#appcat-start-results') ? null : first('.index-frame-main .search-line')),
+  'apps.list': () => (first('#appcat-start-results') ? null : first('.index-frame-main section.og-sec--list')),
+  'apps.need': () => (first('#appcat-start-results') ? first('.index-frame-main .search-line') : null),
+  'apps.groups': () => (first('#appcat-start-results') ? first('.index-frame-main .tab-row--filter') : null),
+  'apps.own': () => (first('#appcat-start-results') ? first('.index-frame-main section.og-sec--list') : null),
+  'apps.pages': () => (first('#appcat-start-results') ? first('.index-frame-index') : null),
   'admin.menu': () => first('.operator-frame nav.operator-menu'),
   'admin.find': () => first('.operator-menu .menu-find-box'),
   'admin.health': () => first('.operator-frame-page .og-main > section.og-sec'),

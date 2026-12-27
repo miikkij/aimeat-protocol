@@ -14,6 +14,7 @@
  *   v1.0.0 — 2026-08-17 — Initial.
  *   v1.1.0 — 2026-09-24 — The link an app gives its event stays on this node, as safeRedirectPath
  *     reads a path (secaudit 2026-09 A2-3/A5-5, the same check in a third place).
+ *   v1.2.0 — 2026-12-26 — A task row leads to the task, rows stored with the old address too.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -307,5 +308,24 @@ describe('the link an app gives its event', () => {
       const [row] = await readAccountEvents(storage, ALICE);
       expect(row.link, JSON.stringify(link)).toBe(kept);
     }
+  });
+});
+
+describe('where a task row leads', () => {
+  const TASK = 'task-1 a';
+  const HERE = '/v1/home?agent=digest&work=task-1%20a';
+
+  it('a row stored with the old address, which no page read, opens the task itself, in the window and the archive', async () => {
+    const old = { ownerGhii: ALICE, kind: 'agent_task_done' as const, actorGaii: 'digest#alice@node', subject: TASK, link: `/v1/profile?tab=agents&task=${encodeURIComponent(TASK)}`, data: { agent: 'digest', title: 'Weekly report' } };
+    // Older than every seeded row, so it is the one the window lets go.
+    await recordAccountEvent(storage, { ...old, at: at(-10) });
+    expect((await readAccountEvents(storage, ALICE))[0].link).toBe(HERE);
+    await seed(KEEP_HOT);
+    expect((await readAccountEventArchive(storage, ALICE)).find(e => e.subject === TASK)?.link).toBe(HERE);
+  });
+
+  it('every other link is read as it was stored', async () => {
+    await recordAccountEvent(storage, { ownerGhii: ALICE, kind: 'agent_connected', actorGaii: 'digest#alice@node', subject: 'digest#alice@node', link: '/v1/profile?tab=agents' });
+    expect((await readAccountEvents(storage, ALICE))[0].link).toBe('/v1/profile?tab=agents');
   });
 });

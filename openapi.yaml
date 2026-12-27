@@ -6503,6 +6503,40 @@ components:
             message: { type: string, description: Written for the model that built the app — it names the exact calls to add. }
             at: { type: string, format: date-time }
 
+    AppDataAnswerRow:
+      type: object
+      description: One of the four answers about an app's data.
+      properties:
+        title: { type: string, description: The row's heading. }
+        stated: { type: boolean, description: False when the maker has not told this; `lines` then says so. }
+        lines: { type: array, items: { type: string }, description: "Finished sentences made from the maker's map, the maker's own words in quotation marks. For `when_you_stop`, what this server does." }
+        facts: { type: array, items: { type: string }, description: "What this server knows from the app's permissions, apart from the maker's words." }
+
+    AppDataAnswer:
+      type: object
+      description: An app's data map as a person reads it, in one language.
+      properties:
+        app: { type: string }
+        name: { type: string }
+        stated: { type: boolean, description: Whether the maker has written a data map. }
+        updated_at: { type: string, nullable: true, description: When the maker's map was written. }
+        by: { type: string, description: The account that publishes the app. }
+        lang: { type: string, enum: [en, fi, es] }
+        flow:
+          type: object
+          description: The way of the data, for a picture.
+          properties:
+            you: { type: string }
+            app: { type: string }
+            place: { type: string, nullable: true, description: Where the data goes; null when the maker has not told. }
+            readers: { type: string, nullable: true, description: Who reads it there; null when the maker has not told. }
+            outside: { type: array, items: { type: string }, description: Who gets something elsewhere. }
+            text: { type: string, description: The picture in words. }
+        stored: { $ref: '#/components/schemas/AppDataAnswerRow' }
+        seen_by: { $ref: '#/components/schemas/AppDataAnswerRow' }
+        leaves: { $ref: '#/components/schemas/AppDataAnswerRow' }
+        when_you_stop: { $ref: '#/components/schemas/AppDataAnswerRow' }
+
     DataMapStamp:
       type: object
       description: >
@@ -9123,6 +9157,16 @@ components:
         prompt: { type: string, description: 'ai: instruction applied to the input memory values.' }
         input_keys: { type: array, items: { type: string }, description: 'ai: owner memory keys fed in as context. Each one goes to the model provider, so a key naming a record this node keeps for itself (an AI key, a payout setting, a spend limit) is refused with 403 RESERVED_KEY.' }
         input_namespaces: { type: array, items: { type: string } }
+        input_sources:
+          type: array
+          items: { type: string, enum: [team_waiting, late_invoices] }
+          description: >
+            ai: lists of this node each run reads fresh and gives the model beside input_keys.
+            `team_waiting` is what waits for the owner in their teams (GET /v1/teams/waiting) and needs
+            organism:read; `late_invoices` is the owner's unpaid invoices past their due date and needs
+            finance:read. A maker without the permission is refused with 403 SCOPE_DENIED, here and at
+            the run; an unknown name with 400 INVALID_AI_JOB. A matter that the organism's AI permission or a
+            label keeps from an outside model is left out of `team_waiting`, whoever made the schedule.
         system_prompt: { type: string }
         model: { type: string }
         output_key: { type: string, description: 'ai: memory key for the result (auto-generated if omitted). A key naming a record this node keeps for itself is refused with 403 RESERVED_KEY.' }
@@ -9147,6 +9191,8 @@ components:
             agent_task: `owner` makes the node send each finished task's result to the owner itself (the
             bell, and email when the owner has a notification address), the heading and date written
             by the node, so a promised result does not depend on the agent calling a tool.
+            ai: `owner` sends each run's answer the same way; an agent or an app needs
+            notifications:send for it.
         extension_name: { type: string }
         action_id: { type: string }
         instance_id: { type: string }
@@ -14141,6 +14187,41 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/app-grants/request/{requestId}/data-answer:
+    get:
+      operationId: appGrantRequestDataAnswer
+      summary: Read what the asking app does with a person's data (for the consent page)
+      description: |
+        The four answers a person reads before they allow the app: where its data is stored, who sees
+        it, what leaves to somewhere else, and what happens when they end the permission. The same
+        object as `person_answer` on GET /v1/datamap/apps/{owner}/{filename}, made for the scopes this
+        request asks for. A signed-in person of this node gets it for the app they are asked about,
+        also when the app is unlisted or behind an access code; the operator's hide and the app's
+        audience still hold. Without a sign-in it is given only for an app whose data map anyone may
+        read. `person_answer` is null otherwise, and for a portfolio page, which is not an app.
+      tags: [Auth]
+      parameters:
+        - { in: path, name: requestId, required: true, schema: { type: string } }
+        - { in: query, name: lang, schema: { type: string, enum: [en, fi, es] }, description: "The language of the sentences. Without it the language cookie, then Accept-Language." }
+      responses:
+        '200':
+          description: The answer, or null.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          app: { type: string }
+                          person_answer:
+                            allOf: [{ $ref: '#/components/schemas/AppDataAnswer' }]
+                            nullable: true
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/app-grants/authorize-consent:
     post:
       operationId: appGrantConsent
@@ -16798,6 +16879,25 @@ paths:
                     now asks for a word this list does not cover (it gained words when it was proposed
                     again and a crew runtime counted them), the approval is refused 409 SCOPES_CHANGED with
                     the new words and nothing is created. Absent: the proposal as it stands. Since 2026-12-20.
+                schedule:
+                  type: string
+                  nullable: true
+                  description: |
+                    When the agent works: a five-field cron such as `0 7 * * 1-5`. The approval makes one
+                    schedule of it, which gives the agent its purpose as a task at each fire. Absent: the
+                    proposal's own `schedule`. Null or an empty text: no schedule. A text that is not a
+                    five-field cron is refused 400 INVALID_INPUT with nothing created. Since 2026-12-26.
+                timezone:
+                  type: string
+                  nullable: true
+                  description: |
+                    The IANA time zone the schedule's hours are in, such as `Europe/Helsinki`. Absent: the
+                    zone the person chose, else the one their browser last sent, else the node's. An unknown
+                    zone is refused 400 INVALID_INPUT with nothing created.
+                deliver:
+                  type: string
+                  enum: [owner]
+                  description: The node hands each scheduled run's result to the person, as `deliver` of `POST /v1/schedules` does.
       responses:
         '200':
           description: The agent exists, with its definition
@@ -16859,6 +16959,19 @@ paths:
                                 properties:
                                   code: { type: string }
                                   message: { type: string }
+                          schedule:
+                            type: object
+                            nullable: true
+                            description: The schedule this approval made. Null when neither the body nor the proposal names a rhythm. `problem` alone is present when it could not be made; the agent is made either way.
+                            properties:
+                              id: { type: string }
+                              cron: { type: string }
+                              timezone: { type: string, nullable: true }
+                              problem:
+                                type: object
+                                properties:
+                                  code: { type: string }
+                                  message: { type: string }
                           next_step: { type: string }
                           agent: { type: object }
                           run_mode_corrected:
@@ -16871,7 +16984,7 @@ paths:
                             properties:
                               asked: { type: string }
                               reason: { type: string }
-        '400': { description: 'A model choice the node does not store (INVALID_CHOICE, SECRET_IN_CHOICE, UNSAFE_CHOICE). Nothing was created.' }
+        '400': { description: 'A model choice the node does not store (INVALID_CHOICE, SECRET_IN_CHOICE, UNSAFE_CHOICE), or a `task_start`, `schedule` or `timezone` it does not read (INVALID_INPUT). Nothing was created.' }
         '403': { description: "Not the account holder in person, or OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists" }
         '404': { description: No such proposal on this account }
         '409': { description: 'Already settled, the name has been taken since, a connector the account does not have (UNKNOWN_CONNECTOR), or SCOPES_CHANGED: the proposal asks for a word `seen_scopes` does not cover. Nothing was created.' }
@@ -23393,6 +23506,8 @@ paths:
         including the ones to leave empty (`value: ""` means leave the field blank on purpose,
         not "unknown"). Each tool includes its vendor's own documentation URL. `mcp.troubleshooting`,
         when present, lists what a person or their AI sees when the sign-in goes wrong and what to do.
+        `mcp.quick`, on claude.ai, ChatGPT and Grok, is the short form: `{ name, plan, steps }`, the
+        plan in one line and three steps, for a page that shows the full steps behind one more press.
 
         Every tool here can speak MCP — that is why it is in the table — so `mcp.capability` says
         only which condition the vendor puts on it: `yes` (the free tier is enough, the default when
@@ -23677,7 +23792,7 @@ paths:
           in: query
           description: |
             `1` lists every worker and every connected agent with no limit, reads every worker's crew
-            definition so `when` and `used_by_app` are known for every worker, and fills `recent` and `failing`.
+            definition so `when` and `used_by_app` are known for every worker, and fills `recent`, `failing` and each agent's `latest`.
             The Agents page reads this. Ignored with `agent`.
           schema: { type: string, enum: ['1', 'true'] }
       responses:
@@ -23810,6 +23925,17 @@ paths:
                                     count: { type: integer }
                                     state: { type: string, enum: [fine, new, failing, off], description: "`fine`: the last call was answered; `new`: nothing sent yet; `failing`: calls fail and the node still tries; `off`: every target failed ten times in a row and the node stopped calling." }
                                     last_success_at: { type: string, format: date-time, nullable: true }
+                                latest:
+                                  type: object
+                                  nullable: true
+                                  description: "With `all`, its newest finished or failed task and what it said, for the 40 most recently active agents. Null when it has none, and without `all`."
+                                  properties:
+                                    task_id: { type: string }
+                                    status: { type: string, enum: [done, failed] }
+                                    title: { type: string }
+                                    said: { type: string, description: "The first sentence of its deliverable, else of its closing message; empty when neither is prose." }
+                                    at: { type: string, format: date-time }
+                                    href: { type: string, description: "The page on which the person reads the whole result." }
                           worker_total: { type: integer }
                           connected:
                             type: array
@@ -23841,6 +23967,17 @@ paths:
                                     count: { type: integer }
                                     state: { type: string, enum: [fine, new, failing, off] }
                                     last_success_at: { type: string, format: date-time, nullable: true }
+                                latest:
+                                  type: object
+                                  nullable: true
+                                  description: With `all`, its newest finished or failed task, as on a worker; otherwise null.
+                                  properties:
+                                    task_id: { type: string }
+                                    status: { type: string, enum: [done, failed] }
+                                    title: { type: string }
+                                    said: { type: string }
+                                    at: { type: string, format: date-time }
+                                    href: { type: string }
                           connected_total: { type: integer, description: How many such agents the account has in all. }
                           recent:
                             type: array
@@ -23860,6 +23997,32 @@ paths:
                             type: array
                             description: With `all`, the agents whose two newest tasks in `recent` both failed; otherwise empty.
                             items: { type: string }
+                          server_work:
+                            type: array
+                            description: |
+                              With `all`, the AI work this server does on a clock with no agent (the account's `ai`
+                              schedules, at most 40, the running ones first); otherwise empty. Pause, run and
+                              delete one with `/v1/schedules/{id}`.
+                            items:
+                              type: object
+                              properties:
+                                id: { type: string }
+                                name: { type: string }
+                                enabled: { type: boolean }
+                                cron: { type: string }
+                                timezone: { type: string, nullable: true }
+                                next_run_at: { type: string, format: date-time, nullable: true }
+                                made_by: { type: string, nullable: true, description: The agent that made it; null when the person or an app did. }
+                                sources: { type: array, items: { type: string, enum: [team_waiting, late_invoices] } }
+                                output_key: { type: string, description: "The account's memory record the newest answer is in." }
+                                latest:
+                                  type: object
+                                  nullable: true
+                                  description: The newest run. Null before the first.
+                                  properties:
+                                    status: { type: string, enum: [done, failed] }
+                                    said: { type: string, description: "The first sentence of the answer, or why the run failed." }
+                                    at: { type: string, format: date-time }
                           connectors:
                             type: array
                             items:
@@ -24188,6 +24351,7 @@ paths:
                                   open: { type: boolean }
                                   acknowledgedAt: { type: string, nullable: true }
                                   acknowledgedBy: { type: string, nullable: true, description: The identity that wrote the record. }
+                                  newAccount: { type: boolean, description: "The account is younger than 30 days, whether or not the welcome was acknowledged." }
                               packageStarts:
                                 type: array
                                 description: >-
@@ -24203,6 +24367,17 @@ paths:
                                     app: { type: string, description: The start app's file name. }
                                     name: { type: string, description: The start app's shown name. }
                                     url: { type: string, description: Where the app opens. }
+                          view:
+                            type: object
+                            description: >-
+                              Which view of the signed-in pages this account sees. The person's
+                              choice is the field `view` of their owner-scope memory record
+                              `home.prefs`, which their AI may write with aimeat_memory_write; an
+                              account that never chose sees classic.
+                            properties:
+                              active: { type: string, enum: [classic, focus], description: The view this account sees now. }
+                              default: { type: string, enum: [classic, focus], description: "The operator's view (site.home_view), which a new account starts with." }
+                              personal_choice: { type: boolean, description: 'Whether the person may choose (site.home_view_choice). False: every account sees `default`.' }
                           journey:
                             type: object
                             description: >-
@@ -24226,7 +24401,10 @@ paths:
                                 type: string
                                 nullable: true
                                 enum: [first-result, ai, connect, organise, apps, agents, share]
-                                description: The first stage neither done nor declined. Null once the path is walked.
+                                description: >-
+                                  The stage to do now: ai or connect while no AI of the person has
+                                  reached this server, then the first stage neither done nor
+                                  declined. Null once the path is walked.
                               want: { type: string, nullable: true }
                               road:
                                 type: string
@@ -24643,6 +24821,15 @@ paths:
         - Portal
       security:
         - BearerAuth: []
+      parameters:
+        - name: results
+          in: query
+          required: false
+          schema: { type: string, enum: ['1'] }
+          description: >-
+            `1` adds `data.result` to the newest rows about a finished or failed task: the first
+            sentence of what the task said, read from its deliverable or its closing message. For the
+            account holder in person; any other reader gets the feed without it.
       responses:
         '200':
           description: The feed
@@ -24789,6 +24976,7 @@ paths:
                                     On a `publish_request` row, the kind of thing asked about. `connection-post`:
                                     posts that wait on one of the person's connected accounts, one row per
                                     account with `count`, answered through GET /v1/connections/waiting.
+                                schedule: { type: string, description: "On an `agent_proposal` row, the rhythm the proposal names (a five-field cron). Approving it makes this schedule." }
                                 at: { type: string, format: date-time, description: When it began to wait. }
                                 count: { type: integer, description: "How many, on look rows, team rows, approval rows and rows of waiting posts." }
                                 href: { type: string, description: The path on this node where a person opens it. }
@@ -25436,13 +25624,21 @@ paths:
         with GET /v1/memory/onboarding.hello_mcp?soft=1 from an owner session: that route
         broadens to owner scope, so it finds the key even though the AI wrote it under its own
         agent GAII. Public — onboarding guidance, not a secret.
+
+        With `start=1` the answer is one longer message for a new person's own AI: the same proof,
+        then the acknowledgement of the welcome on their home (`home.welcome`), then the profile
+        interview of the skill aimeat-guided-journey. It is written in English, Finnish and Spanish.
       tags:
         - Discovery
       parameters:
         - name: lang
           in: query
-          schema: { type: string, enum: [en, fi] }
-          description: Prompt language (default en)
+          schema: { type: string, enum: [en, fi, es] }
+          description: Prompt language (default en). Spanish exists with `start=1` only; the short prompt then answers in English.
+        - name: start
+          in: query
+          schema: { type: string, enum: ['1'] }
+          description: "`1` returns the one start message of the new home instead of the short proof prompt"
         - name: format
           in: query
           schema: { type: string, enum: [txt] }
@@ -26561,6 +26757,61 @@ paths:
                               used_bytes:
                                 type: integer
 
+  /v1/datamap/connected:
+    get:
+      operationId: connectedAppData
+      summary: What every connected app does with the person's data
+      description: |
+        One entry per app the account has given a permission to, with the permission's id (`grant_id`,
+        which DELETE /v1/app-grants/{grantId} ends) and the four answers of the app, `answer`, the
+        same object as `person_answer` on GET /v1/datamap/apps/{owner}/{filename}, made for the scopes
+        the app holds. `answer` is null for an app that no longer exists or that the person may not
+        open any more; the two are not told apart. A permission given to a portfolio page is left out.
+
+        The sentences quote the maker's words, so an AI that reads them gets the content risk rules of
+        the map itself: for a map held from it `answer` is null and `content_risk.held` says why.
+
+        Who may call: the owner, or a principal holding `consent:manage`, as GET /v1/app-grants. The
+        list is always the one of the account the session acts for. A federated session is refused.
+      tags: [Apps]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: lang, in: query, schema: { type: string, enum: [en, fi, es] }, description: "The language of the sentences. Without it the language cookie, then Accept-Language, then the language of the account." }
+      responses:
+        '200':
+          description: The apps and their answers.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          total: { type: integer }
+                          content_risk_warning: { type: string, description: One line for the reading AI when a map is marked and the reader's setting warns. }
+                          apps:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                grant_id: { type: string }
+                                content_risk:
+                                  allOf: [{ $ref: '#/components/schemas/ContentRisk' }]
+                                  description: For an AI that reads an answer made from another account's map, when that map has content risk marks.
+                                app: { type: string, description: "The app, as owner/filename." }
+                                app_name: { type: string }
+                                app_origin: { type: string }
+                                granted_at: { type: string }
+                                last_used_at: { type: string, nullable: true }
+                                answer:
+                                  allOf: [{ $ref: '#/components/schemas/AppDataAnswer' }]
+                                  nullable: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /v1/datamap/apps/{owner}/{filename}:
     get:
       summary: Where a published app puts what
@@ -26626,10 +26877,18 @@ paths:
         A map is text its maker wrote. A signed-in AI (an agent or an app) that reads another account's
         map gets `content_risk` and `content_risk_warning` as on GET /v1/memory/{gaii}/{key}; when the
         reader's setting holds the marked map, `data_map` is null and `content_risk.held` says so.
+
+        `person_answer` is the map as a person needs it before they connect the app, in finished
+        sentences: where the data is stored, who sees it, what leaves to somewhere else, and what
+        happens when they end the permission. It is made from the map and from the scopes the app's
+        page asks for. The maker's free text is in quotation marks, on one line and cut to a short
+        length; a page shows it as text, and an AI reads it as data. A row the maker left empty says so.
+        Absent for an outside app (`eco:<app>`).
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
         - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: lang, in: query, schema: { type: string, enum: [en, fi, es] }, description: "The language of `person_answer`. Without it the language cookie, then Accept-Language, then the language of the account." }
       responses:
         '200':
           description: The map, and the summary that rides on the manifest.
@@ -26649,6 +26908,7 @@ paths:
                             allOf: [{ $ref: '#/components/schemas/ContentRisk' }]
                             description: For an AI that reads another account's map, when the map has content risk marks.
                           content_risk_warning: { type: string, description: One line for the reading AI when the map is marked and the reader's setting warns. }
+                          person_answer: { $ref: '#/components/schemas/AppDataAnswer' }
                           stamp:
                             allOf: [{ $ref: '#/components/schemas/DataMapStamp' }]
                             nullable: true
@@ -91624,11 +91884,11 @@ paths:
                   description: >
                     Replaces the whole stored input, so send every field the schedule needs. It is checked
                     as on create and refused with the same codes. A field takes the name of the create body
-                    (`input_keys`, `output_key`, `system_prompt`, `task_title`, `task_template`,
+                    (`input_keys`, `input_sources`, `output_key`, `system_prompt`, `task_title`, `task_template`,
                     `function_version`) or the name the schedule is stored with, as GET answers it
-                    (`inputKeys`, `outputKey`, `systemPrompt`, `taskTemplate`, `version`). For a function
+                    (`inputKeys`, `inputSources`, `outputKey`, `systemPrompt`, `taskTemplate`, `version`). For a function
                     schedule it is `{ function, function_version?, input, output_key?, output_visibility? }`.
-                    An agent_task schedule keeps its `deliver` unless the edit names another. An edit
+                    An agent_task or ai schedule keeps its `deliver` unless the edit names another. An edit
                     without `input` leaves the stored one as it is and asks nothing about it.
                 prompt:
                   type: string
@@ -91641,10 +91901,11 @@ paths:
                   type: string
                   enum: [owner, none]
                   description: >
-                    agent_task only: `owner` makes the node send each finished task's result to the owner
-                    (the bell, and email when the owner has a notification address), with the date
-                    written by the node; `none` leaves it to the agent. Another kind, or another value,
-                    is refused 400 INVALID_INPUT.
+                    agent_task and ai: `owner` makes the node send each finished task's result, or each
+                    answer of the ai schedule, to the owner (the bell, and email when the owner has a
+                    notification address), with the date written by the node; `none` leaves it to the
+                    agent, or in its record. On an ai schedule `owner` needs notifications:send from an
+                    agent or an app. Another kind, or another value, is refused 400 INVALID_INPUT.
       responses:
         '200':
           description: >

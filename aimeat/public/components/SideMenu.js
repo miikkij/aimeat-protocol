@@ -20,7 +20,7 @@
  *   and never folded, the titles and labels left out.
  * @structure SideMenuWidth (context) · SideMenu({ label, index, children }) · SideMenuTitle({ mark, children }) ·
  *   SideMenuHome({ href, count, countTitle, mark, children }) · SideMenuItem({ active, onClick, count, tally, small, tab, pin, mark, children }) ·
- *   SideMenuGroup({ title, collapsed, onToggle, role, label, children }) · SideMenuLabel({ children }) ·
+ *   SideMenuGroup({ title, collapsed, onToggle, role, label, framed, tally, mark, id, children }) ·SideMenuLabel({ children }) ·
  *   SideMenuMore({ onClick, children })
  * @usage html`<${SideMenuGroup} title="Information" collapsed=${false} onToggle=${…}>
  *   <${SideMenuItem} active=${true} count=${3} onClick=${…}>Messages<//><//>`
@@ -28,7 +28,9 @@
  *          <${SideMenuTitle} mark="📚">My Apps<//>
  *          <${SideMenuGroup} role="tablist"><${SideMenuItem} tab tally active count=${12} onClick=${…}>Your apps<//><//><//>`
  * @version-history
- *   v1.5.2 — 2026-12-26 — The open item of a menu of pages is named to a screen reader (aria-current="page"),
+ *   v1.6.0 — 2026-12-26 — SideMenuGroup `framed`, `tally`, `mark` and `id`: a group whose name is a framed
+ *     row with the number of its pages (the settings menu of the new view). Additive.
+ *   v1.5.2— 2026-12-26 — The open item of a menu of pages is named to a screen reader (aria-current="page"),
  *     as it was in the column of marks. The look is unchanged.
  *   v1.5.1 — 2026-12-20 — An item's pin has no role of its own (aria-hidden): a control inside the
  *     row's button was a nested control on every Settings page (WCAG 4.1.2). Look and mouse use unchanged.
@@ -171,13 +173,30 @@ export function SideMenuItem({ active, onClick, count, tally, small, tab, pin, m
  * title is a plain word (Pinned).
  * A group with no title draws none (added for appcat: the view switch at the top of the index);
  * `role` and `label` say what the group is to a screen reader (role="tablist" for a view switch).
- * @param {{ title?: any, collapsed?: boolean, onToggle?: () => void, role?: string, label?: string, children?: any }} props
+ * `framed` (with `onToggle`): the group's name is a framed row of the menu with how many pages it holds
+ * (`tally`) at its end, for a menu whose other rows stand outside the groups. In the column of marks
+ * it is its own `mark`, and a press opens its marks under it. `id` names the title for a link to it.
+ * @param {{ title?: any, collapsed?: boolean, onToggle?: () => void, role?: string, label?: string,
+ *   framed?: boolean, tally?: number, mark?: string, id?: string, children?: any }} props
  */
-export function SideMenuGroup({ title, collapsed, onToggle, role, label, children }) {
+export function SideMenuGroup({ title, collapsed, onToggle, role, label, framed, tally, mark, id, children }) {
   const titled = title !== undefined && title !== null && title !== '';
+  const { marks } = useContext(SideMenuWidth);
+  if (framed && onToggle) {
+    return html`
+      <div class=${`side-menu-group ${marks ? 'side-menu-group--marks' : 'side-menu-group--framed'}`}>
+        ${marks ? html`<${MarkRow} cls="side-menu-item" mark=${mark} words=${String(title)} onClick=${onToggle} />` : html`
+          <button type="button" id=${id} class="side-menu-group-framed" aria-expanded=${String(!collapsed)} onClick=${onToggle}>
+            <span class="side-menu-label">${title}</span>
+            ${typeof tally === 'number' ? html`<span class="side-menu-tally">${tally}</span>` : null}
+            <span class=${`side-menu-chevron ${collapsed ? '' : 'side-menu-chevron--open'}`} aria-hidden="true"><${Chevron} small down /></span>
+          </button>`}
+        ${!collapsed && children}
+      </div>`;
+  }
   // In the column of marks a group is a rule over its marks, and a folded group shows them too: a
   // fold there would hide pages the narrow menu is meant to keep one press away.
-  if (useContext(SideMenuWidth).marks) {
+  if (marks) {
     return html`<div class="side-menu-group side-menu-group--marks" role=${role} aria-label=${label || (typeof title === 'string' ? title : undefined)}>${children}</div>`;
   }
   return html`

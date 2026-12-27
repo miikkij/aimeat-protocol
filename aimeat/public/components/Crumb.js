@@ -20,7 +20,9 @@
  * @usage html`<${Crumb} steps=${[t('nav.profile'), t('profile.landing.menuBuildShare'), t('skills.tabLabel')]} />`
  *        html`<${Crumb} steps=${[t('nav.profile'), { label: t('contacts.title'), onClick: back }, { label: name, here: true }]} />`
  * @version-history
- *   v1.1.0 — 2026-12-05 — CrumbPlaces: every earlier word of the path is a link to its place (the
+ *   v1.2.0 — 2026-12-26 — A place may answer its own `word` for a step, or `hide` it: in the new view the
+ *     menu's groups have other names, and a page in sight has no group.
+ *   v1.1.0— 2026-12-05 — CrumbPlaces: every earlier word of the path is a link to its place (the
  *     overview, the menu group, the page at its start), named once by the shell and not by each page.
  *     A person with a company open could not go back to the list by pressing "Companies" in the path.
  *   v1.0.0 — 2026-09-26 — Initial: the crumb every Settings page wrote by hand (crumb() in each
@@ -50,8 +52,8 @@ function Step({ step, last, at }) {
   if (typeof step === 'string' || typeof step === 'number') {
     if (last) return html`<span class="og-crumb-here">${step}</span>`;
     const place = typeof placeOf === 'function' ? placeOf(String(step), at) : null;
-    if (place?.href) return html`<a class="og-crumb-link" href=${place.href} title=${place.title} onClick=${place.onClick}>${step}</a>`;
-    if (place?.onClick) return html`<button type="button" class="og-crumb-link" title=${place.title} onClick=${place.onClick}>${step}</button>`;
+    if (place?.href) return html`<a class="og-crumb-link" href=${place.href} title=${place.title} onClick=${place.onClick}>${place.word || step}</a>`;
+    if (place?.onClick) return html`<button type="button" class="og-crumb-link" title=${place.title} onClick=${place.onClick}>${place.word || step}</button>`;
     return html`<span>${step}</span>`;
   }
   const { label, onClick, href, here, title } = step;
@@ -63,7 +65,11 @@ function Step({ step, last, at }) {
 
 /** @param {{ steps: Array<string|number|{ label: any, onClick?: Function, href?: string, here?: boolean, title?: string }> }} props */
 export function Crumb({ steps }) {
-  const list = (steps || []).filter(present);
+  const placeOf = useContext(CrumbPlaces);
+  const given = (steps || []).filter(present);
+  // A step the shell answers `hide` for is a menu group the person's menu does not have.
+  const list = given.filter((step, i) => !(i > 0 && i < given.length - 1 && typeof step === 'string'
+    && typeof placeOf === 'function' && placeOf(step, i)?.hide));
   const lastAt = list.length - 1;
   return html`
     <div class="og-crumb">

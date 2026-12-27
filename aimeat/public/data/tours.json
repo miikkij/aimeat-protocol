@@ -79,6 +79,10 @@
         { "words": "tour.apps.attention", "place": "apps.attention" },
         { "words": "tour.apps.search", "place": "apps.search" },
         { "words": "tour.apps.list", "place": "apps.list" },
+        { "words": "tour.apps.need", "place": "apps.need" },
+        { "words": "tour.apps.groups", "place": "apps.groups" },
+        { "words": "tour.apps.own", "titleKey": "tour.apps.list.title", "place": "apps.own" },
+        { "words": "tour.apps.pages", "titleKey": "tour.apps.menu.title", "place": "apps.pages" },
         { "words": "tour.apps.ai" }
       ]
     },

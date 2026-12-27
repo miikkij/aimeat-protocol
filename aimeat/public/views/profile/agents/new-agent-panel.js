@@ -26,6 +26,7 @@
  * @structure NewAgentPanel({ session, showToast, onCreated, agents, open, setOpen, onWaiting })
  * @usage <${NewAgentPanel} session=${session} showToast=${showToast} onCreated=${loadData} />
  * @version-history
+ *   v2.20.0 -- 2026-12-26 -- Approve sends the person's time zone: the approval makes the schedule a proposal names.
  *   v2.19.0 -- 2026-12-20 -- A permission the crew runtime counted beyond the chosen reach is not approved by the
  *     one press: the proposal waits in the list, and approving it there names the list the row showed (seen_scopes).
  *   v2.18.1 -- 2026-11-27 -- A name an operator service's entry reserves (OPERATOR_SERVICE_KEY) says so, on
@@ -76,6 +77,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { resolvedTimeZone } from '/js/display-prefs.js';
 import { areaLine, invitesPeople, invitesSentence } from '/js/consent-vocab.js';
 import { Section } from '/components/Section.js';
 import { CREW_TEMPLATES, buildTemplate } from '/js/crew-templates.js';
@@ -213,7 +215,8 @@ export default function NewAgentPanel({ session, showToast, onCreated, agents, o
       // An approval names the list this row showed, so a word added since is refused, not given.
       const resp = await apiPost(
         `/v1/agents/v2/agent-proposals/${encodeURIComponent(proposal.id)}/${decision}`,
-        decision === 'approve' ? { seen_scopes: proposal.holds ?? proposal.scopes ?? [] } : {},
+        // A rhythm the proposal names becomes the agent's schedule, on this person's clock.
+        decision === 'approve' ? { seen_scopes: proposal.holds ?? proposal.scopes ?? [], timezone: resolvedTimeZone() } : {},
       );
       if (decision === 'approve') announce(resp?.data, proposal.display_name || proposal.name);
       else showToast(t('profile.agents.new.declined').replace('{name}', proposal.display_name || proposal.name));

@@ -5,9 +5,10 @@
  * @description A hosted app's own token, taken the way a real app takes it: the owner publishes the app,
  *   the app asks with PKCE, the owner consents, and the code becomes the token. One copy for a suite that
  *   needs an app as a caller; a suite that tests the grant itself keeps its own calls.
- * @structure appTokenByGrant() · approveApp()
+ * @structure appTokenByGrant() · askApp() · approveApp()
  * @usage const token = await appTokenByGrant(BASE, { owner: 'alice', ownerToken, filename: 'notes.html', scope: 'memory:write' });
  * @version-history
+ *   2026-12-27 — askApp(): the app's question alone, for a suite that reads the consent page before the person answers.
  *   2026-12-24 — approveApp(): the PKCE round alone, for an app that is already published and a person who
  *     is not its owner. It returns the whole token answer.
  *   v1.0.0 — 2026-12-23 — Initial (coherence review of portion 42, C2).
@@ -25,10 +26,10 @@ async function post(base: string, path: string, body: unknown, token?: string) {
   return answer;
 }
 
-/** `token`'s person approves the published app `owner/filename` and the app exchanges the code. Throws as below. */
-export async function approveApp(
-  base: string, opts: { app: string; scope: string; token: string; redirectUri?: string },
-): Promise<{ access_token: string; refresh_token: string }> {
+/** The published app `owner/filename` asks; `approve` is the person's yes and the exchange of the code. */
+export async function askApp(base: string, opts: { app: string; scope: string; redirectUri?: string }): Promise<{
+  requestId: string; approve: (token: string) => Promise<{ access_token: string; refresh_token: string }>;
+}> {
   const redirect = opts.redirectUri ?? REDIRECT;
   const verifier = randomBytes(32).toString('base64url');
   const query = new URLSearchParams({
@@ -38,9 +39,22 @@ export async function approveApp(
   const asked = await fetch(`${base}/v1/app-grants/authorize?${query}`, { redirect: 'manual' });
   const request = /req=([^&]+)/.exec(asked.headers.get('location') ?? '')?.[1];
   if (!request) throw new Error(`/v1/app-grants/authorize ${asked.status}: no consent page`);
-  const consent = await post(base, '/v1/app-grants/authorize-consent', { request_id: decodeURIComponent(request) }, opts.token);
-  const code = new URL(consent.data.redirect_url).searchParams.get('code') ?? '';
-  return (await post(base, '/v1/app-grants/token', { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect })).data;
+  const requestId = decodeURIComponent(request);
+  return {
+    requestId,
+    approve: async (token) => {
+      const consent = await post(base, '/v1/app-grants/authorize-consent', { request_id: requestId }, token);
+      const code = new URL(consent.data.redirect_url).searchParams.get('code') ?? '';
+      return (await post(base, '/v1/app-grants/token', { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect })).data;
+    },
+  };
+}
+
+/** `token`'s person approves the published app `owner/filename` and the app exchanges the code. Throws as below. */
+export async function approveApp(
+  base: string, opts: { app: string; scope: string; token: string; redirectUri?: string },
+): Promise<{ access_token: string; refresh_token: string }> {
+  return (await askApp(base, opts)).approve(opts.token);
 }
 
 /** Throws with the step and the node's answer when a step is refused. `scope` is the words with a space between. */

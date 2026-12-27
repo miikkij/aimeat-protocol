@@ -7,6 +7,7 @@
  *   said to come with it rather than proposed by the person to themself, and a publish request says
  *   what it would publish in words, never the kind's code word. Read with the English fallbacks.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A proposal that names a rhythm says it on its row.
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (sold places' walk 2026-12-13: "concierge pyytää lupaa julkaista:
  *     chat.commands / memory", "<owner> ehdottaa agenttia").
@@ -25,6 +26,14 @@ describe('wordsOf: agent proposals', () => {
     it('names an agent of the person as their agent', () => {
         expect(wordsOf({ kind: 'agent_proposal', from: 'Claude', from_kind: 'agent', subject: 'Morning digest' }).name)
             .toBe('Your agent Claude proposes an agent: Morning digest');
+    });
+
+    it('says when the agent would work, because approving starts it on that clock', () => {
+        const row = { kind: 'agent_proposal', from: 'Claude', from_kind: 'agent', subject: 'Morning digest', detail: 'Reads the orders.' };
+        // The rhythm's own words come from cron-words.js; with no locale loaded they read as their key.
+        expect(wordsOf({ ...row, schedule: '0 7 * * 1-5' }).desc)
+            .toBe('Reads the orders. · On a schedule, profile.scheduler.words.weekdaysAt');
+        expect(wordsOf(row).desc).toBe('Reads the orders.');
     });
 
     it('names nobody when the person proposed it in their own session', () => {

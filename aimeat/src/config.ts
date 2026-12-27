@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-26 — homeViewDefaults(): the view new accounts start with (config/home-view.ts; Jouni, 2026-12-26).
  *   2026-12-26 — structureLockDefaults(): AIMEAT_STRUCTURE_LOCK_MAX_KB, _LOCKS_MAX_PER_ORGANISM and _LOCKS_QUOTA_MB (config/structure-locks.ts).
  *   2026-12-26 — nodeMode (AIMEAT_NODE_MODE), whose defaults are applied after the start check; protectAccountNames (consumer accounts phase 4).
  *   2026-12-26 — memoryArchivedQuotaMb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB, default 0: no limit; Jouni, 2026-12-26).
@@ -171,6 +172,7 @@ import { contentClassDefaults } from './config/content-class.js';
 import { followMailServer, smtpDefaults } from './config/smtp.js';
 import { updateCheckDefaults } from './config/update-check.js';
 import { themesDefaults } from './config/themes.js';
+import { homeViewDefaults } from './config/home-view.js';
 import { federationDefaults } from './config/federation.js';
 import { supportUpstreamDefaults } from './config/support-upstream.js';
 import { structureLockDefaults } from './config/structure-locks.js';
@@ -478,6 +480,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     ...docsignDefaults(),
     ...appDomainsDefaults(),
     ...themesDefaults(),
+    ...homeViewDefaults(),
     maxActionsPerAgent: parseInt(process.env.AIMEAT_MAX_ACTIONS_PER_AGENT ?? '20', 10),
     minTrustForPaidActions: parseInt(process.env.AIMEAT_MIN_TRUST_PAID_ACTIONS ?? '10', 10),
     appMaxSizeMb: parseInt(process.env.AIMEAT_APP_MAX_SIZE_MB ?? '5', 10),

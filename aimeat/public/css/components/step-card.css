@@ -8,6 +8,7 @@
  * @usage Linked from public/spa.html in the component block, whose order keeps the order these
  *   rules had when they were one sheet.
  * @version-history
+ *   2026-12-26 — Space over the numbered steps and the fold inside a question step (the new home's start card).
  *   v1.5.0 — 2026-09-27 — A guide's step in a dialog (.poster-step--rule) draws its parts as the old
  *     app catalogue's prompt builder: the head, the track cards, the idea field, the template choice,
  *     the packs and their tiers, the prompt box, the copy slab; appcat parity (dialogs). Only appcat's
@@ -85,6 +86,9 @@
 /* A row that folds a part open under it (the ODPS description's head) keeps 4px under it (.od-tool-head). */
 .poster-step--question > .og-doors:has(> .poster-action--small[aria-expanded]) { margin-bottom: 4px; }
 .poster-step--question > .poster-step-lede { max-width: 66ch; margin: 8px 0 0 40px; font-size: .88rem; font-weight: var(--font-poster-text-weight); line-height: 1.5; color: var(--text-muted); }
+/* The numbered steps and the fold of the home's start card keep their distance from what is above them. */
+.poster-step--question > .poster-step-lede + .poster-manual { margin-top: .7rem; }
+.poster-step--question > .og-doors + .poster-chooser-details { margin-top: 1rem; }
 @media (max-width: 900px) {
   .poster-step--question > :not(.poster-step-head), .poster-step--question > .poster-step-lede { margin-left: 0; }
 }

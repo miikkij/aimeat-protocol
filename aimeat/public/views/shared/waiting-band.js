@@ -23,6 +23,11 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.11.0 — 2026-12-26 — `stacked`, the new home's rows: one list without the group names, the detail
+ *     under the name, and one loud action, the first row's (`quiet`: none). The count of unread messages
+ *     has no row when each of them already has its own.
+ *   v1.10.0 — 2026-12-26 — An agent proposal that names a rhythm says it on its row, and Approve sends
+ *     the person's time zone, because the approval makes the schedule (services/schedule/proposal-schedule.ts).
  *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.9.0 — 2026-12-25 — The posts that wait on one of the person's accounts at other services, one row
  *     per account (security review, decisions of portions 53 and 54).
@@ -49,6 +54,8 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiPost } from '/js/api.js';
+import { resolvedTimeZone } from '/js/display-prefs.js';
+import { cronWords } from '/js/cron-words.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
@@ -161,28 +168,33 @@ function unitWords(needs, v) {
 
 /**
  * The sentence of one row and the line under it, from the item's kind.
- * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number, needs?: string }} item
+ * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number, needs?: string, schedule?: string }} item
  * @returns {{ name: string, desc: string }}
  */
 export function wordsOf(item) {
   const v = { from: item.from || '', subject: item.subject || '', n: item.count ?? 0 };
   const detail = item.detail || '';
   switch (item.kind) {
-    case 'agent_proposal':
+    case 'agent_proposal': {
+      // When it would work, said before the press that starts it on that clock.
+      const clock = item.schedule
+        ? tr('home.agents.when.clockAt', 'On a schedule, {words}').replace('{words}', cronWords(item.schedule)) : '';
+      const desc = [detail, clock].filter(Boolean).join(' · ');
       // An agent that came with an app is said to come with it: the install proposed it in the
       // person's own name, and "<you> proposes an agent" read as the person proposing to themself.
       if (v.from && item.from_kind === 'app') {
         return {
           name: fill(tr('home.waiting.kind.agentProposalApp', 'An agent came with the app {from}: {subject}'), { from: v.from, subject: withoutApp(v.subject, v.from) }),
-          desc: detail,
+          desc,
         };
       }
       return {
         name: v.from
           ? fill(tr('home.waiting.kind.agentProposalBy', '{from} proposes an agent: {subject}'), { ...v, from: whoOf(item) })
           : fill(tr('home.waiting.kind.agentProposal', 'Proposed agent: {subject}'), v),
-        desc: detail,
+        desc,
       };
+    }
     case 'agent_sign_in':
       return { name: fill(tr('home.waiting.kind.agentSignIn', '{subject} asks to connect as your agent'), v), desc: detail };
     case 'agent_task':
@@ -288,9 +300,11 @@ function leadOf(total, toOpen) {
 /**
  * The rows of the list under their group names, with the yes and the no of a row that has them. The
  * band draws every group; the Settings overview passes `groups` to leave out the counts to open.
- * @param {{ data: { total?: number, items?: Array<any> }, navigate?: (path: string) => void, groups?: string[] }} props
+ * `stacked` (the new home): one list in the same order without the group names, each row's detail under
+ * its name, and the first row's action the only loud one (`quiet`: none, another part of the page has it).
+ * @param {{ data: { total?: number, items?: Array<any> }, navigate?: (path: string) => void, groups?: string[], stacked?: boolean, quiet?: boolean }} props
  */
-export function WaitingRows({ data, navigate, groups }) {
+export function WaitingRows({ data, navigate, groups, stacked = false, quiet = false }) {
   const [busy, setBusy] = useState(false);
   // What a decided row says until the list is read again: the row keeps its place, so the next row
   // does not move under the pointer of a person who decides several in a row.
@@ -304,7 +318,9 @@ export function WaitingRows({ data, navigate, groups }) {
     if (!call || busy) return;
     setBusy(true);
     try {
-      await apiPost(call.url, {});
+      // An agent proposal can carry a rhythm; its hour is on this person's clock.
+      await apiPost(call.url, item.kind === 'agent_proposal' && answer === 'approve'
+        ? { timezone: resolvedTimeZone() } : {});
       setSettled((s) => ({ ...s, [keyOf(item)]: settledWords(item.kind, answer) }));
     } catch (err) {
       setSettled((s) => ({ ...s, [keyOf(item)]: err?.message || tr('home.waiting.done.failed', 'The action failed. Open the item and try again there.') }));
@@ -337,6 +353,33 @@ export function WaitingRows({ data, navigate, groups }) {
       <//>`;
   };
 
+  const stackedRow = (item, i) => {
+    const words = wordsOf(item);
+    const done = settled[keyOf(item)];
+    const yesNo = decideWords(item.kind);
+    // One loud action on the page: the first thing that waits, or on the starting page its own step.
+    const First = i === 0 && !quiet ? Loud : Action;
+    return html`
+      <${Row} key=${keyOf(item)}>
+        <${Name} href=${item.href} onFollow=${follow(item.href)} desc=${done || words.desc}>${words.name}<//>
+        <${Doors}>
+          ${done ? null : item.decide
+            ? html`
+              <${First} control disabled=${busy} onClick=${() => decide(item, 'approve')}>${yesNo.yes}<//>
+              ${item.decide.decline ? html`<${Action} control disabled=${busy} onClick=${() => decide(item, 'decline')}>${yesNo.no}<//>` : null}`
+            : html`<${First} control href=${item.href} onClick=${follow(item.href)}>${openWord(item.group)}<//>`}
+        <//>
+      <//>`;
+  };
+  if (stacked) {
+    // An unread message that waits for an answer has its own row, so the count of unread messages gets
+    // a row only when there are more of them than such rows. The bar's Messages link has the count.
+    const replies = items.filter((it) => it.kind === 'reply').length;
+    const rows = GROUPS.flatMap(({ group }) => items.filter((it) => it.group === group))
+      .filter((it) => it.kind !== 'unread' || (it.count || 0) > replies);
+    return rows.length ? html`<${List} cols="name-doors">${rows.map(stackedRow)}<//>` : null;
+  }
+
   return GROUPS.filter(({ group }) => !groups || groups.includes(group)).map(({ group, label }) => {
     const rows = items.filter((it) => it.group === group);
     if (!rows.length) return null;
@@ -361,9 +404,9 @@ export function moreThanShown(data) {
 export const moreWords = (n) => fill(tr('home.waiting.more', '{n} more wait for you.'), { n });
 
 /**
- * @param {{ data: { total: number, to_open?: number, items: Array<any>, partial?: string[] }, navigate?: (path: string) => void }} props
+ * @param {{ data: { total: number, to_open?: number, items: Array<any>, partial?: string[] }, navigate?: (path: string) => void, stacked?: boolean, quiet?: boolean }} props
  */
-export function WaitingBand({ data, navigate }) {
+export function WaitingBand({ data, navigate, stacked = false, quiet = false }) {
   const total = data.total ?? (data.items ?? []).length;
   const more = moreThanShown(data);
   const title = tr('home.waiting.title', 'Waiting for you');
@@ -373,7 +416,7 @@ export function WaitingBand({ data, navigate }) {
   return html`
     <${Band} title=${html`${title}${total ? html` <${Mark} kind="count">${total}<//>` : ''} <${HelpTip} term="home.waiting" label=${title} />`}>
       ${total ? null : html`<${Note} kind="state" tone="fine">${leadOf(total, data.to_open ?? 0)}<//>`}
-      <${WaitingRows} data=${data} navigate=${navigate} />
+      <${WaitingRows} data=${data} navigate=${navigate} stacked=${stacked} quiet=${quiet} />
       ${more > 0 && html`<${BandNote}>${moreWords(more)}<//>`}
       ${(data.partial ?? []).length > 0 && html`<${Note} kind="quiet">${tr('home.waiting.partial', 'A part of the list could not be read just now.')}<//>`}
     <//>`;

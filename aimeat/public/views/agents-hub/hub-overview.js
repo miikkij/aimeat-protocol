@@ -13,9 +13,11 @@
  *      the task came from (GET /v1/home/agents?all=1 `recent`).
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure HubOverview({ data, waiting, items, problems, navigate, onOpen })
+ * @structure AGENT_WAITS · ActivityTable({ recent, onOpen }) · HubOverview({ data, waiting, items, problems, navigate, onOpen })
  * @usage html`<${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${byName} navigate=${navigate} onOpen=${open} />`
  * @version-history
+ *   v2.1.0 — 2026-12-26 — The activity table is a component of its own, shared with the new view's
+ *     first screen (hub-start.js); this overview draws the same as before.
  *   v2.0.0 — 2026-12-12 — Waits for you lists what stops each agent, in its row's words, and opens the
  *     agent instead of Settings; the per-group counts go with the groups
  *     (decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age).
@@ -42,6 +44,24 @@ const upFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 export const AGENT_WAITS = new Set(['agent_proposal', 'agent_sign_in', 'agent_task', 'workflow_input']);
 
 /**
+ * The newest tasks across all agents, one row each. The new view's first screen draws it too
+ * (hub-start.js).
+ * @param {{ recent: Array<any>, onOpen: (name: string) => void }} props
+ */
+export function ActivityTable({ recent, onOpen }) {
+  if (recent.length === 0) return html`<${Note} kind="quiet">${w('feed.none', 'Your agents have not done any work yet.')}<//>`;
+  return html`<${DataTable} stack
+    headers=${[w('feed.col.agent', 'Agent'), w('feed.col.task', 'Task'), w('feed.col.state', 'Status'), w('feed.col.from', 'Source'), w('feed.col.when', 'Date')]}
+    rows=${recent.slice(0, 20).map((r) => [
+      html`<a href=${`/v1/home?agents=1&a=${encodeURIComponent(r.agent)}`} onClick=${(e) => { e.preventDefault(); onOpen(r.agent); }}>${r.display_name}</a>`,
+      r.title,
+      taskWord(r.status),
+      upFirst(originWord(r.origin)),
+      { text: ago(r.updated_at), mono: true, title: r.updated_at },
+    ])} />`;
+}
+
+/**
  * @param {{ data: any, waiting: any, items: Array<any>, problems: Map<string, any>, navigate: (p: string) => void, onOpen: (name: string) => void }} props
  */
 export function HubOverview({ data, waiting, items, problems, navigate, onOpen }) {
@@ -63,17 +83,7 @@ export function HubOverview({ data, waiting, items, problems, navigate, onOpen }
     <//>
 
     <${PageSection} group ends title=${w('feed.title', 'Activity')}>
-      ${recent.length === 0
-        ? html`<${Note} kind="quiet">${w('feed.none', 'Your agents have not done any work yet.')}<//>`
-        : html`<${DataTable} stack
-            headers=${[w('feed.col.agent', 'Agent'), w('feed.col.task', 'Task'), w('feed.col.state', 'Status'), w('feed.col.from', 'Source'), w('feed.col.when', 'Date')]}
-            rows=${recent.slice(0, 20).map((r) => [
-              html`<a href=${`/v1/home?agents=1&a=${encodeURIComponent(r.agent)}`} onClick=${(e) => { e.preventDefault(); onOpen(r.agent); }}>${r.display_name}</a>`,
-              r.title,
-              taskWord(r.status),
-              upFirst(originWord(r.origin)),
-              { text: ago(r.updated_at), mono: true, title: r.updated_at },
-            ])} />`}
+      <${ActivityTable} recent=${recent} onOpen=${onOpen} />
     <//>`;
 }
 

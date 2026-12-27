@@ -132,7 +132,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:010c71f8a66af4696fee2dd2"
+      "digest": "sha256:214a03312acf2200c4be3409"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-12-27",
@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:1c2fa25fc7c0abdc63d0e6f0"
+      "digest": "sha256:a0812fa08e279add0542a0ee"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-27",
@@ -159,7 +159,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:1ea542ebff6922cf9dac38cd"
+      "digest": "sha256:1f4cf42a5a20bbe4d19a3cf3"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-12-27",
@@ -232,7 +232,7 @@
         "aimeat/public/views/home/journey-prompts.js",
         "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
-      "digest": "sha256:d6154b9e97eaa1d9f07c6f44",
+      "digest": "sha256:5671423a817abce3a8778496",
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files; the workspaces a shaped organism create names (ws, kind, name, spaces) in shape-apply.ts."
     },
     "node:aimeat-organisms": {
@@ -463,7 +463,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:fa47f5cd2f186f56a3e30a1f"
+      "digest": "sha256:36f39f6b76824dd564859e4d"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-27",
@@ -693,7 +693,7 @@
         "aimeat/src/services/workflow/internal/team-run.ts",
         "aimeat/src/services/workflow/internal/engine-rerun.ts"
       ],
-      "digest": "sha256:cfde8e2f231bbb68da8f5b49"
+      "digest": "sha256:f4a649bad5e4f25c1f46365a"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-26",
@@ -1013,7 +1013,7 @@
       "aimeat/src/routes/agents/device-auth.ts": "af081a5a8cf86df0",
       "aimeat/src/tool-catalog/scopes.ts": "d6b5855fcefa6c04",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "79dc2493ac38c4e4",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "990fce4b5bc7d1cf",
       "aimeat/src/data/basic-agents.ts": "0c5ed29ce5017213"
     },
     "node:set-up-content-pipeline": {
@@ -1033,7 +1033,7 @@
     },
     "node:diagnose-a-workflow": {
       "aimeat/src/models/workflow-schemas.ts": "7e04faba45556458",
-      "aimeat/src/mcp/agent-schedules.ts": "1944c37198a045b4",
+      "aimeat/src/mcp/agent-schedules.ts": "8e6e6695cf3dda0e",
       "aimeat/src/services/scheduler.ts": "91dcb71d69b3681e",
       "aimeat/src/services/ai/internal/route-plan.ts": "1a8a519181f27c79",
       "aimeat/src/services/workflow/internal/team-doer.ts": "8d5741fd0c34d89c",
@@ -1100,9 +1100,9 @@
     },
     "node:aimeat-recurring-work": {
       "aimeat/src/services/schedule-record/gate.ts": "480628999b476c42",
-      "aimeat/src/mcp/agent-schedules.ts": "1944c37198a045b4",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "79dc2493ac38c4e4",
-      "aimeat/src/services/schedule/write.ts": "4c0b68f05b65170d"
+      "aimeat/src/mcp/agent-schedules.ts": "8e6e6695cf3dda0e",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "990fce4b5bc7d1cf",
+      "aimeat/src/services/schedule/write.ts": "801ed671b4dd7869"
     },
     "node:aimeat-decide": {
       "aimeat/src/static/sdk-libs/decide/index.js": "2a8b0d383f6a6de8",
@@ -1130,8 +1130,8 @@
       "aimeat/src/data/refinery-classes.ts": "fd9834a543df8449"
     },
     "node:aimeat-guided-journey": {
-      "aimeat/src/services/situation/journey-state.ts": "51dda0b4db0701a9",
-      "aimeat/public/views/home/journey-roads.js": "272c0749d31c4150",
+      "aimeat/src/services/situation/journey-state.ts": "524b2e2fb0d987fc",
+      "aimeat/public/views/home/journey-roads.js": "a6ecb61692c02818",
       "aimeat/public/views/home/journey-prompts.js": "008d7d02cf47f835",
       "aimeat/src/services/organism/operations/shape-apply.ts": "926c51b2a5b68b1b"
     },
@@ -1266,7 +1266,7 @@
       "aimeat/src/mcp/apps.ts": "a94deb1c487d4ab9",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "272925605dd8eff0",
       "aimeat/src/services/usage/usage-read.ts": "33cf81a9545088a6",
-      "aimeat/public/views/appcat.js": "532f71906f21bdfd"
+      "aimeat/public/views/appcat.js": "f48d0b01e627cadb"
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "55b27dad95fc89ec",
@@ -1304,7 +1304,7 @@
     },
     "node:aimeat-goal-recipes": {
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
-      "aimeat/src/services/situation/journey-state.ts": "51dda0b4db0701a9",
+      "aimeat/src/services/situation/journey-state.ts": "524b2e2fb0d987fc",
       "aimeat/src/services/ai-standing/view.ts": "ef3df22a33993c33",
       "aimeat/src/services/app/organism-wall.ts": "b9c52b72cd81263f",
       "aimeat/public/views/goal-start.js": "9597d1a39886c391"

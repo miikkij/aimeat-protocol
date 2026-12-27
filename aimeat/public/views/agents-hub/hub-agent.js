@@ -15,10 +15,12 @@
  *   own record of its changes, never what it says about itself.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure ConversationBody({ item, work, problem }) · ConversationComposer({ item, work, onChanged })
+ * @structure ConversationBody({ item, work, problem }) · useSendToAgent(item, work, onChanged) · ConversationComposer({ item, work, onChanged })
  * @usage html`<${PaneScroll}><${ConversationBody} item=${item} work=${work} problem=${p} /><//>
  *          <${ConversationComposer} item=${item} work=${work} onChanged=${reload} />`
  * @version-history
+ *   v3.3.0 — 2026-12-26 — The sending is a hook of its own (useSendToAgent), shared with the new
+ *     view's first tab (hub-now.js); the conversation's field works as before.
  *   v3.2.0 — 2026-12-13 — An AI's trail lines are in the person's language (hub-words.js trailLine),
  *     not the server's English phrase.
  *   v3.1.0 — 2026-12-12 — The conversation opens at its newest turn and follows a new one, as
@@ -135,19 +137,19 @@ export function ConversationBody({ item, work, problem, active = true }) {
 }
 
 /**
- * The field that gives the agent work, with the line that says what it does. Nothing for an AI the
- * person talks to in its own program.
- * @param {{ item: any, work: { reload: () => Promise<void> }, onChanged?: () => void }} props
+ * Giving the agent work by writing: a message when its definition wakes on one, else a task. Used by
+ * the conversation's field and by the new view's first tab (hub-now.js).
+ * @param {any} item
+ * @param {{ reload: () => Promise<void> }} work
+ * @param {(() => void)|undefined} onChanged
  */
-export function ConversationComposer({ item, work, onChanged }) {
+export function useSendToAgent(item, work, onChanged) {
   const name = item.name;
   const hears = item.hears_messages !== false;
   const [sending, setSending] = useState(false);
   const [said, setSaid] = useState(/** @type {{ ok: boolean, text: string }|null} */ (null));
-  if (isTalkAi(item)) return null;
-
-  const send = async (_to, markdown, _files, reset) => {
-    const text = String(markdown || '').trim();
+  const send = async (written, reset) => {
+    const text = String(written || '').trim();
     if (!text || sending) return;
     setSending(true);
     setSaid(null);
@@ -163,6 +165,18 @@ export function ConversationComposer({ item, work, onChanged }) {
     } catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
     finally { setSending(false); }
   };
+  return { send, sending, said, hears };
+}
+
+/**
+ * The field that gives the agent work, with the line that says what it does. Nothing for an AI the
+ * person talks to in its own program.
+ * @param {{ item: any, work: { reload: () => Promise<void> }, onChanged?: () => void }} props
+ */
+export function ConversationComposer({ item, work, onChanged }) {
+  const name = item.name;
+  const { send, sending, said, hears } = useSendToAgent(item, work, onChanged);
+  if (isTalkAi(item)) return null;
 
   return html`
     ${said ? html`<${PaneNote}>${said.text}<//>` : null}
@@ -172,5 +186,6 @@ export function ConversationComposer({ item, work, onChanged }) {
     <${MessageComposer} key=${'hub-' + name} recipient=${name}
       placeholder=${hears ? undefined : w('composer.taskPlaceholder', 'Write a task for {name}').replace('{name}', item.display_name || name)}
       sendLabel=${hears ? w('composer.send', 'Send') : w('composer.give', 'Send task')}
-      sending=${sending} onSend=${send} draftKey=${'aimeat.agents-hub.draft.' + name} />`;
+      sending=${sending} onSend=${(_to, markdown, _files, reset) => send(markdown, reset)}
+      draftKey=${'aimeat.agents-hub.draft.' + name} />`;
 }

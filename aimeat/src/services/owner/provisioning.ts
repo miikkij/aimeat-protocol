@@ -10,6 +10,8 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-26 — createAccountRows writes the operator's view as the new account's choice
+ *     (services/home-record/view.ts; Jouni, 2026-12-26).
  *   2026-12-26 — registrationRefusal has a fifth mode, `provisioned`: only the node's administration (SCIM, an install
  *     set) makes accounts (consumer accounts phase 4).
  *   2026-12-25 — The proven address is linked in address books only while the account it was made for stands
@@ -87,6 +89,7 @@ import { fireHook } from '../../utils/fire-hook.js';
 import { announceOperatorServices } from '../operator-services-record/events.js';
 import { setupCodeGateFor, setupCodeRefusal, setupCodeRequired, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../node/setup-code.js';
 import { watchSignal } from '../usage-watch/watch.js';
+import { stampNewAccountView } from '../home-record/view.js';
 
 /** SHA-256 hex of a normalized email — matches GHII.emailHash hashing everywhere else. */
 export function emailHashOf(email: string): string {
@@ -321,6 +324,7 @@ export async function createAccountRows(
       if (opts.existingProfile) return { owner, ghii: opts.existingProfile };
       const ghii = await storage.createGHII({ ...profileRow, ownerName: owner.name } as GHIIRecord);
       if (!opts.noWelcomeBonus) await creditWelcomeBonus(storage, config, ghii.ghii, profileRow.createdAt);
+      await stampNewAccountView(storage, config, ghii.ghii);
       return { owner, ghii };
     });
     claim.commit();
