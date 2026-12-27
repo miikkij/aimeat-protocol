@@ -237,7 +237,12 @@ def daemon_route(agent_name: str | None) -> tuple[str, str] | None:
     credential (aimeat/src/cli/connect/mcp/local-server.ts), so the caller never holds a token."""
     if not agent_name:
         return None
-    from .mcp_client import _pid_alive_as_this_user, _read_discovery, serve_discovery_path, serve_secret
+    from .mcp_client import (
+        _pid_alive_as_this_user,
+        _read_discovery,
+        serve_discovery_path,
+        serve_secret,
+    )
 
     doc = _read_discovery(serve_discovery_path())
     if doc is None:
