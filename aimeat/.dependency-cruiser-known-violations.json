@@ -1433,9 +1433,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/publish-decisions/internal/apply-organism.ts",
-    "to": "src/services/organism/operations/privacy.ts",
-    "unresolvedTo": "../../organism/operations/privacy.js",
+    "from": "src/services/publish-decisions/cap-recheck.ts",
+    "to": "src/services/workspace/operations/share-gate.ts",
+    "unresolvedTo": "../workspace/operations/share-gate.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1447,9 +1447,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/publish-decisions/cap-recheck.ts",
-    "to": "src/services/workspace/operations/share-gate.ts",
-    "unresolvedTo": "../../workspace/operations/share-gate.js",
+    "from": "src/services/publish-decisions/internal/apply-organism.ts",
+    "to": "src/services/organism/operations/privacy.ts",
+    "unresolvedTo": "../../organism/operations/privacy.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1478,20 +1478,6 @@
     "from": "src/services/reuse/internal/import-steps.ts",
     "to": "src/services/workspace/operations/change-core.ts",
     "unresolvedTo": "../../workspace/operations/change-core.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "operations-are-for-the-surfaces"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/sso/internal/scim-groups.ts",
-    "to": "src/services/organism-groups/groups-directory.ts",
-    "unresolvedTo": "../../organism/operations/groups-directory.js",
     "dependencyTypes": [
       "local",
       "import"

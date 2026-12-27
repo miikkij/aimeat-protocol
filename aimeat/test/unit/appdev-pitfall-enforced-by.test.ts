@@ -12,6 +12,7 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   2026-12-27 — The check modules are also looked up in services/internet-opening (intake-forms).
  *   2026-12-20 — The cdn-libs-blocked fixture loads a package the node does not serve.
  *   v1.2.1 — 2026-12-10 — The recheck test measures each entry against getSoftwareVersion() instead of
  *     naming 4.3.1 as fresh, which the 4.6.0 bump made false; naming the reader also puts this file
@@ -72,7 +73,7 @@ const STAY_VISIBLE = ['handle-both-auth-paths', 'namespace-rule', 'auth-pill-ove
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const moduleFile = (m: string): string | undefined =>
-  [join(ROOT, 'src', 'services', 'app', `${m}.ts`), join(ROOT, 'src', 'services', 'app', 'internal', `${m}.ts`), join(ROOT, 'src', 'utils', `${m}.ts`)].find(existsSync);
+  ['services/app', 'services/app/internal', 'services/internet-opening', 'utils'].map(dir => join(ROOT, 'src', dir, `${m}.ts`)).find(existsSync);
 
 const lintConfig = { baseUrl: 'https://aimeat.io', port: 40050, appAssetProbe: false } as unknown as AimeatConfig;
 
