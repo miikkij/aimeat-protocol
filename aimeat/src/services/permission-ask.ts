@@ -28,6 +28,7 @@
  * @usage
  *   const text = permissionAskText({ baseUrl: config.baseUrl, agentGaii, tool: 'aimeat_dm_send', words: ['messages:send'] });
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   2026-12-14 — When the agent already holds the words and only the request's token lacks them
  *     (heldNotOnToken), permissionAskText and serviceAsk tell it to renew the token at
  *     POST /v1/auth/refresh, and allowAddressFor gives no address: the person has nothing left to allow.
@@ -57,6 +58,7 @@ import {
 import { logger } from '../utils/logger.js';
 import { POWERFUL_AGENT_SCOPES } from '../config/posture.js';
 import { parseGaiiLoose } from '../utils/gaii.js';
+import { stripTrailingSlashes } from '../utils/url-validator.js';
 import { memoGetAgent } from './request/memo.js';
 import { createT, type Locale } from '../i18n.js';
 import { fillNotifTemplate, recipientLocale } from './notifications/recipient-words.js';
@@ -83,18 +85,17 @@ export function oneClickWords(words: readonly string[]): boolean {
   return words.length > 0 && words.every(isOneClickWord);
 }
 
-const trimBase = (baseUrl: string) => baseUrl.replace(/\/+$/, '');
 
 /** The page that asks the person to allow `words` for their agent `agentName`. */
 export function allowUrl(baseUrl: string, agentName: string, words: readonly string[]): string {
   const q = new URLSearchParams({ agent: agentName, need: [...new Set(words)].join(',') });
-  return `${trimBase(baseUrl)}/v1/allow?${q.toString()}`;
+  return `${stripTrailingSlashes(baseUrl)}/v1/allow?${q.toString()}`;
 }
 
 /** The agent's own card on the person's Agents page, where every permission has its tick. */
 export function agentPageUrl(baseUrl: string, agentName: string): string {
   const q = new URLSearchParams({ tab: 'agents', agent: agentName });
-  return `${trimBase(baseUrl)}/v1/profile?${q.toString()}`;
+  return `${stripTrailingSlashes(baseUrl)}/v1/profile?${q.toString()}`;
 }
 
 /** Where an agent renews its token, sending the token it holds as the bearer (routes/auth.ts). */

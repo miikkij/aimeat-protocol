@@ -29,6 +29,8 @@
  *   setOwnerProviderKey · deleteOwnerProviderKey · ownerKeyIds · setAgentProviderKey ·
  *   agentProviderKeys · providerViewWithKeys · aiProvidersView · knownProviderIds · persistHealth
  * @version-history
+ *   2026-12-27 — The older settings record's address loses its trailing slashes in one pass: 200 kB of
+ *     slashes held the node for 52 seconds (CodeQL js/polynomial-redos).
  *   2026-12-23 — A key saved while its provider has no address goes to the first address saved for the
  *     provider here (key-binding.ts bindAwaitingKeys; security review portion 31, D7).
  *   2026-12-22 — A key is read for the provider the call was planned with, never for the record read again,
@@ -94,6 +96,7 @@ import { resolveModelFor, type ModelRole } from './model-defaults.js';
 import { logger } from '../../utils/logger.js';
 import { freeLastResortOf, freeModelOf, regionView } from './openrouter-region.js';
 import { isValidAgentName, localAccountName } from '../../utils/gaii.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { findExtension } from '../component/address.js';
 import { isObj, isLoopbackHost, providerIdOf, PROVIDER_ID_PROBLEM } from './provider-common.js';
 import { AiCompletionError } from './errors.js';
@@ -189,7 +192,7 @@ function legacyRecord(
 ): Record<string, unknown> | null {
   const prefs = isObj(settings?.value) ? settings.value : {};
   const name: LegacyName = prefs.provider === 'lmstudio' || prefs.provider === 'custom' ? prefs.provider : 'openrouter';
-  const baseUrl = (typeof prefs.baseUrl === 'string' && prefs.baseUrl.trim() ? prefs.baseUrl.trim() : LEGACY_DEFAULT_URL[name]).replace(/\/+$/, '');
+  const baseUrl = stripTrailingSlashes(typeof prefs.baseUrl === 'string' && prefs.baseUrl.trim() ? prefs.baseUrl.trim() : LEGACY_DEFAULT_URL[name]);
   const hasKey = isObj(key?.value) && typeof key.value.encrypted === 'string' && !!key.value.encrypted;
   const atOpenRouter = baseUrl === FIXED_BASE_URLS.openrouter;
   // The owner set or removed this provider's key themselves (endLegacyKey): the provider stays, with

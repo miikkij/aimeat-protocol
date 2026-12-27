@@ -44,6 +44,7 @@
  *   (aliases, resolveAiClient, decideBranch, the question options) is in ai-tool-branch.ts.
  * @usage import { buildAiToolSetup } from './tool-setup.js';
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.12.1 — 2026-12-23 — The approved wording: connect, client program and transport in Finnish, server URL in English.
  *   v1.12.0 — 2026-12-13 — Spanish (?lang=es): a Spanish page showed the agent card's connect panel
  *     in English. The Spanish words are in tool-setup.es.ts, keyed by the English text.
@@ -110,6 +111,7 @@
  *     as the default selection in the pickers.
  */
 import type { AimeatConfig } from '../../config.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { MODEL_RECOMMENDATION as MODEL } from '../model-recommendation.js';
 import { MCP_INSTALL_SCRIPT_OS, mcpConfigFile, mcpInstallLink, mcpInstallScript, type McpInstallClientId } from '../mcp/install.js';
 import { desktopAppOffer, type DesktopAppOffer } from '../desktop-app-offer.js';
@@ -202,7 +204,7 @@ export const s = (l: Lang, en: string, fi: string, es?: string) =>
 
 export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } = {}): AiTool[] {
     const l = lang(opts.lang);
-    const node = config.baseUrl.replace(/\/+$/, '');
+    const node = stripTrailingSlashes(config.baseUrl);
     const mcpUrl = `${node}/v1/mcp`;
 
     const nameParam = (): AiToolParam => ({

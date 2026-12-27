@@ -20,6 +20,7 @@
  *   removeCompanyPublicData · BOOKING_SPACE_MANIFEST
  * @usage const out = await setCompanyPublic(deps, writer, company, { facts, booking });
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   2026-12-26 — checkCompanyPublic(): the checks of a save without the save (security review portion 78).
  *   2026-12-26 — One save of a company's public settings runs at a time (security review portion 79, F-e1dd4ae99b).
  *   v1.1.0 — 2026-12-05 — `answers`: the owner's switch for answering with no sign-in. Off writes the
@@ -28,6 +29,7 @@
  */
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import type { Storage } from '../../storage/interface.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { writeMemoryRecord, type MemoryWriteFanout } from '../memory/write.js';
 import { readRows, WorkspaceRowError } from '../workspace-rows/row-service.js';
 import { readerForCaller } from '../classification/reader.js';
@@ -76,7 +78,7 @@ export interface CompanyPublicView {
   booking_manifest: typeof BOOKING_SPACE_MANIFEST;
 }
 
-const base = (deps: CompanyPublicDeps): string => deps.config.baseUrl.replace(/\/+$/, '');
+const base = (deps: CompanyPublicDeps): string => stripTrailingSlashes(deps.config.baseUrl);
 export const publicUrlOf = (deps: CompanyPublicDeps, slug: string): string => `${base(deps)}/v1/public/companies/${encodeURIComponent(slug)}`;
 
 export async function getCompanyPublic(deps: CompanyPublicDeps, company: CompanyRecord): Promise<CompanyPublicView> {

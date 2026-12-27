@@ -15,6 +15,7 @@
  * @structure companyLinks · companyAgentCard · CompanyFactsA2AHandler
  * @usage res.json(companyAgentCard(deps, facts, bookingOffered));
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import {
@@ -24,6 +25,7 @@ import {
 import type { A2ARequestHandler } from '@a2a-js/sdk/server';
 import { JsonRpcTaskNotFoundError, JsonRpcRequestMalformedError, JsonRpcUnsupportedOperationError } from '@a2a-js/sdk/errors';
 import { randomUUID } from 'node:crypto';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { factsAsText, type CompanyFacts, type CompanyPublicDeps } from './facts.js';
 
 /** The A2A version nearly every client speaks today; the SDK's compat layer answers it. */
@@ -33,7 +35,7 @@ export interface CompanyLinks { facts: string; slots: string; book: string; a2a:
 
 /** The addresses of one company's public agent on this node. */
 export function companyLinks(deps: CompanyPublicDeps, slug: string): CompanyLinks {
-  const root = `${deps.config.baseUrl.replace(/\/+$/, '')}/v1/public/companies/${encodeURIComponent(slug)}`;
+  const root = `${stripTrailingSlashes(deps.config.baseUrl)}/v1/public/companies/${encodeURIComponent(slug)}`;
   return { facts: root, slots: `${root}/slots`, book: `${root}/bookings`, a2a: `${root}/a2a`, card: `${root}/agent-card.json`, llms: `${root}/llms.txt` };
 }
 

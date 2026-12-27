@@ -31,6 +31,7 @@
  * @usage
  *   if (prefersHtmlPage(req)) return res.type('html').send(provenancePage(serve(row, isOwner), {...}));
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.1.1 — 2026-11-05 — Moved unchanged from src/services/ai-provenance-page.ts to src/services/ai/provenance-page.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.1.0 — 2026-10-08 — The copy moved into the locale files (`aiLabel.page.*`), Spanish added; the
  *     level, method, human involvement and the new medium row show a readable name beside the
@@ -42,6 +43,7 @@
 import type { AiProvenance } from '../../models/ai-provenance-schemas.js';
 import { createT, type Locale } from '../../i18n.js';
 import { escapeHtml } from '../../utils/html-escape.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 
 export interface ProvenancePageOptions {
   /** The node's apex, for the links out. */
@@ -148,7 +150,7 @@ function row(dt: string, dd: string | undefined | null): string {
 export function provenanceNotFoundPage(opts: { baseUrl: string; locale: Locale }): string {
   const t = copyFor(opts.locale);
   const lang = opts.locale;
-  const base = opts.baseUrl.replace(/\/+$/, '');
+  const base = stripTrailingSlashes(opts.baseUrl);
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
@@ -177,7 +179,7 @@ export function provenanceNotFoundPage(opts: { baseUrl: string; locale: Locale }
 export function provenancePage(record: AiProvenance, opts: ProvenancePageOptions): string {
   const t = copyFor(opts.locale);
   const lang = opts.locale;
-  const base = opts.baseUrl.replace(/\/+$/, '');
+  const base = stripTrailingSlashes(opts.baseUrl);
   const d = record.disclosure;
   const g = record.generator;
 

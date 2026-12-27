@@ -15,17 +15,19 @@
  *   answerText(content)
  * @usage const row = await attachedQueueServer(storage, caller.ownerGhii, via.mcp);
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.0.0 — 2026-11-01 — Initial.
  */
 import type { Storage } from '../../../storage/interface.js';
 import type { McpServerRecord } from '../../../models/mcp-server-schemas.js';
 import { logger } from '../../../utils/logger.js';
+import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 
 /** An address as origin and path without a trailing slash, so `…/v1/mcp/` and `…/v1/mcp` are one. */
 function sameAddress(u: string): string {
   if (!URL.canParse(u)) return u;
   const url = new URL(u);
-  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  return `${url.origin}${stripTrailingSlashes(url.pathname)}`;
 }
 
 /**

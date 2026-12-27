@@ -24,9 +24,11 @@
  *   estimateAnswerTest
  * @usage const questions = buildQuestions(facts);
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.0.0 — 2026-12-05 — Initial (wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
  */
 import type { CompanyFacts } from '../../company-public/facts.js';
+import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { WEEKDAYS, type Weekday } from '../../company-public/facts.js';
 import type { AnswerKind, AnswerSuggestionCode, AnswerVerdict } from '../../../models/answer-test-schemas.js';
 import { catalogModel } from '../../ai/catalog/store.js';
@@ -151,7 +153,7 @@ export function buildQuestions(facts: CompanyFacts): BuiltQuestion[] {
   const lang = answerLanguage(facts);
   const w = WORDS[lang];
   const c = facts.contact ?? {};
-  const site = c.website ? c.website.replace(/^https?:\/\//i, '').replace(/\/+$/, '') : '';
+  const site = c.website ? stripTrailingSlashes(c.website.replace(/^https?:\/\//i, '')) : '';
   const who = c.address ? w.at(facts.name, c.address) : site ? w.at(facts.name, site) : facts.name;
   const whoNoAddress = site ? w.at(facts.name, site) : facts.name;
   const out: BuiltQuestion[] = [];

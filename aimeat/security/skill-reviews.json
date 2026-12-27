@@ -425,12 +425,12 @@
       "digest": "sha256:6884d1b7c11388a79a9b9010"
     },
     "node:ai-transparency": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-27",
       "watches": [
         "aimeat/src/services/ai/provenance-input.ts",
         "aimeat/src/services/ai/provenance.ts"
       ],
-      "digest": "sha256:b7d575078de25df3145bbada"
+      "digest": "sha256:f2d925adf4e7311ad07e1649"
     },
     "node:aimeat-node-operations": {
       "reviewedOn": "2026-12-27",
@@ -991,7 +991,7 @@
     },
     "node:ai-transparency": {
       "aimeat/src/services/ai/provenance-input.ts": "6ba56b834650a118",
-      "aimeat/src/services/ai/provenance.ts": "7d383e5455a862a9"
+      "aimeat/src/services/ai/provenance.ts": "ae16351ee9803b78"
     },
     "node:aimeat-node-operations": {
       "aimeat/src/mcp/core-admin.ts": "ca31a118f28d7666"

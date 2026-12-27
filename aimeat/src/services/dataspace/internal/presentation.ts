@@ -23,10 +23,12 @@
  * @structure checkMembership · MembershipVerdict · credentialJwtsOf
  * @usage const m = await checkMembership(config, { holder, holderDoc, accessToken, issuers });
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.1.0 — 2026-12-24 — The revocation status, when the operator turned it on (Jouni, 2026-12-24); the
  *     reading of a credential JWT moved to ./credential-jwt.ts.
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.5).
  */
+import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { decodeProtectedHeader, jwtVerify } from 'jose';
 import { pickKey, serviceEndpoint, defaultFetchJson, type DidDocumentLike, type FetchJson } from '../did-resolve.js';
 import { CREDENTIAL_ALGS, insideValidity, readCredentialJwt, signedByIssuer, typesOf } from './credential-jwt.js';
@@ -94,7 +96,7 @@ export async function checkMembership(
     const bearer = await signSelfIssuedToken(config, input.holder, { token: input.accessToken });
     let res: { status: number; json: unknown };
     try {
-        res = await fetchJson(`${endpoint.replace(/\/+$/, '')}/presentations/query`, {
+        res = await fetchJson(`${stripTrailingSlashes(endpoint)}/presentations/query`, {
             method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}` },
             body: JSON.stringify({ '@context': [DCP_CONTEXT], type: 'PresentationQueryMessage', scope: ['org.eclipse.dspace.dcp.vc.type:MembershipCredential'] }),
         });

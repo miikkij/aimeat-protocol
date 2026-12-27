@@ -44,6 +44,7 @@
  *   setProvenanceHeaders(res, prov);
  *   res.json(success(config.nodeId, data, hints, envelopeMeta(prov)));
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.12.1 — 2026-12-24 — The label's details link shows the keyboard's focus also in an app that resets
  *     outlines (WCAG 2.4.7).
  *   v1.12.0 — 2026-12-23 — ServeOptions.fullFor: a record of the reader's own account is served whole and
@@ -120,6 +121,7 @@ export type { ServedSurface };
 import { createT, type Locale } from '../../i18n.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 import { findDocumentElement } from '../../utils/html-document-element.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 
 /** A record ready to be served, with the URL a third party resolves it at. */
 export interface ServedProvenance {
@@ -255,7 +257,7 @@ export function servedDisclosure(
 
 /** The canonical absolute URL of a record on this node. One spelling, so the planes agree. */
 export function recordUrlFor(config: AimeatConfig, id: string): string {
-  return `${config.baseUrl.replace(/\/+$/, '')}/v1/provenance/${id}`;
+  return `${stripTrailingSlashes(config.baseUrl)}/v1/provenance/${id}`;
 }
 
 // ── The JSON envelope ───────────────────────────────────────────────────────────────────────────
@@ -439,7 +441,7 @@ function visibleLabelMarkup(p: ServedProvenance, config: AimeatConfig, locale: L
   const t = createT(locale);
   const short = p.record.disclosure.short?.[locale] ?? p.record.disclosure.short?.en ?? t('aiLabel.short');
   const alt = t(icon.alt);
-  const base = config.baseUrl.replace(/\/+$/, '');
+  const base = stripTrailingSlashes(config.baseUrl);
   const light = `${base}/assets/eu-ai-icons/svg/${icon.file}_black.svg`;
   const dark = `${base}/assets/eu-ai-icons/svg/${icon.file}_white.svg`;
   // The SVGs' own viewBox ratios. Two of the three are wide lockups, not glyphs, and a square box

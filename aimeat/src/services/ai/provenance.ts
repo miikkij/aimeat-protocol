@@ -44,6 +44,7 @@
  *   import { mintProvenance, contentHashOf } from './provenance.js';
  *   const row = await mintProvenance(storage, { stampedBy: 'node', ... , content });
  * @version-history
+ *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   2026-12-24 — storeHeldProvenance takes an account hold (security review, item 51.4a).
  *   v1.8.0 — 2026-12-23 — Who may declare and what may be attached moved to provenance-rights.ts, where an
  *     app grant is asked for provenance:write and an attach without the word takes a record about the
@@ -117,6 +118,7 @@ import { isGEAI, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { parseReceiverPrincipal } from '../receivers/contract.js';
 import { createT, LOCALES } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { attachableProvenance, mayDeclareProvenance, ProvenanceScopeError } from './provenance-rights.js';
 
 export { ProvenanceScopeError, PROVENANCE_WRITE_SCOPE } from './provenance-rights.js';
@@ -287,7 +289,7 @@ export async function mintProvenance(
       // and a node stamp may still narrow itself to false when it is inferring rather than watching.
       observed: input.stampedBy === 'node' && (input.observed ?? true),
       ...(contentHash ? { contentHash } : {}),
-      ...(input.baseUrl ? { recordUrl: `${input.baseUrl.replace(/\/+$/, '')}/v1/provenance/${id}` } : {}),
+      ...(input.baseUrl ? { recordUrl: `${stripTrailingSlashes(input.baseUrl)}/v1/provenance/${id}` } : {}),
     },
   };
   if (input.method) draft.method = input.method;
