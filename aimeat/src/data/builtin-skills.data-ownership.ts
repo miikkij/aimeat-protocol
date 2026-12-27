@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-27 — Paragraphs are wrapped again with no word changed, so SKILL.md is under 500 lines.
  *   2026-12-27 — Section 6: the name also leaves the records that other people's extensions keep
  *     (services/owner/internal/erasure-extension-records.ts; security review portion 84).
  *   2026-12-26 — Section 6: an erasure ends the chat program that runs on the operator's one key once its
@@ -314,19 +315,17 @@ metadata:
 
 # Your data, from start to end
 
-**What the person gets.** What they and their agents write here is theirs: they can take all of it out
-in a form another system can read, see which of their agents or apps wrote any record, take back a
-delete within a window, decide that some knowledge should expire by itself, and leave with their
-data. This skill is how you do each of those for them, and what to say when something cannot be done
-from chat.
+**What the person gets.** What they and their agents write here is theirs: they can take all of it out in a
+form another system can read, see which of their agents or apps wrote any record, take back a delete within
+a window, decide that some knowledge should expire by itself, and leave with their data. This skill is how
+you do each of those for them, and what to say when something cannot be done from chat.
 
 Reading, writing, visibility and sharing are in the skill \`manage-my-profile-data\`. Organisms and
 workspaces are in \`aimeat-organisms\`.
 
-**Chat or page.** Several of these acts have no MCP tool today and work only from the person's own
-signed-in session. When you are connected over MCP and the act below names a page, give the person
-that address and say in one sentence what they will find there. Never ask for their password to do
-it for them.
+**Chat or page.** Several of these acts have no MCP tool today and work only from the person's own signed-in
+session. When you are connected over MCP and the act below names a page, give the person that address and
+say in one sentence what they will find there. Never ask for their password to do it for them.
 
 ## 1. Take it out
 
@@ -343,20 +342,19 @@ it for them.
 | A table built from their own material, again and again | \`aimeat_dataproduct\` (a data product, below) | the person; an agent with storage:write and memory:write |
 | One agent, to run it elsewhere | \`POST /v1/agents/{gaii}/export\` | the person |
 
-**A data product turns material into a table that refreshes itself.** When the person wants a table
-out of what they already have ("make a data product of the municipal budget signals, update it on
-Mondays"), use \`aimeat_dataproduct\`. Find the material first (\`aimeat_discover\`,
-\`aimeat_workspace_read\`), then \`action: "define"\` with \`sources\` (a workspace records space, an
-app's data its data map marks publishable, one record, an extension action, a stored CSV or Excel
-file, or another data package), \`combine\` (tables, union, or a join on a column), \`columns\`,
-\`filter\` and \`schedule: { cron: "0 6 * * 1" }\`. Then \`action: "preview"\` and tell the person
-what the first rows look like and who will read the table, before \`action: "run"\` publishes it.
-The table is private unless the person chooses otherwise, and it can never be wider than its
-narrowest source: a private record or an organisation's workspace refuses public. A column the
-data map marks personal stays out unless the person names it, and a public table with it waits for
-their yes (\`confirm_personal_public\`). Each version names its sources; the same rows make no new
-version; a source that fails leaves the previous version and the run says which source failed.
-\`action: "delete"\` removes the product and its schedule and keeps the package.
+**A data product turns material into a table that refreshes itself.** When the person wants a table out of
+what they already have ("make a data product of the municipal budget signals, update it on Mondays"), use
+\`aimeat_dataproduct\`. Find the material first (\`aimeat_discover\`, \`aimeat_workspace_read\`), then \`action:
+"define"\` with \`sources\` (a workspace records space, an app's data its data map marks publishable, one
+record, an extension action, a stored CSV or Excel file, or another data package), \`combine\` (tables, union,
+or a join on a column), \`columns\`, \`filter\` and \`schedule: { cron: "0 6 * * 1" }\`. Then \`action: "preview"\`
+and tell the person what the first rows look like and who will read the table, before \`action: "run"\`
+publishes it. The table is private unless the person chooses otherwise, and it can never be wider than its
+narrowest source: a private record or an organisation's workspace refuses public. A column the data map
+marks personal stays out unless the person names it, and a public table with it waits for their yes
+(\`confirm_personal_public\`). Each version names its sources; the same rows make no new version; a source
+that fails leaves the previous version and the run says which source failed. \`action: "delete"\` removes the
+product and its schedule and keeps the package.
 
 **A data product can publish figures in place of rows.** When the person wants numbers (an overview, a
 dashboard, "how many a week"), give \`define\` an \`aggregate\`: \`{ by: ["component"], measures:
@@ -422,10 +420,9 @@ What an export leaves out, and why:
 - **Records under an organism's classification** are left behind by the memory export and the
   organism export and listed under \`left_out\`: they belong to the group's rules, not to one member.
   The account export includes them and names them, because the law gives a person their own records.
-- **Held content stays behind for an AI.** When an AI exports an organism or a workspace, a record
-  or row that is held from AI readers for its content risk marks is left out of the bundle and listed
-  under \`left_out\`, unless the AI's own person wrote it. A person who exports signed in themselves
-  gets it.
+- **Held content stays behind for an AI.** When an AI exports an organism or a workspace, a record or row
+  that is held from AI readers for its content risk marks is left out of the bundle and listed under
+  \`left_out\`, unless the AI's own person wrote it. A person who exports signed in themselves gets it.
 - **A very large workspace**: one workspace's export reads at most 200 000 records, and at most as many
   rows as a workspace may hold. When it reaches a limit, the answer lists it under \`truncated\`; tell
   the person the backup is not whole. The rows of a workspace's row spaces are in the export and come
@@ -433,35 +430,32 @@ What an export leaves out, and why:
 
 ## 2. Bring it in
 
-- **Memory:** the Memory page's import (\`POST /v1/memory/import\`) takes the export file. Choose what
-  happens when a key already exists: \`skip\` (the default), \`overwrite\`, or \`rename\` (the incoming
-  record gets a new key). The answer counts created, updated, skipped and failed, with the reason
-  for each failure. The person's limits on keys, value size and total memory apply: an entry past
-  the total fails with a reason that names the operator's setting (\`quota.memory_mb\`), so a backup
-  larger than the quota needs a larger one first. An entry with no visibility
-  gets the level this node gives a new entry: private unless the operator chose otherwise. An entry
-  whose classification limits who may see it more narrowly than its visibility fails with
-  \`LABEL_CAPS_AUDIENCE\`. An import names no sharing group, so an entry at \`group\` keeps the group
-  its record already has, and with none it is stored private with its data kept. Share it afterwards
-  with \`PUT /v1/memory/{key}\` and \`group_id\`, a group the writer owns or is in. A knowledge package manifest that the package schema
-  refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record already there fails it too, and
-  one that newly shares an entry with an organism the writer is not a member of fails as well. For the
-  export of an account on another server, send \`content_only: true\`: old settings, waiting AI jobs,
-  publish requests, notifications and sealed secrets are left out and counted in \`left_out\`, so
-  nothing starts again on the new server.
+- **Memory:** the Memory page's import (\`POST /v1/memory/import\`) takes the export file. Choose what happens
+  when a key already exists: \`skip\` (the default), \`overwrite\`, or \`rename\` (the incoming record gets a new
+  key). The answer counts created, updated, skipped and failed, with the reason for each failure. The
+  person's limits on keys, value size and total memory apply: an entry past the total fails with a reason
+  that names the operator's setting (\`quota.memory_mb\`), so a backup larger than the quota needs a larger
+  one first. An entry with no visibility gets the level this node gives a new entry: private unless the
+  operator chose otherwise. An entry whose classification limits who may see it more narrowly than its
+  visibility fails with \`LABEL_CAPS_AUDIENCE\`. An import names no sharing group, so an entry at \`group\`
+  keeps the group its record already has, and with none it is stored private with its data kept. Share it
+  afterwards with \`PUT /v1/memory/{key}\` and \`group_id\`, a group the writer owns or is in. A knowledge
+  package manifest that the package schema refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record
+  already there fails it too, and one that newly shares an entry with an organism the writer is not a member
+  of fails as well. For the export of an account on another server, send \`content_only: true\`: old settings,
+  waiting AI jobs, publish requests, notifications and sealed secrets are left out and counted in
+  \`left_out\`, so nothing starts again on the new server.
 - **An organism or a workspace:** \`aimeat_organism_import\` or \`aimeat_workspace_transfer\` with
   \`direction: "import"\`. Both create a NEW organism or workspace; members and the board are not
   restored. A ZIP that fails the safety checks is refused and kept aside for the operator.
 - **An agent:** \`POST /v1/agents/import\` with the agent export. The agent gets new keys, and a high
   trust score is capped on import, so a moved agent earns the rest again on its new node.
-- **One public record of someone else**, copied into the person's own records:
-  \`POST /v1/memory/copy\` (an agent's call). It keeps the source's classification and never lowers it;
-  for a record of a workspace or an organism that is the higher of its own and the workspace's or
-  organism's classification.
-  A schema lock on the key holds for the copy too: a value that does not match is refused (422), and so
-  is a knowledge package manifest that the package schema refuses. Under
-  the keys of a data description (CSM) the person may not read, its lock answers as no lock, as on
-  every memory write.
+- **One public record of someone else**, copied into the person's own records: \`POST /v1/memory/copy\` (an
+  agent's call). It keeps the source's classification and never lowers it; for a record of a workspace or an
+  organism that is the higher of its own and the workspace's or organism's classification. A schema lock on
+  the key holds for the copy too: a value that does not match is refused (422), and so is a knowledge
+  package manifest that the package schema refuses. Under the keys of a data description (CSM) the person
+  may not read, its lock answers as no lock, as on every memory write.
 
 ## 3. Who wrote this
 
@@ -496,51 +490,46 @@ What an export leaves out, and why:
   place in its section.
 - \`aimeat_memory_restore\` with the same \`key\` puts it back, while the window is open. It needs
   \`memory:write\`. \`NOT_RESTORABLE\` means it was never deleted, is not theirs, or the window closed.
-  \`MORSEL_PRICE_REMOVED\` means the record is an app tool manifest or an offers document that still
-  holds the old morsel price: it stays in the bin, and the person writes it again with the pacing
-  amount (\`tollMorsels\`) instead. \`PERSON_DECIDES\` means the record is an app tool manifest
-  with a tool bound to an extension action that is the person's own decision (\`decision: person\`):
-  it stays in the bin, as a write of it is refused, and the person writes it again without that tool.
-  \`QUOTA_EXCEEDED\` means putting it back would take its holder past
-  the node's memory key limit or memory quota, the same limits a write answers to, or, for a record
-  that was archived when it was deleted, past the archived memory key limit or the
-  archived memory quota: it stays in the bin, and the message names the setting. Fold small records into one, remove what is no longer
-  needed, or ask the operator to raise the limit.
-  \`OWNER_APPROVES_SITES\` means it is an agent's crew definition with a browser site list, which
-  only the person puts back, signed in themselves. \`PUBLISH_NOT_ALLOWED\` on a restore means
-  putting it back would open something the person approves (the welcome page for anyone, a mail
-  refinery's destination): ask them to put it back, or write it again, which files their request.
-  \`WORKFLOW_SPACE\` on a delete means it is a workspace workflow's record: delete it with the
-  workflow tools, which stop what runs with it. Its records come back from the bin afterwards, and
-  publishing the workflow again starts it.
-- Payment holds and beneficiary shares (\`commerce.hold.\`, \`commerce.hold-in.\`, \`commerce.benefit.\`)
-  are written only by the payment routes. The person, signed in themselves, may delete one of theirs to
-  clear a finished hold away; an agent may not, and a deleted one does not come back from the bin
-  (\`RESERVED_KEY\`).
+  \`MORSEL_PRICE_REMOVED\` means the record is an app tool manifest or an offers document that still holds the
+  old morsel price: it stays in the bin, and the person writes it again with the pacing amount
+  (\`tollMorsels\`) instead. \`PERSON_DECIDES\` means the record is an app tool manifest with a tool bound to an
+  extension action that is the person's own decision (\`decision: person\`): it stays in the bin, as a write
+  of it is refused, and the person writes it again without that tool. \`QUOTA_EXCEEDED\` means putting it back
+  would take its holder past the node's memory key limit or memory quota, the same limits a write answers
+  to, or, for a record that was archived when it was deleted, past the archived memory key limit or the
+  archived memory quota: it stays in the bin, and the message names the setting. Fold small records into
+  one, remove what is no longer needed, or ask the operator to raise the limit. \`OWNER_APPROVES_SITES\` means
+  it is an agent's crew definition with a browser site list, which only the person puts back, signed in
+  themselves. \`PUBLISH_NOT_ALLOWED\` on a restore means putting it back would open something the person
+  approves (the welcome page for anyone, a mail refinery's destination): ask them to put it back, or write
+  it again, which files their request. \`WORKFLOW_SPACE\` on a delete means it is a workspace workflow's
+  record: delete it with the workflow tools, which stop what runs with it. Its records come back from the
+  bin afterwards, and publishing the workflow again starts it.
+- Payment holds and beneficiary shares (\`commerce.hold.\`, \`commerce.hold-in.\`, \`commerce.benefit.\`) are
+  written only by the payment routes. The person, signed in themselves, may delete one of theirs to clear a
+  finished hold away; an agent may not, and a deleted one does not come back from the bin (\`RESERVED_KEY\`).
 - Checkout sessions (\`commerce.session.\`) go away on their own a day after they expire when they
   were never paid. An unfinished one (open, cancelled or expired) can be removed at once: by the
   person, signed in themselves, with a memory delete or a bulk delete, or by an agent holding
   \`commerce:buy\` with \`aimeat_checkout_delete\`. A paid one is the purchase record and answers 409
   \`SESSION_COMPLETED\`, one being paid \`SESSION_COMPLETING\`, and a bulk delete by prefix leaves both in place.
-- An obliged organism's customer due diligence records (customer cards and suspicions, keys
-  \`kyc.org.*\` of the server) are kept by the anti-money-laundering law: a delete or a restore of one
-  answers \`KYC_RETAINED\` for everyone, the operator included, and deleting the organism answers
-  \`KYC_RECORDS_RETAINED\` while it keeps any. A card goes on its own five years after the relationship
-  ends (\`aimeat_kyc_customer\` action \`end\`), longer while the compliance officer's recorded hold
-  lasts. A suspicion goes five years after it was reported or closed, and never before the card it
-  names; archive the organism meanwhile.
+- An obliged organism's customer due diligence records (customer cards and suspicions, keys \`kyc.org.*\` of
+  the server) are kept by the anti-money-laundering law: a delete or a restore of one answers \`KYC_RETAINED\`
+  for everyone, the operator included, and deleting the organism answers \`KYC_RECORDS_RETAINED\` while it
+  keeps any. A card goes on its own five years after the relationship ends (\`aimeat_kyc_customer\` action
+  \`end\`), longer while the compliance officer's recorded hold lasts. A suspicion goes five years after it
+  was reported or closed, and never before the card it names; archive the organism meanwhile.
 - An agent an outside service set up for everyone (\`set_by_operator\` on its row) deletes and restores
   a record as the person only under the key prefixes the operator named for that service; anywhere else
   it answers 403 \`OPERATOR_SERVICE_PREFIX\`, which names the prefixes.
-- A record that went into the bin PUBLIC comes back out through the same visibility rules a write
-  passes, so putting it back can be refused where deleting it was not. \`PUBLISH_NOT_ALLOWED\` means
-  this node asks the person before anything of theirs goes public and you are not one of the
-  principals it lets decide: the record stays in the bin for the rest of its window, and the two options
-  left are the person restoring it themselves or you writing the content again, which files a request
-  they approve. \`LABEL_CAPS_AUDIENCE\` means its classification label does not allow that audience,
-  and that one refuses the person too. On a node closed to strangers a public record comes back at
-  \`members\` instead of public, with no refusal. Say which of these happened; none of them is a
-  mistake the person made.
+- A record that went into the bin PUBLIC comes back out through the same visibility rules a write passes, so
+  putting it back can be refused where deleting it was not. \`PUBLISH_NOT_ALLOWED\` means this node asks the
+  person before anything of theirs goes public and you are not one of the principals it lets decide: the
+  record stays in the bin for the rest of its window, and the two options left are the person restoring it
+  themselves or you writing the content again, which files a request they approve. \`LABEL_CAPS_AUDIENCE\`
+  means its classification label does not allow that audience, and that one refuses the person too. On a
+  node closed to strangers a public record comes back at \`members\` instead of public, with no refusal. Say
+  which of these happened; none of them is a mistake the person made.
 - Deleting a record that waits for the person's approval to go public ends that request: it is
   settled \`outdated\`, the one who asked is told, and a restore does not bring it back. To make the
   record public after that, write it again as public; for an agent without \`publish:public\` that
@@ -564,9 +553,8 @@ What an export leaves out, and why:
   catalogue, the files stay, and publishing a version again brings the package back;
 - an app (\`aimeat_app_delete\`: the app and its versions are removed; only an apps backup taken
   earlier brings it back);
-- an agent: deleting it removes every record and file under its identity at once, except the
-  person's welcome page when that page is the agent's file: it stays as it is, under the person's
-  account;
+- an agent: deleting it removes every record and file under its identity at once, except the person's
+  welcome page when that page is the agent's file: it stays as it is, under the person's account;
 - an organism (its creator deletes it; an agent needs \`memory:purge\` beside \`organism:write\`);
 - the whole account (section 6).
 
@@ -584,19 +572,17 @@ owner gave it the permission \`organism:direct\` (full access covers it). The re
 such a workspace's structure is protected the same way: only the person in person, or an agent
 with that permission, changes or deletes it when the change touches the list of a closed space.
 
-A delete in a team's workspaces (a record, rows, a whole workspace or the team itself) that you ask
-for waits for one of the team's leads while the team's approval gate is on, which it is by default.
-You get \`TEAM_APPROVAL_REQUIRED\` with the approval's id and where a lead decides it, and nothing is
-deleted. Tell the person; after a lead approves, make the same call again with the same input, and
-it runs. \`TEAM_APPROVAL_DECLINED\` means a lead said no. The person who deletes it themselves is
-never held. A delete of something that is not there is answered as not found, or with nothing to
-delete, and no lead is asked.
+A delete in a team's workspaces (a record, rows, a whole workspace or the team itself) that you ask for
+waits for one of the team's leads while the team's approval gate is on, which it is by default. You get
+\`TEAM_APPROVAL_REQUIRED\` with the approval's id and where a lead decides it, and nothing is deleted. Tell
+the person; after a lead approves, make the same call again with the same input, and it runs.
+\`TEAM_APPROVAL_DECLINED\` means a lead said no. The person who deletes it themselves is never held. A delete
+of something that is not there is answered as not found, or with nothing to delete, and no lead is asked.
 
 Two more of your acts wait for a lead the same way: turning the team's approval gate off, with
-\`aimeat_team_setup\` or with a write of the team record itself, and moving an agent that works for the
-team to a workplace outside it (\`aimeat_agent_workplace_set\`). The move happens when the lead
-approves, with no new call. Both wait in an archived team too, and so does a delete of the whole team
-or of its team record.
+\`aimeat_team_setup\` or with a write of the team record itself, and moving an agent that works for the team
+to a workplace outside it (\`aimeat_agent_workplace_set\`). The move happens when the lead approves, with no
+new call. Both wait in an archived team too, and so does a delete of the whole team or of its team record.
 The person who does any of these themselves is never held.
 
 ## 5. How knowledge goes stale here
@@ -775,15 +761,14 @@ let knowledge age, and you should offer them, not wait to be asked:
   person from another node are passed over. When nobody at all is left, nobody holds it and the people who run the node appoint a new owner. Tell the person
   which groups this will happen to before they erase, and say they can transfer a group first
   (\`POST /v1/organisms/{id}/transfer\`) if they want to choose who gets it.
-- **What they wrote into a group's workspaces stays with the group.** A document, a record or a
-  comment in a workspace of a group, and a workspace they made there, belong to the group. An
-  erasure keeps them, and the group shows "former member" in place of their name; the same holds
-  when they leave a group. Before they erase, read \`aimeat_account_export\` with action "plan":
-  \`stays_after_erasure.places\` lists each group with how many workspaces, documents, records and
-  comments stay. Tell them the numbers, and that they can delete the ones they want gone first
-  (\`aimeat_workspace_object_delete\`, or the workspace page). A picture or a file that such a
-  document or record shows stays with it, as the group's file, open to the same people as before;
-  a file of theirs that nothing in a group references is erased. A record in their own memory that
+- **What they wrote into a group's workspaces stays with the group.** A document, a record or a comment in a
+  workspace of a group, and a workspace they made there, belong to the group. An erasure keeps them, and the
+  group shows "former member" in place of their name; the same holds when they leave a group. Before they
+  erase, read \`aimeat_account_export\` with action "plan": \`stays_after_erasure.places\` lists each group with
+  how many workspaces, documents, records and comments stay. Tell them the numbers, and that they can delete
+  the ones they want gone first (\`aimeat_workspace_object_delete\`, or the workspace page). A picture or a
+  file that such a document or record shows stays with it, as the group's file, open to the same people as
+  before; a file of theirs that nothing in a group references is erased. A record in their own memory that
   they only made visible to a group is theirs and goes with the account.
 - **Moving to another AIMEAT node.** There is no one-step move today: export here, import there
   (memory, organisms, apps, agents), connect their AI to the new node, and then erase here.
