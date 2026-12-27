@@ -17,6 +17,7 @@
  *   cd aimeat && pnpm ready --fresh                            # run check:fast and test:changed also when they were green
  *   cd aimeat && pnpm ready --help                             # these lines, and nothing runs
  * @version-history
+ *   2026-12-27 — The type check after a rebase runs with an 8 GB heap limit, as `pnpm typecheck` does.
  *   v6.0.0 — 2026-12-25 — The batch is removed with --full, --no-merge, --no-checks and --workers: one way
  *     to main. Its history is in git, in this file before this version.
  *   v5.0.0 — 2026-12-25 — A plain run takes the commits to main at once: no queue, no batch, no E2E run
@@ -70,7 +71,8 @@ const result = bringDirect({
     units: () => node('scripts/test-changed.ts', fresh ? ['--fresh'] : []),
     typecheck: () => {
         say('the type check');
-        return run([path.join('node_modules', 'typescript', 'bin', 'tsc'), '--noEmit', '--incremental', '--tsBuildInfoFile', 'node_modules/.cache/tsc/backend.tsbuildinfo']);
+        // The same heap limit as `pnpm typecheck`: the compile needs more than Node's default 4 GB.
+        return run(['--max-old-space-size=8192', path.join('node_modules', 'typescript', 'bin', 'tsc'), '--noEmit', '--incremental', '--tsBuildInfoFile', 'node_modules/.cache/tsc/backend.tsbuildinfo']);
     },
     push: sha => spawnSync('git', ['push', 'origin', `${sha}:refs/heads/main`], { cwd: process.cwd(), stdio: 'inherit' }).status,
     wasGreen: (kind, tree) => !fresh && existsSync(path.join(stateDir, kind, `${tree}.json`)),
