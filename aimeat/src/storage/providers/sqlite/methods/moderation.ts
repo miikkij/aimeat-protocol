@@ -136,7 +136,7 @@ export const moderationMethods = {
   },
 
   async listActionedTargets(this: SqliteStorage, opts: { limit: number }): Promise<Array<Pick<FlagRecord, 'targetType' | 'targetId'>>> {
-    return this.db.prepare(`SELECT DISTINCT targetType, targetId FROM flags WHERE status = 'actioned' LIMIT ?`)
+    return this.db.prepare(`SELECT DISTINCT targetType, targetId FROM flags WHERE status = 'actioned' ORDER BY targetType, targetId LIMIT ?`)
       .all(Math.max(0, Math.floor(opts.limit))) as Array<Pick<FlagRecord, 'targetType' | 'targetId'>>;
   },
 

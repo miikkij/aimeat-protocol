@@ -85,6 +85,9 @@
       "deactivated": "QUESTION — not yet read",
       "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
     },
+    "POST /v1/reports": {
+      "two-step": "ANSWER — Tells the operators and the moderators by mail that a report came, and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
     "POST /v1/setup/init": {
       "two-step": "QUESTION — not yet read",
       "limiter": "QUESTION — not yet read"

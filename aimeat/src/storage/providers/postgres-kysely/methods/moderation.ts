@@ -115,7 +115,7 @@ export const moderationMethods = {
   },
   async listActionedTargets(this: PostgresKyselyStorage, opts: { limit: number }): Promise<Array<Pick<FlagRecord, 'targetType' | 'targetId'>>> {
     const rows = await this.db.selectFrom('Flag').select(['targetType', 'targetId']).distinct().where('status', '=', 'actioned')
-      .limit(Math.max(0, Math.floor(opts.limit))).execute();
+      .orderBy('targetType').orderBy('targetId').limit(Math.max(0, Math.floor(opts.limit))).execute();
     return rows.map(r => ({ targetType: r.targetType as FlagRecord['targetType'], targetId: r.targetId }));
   },
   async listFlagsFiledBy(this: PostgresKyselyStorage, identities: string[]): Promise<FlagRecord[]> {
