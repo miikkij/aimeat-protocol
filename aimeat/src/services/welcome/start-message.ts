@@ -18,6 +18,7 @@
  * @structure buildStartMessage(config, { lang })
  * @usage GET /v1/prompts/hello-mcp?start=1&lang=fi (routes/prompts.ts)
  * @version-history
+ *   2026-12-27 — The text is chosen by name in the code, not called by the caller's language word.
  *   v1.0.0 — 2026-12-26 — Initial (the new home, first batch).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -75,6 +76,7 @@ const TEXT: Record<Lang, (node: string) => string[]> = {
 
 /** The start message in the page's language; English for any other language. */
 export function buildStartMessage(config: AimeatConfig, opts: { lang?: string } = {}): string {
-    const l: Lang = opts.lang === 'fi' || opts.lang === 'es' ? opts.lang : 'en';
-    return TEXT[l](config.baseUrl.replace(/\/+$/, '')).join('\n');
+    // Each text is named here, never looked up by the caller's word: the word chooses, it does not call.
+    const text = opts.lang === 'fi' ? TEXT.fi : opts.lang === 'es' ? TEXT.es : TEXT.en;
+    return text(config.baseUrl.replace(/\/+$/, '')).join('\n');
 }
