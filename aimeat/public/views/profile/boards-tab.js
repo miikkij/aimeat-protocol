@@ -12,6 +12,7 @@
  *   import BoardsTab from './boards-tab.js';
  *   html`<${BoardsTab} session=${session} showToast=${showToast} />`
  * @version-history
+ *   2026-12-27 — A new notice's field takes the cursor, unless the person writes in another field already.
  *   2026-12-22 — The replies of a long thread come a page at a time, with "show more" under them (security
  *     review portion 32).
  *   v2.2.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
@@ -35,6 +36,7 @@ import { copyToClipboard } from '/js/utils.js';
 import { useConfirm } from '/components/Modal.js';
 import * as boardsService from '/js/services/boards.js';
 import { swallowed } from '/js/swallowed.js';
+import { writesElsewhere } from '/js/writes-elsewhere.js';
 import { bid, followedOf, c } from './boards/frame.js';
 import { renderBoardsView } from './boards/cover.js';
 import { refusalMessage } from '/js/refusal-words.js';
@@ -181,11 +183,14 @@ export default function BoardsTab({ session, showToast }) {
   const fail = (e, fallback) => showToast(refusalMessage(e, fallback || t('profile.error')), true);
   const copy = async (text, done) => { try { await copyToClipboard(text); showToast(done); } catch (e) { fail(e); } };
 
+  /** The field of a form that has just opened, once it is drawn. */
+  const focusLater = (id, ms) => setTimeout(() => { const el = document.getElementById(id); if (el && !writesElsewhere(el)) el.focus(); }, ms);
+
   /** The slab on the cover: open the freshest followed board at its composer, or the own-board fold. */
   function startNotice() {
     const target = followed.slice().sort((a, z) => new Date(pages[bid(z)]?.posts[0]?.created_at || 0).getTime() - new Date(pages[bid(a)]?.posts[0]?.created_at || 0).getTime())[0];
-    if (target) { pickView({ kind: 'board', id: bid(target) }); setTimeout(() => document.getElementById('bp-n-title')?.focus(), 250); }
-    else { setFold('own', true); setTimeout(() => document.getElementById('bp-f-name')?.focus(), 100); }
+    if (target) { pickView({ kind: 'board', id: bid(target) }); focusLater('bp-n-title', 250); }
+    else { setFold('own', true); focusLater('bp-f-name', 100); }
   }
 
   async function handleCreate() {

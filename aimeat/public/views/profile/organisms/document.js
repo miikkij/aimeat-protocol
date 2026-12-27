@@ -94,6 +94,7 @@ import * as orgService from '/js/services/organisms.js';
 import { handoverDay } from '/js/services/handover.js';
 import { FILE_ROUTES, nodeAddress, nodeImages, showImages } from '/js/services/node-file-address.js';
 import { swallowed } from '/js/swallowed.js';
+import { writesElsewhere } from '/js/writes-elsewhere.js';
 
 // Lazy-load the vendored Toast UI Editor (MIT, /lib/toastui/) only when a document is edited —
 // it's ~520KB, so it stays out of the main bundle. Resolves window.toastui.Editor.
@@ -297,7 +298,7 @@ export function DocumentEditor({ orgId, page, busy, onSave, onCancel }) {
         initialValue: initial,
         usageStatistics: false,
         // The editor comes some time after the page. It takes the cursor, unless the person writes in a field already.
-        autofocus: !document.activeElement?.matches('input, textarea, select'),
+        autofocus: !writesElsewhere(),
         // The page may hold raw HTML another member wrote; the bundled sanitizer is DOMPurify 2.3.3.
         customHTMLSanitizer: sanitizeEditorHtml,
         // Drop Toast UI's own image button — its file popup is unreliable; the "📷 Insert image"

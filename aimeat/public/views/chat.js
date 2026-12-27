@@ -16,6 +16,7 @@
  *   - ChatView — the page: status, conversations, one live turn
  * @usage import ChatView from '/views/chat.js'
  * @version-history
+ *   2026-12-27 — The box takes the cursor when the chat is ready, unless the person writes in another field.
  *   2026-12-26: The intake queue gives the person their own items only (security review portion 82; Jouni, 2026-12-26).
  *   2026-12-24: The note after a delete says that AIMEAT deletes the chat tool's copy when the tool stops.
  *   2026-12-23: A message the node refuses goes back to the box with its files (security review portion 42).
@@ -113,6 +114,7 @@
 import { h } from 'preact';
 import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
 import { swallowed } from '/js/swallowed.js';
+import { writesElsewhere } from '/js/writes-elsewhere.js';
 import { useConfirm } from '/components/Modal.js';
 import { BUYER_STARTERS, startersFor } from './chat-starters.js';
 import { withoutToolMarkers, conversationAsText, sessionTokenCap, sessionTokensOf, spokenThreads } from './chat-text.js';
@@ -582,6 +584,7 @@ export default function ChatView() {
         const focusComposer = () => {
             const box = /** @type {HTMLTextAreaElement|null} */ (document.querySelector('.poster-composer-input'));
             if (box && box.value && !box.disabled) {
+                if (writesElsewhere(box)) return;
                 box.focus();
                 const end = box.value.length;
                 try { box.setSelectionRange(end, end); } catch (err) { swallowed('chat: caret to end', err); }
