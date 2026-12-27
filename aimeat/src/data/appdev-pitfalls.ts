@@ -12,6 +12,7 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-27 — data-model-missing.
  *   2026-12-20 — app-name-is-its-address: the display name says what the app does in plain words, never a
  *     coined brand word, a picture, a trademark or all capitals.
  *   2026-12-20 — cortex-register-reactivate names the MCP redeploy (aimeat_cortex_install update: true)
@@ -273,6 +274,19 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     source: 'curated',
     updatedAt: '2026-12-20',
     ...CHECKED,
+  }),
+  E({
+    id: 'data-model-missing',
+    enforcedBy: 'data-model-owed:dataModelFindings',
+    title: 'A new app that keeps data and declares no data model',
+    symptom: 'The app stores records and has no `aimeat-model` block. Its reading, saving, lists, forms, record views, help texts and data map are all written by hand, and the ready components bound to a model are not used. The first publish answers with this hint, and the next one is refused (422 `APP_OWES_ITEMS`, item `data_model`). It happens when the server side is built first, or when the rule is read at the start and lost when a long conversation is summarised.',
+    fix: 'Declare the records in the `aimeat-model` block (part `patterns` of the build specification, "The data model comes before the code") and draw them with `records`, `form` and `detail`. Records an extension of the app stores are a kind with `"store": "app"`, or `AIMEAT.data.model({ stores })`, so an extension is no reason to go without. When the block cannot describe the data, write the true reason in the build notes as `no_model`: one sentence, which the owner reads on the app\'s structure page. An app first published before the rule gets this hint and is never refused for it.',
+    appliesTo: ['app', 'publish'],
+    severity: 'warn',
+    source: 'curated',
+    updatedAt: '2026-12-27',
+    verifiedAt: '2026-12-27',
+    verifiedVersion: '4.9.0',
   }),
   E({
     id: 'genre-not-forked',

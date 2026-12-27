@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What an app owes before a publish of a later version goes through: its design spec
- *   (always), its data map (when the app keeps data), its bound skill and agent face (not on a quick
+ *   (always), its data model or the reason it has none (a new app that keeps data), its data map (when the app keeps data), its bound skill and agent face (not on a quick
  *   prototype or a declared presentation), and the update's roadmap line. With the node setting
  *   apps.owed_on_publish = refuse (the default) a missing item refuses the publish; with warn the
  *   publish goes through and the answer lists them.
@@ -29,6 +29,8 @@
  * @usage const missing = await owedMissing(storage, config, facts); const owed = splitOwed(missing, delegated);
  *   if (owed.refuse.length && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal(owed.refuse, ...) };
  * @version-history
+ *   v1.6.0 — 2026-12-27 — `data_model`: an app first published since this version that keeps data declares its data
+ *     model or says in its build notes why it has none (data-model-owed.ts). A builder of another account writes it too.
  *   v1.5.0 — 2026-12-24 — A version that declares its data model does not owe the data map: the publish
  *     makes the map from the model, so an app without one may add its model.
  *   v1.4.0 — 2026-12-17 — A builder of another account is not refused for the items only the owner
@@ -58,10 +60,8 @@ import { agentFaceKey } from '../agent-face.js';
 import { appDataMapId } from '../../app-record/app-ref.js';
 import { declaredLevel } from './build-level.js';
 import { declaresNoAiPath } from './ai-path-step.js';
+import { DATA_MODEL_HOW, DATA_WRITE_WORDS, modelAbsence } from './data-model-owed.js';
 import { notify } from '../../notify.js';
-
-/** The permission words that mean the app writes data somewhere. */
-const DATA_WRITE_WORDS = ['memory:write', 'organism:write', 'organism:rows', 'storage:write', 'files:write'];
 
 export interface OwedFacts {
   ownerName: string;
@@ -70,13 +70,15 @@ export interface OwedFacts {
   html: string;
   /** This version declares a data model, and the publish makes the data map from it when there is none. */
   hasDataModel: boolean;
+  /** The app is held to the data model rule: its manifest is marked (data-model-owed.ts). */
+  dataModelOwed: boolean;
   /** The design spec as it stands before this version, or null. */
   hasDesignSpec: boolean;
   /** The roadmap line this publish carries (the draft's notice counts), or null. */
   roadmapLine: string | null;
 }
 
-export interface OwedItem { item: 'design_spec' | 'data_map' | 'bound_skill' | 'agent_face' | 'roadmap'; how: string }
+export interface OwedItem { item: 'design_spec' | 'data_model' | 'data_map' | 'bound_skill' | 'agent_face' | 'roadmap'; how: string }
 
 /** What the app still owes. Empty when nothing is missing. */
 export async function owedMissing(storage: Storage, config: AimeatConfig, f: OwedFacts): Promise<OwedItem[]> {
@@ -85,6 +87,8 @@ export async function owedMissing(storage: Storage, config: AimeatConfig, f: Owe
   if (!f.hasDesignSpec) {
     out.push({ item: 'design_spec', how: `aimeat_app_manage { action: "spec_set", owner: "${f.ownerName}", filename: "${f.filename}", markdown } (PUT /v1/apps/${app}/design-spec): what the app is for, its screens, where its data lives, what was decided and what is open; { action: "spec" } answers an outline` });
   }
+  const gap = f.dataModelOwed ? modelAbsence(f.html) : null;
+  if (gap && !gap.reason) out.push({ item: 'data_model', how: DATA_MODEL_HOW });
   const scopes = parseAppScopes(f.html);
   const keepsData = scopes.length === 0 || scopes.some(s => DATA_WRITE_WORDS.includes(s));
   if (keepsData && !f.hasDataModel && !(await readAppDataMap(storage, f.ownerGhii, appDataMapId(f.filename)))) {
@@ -116,6 +120,7 @@ export async function owedMissing(storage: Storage, config: AimeatConfig, f: Owe
  */
 const ITEM_LABEL: Record<OwedItem['item'], string> = {
   design_spec: 'the design spec (what the app is for and what was decided)',
+  data_model: 'the data model (which records the app keeps, with their fields and places), or the reason it has none',
   data_map: 'the data map (where the app keeps its data and who reads it)',
   bound_skill: 'the app\'s skill (how a person\'s own AI uses the app)',
   agent_face: 'the app\'s description for AIs',
@@ -125,8 +130,8 @@ const ITEM_LABEL: Record<OwedItem['item'], string> = {
 /**
  * The items only the app's owner can write: the data map (data-map-access.ts admits the owner's
  * name), the bound skill (skill/refs.ts assertSkillBinding binds a user skill to its publisher's own
- * app) and the description for AIs (written into the caller's own account). The design spec and the
- * roadmap line a builder writes too.
+ * app) and the description for AIs (written into the caller's own account). The design spec, the
+ * data model and the roadmap line a builder writes too.
  */
 export const OWNER_ONLY_ITEMS: ReadonlySet<OwedItem['item']> = new Set(['data_map', 'bound_skill', 'agent_face']);
 

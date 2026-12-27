@@ -26,6 +26,8 @@
  * @structure bookPartsDeclared(html) · layoutDeclared(html) · recordBookParts(...)
  * @usage const book = await recordBookParts(storage, config, { ownerName, callerGaii, filename, html, provenance });
  * @version-history
+ *   2026-12-27 — A component of the kit or a library named in `took` is a ready part and no Design Book part:
+ *     it is kept in the notes, not looked for in the Book, and the answer never asks to take a name out.
  *   2026-12-16 — The register and book-parts metas are read with metaMatchAfterName, one pass over the
  *     head: the patterns ran `[^>]*` twice per tag and were cubic on a head of repeated names
  *     (secaudit 2026-12, portion 23). Same answers.
@@ -42,6 +44,8 @@ import { AppUiService, type WriteProvenance } from '../../app-ui-service/ui-serv
 import { DesignBookService } from '../../design-book/service.js';
 import { DesignBookReasons } from '../../design-book-record/reasons.js';
 import { buildNotesDeclared } from '../../design-book-record/build-notes.js';
+import { KIT_REFERENCE } from '../../builder/atelier-kit-reference.generated.js';
+import { getLibraryPack } from '../../../data/library-packs.js';
 import { declaredLevel } from './build-level-meta.js';
 import { logger } from '../../../utils/logger.js';
 import { scriptBlockById } from '../../../utils/html-blocks.js';
@@ -55,6 +59,9 @@ const CONTENT = /content\s*=\s*["']([^"']*)["']/i;
 
 const registerOf = (html: string): string | null =>
   metaMatchAfterName(html.slice(0, HEAD_BYTES), 'aimeat-register', CONTENT)?.[1]?.trim() || null;
+
+/** A ready part that is not the Design Book's: a component of the kit, or a library of the node. */
+const isKitOrLibrary = (id: string): boolean => Object.hasOwn(KIT_REFERENCE, id) || !!getLibraryPack(id);
 
 /** The part ids the page names, in order, without repeats. */
 export function bookPartsDeclared(html: string): string[] {
@@ -94,7 +101,8 @@ export async function recordBookParts(
 ): Promise<BookPartsResult | undefined> {
   const written = buildNotesDeclared(input.html);
   // A part the notes say was TAKEN is a part the page names, whether or not the meta repeats it.
-  const ids = [...new Set([...bookPartsDeclared(input.html), ...(written?.notes.took.map(n => n.part) ?? [])])];
+  const ids = [...new Set([...bookPartsDeclared(input.html), ...(written?.notes.took.map(n => n.part) ?? [])])]
+    .filter(id => !isKitOrLibrary(id));
   const declared = layoutDeclared(input.html);
   if (!ids.length && !declared && !written) return undefined;
 
@@ -106,7 +114,7 @@ export async function recordBookParts(
       Object.assign(result, use);
       if (use.unknown.length) {
         result.notes.push(`The page names Design Book parts this node does not hold as published: ${use.unknown.join(', ')}. `
-          + 'Check the ids against the list (aimeat_designbook_search given nothing), or take the name out.');
+          + 'Check the spelling against the list (aimeat_designbook_search given nothing). A ready part from somewhere else, such as Cultivar, stays in the notes as it is.');
       }
     }
     // Measured the day this shipped: three builds took one fill from the Book, all three carried

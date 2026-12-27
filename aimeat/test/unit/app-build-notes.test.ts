@@ -5,6 +5,7 @@
  * @description The builder's reasons, read off the page: a row without its reason is dropped and
  *   said, a malformed block never throws, and the lists are bounded.
  * @version-history
+ *   v1.1.0 — 2026-12-27 — `took` holds 24 rows: a page of the kit names more ready parts than twelve.
  *   v1.0.0 — 2026-09-20 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -46,7 +47,7 @@ describe('buildNotesDeclared', () => {
   it('the lists and the sentences are bounded', () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ part: `part-${i}`, why: 'x'.repeat(2000) }));
     const out = buildNotesDeclared(page(JSON.stringify({ took: many })))!;
-    expect(out.notes.took).toHaveLength(NOTE_LIMITS.rows);
+    expect(out.notes.took).toHaveLength(NOTE_LIMITS.took);
     expect(out.notes.took[0].why).toHaveLength(NOTE_LIMITS.why);
     expect(out.problems[0]).toMatch(/holds 40 rows/);
   });

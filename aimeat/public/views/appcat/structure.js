@@ -291,7 +291,7 @@ export default function AppStructure({ navigate }) {
       <${LiveLine} s=${s} />
       <${Beside} narrow side=${html`<${SidePanel} s=${s} appRef=${ref} navigate=${navigate} />`} above="section">
         <${StepsSection} s=${s} appRef=${ref} navigate=${navigate} onSaved=${saved} />
-        <${StructureModel} model=${s.model} />
+        <${StructureModel} model=${s.model} absent=${s.model_absent} />
       <//>
     <//>
   <//>`;

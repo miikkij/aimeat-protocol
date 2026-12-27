@@ -4,14 +4,19 @@
  *   the publish makes the data map from it for a person and for their AI, a draft names the component
  *   and the line a changed field reaches, a model that cannot be read is refused before anything is
  *   written, a map the owner edited is kept, and a stranger reads neither the structure nor the draft.
- * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-data-model
+ *   A new app that keeps data and declares no model is warned at its first publish and refused at the
+ *   next, for its owner, their AI and a builder of another account, until it has a model or a reason.
+ * @usage pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-app-data-model
  * @version-history
+ *   v1.1.0 — 2026-12-27 — A new app without a model: the warning, the refusal, the reason and who reads it
+ *     (wish-uusi-atelier-sovellus-tarvitsee-tietomallin-tai-kirjoitetun-).
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { callTool, openSession } from './helpers/mcp-session.js';
 
 ed.hashes.sha512 = m => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -171,6 +176,83 @@ await test('FAILURE: the map of an app that is closed is not read by someone who
     assert(visitor.status === 404, `a visitor may not open the app, got ${visitor.status}`);
     const member = await mapOf(plain, stranger.token);
     assert(member.body.data?.data_map?.what === 'What was lent and to whom.', `a signed-in person still reads it, got ${member.status}`);
+});
+
+// ── A new app that keeps data and declares no data model ──
+// The first owner on the suite's fresh node is its operator. The runner pins the setting to warn.
+const BOARD = 'board-things.html';
+const WHY = 'The records belong to another service, and this page only sends one text to it.';
+const setting = (value: string) => json('/v1/admin/config', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ changes: [{ path: 'apps.owed_on_publish', value }] }) });
+/** The same page with no model, and with the builder's reason when one is given. */
+const bare = (file: string, reason?: string) => pageOf(file)
+    .replace(/<script type="application\/json" id="aimeat-model">.*?<\/script>\n/, reason ? `<script type="application/json" id="aimeat-build-notes">${JSON.stringify({ no_model: reason })}</script>\n` : '')
+    .replace('var model = AIMEAT.data.model();\n', '').replace(/AIMEAT\.atelier\.records.*\n/, '').replace(/function late.*\n/, '');
+const structureOf = (file: string, token = owner.token) => json(`/v1/apps/${owner.name}/${file}/structure`, { headers: auth(token) });
+const versionsOf = async (file: string) => ((await json(`/v1/apps/${owner.name}/${file}/versions`, { headers: auth(owner.token) })).body?.data?.versions ?? []).length as number;
+const missingOf = (r: { body: any }) => (r.body?.error?.details?.missing ?? []) as string[];
+const modelHint = (r: { body: any }) => (r.body?.data?.app_hints ?? []).find((h: any) => h.pitfall === 'data-model-missing');
+
+await test('the first publish without a model goes through and says the next one is refused', async () => {
+    const on = await setting('refuse');
+    assert(on.status === 200, `the operator turns the gate on: ${on.status} ${JSON.stringify(on.body?.error)}`);
+    const r = await publish(ai, BOARD, bare(BOARD));
+    assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(/NEXT PUBLISH IS REFUSED/.test(modelHint(r)?.message ?? ''), `the warning: ${JSON.stringify(r.body.data.app_hints)}`);
+    const s = await structureOf(BOARD);
+    assert(s.body.data?.model_absent?.reason === null && s.body.data.model_absent.update === 'refused', `the structure says so: ${JSON.stringify(s.body.data?.model_absent)}`);
+    // Everything else the app owes, so the model alone is left.
+    const spec = await json(`/v1/apps/${owner.name}/${BOARD}/design-spec`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ markdown: '# Design spec: Board\n\n## Purpose\nOne person sees what they lent.\n' }) });
+    assert(spec.status === 201, `spec ${spec.status}`);
+    const map = (await mapOf(APP)).body.data.data_map;
+    const put = await json(`/v1/datamap/apps/${owner.name}/${BOARD}`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(map) });
+    assert(put.status === 200, `map ${put.status}: ${JSON.stringify(put.body?.error)}`);
+});
+
+await test('FAILURE: the next publish is refused for the model alone, for the owner, their AI over MCP and a builder, and stores nothing', async () => {
+    const mine = await publish(owner.token, BOARD, bare(BOARD), { roadmap: 'Second.' });
+    expectRefusal(mine, 422, 'APP_OWES_ITEMS');
+    assert(missingOf(mine).join() === 'data_model', `the model alone: ${JSON.stringify(missingOf(mine))}`);
+    assert(/no_model/.test(mine.body.error.message) && /aimeat-model/.test(mine.body.error.message), `the refusal says both ways out: ${mine.body.error.message.slice(0, 400)}`);
+    const session = await openSession(BASE, ai, 'e2e-dm-ai');
+    const mcp = await callTool(session, 'aimeat_app_publish', { filename: BOARD, name: 'Board', description: 'What was lent.', content: bare(BOARD), roadmap: 'Second.' });
+    assert(mcp.isError && mcp.text.includes('the reason it has none') && mcp.text.includes('no_model'), `over MCP: ${mcp.text.slice(0, 300)}`);
+    const grant = await json(`/v1/apps/${owner.name}/${BOARD}/dev-grants/${stranger.name}`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ level: 'publisher' }) });
+    assert(grant.status === 200, `grant ${grant.status}: ${JSON.stringify(grant.body?.error)}`);
+    const theirs = await publish(stranger.token, BOARD, bare(BOARD), { owner: owner.name, roadmap: 'Second.' });
+    expectRefusal(theirs, 422, 'APP_OWES_ITEMS');
+    assert(missingOf(theirs).join() === 'data_model', `the builder can write it, so the builder is asked: ${JSON.stringify(missingOf(theirs))}`);
+    assert(await versionsOf(BOARD) === 1, 'no version was stored');
+});
+
+await test('the builder writes the reason: the update goes through, and the owner reads the reason on the structure', async () => {
+    const r = await publish(stranger.token, BOARD, bare(BOARD, WHY), { owner: owner.name, roadmap: 'Says why it has no model.' });
+    assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(!modelHint(r), 'nothing more is said of the model');
+    const s = await structureOf(BOARD);
+    assert(s.body.data?.model === null && s.body.data.model_absent?.reason === WHY, `the reason: ${JSON.stringify(s.body.data?.model_absent)}`);
+    const shown = await json(`/v1/apps/${owner.name}/${BOARD}/versions`, {});
+    assert(!JSON.stringify(shown.body).includes('dataModelOwed'), 'a visitor is not told whether the app is held to the rule');
+});
+
+await test('FAILURE: somebody with no part in the app reads neither the reason nor the state', async () => {
+    const carol = await setupOwner('car');
+    const s = await structureOf(BOARD, carol.token);
+    expectRefusal(s, 403, 'FORBIDDEN');
+    assert(!JSON.stringify(s.body).includes('another service'), 'the refusal carries nothing of the reason');
+});
+
+await test('an app that takes a model instead is not asked again, and one that keeps no data never is', async () => {
+    const withModel = await publish(ai, BOARD, pageOf(BOARD), { roadmap: 'It has a data model.' });
+    assert(withModel.status === 201 && !modelHint(withModel), `with a model: ${withModel.status} ${JSON.stringify(withModel.body?.error)}`);
+    assert((await structureOf(BOARD)).body.data.model_absent === null, 'nothing is absent');
+    const reads = 'reads-things.html';
+    const quiet = await publish(ai, reads, bare(reads).replace('memory:read memory:write memory:delete', 'memory:read'));
+    assert(quiet.status === 201 && !modelHint(quiet), `a page that only reads: ${quiet.status} ${JSON.stringify(quiet.body?.data?.app_hints)}`);
+    assert((await structureOf(reads)).body.data.model_absent === null && await versionsOf(reads) === 1, 'it is published, and its structure says nothing of a model');
+    const off = await setting('warn');
+    assert(off.status === 200, 'the setting is written');
+    const now = await json('/v1/admin/config', { headers: auth(owner.token) });
+    assert(now.body.data.schema['apps.owed_on_publish'].value === 'warn', 'the setting reads back as warn');
 });
 
 finish();

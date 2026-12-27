@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-27 — A new app that keeps data declares its data model or says why it has none: the first publish
+ *     marks the app and warns, a later one is refused (internal/data-model-owed.ts, owed-gate.ts).
  *   2026-12-27 — The app limit is asked of quota/install-quotas.ts, as a fork asks it (consumer accounts phase 6).
  *   2026-12-27 — A first version under the name of an app that was removed gives its tool list and listings
  *     back (internal/records-after-version.ts, with the step that closes the map and the layout). The
@@ -210,6 +212,7 @@ import { stampPendingFixes } from './feedback-ops.js';
 import { pruneAppVersions } from './version-retention.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
 import { owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './internal/owed-gate.js';
+import { dataModelFindings } from './internal/data-model-owed.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
@@ -530,7 +533,7 @@ export async function publishApp(
   let ownerOwes: OwedItem[] = [];
   if (isUpdate && isHtml && input.source !== 'package-install' && input.source !== 'rollback' && config.appOwedOnPublish === 'refuse') {
     const missing = await owedMissing(storage, config, {
-      ownerName, ownerGhii, filename, html, hasDataModel: !!modelDecl && !delegated, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
+      ownerName, ownerGhii, filename, html, hasDataModel: !!modelDecl && !delegated, dataModelOwed: !!prev?.dataModelOwed, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
     });
     const owed = splitOwed(missing, delegated);
     if (owed.refuse.length) return { refusal: owedRefusal(owed.refuse, `${ownerName}/${filename}`) };
@@ -616,6 +619,8 @@ export async function publishApp(
   // kind: settings no publish states (services/app/publish-carry.ts). Taken here from the row read
   // above, and again from the row read at the write below, so a setting changed meanwhile stays.
   carriedOwnerManifest(manifest, prev, requested.protection);
+  // A new app is held to the data model rule from here on; a package's app was made elsewhere.
+  if (!isUpdate && isHtml && input.source !== 'package-install') manifest.dataModelOwed = true;
 
   // What the app DECLARES survives a version whose author forgot the meta tag; what the node
   // OBSERVES is re-measured from the bytes being published, never carried. HTML only — there is
@@ -967,6 +972,8 @@ export async function publishApp(
       isUpdate, track, loadsAtelier: loadsAtelierKit(html),
       carriedAtelierToken: typeof input.specToken === 'string' && input.specToken.trim() === buildAtelierSpecToken(config),
     }) : []), ...(isHtml ? oneLanguageFindings({ isUpdate, html }) : []), ...(isHtml ? genreForkFindings(html) : []), ...(isHtml ? handRolledFindings(html) : []), ...(isHtml ? levelFindings(html) : []),
+      // An app that keeps data with no data model and no reason (services/app/internal/data-model-owed.ts).
+      ...(isHtml && input.source !== 'package-install' ? dataModelFindings({ html, owed: !!manifest.dataModelOwed, refuses: config.appOwedOnPublish === 'refuse' }) : []),
       // A game on the Phaser base whose play field is not the page (services/app/internal/game-frame.ts).
       ...(isHtml ? gameFrameFindings(html) : []),
       // Pictures, sounds or game data carried inside the page (services/app/internal/inline-data.ts).

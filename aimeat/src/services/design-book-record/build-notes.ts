@@ -20,20 +20,26 @@
  *                     "why": "the Book has no grid of days a person ticks" } ] }
  *     </script>
  *
- *   `took`   a Design Book part that is in this page, and what it was chosen for.
+ *   `took`   a ready part that is in this page, and what it was chosen for: a Design Book part, a
+ *            component of the kit (`listDetail`), a library, a Cultivar part.
  *   `passed` a part that was looked at and left, and why it did not fit. The most useful of the
  *            three: it is the only place a part's weakness is ever written down.
  *   `made`   something built by hand because the Book had nothing for it. This list, across apps,
  *            is what the Book should grow next.
+ *   `no_model` one sentence on why the page keeps data and declares no data model (the
+ *            `aimeat-model` block). It answers the rule in services/app/internal/data-model-owed.ts,
+ *            and the owner reads it on the app's structure page. It stays the owner's: the Book never gets it.
  *
  *   A REASON IS THE BUILDER'S OWN ACCOUNT, NOT A MEASUREMENT. It can be a story told afterwards.
  *   It is kept as a lead for a person to read, and nothing is decided from it alone.
  *
  *   Pure: parsing and bounding only. An unparseable block or a malformed row is reported in
  *   `problems` and never refuses a publish.
- * @structure BuildNotes · NOTE_LIMITS · buildNotesDeclared(html)
+ * @structure BuildNotes · NOTE_LIMITS · NO_MODEL_MIN · buildNotesDeclared(html)
  * @usage const notes = buildNotesDeclared(html);
  * @version-history
+ *   v1.1.0 — 2026-12-27 — `no_model`; a part may be a component of the kit or a library, in its own spelling
+ *     (`listDetail` was no part id), and `took` holds 24 rows.
  *   v1.0.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
  *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-09-20 — Initial (wish-atelierin-ui-kehitys-haltuun-miksi-osa-otettiin-miksi-tehtii).
@@ -48,11 +54,16 @@ export interface BuildNotes {
   took: TookNote[];
   passed: PassedNote[];
   made: MadeNote[];
+  /** Why the page keeps data and declares no data model, when its builder says so. */
+  noModel?: string;
 }
 
-export const NOTE_LIMITS = { rows: 12, why: 400, what: 200, name: 60 } as const;
+export const NOTE_LIMITS = { rows: 12, took: 24, why: 400, what: 200, name: 60 } as const;
 
-const PART_ID = /^[a-z0-9][a-z0-9-]{1,79}$/;
+/** Fewer characters than this say no reason (`custom`, `not needed`). */
+export const NO_MODEL_MIN = 20;
+
+const PART_ID = /^[a-z0-9][a-z0-9-]{1,79}$/i;
 const NAME = /^[a-z0-9][a-z0-9-]{1,59}$/;
 
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -80,8 +91,9 @@ export function buildNotesDeclared(html: string): { notes: BuildNotes; problems:
     const v = body[key];
     if (v === undefined) return [];
     if (!Array.isArray(v)) { problems.push(`\`${key}\` must be a list.`); return []; }
-    if (v.length > NOTE_LIMITS.rows) problems.push(`\`${key}\` holds ${v.length} rows; the first ${NOTE_LIMITS.rows} are kept.`);
-    return v.slice(0, NOTE_LIMITS.rows);
+    const max = key === 'took' ? NOTE_LIMITS.took : NOTE_LIMITS.rows;
+    if (v.length > max) problems.push(`\`${key}\` holds ${v.length} rows; the first ${max} are kept.`);
+    return v.slice(0, max);
   };
 
   for (const key of ['took', 'passed'] as const) {
@@ -89,7 +101,7 @@ export function buildNotesDeclared(html: string): { notes: BuildNotes; problems:
       const r = (row ?? {}) as Record<string, unknown>;
       const part = text(r.part, 80);
       const why = text(r.why, NOTE_LIMITS.why);
-      if (!PART_ID.test(part)) { problems.push(`A \`${key}\` row names no Design Book part id: ${JSON.stringify(row).slice(0, 80)}`); continue; }
+      if (!PART_ID.test(part)) { problems.push(`A \`${key}\` row names no part: a part is one word, a Design Book id (\`leiska-dashboard\`), a component of the kit (\`listDetail\`) or a library (\`aimeat-organism\`): ${JSON.stringify(row).slice(0, 80)}`); continue; }
       // The reason is the whole point of the row. A part with no reason is the bare count again.
       if (!why) { problems.push(`\`${key}\` "${part}" gives no \`why\`. One sentence: what made it fit, or what made it not fit.`); continue; }
       notes[key].push({ part, why });
@@ -103,6 +115,11 @@ export function buildNotesDeclared(html: string): { notes: BuildNotes; problems:
     if (!NAME.test(name)) { problems.push(`A \`made\` row has no usable \`name\`: ${JSON.stringify(row).slice(0, 80)}`); continue; }
     if (!what || !why) { problems.push(`\`made\` "${name}" needs both \`what\` (what it is) and \`why\` (why the Book had nothing for it).`); continue; }
     notes.made.push({ name, what, why });
+  }
+  if (body.no_model !== undefined) {
+    const reason = text(body.no_model, NOTE_LIMITS.why);
+    if (reason.length >= NO_MODEL_MIN) notes.noModel = reason;
+    else problems.push('`no_model` is one whole sentence: what about this app\'s data the data model cannot say.');
   }
   return { notes, problems };
 }

@@ -15,6 +15,7 @@
  * @structure appManifestShape(value) · storedAppManifest(value)
  * @usage manifest: storedAppManifest(JSON.parse(row.manifest))
  * @version-history
+ *   v1.1.0 — 2026-12-27 — dataModelOwed.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 63).
  */
 import type { AppManifest } from './types/apps.js';
@@ -79,7 +80,7 @@ const manifestShape = fields({
   name: str, description: str, version: str, category: str, icon: str, authorDisplay: str,
   publishedBy: str, publishedByApp: str, licenseType: str, track: str,
   tags: strings, usesCortex: strings, descriptions: mapOf(str),
-  screenshotPublic: bool, tourInviteOff: bool,
+  screenshotPublic: bool, tourInviteOff: bool, dataModelOwed: bool,
   tollMorsels: v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined),
   roadmap: fields({ at: str, version: num, done: num, wanted: num }, { required: ['at'] }),
   draftNotice: fields({ text: str, by: str, at: str }, { required: ['text'] }),

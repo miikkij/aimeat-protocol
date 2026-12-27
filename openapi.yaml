@@ -53370,7 +53370,9 @@ paths:
         authorization. Owner sessions retain access. Missing permission returns `403` before
         changing any app or issuing an upload token.
         From an app's second version on, a publish answers `422 APP_OWES_ITEMS` and stores nothing
-        while the app lacks its design spec, its data map when it keeps data, its bound skill and
+        while the app lacks its design spec, its data model or the reason it has none (`no_model` in the
+        page's build notes; only an app that keeps data and was first published under this rule, which
+        the first publish says with the `app_hints` pitfall `data-model-missing`), its data map when it keeps data, its bound skill and
         agent face (not on a quick prototype or a declared presentation), or a `roadmap` line for the
         update; `error.details.missing` names each item and `error.details.how` how to write it.
         The node setting `apps.owed_on_publish` = `warn` lets the update through instead.
@@ -60376,10 +60378,13 @@ paths:
         optional, not_needed, missing or later, `detail` gives the facts, and `said` says the same
         in one sentence for an AI. Before a publish the steps read the app's plan and its draft; after
         it, the design spec, the data map, the listing, the development rights, the legal pages and
-        the EU AI Act questions. Returns `{ app, name, published, has_draft, plan, model, steps, fine, total,
+        the EU AI Act questions. Returns `{ app, name, published, has_draft, plan, model, model_absent, steps, fine, total,
         next, page_url, values }`: `model` is the data model the draft, or else the published app,
         declares (`kinds`, each with `name`, `label`, `store`, `why` and `fields`, each field with its
         `type` and `shown_in`, the component calls that show it; `problems`), null when it declares none;
+        `model_absent` is `{ reason, update }` for a page that keeps data and declares no model: `reason` is
+        the builder's sentence from the build notes or null, and `update` is `refused` (the next publish
+        is), `as_before` (an app from before the rule) or null;
         `plan` holds the choices made on the structure page (layout, nav, look,
         genre, visibility, frame, moments), each with who chose it and whether it is built, and the layouts the AI
         drew in `proposals`; `page_url` is the page that shows all of it; `values` lists the ids each

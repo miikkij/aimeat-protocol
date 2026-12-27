@@ -19,6 +19,7 @@
  *   Each refusal is followed by a read that shows nothing changed; each write is read back.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-owner-acts
  * @version-history
+ *   2026-12-27 — The page says in its build notes why it has no data model.
  *   2026-12-23 — The second notice is waited for: the helper returned at the first one found, and the
  *     test was red when the node wrote the second one a moment later.
  *   2026-12-17 — Initial (security review portion 24, fix agent FYD).
@@ -57,6 +58,8 @@ const page = (file: string, word: string) => [
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<meta name="aimeat-app" content="${file}">`,
     '<meta name="aimeat-scopes" content="memory:read memory:write">',
+    // Why it has no data model, which a new app that keeps data owes: a builder writes it, so it is not this suite's subject.
+    '<script type="application/json" id="aimeat-build-notes">{"no_model":"The page shows one word and keeps no records."}</' + 'script>',
     `<title>${file}</title></head><body><h1>${word}</h1></body></html>`,
 ].join('\n');
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');

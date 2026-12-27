@@ -8,6 +8,7 @@
  *   prototype get no line. A recommendation: every publish here answers 201.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ai-path
  * @version-history
+ *   2026-12-27 — The refused update names the data model too, and the page answers it with its reason.
  *   2026-12-15 — Rule 2b: the owner reads the app's data map after another owner's refused write.
  *   v1.2.0 — 2026-11-24 — apps.owed_on_publish = refuse: an update that owes items is refused, naming
  *     each, and goes through once they exist; a quick prototype owes no skill and no face.
@@ -105,7 +106,7 @@ await test('an update of an app that owes items is refused, naming each, and goe
         const bare = await pub(page(f));
         assert(bare.status === 422 && bare.body?.error?.code === 'APP_OWES_ITEMS', `the update is refused: ${bare.status} ${JSON.stringify(bare.body?.error)}`);
         const missing = (bare.body.error.details?.missing ?? []) as string[];
-        for (const item of ['design_spec', 'data_map', 'bound_skill', 'agent_face', 'roadmap']) assert(missing.includes(item), `${item} is named: ${JSON.stringify(missing)}`);
+        for (const item of ['design_spec', 'data_model', 'data_map', 'bound_skill', 'agent_face', 'roadmap']) assert(missing.includes(item), `${item} is named: ${JSON.stringify(missing)}`);
         assert(/aimeat_datamap_set/.test(bare.body.error.message) && /spec_set/.test(bare.body.error.message), `the refusal says how: ${bare.body.error.message.slice(0, 300)}`);
 
         const spec = await json(`/v1/apps/${ownerName}/${f}/design-spec`, owner, { method: 'PUT', body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nNotes the person keeps.\n' }) });
@@ -116,11 +117,13 @@ await test('an update of an app that owes items is refused, naming each, and goe
         }) });
         assert(map.status === 200, `data map: ${map.status} ${JSON.stringify(map.body?.error)}`);
 
-        const still = await pub(page(f), 'Second version.');
+        // The data model, or the reason the app has none: this one keeps a single flag.
+        const why = '<script type="application/json" id="aimeat-build-notes">{"no_model":"The app keeps one flag and no records."}</' + 'script>';
+        const still = await pub(page(f, why), 'Second version.');
         const left = (still.body?.error?.details?.missing ?? []) as string[];
         assert(still.status === 422 && left.join() === 'bound_skill,agent_face', `only the skill and the face are left: ${still.status} ${JSON.stringify(left)}`);
 
-        const proto = await pub(page(f, '<meta name="aimeat-level" content="proto">'), 'A quick prototype now.');
+        const proto = await pub(page(f, `<meta name="aimeat-level" content="proto">${why}`), 'A quick prototype now.');
         assert(proto.status === 201, `a quick prototype owes no skill and no face: ${proto.status} ${JSON.stringify(proto.body?.error)}`);
     } finally {
         await setting('warn');

@@ -27,6 +27,7 @@
  *   visible afterwards) · blocking artifacts on all three REST doors · the warnings · next_steps
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-publish-gate
  * @version-history
+ *   (2026-12-27) The correct app says in its build notes why it has no data model.
  *   (2026-12-15) Rule 2b: an app that publishes with a warning, and a Classic app with no register, is read back from the owner's catalogue.
  *   (2026-11-28) A spec part is held to 50 000 characters, the hard limit; 24 000 is the recommended size.
  *   (2026-11-19) One track: build-app hands out the Atelier token, a new non-Atelier page is warned
@@ -769,7 +770,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
     await test('an app that follows the spec gets NO artifact findings at all', async () => {
         const f = `gateclean${Date.now()}.html`;
         const r = await publish(o.token, {
-            filename: f, mime_type: 'text/html', content: b64(app(f)),
+            filename: f, mime_type: 'text/html', content: b64(app(f).replace('</head>', '<script type="application/json" id="aimeat-build-notes">{"no_model":"The page keeps one value and no records."}</' + 'script></head>')),
             name: 'Clean', description: 'Follows the spec.', spec_token: specToken,
         });
         assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);

@@ -24,6 +24,8 @@
  * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · clearPlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   v1.7.0 — 2026-12-27 — `model_absent`: a page that keeps data and declares no data model, with the reason its
+ *     builder wrote in the build notes, or null, and what that means for the next update (internal/data-model-owed.ts).
  *   v1.6.0 — 2026-12-24 — The answer has `model`: the data model the draft, or else the published app,
  *     declares, each field with the components that show it (data-model-report.ts), and the data step
  *     reads it before the first publish.
@@ -61,6 +63,7 @@ import { readAppPlan, writeAppPlan, deleteAppPlan, adoptBarePlan, readPlanPatch,
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from '../app-record/op-outcome.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { modelView } from './data-model-report.js';
+import { modelAbsence } from './internal/data-model-owed.js';
 import { appDisplayName, resolveAppFilename } from '../app-record/app-ref.js';
 
 
@@ -203,7 +206,13 @@ async function structureOf(storage: Storage, config: AimeatConfig, t: Target, pl
   const draft = await storage.getAppDraft(t.ownerGhii, app?.filename ?? t.appId.slice(t.appId.indexOf('/') + 1));
   const hasDraft = !!draft;
   const page = draft ?? app;
-  const model = page && /html/i.test(page.mimeType) ? modelView(Buffer.from(page.data).toString('utf8')) : null;
+  const html = page && /html/i.test(page.mimeType) ? Buffer.from(page.data).toString('utf8') : null;
+  const model = html ? modelView(html) : null;
+  const absent = html ? modelAbsence(html) : null;
+  // Without a reason: a published app is refused its next update, or was made before the rule and is updated as before.
+  const absentUpdate = !absent || absent.reason || !app ? null
+    : !app.manifest?.dataModelOwed ? 'as_before' as const
+      : config.appOwedOnPublish === 'refuse' ? 'refused' as const : null;
   let map: Parameters<typeof computeStructure>[0]['map'] = null;
   let specWritten = false;
   let builders = 0;
@@ -233,6 +242,7 @@ async function structureOf(storage: Storage, config: AimeatConfig, t: Target, pl
     has_draft: hasDraft,
     plan,
     model,
+    model_absent: absent && { ...absent, update: absentUpdate },
     steps,
     fine: steps.filter((s) => s.state === 'fine' || s.state === 'not_needed').length,
     total: steps.length,

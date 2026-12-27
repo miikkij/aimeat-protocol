@@ -12,6 +12,7 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   2026-12-27 — ENFORCED names data-model-missing.
  *   2026-12-27 — The check modules are also looked up in services/internet-opening (intake-forms).
  *   2026-12-20 — The cdn-libs-blocked fixture loads a package the node does not serve.
  *   v1.2.1 — 2026-12-10 — The recheck test measures each entry against getSoftwareVersion() instead of
@@ -50,6 +51,7 @@ const ENFORCED: Record<string, string> = {
   'intake-form-undeclared': 'intake-forms:intakeDeclarationOf',
   'below-level': 'build-level:levelFindings',
   'hand-rolled': 'hand-rolled:handRolledFindings',
+  'data-model-missing': 'data-model-owed:dataModelFindings',
   'genre-not-forked': 'genre-fork:genreForkFindings',
   'one-language': 'language-default:oneLanguageFindings',
   'track-drift': 'track-drift:trackDriftFindings',

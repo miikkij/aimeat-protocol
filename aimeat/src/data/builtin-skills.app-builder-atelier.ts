@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-27 -- Step 3 and step 9 say what a new app without a data model meets at its second publish, and step 10 that
+ *     `took` names kit components and libraries too. Additive.
  *   2026-12-27 -- Step 3 names the introduction, the one Help button, the group-card navigation, and the bar's mark and motto (kit 0.85.0). Additive.
  *   2026-12-26 -- Step 3 names the grid for many rows (sheetGrid, kit 0.84.0). Additive, in the same line.
  *   2026-12-25 -- The research step asks part_matches for each thing the app does (sections parts). Additive.
@@ -432,7 +434,7 @@ changed after you fetched it says so.
    look at that genre running and approve it, and only then fork the app from it. An app built
    straight from a drawing drifts from it screen by screen, and the owner is the one who finds each
    difference (a mail intake app, 2026-09-28: three rounds of corrections).
-3. **Build** — THE DATA MODEL IS WRITTEN FIRST, on every level: the \`aimeat-model\` block in the page's head says which kinds of record the app keeps, their fields and where each is stored (the specification's part \`patterns\`, "The data model comes before the code"). Then compose: \`AIMEAT.data.model()\` reads, stores and follows the records, and \`records\`, \`form\` and \`detail\` take a kind as \`from\`, so the list with its buttons, the forms, the record view, Undo and the empty states need no code of yours. The figures and charts (\`statRow\`, \`chart\`, \`meter\`), \`filters\`, the board (\`kanban\`), \`steps\`, \`checklist\`, \`listDetail\`, what waits (\`queue\`, \`notices\`), the week (\`schedule\`), \`map\`, \`graph\` and the grid for many rows (\`sheetGrid\`) take the same \`from\` and follow the same records. A component of your own comes only when none of these can do the job, never for a look, and it takes its records from the same model. Each draft write answers \`data_model\`: what a changed field reaches and what to fix. A kind's \`tools\` (\`list\`, \`save\`, \`move\`, \`remove\`, \`propose\`) gives the person's AI and agents app tools for its records with no extension. Then on the level \`fine\` (and on a page that states no level), start from a GENRE, never
+3. **Build** — THE DATA MODEL IS WRITTEN FIRST, on every level: the \`aimeat-model\` block in the page's head says which kinds of record the app keeps, their fields and where each is stored (the specification's part \`patterns\`, "The data model comes before the code"). A NEW APP THAT KEEPS DATA WITHOUT IT IS REFUSED AT ITS SECOND PUBLISH, unless its build notes give the true reason (\`no_model\`), which the owner reads on the app's page; when your conversation is summarised, keep this line. Then compose: \`AIMEAT.data.model()\` reads, stores and follows the records, and \`records\`, \`form\` and \`detail\` take a kind as \`from\`, so the list with its buttons, the forms, the record view, Undo and the empty states need no code of yours. The figures and charts (\`statRow\`, \`chart\`, \`meter\`), \`filters\`, the board (\`kanban\`), \`steps\`, \`checklist\`, \`listDetail\`, what waits (\`queue\`, \`notices\`), the week (\`schedule\`), \`map\`, \`graph\` and the grid for many rows (\`sheetGrid\`) take the same \`from\` and follow the same records. A component of your own comes only when none of these can do the job, never for a look, and it takes its records from the same model. Each draft write answers \`data_model\`: what a changed field reaches and what to fix. A kind's \`tools\` (\`list\`, \`save\`, \`move\`, \`remove\`, \`propose\`) gives the person's AI and agents app tools for its records with no extension. Then on the level \`fine\` (and on a page that states no level), start from a GENRE, never
    from the bare shell; a \`proto\` or \`plain\` page starts from the shell \`shell-atelier\` and skips
    the genre and the register. A signed-out visitor sees only the sign-in card and its Sign in button (\`signInWhy\`
    says why the app needs an account): an app used without signing in passes \`requireLogin: false\` to \`app()\`. On \`fine\`: pick the register the page belongs
@@ -620,7 +622,7 @@ changed after you fetched it says so.
    section, says how; a state that waits for a timer to come round has not met it.
 9. **Publish** — \`aimeat_app_publish\` with \`spec_token\`; report the live URL in the owner's
    words. Read \`next_steps\` in the answer: it is the node's list of what this app still owes.
-   Read the WHOLE answer and keep it whole. Four of its lines are owed, by level ${OWED_BY_LEVEL}, and THE NEXT PUBLISH IS REFUSED until they exist (\`APP_OWES_ITEMS\` names each; an update also needs a \`roadmap\` line, a draft's notice counts): the **agent face** (\`agent_face_present\`: \`aimeat_app_manage { action: "face_set", filename, markdown }\`), the **bound
+   Read the WHOLE answer and keep it whole. Four of its lines are owed, by level ${OWED_BY_LEVEL}, and THE NEXT PUBLISH IS REFUSED until they exist (\`APP_OWES_ITEMS\` names each; an update also needs a \`roadmap\` line, a draft's notice counts, and a new app that keeps data its data model or the reason it has none, \`data_model\`): the **agent face** (\`agent_face_present\`: \`aimeat_app_manage { action: "face_set", filename, markdown }\`), the **bound
    skill** (\`bound_skills_count\` above zero; written for the person who operates the app through
    their AI, and \`ai_path\` says what it holds and when an app tool is owed), the **data map** (\`data_map_present\`: the publish wrote it when the page has a data model, so check it says the truth; without one, write it
    with \`aimeat_datamap_set\` \`{ app: "{owner}/{filename}", data_map }\`, what the app is for and,
@@ -635,7 +637,7 @@ changed after you fetched it says so.
    page, and what made it fit), \`passed\` (a part you looked at and left, and what made it NOT
    fit: the only place a part's weakness is ever written down), \`made\` (what you built by hand,
    and why the Book had nothing for it). "The name matched and I did not look further" is a true
-   reason; a good-sounding one that is not why you chose teaches the Book the wrong thing. The
+   reason; a good-sounding one that is not why you chose teaches the Book the wrong thing. \`took\` also names the kit components (\`listDetail\`) and libraries the page uses; only the Book's own parts are counted. The
    publish keeps them with the version. A count says an AI favoured a part, never that it is
    good, and an app is often rebuilt twice before its owner likes it, so a thrown-away version
    must teach the Book nothing. Tell the owner in one line, when you deliver the app, that

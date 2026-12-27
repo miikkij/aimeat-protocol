@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — AppManifest gains `dataModelOwed`: the app was first published under the data model rule.
  *   2026-12-26 — ClosedApp moved to types/app-gates.ts, beside GatedApp (max-file-lines).
  *   2026-12-26 — SchemaRecord moved to types/schema-locks.ts (max-file-lines).
  *   2026-12-26 — `access` takes 'owner': only the app's owner opens it, and every listing leaves it out for
@@ -442,6 +443,13 @@ export interface AppManifest {
    * once, by an agent — cannot be. Never accepted from a publish payload.
    */
   specCheck?: { status: 'stale' | 'missing' | 'skipped'; at: string };
+  /**
+   * The app's first publish was made by a node that asks a new app for its data model, or for the
+   * reason it has none (services/app/internal/data-model-owed.ts). Set at the first publish, copied
+   * forward by every later one, and absent on every app from before the rule, which is therefore
+   * never refused for it. Owner-only, and never accepted from a publish payload.
+   */
+  dataModelOwed?: boolean;
   // Opt-in copy-protection applied to the app's inline (runnable) HTML at serve time.
   // All flags default OFF. HONEST LIMITS: client HTML a browser runs can always be
   // copied by anyone who can view it — these only raise the cost of casual theft

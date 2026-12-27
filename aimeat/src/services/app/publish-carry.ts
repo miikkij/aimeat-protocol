@@ -22,6 +22,7 @@
  *   const latest = await storage.getApp(ownerGhii, filename);
  *   createApp({ ...carriedOperatorState(latest), ...carriedExposure(gated, live, latest), ... });
  * @version-history
+ *   2026-12-27 — The mark that holds an app to the data model rule (dataModelOwed) is carried.
  *   2026-12-17 — Initial: carriedState moved here from services/apps-backup/import.ts so publishApp
  *     carries the operator's search block too (F-40d0b32454, coherence C3); carriedExposure and
  *     carriedOwnerManifest take a setting changed while a publish ran (F-34f87f51fd, remark 9).
@@ -106,6 +107,8 @@ export function carriedOwnerManifest(manifest: AppManifest, from: AppManifest | 
   setOrDrop(manifest, 'tourInviteOff', from?.tourInviteOff ? true : undefined);
   // The owner's text about the app (TARGET-093): a new build does not unsay it.
   setOrDrop(manifest, 'about', from?.about);
+  // Whether the app was new when the data model rule came: a fact of its first publish.
+  setOrDrop(manifest, 'dataModelOwed', from?.dataModelOwed ? true : undefined);
 }
 
 function setOrDrop<K extends keyof AppManifest>(manifest: AppManifest, key: K, value: AppManifest[K] | undefined): void {
