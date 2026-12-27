@@ -72,6 +72,7 @@
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent/consent.ts",
+        "aimeat/src/services/consent-audit/audit.ts",
         "aimeat/src/services/consent",
         "aimeat/src/routes/consent.ts",
         "aimeat/src/routes/app-grants.ts",
@@ -87,7 +88,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:be44f620d61188085deceb75"
+      "digest": "sha256:065c86c8717c952370117653"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-27",
@@ -181,6 +182,7 @@
         "aimeat/src/services/ai/roles.ts",
         "aimeat/src/services/ai/policy-store.ts",
         "aimeat/src/services/ai/gen-rules-store.ts",
+        "aimeat/src/services/ai-provenance/arrival-rules.ts",
         "aimeat/src/services/operator-record/confirm.ts",
         "aimeat/src/services/ai/allowance.ts",
         "aimeat/src/services/ai/node-model-rules.ts",
@@ -198,7 +200,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:9c6858d28ccf7f8b9e6fca4d"
+      "digest": "sha256:776121bb1a0ad79d236617ad"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-27",
@@ -234,7 +236,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:caf8e8bd4eb6fff7797ddb47"
+      "digest": "sha256:4190d945fe04b330fe2d0f60"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-27",
@@ -939,6 +941,7 @@
     "4. Access, consent and sharing": {
       "aimeat/src/services/access-guard.ts": "8b7d2f45e167e8f1",
       "aimeat/src/services/consent/consent.ts": "c0699e81d6d1cd31",
+      "aimeat/src/services/consent-audit/audit.ts": "a14b7f672eeedf46",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "8dbc3d3bddab3836",
       "aimeat/src/services/consent/everyone-cap.ts": "ee2cf01e06c854ec",
@@ -1110,6 +1113,7 @@
       "aimeat/src/services/ai/roles.ts": "8aa7ec18826e02a0",
       "aimeat/src/services/ai/policy-store.ts": "84faf5c9077b7535",
       "aimeat/src/services/ai/gen-rules-store.ts": "1f22aaf79290c3b7",
+      "aimeat/src/services/ai-provenance/arrival-rules.ts": "f2f4725a44a5ef6c",
       "aimeat/src/services/operator-record/confirm.ts": "477857f8fcf8f49e",
       "aimeat/src/services/ai/allowance.ts": "22f8f32b02bd63ce",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
@@ -1184,7 +1188,7 @@
       "aimeat/src/tool-catalog/definitions/designbook.ts": "30b84277ac75af7b",
       "aimeat/src/services/design-book/grown-genre.ts": "65c402dc6aee0725",
       "aimeat/src/services/design-book/kit-defaults.ts": "3f1ad42084306103",
-      "aimeat/src/routes/themes.ts": "b99b2bfa84a0cf8e",
+      "aimeat/src/routes/themes.ts": "f24a8d262531931a",
       "aimeat/src/routes/ui-components.ts": "8ba4dc12f62fea0a"
     },
     "12. Messages, contacts and email": {

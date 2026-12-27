@@ -67,7 +67,7 @@ ctx.workspace.{createWorkspace,addSpace}
                                   `workspace.structure`; a token needs organism:write; on a call only)
 ```
 
-The full contract is `ExtensionCtx` in `src/services/extension/ctx-contract.ts`.
+The full contract is `ExtensionCtx` in `src/services/extension-record/ctx-contract.ts`.
 
 `ctx.workspace` is the one code path from the sandbox into a namespace that is not `ext:`, and it does not
 bypass the namespace rule above: nothing is read or written under the extension's own authority. The caller's
@@ -476,7 +476,7 @@ an active cortex (`upsertCortex` in `src/services/cortex/upsert.ts`). Over MCP, 
 | `src/routes/extensions/actions.ts` (`runAction`) | Passes `callerOf(req, …).principal` as `caller.gaii`, the value the script sees as `ctx.caller.gaii` |
 | `src/services/extension/internal/ctx.ts` (`buildExtensionCtx`) | `ctx.memory.get/set/search/delete/getPublic` and `ctx.fetch` |
 | `src/services/extension/internal/person-data.ts` (`attachExtensionPerson`) | `ctx.person`: the extension's space in a person's memory, and the reads the person allowed |
-| `src/services/extension/ctx-contract.ts` (`ExtensionCtx`) | The context contract a script is written against |
+| `src/services/extension-record/ctx-contract.ts` (`ExtensionCtx`) | The context contract a script is written against |
 | `src/services/extension/runtime.ts` (`transformScript`) | How an action script's `export default` is loaded |
 | `src/routes/memory/public-read.ts` (`registerPublicReadRoute`) | Public memory read route `GET /v1/memory/:gaii/:key` (no auth) |
 | `src/static/sdk-libs/data/index.js` (`get`, `getPublic`) | `AIMEAT.data.get()` with its creator fallback, and `AIMEAT.data.getPublic()` |

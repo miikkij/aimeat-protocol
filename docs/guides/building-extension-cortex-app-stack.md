@@ -928,7 +928,7 @@ When starting a new ext+cortex+app stack:
   Classic app-building track, `GET /v1/prompts/build-app`, serves the same text
 - `aimeat/src/routes/agent-tasks.ts`: every task API endpoint, listed in
   its header
-- `aimeat/src/services/extension/ctx-contract.ts`: what `ctx` contains,
+- `aimeat/src/services/extension-record/ctx-contract.ts`: what `ctx` contains,
   member by member
 
 ---

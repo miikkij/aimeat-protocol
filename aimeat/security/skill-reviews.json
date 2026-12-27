@@ -496,10 +496,11 @@
       "watches": [
         "aimeat/src/services/ai-record/gen-rules.ts",
         "aimeat/src/services/ai/gen-rules-store.ts",
+        "aimeat/src/services/ai-provenance/arrival-rules.ts",
         "aimeat/src/routes/ai-gen-rules.ts",
         "aimeat/src/services/ai/image.ts"
       ],
-      "digest": "sha256:43537c116b365b2d336ffb47"
+      "digest": "sha256:fa56052578d2e0d114b5a3cf"
     },
     "node:aimeat-app-payments": {
       "reviewedOn": "2026-12-27",
@@ -543,13 +544,15 @@
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
+        "aimeat/src/services/extension-record/limits.ts",
+        "aimeat/src/services/extension-record/ctx-contract.ts",
         "aimeat/src/services/extension/manifest.ts",
         "aimeat/src/services/extension-access/paywall.ts",
         "aimeat/src/routes/extensions/crud.ts",
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:7a68d4ab955c8154c463240e"
+      "digest": "sha256:898d4ea44896e2547d8ee5e7"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-27",
@@ -591,12 +594,14 @@
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
+        "aimeat/src/services/extension-record/limits.ts",
+        "aimeat/src/services/extension-record/ctx-contract.ts",
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/services/workspace-rows/row-service.ts",
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:92aecf5946b4a600aa9f109a"
+      "digest": "sha256:8018f10d1d518b208e7397ad"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-27",
@@ -1145,6 +1150,8 @@
     "node:aimeat-extension-builder": {
       "aimeat/src/services/builder/extension-prompt.ts": "e6da19066bee9a94",
       "aimeat/src/services/extension/ctx-contract.ts": "ce75cba4cd509cb4",
+      "aimeat/src/services/extension-record/limits.ts": "ba498637af2a9994",
+      "aimeat/src/services/extension-record/ctx-contract.ts": "a46fbc08e6694df4",
       "aimeat/src/services/extension/manifest.ts": "3079f881361be562",
       "aimeat/src/services/extension-access/paywall.ts": "8afa9b3f83591428",
       "aimeat/src/routes/extensions/crud.ts": "e348cac00b9cf966",
@@ -1190,6 +1197,8 @@
       "aimeat/src/models/app-tool-schemas.ts": "e2fe82d7c44e37c8",
       "aimeat/src/commerce/app-tool-catalog.ts": "32b7060a134f1882",
       "aimeat/src/services/extension/ctx-contract.ts": "ce75cba4cd509cb4",
+      "aimeat/src/services/extension-record/limits.ts": "ba498637af2a9994",
+      "aimeat/src/services/extension-record/ctx-contract.ts": "a46fbc08e6694df4",
       "aimeat/src/services/connect-tunnel/push.ts": "f99e5f9488bac23f",
       "aimeat/src/services/workspace-rows/row-service.ts": "0fd0a58877ad81d1",
       "aimeat/src/services/refinery/pipeline.ts": "63a91e58be98ef8e",
@@ -1219,6 +1228,7 @@
     "node:aimeat-gen-rules": {
       "aimeat/src/services/ai-record/gen-rules.ts": "7801657bdc03d1f9",
       "aimeat/src/services/ai/gen-rules-store.ts": "1f22aaf79290c3b7",
+      "aimeat/src/services/ai-provenance/arrival-rules.ts": "f2f4725a44a5ef6c",
       "aimeat/src/routes/ai-gen-rules.ts": "45c8fa8d1a3dfc17",
       "aimeat/src/services/ai/image.ts": "981cbda094c1cc8b"
     },

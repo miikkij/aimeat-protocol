@@ -18,7 +18,7 @@
  *   skill ships with every installation and seeds by hash (services/skill/seeds.ts).
  *
  *   WHAT IT MUST AGREE WITH. services/builder/extension-prompt.ts (the canonical table it points
- *   to), services/extension/ctx-contract.ts (ctx members), services/extension/manifest.ts (manifest
+ *   to), services/extension-record/ctx-contract.ts (ctx members), services/extension/manifest.ts (manifest
  *   validation, tollMorsels, commercial, the 4.0.0 refusal of payMorsels), routes/extensions/
  *   paywall.ts and pacing.ts (who pays what per call), routes/extensions/crud.ts and instances.ts
  *   (install, PUT redeploy, instances), services/extension/schedules.ts (schedule fields),
