@@ -6,7 +6,8 @@
  *
  *   WHAT THIS PINS (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  *   - The TLS probe tells a TLS edge that accepts X25519MLKEM768 from one that offers X25519 only,
- *     over real handshakes, and says nothing for an http base address.
+ *     over real handshakes, and says nothing for an http base address. The edges here have a
+ *     self-signed certificate, which does not hide the answer; an edge without TLS 1.3 refuses.
  *   - The block names both node keys, HS512 for the node's own tokens, the pinned and unpinned peers,
  *     and is `watch` with a sentence for an edge that refuses the group. A peer still on Ed25519 is a
  *     note and leaves the zone healthy: only the peer's own update changes it.
@@ -14,11 +15,12 @@
  *     leaves an inactive peer out. PostgreSQL runs when DATABASE_URL is set, SQLite always.
  * @usage cd aimeat && pnpm exec vitest run test/unit/pqc-crypto-posture.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-27 — An edge with TLS 1.2 alone, also one with an RSA key exchange, refuses the group.
  *   v1.1.0 — 2026-12-03 — A peer still on Ed25519 is a note, not watch.
  *   v1.0.0 — 2026-12-03 — Initial (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createServer, type Server } from 'node:tls';
+import { createServer, type Server, type TlsOptions } from 'node:tls';
 import type { AddressInfo } from 'node:net';
 import { rmSync, existsSync } from 'node:fs';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
@@ -35,8 +37,8 @@ const certPem = `-----BEGIN CERTIFICATE-----\n${FAKE_IDP.cert.match(/.{1,64}/g)!
 const servers: Server[] = [];
 
 /** A TLS server that offers the given groups; answers its https base address. */
-async function edge(groups: string): Promise<string> {
-  const s = createServer({ key: FAKE_IDP.key, cert: certPem, ecdhCurve: groups }, (sock) => sock.end());
+async function edge(groups: string, extra: TlsOptions = {}): Promise<string> {
+  const s = createServer({ key: FAKE_IDP.key, cert: certPem, ecdhCurve: groups, ...extra }, (sock) => sock.end());
   await new Promise<void>(r => s.listen(0, '127.0.0.1', () => r()));
   servers.push(s);
   return `https://127.0.0.1:${(s.address() as AddressInfo).port}`;
@@ -54,7 +56,20 @@ describe('the TLS probe', () => {
 
   it('an edge that offers X25519 only answers hybrid: false', async () => {
     const r = await probeHybridKeyExchange(await edge('X25519'));
-    expect(r.hybrid).toBe(false);
+    expect(r).toMatchObject({ hybrid: false, group: null, reason: 'refused' });
+  });
+
+  it('an edge with TLS 1.2 alone refuses, also when its key exchange is RSA and names no group', async () => {
+    for (const extra of [{ maxVersion: 'TLSv1.2' }, { maxVersion: 'TLSv1.2', ciphers: 'AES128-GCM-SHA256' }] as TlsOptions[]) {
+      const r = await probeHybridKeyExchange(await edge('X25519MLKEM768:X25519', extra));
+      expect(r).toMatchObject({ hybrid: false, group: null, reason: 'refused' });
+    }
+  });
+
+  it('an address that does not answer is unreachable, not refused', async () => {
+    const base = await edge('X25519');
+    await new Promise<void>(r => servers.pop()!.close(() => r()));
+    expect(await probeHybridKeyExchange(base)).toMatchObject({ hybrid: null, reason: 'unreachable' });
   });
 
   it('an http base address is not asked', async () => {

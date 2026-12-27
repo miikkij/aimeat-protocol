@@ -20,6 +20,8 @@
  * @structure KeyExchangeProbe · probeHybridKeyExchange(baseUrl) · PostQuantumPosture · buildPostQuantumPosture(config, storage)
  * @usage const pq = await buildPostQuantumPosture(config, storage);
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The probe leaves certificate checking on: a certificate error comes after the
+ *     key exchange, so it answers `accepted` (code scanning 1982).
  *   v1.1.0 — 2026-12-03 — A peer still on Ed25519 alone is a note (`notes`) and leaves the zone healthy.
  *   v1.0.0 — 2026-12-03 — Initial (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  */
@@ -69,9 +71,9 @@ export async function probeHybridKeyExchange(baseUrl: string, now = Date.now()):
   if (kept && now - Date.parse(kept.checked_at) < PROBE_TTL_MS) return kept;
   const port = Number(url.port || 443);
   const answer = await new Promise<KeyExchangeProbe>((resolve) => {
-    // Only the key exchange is asked, and nothing is sent: the certificate is the TLS edge's own
-    // question, which a browser answers, so a self-signed or expired one does not hide the answer here.
-    const socket = connect({ host: url.hostname, port, servername: url.hostname, ecdhCurve: HYBRID_GROUP, timeout: 5_000, rejectUnauthorized: false }, () => {
+    // Only the key exchange is asked, and nothing is sent. The group exists in TLS 1.3 alone, so an
+    // older version is not offered: it could complete with an RSA key exchange and no group at all.
+    const socket = connect({ host: url.hostname, port, servername: url.hostname, ecdhCurve: HYBRID_GROUP, minVersion: 'TLSv1.3', timeout: 5_000 }, () => {
       const info = socket.getEphemeralKeyInfo() as { name?: string };
       socket.end();
       const hybrid = info.name === HYBRID_GROUP;
@@ -79,8 +81,15 @@ export async function probeHybridKeyExchange(baseUrl: string, now = Date.now()):
     });
     socket.on('timeout', () => { socket.destroy(); resolve({ host: key, hybrid: null, group: null, reason: 'unreachable', detail: 'The address did not answer within 5 seconds.', checked_at: checkedAt }); });
     socket.on('error', (err: Error & { code?: string }) => {
-      // A handshake failure is the edge refusing the group; anything else is an address that did not answer.
-      const refused = /handshake failure|alert number 40|no shared group|NO_SUITABLE_KEY_SHARE/i.test(err.message);
+      // Node checks the certificate when the handshake is complete, and the hybrid group was the only one
+      // offered: an edge with a self-signed or expired certificate has accepted the group.
+      if (socket.authorizationError) {
+        resolve({ host: key, hybrid: true, group: HYBRID_GROUP, reason: 'accepted', detail: null, checked_at: checkedAt });
+        return;
+      }
+      // A handshake failure is the edge refusing the group, and a protocol version alert is an edge
+      // without TLS 1.3; anything else is an address that did not answer.
+      const refused = /handshake failure|alert number 40|no shared group|NO_SUITABLE_KEY_SHARE|alert protocol version|alert number 70/i.test(err.message);
       resolve({ host: key, hybrid: refused ? false : null, group: null, reason: refused ? 'refused' : 'unreachable', detail: err.message.slice(0, 200), checked_at: checkedAt });
     });
   });
