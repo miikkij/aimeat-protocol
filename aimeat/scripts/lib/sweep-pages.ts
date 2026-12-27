@@ -15,6 +15,7 @@
  *   const pages = await pageList({ base, signedIn: true, only: '' });
  *   const last = trackRequests(page); await page.goto(url); await settle(page, last);
  * @version-history
+ *   v1.1.1 — 2026-12-27 — settle() names the page types it reads, so a test can import it.
  *   v1.1.0 — 2026-12-23 — The three static front pages are in the list: the sandbox serves the web app's
  *     own front page, so a defect on the others was seen only in production.
  *   v1.0.0 — 2026-12-20 — Moved from scripts/safari-sweep.ts v1.0.1. One change on top of the move:
@@ -140,16 +141,22 @@ export async function closeAfterRenewal(page: Page): Promise<void> {
 /** The loading marks the views draw while they wait (the spinner, the poster's loading line). */
 const LOADING = '.spinner, .loading-mark, .loading-text, [aria-busy="true"]';
 
+/** What settle() reads in the page. The scripts and tests compile without the browser's types. */
+interface PageDocument { body: { innerText: string } | null; querySelectorAll(sel: string): Iterable<{ offsetParent: unknown }> }
+
 export async function settle(page: Page, lastActivity: () => number, maxMs = 20000): Promise<void> {
   const end = Date.now() + maxMs;
   await page.waitForLoadState('load', { timeout: maxMs }).catch(() => {});
   let lastText = -1; let stableSince = Date.now();
   while (Date.now() < end) {
     await page.waitForTimeout(250);
-    const now = await page.evaluate((sel) => ({
-      text: (document.body?.innerText ?? '').length,
-      busy: [...document.querySelectorAll(sel)].some(e => (e as HTMLElement).offsetParent !== null),
-    }), LOADING).catch(() => ({ text: 0, busy: false }));
+    const now = await page.evaluate((sel) => {
+      const { document } = globalThis as unknown as { document: PageDocument };
+      return {
+        text: (document.body?.innerText ?? '').length,
+        busy: [...document.querySelectorAll(sel)].some(e => e.offsetParent !== null),
+      };
+    }, LOADING).catch(() => ({ text: 0, busy: false }));
     if (now.text !== lastText) { lastText = now.text; stableSince = Date.now(); }
     if (!now.busy && Date.now() - lastActivity() >= 800 && Date.now() - stableSince >= 1500) break;
   }
@@ -171,7 +178,7 @@ export async function signInContext(context: BrowserContext, engine: string, bas
   const last = trackRequests(page);
   await page.goto(`${base}/v1/home`, { waitUntil: 'domcontentloaded' });
   await settle(page, last);
-  await page.evaluate(() => (window as unknown as { AIMEAT?: { auth?: { showLoginModal?: (o: object) => void } } }).AIMEAT?.auth?.showLoginModal?.({}));
+  await page.evaluate(() => (globalThis as unknown as { AIMEAT?: { auth?: { showLoginModal?: (o: object) => void } } }).AIMEAT?.auth?.showLoginModal?.({}));
   await page.fill('#aimeat-username', account.user);
   await page.fill('#aimeat-password', account.password);
   await page.click('#aimeat-go-btn');

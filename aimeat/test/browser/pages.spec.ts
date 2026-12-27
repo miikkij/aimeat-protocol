@@ -13,11 +13,15 @@
  *   What a page does is verified in a browser when it is built (skill aimeat-frontend-verify).
  * @structure EXPECTED · troubles() · restOf() · openEach() · openTabs() · the tests
  * @version-history
+ *   v1.1.1 — 2026-12-27 — A page is at rest when nothing on it loads and its text stands still (settle, from the
+ *     accessibility sweep). Playwright's `networkidle` ended while a slow page had asked for a sixth of its
+ *     files, and did not end at all on a page that reads its data again while the other paths write.
  *   v1.1.0 — 2026-12-26 — Every tab of Settings & Controls and every admin page, from the registries. A
  *     page also fails on an error it shows or caught, and on a part that is still loading.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { Page } from '@playwright/test';
+import { settle, trackRequests } from '../../scripts/lib/sweep-pages.js';
 import { expect, newOwner, OPERATOR, signedIn, test, visitor, WEB } from './kit.js';
 import { registeredTabs, sectionOwners, type Tab, type View } from './registry.js';
 
@@ -56,8 +60,8 @@ function troubles(page: Page): string[] {
 
 /** Wait until the page is at rest, and give what is wrong on it then: a part that never finished loading,
  *  an error the page shows, and the errors it caught without showing them (public/js/swallowed.js). */
-async function restOf(page: Page): Promise<string[]> {
-    await page.waitForLoadState('networkidle');
+async function restOf(page: Page, lastRequest: () => number): Promise<string[]> {
+    await settle(page, lastRequest, 40_000);
     // The loading line, the spinner and a busy part (components/Note.js, css/components/loading-mark.css).
     const loading = page.locator('.loading-mark, .spinner, .loading-text, [aria-busy="true"]').filter({ visible: true });
     const done = await loading.first().waitFor({ state: 'hidden' }).then(() => true, () => false);
@@ -76,12 +80,13 @@ async function restOf(page: Page): Promise<string[]> {
  *  `judge` adds what the caller finds wrong on the page that is open. */
 async function openEach(page: Page, paths: string[], judge: (path: string) => Promise<string[]> = async () => []): Promise<string[]> {
     const found = troubles(page);
+    const lastRequest = trackRequests(page);
     const wrong: string[] = [];
     for (const path of paths) {
         found.length = 0;
         await page.goto(path);
         const headed = await expect(page.getByRole('heading', { level: 1 }).first()).not.toBeEmpty().then(() => true, () => false);
-        const lines = [...(headed ? [] : ['the page has no heading']), ...await restOf(page), ...await judge(path), ...found];
+        const lines = [...(headed ? [] : ['the page has no heading']), ...await restOf(page, lastRequest), ...await judge(path), ...found];
         wrong.push(...lines.filter(line => !EXPECTED[path]?.some(answer => answer.test(line))).map(line => `${path}: ${line}`));
     }
     return wrong;
