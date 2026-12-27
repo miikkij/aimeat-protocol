@@ -22,14 +22,18 @@
  *   (matters-read.ts sameAccount): that counts only where the person was a member, because elsewhere it can
  *   be somebody else's name.
  *
- *   A record in the deleted-memory bin and every kept earlier version follow the same rule, because a restore
- *   brings them back. The record stays in the bin and ends there when it would have ended.
+ *   A record in the deleted-memory bin, an archived one and every kept earlier version follow the same rule,
+ *   because each can be brought back. The record stays in the bin and ends there when it would have ended, and
+ *   an archived team stays archived. Every copy of the team record is rewritten: a copy that an admin holds
+ *   decides nothing now, and it can count when that admin becomes a lead.
  *
  *   Called twice by services/owner: in the erasure's transaction, and after the commit up to a line, for
  *   what another request wrote meanwhile (owner/internal/erasure-sweeps.ts).
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, pseudonym);
  * @version-history
+ *   v1.5.0 — 2026-12-27 — An archived team too, and every stored copy of a team record and an onboarding record,
+ *     each rewritten where it is with its time kept (security review portion 80).
  *   v1.4.0 — 2026-12-27 — The records in the bin, a deleted team record and onboarding record included, and every
  *     kept version, also past the newest 200 (security review portion 80).
  *   v1.3.0 — 2026-12-26 — The work records of the team that others wrote, and their earlier versions
@@ -44,14 +48,13 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { deletedMemoryPages, memoryVersionPages } from '../../storage/memory-pages.js';
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_WS, teamKitFor, teamTypeOf } from '../../data/team-kit.js';
-import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { renameInAiPermissions } from '../ai-permission/record.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
 import { keepDecisions, rewriteBinnedRow, rewriteRowOnVersion } from '../workspace/operations/place-files.js';
 import { literacyKey } from './onboarding.js';
 import { accountEndKey, addressOfEndKey, dropEndDay, holderOfAddress, holderOfDay } from './end-day.js';
 import { sameAccount } from './matters-read.js';
-import { asTeam, readTeamRecordWithVersion, teamOrganisms, teamRecordKey, updateTeamRecord, type TeamRecord } from './record.js';
+import { asTeam, readTeamRecordWithVersion, teamOrganisms, teamRecordKey, type TeamRecord } from './record.js';
 import { renameInUses } from './tools-store.js';
 
 /** The fields of these records whose value is an account or its principal. */
@@ -73,7 +76,7 @@ function renamer(is: (v: unknown) => boolean, pseudonym: string, line?: string):
   return value => walk(value) as typeof value;
 }
 
-/** Change the live team record in place: the names, and what would give the person something later. */
+/** Change a team record in place: the names, and what would give the person something later. */
 function forgetInTeam(team: TeamRecord, person: Person, days: string[], is: (v: unknown) => boolean, rename: Rename): void {
   const weekly = team.startWeekly;
   team.leadsPending = team.leadsPending.filter(p => !is(p.who));
@@ -117,39 +120,47 @@ export async function forgetPersonInTeams(
   };
   const live = new Set<string>();
   let changed = 0;
+  // One stored copy of a team record or an onboarding record, live, archived or in the bin. Answers the team it holds.
+  const forgetCopy = async (rec: MemoryRecord, rewrite: typeof rewriteRowOnVersion): Promise<TeamRecord | null> => {
+    const id = rec.key.split('.')[1] ?? '';
+    const team = rec.key === teamRecordKey(id) ? asTeam(rec.value) : null;
+    if (!team && rec.key !== literacyKey(id)) return null;
+    const days = team ? await daysByAddress(storage, id, team, person) : [];
+    const patchOf = (cur: MemoryRecord): { value: unknown } | null => {
+      const before = team ? asTeam(cur.value) : cur.value;
+      const next = team && before ? structuredClone(before as TeamRecord) : rename(before);
+      if (team && next) forgetInTeam(next as TeamRecord, person, days, is, rename);
+      return JSON.stringify(next) === JSON.stringify(before) ? null : { value: next };
+    };
+    if (patchOf(rec)) {
+      if (await rewrite(storage, rec, patchOf, [])) changed++;
+      else await mustBeDone(storage, rec, patchOf);
+    }
+    return team;
+  };
   for await (const { id } of teamOrganisms(storage, 'include')) {
-    const read = await readTeamRecordWithVersion(storage, id);
+    for (const rec of await storage.getMemoryByKeysAnyOwner([teamRecordKey(id), literacyKey(id)])) await forgetCopy(rec, rewriteRowOnVersion);
+    const read = await readTeamRecordWithVersion(storage, id, { archived: true });
     if (!read) continue;
     live.add(id);
-    const days = await daysByAddress(storage, id, read.team, person);
-    const next = structuredClone(read.team);
-    forgetInTeam(next, person, days, is, rename);
-    if (JSON.stringify(next) !== JSON.stringify(read.team)) {
-      if (!await updateTeamRecord(storage, config, id, t => forgetInTeam(t, person, days, is, rename))) throw new Error(`the team record of ${id} kept changing`);
-      changed++;
-    }
-    if (await forgetInOnboarding(storage, read.ownerGaii, id, rename)) changed++;
     changed += await work(id, read.team);
   }
   // A team record in the bin comes back with a restore, and its team with it: the work of a team that has no
   // other record is read by it.
   for await (const page of deletedMemoryPages(storage, { prefix: 'organism.' }, WORK_PAGE)) {
     for (const rec of page) {
+      const team = await forgetCopy(rec, rewriteBinnedRow);
       const id = rec.key.split('.')[1] ?? '';
-      const team = rec.key === teamRecordKey(id) ? asTeam(rec.value) : null;
-      if (!team && rec.key !== literacyKey(id)) continue;
-      const days = team ? await daysByAddress(storage, id, team, person) : [];
-      const patchOf = (cur: MemoryRecord): { value: unknown } | null => {
-        const before = team ? asTeam(cur.value) : cur.value;
-        const next = team && before ? structuredClone(before as TeamRecord) : rename(before);
-        if (team && next) forgetInTeam(next as TeamRecord, person, days, is, rename);
-        return JSON.stringify(next) === JSON.stringify(before) ? null : { value: next };
-      };
-      if (await rewriteBinnedRow(storage, rec, patchOf, [])) changed++;
       if (team && !live.has(id)) changed += await work(id, team);
     }
   }
   return changed + await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
+}
+
+/** A rewrite that did not happen: right when the record is gone or needs it no more, a failure otherwise. */
+async function mustBeDone(storage: Storage, rec: MemoryRecord, patchOf: (cur: MemoryRecord) => unknown): Promise<void> {
+  const now = await storage.getMemory(rec.ownerGaii, rec.key);
+  if (now && patchOf(now)) throw new Error(`the record ${rec.key} kept changing`);
 }
 
 /** The fields of a team's work records that say whose something is (data/team-kit.ts). */
@@ -187,10 +198,7 @@ async function forgetInWork(storage: Storage, prefixes: string[], names: (v: unk
   const forget = async (rec: MemoryRecord, rewrite: typeof rewriteRowOnVersion): Promise<void> => {
     if (patchOf(rec)) {
       if (await rewrite(storage, rec, patchOf, writes)) changed++;
-      else {
-        const now = await storage.getMemory(rec.ownerGaii, rec.key);
-        if (now && patchOf(now)) throw new Error(`the record ${rec.key} kept changing`);
-      }
+      else await mustBeDone(storage, rec, patchOf);
     }
     if (!rec.trackable) return;
     for await (const versions of memoryVersionPages(storage, rec.ownerGaii, rec.key, WORK_PAGE)) {
@@ -215,16 +223,5 @@ async function forgetInWork(storage: Storage, prefixes: string[], names: (v: unk
       await decided();
     }
   }
-  return changed;
-}
-
-/** Who went through the team's guide, and who answered the question about AI tools. */
-async function forgetInOnboarding(storage: Storage, holder: string, orgId: string, rename: Rename): Promise<boolean> {
-  let changed = false;
-  await updateRecord<unknown>(storage, holder, literacyKey(orgId), v => v, cur => {
-    const next = rename(cur);
-    changed = !!cur && JSON.stringify(next) !== JSON.stringify(cur);
-    return changed ? next : UNCHANGED;
-  }, { tag: 'team-ai-literacy' });
   return changed;
 }

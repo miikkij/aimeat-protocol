@@ -17,6 +17,7 @@
  *   Runs on SQLite in memory, and on PostgreSQL too when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/place-held-erasure.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The organism's own records, also in an archived organism (security review portion 80).
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,6 +27,8 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
+import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
+import { readOrganismMetaCopy } from '../../src/services/place/record-helpers.js';
 import { placeKeyOf, scrubIdentities } from '../../src/services/workspace/place-held.js';
 import { readWorkspaceMetaRecord, findWorkspaceRegistration } from '../../src/services/place/meta-read.js';
 import { organismNamespace } from '../../src/services/place/own-namespace.js';
@@ -149,6 +152,22 @@ describe.each(names)('%s: history and files at an erasure, and the organism\'s o
     expect(history.length).toBe(1);
     expect(history[0]?.value).toEqual({ n: 1 });
     expect(await s.listMemoryHistory(owner, tracked)).toEqual([]);
+  });
+
+  it.each([false, true])('the README the erased owner held becomes the organism\'s (archived: %s)', async archived => {
+    const s = providers.get(provider)!;
+    const { org, alice, bob } = await seed(s);
+    await s.setMemory({ key: `organism.${org}.meta.readme`, ownerGaii: `${alice}@${NODE}`, value: { text: 'What we do.' }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now });
+    const by = (name: string) => ({ principal: `${name}@${NODE}`, ownerName: name, roles: ['owner'], scopes: [] });
+    if (archived) expect(await organismArchiveOp({ storage: s, config: CONFIG }, by(alice), org, 'archive', { level: 'organism' })).toMatchObject({ ok: true });
+    await eraseOwner(s, NODE, alice, CONFIG);
+    if (archived) {
+      expect(await readOrganismMetaCopy(s, org, 'meta.readme')).toBeNull();
+      const seat = (await s.getMembership(org, bob))!;
+      await s.updateMembership(seat.id, { role: 'creator' });
+      expect(await organismArchiveOp({ storage: s, config: CONFIG }, by(bob), org, 'unarchive', { level: 'organism' })).toMatchObject({ ok: true });
+    }
+    expect(await readOrganismMetaCopy(s, org, 'meta.readme')).toMatchObject({ ownerGaii: organismNamespace(org), value: { text: 'What we do.' } });
   });
 
   it('what the organism holds from an earlier leave loses the name in the bin and in every kept version', async () => {

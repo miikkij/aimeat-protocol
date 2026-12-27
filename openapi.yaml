@@ -24042,7 +24042,7 @@ paths:
         where it is decided, and asking again files no second approval. The lead's approval
         (`POST /v1/organisms/{id}/approvals/{aid}`) makes the change; no new call is needed. When the
         owner chose another place meanwhile, that approval answers 409 WORKPLACE_CHANGED. A place in
-        the same team does not wait.
+        the same team does not wait. An archived team holds such a move too.
       tags:
         - Agents
       security:
@@ -24064,6 +24064,7 @@ paths:
         '400': { description: "No organism_id or workspace_id, or not an agent name" }
         '403': { description: "An app's session, or the move waits for a lead of the agent's present team (TEAM_APPROVAL_REQUIRED, or TEAM_APPROVAL_DECLINED after a no). `details`: approval_id, organism_id, status, decide_url, retry, team." }
         '404': { description: "No such agent on this account, no such organism the owner is a member of, or no such workspace in it" }
+        '409': { description: "WORKPLACE_CHANGED: the place was changed at the same moment on every attempt, so nothing was changed here. Never the owner's own change." }
     delete:
       operationId: clearAgentWorkplace
       summary: Keep an agent's finished work in its own memory again
@@ -24080,6 +24081,7 @@ paths:
         '200': { description: 'Done. `data.workplace` is null.' }
         '403': { description: "An app's session, or the change waits for a lead of the agent's present team (TEAM_APPROVAL_REQUIRED, TEAM_APPROVAL_DECLINED), with the same `details` as the PUT." }
         '404': { description: No such agent on this account }
+        '409': { description: "WORKPLACE_CHANGED, as the PUT answers it." }
 
   /v1/home/state:
     get:
@@ -26281,7 +26283,8 @@ paths:
         answer the same. A write of a team's record (`organism.{id}.meta.team`) that turns the team's
         approval gate off, made by anything but a person signed in, waits for one of the team's leads:
         403 TEAM_APPROVAL_REQUIRED with the approval in `details`, on every write of a record and on a
-        restore, as `aimeat_team_setup` answers.
+        restore, as `aimeat_team_setup` answers. So does such a write of an admin's own copy, which counts
+        once that admin is a lead.
       tags: [Memory]
       security:
         - BearerAuth: []

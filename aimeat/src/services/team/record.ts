@@ -18,6 +18,8 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.6.0 — 2026-12-27 — readTeamRecordWithVersion takes `archived`: the record of an archived team
+ *     (security review portion 80).
  *   v1.5.2 — 2026-12-26 — storedTeamGateOn: whether a value written as the team record leaves the approval
  *     gate on (gate-hold.ts; security review portion 80).
  *   v1.5.1 — 2026-12-26 — unitAnswers: the lead's latest answer to each decision of the unit
@@ -173,10 +175,10 @@ export function teamContextKey(orgId: string, sharedWs: string): string {
  * records keeps its oldest copy (`legacyOldest`); any other organism has a team record only from an
  * owner, so an admin's copy in it is never read as one.
  */
-async function findRecord(storage: Storage, orgId: string): Promise<MemoryRecord | null> {
+async function findRecord(storage: Storage, orgId: string, archived: boolean): Promise<MemoryRecord | null> {
     const organism = await storage.getOrganism(orgId);
     const legacyOldest = TEAM_ORGANISM_TYPES.has(String(organism?.type ?? ''));
-    return readOrganismMetaCopy(storage, orgId, 'meta.team', { writers: 'owners', legacyOldest });
+    return readOrganismMetaCopy(storage, orgId, 'meta.team', { writers: 'owners', legacyOldest, archived });
 }
 
 /** The longest team name a setup stores (setup.ts), and the longest one read from any record. */
@@ -223,9 +225,14 @@ export function oneLine(raw: unknown, max: number): string {
     return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
-/** The team record of an organism with its version, or null when the organism is not a team. */
-export async function readTeamRecordWithVersion(storage: Storage, orgId: string): Promise<{ team: TeamRecord; version: number; ownerGaii: string } | null> {
-    const rec = await findRecord(storage, orgId);
+/**
+ * The team record of an organism with its version, or null when the organism is not a team. An archived team
+ * answers null too, unless `archived` asks for its record.
+ */
+export async function readTeamRecordWithVersion(
+    storage: Storage, orgId: string, opts: { archived?: boolean } = {},
+): Promise<{ team: TeamRecord; version: number; ownerGaii: string } | null> {
+    const rec = await findRecord(storage, orgId, opts.archived === true);
     const team = rec ? asTeam(rec.value) : null;
     return rec && team ? { team, version: rec.version ?? 1, ownerGaii: rec.ownerGaii } : null;
 }

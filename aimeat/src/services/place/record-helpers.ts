@@ -11,6 +11,8 @@
  *   revertRecordToDraft · readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy · MetaCopyOptions
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
+ *   2026-12-27 — readOrganismMetaCopy takes `archived`: the copy that counted when the organism was archived,
+ *     for an erasure, a departure and the team's gate (security review portion 80).
  *   2026-12-23 — revertRecordToDraft names the two records, for the content risk entry of the draft
  *     (security review portion 41).
  *   2026-12-11 — readOrganismMetaCopy takes `writers: 'owners'` for a record only an owner decides (the
@@ -185,8 +187,15 @@ export async function readOrganismMetaValue(
 export async function readOrganismMetaCopy(
     storage: Storage, organismId: string, rel: string, opts: MetaCopyOptions = {},
 ): Promise<MemoryRecord | null> {
+    const live = await countingCopy(storage, organismId, rel, opts, 'exclude');
+    return live || !opts.archived ? live : countingCopy(storage, organismId, rel, opts, 'only');
+}
+
+async function countingCopy(
+    storage: Storage, organismId: string, rel: string, opts: MetaCopyOptions, archived: 'exclude' | 'only',
+): Promise<MemoryRecord | null> {
     const key = `organism.${organismId}.${rel}`;
-    const { items } = await storage.listAllMemory({ prefix: key, limit: ORGANISM_CONFIG_COPIES });
+    const { items } = await storage.listAllMemory({ prefix: key, limit: ORGANISM_CONFIG_COPIES, archived });
     const owners: MemoryRecord[] = [];
     const admins: MemoryRecord[] = [];
     const held: MemoryRecord[] = [];
@@ -247,8 +256,10 @@ export async function readOrganismMetaCopy(
  * an owner's copy under their own account (never an agent's), then the organism's own.
  * `legacyOldest`, with `owners`: the organism is of a kind that has such a record, so when neither
  * exists the oldest copy counts (see readOrganismMetaCopy).
+ * `archived`: when no live copy counts, the archived one that does, by the same rule. Archiving an organism
+ * archives its records too, and the default reads none of them.
  */
-export interface MetaCopyOptions { writers?: 'managers' | 'owners'; legacyOldest?: boolean }
+export interface MetaCopyOptions { writers?: 'managers' | 'owners'; legacyOldest?: boolean; archived?: boolean }
 
 /** How many copies of an organism's meta.config are read: one per creator, admin or their agent. */
 const ORGANISM_CONFIG_COPIES = 100;

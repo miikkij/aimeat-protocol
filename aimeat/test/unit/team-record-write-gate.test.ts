@@ -8,10 +8,12 @@
  *
  *   Usage: the lead in person is immediate; an agent's write that leaves the gate on lands; an agent's
  *   own copy, which decides nothing, lands; after a lead's yes the same write lands.
- *   Attack: the gate off in the value, a value that is no team record, a lifetime.
+ *   Attack: the gate off in the value, a value that is no team record, a lifetime; a copy an admin's agent
+ *   leaves for the day that admin is a lead; a delete of the record while the team is archived.
  *   Edge: a restore of a co-lead's older copy; an entry a batch skips asks nobody.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-record-write-gate.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — An admin's copy, and the delete of an archived team's record (security review portion 80).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 80).
  */
 import type { Request } from 'express';
@@ -19,9 +21,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { batchWriteAsks } from '../../src/routes/memory/batch-guards.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { readerFor } from '../../src/services/classification/reader.js';
-import { restoreMemoryRecord } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory/bin.js';
 import { patchMemoryRecord, type MemoryPatchInput } from '../../src/services/memory-patch/patch.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
+import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
 import { addOrganismOwner } from '../../src/services/organism/ownership.js';
 import { readTeamRecord, teamRecordKey } from '../../src/services/team/record.js';
 import { makeTeamWorld, type TeamWorld } from '../helpers/team-world.js';
@@ -109,6 +112,46 @@ describe('a write of the team record that turns the approval gate off', () => {
     expect(await restore('agent')).toMatchObject(REQUIRED);
     expect(await w.storage.getMemory(w.ghii('alice'), key)).toBeNull();
     expect(await restore('person')).toMatchObject({ ok: true });
+  });
+
+  it('by an admin\'s agent on the admin\'s own copy waits too, because the copy decides once the admin is a lead', async () => {
+    await w.join(team, 'alice', 'bob');
+    const { value } = await copyOf('alice');
+    const own = (by: 'person' | 'agent', off: boolean) => writeMemoryRecord(w.deps, {
+      principal: by === 'agent' ? agentOf('bob') : w.ghii('bob'), targetGaii: w.ghii('bob'), scopes: by === 'agent' ? SCOPES : [], roles: [by === 'agent' ? 'agent' : 'owner'],
+    }, { key, value: { ...(value as Value), ...(off ? { approvalGate: false } : {}) }, visibility: 'private', pipeline: 'rest.memory' });
+    // A plain member writes no copy of the record at all.
+    expect(await own('agent', true)).toMatchObject({ ok: false });
+    expect(await w.storage.getMemory(w.ghii('bob'), key)).toBeNull();
+
+    await w.storage.updateMembership((await w.storage.getMembership(team, 'bob'))!.id, { role: 'admin' });
+    expect(await own('agent', true)).toMatchObject(REQUIRED);
+    expect(await asked()).toEqual([['team:gate-off', 'pending']]);
+    // Use kept: a copy that leaves the gate on lands, and the admin in person asks nobody.
+    expect(await own('agent', false)).toMatchObject({ ok: true });
+    expect(await addOrganismOwner(w.storage, w.config, (await w.storage.getOrganism(team))!, 'bob', { seatNonMember: true })).toMatchObject({ ok: true });
+    expect(await gate()).toBe(true);
+    expect(await own('person', true)).toMatchObject({ ok: true });
+  });
+
+  it('a delete of the record of an archived team waits, and the team comes back with its gate', async () => {
+    const caller = (by: 'person' | 'agent') => ({
+      principal: by === 'agent' ? agentOf('alice') : w.ghii('alice'), ownerName: 'alice', roles: [by === 'agent' ? 'agent' : 'owner'], scopes: by === 'agent' ? SCOPES : [],
+    });
+    const drop = (by: 'person' | 'agent', k = key) => { const { principal, ...c } = caller(by); return deleteMemoryRecord(w.deps, { ...c, caller: principal, key: k, ownerScope: true }); };
+    const other = `organism.${team}.meta.readme`;
+    const live = await copyOf('alice');
+    await w.storage.setMemory({ ...live, key: other, value: { text: 'x' }, version: 1 });
+    expect(await organismArchiveOp(w.deps, caller('agent'), team, 'archive', { level: 'organism' })).toMatchObject({ ok: true });
+    expect(await drop('agent')).toMatchObject(REQUIRED);
+    // Use kept: every other record of an archived team, as before.
+    expect(await drop('agent', other)).toMatchObject({ ok: true });
+    expect(await asked()).toEqual([['team:delete', 'pending']]);
+    expect(await organismArchiveOp(w.deps, caller('agent'), team, 'unarchive', { level: 'organism' })).toMatchObject({ ok: true });
+    expect(await readTeamRecord(w.storage, team)).not.toBeNull();
+    expect(await gate()).toBe(true);
+    expect(await organismArchiveOp(w.deps, caller('person'), team, 'archive', { level: 'organism' })).toMatchObject({ ok: true });
+    expect(await drop('person')).toMatchObject({ ok: true });
   });
 
   it('as an entry of a batch: refused in its own words, and an entry that is skipped asks nobody', async () => {

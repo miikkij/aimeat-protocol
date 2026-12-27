@@ -4810,9 +4810,10 @@
       "reads": {
         "getMemory": 1,
         "listAllMemory": 1,
-        "deletedMemoryPages": 2
+        "deletedMemoryPages": 2,
+        "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Written 2026-12-27 (security review portion 80), the node's own read: at an account's erasure the work records of every team, the live ones and the ones in the bin, and a deleted team or onboarding record are read to put the pseudonym in the fields that name the account. Nothing is shown or sent."
+      "why": "Written 2026-12-27 (security review portion 80), the node's own read: at an account's erasure the work records of every team, the live ones and the ones in the bin, and every copy of a team or onboarding record, an archived or a deleted one too, are read to put the pseudonym in the fields that name the account. Nothing is shown or sent."
     },
     "src/services/team/handovers.ts": {
       "reads": {

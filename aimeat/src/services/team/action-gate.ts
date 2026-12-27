@@ -36,6 +36,8 @@
  *   const held = await teamDeleteGate(deps, { principal, roles }, keys);
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   2026-12-27 — A delete of an archived team's own record waits for a lead too: it ended the gate
+ *     (security review portion 80).
  *   2026-12-26 — The hold itself and the gate's own switch moved to gate-hold.ts, unchanged, where the
  *     memory writer asks them too (security review portion 80).
  *   2026-12-26 — teamAgentGate reads the workplace through readActiveWorkplace: a send or a payment of a
@@ -59,7 +61,7 @@ import { isOwnerInPerson, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { readActiveWorkplace } from '../agent/ties.js';
 import { agentActHold, type HeldTarget } from '../place/agent-policy.js';
 import { gateIn, TEAM_GATE_ACTIONS, type TeamGateCaller, type TeamGateRefusal } from './gate-hold.js';
-import { readTeamRecord, teamGateOn } from './record.js';
+import { readTeamRecordWithVersion, teamGateOn, teamRecordKey } from './record.js';
 
 export { TEAM_GATE_ACTIONS, teamGateOffGate, type TeamGateCaller, type TeamGateKind, type TeamGateRefusal } from './gate-hold.js';
 
@@ -76,12 +78,12 @@ const recordOf = (key: string) => key.replace(/\.(draft|latest|version\.\d+)$/, 
 const ORG_OF_KEY = /^organism\.([0-9a-fA-F-]{8,})\./;
 const WS_OF_KEY = /^organism\.[^.]+\.w\.([^.]+)\./;
 
-/** True when the organism is a team whose approval gate is on and the organism is live. */
-async function teamGateIsOn(storage: Storage, orgId: string): Promise<boolean> {
-    const team = await readTeamRecord(storage, orgId);
+/** True when the organism is a team whose approval gate is on and the organism is live, or archived with `archivedToo`. */
+async function teamGateIsOn(storage: Storage, orgId: string, archivedToo = false): Promise<boolean> {
+    const team = (await readTeamRecordWithVersion(storage, orgId, { archived: archivedToo }))?.team;
     if (!team || !teamGateOn(team)) return false;
     const organism = await storage.getOrganism(orgId);
-    return !!organism && !organism.archived;
+    return !!organism && (archivedToo || !organism.archived);
 }
 
 /** Items of a delete described per approval at most; the target stores how many there are. */
@@ -127,11 +129,13 @@ export async function teamDeleteGate(deps: Deps, caller: TeamGateCaller, keys: r
         // A delete in one workspace names it and what it removes, for the approval inbox to describe.
         const ws = oneWorkspaceOf(sorted);
         const target = deleteTargetOf(orgId, ws, sorted);
-        const held = await gateIn(deps, caller.principal, orgId, 'delete', sorted, what, ws && target ? { ws, target } : undefined);
+        // Without its record a team has no gate when it is brought back, so an archived team holds that delete.
+        const archivedToo = sorted.includes(teamRecordKey(orgId));
+        const held = await gateIn(deps, caller.principal, orgId, 'delete', sorted, what, ws && target ? { ws, target } : undefined, { archivedToo });
         if (held) return held;
         // A team whose gate is on decides its deletes through its leads, and one approval is asked
         // for one act: the agent policy is not asked a second time.
-        if (await teamGateIsOn(deps.storage, orgId)) continue;
+        if (await teamGateIsOn(deps.storage, orgId, archivedToo)) continue;
         // The organism's and the workspace's agent policy, after the team's: a delete is a high-risk
         // act and on the default always-ask list (services/place/agent-policy.ts). One approval
         // per workspace the keys lie in; keys outside a workspace take the organism's policy.

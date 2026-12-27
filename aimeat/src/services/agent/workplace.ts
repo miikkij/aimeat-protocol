@@ -23,10 +23,12 @@
  *   The stored record and its read are services/agent/ties.ts; this file is the write and the step.
  *   The interfaces set and clear a workplace through services/team/workplace-gate.ts moveWorkplace,
  *   which asks the team's approval gate first.
- * @structure workplaceRefusal · setWorkplace · clearWorkplace · noteWorkplaceAsk · askedWorkplace ·
+ * @structure workplaceRefusal · workplaceVersion · WORKPLACE_MOVED · setWorkplace · clearWorkplace · noteWorkplaceAsk · askedWorkplace ·
  *   shareFinishedWork
  * @usage await setWorkplace({ config, storage }, caller, 'morning-news', { organismId, workspaceId });
  * @version-history
+ *   2026-12-27 — setWorkplace and clearWorkplace take the version that was read: an agent's change and an
+ *     approved one are made on it, so neither replaces a place the owner chose meanwhile (security review portion 80).
  *   2026-12-26 — workplaceRefusal: the checks of a set or a clear on their own, and the moves that wait
  *     for a team's lead kept in the record (security review portion 80, 80-7).
  *   2026-12-26 — shareFinishedWork asks the membership through readActiveWorkplace (ties.ts), which the
@@ -39,6 +41,7 @@
  *   v1.0.0 — 2026-10-11 — Initial (wish-agentista-sovellukseen-sovelluksen-teko-agentin-j-lkeen-ja-a,
  *     decision "From an agent to an app", ruling 4).
  */
+import { randomInt } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
@@ -120,10 +123,26 @@ export async function workplaceRefusal(
   return null;
 }
 
-/** Name the workspace an agent's finished work is shared with. */
+/**
+ * The version of an agent's workplace record as it is now, or null when there is none. Read before what a
+ * change is decided on, and given to setWorkplace or clearWorkplace.
+ */
+export async function workplaceVersion(storage: Storage, ownerGhii: string, agentName: string): Promise<number | null> {
+  return (await storage.getMemoryMeta(ownerGhii, workplaceKey(agentName)))?.version ?? null;
+}
+
+/** The refusal of a change whose record is not the one it was decided on any more. */
+export const WORKPLACE_MOVED = refuse(409, 'WORKPLACE_CHANGED',
+  'The agent\'s place was changed at the same moment, so nothing was changed here. Read where it works now, and ask again if the change is still wanted.');
+
+/**
+ * Name the workspace an agent's finished work is shared with. With `version` (workplaceVersion) the change
+ * is made only on the record that was read, and answers WORKPLACE_CHANGED otherwise. Without it the change
+ * stands over any other: the owner's own, in person.
+ */
 export async function setWorkplace(
   deps: Deps, caller: WorkplaceCaller, agentName: string,
-  place: { organismId: unknown; workspaceId: unknown },
+  place: { organismId: unknown; workspaceId: unknown }, version?: number | null,
 ): Promise<WorkplaceOutcome> {
   const refused = await workplaceRefusal(deps, caller, agentName, place);
   if (refused) return refused;
@@ -151,27 +170,39 @@ export async function setWorkplace(
   // SERVICE_OWNED_KEY_PREFIXES (utils/reserved-keys.ts), so every memory route refuses it for every
   // principal, and this service is the one writer. The record is a few ids, so the write service's
   // quota and stamping have nothing to count.
-  await deps.storage.setMemory({
+  const record: MemoryRecord = {
     key,
     ownerGaii: ownerGhii,
     value: value as unknown as Record<string, unknown>,
     visibility: 'owner',
     tags: [WORKPLACE_TAG],
     ttlHours: null,
-    version: (row?.version ?? 0) + 1,
+    // A record made again starts at a version of its own, so a change read from the deleted one does not match it.
+    version: row ? row.version + 1 : randomInt(1, 1_000_000_000),
     createdAt: row?.createdAt ?? now,
     updatedAt: now,
-  });
+  };
+  if (version === undefined) await deps.storage.setMemory(record);
+  else if (version === null) {
+    if (!await deps.storage.createMemoryIfAbsent(record)) return WORKPLACE_MOVED;
+  } else if (!await deps.storage.setMemoryIfVersion(record, version)) return WORKPLACE_MOVED;
   return { ok: true, workplace: value };
 }
 
-/** Back to the default: the agent's work stays in its own memory. Work already shared stays shared. */
-export async function clearWorkplace(deps: Deps, caller: WorkplaceCaller, agentName: string): Promise<WorkplaceOutcome> {
+/**
+ * Back to the default: the agent's work stays in its own memory. Work already shared stays shared.
+ * `version` as in setWorkplace.
+ */
+export async function clearWorkplace(deps: Deps, caller: WorkplaceCaller, agentName: string, version?: number | null): Promise<WorkplaceOutcome> {
   const refused = await ownAgent(deps, caller, agentName);
   if (refused) return refused;
   const ownerGhii = `${caller.ownerName}@${deps.config.nodeId}`;
+  // Cleared or chosen again since the caller read it: not this caller's change, also when nothing is set now.
+  if (version !== undefined && await workplaceVersion(deps.storage, ownerGhii, agentName) !== version) return WORKPLACE_MOVED;
   if (!(await readWorkplace(deps.storage, ownerGhii, agentName))) return { ok: true, workplace: null };
-  await deps.storage.deleteMemory(ownerGhii, workplaceKey(agentName), caller.principal);
+  const key = workplaceKey(agentName);
+  if (version === undefined) await deps.storage.deleteMemory(ownerGhii, key, caller.principal);
+  else if (version === null || !await deps.storage.deleteMemoryIfVersion(ownerGhii, key, version, caller.principal)) return WORKPLACE_MOVED;
   return { ok: true, workplace: null };
 }
 

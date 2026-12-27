@@ -15,6 +15,9 @@
  *   const held = await teamRecordWriteGate(deps, caller, { target, key, value, ttlHours });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.2.0 — 2026-12-27 — An archived team keeps its gate for the acts that end it: a move out, turning it off and
+ *     a delete of the team record. A copy of the record that an admin's agent writes with the gate off waits
+ *     too, because it decides once that admin is a lead (security review portion 80).
  *   v1.1.0 — 2026-12-26 — The kind `workplace` (workplace-gate.ts), whose change the decision itself runs.
  *   v1.0.0 — 2026-12-26 — Moved out of action-gate.ts unchanged, with teamRecordWriteGate: a write of the
  *     team record that turns the gate off, by anything but a person in person, waits for a lead as the
@@ -25,7 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import { isOwnerInPerson, localAccountOf } from '../../utils/gaii.js';
 import { siemEmit } from '../node-admin/siem-export.js';
 import { holdForApproval } from '../place/held-approval.js';
-import { readTeamRecord, readTeamRecordWithVersion, storedTeamGateOn, teamDisplayName, teamGateOn } from './record.js';
+import { readTeamRecordWithVersion, storedTeamGateOn, teamDisplayName, teamGateOn } from './record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export type TeamGateKind = 'delete' | 'send' | 'pay' | 'gate-off' | 'workplace';
@@ -53,14 +56,16 @@ export interface TeamGateRefusal {
 export async function gateIn(
     deps: Deps, principal: string, orgId: string, kind: TeamGateKind, parts: unknown, summary: string,
     extraArguments?: Record<string, unknown>,
-    // The endpoint that takes the decision makes the change itself, so the caller has nothing to repeat.
-    opts: { runsOnApproval?: boolean } = {},
+    // `runsOnApproval`: the endpoint that takes the decision makes the change itself, so the caller has nothing
+    // to repeat. `archivedToo`: an archived team holds the act as well. Set for what would end the gate, which
+    // anybody who may archive the team could otherwise do while it is archived, and bring it back without.
+    opts: { runsOnApproval?: boolean; archivedToo?: boolean } = {},
 ): Promise<TeamGateRefusal | null> {
     const { storage } = deps;
-    const team = await readTeamRecord(storage, orgId);
+    const team = (await readTeamRecordWithVersion(storage, orgId, { archived: opts.archivedToo }))?.team;
     if (!team || !teamGateOn(team)) return null;
     const organism = await storage.getOrganism(orgId);
-    if (!organism || organism.archived) return null;
+    if (!organism || (organism.archived && !opts.archivedToo)) return null;
     const action = TEAM_GATE_ACTIONS[kind];
     const name = teamDisplayName(team, null, organism.name);
     const where = `/v1/profile?tab=organisms&org=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(team.workspaces.waiting)}`;
@@ -87,7 +92,7 @@ export async function gateIn(
  * own permission. Null when the gate is off already or a lead approved this caller's ask.
  */
 export async function teamGateOffGate(deps: Deps, principal: string, orgId: string): Promise<TeamGateRefusal | null> {
-    return gateIn(deps, principal, orgId, 'gate-off', { approval_gate: false }, 'turn the team approval gate off');
+    return gateIn(deps, principal, orgId, 'gate-off', { approval_gate: false }, 'turn the team approval gate off', undefined, { archivedToo: true });
 }
 
 const TEAM_RECORD_KEY = /^organism\.([^.]+)\.meta\.team$/;
@@ -100,24 +105,28 @@ export interface TeamRecordWrite { target: string; key: string; value: unknown; 
 
 /**
  * The same hold for a write of the team record itself through memory. It asks only when the write would
- * turn the gate off: the copy that would be stored is one the team is read from, and it says the gate is
- * off, is no team record any more, or has a lifetime after which the team has no record. Every other
- * write of the record (a name, a last day) passes, and so does a copy that decides nothing.
+ * turn the gate off: the copy that would be stored is one the team is read from, or will be when the admin
+ * who holds it becomes a lead, and it says the gate is off, is no team record any more, or has a lifetime
+ * after which the team has no record. Every other write of the record (a name, a last day) passes, and so
+ * does a copy that decides nothing.
  */
 export async function teamRecordWriteGate(deps: Deps, caller: TeamGateCaller, write: TeamRecordWrite): Promise<TeamGateRefusal | null> {
     const orgId = TEAM_RECORD_KEY.exec(write.key)?.[1];
     if (!orgId || isOwnerInPerson({ roles: [...caller.roles] })) return null;
     if (storedTeamGateOn(write.value) && typeof write.ttlHours !== 'number') return null;
-    const live = await readTeamRecordWithVersion(deps.storage, orgId);
+    const live = await readTeamRecordWithVersion(deps.storage, orgId, { archived: true });
     if (!live || !teamGateOn(live.team)) return null;
-    if (live.ownerGaii !== write.target && !await decidesTheTeam(deps.storage, orgId, write.target)) return null;
+    if (live.ownerGaii !== write.target && !await mayDecideTheTeam(deps.storage, orgId, write.target)) return null;
     if (write.skipsExisting && await deps.storage.getMemoryMeta(write.target, write.key)) return null;
     return teamGateOffGate(deps, caller.principal, orgId);
 }
 
-/** Whether a new copy under `target` would be the team's record: an owner's own (place/record-helpers.ts readOrganismMetaCopy). */
-async function decidesTheTeam(storage: Storage, orgId: string, target: string): Promise<boolean> {
+/**
+ * Whether a copy under `target` is or can become the team's record: an owner's own decides
+ * (place/record-helpers.ts readOrganismMetaCopy), and an admin's does from the moment they are made an owner.
+ */
+async function mayDecideTheTeam(storage: Storage, orgId: string, target: string): Promise<boolean> {
     const account = target.includes('#') ? null : localAccountOf(target);
     const seat = account ? await storage.getMembership(orgId, account) : null;
-    return seat?.status === 'active' && seat.role === 'creator';
+    return seat?.status === 'active' && (seat.role === 'creator' || seat.role === 'admin');
 }

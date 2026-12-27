@@ -9,6 +9,8 @@
  *   the name is left as it was written.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-erasure.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-27 — An archived team, and a copy of the team record that decides nothing now
+ *     (security review portion 80).
  *   v1.2.0 — 2026-12-27 — The records in the bin, a deleted team record included, and every kept version of a
  *     record, also past the newest 200 (security review portion 80).
  *   v1.1.0 — 2026-12-26 — The work records that others wrote: whose they are, what stays, the line, an edit
@@ -22,11 +24,12 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
+import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { forgetPersonInTeams } from '../../src/services/team/erasure.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { literacyKey } from '../../src/services/team/onboarding.js';
-import { readTeamRecord, readTeamRecordWithVersion, updateTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord, readTeamRecordWithVersion, teamRecordKey, updateTeamRecord } from '../../src/services/team/record.js';
 import { memoryVersionPages } from '../../src/storage/memory-pages.js';
 import { usesOfTeam, writeUse } from '../../src/services/team/tools-store.js';
 
@@ -229,6 +232,38 @@ describe.each(names)('%s', (backend) => {
     expect(JSON.stringify([kept.team, kept.onboarding]).replaceAll(`what ${p.alice} wrote`, '')).not.toContain(p.alice);
     expect(kept.team).toMatchObject({ leadsPending: [{ who: 'dora' }], until: { 'account:dora': '2027-01-01' }, intake: { takes: `what ${p.alice} wrote`, receivers: [p.bob] } });
     expect((await read())['items/a.latest'].owner).toMatch(/^erased:/);
+  });
+
+  it('an archived team loses the name where it is, stays archived, and comes back without it', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const read = await work(s, p, id, { 'items/a.latest': { id: 'a', title: 'Order the parts', owner: p.alice } });
+    const holder = (await readTeamRecordWithVersion(s, id))!.ownerGaii;
+    const lead = { principal: p.bobGhii, ownerName: p.bob, roles: ['owner'], scopes: [] };
+    const archive = (action: 'archive' | 'unarchive') => organismArchiveOp({ storage: s, config }, lead, id, action, { level: 'organism' });
+    expect(await archive('archive')).toMatchObject({ ok: true });
+    const was = (await s.getMemory(holder, teamRecordKey(id)))!;
+    await eraseOwner(s, NODE, p.alice, config);
+    expect(await readTeamRecord(s, id), 'the team stays archived').toBeNull();
+    const now = (await s.getMemory(holder, teamRecordKey(id)))!;
+    expect({ ...now, value: null }).toEqual({ ...was, value: null, version: was.version + 1 });
+    expect(await archive('unarchive')).toMatchObject({ ok: true });
+    const kept = await everything(s, id);
+    expect(JSON.stringify([kept.team, kept.onboarding]).replaceAll(`what ${p.alice} wrote`, '')).not.toContain(p.alice);
+    expect(kept.team).toMatchObject({ leadsPending: [{ who: 'dora' }], until: { 'account:dora': '2027-01-01' }, intake: { takes: `what ${p.alice} wrote`, receivers: [p.bob] } });
+    expect((await read())['items/a.latest']).toMatchObject({ title: 'Order the parts', owner: expect.stringMatching(/^erased:/) as string });
+  });
+
+  it('a copy of the team record that decides nothing now loses the name too', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const live = (await s.getMemory((await readTeamRecordWithVersion(s, id))!.ownerGaii, teamRecordKey(id)))!;
+    await s.setMemory({ ...live, ownerGaii: `dora@${NODE}`, version: 1 });
+    await forgetPersonInTeams(s, config, { name: p.alice, ghii: p.aliceGhii }, 'erased:one');
+    const copy = (await s.getMemory(`dora@${NODE}`, teamRecordKey(id)))!;
+    expect(copy.value).toMatchObject({ until: { 'account:dora': '2027-01-01' }, intake: { receivers: [p.bob], by: 'erased:one' } });
   });
 
   it('a record that is restored beside the erasure loses the name as a live one', async () => {

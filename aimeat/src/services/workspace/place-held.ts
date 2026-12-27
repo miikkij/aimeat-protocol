@@ -42,6 +42,8 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-27 — organismMetaCounts reads an archived organism's records too: its team record, README and gates
+ *     went with the account or the role that held them (security review portion 80).
  *   2026-12-27 — An erasure reaches the organism's records in the bin (scrubPlaceWriter) and every kept version of a
  *     record, also past the newest 200 (scrubVersions; security review portion 80).
  *   2026-12-26 — The schema locks are handed over without reading their schemas (security review portion 72).
@@ -459,12 +461,13 @@ async function reassignToOrganism(storage: Storage, identity: string, ns: string
 /**
  * Whether `identity`'s copy of an organism-level meta record is the one its reader takes: the team
  * record by an owner's copy first (services/team/record.ts), its onboarding record where the team
- * record is held (services/team/onboarding.ts), every other one by readOrganismMetaCopy's default.
+ * record is held (services/team/onboarding.ts), every other one by readOrganismMetaCopy's default. In an
+ * archived organism it is the archived copy, which its reader takes again when the organism is brought back.
  */
 async function organismMetaCounts(storage: Storage, orgId: string, rel: string, identity: string): Promise<boolean> {
-  if (rel === 'meta.ai-literacy') return (await readTeamRecordWithVersion(storage, orgId))?.ownerGaii === identity;
+  if (rel === 'meta.ai-literacy') return (await readTeamRecordWithVersion(storage, orgId, { archived: true }))?.ownerGaii === identity;
   const writers = rel === 'meta.team' ? 'owners' : 'managers';
-  return (await readOrganismMetaCopy(storage, orgId, rel, { writers }))?.ownerGaii === identity;
+  return (await readOrganismMetaCopy(storage, orgId, rel, { writers, archived: true }))?.ownerGaii === identity;
 }
 
 /**
