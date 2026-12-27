@@ -15,7 +15,7 @@
  * @structure t01..t15 in order (t05b and t05c after t05); each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-meta-copies
  * @version-history
- *   v1.2.0 — 2026-12-26 — t05b and t05c: the lead's agent writes the team record itself, by POST, PUT and
+ *   v1.2.0 — 2026-12-26 — t05b and t05c: the lead's agent writes the team record itself, by POST and
  *     PATCH; a write that turns the approval gate off waits for a lead, every other one lands
  *     (security review portion 80).
  *   v1.1.0 — 2026-12-13 — t15 (F-3d481db4d2): a demoted admin's own copy of the organism manifest
@@ -141,9 +141,8 @@ await test('t05b the lead\'s agent writes the team record with the gate off: it 
     const before = await stored();
     const off = { ...before.value, approvalGate: false };
     const send = (method: string, at: string, body: Record<string, unknown>) => json(at, { method, headers: auth(agent.token), body: JSON.stringify(body) });
-    const asks: [string, () => ReturnType<typeof json>][] = [
+    const asks: [string, () => ReturnType<typeof send>][] = [
         ['POST', () => send('POST', '/v1/memory', { key, value: off, visibility: 'private', owner_scope: true })],
-        ['PUT', () => send('PUT', path, { value: off, owner_scope: true })],
         ['PATCH', () => send('PATCH', path, { patch: { approvalGate: false }, owner_scope: true })],
         ['POST of a value that is no team record', () => send('POST', '/v1/memory', { key, value: { note: 'x' }, visibility: 'private', owner_scope: true })],
         ['PATCH with a lifetime', () => send('PATCH', path, { patch: {}, ttl_hours: 1, owner_scope: true })],
@@ -156,6 +155,9 @@ await test('t05b the lead\'s agent writes the team record with the gate off: it 
         assert((await teamStatus(lead))?.approval_gate === true, `${how}: the gate is still on`);
     }
     assert(approvals.size === 1, `one approval for one change, however it is asked: ${[...approvals].join(', ')}`);
+    // PUT finds the copies the account's agents hold (t04 left one), never the lead's own record.
+    const put = await send('PUT', `${path}?owner_scope=true`, { value: off, version: before.version });
+    assert(put.status === 409 && put.body.error?.code === 'VERSION_CONFLICT', `PUT: ${put.status} ${JSON.stringify(put.body.error ?? put.body.data)}`);
     assert((await stored()).version === before.version, 'a held write stored nothing');
     // The same agent keeps every other change of the record.
     const other = await send('PATCH', path, { patch: { descriptionByLang: { fi: `Kuvaus ${stamp}` } }, owner_scope: true });

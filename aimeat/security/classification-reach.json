@@ -760,6 +760,12 @@
       },
       "why": "Reviewed 2026-12-26 (consumer accounts phase 4), the node's own read: keyed hashes of the names of deleted accounts under system@<node>, read to refuse such a name to a new account; no content is shown to anyone from here."
     },
+    "src/services/account/external-open-once.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Written 2026-12-27, the node's own read: the last-day marks the node wrote about outsider accounts, to name the accounts in one incident for the operator. No record of a person is read."
+    },
     "src/services/account/external-round.ts": {
       "reads": {
         "listAllMemoryPages": 1
@@ -1754,9 +1760,10 @@
     },
     "src/services/company/company-page-key.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 1,
+        "listAllMemoryByKeyShape": 1
       },
-      "why": "Written 2026-11-01 (secaudit2026oct31w2 round 11), the node's own read: the service-owned record company-page-writers.<company id> that holds which writers the owner allowed to change a company's page through the file routes. Nothing of it is shown to anyone or sent to a model."
+      "why": "Since 2026-12-27 (security review portion 79) the same records, with those of the public facts, are listed when an app moves to another owner, to keep each answer under the app's new name; written back, shown to nobody. Written 2026-11-01 (secaudit2026oct31w2 round 11), the node's own read: the service-owned record company-page-writers.<company id> that holds which writers the owner allowed to change a company's page through the file routes. Nothing of it is shown to anyone or sent to a model."
     },
     "src/services/company/company-portfolio.ts": {
       "reads": {
@@ -2291,6 +2298,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D1.7), the node's own read: the publishing app's data map (apps.{appId}.datamap, public by design), read to decide whether a public publish asks the owner first. Nothing read is answered beyond the map rows' own what and holds, which the map publishes."
+    },
+    "src/services/datapackage/internal/text-limits.ts": {
+      "reads": {
+        "getStorageFile": 1
+      },
+      "why": "Written 2026-12-26 (security review portion 77), the node's own read: the descriptor of the package version that stands now, in the publisher's own account, for the length of each of its texts, so a longer text it already has may be published again. Only lengths are used; the refusal names a field and two numbers."
     },
     "src/services/datapackage/internal/producer-zone.ts": {
       "reads": {
@@ -3760,10 +3773,10 @@
     },
     "src/services/moderation/review.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 3,
         "listMemoryKeysByPrefix": 1
       },
-      "why": "Written 2026-11-19, the node's own read: moved from routes/appeals.ts; finds the record a flag names only to resolve its owner for an appeal. No value is shown to anyone or sent to a model."
+      "why": "Written 2026-11-19, the node's own read: moved from routes/appeals.ts; finds the record a flag names only to resolve its owner for an appeal, and the member who wrote a record an organism holds. No value is shown to anyone or sent to a model."
     },
     "src/services/network-policy.ts": {
       "reads": {
@@ -4111,9 +4124,10 @@
     },
     "src/services/packages/install/package-remove.ts": {
       "reads": {
+        "getMemory": 1,
         "listDeletedMemory": 2
       },
-      "why": "Written 2026-12-26 (security review portion 60), the node's own read: when an account is erased while its package install runs, the rollback lists the keys in that account's recycle bin before and after it takes the parts back, in order to delete for good the rows it binned itself. Only keys and who deleted them are used; nothing is shown to anyone or sent to a model."
+      "why": "Since 2026-12-27 (security review portion 79) a removal also asks whether a record the package brought is still there, before it asks whether the caller may remove it; the value is not used. Written 2026-12-26 (security review portion 60), the node's own read: when an account is erased while its package install runs, the rollback lists the keys in that account's recycle bin before and after it takes the parts back, in order to delete for good the rows it binned itself. Only keys and who deleted them are used; nothing is shown to anyone or sent to a model."
     },
     "src/services/packages/install/package-skill-component.ts": {
       "reads": {
@@ -4258,10 +4272,10 @@
     },
     "src/services/peer/origin.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 4,
         "listMemory": 2
       },
-      "why": "Reviewed 2026-10-01 and 2026-12-26, the node's own read: how a federation peer arrived (every peer, or one by its id), the package registrations waiting for their node, and the markers of its Security page events, in the federation-peer-origin system namespace. No content of a person's."
+      "why": "Reviewed 2026-10-01 and 2026-12-26, the node's own read: how a federation peer arrived (every peer, or one by its id), the package registrations waiting for their node, the markers of its Security page events, and since 2026-12-27 whether this node itself began a peer's removal, in the federation-peer-origin system namespace. No content of a person's."
     },
     "src/services/peer/replace-ask.ts": {
       "reads": {
@@ -4326,6 +4340,12 @@
         "listMemoryForOwners": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: portfolio.config records."
+    },
+    "src/services/portfolio/one-page.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "Written 2026-12-26 (security review portion 80), the node's own read: which identity of the account holds the welcome page that is served now, so the page stays when that agent is removed. An existence check through file metadata; no bytes are read."
     },
     "src/services/portfolio/published.ts": {
       "reads": {
@@ -4717,6 +4737,13 @@
         "getMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A node skill body, read only to compare fingerprints."
+    },
+    "src/services/skill/room.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-27, the node's own read: counts the bytes of a skill's stored files against its holder's limit before a publish. No value is shown to anyone or sent to a model."
     },
     "src/services/skill/seeds.ts": {
       "reads": {

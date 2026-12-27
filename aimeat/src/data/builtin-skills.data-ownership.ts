@@ -564,7 +564,9 @@ What an export leaves out, and why:
   catalogue, the files stay, and publishing a version again brings the package back;
 - an app (\`aimeat_app_delete\`: the app and its versions are removed; only an apps backup taken
   earlier brings it back);
-- an agent: deleting it removes every record and file under its identity at once;
+- an agent: deleting it removes every record and file under its identity at once, except the
+  person's welcome page when that page is the agent's file: it stays as it is, under the person's
+  account;
 - an organism (its creator deletes it; an agent needs \`memory:purge\` beside \`organism:write\`);
 - the whole account (section 6).
 

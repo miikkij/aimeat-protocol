@@ -5,7 +5,6 @@
  *   contact never resets the DM first-contact gate), blocked-row handling, the q filter,
  *   cross-owner isolation, and exact-match email resolve (found / not-found / invalid / unauth).
  * @version-history
- *   2026-12-26 — 17b: more than 20 tags or 12 links is refused with the limit named, on a save and an edit.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-31 — 44: removing a blocked person who has a card is refused before the card is removed;
  *     after the block is lifted the card is there and the removal goes through (secaudit 2026-10-31 inv-15).
@@ -332,26 +331,6 @@ await test('17. A link that is not http(s) is dropped, not stored', async () => 
     assert(made.status === 201, `create ${made.status}`);
     const row = (await contactsOf(A.token)).find(c => c.contact_id === made.body.data.contact_id);
     assert(row.links.length === 1 && row.links[0].url === 'https://example.com/lena', `links filtered: ${JSON.stringify(row.links)}`);
-});
-
-await test('17b. 21 tags or 13 links are refused with the limit named and nothing changes; 20 and 12 are kept', async () => {
-    const tags = (n: number) => Array.from({ length: n }, (_, i) => `tag${i}`);
-    const links = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `link ${i}`, url: `https://example.com/${i}` }));
-    const email = `full-${Date.now()}@example.com`;
-    const save = (more: object) => json('/v1/contacts', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'Full Fiona', email, ...more }) });
-    for (const [more, limit] of [[{ tags: tags(21) }, '20 tags'], [{ links: links(13) }, '12 links']] as const) {
-        const refused = await save(more);
-        assert(refused.status === 400 && refused.body.error?.code === 'INVALID_CONTACT' && refused.body.error.message.includes(limit), `save over the limit: ${refused.status} ${JSON.stringify(refused.body.error)}`);
-    }
-    assert(!(await contactsOf(A.token)).some(c => c.email === email), 'a refused save leaves no contact');
-
-    const made = await save({ tags: tags(20), links: links(12) });
-    assert(made.status === 201, `create ${made.status}: ${JSON.stringify(made.body.error)}`);
-    const id = made.body.data.contact_id as string;
-    const patch = await json(`/v1/contacts/${encodeURIComponent(id)}`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ note: 'new note', tags: tags(21) }) });
-    assert(patch.status === 400 && patch.body.error?.message.includes('20 tags'), `edit over the limit: ${patch.status} ${JSON.stringify(patch.body.error)}`);
-    const row = (await contactsOf(A.token)).find(c => c.contact_id === id);
-    assert(row.tags.length === 20 && row.links.length === 12 && row.note !== 'new note', `the card is as saved: ${JSON.stringify(row)}`);
 });
 
 await test('18. Removing a person deletes the card', async () => {

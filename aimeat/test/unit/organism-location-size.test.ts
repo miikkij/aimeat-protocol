@@ -55,7 +55,7 @@ describe('the size of an organism\'s location', () => {
 
   it('kept: a longer location stored before comes back with another field or shorter, and does not grow', async () => {
     const long = { ...PLACE, city: 'x'.repeat(3000) };
-    const old = { ...(await club(PLACE)), location: long } as OrganismRecord;
+    const old = { ...(await club(PLACE)), location: long } as unknown as OrganismRecord;
     expect(await update(old, long, { description: 'new' })).toMatchObject({ ok: true });
     expect(await update(old, { ...long, city: 'x'.repeat(2500) })).toMatchObject({ ok: true });
     expect(await update(old, { ...long, city: 'x'.repeat(3001) })).toMatchObject({ ok: false, status: 400 });

@@ -11,6 +11,7 @@
  *   Starts its OWN server, like e2e-app-silent: the shared runner pins AIMEAT_APP_HOST to '' (the
  *   app origin family off), and every assertion here is about which app an origin resolves to.
  * @version-history
+ *   2026-12-27 — 12: more than 20 tags or 12 links is refused with the limit named, on a save and an edit.
  *   2026-12-15 — Rule 2b: each refused spend reads the owner's send log unchanged; the removed contact
  *     reads back gone from the address book.
  *   2026-10-16 — The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -265,6 +266,27 @@ async function main() {
         assert(await sentRows(A) === before, 'the spend after removal added a send-log row');
         const book = await json('/v1/contacts', { headers: auth(A) });
         assert(book.status === 200 && !JSON.stringify(book.body.data).includes(contactId), `the removed contact is still in the address book: ${book.status}`);
+    });
+
+    await test('12. 21 tags or 13 links are refused with the limit named and nothing changes; 20 and 12 are kept', async () => {
+        const book = async () => (await json('/v1/contacts', { headers: auth(A) })).body.data.contacts as { contact_id: string; email?: string; tags: string[]; links: unknown[]; note?: string }[];
+        const tags = (n: number) => Array.from({ length: n }, (_, i) => `tag${i}`);
+        const links = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `link ${i}`, url: `https://example.com/${i}` }));
+        const email = `full-${Date.now()}@example.com`;
+        const save = (more: object) => json('/v1/contacts', { method: 'POST', headers: auth(A), body: JSON.stringify({ name: 'Full Fiona', email, ...more }) });
+        for (const [more, code, limit] of [[{ tags: tags(21) }, 'VALIDATION_ERROR', 'at most 20'], [{ links: links(13) }, 'INVALID_CONTACT', '12 links']] as const) {
+            const refused = await save(more);
+            assert(refused.status === 400 && refused.body.error?.code === code && refused.body.error.message.includes(limit), `save over the limit: ${refused.status} ${JSON.stringify(refused.body.error)}`);
+        }
+        assert(!(await book()).some(c => c.email === email), 'a refused save leaves no contact');
+
+        const made = await save({ tags: tags(20), links: links(12) });
+        assert(made.status === 201, `create ${made.status}: ${JSON.stringify(made.body.error)}`);
+        const id = made.body.data.contact_id as string;
+        const patch = await json(`/v1/contacts/${encodeURIComponent(id)}`, { method: 'PATCH', headers: auth(A), body: JSON.stringify({ note: 'new note', tags: tags(21) }) });
+        assert(patch.status === 400 && patch.body.error?.message.includes('at most 20'), `edit over the limit: ${patch.status} ${JSON.stringify(patch.body.error)}`);
+        const row = (await book()).find(c => c.contact_id === id)!;
+        assert(row.tags.length === 20 && row.links.length === 12 && row.note !== 'new note', `the card is as saved: ${JSON.stringify(row)}`);
     });
     } finally {
         server.kill('SIGKILL');

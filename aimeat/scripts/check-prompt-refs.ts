@@ -30,6 +30,8 @@
  *   cd aimeat && pnpm check:prompt-refs            # exits 1 on any finding
  *   cd aimeat && pnpm check:prompt-refs --list     # the sources, and nothing runs
  * @version-history
+ *   2026-12-27 — Reads builtin-skills.diagnose-workflow.ts, where diagnose-a-workflow moved from
+ *     builtin-skills.ts, so the skill's text stays checked.
  *   v1.2.7 -- 2026-12-24 -- ALLOWED: aimeat_reference, a Stripe metadata key the data space tool names.
  *   v1.2.6 -- 2026-12-12 -- ALLOWED: /v1/device/code and /v1/device/token in the extension-builder
  *     skill, routes of a Microservices Central and not of this node.
@@ -109,6 +111,7 @@ const SOURCES: string[] = [
     'aimeat/src/cli/connect/onboarding-prompt.ts',
     'aimeat/src/data/builtin-skills.ts',
     'aimeat/src/data/builtin-skills.crew-agent.ts',
+    'aimeat/src/data/builtin-skills.diagnose-workflow.ts',
     'aimeat/src/data/builtin-skills.conversation.ts',
     'aimeat/src/data/builtin-skills.guided-journey.ts',
     'aimeat/src/data/builtin-skills.recurring-work.ts',

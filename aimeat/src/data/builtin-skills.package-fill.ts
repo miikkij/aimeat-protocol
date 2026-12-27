@@ -153,7 +153,9 @@ open: a list left with examples, a detail they did not know. Leave ids and tool 
   and what would stay; read its \`removal.summary\` to the person before you remove anything. A
   removal that deletes rows, a workspace or a place also needs \`organism:write\` and
   \`memory:purge\`; without them nothing is removed and the answer says so, and the person grants
-  them or removes the install on the Packages page.
+  them or removes the install on the Packages page. A company's public facts that the package
+  brought stay when you may not change companies (\`company:write\`): the answer names each one in
+  \`kept_records\` with the reason. Tell the person, who can delete them or give you that permission.
 - When a tool refuses, say what it said and what the person can do. Do not work around it.
 `,
 };

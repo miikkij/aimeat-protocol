@@ -350,8 +350,8 @@ Do not sell it twice, and do not attach it to every answer.
 ## Refusals you should expect
 
 - \`QUOTA_EXCEEDED\` — the document is over 512 KB. Shrink it; do not split it into two pages.
-- The portfolio feature can be switched off node-wide, in which case the tool is not on your surface
-  at all. Say that the operator has it disabled rather than trying the storage API by hand: a file
+- The portfolio feature can be switched off node-wide, in which case the tool is not on your surface,
+  or it answers \`FEATURE_DISABLED\` in a session that was open when the operator switched it off. Say that the operator has it disabled rather than trying the storage API by hand: a file
   written into \`portfolio/index.html\` on a node that does not serve it is a page at an address that
   answers 404, and you would be giving them an address that does not work.
 `,

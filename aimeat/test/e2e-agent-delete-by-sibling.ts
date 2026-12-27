@@ -293,7 +293,10 @@ async function run() {
         // The switch is the account's now: off is off for everybody.
         const off = await json('/v1/portfolio/config', { method: 'PUT', headers: own, body: JSON.stringify({ enabled: false }) });
         assert(off.status === 200, `switch the page off: ${off.status}`);
-        assert((await visitor()).status === 404, 'the page is off');
+        const set = await json('/v1/portfolio/config', { headers: own });
+        assert(set.status === 200 && set.body.data?.config?.enabled === false, `the setting is off: ${set.status} ${JSON.stringify(set.body?.data?.config ?? set.body?.error)}`);
+        const closed = await json(`/v1/portfolio/data/${p.owner}`);
+        assert(closed.status === 404, `the page is off: ${closed.status}`);
         await json(`/v1/owners/${encodeURIComponent(p.owner)}`, { method: 'DELETE', headers: own });
     });
 

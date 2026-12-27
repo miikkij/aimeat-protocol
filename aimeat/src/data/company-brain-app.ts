@@ -73,7 +73,7 @@ entry: index.html
        memory:delete is here for ONE act: clearing findings the owner has already decided about.
        Measured reason, not tidiness — a published record costs two keys and the default ceiling is
        a thousand, and findings are the only space here that grows without anybody choosing to grow
-       it. Without this the queue is a one-way door.
+       it. Without this a finding that came in could never be cleared away.
        ext:invoke runs the caretaker extension: every read and change of the sources goes through it.
        workflow:read is for GET /v1/schedules, which says whether a source's automation still runs. -->
   <meta name="aimeat-scopes" content="memory:read memory:write memory:delete organism:read organism:write company:read company:write ext:invoke workflow:read" />

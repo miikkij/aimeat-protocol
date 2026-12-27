@@ -386,6 +386,9 @@ const clearPlace = (token: string) => json(`/v1/agents/${mover.name}/workplace`,
 
 await test('t23 an agent asks to move out of the team: still there and still held until the lead approves, and then moved with no new call', async () => {
     mover = await makeAgent(BASE, lead, ['agent:write', 'organism:read', 'messages:send']);
+    // The home page names a workplace only on an agent that works, so this one gets a run mode.
+    const works = await json(`/v1/agents/${mover.name}/run-mode`, { method: 'PATCH', headers: auth(lead.token), body: JSON.stringify({ run_mode: 'spawn' }) });
+    assert(works.status === 200, `run mode ${works.status} ${JSON.stringify(works.body.error ?? '')}`);
     const salesWs = (await json(`/v1/teams/status?organism_id=${salesId}`, { headers: auth(lead.token) })).body.data.teams[0].workspaces.shared;
     const into = await setPlace(mover.token, teamId, sharedWs);
     assert(into.status === 200, `an agent in no team moves at once: ${into.status} ${JSON.stringify(into.body.error ?? '')}`);

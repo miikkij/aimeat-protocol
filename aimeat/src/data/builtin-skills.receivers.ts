@@ -127,6 +127,8 @@ Idempotency-Key: <a stable id of this message>
   its own target only) and \`delete\`. For \`read\` or \`delete\` on a memory key or a prefix,
   \`create\`, \`update\` and \`rotate\` also need your own permission to do it: memory:read-as-owner for
   \`read\`, memory:write-as-owner for \`delete\`. Without it, \`propose\`: the person approves and gets the API key.
+  An incoming webhook that writes a company's public facts (\`company.public.<slug>\`) needs company:write
+  for \`create\`, \`update\` and \`rotate\` in the same way.
 - \`Idempotency-Key\` makes a retry replace the same row instead of adding another.
 - Answers: 201 written, 200 replaced, 401 wrong API key (the same for every reason), 403 paused, stopped,
   expired, waiting for approval or the person's account deactivated (\`ACCOUNT_DISABLED\`), 409 a full prefix or a stale If-Match,

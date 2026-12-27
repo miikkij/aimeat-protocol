@@ -355,7 +355,7 @@ describe('who reads a stored page layout', () => {
     const feed = await node.call('/v1/site/sync');
     expect(feed.status).toBe(200);
     const mirror = new SqliteStorage(':memory:') as unknown as Storage;
-    const config = { ...node.config, nodeId: 'layout-mirror', siteKv: {}, siteLbOriginUrl: 'https://origin.test' } as AimeatConfig;
+    const config = { ...node.config, nodeId: 'layout-mirror', siteKv: {}, siteLbEnabled: true, siteLbOriginUrl: 'https://origin.test' } as AimeatConfig;
     vi.stubGlobal('fetch', async () => Response.json(feed.body));
     await triggerSiteSync(config, mirror, new SiteService(config, mirror));
     for (const surface of SURFACES) {

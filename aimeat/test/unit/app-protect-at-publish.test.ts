@@ -47,7 +47,7 @@ const publish = async (secret: string, protection?: AppProtection): Promise<numb
   const input: PublishAppInput = {
     ownerName: 'alice', ownerGhii: 'alice@node-test', callerGaii: 'alice@node-test', filename: 'shop.html',
     data: Buffer.from(page(secret)), mimeType: 'text/html', requested: { name: 'Shop', description: 'A shop.', protection },
-    source: 'inline', accessCode: { mode: 'carry' },
+    source: 'inline', accessCode: { mode: 'carry' }, publishGate: null,
   };
   const out = await publishApp(storage, config, input);
   if ('refusal' in out) throw new Error(JSON.stringify(out.refusal));

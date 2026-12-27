@@ -70,6 +70,7 @@ describe('the input of a sold tool that is delivered as a task', () => {
 
   describe('the order text', () => {
     /** Every line of the text, for a reader that splits on any character that ends a line. */
+    // eslint-disable-next-line no-control-regex -- three control characters end a line for Python's splitlines
     const LINES = /\r\n|[\n\v\f\r\u001c-\u001e\u0085\u2028\u2029]/;
     async function text(over: { item?: Partial<CheckoutLineItem>; session?: Partial<CheckoutSessionRecord> }) {
       const item = { kind: 'app-tool', app: 'sally/shop.html', offerId: 'report-open', title: 'report-open', agent: 'x', quantity: 1, unitPrice: 0, input: { topic: 'rivers' }, ...over.item } as CheckoutLineItem;

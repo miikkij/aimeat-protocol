@@ -139,7 +139,7 @@ async function recordingServer(): Promise<{ port: number; lines: string[]; close
         const choose = (allow_unprotected: unknown) => json(url, { method: 'PATCH', headers: A, body: JSON.stringify({ allow_unprotected }) });
         const on = await choose(true);
         assert(on.status === 200 && on.body.data.smtp.allowUnprotected === true && on.body.data.smtp.passwordSet === true, `chosen: ${on.status} ${JSON.stringify(on.body)}`);
-        expectRefusal(await choose('yes'), 400, 'INVALID_SMTP');
+        expectRefusal(await choose('yes'), 400, 'VALIDATION_ERROR');
         assert((await put({ host: '127.0.0.1', username: 'laskut', from_name: 'Posti' })).body.data.smtp.allowUnprotected === true, 'a save that leaves it out keeps it');
         assert((await put({ host: 'localhost', username: 'laskut', password: PASSWORD })).body.data.smtp.allowUnprotected === false, 'another server starts without it');
         const agent = await makeAgent(BASE, alice, ['company:read', 'company:write']);

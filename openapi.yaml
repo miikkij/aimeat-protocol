@@ -96784,8 +96784,8 @@ paths:
         asks), saves into the OWNER's address book; an app grant or an ecosystem app is refused 403.
 
         400 INVALID_INPUT for a malformed identity (an email address given as `contact_id` says so
-        and points at the person shape), 400 INVALID_CONTACT for more than 20 tags or 12 links, a link
-        address over 500 characters or a link label over 60 (the message names the limit, and nothing
+        and points at the person shape), 400 VALIDATION_ERROR for more than 20 tags or 20 links, 400
+        INVALID_CONTACT for more than 12 links, a link address over 500 characters or a link label over 60 (the message names the limit, and nothing
         is saved), 404 for a local identity that does not exist, 409 BLOCKED
         when the contact — or the account behind the address — is blocked. The block is checked
         before anything is written.
@@ -96861,8 +96861,8 @@ paths:
         delivery state, and a card edit that could clear an opt-out would turn fixing a typo into
         a way to resume mailing someone who asked you to stop. The address is not editable here.
         Absent and not-yours answer identically (404). The owner in person, or the owner's agent
-        holding messages:send, acts on the owner's address book, as for DELETE. 400 INVALID_CONTACT for
-        more than 20 tags or 12 links, a link address over 500 characters or a link label over 60: the
+        holding messages:send, acts on the owner's address book, as for DELETE. 400 VALIDATION_ERROR for
+        more than 20 tags or 20 links, 400 INVALID_CONTACT for more than 12 links, a link address over 500 characters or a link label over 60: the
         message names the limit, and nothing is changed.
       tags: [Contacts]
       security:

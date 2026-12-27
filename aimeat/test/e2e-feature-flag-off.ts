@@ -142,7 +142,7 @@ await test('A feature turned off on a running node is off from the next request,
     config.baseUrl = node;
     try {
         const op = await setupOperator(node, `pw-${stamp}`, `fflive${stamp}`);
-        const agent = await makeAgent(node, op, ['ext:read', 'ext:write', 'ext:invoke', 'pkg:install', 'memory:read']);
+        const agent = await makeAgent(node, op, ['ext:read', 'ext:write', 'ext:invoke', 'packages:write', 'memory:read']);
         const mcp = await openSession(node, agent.token);
         const name = `clock${stamp}`;
         const manifest = ['extension: "1.0"', 'metadata:', `  name: "${name}"`, '  version: "1.0.0"', '  description: "A clock"', '  author: "alice"', 'required_apis:', '  - memory',
