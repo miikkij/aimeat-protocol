@@ -24,9 +24,10 @@
  *   record instead. A renewal moves the date by the accepted period. The result names the seller of
  *   record, the supplier and the supplier's price: the seller's cost, not a share of the buyer's
  *   payment ("the platform records who sold, who supplied, and the amounts").
- * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
+ * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() · offerSoldNow() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-27 — offerSoldNow: one check of the author's offer, for a sale and for the automatic renewal.
  *   2026-12-27 — While packages are off a renewal by hand does not turn automatic renewal on (security review
  *     portion U8).
  *   2026-12-26 — No first purchase while the operator has packages turned off; a renewal of a bought one
@@ -135,6 +136,18 @@ export async function readOfferAsSeller(deps: Deps, repository: string, groupId:
     return body.data;
 }
 
+/**
+ * The author's offer when it sells `act` now, or a refusal: a paused offer still renews, an ended one does
+ * neither. Asked before any money moves, by a sale (priceSale) and by the automatic renewal (package-renewals.ts).
+ */
+export async function offerSoldNow(deps: Deps, repository: string, groupId: string, act: 'buy' | 'renew'): Promise<OfferView> {
+    const offer = await readOfferAsSeller(deps, repository, groupId);
+    if (offer.state === 'ended' || (act === 'buy' && offer.state !== 'on_sale') || !offer.terms) {
+        throw new CommerceError('NOT_FOR_SALE', 409, `The author of ${groupId} does not sell it now.`);
+    }
+    return offer;
+}
+
 const days = (n: number): number => n * 86_400_000;
 
 /** What one package line costs here, and who sells it: the checks every sale of a package passes. */
@@ -157,10 +170,7 @@ export async function priceSale(
     if (!entry || entry.state === 'ended' || (line.act === 'buy' && entry.state !== 'on_sale')) {
         throw new CommerceError('NOT_FOR_SALE', 404, `This node does not sell ${groupId} now.`);
     }
-    const offer = await readOfferAsSeller(deps, repository, groupId);
-    if (offer.state === 'ended' || (line.act === 'buy' && offer.state !== 'on_sale') || !offer.terms) {
-        throw new CommerceError('NOT_FOR_SALE', 409, `The author of ${groupId} does not sell it now.`);
-    }
+    const offer = await offerSoldNow(deps, repository, groupId, line.act);
     // The seller of record answers for what it sells: a new sale waits until the operator has
     // reviewed what the version on sale can do. A renewal goes on, as the buyer already has it.
     if (line.act === 'buy' && !reviewCurrent(entry, offer)) {
@@ -173,7 +183,7 @@ export async function priceSale(
         if (!sub?.renewal) throw new CommerceError('NO_RENEWAL', 404, `There is no renewal of ${groupId} for ${line.nodeId} on your account here.`);
         unitPrice = sub.renewal.amount;
         currency = sub.renewal.currency;
-    } else if (offer.terms.grant === 'payment') {
+    } else if (offer.terms!.grant === 'payment') {
         if (!entry.price) throw new CommerceError('NOT_FOR_SALE', 409, `This node has not priced ${groupId}.`);
         unitPrice = entry.price.amount;
         currency = entry.price.currency;

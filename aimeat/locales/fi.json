@@ -17816,6 +17816,8 @@
   "notiftext.package_renewal_unknown.body": "Korttimaksupalvelu ei kertonut, veloitettiinko korttiasi uusinnasta. Palvelin kysyy samasta maksusta uudelleen joka päivä, joten korttiasi veloitetaan enintään kerran. Uusia versioita tulee {date} asti. Sinun ei tarvitse tehdä mitään.",
   "notiftext.package_renewal_refunded.title": "Paketin {name} päivityspalvelua ei voitu uusia",
   "notiftext.package_renewal_refunded.body": "Korttiasi veloitettiin, mutta uusinta ei onnistunut, joten veloitus palautettiin. Päivityspalvelu päättyy {date}, ellei uusinta onnistu sitä ennen. Uusintaa yritetään uudelleen joka päivä siihen asti.",
+  "notiftext.package_renewal_not_sold.title": "Paketin {name} päivityspalvelua ei voitu uusia",
+  "notiftext.package_renewal_not_sold.body": "Palvelin, josta paketti {name} tulee, ei vahvistanut, että päivityspalvelua myydään vielä, joten korttiasi ei veloitettu. Päivityspalvelu päättyy {date}, ellei uusinta onnistu sitä ennen. Uusintaa yritetään uudelleen joka päivä siihen asti.",
   "notiftext.package_renewal_ended.title": "Paketin {name} päivityspalvelua ei uusittu",
   "notiftext.package_renewal_ended.body": "Aiempi maksusi palautettiin juuri, kun korttiasi veloitettiin uusinnasta, ja päivityspalvelu päättyi siihen. Myös uusinnan veloitus palautettiin. Sinun ei tarvitse tehdä mitään.",
   "notiftext.package_renewal_not_returned.title": "Paketin {name} uusinta veloitettiin, mutta se ei onnistunut",

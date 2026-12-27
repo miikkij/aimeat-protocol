@@ -17816,6 +17816,8 @@
   "notiftext.package_renewal_unknown.body": "El servicio de pagos con tarjeta no dijo si se cobró la renovación a tu tarjeta. El servidor vuelve a preguntar cada día por ese mismo pago, así que tu tarjeta se cobra como máximo una vez. Las versiones nuevas siguen llegando hasta el {date}. No tienes que hacer nada.",
   "notiftext.package_renewal_refunded.title": "No se pudo renovar el servicio de actualizaciones de {name}",
   "notiftext.package_renewal_refunded.body": "Se hizo el cobro a tu tarjeta, pero la renovación no se pudo hacer, así que se devolvió el cobro. El servicio de actualizaciones termina el {date}, a menos que una renovación salga bien antes. La renovación se intenta de nuevo cada día hasta entonces.",
+  "notiftext.package_renewal_not_sold.title": "No se pudo renovar el servicio de actualizaciones de {name}",
+  "notiftext.package_renewal_not_sold.body": "El servidor del que viene {name} no confirmó que el servicio de actualizaciones siga a la venta, así que no se hizo ningún cobro a tu tarjeta. El servicio de actualizaciones termina el {date}, a menos que una renovación salga bien antes. La renovación se intenta de nuevo cada día hasta entonces.",
   "notiftext.package_renewal_ended.title": "No se renovó el servicio de actualizaciones de {name}",
   "notiftext.package_renewal_ended.body": "La compra terminó mientras se cobraba la renovación a tu tarjeta, porque se devolvió un pago anterior. El cobro de la renovación también se devolvió. No tienes que hacer nada.",
   "notiftext.package_renewal_not_returned.title": "La renovación de {name} se cobró, pero no se hizo",

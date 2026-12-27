@@ -17031,6 +17031,8 @@
   "notiftext.package_renewal_unknown.body": "The card payment service did not say whether your card was charged for the renewal. The same payment is asked about again each day, so your card is charged at most once. New versions come until {date}. You do not need to do anything.",
   "notiftext.package_renewal_refunded.title": "The update service for {name} could not be renewed",
   "notiftext.package_renewal_refunded.body": "Your card was charged, and the renewal could not be made, so the charge was refunded. The update service ends on {date} unless a renewal goes through. The renewal is tried again each day until then.",
+  "notiftext.package_renewal_not_sold.title": "The update service for {name} could not be renewed",
+  "notiftext.package_renewal_not_sold.body": "The server that provides {name} did not confirm that the update service is still sold, so your card was not charged. The update service ends on {date} unless a renewal goes through. The renewal is tried again each day until then.",
   "notiftext.package_renewal_ended.title": "{name} was not renewed",
   "notiftext.package_renewal_ended.body": "The purchase ended while your card was being charged for its renewal, because an earlier payment was refunded. The charge was refunded too. You do not need to do anything.",
   "notiftext.package_renewal_not_returned.title": "The renewal of {name} was charged and not made",

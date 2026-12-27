@@ -29,6 +29,7 @@
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-27 — The card is not charged for a renewal while the repository has packages turned off.
  *   2026-12-26 — A wrong claim code reads the same for a package that exists and for one that does not.
  *   2026-12-25 — A stranger setting terms on a private package is answered as for a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-22 — Phase 8e: DELETE /v1/federation/package-sales/:groupId/orders/:order, from the refund on S to
@@ -495,6 +496,26 @@ await test('An agent that turns automatic renewal on renews only within its own 
     assert(mine.status === 200, `the owner turns it on: ${mine.status}`);
     const sub = (await subscriptions()).subscriptions.find((x: any) => x.node_id === n1.node_id);
     assert(sub.auto_renew_by === undefined, `the owner's own renewal names no agent: ${JSON.stringify(sub)}`);
+});
+
+await test('While the repository has packages turned off the kept card is not charged; turned on again, the renewal is made', async () => {
+    const mine = async () => (await subscriptions()).subscriptions.find((x: any) => x.node_id === n1.node_id);
+    const until = (await mine()).updates_until as string;
+    const peers = await peersOf(S);
+    const renewAt = async (at: number) => (await runAsNode(S.nodeId, () => runAutoRenewals({ storage: S.storage, config: S.config, peers }, at))).find(o => o.node_id === n1.node_id);
+    const at = Date.parse(until) - 2 * DAY;
+    const card = () => booksOnS({ instrument: 'card-ok' });
+    const before = await card();
+    R.config.packagesEnabled = false;
+    try {
+        const off = await renewAt(at);
+        assert(off?.result === 'failed' && /FEATURE_DISABLED/.test(off.detail ?? ''), `the repository does not sell: ${JSON.stringify(off)}`);
+    } finally { R.config.packagesEnabled = true; }
+    const books = await card();
+    assert(books.charged === before.charged && books.refunded === before.refunded, `nothing charged, nothing refunded: ${JSON.stringify([before, books])}`);
+    assert((await mine()).updates_until === until && (await mine()).auto_renew === true, 'the date and automatic renewal stay');
+    const on = await renewAt(at + DAY);
+    assert(on?.result === 'renewed' && (await card()).charged > before.charged, `sold again: ${JSON.stringify([on, await card()])}`);
 });
 
 console.log('\nPhase 7 — A refusal on the repository refunds');

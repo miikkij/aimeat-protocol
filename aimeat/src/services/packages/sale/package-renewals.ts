@@ -17,6 +17,11 @@
  *   charges nothing. The period is claimed on the stored subscription before the charge (`renewing`),
  *   so two runs at the same moment renew it once.
  *
+ *   THE REPOSITORY IS ASKED FIRST. The card is charged only when the repository answers that the author still
+ *   sells the renewal (offerSoldNow, the check a renewal by hand passes). When it does not, nothing is
+ *   charged, the buyer is told once per period, and the job asks again the next day until the date. A charge
+ *   an earlier run may have made is asked about first, whatever the repository answers.
+ *
  *   WHEN IT FAILS. A declined card, or a bank that wants the buyer to confirm, is recorded and the owner
  *   is told once per period, with a link to renew by hand; the job tries again the next day until the
  *   date. When the date passes unpaid, the updates stop and the install keeps working. A charge that
@@ -36,6 +41,8 @@
  *   follow through Stripe's events; the node decides when to charge.
  * @structure runAutoRenewals()
  * @version-history
+ *   2026-12-27 — The repository is asked before the card is charged. One that had packages turned off was asked
+ *     after it, so the card was charged and refunded each day until the date.
  *   2026-12-26 — The bookings of a renewal are written only while the seller's account stands (security review
  *     portion U3).
  *   2026-12-25 — A renewal charged while the seller's account was erased is not carried out: its charge goes
@@ -70,11 +77,12 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { getPaymentHandler } from '../../../commerce/payment-handlers.js';
+import { CommerceError } from '../../../commerce/errors.js';
 import { bookSessionlessSale } from '../../../commerce/session-service.js';
 import { takeBackEarlierRefund } from '../../../commerce/sale-refund-books.js';
 import { allSubscriptions, catalogueEntry, changeSubscription, holdNodeUpdates, nodeHolder, subscriptionFor, type Subscription } from './package-sale-catalogue.js';
 import { saleGrant } from './package-sale-client.js';
-import { readOfferAsSeller, carryOutSale } from './package-sale-checkout.js';
+import { readOfferAsSeller, offerSoldNow, carryOutSale, type OfferView } from './package-sale-checkout.js';
 import { notify, type NotifyInput } from '../../notify.js';
 import { packageLink } from '../../notifications/links.js';
 import { releaseAgentPurchase } from '../../../commerce/agent-purchase-limit.js';
@@ -231,7 +239,7 @@ const withoutPending = (sub: Subscription): Subscription => {
     return out;
 };
 
-type NoticeKey = 'package_renewal_failed' | 'package_renewal_agent_limit' | 'package_renewal_unknown' | 'package_renewal_refunded' | 'package_renewal_ended' | 'package_renewal_not_returned' | 'package_renewed';
+type NoticeKey = 'package_renewal_failed' | 'package_renewal_agent_limit' | 'package_renewal_unknown' | 'package_renewal_refunded' | 'package_renewal_not_sold' | 'package_renewal_ended' | 'package_renewal_not_returned' | 'package_renewed';
 type Account = Awaited<ReturnType<typeof buyerAccountOf>>;
 interface Notice { type: string; key: NoticeKey; title: string; body: string; vars: Record<string, string> }
 
@@ -319,6 +327,31 @@ const dropNote = (storage: Storage, reference: string): Promise<void> => dropRen
 /** Whether the buyer has heard already that this period's renewal failed. */
 const toldFor = (sub: Subscription): boolean => !!sub.last_failure?.reason.startsWith(`[${sub.updates_until}]`);
 
+/** The repository's offer when it sells the renewal now, or why it does not: a refusal, or no answer. */
+async function askRepository(deps: Deps, sub: Subscription): Promise<{ offer: OfferView } | { offer: null; reason: string }> {
+    try {
+        return { offer: await offerSoldNow(deps, sub.repository, sub.group_id, 'renew') };
+    } catch (err) {
+        return { offer: null, reason: err instanceof CommerceError ? `${err.code}: ${err.message}` : String(err) };
+    }
+}
+
+/** The repository does not sell the renewal now, so the card is not charged; the next day asks again. */
+async function notSoldNow(deps: Deps, sub: Subscription, account: Account, title: string, reason: string): Promise<Pick<RenewalOutcome, 'result' | 'detail'>> {
+    const date = sub.updates_until!.slice(0, 10);
+    await endClaim(deps.storage, sub, cur => ({
+        ...cur, last_failure: { at: new Date().toISOString(), reason: `[${sub.updates_until}] The card was not charged, because the repository did not confirm that it sells the renewal (${reason}).` },
+    }));
+    if (!toldFor(sub)) {
+        await tellBuyer(deps, sub, account, {
+            type: 'package_renewal_failed', key: 'package_renewal_not_sold', vars: { name: title, date },
+            title: `The automatic renewal of ${title} did not go through`,
+            body: `The server that provides ${title} did not confirm that its updates are still sold, so your card was not charged. The updates end on ${date} unless a renewal goes through; this server tries again each day until then.`,
+        });
+    }
+    return { result: 'failed', detail: reason };
+}
+
 async function renewOne(deps: Deps, listed: Subscription, reference: string, clock: number): Promise<Pick<RenewalOutcome, 'result' | 'detail'>> {
     const { storage, config } = deps;
     const entry = await catalogueEntry(storage, listed.repository, listed.group_id);
@@ -327,6 +360,8 @@ async function renewOne(deps: Deps, listed: Subscription, reference: string, clo
     if (!handler?.chargeSaved) return { result: 'skipped', detail: `handler ${listed.payment!.handler} cannot charge a kept card` };
     const sellerGhii = `${entry.seller_of_record}@${config.nodeId}`;
     const buyerGhii = `${listed.buyer}@${config.nodeId}`;
+    // Asked before the accounts and the claim are read, so the charge follows those two at once.
+    const asked = await askRepository(deps, listed);
     // Nothing is sold for a deactivated seller, and a deactivated buyer's card is not charged: the renewal
     // waits, and the updates run to their own date (commerce/renewal-charge.ts).
     const closed = await closedAccountOf(storage, { ...(placeBuyerOf(listed) ? {} : { buyer: buyerGhii }), sellerGhii });
@@ -350,6 +385,7 @@ async function renewOne(deps: Deps, listed: Subscription, reference: string, clo
     const noted = await readRenewalNote(storage, 'package', reference);
     const { amount, currency } = pending ?? noted ?? sub.renewal!;
     const title = entry.title ?? sub.group_id;
+    if (!asked.offer && !pending && !noted && !again) return notSoldNow(deps, sub, account, title, asked.reason);
     const date = sub.updates_until!.slice(0, 10);
     // An agent turned automatic renewal on: each renewal is that agent's purchase, held to the daily
     // limit its owner set (secaudit 2026-10 follow-up, A6). The agent as a caller
@@ -395,7 +431,8 @@ async function renewOne(deps: Deps, listed: Subscription, reference: string, clo
         // Nothing is sold for a seller whose account was erased while the card was charged, and carryOutSale
         // asks again when the repository has answered.
         if (await accounts.gone(sellerGhii)) throw new AccountGoneError();
-        const offer = await readOfferAsSeller(deps, sub.repository, sub.group_id);
+        // No offer: an earlier run's charge was asked about and turned out to be made, and the repository decides on it.
+        const offer = asked.offer ?? await readOfferAsSeller(deps, sub.repository, sub.group_id);
         // The charge's reference goes with it, so a full refund of this charge ends the grant and the
         // automatic renewal, for an account as for a place (package-place-refund.ts).
         await carryOutSale(deps, {
