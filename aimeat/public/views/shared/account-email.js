@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/account-email.js
+ * @file public/views/shared/account-email.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The account's email address as one line under the identity in a person's head: the
@@ -15,6 +15,7 @@
  *   import { AccountEmailLine } from '../home/account-email.js';
  *   plate=${html`<${AccountEmailLine} />…`}
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.0.0 — 2026-12-02 — Initial (wish: the email beside the GHII on the home and the profile).
  */
 import { h } from 'preact';

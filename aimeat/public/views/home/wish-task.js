@@ -16,7 +16,7 @@
  *
  *   Composed from library components only; it has no sheet of its own.
  * @structure useWaitingWish() · WishTask({ connected, journey })
- * @usage html`<${WishTask} connected=${connected} journey=${journey} />`   // views/home/index.js
+ * @usage html`<${WishTask} connected=${connected} journey=${journey} />`   // views/home.js
  * @version-history
  *   v1.1.0 — 2026-11-28 — Usability review of the new person's home: one next step with one loud
  *     action (connect, then copy the message) in place of a two-step list whose first step repeated its
@@ -38,7 +38,7 @@ import { Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { composeMessage } from '/views/goal-start.js';
-import { stepHref } from './journey-steps.js';
+import { stepHref } from '/js/journey-steps.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 /** sessionStorage, or null where the browser refuses it. */

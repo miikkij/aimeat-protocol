@@ -42,7 +42,7 @@ import { SubHeading } from '/components/SubHeading.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Stack } from '/components/Layout.js';
 import { useConfirm } from '/components/Modal.js';
-import { NOT_IN_WILDCARD } from './scope-model.js';
+import { NOT_IN_WILDCARD } from '/js/scope-model.js';
 
 const m = (key, vars) => t('mandate.' + key, vars);
 

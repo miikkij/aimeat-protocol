@@ -11,7 +11,7 @@
  *   node's, so the holder is asked too, by the rule the seeder installs by.
  *
  *   Here, beside the switch, and not in services/extension: schedule and publish-requests ask it too, and
- *   services/extension imports both of those folders (pnpm check:service-folder-pairs).
+ *   services/extension imports both of those folders (pnpm check:folder-pairs).
  * @structure BUILTIN_EXTENSION_OWNER · heldByNode(storage, config, installedBy) · isShippedName(name) ·
  *   extensionOff(storage, config, ext)
  * @usage

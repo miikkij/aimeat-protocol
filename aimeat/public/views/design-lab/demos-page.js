@@ -32,7 +32,7 @@ import { ActionRow } from '/components/ActionRow.js';
 import { Hint } from '/components/Hint.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { OverviewMap } from '/components/OverviewMap.js';
-import { buildLanes, layoutMap } from '/views/home/overview-model.js';
+import { buildLanes, layoutMap } from '/js/overview-model.js';
 import { Tooltip } from '/components/Tooltip.js';
 import { ExplainDialog } from '/components/ExplainDialog.js';
 import { PageStart } from '/components/PageStart.js';

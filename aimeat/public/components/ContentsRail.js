@@ -53,7 +53,7 @@ import { scrollToElement } from '/components/Rail.js';
  * names more children to leave out (a page-kit heading's number or count in its small).
  */
 function headingWords(heading, skip) {
-  // .surface-fold: the home's fold button and its summary at the end of a heading (views/surface/home-fold.js).
+  // .surface-fold: the home's fold button and its summary at the end of a heading (views/home/home-fold.js).
   const controls = `button, [role="button"], .help-tip, .surface-fold, svg${skip ? `, ${skip}` : ''}`;
   let words = '';
   for (const node of heading.childNodes) {

@@ -111,7 +111,7 @@
         "check:migration-hashes": 0,
         "check:shared-impl": 0,
         "check:services-flat": 0,
-        "check:service-folder-pairs": 3,
+        "check:folder-pairs": 6,
         "check:sse-parity": 0,
         "check:package-scripts": 0,
         "check:overrides": 0,

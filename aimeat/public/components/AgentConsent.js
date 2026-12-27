@@ -74,7 +74,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { SCOPE_TEMPLATES, templateLabel, holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor } from '/views/profile/agents/scope-config.js';
+import { SCOPE_TEMPLATES, templateLabel, holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor } from '/js/scope-config.js';
 import { presetSummary, requestedSummary, boundaryLines } from '/js/consent-vocab.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };

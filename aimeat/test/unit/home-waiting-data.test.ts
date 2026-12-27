@@ -1,6 +1,6 @@
 /**
  * @file test/unit/home-waiting-data.test.ts
- * @description public/views/home/waiting-data.js: which Settings & Controls page each kind of
+ * @description public/js/waiting-data.js: which Settings & Controls page each kind of
  *   waiting thing is counted on (the count on a side menu row), and the cache key and address the
  *   home band, the top bar and the side menu share so a page asks the node once.
  * @version-history
@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error a browser module under public/ with no declaration file
-import { waitingByTab, waitingKey, waitingPath, WAITING_DOMAINS, WAITING_MAX } from '../../public/views/home/waiting-data.js';
+import { waitingByTab, waitingKey, waitingPath, WAITING_DOMAINS, WAITING_MAX } from '../../public/js/waiting-data.js';
 
 describe('waitingByTab', () => {
     it('counts each kind on the page where the person acts on it', () => {

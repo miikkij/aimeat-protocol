@@ -42,7 +42,8 @@ import { moveWorkplace, type WorkplaceMove } from '../../services/team/workplace
 import { readTieChoices, readWatchableSpaces } from '../../services/agent/ties.js';
 import { readWorkspaceOp, workspaceCallerOf } from '../../services/workspace/tool-ops.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { requireOwnerSession, type HomeRouteCtx } from './welcome-mat.js';
+import type { HomeRouteCtx } from './welcome-mat.js';
+import { requireOwnerSession } from '../shell/require-owner-session.js';
 
 /** How many workers one read lists unless the page asks, and the most it may ask for. */
 const DEFAULT_LIMIT = 5;

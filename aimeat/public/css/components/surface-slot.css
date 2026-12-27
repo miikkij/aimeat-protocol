@@ -23,7 +23,7 @@
    renderer sets its min-height to the block's remembered height. Its row spacing is in band.css. */
 .surface-slot-wait { display: block; }
 
-/* ── The home's fold (views/surface/home-fold.js) ──
+/* ── The home's fold (views/home/home-fold.js) ──
    A closed section keeps its heading and hides what follows it. The state is a hidden one, so it
    wins over any display rule a block's own sheet or a theme gives its rows. */
 .surface-fold--shut .poster-section-title ~ * { display: none !important; }

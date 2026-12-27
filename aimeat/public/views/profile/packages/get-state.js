@@ -1,5 +1,5 @@
 /**
- * @file public/views/appcat/get-state.js
+ * @file public/views/profile/packages/get-state.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The state and the calls of Get apps (?view=get): the apps and packages of the package
@@ -34,6 +34,7 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-27 — Moved from views/appcat/ (folder boundaries).
  *   2026-12-25 -- A purchase the node completed before the page came back is said as paid, one that is being
  *     completed as such, and the list is read again however it ended (services/packages.js finishCheckout;
  *     security review portion 56).
@@ -82,7 +83,7 @@ import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import * as pkgService from '/js/services/packages.js';
 import { packageName, packagePart, packageSummary } from '/js/services/seeded-text.js';
 import { x } from '/views/profile/packages/frame.js';
-import { choicesOf } from '/views/appcat/choice-dialog.js';
+import { choicesOf } from '/views/profile/packages/choice-dialog.js';
 import { previewOf } from '/views/profile/packages/capabilities.js';
 
 /** A catalogue text in the page's language, else English. */

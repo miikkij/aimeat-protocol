@@ -171,7 +171,7 @@ function b(id: string, props?: SurfaceBlockInstance['props']): SurfaceBlockInsta
 
 /**
  * Each surface as it ships today. The portal list is views/landing.js's own order; the home list is
- * views/home/index.js:263-295; the onboarding list is what that file renders while the account is
+ * views/home.js:263-295; the onboarding list is what that file renders while the account is
  * not yet initialized.
  */
 export const DEFAULT_BLOCKS: Record<SurfaceId, SurfaceBlockInstance[]> = {

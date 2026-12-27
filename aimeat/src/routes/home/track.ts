@@ -28,7 +28,8 @@
 import type { Router } from 'express';
 import { requireAuth, requireRole } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { requireOwnerSession, type HomeRouteCtx } from './welcome-mat.js';
+import type { HomeRouteCtx } from './welcome-mat.js';
+import { requireOwnerSession } from '../shell/require-owner-session.js';
 
 /** The start page. Separate from the onboarding `track`, which is a cohort and never changes. */
 export const UI_TRACK_KEY = 'settings.ui_track';

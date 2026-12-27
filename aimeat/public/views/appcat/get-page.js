@@ -73,7 +73,7 @@ import { Note } from '/components/Note.js';
 import { Facts, FactLine } from '/components/Facts.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { TextField } from '/components/TextField.js';
-import { ChoiceDialog } from '/views/appcat/choice-dialog.js';
+import { ChoiceDialog } from '/views/profile/packages/choice-dialog.js';
 import { Modal } from '/components/Modal.js';
 import { FoldButton } from '/components/FoldButton.js';
 import { Markdown } from '/components/Markdown.js';
@@ -86,7 +86,7 @@ import { x, categoryWord, partWord, partTab } from '/views/profile/packages/fram
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
   versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, languagesRow, placeBuyable, placeHeld, placePriceLong, placeSilence,
-  renewalWord, placeRenewsAuto, placeMayChangeRenewal } from '/views/appcat/get-state.js';
+  renewalWord, placeRenewsAuto, placeMayChangeRenewal } from '/views/profile/packages/get-state.js';
 import { getSession } from '/js/services/auth.js';
 import { isOperator } from '/views/appcat/dialogs/app-io.js';
 import { calendar } from '/js/format.js';

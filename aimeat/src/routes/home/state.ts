@@ -33,7 +33,8 @@ import { openRooms } from '../../services/home/rooms.js';
 import { openPlaybooks } from '../../services/home/playbooks.js';
 import { readJourney } from '../../services/situation/journey-state.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { requireOwnerSession, type HomeRouteCtx } from './welcome-mat.js';
+import type { HomeRouteCtx } from './welcome-mat.js';
+import { requireOwnerSession } from '../shell/require-owner-session.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 
 export function registerHomeStateRoutes(router: Router, ctx: HomeRouteCtx): void {

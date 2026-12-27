@@ -28,7 +28,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 // @ts-expect-error a browser module under public/ with no declaration file
-import { workAccessFor } from '../public/views/profile/agents/scope-model.js';
+import { workAccessFor } from '../public/js/scope-model.js';
 import { SHIPPED_DEFAULT_AGENT_SCOPES } from '../src/config.js';
 
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';

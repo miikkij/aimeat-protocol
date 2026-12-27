@@ -31,7 +31,7 @@ import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth } from '../../auth/middleware.js';
-import { requireOwnerSession } from '../home/welcome-mat.js';
+import { requireOwnerSession } from './require-owner-session.js';
 import { success } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
 

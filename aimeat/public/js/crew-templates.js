@@ -8,6 +8,7 @@
  *   structure. Prompt text stays English: it is read by a model, not by the person.
  * @structure CREW_TEMPLATES · buildTemplate(id, agentName) · emptyMember() · emptyTask()
  * @version-history
+ *   2026-12-27 — Moved from views/profile/agents/ (folder boundaries).
  *   v1.1.1 -- 2026-11-02 -- morningDigest: no notify tool and no heading or date from the model; the node
  *     sends the digest and dates it (crew63: the model sent nothing and wrote October).
  *   v1.1.0 -- 2026-11-02 -- morningDigest: the agent the home offers on the first visit (Jouni, 2.11

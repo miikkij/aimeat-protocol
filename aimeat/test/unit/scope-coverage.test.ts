@@ -22,7 +22,7 @@ import {
     SCOPES_OUTSIDE_WILDCARD, WRITE_RESERVED_SCOPE, WRITE_AS_OWNER_SCOPE,
     isOutsideWildcard, scopeIsCovered, uncoveredScopes,
 } from '../../src/utils/scope-coverage.js';
-import { NOT_IN_WILDCARD } from '../../public/views/profile/agents/scope-model.js';
+import { NOT_IN_WILDCARD } from '../../public/js/scope-model.js';
 import { hasWriteReserved, hasWriteAsOwner } from '../../src/services/record/write-target.js';
 
 describe('the wildcard rule', () => {

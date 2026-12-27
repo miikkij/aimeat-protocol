@@ -1,5 +1,5 @@
 /**
- * @file pricing.js
+ * @file public/js/openrouter-pricing.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Pure pricing + ranking helpers for the AI provider model pickers. No Preact, no DOM,
@@ -16,6 +16,7 @@
  *   acceptsImages / modelPageUrl / rankModels
  * @usage import { chatPriceLabel, rankModels } from './pricing.js';
  * @version-history
+ *   2026-12-27 — Moved from views/profile/openrouter/ (folder boundaries).
  *   v1.1.0 — 2026-09-03 — Two things the catalogue taught since August. A price of -1 is
  *     OpenRouter's "varies" (the auto routers), and multiplying it by a million printed
  *     "$-1000000.000 / M" on eight recommended rows; chatPriceLabel now says "price varies". And a

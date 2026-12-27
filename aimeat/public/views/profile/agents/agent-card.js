@@ -193,8 +193,8 @@ import { RefusalNote, AccessLine, InvitesLine, hasRefusals } from './agent-card-
 import { agentNeedsAttention, SIGN_IN_ATTENTION } from '/js/services/agents.js';
 import { ClearanceLine } from './agent-card-clearance.js';
 import { MandatesLine } from './agent-card-mandates.js';
-import { templateLabel } from './scope-config.js';
-import { detectTemplate } from './scope-model.js';
+import { templateLabel } from '/js/scope-config.js';
+import { detectTemplate } from '/js/scope-model.js';
 import { agentGaii } from './tab-helpers.js';
 import { testWebhook, updateWebhook, deleteWebhook } from '/js/services/agent-integration.js';
 import { useConfirm } from '/components/Modal.js';

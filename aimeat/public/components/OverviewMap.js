@@ -6,7 +6,7 @@
  *   knowledge, offerings), a card per thing, a curve per tie whose thickness is how much happened
  *   along it, and a question mark on each lane's head. A card that holds more (a computer's agents,
  *   an organism's workspaces, "+N more") opens in place and pushes the cards under it down; its head
- *   closes it again. Positions come from views/home/overview-model.js; this file draws them.
+ *   closes it again. Positions come from js/overview-model.js; this file draws them.
  *
  *   SELECTED, RELATED, DIM. The selected card wears the sun shadow. The cards one line away and the
  *   lines between keep their ink, the lines in coral; everything else fades, so a person sees what
@@ -26,7 +26,7 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { HelpTip } from '/components/HelpTip.js';
-import { LANE_KEYS, SIZES } from '/views/home/overview-model.js';
+import { LANE_KEYS, SIZES } from '/js/overview-model.js';
 
 const html = htm.bind(h);
 

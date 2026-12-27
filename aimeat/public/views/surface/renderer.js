@@ -26,7 +26,7 @@
  *   html`<${SurfaceRenderer} surface="home" layout=${layout} freeform=${freeform} ctx=${ctx} placeholders=${true} />`
  * @version-history
  *   2026-12-02: `fold` (the home): the blocks in the person's own order, and each section with a
- *     heading closes to one row that says what it holds (views/surface/home-fold.js). A group is one
+ *     heading closes to one row that says what it holds (views/home/home-fold.js). A group is one
  *     section; its blocks report to it. Without the prop nothing changes (the front page).
  *   2026-11-25: `lead` and `leadAfter`: a part of the page no layout can remove, drawn after the
  *     leading blocks the page names and first in any other layout (the home's system updates, which
@@ -57,12 +57,12 @@ import { apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { BLOCKS } from '/views/surface/block-map.js';
-import { onSharedIdle, sharedReadsInFlight } from '/views/surface/shared-read.js';
+import { onSharedIdle, sharedReadsInFlight } from '/js/shared-read.js';
 import { Band } from '/components/Band.js';
 import { Note } from '/components/Note.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { explainOf } from '/components/ExplainDialog.js';
-import { FoldContext, orderBlocks, useFoldUnit } from '/views/surface/home-fold.js';
+import { FoldContext, orderBlocks, useFoldUnit } from '/views/home/home-fold.js';
 
 /** Resolved components, by block id. Identity has to be stable across renders. */
 const resolved = new Map();
@@ -243,7 +243,7 @@ function Block({ block, ctx, freeform, freeformProvenance, locale, placeholders 
   const Cmp = componentFor(block.id, () => bump(n => n + 1));
   const content = useRef(null);
   const [waiting, setWaiting] = useState(() => placeholders && rememberedOf(block.key).h > 0);
-  // The home's fold (views/surface/home-fold.js): a block on its own folds under its heading; a block
+  // The home's fold (views/home/home-fold.js): a block on its own folds under its heading; a block
   // inside a group reports to the group's section and has no fold of its own.
   const unit = useFoldUnit(block.key, inGroup ? null : fold);
   const setUnitRoot = unit.setRoot;

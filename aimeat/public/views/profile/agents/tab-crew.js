@@ -91,7 +91,7 @@ import { TextField, TextArea } from '/components/TextField.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { Row as Line, Stack, Split, Space } from '/components/Layout.js';
 import { List, Row, Name, Doors } from '/components/List.js';
-import { CREW_TEMPLATES, buildTemplate } from './crew-templates.js';
+import { CREW_TEMPLATES, buildTemplate } from '/js/crew-templates.js';
 import CrewLlmPicker from './crew-llm-picker.js';
 import { anchorErrors, ErrorLines, IdentitySection, CrewSection, RunSection, ContractSection } from './crew-editor.js';
 import { CrewConsumption } from './crew-consumption.js';

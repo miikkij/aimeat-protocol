@@ -1,5 +1,5 @@
 /**
- * @file public/views/profile/memory-tab/inert-blob.js
+ * @file public/js/inert-blob.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The blob a private file is opened in a new tab as. An object URL belongs to the
@@ -12,6 +12,7 @@
  * @structure isInlineSafeType(type) · inertBlob(blob)
  * @usage const u = URL.createObjectURL(inertBlob(await fetchFileBytes(file, nodeUrl)));
  * @version-history
+ *   2026-12-27 — Moved from views/profile/memory-tab/ (folder boundaries).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, Files view object URL on the node's origin).
  */
 

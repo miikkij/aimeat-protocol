@@ -1,5 +1,5 @@
 /**
- * @file public/views/surface/shared-read.js
+ * @file public/js/shared-read.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One read per endpoint per page, shared by whichever blocks need it, re-read only when
@@ -32,6 +32,7 @@
  * @structure useShared · invalidateShared · readShared · onSharedIdle · sharedReadsInFlight
  * @usage const { data, ready } = useShared('usage', '/v1/owner/usage', ['memory', 'files', 'apps']);
  * @version-history
+ *   2026-12-27 — Moved from views/surface/ (folder boundaries).
  *   v1.2.0 — 2026-11-09 — onSharedIdle / sharedReadsInFlight: the renderer's waiting slot learns when
  *     every read has answered, so a block that draws nothing on purpose does not keep its loading line.
  *   v1.1.0 — 2026-09-06 — Raw cache with a per-reader `pick` (item 7.3), and cleared on

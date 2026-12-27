@@ -19,7 +19,7 @@
  * @version-history
  *   2026-12-12: The agents band's count is every agent, the connected AIs included, as the Agents page
  *     counts them; it counted the agents the node runs only, so the home said 4 and the page 7.
- *   2026-12-02: What a closed section shows (FoldFacts, views/surface/home-fold.js): what waits and
+ *   2026-12-02: What a closed section shows (FoldFacts, views/home/home-fold.js): what waits and
  *     what waits for an answer with their moments, what has gone quiet, the agents at work and the
  *     proposals, how far the setup is (done: it starts closed), and the latest events.
  *   2026-12-02: The AI credit under the name is the buyer's only on a store place (home/place-buyer.js):
@@ -30,9 +30,9 @@
  *   2026-11-28: WaitingBlock shows before the first connection too, when something already waits: the
  *     top bar counted the operator's welcome message on Home and the home had no part that listed it
  *     (usability review 2026-11-28). With nothing waiting a new person's home is unchanged.
- *   2026-11-26: WaitingBlock reads under the key and the address of views/home/waiting-data.js, which
+ *   2026-11-26: WaitingBlock reads under the key and the address of js/waiting-data.js, which
  *     the top bar and the side menu read too: one request for the three. The strings are unchanged.
- *   2026-11-25: WaitingBlock, "Waiting for you" (views/home/waiting-band.js, GET /v1/home/waiting): one
+ *   2026-11-25: WaitingBlock, "Waiting for you" (views/shared/waiting-band.js, GET /v1/home/waiting): one
  *     list of everything that waits for the person, with its count on the contents rail.
  *   2026-11-14: TeamsBlock, "Your teams" (views/home/teams-band.js, GET /v1/teams/status and /v1/teams/waiting).
  *   2026-11-14: AskBlock, "Who knows?" of Ask someone who knows (views/home/ask-band.js, GET /v1/help/inbox);
@@ -95,27 +95,27 @@ import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t, tn, getLocale } from '/js/i18n.js';
-import { useShared } from '/views/surface/shared-read.js';
-import { WAITING_MAX, WAITING_DOMAINS, waitingKey, waitingPath } from '/views/home/waiting-data.js';
+import { useShared } from '/js/shared-read.js';
+import { WAITING_MAX, WAITING_DOMAINS, waitingKey, waitingPath } from '/js/waiting-data.js';
 
 /** How much of each waiting thread's last message the band asks for; a row shows one line of it. */
 const TURN_PREVIEW = 240;
-import { useHomeState } from '/views/surface/home-state.js';
-import { useHomePrefs } from '/views/surface/home-prefs.js';
-import { FoldFacts } from '/views/surface/home-fold.js';
+import { useHomeState } from '/js/home-state.js';
+import { useHomePrefs } from '/js/home-prefs.js';
+import { FoldFacts } from '/views/home/home-fold.js';
 import {
   MailboxRow, YourTurn, FleetLine, Things, FavoriteApps, Playbooks, TrustLine, Achievements, turnWindow,
 } from '/views/home/status-parts.js';
 import { HomeHeader } from '/views/home/header.js';
 import { HomeJourney } from '../home/journey.js';
-import { AccountEmailLine } from '../home/account-email.js';
+import { AccountEmailLine } from '../shared/account-email.js';
 import { placeBuyer } from '../home/place-buyer.js';
 import { useWaitingWish } from '../home/wish-task.js';
 import { HomeFeed } from '/views/home/feed.js';
 import { AgentsBand } from '/views/home/agents-band.js';
 import { AskBand } from '/views/home/ask-band.js';
 import { TeamsBand } from '/views/home/teams-band.js';
-import { WaitingBand } from '/views/home/waiting-band.js';
+import { WaitingBand } from '/views/shared/waiting-band.js';
 import { OverviewBand } from '/views/home/overview-band.js';
 import { OpenItemsList } from '/components/OpenItemsList.js';
 import { InstallCta } from '/components/InstallCta.js';
@@ -131,7 +131,7 @@ import { OwnAimeat } from '/components/OwnAimeat.js';
 import { Note } from '/components/Note.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
-/** A closed section's summary: a count in words, in the person's language (views/surface/home-fold.js). */
+/** A closed section's summary: a count in words, in the person's language (views/home/home-fold.js). */
 const counted = (key, fallback, n) => {
   const v = tn(key, n);
   return v && !v.startsWith(key) ? v : fallback.replace('{n}', String(n));
@@ -288,7 +288,7 @@ export function YourTurnBlock(/** @type {{ ctx?: any, props?: Record<string, any
 export function WaitingBlock(/** @type {{ ctx?: any, props?: Record<string, any>, title?: string, text?: string, blockKey?: string }} */ { ctx, props = {} }) {
   const max = Number.isFinite(props.max) ? props.max : WAITING_MAX;
   const { state } = useHomeState();
-  // The key and the address the top bar and the side menu read with (views/home/waiting-data.js):
+  // The key and the address the top bar and the side menu read with (js/waiting-data.js):
   // at the default row count the three share one request.
   // Before the first connection the steps say what comes next, so the band shows only when something
   // already waits (a message from the operator, an invitation): the top bar counts it, and the count

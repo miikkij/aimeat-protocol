@@ -44,7 +44,7 @@ import { Loud, Action } from '/components/Action.js';
 import { FormActions } from '/components/Field.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { OverviewMap } from '/components/OverviewMap.js';
-import { buildLanes, layoutMap, LANE_KEYS, groupIdOf } from './overview-model.js';
+import { buildLanes, layoutMap, LANE_KEYS, groupIdOf } from '/js/overview-model.js';
 
 const html = htm.bind(h);
 const o = (key, fallback, vars) => tOr('home.overview.' + key, fallback, vars);

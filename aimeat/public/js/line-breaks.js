@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/line-breaks.js
+ * @file public/js/line-breaks.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description keepLineBreaks: an agent's own words with their line breaks kept when drawn as
@@ -10,6 +10,7 @@
  * @structure keepLineBreaks(text)
  * @usage html`<${Markdown} text=${keepLineBreaks(outcome.message)} small />`
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.0.0 — 2026-10-17 — Initial.
  */
 

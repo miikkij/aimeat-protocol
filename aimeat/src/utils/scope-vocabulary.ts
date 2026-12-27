@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The node's scope vocabulary on the server: every permission word an owner can give an
  *   agent. The source of truth is the agent page's scope model, SCOPE_DOMAINS in
- *   public/views/profile/agents/scope-model.js, the list check:scope-parity reads
+ *   public/js/scope-model.js, the list check:scope-parity reads
  *   (scripts/inventory/scope-vocabulary.ts readVocabulary) and scope-vocabulary-parity holds to the
  *   words the node enforces. That file is browser JavaScript a server module does not import, so this
  *   is its mirror, and test/unit/scope-vocabulary-mirror.test.ts asserts the two hold the same words:

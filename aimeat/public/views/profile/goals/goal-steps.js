@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/goal-steps.js
+ * @file public/views/profile/goals/goal-steps.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What waits for the person in an agent goal, as the goal page and the home draw it: one
@@ -15,6 +15,7 @@
  * @structure StepCard({ item, onDone }) · NobodyCard({ item, navigate }) · goalPrompt(goal)
  * @usage html`<${StepCard} item=${{ goal_id, goal, work }} onDone=${reload} />`
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.0.2 — 2026-12-26 — "Create agent" marks its sentence as pressed (js/services/pressed-sentence.js;
  *     security review portion 81).
  *   v1.0.1 — 2026-11-28 — The step prompts copy under PromptCard's default words, common.copyForAi ("Copy

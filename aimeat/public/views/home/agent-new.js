@@ -207,7 +207,7 @@ function EmbeddedFrame({ loading, children }) {
 
 /**
  * @param {{ navigate: (p: string) => void, embedded?: boolean, onDone?: (name: string) => void, onBack?: () => void }} props
- * `embedded`: drawn inside the Agents page (views/home/agents-page.js), so it has no frame and no way
+ * `embedded`: drawn inside the Agents page (views/agents-hub/agents-page.js), so it has no frame and no way
  * back of its own, and a made agent opens there (`onDone`).
  */
 export default function AgentNewView({ navigate, embedded, onDone, onBack }) {

@@ -165,8 +165,8 @@ function routeModules(): Set<string> {
 const BLOCK_MAP = 'views/surface/block-map.js';
 const BLOCK_SURFACES: Record<string, string[]> = {
     'views/surface/blocks-portal.js': ['views/landing.js'],
-    'views/surface/blocks-home.js': ['views/home/index.js'],
-    'views/surface/freeform.js': ['views/landing.js', 'views/home/index.js'],
+    'views/surface/blocks-home.js': ['views/home.js'],
+    'views/surface/freeform.js': ['views/landing.js', 'views/home.js'],
 };
 
 /** The pages that draw what `start` holds, following importers upward. */

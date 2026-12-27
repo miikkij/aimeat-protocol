@@ -45,7 +45,7 @@ import { ModelList } from '/components/ModelPicker.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { Row as Line } from '/components/Layout.js';
 import { openTab } from '/components/Rail.js';
-import { rankModels, matchesQuery, modelPageUrl, answersInText } from '/views/profile/openrouter/pricing.js';
+import { rankModels, matchesQuery, modelPageUrl, answersInText } from '/js/openrouter-pricing.js';
 import { modelWords, priceWords, contextWords, findModel } from '../ai/frame.js';
 import { x, judgeOf, candidatesOf } from './frame.js';
 

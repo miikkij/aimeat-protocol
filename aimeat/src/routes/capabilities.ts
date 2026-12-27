@@ -370,7 +370,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
 
   // ── Vouching ──
   // WHO. The owner, or the owner's agent holding capability:write, the word the scope model gives a
-  // vouch (public/views/profile/agents/scope-model.js) and aimeat_capabilities_vouch now declares. A vouch is keyed on the OWNER GHII whoever casts it (voucherGhiiOf in
+  // vouch (public/js/scope-model.js) and aimeat_capabilities_vouch now declares. A vouch is keyed on the OWNER GHII whoever casts it (voucherGhiiOf in
   // services/capabilities/record.ts), so an agent vouches in its owner's name and can never vouch for a
   // capability of its own owner (QA audit D2-02).
 

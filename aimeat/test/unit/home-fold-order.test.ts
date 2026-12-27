@@ -1,6 +1,6 @@
 /**
  * @file home-fold-order.test.ts
- * @description The home's sections in the person's own order (public/views/surface/home-order.js,
+ * @description The home's sections in the person's own order (public/views/home/home-order.js,
  *   home.prefs `sectionOrder`): the sections move, and a block the person never placed keeps its
  *   place at the top, at the end, or after the block it follows in the layout.
  * @usage pnpm exec vitest run test/unit/home-fold-order.test.ts
@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a browser module under public/ with no declaration file
-import { orderBlocks } from '../../public/views/surface/home-order.js';
+import { orderBlocks } from '../../public/views/home/home-order.js';
 
 const layout = ['nameplate', 'waiting', 'overview', 'fleet', 'agents', 'feed', 'trust'].map((key) => ({ key }));
 const keys = (blocks: Array<{ key: string }>) => blocks.map((b) => b.key);

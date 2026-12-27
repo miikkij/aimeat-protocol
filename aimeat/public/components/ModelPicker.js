@@ -58,7 +58,7 @@ import { Select } from '/components/Select.js';
 import { useFieldIds, inField, hasFieldWords } from '/components/Field.js';
 import {
   chatPriceLabel, audioPriceLabel, contextLabel, modelPageUrl, rankModels, matchesQuery, acceptsImages,
-} from '/views/profile/openrouter/pricing.js';
+} from '/js/openrouter-pricing.js';
 
 const html = htm.bind(h);
 const cx = (...parts) => parts.filter(Boolean).join(' ');

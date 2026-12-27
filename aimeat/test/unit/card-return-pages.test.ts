@@ -175,7 +175,7 @@ describe('the join page of an app', () => {
 describe.each([
   ['Get apps', '/v1/appcat?view=get&entry=grp-1', 'GET /v1/package-catalogue', async (said: string[]) => {
     // @ts-expect-error a browser module under public/ with no declaration file
-    const { useGetApps } = await import('../../public/views/appcat/get-state.js');
+    const { useGetApps } = await import('../../public/views/profile/packages/get-state.js');
     await settle(() => (useGetApps as Fn)({ active: true, me: session, say: (m: string, kind?: string) => said.push(`${kind ?? 'said'}: ${m}`) }));
   }],
   ['the Packages page', '/v1/profile?tab=packages', 'GET /v1/packages/tab', async (said: string[]) => {

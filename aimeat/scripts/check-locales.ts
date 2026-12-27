@@ -73,7 +73,7 @@ import { shippedLocales, loadLocale, flatten, findDefects, duplicateKeys } from 
  */
 function missingScopeLabels(en: Record<string, unknown>): string[] {
   const modelPath = join(dirname(fileURLToPath(import.meta.url)), '..',
-    'public', 'views', 'profile', 'agents', 'scope-model.js');
+    'public', 'js', 'scope-model.js');
   const src = readFileSync(modelPath, 'utf-8');
   const out: string[] = [];
   for (const m of src.matchAll(/\{\s*key:\s*'([a-z-]+)',\s*permissions:\s*\[([^\]]*)\]/g)) {

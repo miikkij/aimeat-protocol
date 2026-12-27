@@ -37,7 +37,7 @@
  *     - or an entry under `accepted` in the snapshot, `"<tool or route> <word>": "<why>"`, for a
  *       narrowing that is meant (a security fix that takes reach away on purpose).
  *   Check the default agent scopes (config.ts SHIPPED_DEFAULT_AGENT_SCOPES) and the consent presets
- *   (public/views/profile/agents/scope-model.js) too: an agent approved tomorrow gets those lists, and
+ *   (public/js/scope-model.js) too: an agent approved tomorrow gets those lists, and
  *   the check prints which of them lack the word.
  *
  *   A test fixed by giving its agent a new scope word is the tell. Ask what happens to the agents in
@@ -47,6 +47,7 @@
  *   cd aimeat && pnpm check:scope-words            # the gate (check:fast)
  *   cd aimeat && pnpm check:scope-words --update   # write the snapshot; refused while an addition is unanswered
  * @version-history
+ *   2026-12-27 -- A missing scope-model.js is an error; it read as an empty "standard" preset.
  *   2026-12-25 -- The header no longer names scopeEnforcedFrom, which left the tool catalog.
  *   v1.0.0 -- 2026-11-21 -- Initial (docs/pitfalls.md §119 and §6, third bullet, now deleted).
  */
@@ -104,8 +105,7 @@ function stepsNotRunAtBoot(): string[] {
 
 /** The words of the "standard" consent preset, read from the agent editor's scope model. */
 function standardPreset(): string[] {
-  const file = join(ROOT, 'public', 'views', 'profile', 'agents', 'scope-model.js');
-  if (!existsSync(file)) return [];
+  const file = join(ROOT, 'public', 'js', 'scope-model.js');
   const line = readFileSync(file, 'utf-8').match(/\bstandard:\s*\[([^\]]*)\]/);
   return line ? [...line[1].matchAll(/'([^']+)'/g)].map(m => m[1]) : [];
 }

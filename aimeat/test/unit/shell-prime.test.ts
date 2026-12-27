@@ -95,7 +95,7 @@ describe('shell-prime', () => {
     });
 
     it('asks the waiting path with the limit the server registered and the home asks', () => {
-        const home = readFileSync(join(__dirname, '../../public/views/home/waiting-data.js'), 'utf8');
+        const home = readFileSync(join(__dirname, '../../public/js/waiting-data.js'), 'utf8');
         const max = Number(/export const WAITING_MAX = (\d+);/.exec(home)?.[1]);
         expect(max).toBe(SHELL_WAITING_LIMIT);
         expect(SHELL_PATHS.has(`/v1/home/waiting?limit=${SHELL_WAITING_LIMIT}`)).toBe(true);

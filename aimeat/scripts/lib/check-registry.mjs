@@ -39,7 +39,7 @@
  *  - 2026-11-10: check:owner-agent-reads, the direct getAgentsByOwner calls in src/services/ may only fall (performance work, architecture item 1).
  *  - 2026-11-10: check:blocked-names, no served file's address is blocked by EasyList, EasyPrivacy or uBlock Origin's Privacy list (EasyPrivacy's `/fingerprint.js^` took the admin page down on 2026-11-09).
  *  - 2026-11-15: check:suite-hygiene, six per-suite counts that may only fall: own test harness, inline device flow, inline MCP OAuth, loose refusals, length past 800 lines, ESLint errors (E2E report of 2026-11-15, section 5).
- *  - 2026-12-26: check:service-folder-pairs, two folders of src/services/ that import each other (security/service-folder-pairs.json, the pairs of that day; the list only shrinks).
+ *  - 2026-12-26: check:folder-pairs, two folders of src/services/ that import each other; since 2026-12-27 of src/routes/, src/mcp/ and public/views/ too, with no list of allowed pairs.
  *  - 2026-11-05: check:services-flat, the number of flat files in src/services/ may only fall (codebase analysis 2026-11-03, item D-h).
  *  - 2026-11-04: check:pooler-safe, no session advisory lock and no LISTEN outside the event bus's own connection (codebase analysis 2026-11-03, item HA stage 3).
  *  - 2026-11-04: check:family-index, the classification index exports no file that reaches a module importing the family back (codebase analysis 2026-11-03, item D-g).
@@ -260,7 +260,7 @@ export const FAST_CHECKS = [
     { script: 'check:services-flat', label: 'No new flat file in src/services/, src/routes/ or src/config-*.ts: new code goes in a domain folder' },
     // 265 pairs of service folders imported each other on 2026-12-26: neither can be changed without
     // the other. A rule of dependency-cruiser judges one import and cannot ask about the way back.
-    { script: 'check:service-folder-pairs', label: 'No two folders of src/services/ import each other, beyond the listed pairs; the list only shrinks' },
+    { script: 'check:folder-pairs', label: 'No two folders of src/services/, src/routes/, src/mcp/ or public/views/ import each other' },
     // dependency-cruiser reports one path per import, and a path through an `import type` hid the
     // run-time one: on 2026-12-25 check:deps reported 0 run-time cycles while 191 files were in one.
     { script: 'check:import-cycles', label: 'No file in a run-time import cycle, and no new dynamic import that closes one' },

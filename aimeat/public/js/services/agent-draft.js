@@ -83,8 +83,8 @@
  */
 import { api, apiGet, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { buildTemplate } from '/views/profile/agents/crew-templates.js';
-import { SCOPE_TEMPLATES } from '/views/profile/agents/scope-model.js';
+import { buildTemplate } from '/js/crew-templates.js';
+import { SCOPE_TEMPLATES } from '/js/scope-model.js';
 import {
   DEFAULT_TOOL_MENU, knownBlock, namedIn, withNeededTools, readOnlyTools, extraScopes,
   RECORDS_FEATURE, recordsBlock, watchedPlace, withRecordSpaces, withSpaceNote, browserBlock, withBrowserSites, withToolSkus,

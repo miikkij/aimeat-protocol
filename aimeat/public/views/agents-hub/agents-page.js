@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/agents-page.js
+ * @file public/views/agents-hub/agents-page.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The Agents page: every agent of the person in one place (canvas "Rakenna agenttisi",
@@ -17,13 +17,14 @@
  *   brings one into view, `&pc=add` the way to add one), so a link
  *   and the browser's Back work. The old one-agent address (?agent=<name>) opens the agent here. The
  *   read is GET /v1/home/agents?all=1, the agent list GET /v1/agents?include=credentials and the
- *   home's "Waiting for you" (views/home/waiting-data.js). Live changes arrive on the node's event
+ *   home's "Waiting for you" (js/waiting-data.js). Live changes arrive on the node's event
  *   stream; nothing polls.
  *
  *   Composed from library components only; it has no sheet of its own.
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v4.1.1 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v4.1.0 — 2026-12-12 — One low head row with the page's question mark (concept.agent); the panes
  *     reach the window's foot, measured as Messages measures them; the overview says how many things
@@ -55,7 +56,7 @@ import { Note } from '/components/Note.js';
 import { FormActions } from '/components/Field.js';
 import { Loud } from '/components/Action.js';
 import { Panes, Pane, PaneHead, PaneScroll } from '/components/ConversationPane.js';
-import { useWaiting } from '/views/home/waiting-data.js';
+import { useWaiting } from '/js/waiting-data.js';
 import { StopAllSection } from '/views/profile/fleet-tab.stop-all.js';
 import { HubList } from '/views/agents-hub/hub-list.js';
 import { HubOverview, AGENT_WAITS } from '/views/agents-hub/hub-overview.js';

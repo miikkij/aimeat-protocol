@@ -45,7 +45,7 @@ import { Hint } from '/components/Hint.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { Stack } from '/components/Layout.js';
 import { areaSentence, initialTicks } from './ecosystem-tab.helpers.js';
-import { permLabel } from './agents/scope-config.js';
+import { permLabel } from '/js/scope-config.js';
 
 const html = htm.bind(h);
 

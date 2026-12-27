@@ -2,13 +2,13 @@
  * @file test/unit/line-breaks.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description public/views/home/line-breaks.js keepLineBreaks: an agent's words drawn as Markdown
+ * @description public/js/line-breaks.js keepLineBreaks: an agent's words drawn as Markdown
  *   keep their line breaks, and Markdown blocks keep their shape.
  * @version-history
  *   v1.0.0 — 2026-10-17 — Initial (Claude Code's three-line answer read as one line on the work page).
  */
 import { describe, it, expect } from 'vitest';
-import { keepLineBreaks } from '../../public/views/home/line-breaks.js';
+import { keepLineBreaks } from '../../public/js/line-breaks.js';
 
 describe('keepLineBreaks', () => {
   it('puts a blank line between plain lines, so each stays its own paragraph', () => {

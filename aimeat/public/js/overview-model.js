@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/overview-model.js
+ * @file public/js/overview-model.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the overview shows, decided from GET /v1/overview and what the person has opened:
@@ -21,6 +21,7 @@
  * @structure buildLanes(view, state) · layoutMap(lanes, view, state, width) · laneSizes · LANE_KEYS · groupIdOf
  * @usage const lanes = buildLanes(view, state); const map = layoutMap(lanes, state);
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
  */
 

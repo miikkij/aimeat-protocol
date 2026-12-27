@@ -29,7 +29,8 @@ import { homeFeedAnswer } from '../../services/home/feed.js';
 import { ONBOARDING_KEYS, recordOnboardingEvent, type OnboardingRoom } from '../../services/onboarding/funnel.js';
 import { ROOMS, openRooms } from '../../services/home/rooms.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { requireOwnerSession, type HomeRouteCtx } from './welcome-mat.js';
+import type { HomeRouteCtx } from './welcome-mat.js';
+import { requireOwnerSession } from '../shell/require-owner-session.js';
 import { callerOf } from '../../middleware/caller.js';
 import { accountEventReader } from '../../services/account/event-task-keep.js';
 

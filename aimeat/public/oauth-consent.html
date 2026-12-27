@@ -292,7 +292,7 @@
     import {
       SCOPE_TEMPLATES, SCOPE_DOMAINS,
       detectTemplate, expandScopes, collapseScopes, holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor,
-    } from '/views/profile/agents/scope-model.js';
+    } from '/js/scope-model.js';
 
     // XSS-safe HTML escape
     const escHtml = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

@@ -1,5 +1,5 @@
 /**
- * @file public/views/surface/home-prefs.js
+ * @file public/js/home-prefs.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The person's own choices about their home — which chips they starred, whether the
@@ -18,12 +18,13 @@
  * @structure useHomePrefs
  * @usage const { prefs, toggleStar, markTried, setAppsMode } = useHomePrefs();
  * @version-history
- *   v1.0.0 — 2026-08-26 — Initial, lifted out of views/home/index.js so a block can reach it.
+ *   2026-12-27 — Moved from views/surface/ (folder boundaries).
+ *   v1.0.0 — 2026-08-26 — Initial, lifted out of views/home.js so a block can reach it.
  */
 import { useCallback } from 'preact/hooks';
 import { api, apiGet } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { useShared, invalidateShared } from '/views/surface/shared-read.js';
+import { useShared, invalidateShared } from '/js/shared-read.js';
 
 const KEY = 'home-prefs';
 const PATH = '/v1/memory/home.prefs?soft=1';

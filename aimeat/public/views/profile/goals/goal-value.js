@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/goal-value.js
+ * @file public/views/profile/goals/goal-value.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The goal page's "What it gave" section: the baseline the person gave when the goal was
@@ -11,8 +11,9 @@
  *   Without a baseline the section says what it would count and gives the sentence to say to one's own
  *   AI; the saving is never guessed here. Composed from library components only.
  * @structure GoalValue({ goal })
- * @usage <${GoalValue} goal=${goal} /> in views/home/goal.js
+ * @usage <${GoalValue} goal=${goal} /> in views/profile/goals/goal.js
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.0.1 — 2026-11-28 — The baseline prompt copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"); it read home.goal.value.copy ("Copy").
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 3).

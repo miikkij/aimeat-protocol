@@ -16,7 +16,7 @@ import { scopeIsCovered } from '../../src/utils/scope-coverage.js';
 import { getAimeatToolDefinition as getTool } from '../../src/tool-catalog/definitions.js';
 // The Agents page's scope model has no imports, so a unit test may execute it (its own header says so).
 // @ts-expect-error a browser module under public/ with no declaration file
-import { SCOPE_TEMPLATES } from '../../public/views/profile/agents/scope-model.js';
+import { SCOPE_TEMPLATES } from '../../public/js/scope-model.js';
 
 const sorted = (a: readonly string[]) => [...a].sort();
 

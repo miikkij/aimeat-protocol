@@ -61,7 +61,7 @@ import { ManagedEnvNote } from '/components/ManagedEnvNote.js';
 import { swallowed } from '/js/swallowed.js';
 import { INPUT_LIMITS } from '/js/input-limits.js';
 import { connectedPrompt } from '/views/appcat/dialogs/generate-prompt.js';
-import { useAiConnected } from '/views/home/journey-steps.js';
+import { useAiConnected } from '/js/journey-steps.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };

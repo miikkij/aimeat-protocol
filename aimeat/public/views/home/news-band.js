@@ -13,7 +13,7 @@
  *
  *   Composed from library components only; it has no sheet of its own.
  * @structure default NewsBand({ session, navigate }) · whoWords · rowOf
- * @usage html`<${NewsBand} session=${session} navigate=${navigate} />` (views/home/index.js)
+ * @usage html`<${NewsBand} session=${session} navigate=${navigate} />` (views/home.js)
  * @version-history
  *   v2.0.0 — 2026-11-27 — One row at the end of the home (FoldSection "System updates", its detail how
  *     many are unread), closed until pressed; open, the lines, Read (a quiet action) and the way to

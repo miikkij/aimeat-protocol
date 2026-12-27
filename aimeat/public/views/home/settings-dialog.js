@@ -21,7 +21,7 @@
  *   html`<${HomeSettingsDialog} open=${open} onClose=${close} />`
  * @version-history
  *   2026-12-02: Sections of the home: each section open or closed and moved up or down, every section
- *     closed or opened at once, and the node's order back (views/surface/home-fold.js, home.prefs
+ *     closed or opened at once, and the node's order back (views/home/home-fold.js, home.prefs
  *     `sections` and `sectionOrder`).
  *   2026-10-31: The switch for the help on a word (HelpHoverToggle, home.prefs.helpOnHover), in the
  *     appearance section (wish-ohje-sanan-p-ll-kysymysmerkkikursori-viiveell-tooltip-ja-kli). Every
@@ -175,7 +175,7 @@ function HelpHoverToggle() {
 
 /**
  * The home's sections in the order they stand: each one open or closed, and moved one place up or
- * down. The choice is the person's home.prefs record (views/surface/home-fold.js), the same one the
+ * down. The choice is the person's home.prefs record (views/home/home-fold.js), the same one the
  * page and the person's own AI read, so the list and the page cannot disagree.
  * @param {{ sections: Array<{ key: string, label: string, shut: boolean }>, fold: any }} props
  */

@@ -145,7 +145,7 @@ export const PAGE_ENTRIES: UiEntryWritten[] = [
         data: {
             shape: 'OverviewMap({ map, sel, related, hotEdge, onPick, laneTitle, laneHelp, cardText })',
             fields: {
-                map: 'views/home/overview-model.js layoutMap(): nodes, boxes, edges, hostH and the lane width',
+                map: 'js/overview-model.js layoutMap(): nodes, boxes, edges, hostH and the lane width',
                 sel: 'the selected card id, or null',
                 related: '(id) => "sel" | "rel" | "dim" | "": how a card reads against the selection',
                 hotEdge: '(edge) => boolean: whether a line touches the selection or what is inside it',
@@ -259,7 +259,7 @@ export const PAGE_ENTRIES: UiEntryWritten[] = [
     },
     {
         id: 'surface-slot', name: 'Block slot', kind: 'component', status: 'active',
-        summary: 'A home block\'s place while its code or data is on its way: the block\'s heading in a Band and the loading line, at the height the block had on the last visit in this browser, so nothing below it jumps. The two wrappers draw no box, so a block that has arrived lays out as it did without them. On the home a section with a heading also closes to one row: the button at the end of its heading, and closed, a few words on what it holds and how many things are new (views/surface/home-fold.js).',
+        summary: 'A home block\'s place while its code or data is on its way: the block\'s heading in a Band and the loading line, at the height the block had on the last visit in this browser, so nothing below it jumps. The two wrappers draw no box, so a block that has arrived lays out as it did without them. On the home a section with a heading also closes to one row: the button at the end of its heading, and closed, a few words on what it holds and how many things are new (views/home/home-fold.js).',
         module: '/views/surface/renderer.js', sheet: '/css/components/surface-slot.css',
         classes: ['surface-slot', 'surface-slot-content', 'surface-slot-wait', 'surface-fold-root', 'surface-fold--shut', 'surface-fold', 'surface-fold-btn', 'surface-fold-btn--shut', 'surface-fold-sum'],
         data: { shape: 'SurfaceRenderer({ layout, ctx, placeholders: true, fold })', fields: { placeholders: 'draw each block in a slot that waits with its heading and the loading line (the home); without it the blocks draw as before', fold: 'useHomeFold(): the person\'s order of the sections, and each section closes to one row (the finished home); a block says what its row shows with FoldFacts' } },

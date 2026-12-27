@@ -24,7 +24,7 @@
 
 /**
  * The paths GET /v1/shell answers, exactly as the shell asks them. The waiting limit is WAITING_MAX
- * in /views/home/waiting-data.js and SHELL_WAITING_LIMIT in src/routes/home/waiting.ts.
+ * in /js/waiting-data.js and SHELL_WAITING_LIMIT in src/routes/home/waiting.ts.
  */
 export const SHELL_PATHS = new Set([
   '/v1/ghii/me',

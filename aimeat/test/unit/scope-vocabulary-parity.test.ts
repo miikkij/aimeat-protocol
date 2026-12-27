@@ -24,7 +24,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCOPE_DOMAINS } from '../../public/views/profile/agents/scope-model.js';
+import { SCOPE_DOMAINS } from '../../public/js/scope-model.js';
 
 const SRC = join(fileURLToPath(new URL('../../', import.meta.url)), 'src');
 

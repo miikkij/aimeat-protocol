@@ -24,7 +24,7 @@ import {
     NOT_IN_WILDCARD, SCOPE_DOMAINS, SCOPE_TEMPLATES,
     wildcardScopes, bulkScopes, expandScopes, collapseScopes, detectTemplate, unknownScopes,
     holdsFullAccess, fullAccessFor, workAccessFor, defaultPresetFor, WORK_EXCLUDED,
-} from '../../public/views/profile/agents/scope-model.js';
+} from '../../public/js/scope-model.js';
 
 const RESERVED = 'memory:write-reserved';
 const everyScope = () => SCOPE_DOMAINS.flatMap((d: { key: string; permissions: string[] }) =>

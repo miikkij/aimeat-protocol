@@ -34,7 +34,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { useShared } from '/views/surface/shared-read.js';
+import { useShared } from '/js/shared-read.js';
 import { Markdown } from '/components/Markdown.js';
 import { AiLabel } from '/components/ai-label.js';
 import { Gallery, StatsPanel } from '/views/landing-wall.js';

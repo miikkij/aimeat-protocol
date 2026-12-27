@@ -26,7 +26,7 @@
  *     asks for its pictures (catalogue-pictures.ts; security review portion 29, F-3e097f08ec).
  *   v1.6.0 — 2026-12-20 — An AI's list line names the languages of each entry's own screens (languagesOf): what
  *     its catalogue fields say, else for a set the languages all its packages share
- *     (wish-app-catalogue-cards-show-the-app-s-languages; the browser's twin is public/views/appcat/get-state.js).
+ *     (wish-app-catalogue-cards-show-the-app-s-languages; the browser's twin is public/views/profile/packages/get-state.js).
  *   v1.5.1 — 2026-12-13 — `place_sale.bought` only while the seller holds the purchase (or did not answer),
  *     so a refunded purchase no longer reads as bought beside Buy.
  *   v1.5.0 — 2026-12-11 — A package a selling node sells this AIMEAT carries `place_sale` (the seller's price,
@@ -403,7 +403,7 @@ const primaryOf = (tag: string): string => tag.split('-')[0].toLowerCase();
  * The languages of an entry's own screens, as BCP 47 tags: what its catalogue fields say, else, for a set
  * that installs other packages and names none itself, the languages every one of them has. A set with a
  * package that is not in the list, or that names no languages, gets none: the node cannot say then.
- * public/views/appcat/get-state.js languagesOf reads the same way in the browser.
+ * public/views/profile/packages/get-state.js languagesOf reads the same way in the browser.
  */
 export function languagesOf(
     e: { catalog?: { languages?: string[] } | null; includes?: string[] },

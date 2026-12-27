@@ -37,7 +37,7 @@ import { h } from 'preact';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { CopyButton } from '/components/CopyButton.js';
-import { useAiTools } from '/views/profile/ai-tool-setup.js';
+import { useAiTools } from '/js/ai-tool-setup.js';
 import { ownPlatform } from '/js/desktop-download.js';
 
 const html = htm.bind(h);

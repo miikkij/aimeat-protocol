@@ -104,7 +104,7 @@
  *     ChatGPT, Grok and Codex users into branch B for no reason. Each tool now states its
  *     `capability` ('yes' | 'plan-dependent') so a paid-tier requirement is asked about rather
  *     than assumed either way.
- *   v1.0.0 — 2026-07-31 — Moved here from public/views/profile/ai-tool-setup.js so the SPA and the
+ *   v1.0.0 — 2026-07-31 — Moved here from public/js/ai-tool-setup.js so the SPA and the
  *     Experience Center read one table instead of two copies.
  *   v1.1.0 — 2026-08-07 — claude.ai moved first and flagged `recommended` (UX-remake v3, K2):
  *     the free tier's single custom-connector slot is enough to start, and array order doubles

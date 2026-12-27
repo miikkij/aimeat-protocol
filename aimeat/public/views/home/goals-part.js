@@ -34,7 +34,7 @@ import { Loud } from '/components/Action.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { listGoals, waitingGoals } from '/js/services/goals.js';
 import { navigateWith } from '/js/services/pressed-sentence.js';
-import { StepCard, NobodyCard, ProposalCard } from './goal-steps.js';
+import { StepCard, NobodyCard, ProposalCard } from '../profile/goals/goal-steps.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const g = (key, fallback) => tr('home.goals.' + key, fallback);

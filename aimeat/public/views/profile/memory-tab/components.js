@@ -96,7 +96,7 @@ import { FileDrop } from '/components/FileDrop.js';
 import { fileIcon, fileCategory, fileBytesUrl, fetchFileBytes, encKeyPath } from './file-helpers.js';
 import { FileFacts } from './file-facts.js';
 import { EntryExists } from './entry-exists.js';
-import { inertBlob } from './inert-blob.js';
+import { inertBlob } from '/js/inert-blob.js';
 import { swallowed } from '/js/swallowed.js';
 import { getMyFileStore } from '/js/services/file-store.js';
 import { storeWords } from '../storage/store-words.js';

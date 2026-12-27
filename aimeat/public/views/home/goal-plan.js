@@ -36,7 +36,7 @@ import { Check } from '/components/Check.js';
 import { Fields } from '/components/Field.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { navigateWith } from '/js/services/pressed-sentence.js';
-import { kindWord } from './goal-steps.js';
+import { kindWord } from '../profile/goals/goal-steps.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const g = (key, fallback) => tr('home.goalPlan.' + key, fallback);

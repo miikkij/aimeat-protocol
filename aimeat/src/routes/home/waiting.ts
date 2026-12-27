@@ -24,7 +24,7 @@ import { homeWaitingFor, WAITING_LIMIT_DEFAULT, WAITING_LIMIT_MAX } from '../../
 import type { HomeRouteCtx } from './welcome-mat.js';
 import { registerShellPart, sendAnswer } from '../shell/shell.js';
 
-/** The limit the shell asks with: WAITING_MAX in public/views/home/waiting-data.js. */
+/** The limit the shell asks with: WAITING_MAX in public/js/waiting-data.js. */
 export const SHELL_WAITING_LIMIT = 12;
 
 /** The page's `limit`, clamped as GET /v1/home/agents clamps its own: not a positive number is the default. */
@@ -49,7 +49,7 @@ export function registerHomeWaitingRoutes(router: Router, ctx: HomeRouteCtx): vo
     router.get('/v1/home/waiting', requireAuth(), requireScope('memory:read'), async (req, res) => {
         sendAnswer(res, await waitingAnswer(req, req.query.limit));
     });
-    // The path the header and the home ask (public/views/home/waiting-data.js waitingPath(), WAITING_MAX
+    // The path the header and the home ask (public/js/waiting-data.js waitingPath(), WAITING_MAX
     // 12). GET /v1/shell takes the account holder in person, whom requireScope passes.
     registerShellPart(storage, `/v1/home/waiting?limit=${SHELL_WAITING_LIMIT}`, (req) => waitingAnswer(req, SHELL_WAITING_LIMIT));
 }

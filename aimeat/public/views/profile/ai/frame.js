@@ -20,7 +20,7 @@ import { customerNode } from '/js/site.js';
 import { date as fmtDate, money as fmtMoney } from '/js/format.js';
 import {
   chatPriceLabel, audioPriceLabel, contextLabel, acceptsImages, answersInText, producesImages, priceVaries, isFree,
-} from '/views/profile/openrouter/pricing.js';
+} from '/js/openrouter-pricing.js';
 
 export const x = (key, vars) => t('aipage.' + key, vars);
 

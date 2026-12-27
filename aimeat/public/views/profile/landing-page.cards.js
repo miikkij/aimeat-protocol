@@ -18,7 +18,7 @@
  *     drawn while the menu is the narrow column of marks; the words stay the row everywhere else.
  *   2026-11-27 — Continue's kind marks (folder, app, people, note), an agent without an avatar (agent),
  *     the next job (clock) and the promo's dismiss (close) draw Glyph marks instead of emoji.
- *   2026-11-26 — WaitingForYou draws the home's waiting list (views/home/waiting-band.js WaitingRows)
+ *   2026-11-26 — WaitingForYou draws the home's waiting list (views/shared/waiting-band.js WaitingRows)
  *     from the read the top bar and the side menu count from, and keeps no list of its own: the bar
  *     said three while this listed one, because it read the organisms' items alone.
  *   2026-11-26 — "Waiting for you" has no emoji before its title: the contents rail's number stands
@@ -39,7 +39,7 @@
  *   v1.25.0 -- 2026-10-18 -- "What others can see" (the exposure tab) under Account, after Access, and in the basic menu: what of the person's own a stranger can read is a question a newcomer asks before anything goes in (plan doc-mvcn6c7e4e5q, V6.2).
  *   v1.24.0 -- 2026-10-11 -- The Commerce card totals money per currency and the pacing apart ("15,00 € · pacing 10 morsels"), from a checkout session's total / receipt and its pacing (receipt.pacing, pacingMorsels); a 3.x session in currency 'morsel' counts as pacing. A morsel is never a currency.
  *   v1.23.0 -- 2026-10-09 -- Visibility under Business, after Usage.
- *   v1.22.0 -- 2026-10-03 -- The overview's next steps come from the person's path (journey.next first, then the open stages after it; views/home/journey-steps.js), with no emoji; the extensions promo shows once the apps stage is done or the person has three apps, and its cards lose their emoji marks (guidance A2).
+ *   v1.22.0 -- 2026-10-03 -- The overview's next steps come from the person's path (journey.next first, then the open stages after it; js/journey-steps.js), with no emoji; the extensions promo shows once the apps stage is done or the person has three apps, and its cards lose their emoji marks (guidance A2).
  *   v1.21.0 -- 2026-10-01 -- The Packages page is "Get apps", right under Apps and in the basic menu (decision D8 of the user-journey review).
  *   v1.20.2 -- 2026-09-29 -- The build-an-app step opens /v1/appcat?create=1 instead of /app-catalog.html (Jouni).
  *   v1.20.1 -- 2026-09-28 -- No escHtml() on text preact renders: preact escapes text and attributes itself, so an organism, workspace, agent, recent item or display name with a quote or an ampersand showed as &quot; / &amp;.
@@ -88,7 +88,7 @@
 import { h } from "preact";
 import { OpenItemsList } from '/components/OpenItemsList.js';
 import { Masthead } from '/components/Masthead.js';
-import { AccountEmailLine } from '../home/account-email.js';
+import { AccountEmailLine } from '../shared/account-email.js';
 import { IndexList, IndexItem } from '/components/NumberedIndex.js';
 import { useState, useEffect, useCallback, useRef } from "preact/hooks";
 import htm from "htm";
@@ -125,9 +125,9 @@ import { Note } from '/components/Note.js';
 import { Action, Icon, Glyph } from '/components/Action.js';
 import { AgentAvatar, avatarOf } from '/components/AgentAvatar.js';
 import { Row as Line, Split, Space } from '/components/Layout.js';
-import { useHomeState } from '/views/surface/home-state.js';
-import { STEP, openSteps, stepTitle, stepLine, stepHref } from '../home/journey-steps.js';
-import { WaitingRows, moreThanShown, moreWords } from '/views/home/waiting-band.js';
+import { useHomeState } from '/js/home-state.js';
+import { STEP, openSteps, stepTitle, stepLine, stepHref } from '/js/journey-steps.js';
+import { WaitingRows, moreThanShown, moreWords } from '/views/shared/waiting-band.js';
 import {
   relTime, fmtClock, openProfileTab, gotoWorkspace, gotoOrganism,
   fmtBytes, fmtUsd, fmtCompact,
@@ -138,7 +138,7 @@ import {
 /** The groups of the waiting list the overview draws: what needs a yes, a no or words. */
 const WAITING_GROUPS = ['decide', 'answer'];
 
-/* "Waiting for you": the list the home starts with (views/home/waiting-band.js, GET /v1/home/waiting),
+/* "Waiting for you": the list the home starts with (views/shared/waiting-band.js, GET /v1/home/waiting),
  * from the read the top bar and the side menu count from, so the number there and the rows here are
  * the same things. The counts to open are left out: they are the top bar's own numbers. Draws nothing
  * when nothing waits. Until 2026-11-26 this was a list of its own (GET /v1/organisms/waiting) that
@@ -564,7 +564,7 @@ export function ProfileCard({ tier, stats, session, onEditProfile, switchTab }) 
 
 /* "Your next steps": the person's path from GET /v1/home/state `journey` (services/situation/journey-state.ts),
  * the next open stage first and the open ones after it, the same steps the home, the help page and
- * the chat's starters show (views/home/journey-steps.js). The card waits for the journey, so a step
+ * the chat's starters show (js/journey-steps.js). The card waits for the journey, so a step
  * never shows and then leaves; with the path walked only the open items stay. A step that lives
  * in Settings switches the tab, any other one opens its page. */
 export function NextSteps({ switchTab }) {

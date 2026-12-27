@@ -37,7 +37,7 @@ import { Select } from '/components/Select.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { Action, Loud } from '/components/Action.js';
 import { Space } from '/components/Layout.js';
-import { versionWhen } from '/views/appcat/get-state.js';
+import { versionWhen } from '/views/profile/packages/get-state.js';
 import { capsFromItems, capabilityRows, permissionLines } from '/views/profile/packages/capabilities.js';
 
 const P = (key, vars) => t('dashboard.pkgPage.' + key, vars);

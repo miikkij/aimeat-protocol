@@ -104,7 +104,7 @@ import { getGhii } from '/js/services/auth.js';
 import { copyToClipboard } from '/js/utils.js';
 import { recordRecent } from '/js/recents.js';
 import { orgName, wsDisplayName } from '/views/profile/organisms/helpers.js';
-import { useHomePrefs } from '/views/surface/home-prefs.js';
+import { useHomePrefs } from '/js/home-prefs.js';
 // Extracted sibling modules (relative imports — no importmap entry needed).
 import { WorkspaceGenerator } from './workspace/generator.js';
 import { renderWorkspaceView } from './workspace/cover.js';

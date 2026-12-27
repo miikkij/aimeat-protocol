@@ -88,8 +88,8 @@
             "sha": "6258c28163f48388"
         },
         "test/e2e-mcp-sse-parity.ts": {
-            "reason": "REVIEWED 2026-12-25. A stream has no address that names its owner, so a second principal is not refused by a status: what they must not get is a frame. The suite asserts that: a second owner's open stream hears nothing of the first owner's private write, with the first owner's stream as the positive control. Its 401 is the stream ticket, used twice or never minted.",
-            "sha": "46b4b4e28dc2ff10"
+            "reason": "REVIEWED 2026-12-25. A stream has no address that names its owner, so a second principal is not refused by a status: what they must not get is a frame. The suite asserts that: a second owner's open stream hears nothing of the first owner's private write, with the first owner's stream as the positive control. Its 401 is the stream ticket, used twice or never minted. Sha re-stamped 2026-12-27: the edit changed an import path; it adds and removes no refusal.",
+            "sha": "28fe30fbaf873146"
         },
         "test/e2e-login-by-email.ts": {
             "reason": "REVIEWED 2026-12-25. The suite is the sign-in itself, where no caller is a principal yet, so 401 is the one right refusal and there is no second signed-in principal to answer 403. The refusals that matter are asserted: an unverified address selects no account, a wrong password, an unknown address with the same answer, and an address that looks like another node. Sha re-stamped 2026-12-27: the edit changed a path in a comment; it adds and removes no refusal.",

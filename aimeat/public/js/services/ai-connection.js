@@ -35,7 +35,7 @@
  *   MODELS. listModels() reads the node's model catalogue (GET /v1/ai/models) for an OpenRouter
  *   connection and answers it in the shape of OpenRouter's own listing (id, name, pricing per token,
  *   context_length, input and output modalities), which components/ModelPicker.js and
- *   views/profile/openrouter/pricing.js read. A local or custom server's models are not in the
+ *   js/openrouter-pricing.js read. A local or custom server's models are not in the
  *   catalogue, so for those it answers an empty list and the pickers take a typed model id.
  *
  *   A HELD KEY. After a change of address the node does not send the key saved for the old one: has_key is

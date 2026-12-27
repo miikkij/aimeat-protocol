@@ -5,7 +5,7 @@
  * @description The languages of an entry's own screens in Get apps (wish-app-catalogue-cards-show-the-app-s-languages):
  *   - the AI's list line of aimeat_package_repository (default-repository.ts catalogueLine) names them, and
  *     a set that names none takes the ones all its packages share;
- *   - the browser's twin (public/views/appcat/get-state.js) reads them the same way, names them in the
+ *   - the browser's twin (public/views/profile/packages/get-state.js) reads them the same way, names them in the
  *     reader's language with the reader's own first, shortens more than three to tags on a card, and its
  *     facts row says so when the reader's language is not among them.
  * @usage pnpm exec vitest run test/unit/catalogue-languages.test.ts
@@ -21,7 +21,7 @@ vi.mock('../../public/js/i18n.js', () => ({
     t: (key: string) => key,
 }));
 // @ts-expect-error a browser module under public/ with no declaration file
-const browser = await import('../../public/views/appcat/get-state.js');
+const browser = await import('../../public/views/profile/packages/get-state.js');
 
 type Entry = { group_id: string; name: string; version: string; source: string; catalog?: { languages?: string[] } | null; includes?: string[] };
 const entry = (id: string, languages?: string[], includes?: string[]): Entry => ({

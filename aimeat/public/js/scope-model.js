@@ -1,5 +1,5 @@
 /**
- * @file public/views/profile/agents/scope-model.js
+ * @file public/js/scope-model.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What an agent's scope set IS and how the checkbox editor converts to and from it —
@@ -18,6 +18,7 @@
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-27 — Moved from views/profile/agents/ (folder boundaries).
  *   2026-12-24 — classification:decide and help:decide, outside every wildcard (security review, items
  *     50.5d and 50.5f).
  *   2026-12-23 — rules:write, and rules:approve outside every wildcard: the rules every AI follows.

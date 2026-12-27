@@ -8,7 +8,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, Files view object URL on the node's origin).
  */
 import { describe, it, expect } from 'vitest';
-import { inertBlob, isInlineSafeType } from '../../public/views/profile/memory-tab/inert-blob.js';
+import { inertBlob, isInlineSafeType } from '../../public/js/inert-blob.js';
 
 const blob = (type: string) => new Blob(['<h1>x</h1>'], { type });
 

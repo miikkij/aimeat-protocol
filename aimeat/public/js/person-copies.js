@@ -30,7 +30,7 @@ import { swallowed } from '/js/swallowed.js';
 /** The keys that named no person: whole keys, and the prefixes of a key per conversation. */
 const UNNAMED = ['aimeat.recents', 'aimeat.inbox.broadcasts', 'aimeat.inbox.linkcard.dismissed'];
 const UNNAMED_PREFIXES = ['aimeat.inbox.draft.', 'aimeat.agents-hub.draft.'];
-/** The home page keeps one of these for each person who has opened it here (views/home/index.js). */
+/** The home page keeps one of these for each person who has opened it here (views/home.js). */
 const HOME_PREFIX = 'aimeat.home.initialized.';
 
 /**

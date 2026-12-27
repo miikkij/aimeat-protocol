@@ -192,7 +192,7 @@ export const toolScopeWords = (entry: ToolScope | undefined): string[] =>
  * (mcp/index.ts wraps mcp.tool). Every agent that existed on 2026-08-10 was therefore granted the new
  * words at boot, once, by services/scope/vocabulary-migration.ts. Without that this is changelog
  * 1.33.1 again, where every agent tagging itself got ACCESS_DENIED and discovery broke fleet-wide.
- * The words appear in the owner's agent editor (public/views/profile/agents/scope-model.js), so any
+ * The words appear in the owner's agent editor (public/js/scope-model.js), so any
  * of them can be taken away.
  *
  * `provenance:write` (TARGET-058) is on no tool, on purpose: it gates one optional PARAMETER

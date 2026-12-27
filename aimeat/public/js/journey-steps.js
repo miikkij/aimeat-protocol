@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/journey-steps.js
+ * @file public/js/journey-steps.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The person's next steps, read from GET /v1/home/state `journey` (services/situation/journey-state.ts),
@@ -18,13 +18,14 @@
  *   - useAiConnected() — whether the person's AI has connected, and the road they named
  * @usage import { openSteps, stepTitle, useJourney } from './home/journey-steps.js';
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.1.0 — 2026-10-25 — useAiConnected(): Generate app with AI and the front page's builder drop
  *     their "connect your AI" step for a person whose AI is connected (Jouni).
  *   v1.0.0 — 2026-10-03 — Initial: one first step everywhere a person meets one (guidance A2).
  */
 import { t } from '/js/i18n.js';
 import { hasSession } from '/js/services/auth.js';
-import { useShared } from '/views/surface/shared-read.js';
+import { useShared } from '/js/shared-read.js';
 
 /** Stage id → the part of its locale keys (homeJourney.step<Part>, …Desc) and where it is done. */
 export const STEP = {
@@ -57,7 +58,7 @@ export const stepTitle = (id) => t('homeJourney.step' + STEP[id].part);
 export const stepLine = (id) => t('homeJourney.step' + STEP[id].part + 'Desc');
 export const stepHref = (id) => STEP[id].href ?? '/v1/profile?tab=' + STEP[id].tab;
 
-/** The same domains as useHomeState (views/surface/home-state.js), since it is the same read. */
+/** The same domains as useHomeState (js/home-state.js), since it is the same read. */
 const DOMAINS = ['home', 'agents', 'portfolio', 'agent-onboarding', 'ghii'];
 
 /**

@@ -65,7 +65,7 @@ import {
   SCOPE_DOMAINS, SCOPE_TEMPLATES, NOT_IN_WILDCARD,
   wildcardScopes, bulkScopes, expandScopes, collapseScopes, detectTemplate, unknownScopes,
   templateLabel, domainLabel, permLabel,
-} from './scope-config.js';
+} from '/js/scope-config.js';
 import { Note } from '/components/Note.js';
 import { Action, Icon, Loud } from '/components/Action.js';
 import { Code, Label, Mark, Marks } from '/components/Mark.js';

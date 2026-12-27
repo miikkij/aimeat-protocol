@@ -68,7 +68,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { num } from '/js/format.js';
 import { CORE_TOOLS, EXCHANGE_BUNDLE, EXCHANGE_VERBS, toolLabelKey } from './crew-tools.js';
-import { emptyMember, emptyTask } from './crew-templates.js';
+import { emptyMember, emptyTask } from '/js/crew-templates.js';
 import { TaskGraph } from '/components/TaskGraph.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { Select } from '/components/Select.js';

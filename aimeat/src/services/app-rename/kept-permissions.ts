@@ -24,7 +24,7 @@
  *   The grants themselves are storage's moveAppGrantsForApp.
  *
  *   ITS OWN FOLDER, because it uses many services and none of them uses it: a list inside services/app would
- *   tie that folder to each of them in both directions (check:service-folder-pairs).
+ *   tie that folder to each of them in both directions (check:folder-pairs).
  *
  *   An app that moves without its grants takes none of these: people give the new owner's app theirs
  *   again. Run a second time, also after a run that stopped halfway, the records end the same.

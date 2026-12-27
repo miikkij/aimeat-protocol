@@ -1,5 +1,5 @@
 /**
- * @file public/views/appcat/choice-dialog.js
+ * @file public/views/profile/packages/choice-dialog.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The question an install or an update asks when the package uses a part another package
@@ -13,6 +13,7 @@
  *        html`<${ChoiceDialog} name=${name} kind="install" choices=${c.choices} picked=${c.picked}
  *          depName=${(g) => g} onChoose=${choose} onCancel=${cancel} onConfirm=${confirm} />`
  * @version-history
+ *   2026-12-27 — Moved from views/appcat/ (folder boundaries).
  *   v1.0.0 — 2026-12-05 — Moved out of get-page.js (ChoiceDialog) and get-state.js (choicesOf),
  *     unchanged, so the Packages page asks with the same dialog.
  */

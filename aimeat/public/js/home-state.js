@@ -1,5 +1,5 @@
 /**
- * @file public/views/surface/home-state.js
+ * @file public/js/home-state.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The one read of GET /v1/home/state, named. Four blocks want it — the nameplate, the
@@ -10,10 +10,11 @@
  * @structure useHomeState
  * @usage const { state, playbooks, ready } = useHomeState();
  * @version-history
+ *   2026-12-27 — Moved from views/surface/ (folder boundaries).
  *   v1.1.0 — 2026-10-01 — Carries `journey`, the seven stages of the person's path.
  *   v1.0.0 — 2026-08-26 — Initial.
  */
-import { useShared } from '/views/surface/shared-read.js';
+import { useShared } from '/js/shared-read.js';
 
 /** Domains that can change what /v1/home/state says. */
 const DOMAINS = ['home', 'agents', 'portfolio', 'agent-onboarding', 'ghii'];

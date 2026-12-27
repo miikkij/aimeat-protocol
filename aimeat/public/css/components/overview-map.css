@@ -5,7 +5,7 @@
  * @description The overview map (components/OverviewMap.js): five lanes with their heads, cards in
  *   ink frames, open groups as a box with rows inside, the curves between cards, and the selected,
  *   related and dimmed states. The sizes are the accepted canvas's (Kokonaiskuva, board 1), set in
- *   views/home/overview-model.js SIZES; this sheet gives the look and the motion. Reads the theme's
+ *   js/overview-model.js SIZES; this sheet gives the look and the motion. Reads the theme's
  *   tokens only. Cards and groups move with a short transition when a group opens or closes.
  *   NOTE: this file must be linked in spa.html.
  * @version-history

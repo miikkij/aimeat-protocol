@@ -27,7 +27,7 @@
  *       ids still open their section. A language choice sits beside the title. "For my AI" links
  *       AGENTS.md and llms.txt (Jouni v27 P4).
  *   v2.5.0 -- 2026-10-03 -- "For me" opens with what AIMEAT gives a person, then the steps: a signed-in
- *       person's own path (journey.next first, views/home/journey-steps.js), a visitor's the newcomer
+ *       person's own path (journey.next first, js/journey-steps.js), a visitor's the newcomer
  *       order as plain text. Each question has an anchor and opens from /v1/help#<id>; a "knowledge"
  *       question answers the public library's "What is a package?" link. "For my AI" serves the person's
  *       help prompt (/v1/help/prompt/person); the developer prompt stays listed (guidance A2).

@@ -17,7 +17,7 @@ import { t } from '/js/i18n.js';
 import { openTab } from '/components/Rail.js';
 import { date as fmtDate } from '/js/format.js';
 import { formatRelativeTime } from '/views/profile/memory-tab/helpers.js';
-import { detectTemplate, expandScopes } from '/views/profile/agents/scope-model.js';
+import { detectTemplate, expandScopes } from '/js/scope-model.js';
 
 export const m = (key, vars) => t('mcppage.' + key, vars);
 // The locale() helper here derived the FORMAT from the LANGUAGE. They are different settings:

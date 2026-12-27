@@ -1,5 +1,5 @@
 /**
- * @file public/views/surface/home-fold.js
+ * @file public/views/home/home-fold.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The home's sections close to one row and keep the order the person chose. A closed
@@ -15,7 +15,7 @@
  *   so it starts closed until the person opens it). A block without FoldFacts still folds, with the
  *   count the contents rail shows as its summary.
  *
- *   WHERE THE CHOICE LIVES. In the person's home.prefs record (views/surface/home-prefs.js), not in
+ *   WHERE THE CHOICE LIVES. In the person's home.prefs record (js/home-prefs.js), not in
  *   the browser: `sections` holds `{ shut, seenAt }` per block key and `sectionOrder` the block keys
  *   in the order the person chose. The choice follows the person to every device, and their own AI
  *   reads and sets it with the memory tools. A key the layout no longer has is never consulted.
@@ -25,6 +25,7 @@
  *   html`<${SurfaceRenderer} … fold=${fold} />`
  *   html`<${FoldFacts} summary=${t('home.fold.waiting', { n })} times=${times} />`   // inside a block
  * @version-history
+ *   2026-12-27 — Moved from views/surface/ (folder boundaries).
  *   v1.0.0 — 2026-12-02 — Initial (wish-koti-osiot-voi-taittaa-kiinni-ja-kiinni-oleva-osio-kertoo-ly).
  */
 import { h, createContext, render } from 'preact';
@@ -32,7 +33,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'p
 import htm from 'htm';
 import { t, tn } from '/js/i18n.js';
 import { Chevron } from '/components/Action.js';
-import { useHomePrefs } from '/views/surface/home-prefs.js';
+import { useHomePrefs } from '/js/home-prefs.js';
 
 export { orderBlocks } from './home-order.js';
 

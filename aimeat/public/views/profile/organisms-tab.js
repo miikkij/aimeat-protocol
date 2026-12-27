@@ -30,7 +30,7 @@
  *     places the person is in, what waits for them there, the archived ones, the ones to discover),
  *     then its sections numbered as they are drawn (an invitation and the team map are there only for
  *     some people) beside the contents rail. What waits is the read the top bar and the side menu
- *     count with (views/home/waiting-data.js).
+ *     count with (js/waiting-data.js).
  *   v2.41.0 -- 2026-11-15 -- ?org=&ws= is read again when a link inside the profile changes the address (aimeat-navigated), so a team page's rows open their workspace.
  *   v2.40.0 -- 2026-11-14 --The team map above My Organisms, for someone in two teams or more (organisms/team-map.js, team setup T21).
  *   v2.39.1 -- 2026-11-14 -- A team's row and the joined banner name the team in the reader's language (orgName, team setup T24).
@@ -120,7 +120,7 @@ import { refusalMessage } from '/js/refusal-words.js';
 import { useConfirm } from '/components/Modal.js';
 import { SettingsPage } from '/components/SettingsPage.js';
 import { FigureStrip } from '/components/FigureStrip.js';
-import { useWaiting } from '/views/home/waiting-data.js';
+import { useWaiting } from '/js/waiting-data.js';
 import { PageStart } from '/components/PageStart.js';
 import { Section } from '/components/Section.js';
 import { List, Row as ListRow, Lead, Name, Cell, Stats, Stat, Doors, Group, SearchLine } from '/components/List.js';
@@ -180,7 +180,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
   const [inviteCount, setInviteCount] = useState(0);
   const [teamsShown, setTeamsShown] = useState(false);
   // What waits for the person in their shared places (invitations and teams' records): the read the
-  // top bar and the side menu count with (views/home/waiting-data.js).
+  // top bar and the side menu count with (js/waiting-data.js).
   const waiting = useWaiting(true);
   // organism whose workspaces are open, then the specific workspace within it — both restored from
   // sessionStorage so an F5 returns to where you were. openId set + openWs null = the workspace LIST.

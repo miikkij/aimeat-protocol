@@ -27,9 +27,9 @@ import { t } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
 import { customerNode } from '/js/site.js';
 import { startAgent } from '/js/services/agent-draft.js';
-import { useShared } from '/views/surface/shared-read.js';
+import { useShared } from '/js/shared-read.js';
 import { OFFERS_PATH, patchOffers } from './visits.js';
-import { useHomeState } from '/views/surface/home-state.js';
+import { useHomeState } from '/js/home-state.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const fill = (s, vars) => Object.entries(vars).reduce((out, [k, v]) => out.split(`{${k}}`).join(String(v)), s);

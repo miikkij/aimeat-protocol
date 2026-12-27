@@ -13,7 +13,7 @@
  *   the owner first, every package a release makes public would otherwise wait as a request; the key
  *   can make public only what it can write, which is packages and skills. `read-only` and `assistant`
  *   are the Agents page's presets of the same names (SCOPE_TEMPLATES.readonly and .standard in
- *   public/views/profile/agents/scope-model.js); test/unit/token-presets.test.ts holds the two lists
+ *   public/js/scope-model.js); test/unit/token-presets.test.ts holds the two lists
  *   equal. `test-app` is what an agent driving an app it built uses: it reads, and writes in its own
  *   space (an agent's write lands under its own identity, services/record/write-target.ts).
  *

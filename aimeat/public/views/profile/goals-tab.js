@@ -64,7 +64,7 @@ import { ErrorNote } from '/components/ErrorNote.js';
 import { LineList } from '/components/LineList.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { listGoals, getGoal, updateGoal, previewGoal } from '/js/services/goals.js';
-import { goalStatusWords } from '/views/home/goal.js';
+import { goalStatusWords } from '/views/profile/goals/goal.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const g = (key, fallback) => tr('profile.goals.' + key, fallback);

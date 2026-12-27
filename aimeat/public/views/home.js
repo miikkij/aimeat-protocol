@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/index.js
+ * @file public/views/home.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description KOTI — the home. The front room: what is going on, with a door to each control. The
@@ -16,6 +16,7 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-27: Moved from views/home/ (folder boundaries).
  *   2026-12-25: Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   2026-12-22: The next message starts its own time in the toast (components/Toast.js useToastState).
  *   2026-12-20: The home has one h1, visually hidden: the menu word "Home" (WCAG 1.3.1, 2.4.6).
@@ -30,7 +31,7 @@
  *     customer-welcome.js): it leaves when an AI of the person acknowledges it, not when it connects
  *     (wish-uuden-k-ytt-j-n-tervetuloviesti-kotin-kym-ss).
  *   2026-12-02: The finished home's sections close to one row and stand in the person's own order
- *     (views/surface/home-fold.js, home.prefs): the rail opens a closed section it moves to, its
+ *     (views/home/home-fold.js, home.prefs): the rail opens a closed section it moves to, its
  *     Pages list closes or opens every section, and the home settings list the sections to move.
  *   2026-12-02: A store's node draws no morning digest card of its own: the offer is the agent step of
  *     the getting-started path (buyer-steps.js; Solo walk, B5).
@@ -123,21 +124,21 @@ import { ErrorNote } from '/components/ErrorNote.js';
 import { ActionRow } from '/components/ActionRow.js';
 import { Loud } from '/components/Action.js';
 import { ToastBox, useToastState } from '/components/Toast.js';
-import { HomeJourney } from './journey.js';
+import { HomeJourney } from './home/journey.js';
 import NewsBand from '/views/home/news-band.js';
 import { HomeSettingsDialog } from '/views/home/settings-dialog.js';
 import { SurfaceRenderer, useSurfaceLayout } from '/views/surface/renderer.js';
-import { useHomeFold } from '/views/surface/home-fold.js';
-import { useHomeState } from '/views/surface/home-state.js';
-import { Welcome } from './welcome.js';
-import { VisitorHome } from './visitor.js';
-import { WishTask, useWaitingWish } from './wish-task.js';
-import { NextStep } from './journey-roads.js';
+import { useHomeFold } from '/views/home/home-fold.js';
+import { useHomeState } from '/js/home-state.js';
+import { Welcome } from './home/welcome.js';
+import { VisitorHome } from './home/visitor.js';
+import { WishTask, useWaitingWish } from './home/wish-task.js';
+import { NextStep } from './home/journey-roads.js';
 import { customerNode } from '/js/site.js';
-import { AwayCard } from './away.js';
-import { BuildWithYou } from './build-with-you.js';
-import { MadeForYouOffer } from './made-for-you.js';
-import { useHomeVisit } from './visits.js';
+import { AwayCard } from './home/away.js';
+import { BuildWithYou } from './home/build-with-you.js';
+import { MadeForYouOffer } from './home/made-for-you.js';
+import { useHomeVisit } from './home/visits.js';
 import { Rail } from '/components/Rail.js';
 import { railFold } from '/components/SettingsPage.js';
 import { useRailSections, contentsRail, readSections } from '/components/ContentsRail.js';
@@ -234,7 +235,7 @@ function AccountHome({ navigate }) {
   // The contents rail reads the sections the page column has drawn (components/ContentsRail.js).
   const [railRoot, setRailRoot] = useState(null);
   const railSections = useRailSections(railRoot);
-  // The person's own fold and order of the sections (views/surface/home-fold.js, home.prefs).
+  // The person's own fold and order of the sections (views/home/home-fold.js, home.prefs).
   const fold = useHomeFold();
   // The page column when there is no rail: the home settings list its sections from it.
   const [pageRoot, setPageRoot] = useState(null);

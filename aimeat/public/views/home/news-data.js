@@ -22,7 +22,7 @@
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { useShared, invalidateShared } from '/views/surface/shared-read.js';
+import { useShared, invalidateShared } from '/js/shared-read.js';
 import { newsFor, audiencesOf, OTHERS_SHOWN } from '/js/services/news.js';
 import { customerNode } from '/js/site.js';
 

@@ -37,7 +37,7 @@ import { requireAuth, requireExternalPrincipal, requireRole, requireScope } from
 import { deny403 } from '../auth/deny.js';
 import { callerOf } from '../middleware/caller.js';
 import { success, error } from '../middleware/envelope.js';
-import { requireOwnerSession } from './home/welcome-mat.js';
+import { requireOwnerSession } from './shell/require-owner-session.js';
 import { readProactiveMode, servesProactiveRead, writeProactiveMode, type ProactiveMode } from '../services/mcp/proactive-mode.js';
 
 /** One shape for both verbs, so a client never has to handle two. */

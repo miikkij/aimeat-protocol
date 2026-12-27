@@ -13,7 +13,7 @@
  *     cycle (commercial's crew64 round: the feed still showed short names).
  */
 import { getSession } from '/js/services/auth.js';
-import { useShared } from '/views/surface/shared-read.js';
+import { useShared } from '/js/shared-read.js';
 
 /**
  * @param {boolean} [on] false reads nothing (a caller that has no use for the names yet)

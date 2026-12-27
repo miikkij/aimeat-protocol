@@ -57,7 +57,7 @@ import { THEME_WRITE_SCOPE } from '../utils/scope-coverage.js';
 import { ThemeService, ThemeError, withNames, type ThemeInput, type Theme } from '../services/themes/service.js';
 import { FontError, type FontInput } from '../services/themes/fonts.js';
 import type { StyleInput } from '../services/themes/styles.js';
-import { requireOwnerSession } from './home/welcome-mat.js';
+import { requireOwnerSession } from './shell/require-owner-session.js';
 import { onChangeEvent } from '../services/event-bus.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
 

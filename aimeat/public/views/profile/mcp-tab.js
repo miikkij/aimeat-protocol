@@ -36,7 +36,7 @@ import { useConfirm } from '/components/Modal.js';
 import { listChatInstances, deleteChatInstance, listAgents, deleteAgent } from '/js/services/agents.js';
 import { checkHelloMcp, fetchHelloMcpPrompt, fetchOrganismSetupPrompt } from '/js/services/hello-mcp.js';
 import { getOrganismsTab } from '/js/services/organisms.js';
-import { useAiTools } from '/views/profile/ai-tool-setup.js';
+import { useAiTools } from '/js/ai-tool-setup.js';
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { m, buildRows, goTab } from './mcp/frame.js';

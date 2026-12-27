@@ -37,7 +37,7 @@ import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { labelKeyFor, orderRows, DATA_MAP_SPEC } from '/components/data-map/model.js';
 import { x } from '/views/profile/packages/frame.js';
 import { packagePart } from '/js/services/seeded-text.js';
-import { appsOf, pick } from '/views/appcat/get-state.js';
+import { appsOf, pick } from '/views/profile/packages/get-state.js';
 
 const html = htm.bind(h);
 const LEGAL_KINDS = ['privacy', 'terms', 'imprint', 'accessibility', 'support'];

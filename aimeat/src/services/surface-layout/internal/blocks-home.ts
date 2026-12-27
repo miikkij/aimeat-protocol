@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Every block a member's home can be built from, and the onboarding home's step
- *   machine. Read against public/views/home/index.js, which is the page these describe.
+ *   machine. Read against public/views/home.js, which is the page these describe.
  *
  *   NOTHING HERE IS FIXED CHROME. The nameplate and the trust line are blocks like the rest,
  *   because the operator was given the whole page. The trust line carries this node's AI-labelling
@@ -47,7 +47,7 @@
  *     an account that has none. It gates on the connection record itself rather than on a step
  *     someone ticked, so it cannot stay up after the thing it asks for has happened.
  *   v1.0.0 — 2026-08-26 — Initial: the blocks of today's finished home and the onboarding step
- *     machine, derived from views/home/index.js:263-295 and status-parts.js.
+ *     machine, derived from views/home.js:263-295 and status-parts.js.
  */
 import type { SurfaceBlockDef } from '../registry-types.js';
 

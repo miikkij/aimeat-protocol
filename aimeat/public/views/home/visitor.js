@@ -9,7 +9,7 @@
  *   what they can open here, how a member account would let them work in a team, and the way back to
  *   their own home. It fetches nothing: everything it says is in the session.
  * @structure VisitorHome({ session })
- * @usage if (session.federated) return html`<${VisitorHome} session=${session} />`;   // views/home/index.js
+ * @usage if (session.federated) return html`<${VisitorHome} session=${session} />`;   // views/home.js
  * @version-history
  *   v1.0.1 — 2026-12-13 — The home address is checked without URL.canParse, which Safari 15.4 lacks.
  *   v1.0.0 — 2026-12-13 — Initial (incident: a visitor from another node lands on /v1/home and sees

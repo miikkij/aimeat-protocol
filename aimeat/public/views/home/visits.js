@@ -19,7 +19,7 @@
 import { useState, useEffect } from 'preact/hooks';
 import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { invalidateShared } from '/views/surface/shared-read.js';
+import { invalidateShared } from '/js/shared-read.js';
 import { customerNode } from '/js/site.js';
 
 /** The home's offers and the person's answers to them: one private record, read through useShared('home-offers'). */

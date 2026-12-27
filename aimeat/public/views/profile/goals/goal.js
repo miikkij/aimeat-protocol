@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/goal.js
+ * @file public/views/profile/goals/goal.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One agent goal, as the home shows it (/v1/home?goal=<id>): what the person wanted, where
@@ -17,6 +17,7 @@
  * @structure default GoalView({ navigate })
  * @usage routed at /v1/home?goal=<id> by spa.html
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.1.2 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.1.1 — 2026-11-28 — The own-AI prompt copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"); it read home.goal.copyPrompt.
@@ -56,7 +57,7 @@ import { getDeliverableValue } from '/js/services/offers.js';
 import { swallowed } from '/js/swallowed.js';
 import { apiGet } from '/js/api.js';
 import { StepCard, NobodyCard, goalPrompt } from './goal-steps.js';
-import { keepLineBreaks } from './line-breaks.js';
+import { keepLineBreaks } from '/js/line-breaks.js';
 import { GoalValue } from './goal-value.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };

@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   rankModels, chatPriceLabel, answersInText, answersOnlyInText, producesImages, priceVaries,
-} from '../../public/views/profile/openrouter/pricing.js';
+} from '../../public/js/openrouter-pricing.js';
 
 const t = (key: string, vars?: Record<string, string>) => {
   if (key.endsWith('.varies')) return 'price varies';

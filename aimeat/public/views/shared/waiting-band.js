@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/waiting-band.js
+ * @file public/views/shared/waiting-band.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The first band of the home: everything that waits for this person, in one list.
@@ -23,6 +23,7 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.9.0 — 2026-12-25 — The posts that wait on one of the person's accounts at other services, one row
  *     per account (security review, decisions of portions 53 and 54).
  *   v1.8.0 — 2026-12-24 — Kind `team_handover`: work that came to a team, and the person's own work that came back.

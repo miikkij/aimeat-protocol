@@ -17,8 +17,9 @@
  *   self-hosted node shows its own address. No offline fallback: this module is served BY the
  *   node, so if the node cannot answer, nothing on this page would render anyway.
  * @structure fetchAiTools(lang?) · useAiTools()
- * @usage import { useAiTools } from '/views/profile/ai-tool-setup.js';
+ * @usage import { useAiTools } from '/js/ai-tool-setup.js';
  * @version-history
+ *   2026-12-27 — Moved from views/profile/ (folder boundaries).
  *   v2.1.0 — 2026-08-27 — useAiTools(): the shared, language-keyed read, moved here out of
  *     ai-setup-guide.js so the install shortcuts can use it without a second cache.
  *   v2.0.0 — 2026-07-31 — Table moved to the node (GET /v1/ai-tools); this is now the fetcher.

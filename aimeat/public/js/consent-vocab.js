@@ -41,7 +41,7 @@
  *     preset carries the word since D4 and the summary said only "read and write" (audit of the
  *     secaudit last items, finding 5).
  */
-import { SCOPE_TEMPLATES, NOT_IN_WILDCARD, expandScopes } from '/views/profile/agents/scope-model.js';
+import { SCOPE_TEMPLATES, NOT_IN_WILDCARD, expandScopes } from '/js/scope-model.js';
 
 export { SCOPE_TEMPLATES, NOT_IN_WILDCARD };
 

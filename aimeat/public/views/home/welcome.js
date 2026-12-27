@@ -41,8 +41,8 @@ import { money } from '/js/format.js';
 import { Band, BandNote } from '/components/Band.js';
 import { Action, Actions } from '/components/Action.js';
 import { PromptCard } from '/components/PromptCard.js';
-import { useHomeState } from '/views/surface/home-state.js';
-import { useShared } from '/views/surface/shared-read.js';
+import { useHomeState } from '/js/home-state.js';
+import { useShared } from '/js/shared-read.js';
 import { placeBuyer } from './place-buyer.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };

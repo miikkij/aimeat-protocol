@@ -22,10 +22,10 @@
  *
  *   Composed from library components only; it has no sheet of its own.
  * @structure BuildWithYou() · internal: OfferForm, QueueStatus, InvitedGuide, Finished, SpecRows
- * @usage html`<${BuildWithYou} />` (views/home/index.js, after the layout's blocks)
+ * @usage html`<${BuildWithYou} />` (views/home.js, after the layout's blocks)
  * @version-history
  *   v1.4.0 — 2026-12-13 — The card is a section of the home's contents rail, since it stands after the
- *     layout's blocks (views/home/index.js). Its examples fit a family as well as a business: a family's
+ *     layout's blocks (views/home.js). Its examples fit a family as well as a business: a family's
  *     place read "the week's customer feedback" and "your team or your customers".
  *   v1.3.0 — 2026-12-02 — With a build code the card is the form with the code above it: the three steps
  *     that asked to connect the AI to aimeat.io and to the place are gone (Solo walk B5). The form sends the
@@ -60,7 +60,7 @@ import { customerNode } from '/js/site.js';
 import { getSession } from '/js/services/auth.js';
 import { placeBuyer } from './place-buyer.js';
 import { parseUrl } from '/js/parse-url.js';
-import { useShared, invalidateShared } from '/views/surface/shared-read.js';
+import { useShared, invalidateShared } from '/js/shared-read.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
 import { IndexList, IndexStep } from '/components/NumberedIndex.js';

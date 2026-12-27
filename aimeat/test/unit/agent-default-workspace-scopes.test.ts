@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { SHIPPED_DEFAULT_AGENT_SCOPES } from '../../src/config.js';
-import { SCOPE_TEMPLATES } from '../../public/views/profile/agents/scope-model.js';
+import { SCOPE_TEMPLATES } from '../../public/js/scope-model.js';
 
 describe('a new agent and the workspaces of its owner', () => {
     const shipped = SHIPPED_DEFAULT_AGENT_SCOPES.split(',');

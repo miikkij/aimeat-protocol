@@ -18,7 +18,7 @@
 import { apiGet, apiPost, apiPatch } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { authHeaders } from '/js/services/auth.js';
-import { inertBlob } from '/views/profile/memory-tab/inert-blob.js';
+import { inertBlob } from '/js/inert-blob.js';
 import { linkSpans, replaceLinks } from '/js/services/markdown-links.js';
 import { FILE_ROUTES, nodeAddress } from '/js/services/node-file-address.js';
 

@@ -50,7 +50,7 @@ import { Dialog, openDialog } from '/views/appcat/dialogs/host.js';
 import { useFlash } from '/views/appcat/dialogs/parts.js';
 import { signInThen } from '/views/appcat/dialogs/app-io.js';
 import { buildPrompt, connectedPrompt } from '/views/appcat/dialogs/generate-prompt.js';
-import { useAiConnected } from '/views/home/journey-steps.js';
+import { useAiConnected } from '/js/journey-steps.js';
 
 const html = htm.bind(h);
 

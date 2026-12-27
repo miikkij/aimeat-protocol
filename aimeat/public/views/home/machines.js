@@ -276,7 +276,7 @@ function EmbeddedFrame({ loading, children }) {
 
 /**
  * @param {{ navigate: (p: string) => void, embedded?: boolean, focus?: string|null }} props
- * `embedded`: drawn inside the Agents page (views/home/agents-page.js), with no frame and no way back
+ * `embedded`: drawn inside the Agents page (views/agents-hub/agents-page.js), with no frame and no way back
  * of its own, and an agent's name opens that agent there. `focus`: the id of the computer to bring
  * into view, or `add` for the way to add one.
  */

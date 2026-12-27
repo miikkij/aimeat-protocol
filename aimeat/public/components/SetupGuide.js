@@ -53,7 +53,7 @@ import { Facts } from '/components/Facts.js';
 import { McpInstallRow } from '/components/McpInstall.js';
 import { IndexList, IndexStep } from '/components/NumberedIndex.js';
 import { InstructionBlock } from '/components/InstructionBlock.js';
-import { useAiTools } from '/views/profile/ai-tool-setup.js';
+import { useAiTools } from '/js/ai-tool-setup.js';
 import { getOrganismsTab } from '/js/services/organisms.js';
 import { swallowed } from '/js/swallowed.js';
 import { customerNode } from '/js/site.js';

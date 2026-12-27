@@ -1078,7 +1078,7 @@ changed.
    - `subscribe(domains, fn)` and `onUpdate(fn)` register a listener; changes are collected for one
      second from the first one.
    - `disconnect()` lowers the count and closes the connection at zero.
-2. The profile shell (`public/views/profile.js`), the home (`views/home/index.js`) and the fleet
+2. The profile shell (`public/views/profile.js`), the home (`views/home.js`) and the fleet
    view (`views/fleet.js`) connect on mount and dispatch the window event `aimeat-live-update`, with
    `detail.domains` set to the domains that changed. Any other route that listens for the event
    opens the stream itself with `relayLiveUpdates(getJwt)`, which connects and dispatches the same

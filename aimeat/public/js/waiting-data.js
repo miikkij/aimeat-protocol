@@ -1,5 +1,5 @@
 /**
- * @file public/views/home/waiting-data.js
+ * @file public/js/waiting-data.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One read of what waits for the signed-in person (GET /v1/home/waiting, the answer an
@@ -19,6 +19,7 @@
  * @structure WAITING_MAX · WAITING_DOMAINS · waitingKey(max) · waitingPath(max) · useWaiting(on) · waitingByTab(data)
  * @usage const waiting = useWaiting(!!session); // waiting.total, waiting.unread, waiting.byTab.agents
  * @version-history
+ *   2026-12-27 — Moved from views/home/ (folder boundaries).
  *   v1.7.0 — 2026-12-25 — A post that waits on a connected account, or its answer, reads the list again
  *     (live domain `connections`; security review, decisions of portions 53 and 54).
  *   v1.6.0 — 2026-12-24 — Work between teams counts on the Organisms row.
@@ -34,7 +35,7 @@
  *   v1.0.0 — 2026-11-26 — Initial: the home band's read under a shared name, so the top bar and the
  *     side menu show the same numbers from the same request.
  */
-import { useShared } from '/views/surface/shared-read.js';
+import { useShared } from '/js/shared-read.js';
 
 /** How many rows the home band lists by default; the counts cover everything whatever the limit. */
 export const WAITING_MAX = 12;

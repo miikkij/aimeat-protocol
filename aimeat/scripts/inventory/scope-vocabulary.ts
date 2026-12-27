@@ -33,7 +33,7 @@ import { join } from 'node:path';
  * declarations, and importing it would buy an `any` and a typecheck exception for nothing.
  */
 export function readVocabulary(aimeatDir: string): Set<string> {
-    const file = join(aimeatDir, 'public', 'views', 'profile', 'agents', 'scope-model.js');
+    const file = join(aimeatDir, 'public', 'js', 'scope-model.js');
     const source = ts.createSourceFile(file, readFileSync(file, 'utf-8'), ts.ScriptTarget.ESNext, true);
     const words = new Set<string>();
 

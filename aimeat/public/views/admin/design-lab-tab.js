@@ -83,7 +83,7 @@ const spaced = (name) => name.replace(/([a-z])([A-Z])/g, '$1 $2');
 
 /** A page file as a person names it. */
 function pageName(p) {
-  const known = { 'views/home/index.js': 'home', 'views/home/history.js': 'history', 'views/landing.js': 'front page', 'views/chat.js': 'chat', 'views/profile.js': 'profile', 'views/admin.js': 'admin' };
+  const known = { 'views/home.js': 'home', 'views/home/history.js': 'history', 'views/landing.js': 'front page', 'views/chat.js': 'chat', 'views/profile.js': 'profile', 'views/admin.js': 'admin' };
   return known[p] ?? p.replace(/^views\//, '').replace(/\.js$/, '');
 }
 

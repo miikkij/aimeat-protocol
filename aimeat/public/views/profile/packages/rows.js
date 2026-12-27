@@ -89,7 +89,7 @@ import { List, Row, Name, Desc, Who, Cell, Doors, Panel } from '/components/List
 import { HelpLabel } from '/components/HelpTip.js';
 import { swallowed } from '/js/swallowed.js';
 import { packagePart, packageSummary, packageText } from '/js/services/seeded-text.js';
-import { pick, versionWhen } from '/views/appcat/get-state.js';
+import { pick, versionWhen } from '/views/profile/packages/get-state.js';
 import { x, partWord, partTab, partCounts, categoryWord, listingWord, dateWord, versionDate, agentTextFor, openTab } from './frame.js';
 import { ownSaleRows, ownSaleWord } from './sale.js';
 import { sourceHost, sourceWords } from './capabilities.js';

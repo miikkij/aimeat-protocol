@@ -16,7 +16,7 @@
  *
  *   THE ADDRESS asks layoutReaderAnswer(). THE RECORD is private while the app is closed
  *   (services/app-ui/closed-record.ts). This file lies here because it asks who may open the app, and
- *   services/app-ui/ takes no new import from this folder (check:service-folder-pairs).
+ *   services/app-ui/ takes no new import from this folder (check:folder-pairs).
  * @structure pageLayoutOf(storage, config, app) · layoutReaderAnswer(storage, config, app, caller, tokenApp?)
  * @usage discovery: { owner, filename, …, ...(await pageLayoutOf(storage, config, app)) }
  * @version-history

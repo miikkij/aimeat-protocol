@@ -1,4 +1,0 @@
-{
-  "note": "Pairs of folders in src/services/ that import each other (check:service-folder-pairs, scripts/check-service-folder-pairs.ts). Each key is the direction that is to go, \"importing folder > imported folder\", and its number is how many imports it may have at most. Seeded 2026-12-26 from the code of that day; the direction is the one with fewer imports. A number only falls and a pair only leaves: run the check with --shrink after a fix. Adding a pair or raising a number is a question for the developer.",
-  "pairs": {}
-}

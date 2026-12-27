@@ -401,7 +401,7 @@ export const RECEIVERS_MANAGE_SCOPE = 'receivers:manage';
  * Scopes no wildcard carries — neither `*` nor `{domain}:*`. Only the exact string counts, anywhere
  * a scope is checked, proposed, or approved.
  *
- * The frontend mirror is NOT_IN_WILDCARD in public/views/profile/agents/scope-model.js; the two are
+ * The frontend mirror is NOT_IN_WILDCARD in public/js/scope-model.js; the two are
  * asserted to agree in test/unit/agent-scope-model.test.ts. Adding an entry here without adding it
  * there produces a checkbox that lies about what it granted.
  */

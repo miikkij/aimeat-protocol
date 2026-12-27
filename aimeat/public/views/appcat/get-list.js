@@ -35,7 +35,7 @@ import { signInAddress } from '/js/sign-in-return.js';
 import { x, categoryWord } from '/views/profile/packages/frame.js';
 import { InkFoot } from '/components/InkFoot.js';
 import { SubHeading } from '/components/SubHeading.js';
-import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf, sourceWord, languagesOf, languagesWord } from '/views/appcat/get-state.js';
+import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf, sourceWord, languagesOf, languagesWord } from '/views/profile/packages/get-state.js';
 import { GetAppPage } from '/views/appcat/get-page.js';
 import { placeMarks } from '/views/profile/packages/places.js';
 

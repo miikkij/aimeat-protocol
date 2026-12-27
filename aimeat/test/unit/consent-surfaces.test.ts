@@ -22,7 +22,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { presetSummary, scopeSentence, boundaryLines, areaLine, asYouLines } from '../../public/js/consent-vocab.js';
-import { SCOPE_TEMPLATES, expandScopes, workAccessFor, fullAccessFor } from '../../public/views/profile/agents/scope-model.js';
+import { SCOPE_TEMPLATES, expandScopes, workAccessFor, fullAccessFor } from '../../public/js/scope-model.js';
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8');
 
@@ -157,7 +157,7 @@ describe('the standalone pages keep no private copies', () => {
     const page = read('../../public/agent-consent.html');
     expect(page).not.toMatch(/const SCOPE_PRESETS\s*=/);
     expect(page).not.toMatch(/const ALL_SCOPES\s*=/);
-    expect(page).toContain("from '/views/profile/agents/scope-model.js'");
+    expect(page).toContain("from '/js/scope-model.js'");
     expect(page).toContain("from '/js/i18n.js'");
     expect(page).toContain("from '/js/consent-vocab.js'");
   });
@@ -165,7 +165,7 @@ describe('the standalone pages keep no private copies', () => {
   it('oauth-consent.html renders the selected agent, not the static "Full access" line', () => {
     const page = read('../../public/oauth-consent.html');
     expect(page).not.toContain("t('scopeFull')");
-    expect(page).toContain("from '/views/profile/agents/scope-model.js'");
+    expect(page).toContain("from '/js/scope-model.js'");
     expect(page).toContain("from '/js/consent-vocab.js'");
     expect(page).toContain('default_scopes');
   });

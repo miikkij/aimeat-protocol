@@ -36,7 +36,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { ago } from '/js/format.js';
 import { customerNode } from '/js/site.js';
-import { useShared } from '/views/surface/shared-read.js';
+import { useShared } from '/js/shared-read.js';
 import { Timeline, TimelineRow } from '/components/Timeline.js';
 import { Note } from '/components/Note.js';
 import { kindCategory, shownLine, isBookkeeping } from './feed.js';

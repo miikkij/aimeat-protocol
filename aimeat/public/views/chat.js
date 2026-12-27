@@ -144,7 +144,7 @@ import {
 import { InstallCta } from '/components/InstallCta.js';
 import { Alert } from '/components/Alert.js';
 import { storeHref, storeOpensSoon, customerNode } from '/js/site.js';
-import { useJourney } from './home/journey-steps.js';
+import { useJourney } from '/js/journey-steps.js';
 import { trackVisualViewport } from '/js/visual-viewport.js';
 
 const html = htm.bind(h);

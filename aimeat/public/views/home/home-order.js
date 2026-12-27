@@ -1,13 +1,14 @@
 /**
- * @file public/views/surface/home-order.js
+ * @file public/views/home/home-order.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The home's blocks in the order the person chose (home.prefs `sectionOrder`). No
  *   imports, so the rule is tested on its own (test/unit/home-fold-order.test.ts); the fold itself is
- *   views/surface/home-fold.js.
+ *   views/home/home-fold.js.
  * @structure orderBlocks(blocks, order)
  * @usage const shown = orderBlocks(layout.blocks, prefs.sectionOrder ?? []);
  * @version-history
+ *   2026-12-27 — Moved from views/surface/ (folder boundaries).
  *   v1.0.0 — 2026-12-02 — Initial (wish-koti-osiot-voi-taittaa-kiinni-ja-kiinni-oleva-osio-kertoo-ly).
  */
 

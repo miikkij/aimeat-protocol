@@ -104,7 +104,7 @@ import { t } from '/js/i18n.js';
 import { KUNTO_KEYS, LAW_FILTERS, STATES, filterRows, sortRows, stateCounts, resting } from '/views/appcat/model.js';
 import { GapLead, GapBox } from '/views/appcat/gaps.js';
 import { customerNode } from '/js/site.js';
-import { useGetApps } from '/views/appcat/get-state.js';
+import { useGetApps } from '/views/profile/packages/get-state.js';
 import { GetAppsView } from '/views/appcat/get-list.js';
 
 const html = htm.bind(h);

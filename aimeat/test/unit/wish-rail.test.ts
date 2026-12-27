@@ -86,7 +86,7 @@ describe('the pages that use it', () => {
   });
 
   it('the home draws the wish first, and the importmap names the module', () => {
-    expect(page('views/home/index.js')).toContain('<${WishTask} connected=${connected} journey=${journey} />');
+    expect(page('views/home.js')).toContain('<${WishTask} connected=${connected} journey=${journey} />');
     expect(page('spa.html')).toContain('"/js/wish-rail.js": "/js/wish-rail.js"');
   });
 });

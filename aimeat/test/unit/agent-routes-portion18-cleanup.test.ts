@@ -38,7 +38,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { agentsRouter } from '../../src/routes/agents.js';
 // @ts-expect-error a browser module under public/ with no declaration file
-import { expandScopes } from '../../public/views/profile/agents/scope-model.js';
+import { expandScopes } from '../../public/js/scope-model.js';
 
 const NODE_ID = 'aimeat-portion18-cleanup';
 const BASE_URL = 'https://node.test';

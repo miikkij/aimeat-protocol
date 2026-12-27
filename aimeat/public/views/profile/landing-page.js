@@ -32,7 +32,7 @@
  *   v3.27.0 — 2026-11-26 — The menu says where something waits: the way home carries the count of
  *     what waits for the person, and a page where it is acted on (an agent's proposal or sign-in, an
  *     invitation, a request to publish, a workflow's question) carries its count and is drawn in the basic menu
- *     too (views/home/waiting-data.js, the home band's read). A short menu has no default pins, and
+ *     too (js/waiting-data.js, the home band's read). A short menu has no default pins, and
  *     the open page is marked on one row.
  *   v3.26.0 — 2026-11-15 — A plain link inside the profile opens its tab: the shell's aimeat-navigated is read as Back is. A team page's rows changed the address and nothing else.
  *   v3.25.0 —2026-11-14 — The overview has a contents rail beside it, as every Settings page does:
@@ -172,7 +172,7 @@ import { StartPageSetting } from '/components/StartPageSetting.js';
 import { CardGrid } from '/components/Card.js';
 import { SettingsFrame, SettingsFrameHead, SettingsFrameBody } from '/components/SettingsFrame.js';
 import { SideMenuHome, SideMenuItem, SideMenuGroup, SideMenuMore } from '/components/SideMenu.js';
-import { useWaiting } from '/views/home/waiting-data.js';
+import { useWaiting } from '/js/waiting-data.js';
 import { MenuFind } from '/components/MenuFind.js';
 import { loadPlaces, placeWords, sectionsOf, indexGroups, scrollToSectionSoon } from '/js/services/places.js';
 import { loadYourThings, openYourThing } from '/js/services/your-things.js';
@@ -458,7 +458,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
     createMemory('sidebar.pins', next, 'private').catch(err => { swallowed('landing-page', err); return {}; });
   };
 
-  // What waits for the person, by the page it is acted on (views/home/waiting-data.js): the count
+  // What waits for the person, by the page it is acted on (js/waiting-data.js): the count
   // on a menu row, and the count on the way home. The read is the home band's and the top bar's.
   const waiting = useWaiting(true);
   const waitsOn = (id) => waiting.byTab[id] || 0;

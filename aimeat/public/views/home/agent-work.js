@@ -61,7 +61,7 @@ import { getDeliverableValue } from '/js/services/offers.js';
 import { readHomeAgents } from '/js/services/agent-draft.js';
 import { LineList } from '/components/LineList.js';
 import { placeWords } from '/views/home/agent-ties-parts.js';
-import { keepLineBreaks } from './line-breaks.js';
+import { keepLineBreaks } from '/js/line-breaks.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const p = (key, fallback) => tr('home.agentWork.' + key, fallback);

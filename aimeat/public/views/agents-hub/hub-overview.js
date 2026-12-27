@@ -7,7 +7,7 @@
  *   1. Waits for you: every agent something stops (hub-problem.js: its computer is off, it does not
  *      answer, it needs a permission, its sign-in ends, it failed twice), each in the words its row
  *      uses and opening that agent, where the card says what to do; then the agent kinds of the home's
- *      "Waiting for you" (GET /v1/home/waiting through views/home/waiting-data.js): a proposal, a
+ *      "Waiting for you" (GET /v1/home/waiting through js/waiting-data.js): a proposal, a
  *      sign-in, a task that waits for the person's yes, a workflow question, decided right here.
  *   2. Done and in progress: the person's newest tasks across all agents, with who did it and where
  *      the task came from (GET /v1/home/agents?all=1 `recent`).
@@ -32,7 +32,7 @@ import { PageSection } from '/components/PageSection.js';
 import { Note } from '/components/Note.js';
 import { DataTable } from '/components/DataTable.js';
 import { LineList } from '/components/LineList.js';
-import { WaitingRows } from '/views/home/waiting-band.js';
+import { WaitingRows } from '/views/shared/waiting-band.js';
 import { w, taskWord, originWord } from '/views/agents-hub/hub-words.js';
 
 /** The kinds of "Waiting for you" that are about agents. */

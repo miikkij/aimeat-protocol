@@ -21,7 +21,7 @@ import { h } from 'preact';
 import htm from 'htm';
 import { Facts } from '/components/Facts.js';
 import { x, partWord, partCounts } from '/views/profile/packages/frame.js';
-import { versionWhen, languagesRow } from '/views/appcat/get-state.js';
+import { versionWhen, languagesRow } from '/views/profile/packages/get-state.js';
 import { dataFacts } from '/views/appcat/get-data.js';
 
 const html = htm.bind(h);

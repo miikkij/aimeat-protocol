@@ -38,7 +38,7 @@
 
 import { MCP_SURFACES } from '../src/tool-catalog/surfaces.js';
 import { CHAT_LIST_MAX_CHARS } from '../src/mcp/chat-tool-text.js';
-import { NOT_IN_WILDCARD } from '../public/views/profile/agents/scope-model.js';
+import { NOT_IN_WILDCARD } from '../public/js/scope-model.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 

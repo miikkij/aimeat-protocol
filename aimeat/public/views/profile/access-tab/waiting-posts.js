@@ -34,7 +34,7 @@ import { SubHeading } from '/components/SubHeading.js';
 import { FilePreview } from '/components/FilePreview.js';
 import { Row as Line, Stack, Space } from '/components/Layout.js';
 import { fileCategory } from '../memory-tab/file-helpers.js';
-import { inertBlob } from '../memory-tab/inert-blob.js';
+import { inertBlob } from '/js/inert-blob.js';
 
 const w = (key, vars) => t('profile.access.cxWait.' + key, vars);
 

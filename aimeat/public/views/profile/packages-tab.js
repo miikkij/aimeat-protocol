@@ -20,7 +20,7 @@
  *     person's place, the removal asks with what goes and what stays, and the page reads again when a
  *     row is written into such a place (packages/places.js).
  *   2026-12-05 -- An install or update refused with 409 DEPENDENCY_CHOICE_NEEDED asks which install of the
- *     shared package to use, in the dialog Get apps asks it with (views/appcat/choice-dialog.js), and the
+ *     shared package to use, in the dialog Get apps asks it with (views/profile/packages/choice-dialog.js), and the
  *     press after the choice sends it as dependency_instances.
  *   2026-12-04 -- The Distribution row's fold, and confirm in the ctx for its removals (packages/distribution.js).
  *   2026-12-03 -- A copy pulled from another server (upstream) is not among the owner's publications; its installed row names its author (app catalogue, B3).
@@ -72,7 +72,7 @@ import { renderPage } from './packages/page.js';
 import { x, joinOffers } from './packages/frame.js';
 import { removalWords } from './packages/places.js';
 import { refusalMessage, refusalCode } from '/js/refusal-words.js';
-import { ChoiceDialog, choicesOf } from '/views/appcat/choice-dialog.js';
+import { ChoiceDialog, choicesOf } from '/views/profile/packages/choice-dialog.js';
 import { packageNameOf, installNameOf, sourceOf } from './packages/rows.js';
 
 const html = htm.bind(h);
@@ -99,7 +99,7 @@ export default function PackagesTab({ session, showToast }) {
   const [sales, setSales] = useState({});
 
   // { kind: 'install' | 'update', target, name, label, choices, picked }: the installs of a shared
-  // package the owner chooses between, open while the dialog asks (views/appcat/choice-dialog.js).
+  // package the owner chooses between, open while the dialog asks (views/profile/packages/choice-dialog.js).
   const [choosing, setChoosing] = useState(null);
 
   const fail = (e, fallback) => showToast?.(refusalMessage(e, fallback || t('profile.error')), true);
@@ -349,7 +349,7 @@ export default function PackagesTab({ session, showToast }) {
 
   /* ── One's own package on sale to accounts here: price, sales, refund ────────────────────── */
 
-  // Buying moved to Get apps (views/appcat/get-state.js buy). A card page that a payment started here
+  // Buying moved to Get apps (views/profile/packages/get-state.js buy). A card page that a payment started here
   // before the move still comes back to this address, so the return is still finished here.
   // Back from the card page: finish the checkout the payment was for (the webhook does it when nobody comes back).
   useEffect(() => {

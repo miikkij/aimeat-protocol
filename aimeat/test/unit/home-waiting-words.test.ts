@@ -2,7 +2,7 @@
  * @file test/unit/home-waiting-words.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description public/views/home/waiting-band.js wordsOf: the sentence a row of "Waiting for you" says.
+ * @description public/views/shared/waiting-band.js wordsOf: the sentence a row of "Waiting for you" says.
  *   Who asks is said as what it is (an agent of the person, an app), an agent that came with an app is
  *   said to come with it rather than proposed by the person to themself, and a publish request says
  *   what it would publish in words, never the kind's code word. Read with the English fallbacks.
@@ -13,7 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error a browser module under public/ with no declaration file
-import { wordsOf } from '../../public/views/home/waiting-band.js';
+import { wordsOf } from '../../public/views/shared/waiting-band.js';
 
 describe('wordsOf: agent proposals', () => {
     it('says an agent that came with an app came with it, without the app named twice', () => {

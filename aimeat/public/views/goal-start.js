@@ -40,7 +40,7 @@ import { Note } from '/components/Note.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { Section } from '/components/Section.js';
 import { Action, Actions } from '/components/Action.js';
-import { useJourney } from '/views/home/journey-steps.js';
+import { useJourney } from '/js/journey-steps.js';
 
 const MODES = {
   solo: { questions: ['q1', 'q2', 'q3', 'q4'] },

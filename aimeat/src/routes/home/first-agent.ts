@@ -26,7 +26,8 @@ import { requireAuth, requireRole } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { ONBOARDING_KEYS, recordOnboardingEvent } from '../../services/onboarding/funnel.js';
 import { readHomeState } from '../../services/home/state.js';
-import { requireOwnerSession, type HomeRouteCtx } from './welcome-mat.js';
+import type { HomeRouteCtx } from './welcome-mat.js';
+import { requireOwnerSession } from '../shell/require-owner-session.js';
 
 export function registerFirstAgentRoutes(router: Router, ctx: HomeRouteCtx): void {
     const { config, storage } = ctx;

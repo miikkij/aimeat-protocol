@@ -105,7 +105,7 @@ function report(rows: Row[], mentions: Map<string, Array<{ file: string; line: n
     say('## Scope-sanat: mitkä ovet niitä kysyvät');
     say();
     say('Wishin kohta A. Sanasto on se jonka omistaja NÄKEE ja voi myöntää');
-    say('(public/views/profile/agents/scope-model.js), kysyjät ovat REST-portit ja MCP:n');
+    say('(public/js/scope-model.js), kysyjät ovat REST-portit ja MCP:n');
     say('työkalutaulukko (tool-catalog/scopes.ts). Nolla kysyjää = sanaa ei ole olemassa:');
     say('myöntäminen ei tee mitään ja epääminen ei suojaa mitään.');
     say();
