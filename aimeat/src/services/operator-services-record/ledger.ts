@@ -46,6 +46,7 @@
  *   clearOperatorOff · markTold · endTold · nameLiveAgent · forgetPerson
  * @usage const { before } = await markRemoved(storage, nodeId, 'desk-helper', 'alice', gaii);
  * @version-history
+ *   v2.3.1 — 2026-12-27 — shardOf says which identity a caller passes (code scanning 1986).
  *   v2.3.0 — 2026-12-23 — Security review portion 49: every line that closes keeps the proof and `given`
  *     (closed(), F-364f27f9dd, F-6c52a7a26f); `told` beside `told_at` (F-b2100d2fd3); the active line keeps
  *     `by` (F-9fe0d07aae); nameLiveAgent, for an approval that could not be undone; an erasure takes the
@@ -119,9 +120,9 @@ const owner = (nodeId: string) => `system@${nodeId}`;
 /**
  * The record an account's line is in: a stable hash of the account name, 00..3f. The input is an
  * account name and the output picks one of 64 records, so this is a partition function, not a stored
- * secret: CodeQL js/insufficient-password-hash (code scanning 1844) reads the agent id of an OAuth
- * refresh token record as a password source, and that alert is dismissed as a false positive with
- * this reason. The hash stays sha256, because every stored line was placed by it.
+ * secret. The hash stays sha256, because every stored line was placed by it. A caller passes the
+ * identity from the agent's or the account's own record: CodeQL js/insufficient-password-hash reads
+ * every field of an OAuth refresh token row as a password (code scanning 1844, 1986).
  */
 export function shardOf(account: string): string {
   return (createHash('sha256').update(account).digest()[0] & (SHARDS - 1)).toString(16).padStart(2, '0');

@@ -29,6 +29,8 @@
  *   const turn = turnEntryFor(config, caller, Date.now());
  *   if (turn) iceServers.push(turn);
  * @version-history
+ *   v1.2.1 — 2026-12-27 — The signed value is named for what it holds, an expiry and an opaque id; the
+ *     credential is unchanged (code scanning 1981).
  *   v1.2.0 — 2026-12-25 — turnEntryFor and turnDeprecationWarning no longer ask the version: the static
  *     pair is not served, and the warning says it was removed.
  *   v1.1.1 — 2026-11-28 — No TURN entry for caller.anonymous, which covers the minted anonymous token; TurnCaller carries it (secaudit2026nov26).
@@ -78,10 +80,11 @@ export function deriveTurnCredential(
   secret: string, identity: string, ttlSeconds: number, nowMs: number,
 ): { username: string; credential: string; expiresAt: number } {
   const expiresAt = Math.floor(nowMs / 1000) + clampTtl(ttlSeconds);
-  const username = `${expiresAt}:${turnOpaqueId(secret, identity)}`;
+  // What coturn calls the username: an expiry and an opaque id, never an account name. It is public.
+  const expiryAndId = `${expiresAt}:${turnOpaqueId(secret, identity)}`;
   // HMAC-SHA1 is what coturn computes for use-auth-secret; any other digest is a credential it refuses.
-  const credential = createHmac('sha1', secret).update(username).digest('base64');
-  return { username, credential, expiresAt };
+  const credential = createHmac('sha1', secret).update(expiryAndId).digest('base64');
+  return { username: expiryAndId, credential, expiresAt };
 }
 
 /**

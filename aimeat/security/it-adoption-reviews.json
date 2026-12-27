@@ -341,7 +341,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:311aeab1eacd60bccc1af5ca"
+      "digest": "sha256:a135edd8dcde9a5cd54a7b73"
     },
     "README.md": {
       "reviewedOn": "2026-12-26",
@@ -693,7 +693,7 @@
       "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
       "aimeat/src/services/once-only-step.ts": "b07a1a2bdb7f683c",
       "aimeat/src/services/event-bus.ts": "bc864782a4e74461",
-      "aimeat/src/mcp/oauth.ts": "4874369334a7948d",
+      "aimeat/src/mcp/oauth.ts": "0ddb74c00fcb7db3",
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/services/passkeys/passkeys.ts": "748b8871e204692b",
       "aimeat/src/services/account-facts/two-step.ts": "25609416772cff70",

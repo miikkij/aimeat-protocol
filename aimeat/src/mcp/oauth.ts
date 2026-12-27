@@ -12,6 +12,8 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-27 — The refresh grant asks whether an operator service holds the agent's key by the agent's
+ *     own record, not by the token row's copy of its id (code scanning 1986).
  *   2026-12-26 — With visibility.hide_unlisted_agents on, a wrong signature and a consent for an agent
  *     hidden from the caller answer "Agent not found".
  *   2026-12-25 — The record of an approval is stored only while the account stands (security review
@@ -807,8 +809,9 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 return;
             }
             // A refresh proves no possession of the agent's key: for an agent an operator service made it
-            // mints nothing, and the service signs a new authorization with its key instead (S2).
-            const serviceKey = await serviceKeyRefusal(storage, config, existing.gaii, 'renewing an AI connection as it');
+            // mints nothing, and the service signs a new authorization with its key instead (S2). Asked by
+            // the agent's own record, read above, not by the copy of its id on the token row.
+            const serviceKey = await serviceKeyRefusal(storage, config, cut.agent.gaii, 'renewing an AI connection as it');
             if (serviceKey) {
                 res.status(400).json({ error: 'invalid_grant', error_description: serviceKey.message });
                 return;

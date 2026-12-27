@@ -10,12 +10,16 @@
  *   a disable and enable.
  * @usage pnpm exec vitest run test/unit/operator-services-review.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-27 — S2 at the refresh grant: a refresh token mints nothing for a service agent.
  *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-11-27 — An entry's id is its service's name while the entry exists (serviceNameRefusal).
  *   v1.0.0 — 2026-11-27 — Initial (operator services review, S1 to S10).
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import express, { Router } from 'express';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, DeviceAuthorizationRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
@@ -40,6 +44,8 @@ import { credentialSettingRefusal } from '../../src/services/operator-services/c
 import { setServiceForAccount, type SwitchCaller } from '../../src/services/operator-services/operator-switch.js';
 import { operatorServicesView } from '../../src/services/operator-services/listing.js';
 import { setStandingWords, readStanding } from '../../src/services/ai-standing/settings.js';
+import { registerOAuthRoutes } from '../../src/mcp/oauth.js';
+import { hashToken } from '../../src/services/owner/session.js';
 
 const NODE = 'osvrev-node';
 const SVC = 'desk-helper';
@@ -120,6 +126,54 @@ describe('S1: approveDeviceAuth rotates a service agent\'s key only on the opera
         expect(await isOperatorServiceAgent(storage, config, gaiiOf(alice))).toBe(true);
         // The service's own reconnect still works.
         expect((await provision(alice)).outcome).toMatchObject({ ok: true });
+    });
+});
+
+describe('S2: a refresh token mints nothing for a service agent', () => {
+    /** One stored refresh token of a public client, redeemed at the real token endpoint. */
+    async function redeemFor(gaii: string, owner: string): Promise<{ status: number; body: Record<string, unknown> }> {
+        const app = express();
+        app.use(express.json());
+        const router = Router();
+        registerOAuthRoutes(router, config, storage);
+        app.use(router);
+        const server = app.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        try {
+            const token = randomUUID();
+            await storage.createOAuthRefreshToken({
+                tokenHash: hashToken(token), clientId: 'desk-client', gaii, owner, roles: ['agent'], createdAt: new Date().toISOString(),
+            });
+            const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/mcp/token`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: token, client_id: 'desk-client', resource: 'https://node.test/v1/mcp' }),
+            });
+            return { status: res.status, body: await res.json() as Record<string, unknown> };
+        } finally {
+            server.closeAllConnections();
+            server.close();
+        }
+    }
+
+    it('the service\'s agent is refused and gets no token; the person\'s own agent renews', async () => {
+        const nora = await person('nora');
+        await provision(nora);
+        const own = `helper#${nora}@${NODE}`;
+        const at = new Date().toISOString();
+        await storage.createAgent({
+            name: 'helper', owner: nora, gaii: own, publicKey: 'pk-own', trustScore: 50, morselBalance: 0, capabilities: [],
+            defaultScopes: ['memory:read'], createdAt: at, lastSeen: at,
+        } as never);
+
+        const service = await redeemFor(gaiiOf(nora), nora);
+        expect(service.status, JSON.stringify(service.body)).toBe(400);
+        expect(service.body.error).toBe('invalid_grant');
+        expect(service.body.error_description).toContain('Desk Helper');
+        expect(service.body.access_token).toBeUndefined();
+
+        const mine = await redeemFor(own, nora);
+        expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+        expect(typeof mine.body.access_token).toBe('string');
     });
 });
 

@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:a37eecdc2d926fa148f0c826"
+      "digest": "sha256:e263eab706aa1cffcb1cf191"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-27",
@@ -847,7 +847,7 @@
   ],
   "fileDigests": {
     "1. Connecting an AI": {
-      "aimeat/src/mcp/oauth.ts": "4874369334a7948d",
+      "aimeat/src/mcp/oauth.ts": "0ddb74c00fcb7db3",
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "a122ff3a3ecf84ad",
       "aimeat/src/routes/bootstrap.ts": "72ded1879013ae16",
