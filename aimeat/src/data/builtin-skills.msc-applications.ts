@@ -12,6 +12,9 @@
  * @structure MSC_APPLICATIONS_SKILL_ENTRY
  * @usage import { MSC_APPLICATIONS_SKILL_ENTRY } from './builtin-skills.msc-applications.js';
  * @version-history
+ *   v1.3.0 — 2026-12-27 — Environments: copies of an application and its backend beside prod, offered
+ *     once people use it, as the Central's guide (topic environments) has them at aimeat-microservices
+ *     0d56757 (wish-msc-environments-dev-test-staging-and-prod-release-plan-rele).
  *   v1.2.1 — 2026-12-23 — The node contacts the Central only for an app (its extension's calls, a
  *     service's roles); the skill said it never connects.
  *   v1.2.0 — 2026-12-15 — Look at what the Central already holds before building; the data map rows
@@ -181,6 +184,34 @@ why, what waits for an admin, and what you did not test.
   whether the application should stay public on the Central (\`msc_app_unpublish\` takes it off,
   \`msc_app_delete\` removes it), and whether its record \`embed.<application host>\` goes too. The
   Central and this node do not tell each other: nothing goes by itself.
+
+## Changing an application people already use: environments
+
+Once people use the application, a change must not break it for them. A Central can run copies of
+an application and of its backend service beside prod: **dev**, **test** and, when the person wants
+it, **staging**. Each copy has its own address (\`https://<name>--<env>.<the Central's application
+domain>/\`, a service \`<the Central>/s/<service>.<env>/\`), its own data and its own secrets, and one
+version moves from copy to copy unchanged until it reaches prod.
+
+- **Offer it only when people already use it**, and build it only on the person's yes. Before you
+  offer, call \`msc_service_get\` on the backend: \`hasUsers\` and its \`users.rule\` say whether it has
+  users; say the reason in the person's words.
+- **It costs little by default.** dev and test sleep and wake for the first call; each copy's
+  running mode is the person's choice: always on, on a schedule, or on demand.
+- **Prod's data reaches a copy only masked.** A new copy starts empty or with the version's own
+  seed data. A masked copy of prod needs the service's masking declaration in \`service.yaml\`;
+  without it the Central refuses the copy.
+- **A copy is for the people of the application only.** It opens with a single-use link
+  (\`msc_app_env_link\`): open it at once in the person's browser, never paste it into a chat or a
+  page. A copy cannot be shown inside an app on this node: the app here shows prod, and the person
+  opens a copy in its own browser tab.
+- **Moving a version on and back**: \`msc_env_deploy\` to dev, \`msc_promote\` from copy to copy, an
+  approval before prod when the person's release settings ask for it, \`msc_env_rollback\` with the
+  reason. Release notes are drafted when a version reaches prod; write them with
+  \`msc_release_note_set\` in the person's languages. The application's own address shows them at
+  \`/_msc/releases\`, which an app here may link as "what's new".
+
+Every step and limit is in the Central's own guide: \`msc_guide { topic: "environments" }\`.
 
 ## Another AI's connection to the Central
 
