@@ -13,13 +13,15 @@
  *     - another person's answer that a living document they own may use their AI for the changes the
  *       erased person, an agent or an app of theirs published (services/living/pulse-spend.ts)
  *     - another person's grant on an MCP server, written for one of the same three (mcp-client/grants.ts)
+ *     - the records an extension of another person keeps: a role, an offer, any mention (erasure-extension-records.ts)
  *   What else a removed agent's clearing takes (services/agent/clearing.ts REMOVAL_STEPS) stands in the
  *   person's own records, which the erasure removes, or has a step of its own there: AI functions
  *   (services/ai-functions/), the stop lists and the place default (erasure-agent-records.ts).
  *   Group conversations are cleared in the erasure's own transaction (storage/erased-account-records.ts).
- * @structure forgetAccountInSharedRecords(deps, name) → what named the person
- * @usage const n = await forgetAccountInSharedRecords({ storage, config }, name);   // services/owner/erasure.ts
+ * @structure forgetAccountInSharedRecords(deps, name, pseudonym) → what named the person
+ * @usage const n = await forgetAccountInSharedRecords({ storage, config }, name, pseudonym);   // services/owner/erasure.ts
  * @version-history
+ *   v1.4.0 — 2026-12-27 — The records extensions keep in their own namespace (security review portion 84).
  *   v1.3.0 — 2026-12-24 — The person's uses in the records of other makers' material, and the records of
  *     their own (services/reuse/receipts.ts).
  *   v1.2.0 — 2026-12-23 — Every workflow list of the node, not the refused triggers alone (security
@@ -36,10 +38,11 @@ import { forgetLivingSpenders } from '../../living/pulse-spend.js';
 import { removeMcpGrantsForAccount } from '../../mcp-client/grants.js';
 import { forgetReuseOf } from '../../reuse/receipts.js';
 import { forgetWorkflowHolder } from '../../workflow/erased-holder.js';
+import { eraseExtensionRecordsOf } from './erasure-extension-records.js';
 
 /** Answers how many of these records named the person. Throws when one could not be cleared. */
 export async function forgetAccountInSharedRecords(
-  deps: { storage: Storage; config: AimeatConfig }, name: string,
+  deps: { storage: Storage; config: AimeatConfig }, name: string, pseudonym: string,
 ): Promise<number> {
   const { storage, config } = deps;
   const { nodeId } = config;
@@ -49,6 +52,7 @@ export async function forgetAccountInSharedRecords(
   n += await removeMcpGrantsForAccount(storage, ghii);
   n += await forgetWorkflowHolder(storage, nodeId, ghii);
   n += await forgetReuseOf(storage, nodeId, ghii);
+  n += await eraseExtensionRecordsOf(storage, name, ghii, pseudonym);
   if (await storage.deleteMemory(`system@${nodeId}`, moveLockKey(name))) n++;
   return n;
 }

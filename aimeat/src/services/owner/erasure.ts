@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-27 — Step shared_records also takes the name out of the records other people's extensions
+ *     keep (internal/erasure-extension-records.ts; security review portion 84).
  *   2026-12-27 — The other parties of the ended contracts are told after the commit (entitlement/erasure.ts).
  *   2026-12-26 — Step name_bound_grants also removes the right to open apps to the internet without an
  *     operator (security review portion 72, F-f94ca0f520).
@@ -628,7 +630,7 @@ export async function eraseOwner(
     }, deletionLog, storage, failed);
     // App roles, node lists and other people's grants that name the person or an agent of theirs.
     await step('shared_records', async () => {
-      const n = await forgetAccountInSharedRecords({ storage, config }, name);
+      const n = await forgetAccountInSharedRecords({ storage, config }, name, logPseudonym);
       return n ? `shared_records:${n}` : null;
     }, deletionLog, storage, failed);
     // The content risk marks of what they wrote into other people's places name them as the writer:
