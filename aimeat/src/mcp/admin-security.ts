@@ -8,7 +8,7 @@
  *   or decide one case of it: a name the move to the full identity held, or a default audience cap
  *   the start offered). Both tools check the operator role at call time and call the ONE
  *   implementation in services/security/security-overview.ts, services/security-incident.ts and
- *   services/incident-decisions.ts; neither reads storage here.
+ *   services/incident-acts/decisions.ts; neither reads storage here.
  * @structure registerAdminSecurityTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminSecurityTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
@@ -25,11 +25,11 @@
  *   2026-10-27 -- The refusal of a malformed decision names "app_only", the action of an address of the
  *     subdomain incident (Jouni, 2026-10-27).
  *   2026-10-25 -- aimeat_admin_incident_resolve decides an entry of an incident that names records to
- *     act on ("clear" or "delete", or "keep") through the same services/incident-decisions.ts (secaudit2026oct22).
+ *     act on ("clear" or "delete", or "keep") through the same services/incident-acts/decisions.ts (secaudit2026oct22).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   v1.3.0 — 2026-10-18 — aimeat_admin_incident_resolve decides one case of either kind through
- *     services/incident-decisions.ts: a held name or an offered default audience cap ("apply" or
+ *     services/incident-acts/decisions.ts: a held name or an offered default audience cap ("apply" or
  *     "keep", plan doc-mvdipuyqraas, L5.1). A refused close says why in the words of the incident's kind.
  *   2026-10-05 — The input schemas are the catalog's: zodShapeFor(name) (secaudit 2026-10, M3).
  *   v1.2.2 — 2026-09-26 — The `resolution` description names the app grants and access tokens too.
@@ -51,7 +51,7 @@ import { toolError } from './tool-error.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { buildSecurityOverview } from '../services/security/security-overview.js';
 import { resolveSecurityIncident } from '../services/security-incident.js';
-import { decideIncidentCase } from '../services/incident-decisions.js';
+import { decideIncidentCase } from '../services/incident-acts/decisions.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 

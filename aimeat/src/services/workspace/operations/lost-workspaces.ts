@@ -83,7 +83,7 @@ export interface LostWorkspace {
   reason?: string;
 }
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const LOST_WORKSPACES_INCIDENT_TYPE = 'lost_workspaces';
 
 /** The record under `system@<nodeId>` that says this node has run the start step. */

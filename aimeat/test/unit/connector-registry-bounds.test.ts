@@ -30,8 +30,8 @@ const AGENT = 'bot';
 const GAII = `${AGENT}#${OWNER}@${NODE}`;
 const INSTALL = 'inst-laptop';
 
-vi.mock('../../src/services/basic-agents.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/services/basic-agents.js')>();
+vi.mock('../../src/services/node/connected-daemons.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/node/connected-daemons.js')>();
   return {
     ...real,
     connectedDaemons: () => [{ installId: INSTALL, principals: [GAII], target: GAII, runModes: null, name: 'laptop', features: null }],

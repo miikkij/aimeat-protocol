@@ -11,7 +11,7 @@
  *   was written, so a code confirmed after the address changed marked the new, unproven address as
  *   proven, and the reset mailed it. Here they are compared every time: a confirmation binds only
  *   the address that is the recovery address now, and the senders mail only an address whose hash
- *   is the proven one. The sign-in link already compared them (services/login-link.ts).
+ *   is the proven one. The sign-in link already compared them (services/sign-in-mail/login-link.ts).
  *
  *   An account made from an emailed invitation starts with the invited address unproven (APP-2: the
  *   inviter can be handed the link, so opening it proves nothing). A person who never typed the code
@@ -42,7 +42,7 @@
  */
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
 import { emailHashOf } from './provisioning.js';
-import { resolveOwnerByVerifiedEmail } from '../contacts.js';
+import { resolveOwnerByVerifiedEmail } from '../contact-record/verified-email.js';
 import { parseLoginIdentifier } from '../../utils/login-identifier.js';
 
 /** The refusal when a code arrives for an address that is no longer the account's recovery address. */

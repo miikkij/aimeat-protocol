@@ -530,7 +530,7 @@ export async function placeKeepsRemovedAgentContent(deps: Deps, agentGaii: strin
 
 /**
  * The registry entries that say this account, or an agent it has or had, archived a workspace
- * (services/archive.ts) take the pseudonym there; the workspace stays archived. Every registry record is
+ * (services/archive/archive.ts) take the pseudonym there; the workspace stays archived. Every registry record is
  * read, not only those of the account's organisms: another member's record, and the record of an
  * organism the account left. After the move, so an entry the organism took over is among them. Returns
  * how many records changed.

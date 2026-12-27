@@ -34,7 +34,7 @@
  *     owner's roles for the owner and their agents (services/ai/roles.ts).
  *   v1.2.0 — 2026-09-29 — content_classifier: the Content Classifier's state and fix (TARGET-082 V3).
  *   v1.3.0 — 2026-10-02 — `own_key` for the owner and their agents: what the owner's own key pays for
- *     on this node and what it never reaches (services/own-key-coverage.ts).
+ *     on this node and what it never reaches (services/ai/own-key-coverage.ts).
  *   v1.4.0 — 2026-10-02 — `fix` is the person's sentence in their language; `agentFix` is the fix for
  *     an AI, `settingsUrl` opens the AI settings at the provider to fix, and `testProvider` names the
  *     provider whose test turns an UNTESTED capability on (ai-fix-words.ts, Jouni: the person was not
@@ -54,7 +54,7 @@ import { readOwnerAiPolicy, appAiMetaOf } from './policy-store.js';
 import type { CallerClass } from './policy.js';
 import { readRoles, rolesWithLegacy, bindingKey } from './roles.js';
 import { classifierState } from '../classification/classifier-state.js';
-import { ownKeyCoverage } from '../own-key-coverage.js';
+import { ownKeyCoverage } from './own-key-coverage.js';
 import type { Locale } from '../../i18n.js';
 import {
   reasonOf, agentFixFor, personFixFor, personLocale, aiSettingsUrl, type CapabilityReason, type RequestLanguage,

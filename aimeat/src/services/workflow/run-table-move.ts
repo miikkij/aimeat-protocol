@@ -74,7 +74,7 @@ import { RUN_KEY_PREFIX, hasRunTable, runRow } from '../workflow-authority/run-s
 /** The record under `system@<nodeId>` that keeps the keys already named on the Security page. */
 export const RUN_MOVE_KEY = 'migrations.workflow-runs-to-table';
 
-/** The Security page incident for the keys the step left in place; services/incident-decisions.ts dispatches on it. */
+/** The Security page incident for the keys the step left in place; services/incident-acts/decisions.ts dispatches on it. */
 export const RUN_MOVE_INCIDENT_TYPE = 'workflow_run_move_left';
 
 /** The entry kind of one key that stayed. */

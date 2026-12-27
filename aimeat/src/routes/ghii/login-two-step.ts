@@ -45,7 +45,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { setupTotp, generateBackupCodes, totpConfigOf, TotpEncryptionUnavailableError } from '../../services/sign-in/totp.js';
 import { checkEnrolmentCode } from '../../services/sign-in/password-check.js';
-import { twoStepArmed } from '../../services/passkeys.js';
+import { twoStepArmed } from '../../services/account-facts/two-step.js';
 import { TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in/sign-in-policy.js';
 import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
 import { credentialStateOf, issueSetupToken, readSetupTicket, storePendingSecret, spendSetupTicket, SETUP_TOKEN_TTL_MS } from '../../services/sign-in/two-step-setup.js';

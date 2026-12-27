@@ -47,7 +47,7 @@ const { signReceipt, inputHash } = await import('../../src/services/federation/m
 const { discoverOnMemberNodes } = await import('../../src/services/federation-acts/discover.js');
 const { MEMBERSHIPS_KEY } = await import('../../src/services/member-account/memberships.js');
 const { USE_BUDGET_KEY, withLentHold } = await import('../../src/services/federation/member-act/pacing.js');
-const { utcDayOf } = await import('../../src/services/federation/member-act/use-counter.js');
+const { utcDayOf } = await import('../../src/services/federation-record/use-counter.js');
 const { peerRegistry } = await import('../../src/services/peer/registry.js');
 const { updateRecord } = await import('../../src/services/record-cas.js');
 

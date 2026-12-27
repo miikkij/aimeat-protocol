@@ -71,7 +71,7 @@ import {
   signPendingToken, setPendingCookie,
 } from '../services/sso/external-login.js';
 import { startLinkSecondFactor } from './ghii/login-link-second-factor.js';
-import { twoStepArmed } from '../services/passkeys.js';
+import { twoStepArmed } from '../services/account-facts/two-step.js';
 import { tellSignedInPastCode, adoptionAsksCode } from '../services/sso/adoption-notice.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { logger } from '../utils/logger.js';

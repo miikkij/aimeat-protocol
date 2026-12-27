@@ -22,7 +22,7 @@ import { readerFor } from '../../src/services/classification/reader.js';
 import { createMemoryDbService } from '../../src/services/db/index.js';
 import { patchMemoryRecord } from '../../src/services/memory-patch/patch.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { withoutFlagHiddenMemory } from '../../src/services/moderation-flags.js';
+import { withoutFlagHiddenMemory } from '../../src/services/moderation/flags.js';
 import { updateMemoryRecord } from '../../src/services/record-cas.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';

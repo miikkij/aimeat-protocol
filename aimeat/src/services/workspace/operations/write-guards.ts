@@ -23,7 +23,7 @@
  *   const bad = await archivedRefusal(storage, `${root}.`);
  *   if (bad) return fail(bad);
  * @version-history
- *   v1.3.0 — 2026-12-25 — The single record's archive test is archivedRecords (services/archive.ts), which
+ *   v1.3.0 — 2026-12-25 — The single record's archive test is archivedRecords (services/archive/archive.ts), which
  *     reads every holder's copy (security review portion 59, coherence C1).
  *   v1.2.0 — 2026-12-01 — A draft write that fits raises the memory bands (80% and 95%), as /v1/memory does.
  *   v1.1.1 — 2026-08-11 — Pointer only: the owner-collapse write these guard is now
@@ -36,9 +36,9 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { isKeyArchived } from '../../archive.js';
+import { isKeyArchived } from '../../archive-record/state.js';
 import { memoryCeilings } from '../../memory/ceilings.js';
-import { checkMemoryQuotaAlarm } from '../../quota-alarm.js';
+import { checkMemoryQuotaAlarm } from '../../quota/alarm.js';
 
 /**
  * Is this key inside something the owner archived? Archived is read-only, and it means it on every
@@ -46,7 +46,7 @@ import { checkMemoryQuotaAlarm } from '../../quota-alarm.js';
  * and structure edits through an agent while the web door refused them with 409.
  *
  * It resolves the organism column and the workspace registry marker. A SINGLE record that is archived
- * is a separate fact, on its rows: archivedRecords (services/archive.ts) answers it for a draft write
+ * is a separate fact, on its rows: archivedRecords (services/archive/archive.ts) answers it for a draft write
  * and a publish.
  */
 export async function archivedRefusal(storage: Storage, key: string): Promise<string | null> {

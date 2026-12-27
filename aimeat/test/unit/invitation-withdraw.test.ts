@@ -13,7 +13,7 @@
  *   to `kkk@node` rather than the `kkk@node@node` that pasting a node id onto a stored GHII makes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/invitation-withdraw.test.ts
  * @version-history
- *   v1.0.0 -- 2026-08-25 -- Initial, with services/invitation-lookup.ts.
+ *   v1.0.0 -- 2026-08-25 -- Initial, with services/record/pending-invitation.ts.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { cancelNameInvitation, updateNameInvitation } from '../../src/services/invitations.js';

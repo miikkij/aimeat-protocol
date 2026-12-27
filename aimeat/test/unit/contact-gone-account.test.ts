@@ -20,7 +20,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { reserveErasedName } from '../../src/services/owner/erasure-pending.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
-import { addContact } from '../../src/services/contacts.js';
+import { addContact } from '../../src/services/contact/contacts.js';
 import { acceptContact } from '../../src/services/contact/accept.js';
 
 requirePostgresWhenAsked('contact-gone-account');

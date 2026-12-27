@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The languages of the operator's front page template. The operator stores a default
- *   page and, beside it, one whole page per language (services/site.ts). This file holds the
+ *   page and, beside it, one whole page per language (services/site/site.ts). This file holds the
  *   decisions that need no storage: which language code a value names, which language a document
  *   says it is in, which stored page a reader gets, and the address of each page.
  *

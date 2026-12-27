@@ -16,7 +16,7 @@ import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { siteRouter } from '../../src/routes/site.js';
 import { catalogueRouter } from '../../src/routes/catalogue.js';
 import { statsRouter } from '../../src/routes/stats.js';
-import { SiteService } from '../../src/services/site.js';
+import { SiteService } from '../../src/services/site/site.js';
 import { StatsCollector } from '../../src/services/stats.js';
 
 async function request(app: express.Express, path: string, headers: Record<string, string> = {}) {

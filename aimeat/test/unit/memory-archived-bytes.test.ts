@@ -30,7 +30,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import { error } from '../../src/middleware/envelope.js';
 import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
-import { archiveRecordsBatchOp, archiveTarget } from '../../src/services/archive.js';
+import { archiveRecordsBatchOp, archiveTarget } from '../../src/services/archive/archive.js';
 import { memoryCeilings } from '../../src/services/memory/ceilings.js';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
 

@@ -24,7 +24,7 @@ import type { Storage, OrganismRecord, OrganismMembershipRecord, GHIIRecord, Mem
 import type { AimeatConfig } from '../../src/config.js';
 import { nameSpaceExtensions } from '../../src/services/workspace/operations/space-extensions.js';
 import { updateWorkspaceMeta } from '../../src/services/workspace/meta.js';
-import { setRegistryWorkspaceArchived } from '../../src/services/archive.js';
+import { setRegistryWorkspaceArchived } from '../../src/services/archive/archive.js';
 import { workspaceCallerOf, publishRecordsBatchOp } from '../../src/services/workspace/tool-ops.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';

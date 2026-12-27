@@ -107,7 +107,7 @@ import { logger } from '../../utils/logger.js';
 import { appendMailLog } from '../../services/notifications/settings.js';
 import { passwordResetEmail } from '../../services/email/template-reset.js';
 import { validatePasswordStrength } from '../../utils/password-validation.js';
-import { promoteContactsForVerifiedEmail } from '../../services/contacts.js';
+import { promoteContactsForVerifiedEmail } from '../../services/contact-record/verified-email.js';
 import { applyAppInvitesForVerifiedEmail } from '../../services/app/member-invites.js';
 import { sendHeldKeyCredentials } from '../../services/owner/key-credentials.js';
 import { generateKeyPair } from '../../auth/keypair.js';
@@ -199,7 +199,7 @@ async function mailResetCode(storage: Storage, config: AimeatConfig, emailServic
     const provenTo = ghiiRecord?.emailVerifiedAt ? provenRecoveryAddress(ghiiRecord) : null;
     const invitedTo = !provenTo && ghiiRecord ? await invitedRecoveryAddress(storage, ghiiRecord) : null;
     const resetTo = provenTo ?? invitedTo;
-    // A DEACTIVATED ACCOUNT IS SENT NO RESET CODE, as it is sent no sign-in link (login-link.ts
+    // A DEACTIVATED ACCOUNT IS SENT NO RESET CODE, as it is sent no sign-in link (sign-in-mail/login-link.ts
     // sendLoginLink): the password it would set would outlive the deactivation (coherence C3).
     const disabled = !!(username && ghiiRecord && (await storage.getOwner(username))?.disabledAt);
     if (!username || !ghiiRecord || !resetTo || !emailService?.enabled || disabled) {

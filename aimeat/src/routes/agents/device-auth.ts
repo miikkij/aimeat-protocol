@@ -180,7 +180,7 @@ import { rateLimit, limitCallerKey } from '../../middleware/rate-limit.js';
 import { rateBuckets } from '../../services/rate-buckets.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
-import { resolveOwnerByVerifiedEmail } from '../../services/contacts.js';
+import { resolveOwnerByVerifiedEmail } from '../../services/contact-record/verified-email.js';
 import { DEVICE_AUTH_EXPIRY_MS, DEVICE_AUTH_EXPIRY_SECONDS } from './constants.js';
 import { VALID_MODES } from '../../models/agent-onboarding-schemas.js';
 import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';

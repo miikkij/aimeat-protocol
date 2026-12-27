@@ -39,7 +39,7 @@ import { settleOlderWorkspaceArchivers, settleWorkspaceArchivers } from './inter
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const NAMES_LEFT_KEY = 'migrations.2026-12-25.names-of-erased-accounts';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const NAMES_LEFT_INCIDENT_TYPE = 'erased_account_names';
 
 /** Rows read in one page, so in one transaction. */
@@ -140,7 +140,7 @@ export async function settleNamesLeftOnce(storage: Storage, config: Pick<AimeatC
   }
 }
 
-/** Carry out 'pseudonymise' on one entry: the rows older than the account that has the name now (services/incident-decisions.ts). */
+/** Carry out 'pseudonymise' on one entry: the rows older than the account that has the name now (services/incident-acts/decisions.ts). */
 export async function settleOlderNameEntry(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {
   const name = String(entry.params?.account ?? '');
   const pseudonym = String(entry.params?.pseudonym ?? '') || erasedPartyPseudonym();

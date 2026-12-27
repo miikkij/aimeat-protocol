@@ -43,7 +43,7 @@
  *   2026-12-24 — An accept beside the erasure of the requester leaves no name in the task it makes (keepTaskWithItsWork; Jouni, 2026-12-24).
  *   2026-12-24 — A delivery writes its own time (WorkRecord.deliveredAt); the days in which it can be disputed count from it.
  *   2026-12-23 — The requester's home is asked outside the one-at-a-time section of the ceiling, with the room kept
- *     (settlement-ceiling.ts keepRoom), so one slow server holds up its own delivery only (security review portion 47).
+ *     (settlement/ceiling.ts keepRoom), so one slow server holds up its own delivery only (security review portion 47).
  *   2026-12-15 — A refusal may carry `details` (AGREEMENT_CAP, federation phase 5.4).
  *   2026-12-15 — Work another server asked for (federation phase 5.3): accepting and delivering tell the
  *     requester's home first and follow its signed answer; a delivery asks the daily ceiling on morsels
@@ -84,7 +84,7 @@ import { logger } from '../../utils/logger.js';
 import { provenanceForWrite } from '../ai-provenance/provenance.js';
 import { refreshTrustScore } from '../trust/trust.js';
 import { creditDelivery, deliveryRoom, tellRequesterHome } from '../federation/work/provider.js';
-import { keepRoom, withSettlementRoom } from '../settlement-ceiling.js';
+import { keepRoom, withSettlementRoom } from '../settlement/ceiling.js';
 import { type WebhookLogEntry, webhookLog, fireWebhook } from '../work-record/fire-webhook.js';
 
 export interface WorkDeps {

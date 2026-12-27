@@ -200,7 +200,7 @@ import { companyFactsWriteRefusal } from '../../services/company/company-facts-k
 import { registerCopyRoute } from './copy.js';
 import { writeMemoryBatch } from '../../services/memory/batch-write.js';
 import { restoredVisibility } from '../../services/memory/key-refusal.js';
-import { isKeyArchived } from '../../services/archive.js';
+import { isKeyArchived } from '../../services/archive-record/state.js';
 import { isOwnerInPerson, isForeignPrincipal } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/place/visibility.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';

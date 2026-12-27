@@ -24,7 +24,7 @@ import type { Storage, ActionRecord } from '../../storage/interface.js';
 import { ActionPublishSchema } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { calculateTrustScore } from '../trust/trust.js';
-import { actionPricingFromRecord } from '../action-pacing.js';
+import { actionPricingFromRecord } from './action-pacing.js';
 import { resolvePacingToll } from '../metered/settlement.js';
 import { logger } from '../../utils/logger.js';
 

@@ -27,7 +27,7 @@
  */
 import type { OperatorConfig } from '../../config-types.js';
 import type { Locale } from '../../i18n.js';
-import { jurisdictionOf } from '../mydata-receipt.js';
+import { jurisdictionOf } from '../consent-audit/mydata-receipt.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 
 /** Region codes by their Finnish and Spanish names; English names are jurisdictionOf's. Built once. */

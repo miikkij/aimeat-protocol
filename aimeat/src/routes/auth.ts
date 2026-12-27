@@ -26,7 +26,7 @@
  *   2026-12-23 — DELETE /v1/auth/sessions also ends every computer approved to back up the account.
  *   2026-12-15 — DELETE /v1/auth/sessions and /others end the person's sessions through endPersonSessions
  *     (services/owner/session.ts) instead of their own copies, and the owner key sign-in asks twoStepArmed
- *     (services/passkeys.ts); a move with no change in what they do (coherence R15, R13).
+ *     (services/passkeys/passkeys.ts); a move with no change in what they do (coherence R15, R13).
  *   2026-12-14 — POST /v1/auth/revoke ends the cookie session only when this origin made the request
  *     (middleware/own-origin-request.ts): an app page's credentialed POST no longer signs the visitor
  *     out of the node. The bearer on the request is revoked as before, and the answer is the same.

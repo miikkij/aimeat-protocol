@@ -5,7 +5,7 @@
  * @description The operator's front page and its language versions, read, stored and deleted: the
  *   work GET, POST and DELETE /v1/site/template (routes/site.ts) and the MCP tool
  *   aimeat_site_template (mcp/site-template.ts) both run. Each takes the node's one SiteService
- *   (services/site.ts nodeSiteService), so a page stored over MCP drops the cached HTML that GET /
+ *   (services/site/site.ts nodeSiteService), so a page stored over MCP drops the cached HTML that GET /
  *   serves, exactly as a page stored on the Portal page does. Who may call is decided before these
  *   run (requireOperator on the route, operator:admin on the tool); these only check the input and
  *   answer a refusal with the code and status the route has always answered.
@@ -16,7 +16,8 @@
  *     route's code (feature audit 2026-11-19, 4.4 item 5).
  */
 import type { AimeatConfig } from '../../config.js';
-import { SiteError, type SiteService } from '../site.js';
+import { type SiteService } from './site.js';
+import { SiteError } from '../site-record/site-owner.js';
 
 /** A refusal in the route's terms: the HTTP status, the stable code and the sentence. */
 export interface TemplateOpRefusal { ok: false; status: number; code: string; message: string }

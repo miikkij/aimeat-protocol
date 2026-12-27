@@ -50,7 +50,7 @@
  *     (spaceRowAt), so a page whose id holds a dot owes its label in the member read when the share
  *     opens it (secaudit2026oct31w2 round 10b, dotted record ids).
  *   v1.3.0 — 2026-10-18 — publiclyResolvableWithShares also counts a welcome page or a company front
- *     page served while it is on (services/served-page-provenance.ts): their files are owner-only
+ *     page served while it is on (services/page-provenance/served-page.ts): their files are owner-only
  *     since plan doc-mvcn6c7e4e5q V0.3, and the record of a served page answered 404.
  *   v1.2.0 — 2026-10-16 — Moved from routes/organisms/share-provenance.ts, asking the public collectors
  *     (services/workspace-public-collectors.ts, moved with it) and readShareMetaOf directly instead of
@@ -72,7 +72,7 @@ import { createPublicCollectors } from './operations/public-collectors.js';
 import { readerFor } from '../classification/reader.js';
 import { shareIsOpen, shareOpensSomething, isDocPublicAt, readShareMetaOf, resolveShare } from './share.js';
 import { workspaceMetaReader } from '../place/meta-read.js';
-import { servedPageProvenanceIds, servedPageProvenanceIn } from '../served-page-provenance.js';
+import { servedPageProvenanceIds, servedPageProvenanceIn } from '../page-provenance/served-page.js';
 import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
 import type { ResolvedShare, ShareMeta } from '../../routes/organisms/share-types.js';
 

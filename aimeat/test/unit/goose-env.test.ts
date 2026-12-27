@@ -16,7 +16,8 @@
 import { describe, it, expect } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gooseChildEnv, chatUsesSharedKey, NODE_CHOOSES_MODEL } from '../../src/services/goose/env.js';
+import { gooseChildEnv, NODE_CHOOSES_MODEL } from '../../src/services/goose/env.js';
+import { chatUsesSharedKey } from '../../src/services/ai-record/chat-shared-key.js';
 import { chatGooseRoot } from '../../src/services/goose/internal/chat-config.js';
 
 const parent: NodeJS.ProcessEnv = {

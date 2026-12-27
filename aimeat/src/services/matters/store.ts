@@ -275,7 +275,7 @@ const unansweredLocks = new WeakMap<Storage, RunLock>();
  * `starter` holds fewer than UNANSWERED_WITH_ONE matters with them that they have not joined. The count
  * and the write are one step for each starter and person: the run lock of services/process/run-lock.ts
  * in this process and its lease across processes, named by a hash of the two names, as
- * services/moderation-flags.ts takes it. Without it, starts sent at the same moment each read the count
+ * services/moderation/flags.ts takes it. Without it, starts sent at the same moment each read the count
  * before any of them wrote, and together passed the bound (change-prover of security review portion 69).
  * The lock is not re-entrant: `reach` must not take it again.
  *

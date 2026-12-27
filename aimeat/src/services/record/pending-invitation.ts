@@ -1,5 +1,5 @@
 /**
- * @file invitation-lookup.ts
+ * @file record/pending-invitation.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Finding the pending-invitation row for one owner, whatever form the row was written
@@ -23,8 +23,8 @@
  *     invitation on the VIP organism could not be withdrawn: it was stored as `kkk@node`).
  *   v1.0.1 -- 2026-09-26 -- membershipOwner takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  */
-import type { Storage, OrganismMembershipRecord } from '../storage/interface.js';
-import { localAccountName } from '../utils/gaii.js';
+import type { Storage, OrganismMembershipRecord } from '../../storage/interface.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** The bare owner behind a stored membership key: `alice`, `alice@node`, `agent#alice@node`. */
 export function membershipOwner(ghii: string): string {

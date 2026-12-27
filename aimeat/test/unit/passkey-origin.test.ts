@@ -8,7 +8,7 @@
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  */
 import { describe, it, expect } from 'vitest';
-import { passkeyOriginAllowed } from '../../src/services/passkeys.js';
+import { passkeyOriginAllowed } from '../../src/services/passkeys/passkeys.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 const cfg = (o: Partial<AimeatConfig>) => ({ baseUrl: 'https://aimeat.io', passkeyExtraOrigins: [], appOriginEnabled: true, appHost: 'apps.aimeat.io', ...o }) as AimeatConfig;

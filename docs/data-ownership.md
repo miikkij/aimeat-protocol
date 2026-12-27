@@ -124,7 +124,7 @@ for ever with knowledge that no longer applies.
   job does moves it to the bin, and the next run of the job removes it from there too.
 - **Archive:** `POST /v1/organisms/{id}/archive` and `/unarchive` (`aimeat_organism_archive`) at four
   levels (organism, workspace, space, record). Archived content is read-only and leaves overviews,
-  lists and search, and stays readable by key (`aimeat/src/services/archive.ts`).
+  lists and search, and stays readable by key (`aimeat/src/services/archive/archive.ts`).
 - **Row retention:** a workspace row space declares `retention: { maxRows, maxDays }` in its manifest,
   and older rows go as new ones are appended (`aimeat/src/services/place/row-space.ts`). Under
   `maxRows` a row's age is when it happened; a row dated in the future counts by when it was last written.

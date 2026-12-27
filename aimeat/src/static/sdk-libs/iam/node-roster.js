@@ -217,7 +217,7 @@ export async function nodePeople(call, q, node) {
   if (d && d.ok === false) return d;
   const rows = (d && d.contacts) || [];
   // A person the node has (ghii) and a person written down by email without an account (mail, the
-  // node's own kind for them, services/contacts.ts); agents and apps are not people to add.
+  // node's own kind for them, services/contact/contacts.ts); agents and apps are not people to add.
   const people = rows
     .filter(function (r) { return r && (r.kind === 'owner' || r.kind === 'person' || r.kind === 'ghii' || r.kind === 'mail'); })
     .map(function (r) {

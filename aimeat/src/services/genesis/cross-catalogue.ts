@@ -22,7 +22,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import type { ServiceSummary } from '../../utils/service-summary.js';
-import { actionPricingFromPeer, presentActionPricing } from '../action-pacing.js';
+import { actionPricingFromPeer, presentActionPricing } from '../catalogue/action-pacing.js';
 import { matchesActionKeyword, matchesGenesisKeyword, matchesKeyword, matchesLocation } from '../federation/helpers.js';
 import { isPeerAction, peerActionSource } from '../federation/peer-actions.js';
 import { logger } from '../../utils/logger.js';

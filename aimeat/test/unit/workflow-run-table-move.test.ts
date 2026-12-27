@@ -36,7 +36,7 @@ import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import { runKey, RUN_KEY_PREFIX, saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { moveRunsOfOwner, moveRunsToTable, RUN_MOVE_INCIDENT_TYPE, RUN_MOVE_KEY } from '../../src/services/workflow/run-table-move.js';
 import { listSecurityIncidents, type SecurityIncidentValue } from '../../src/services/security-incident.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 
 const SQLITE_PATH = `./test/.workflow-run-move-${process.pid}.db`;

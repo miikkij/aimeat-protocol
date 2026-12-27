@@ -18,7 +18,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { BoardPostRecord, BoardRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config-types.js';
-import { activeReporterCount } from '../moderation-flags.js';
+import { activeReporterCount } from '../moderation/flags.js';
 import { keepsBoard, wrotePost } from './keeper.js';
 
 export type BoardModerationDeps = { storage: Storage; config: AimeatConfig };
@@ -34,7 +34,7 @@ export async function hiddenBoardPostIds(deps: BoardModerationDeps, postIds: str
     const threshold = config.autoHideThreshold;
     if (!Number.isFinite(threshold) || threshold <= 0) return hidden;
     // One reporting account is one vote: a person's session and their own agents count once
-    // (services/moderation-flags.ts activeReporterCount).
+    // (services/moderation/flags.ts activeReporterCount).
     await Promise.all(postIds.map(async id => {
         const flags = await storage.getFlagsByTarget('board_post', id);
         if (activeReporterCount(flags, config.nodeId) >= threshold) hidden.add(id);

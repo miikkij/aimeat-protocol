@@ -26,7 +26,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
 import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
-import { archiveTarget } from '../../src/services/archive.js';
+import { archiveTarget } from '../../src/services/archive/archive.js';
 
 requirePostgresWhenAsked('memory-ceilings-return-flips');
 

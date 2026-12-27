@@ -16,7 +16,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { decideAppSpace, type AppSpaceAsk } from './access.js';
-import { appSpaceUsage, sharedAppSpaceUsage } from './quota.js';
+import { appSpaceUsage, sharedAppSpaceUsage } from '../quota/app-space.js';
 import { recordSpaceOperatorRead } from './audit.js';
 
 const MB = 1024 * 1024;

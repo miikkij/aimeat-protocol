@@ -85,7 +85,7 @@ import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
 import { cached, TTL, MEMORY_PACKAGES_TAG } from '../services/cache.js';
 import type { DirectoryService } from '../services/catalogue/directory.js';
 import { presence, presenceViewer } from '../services/contact/presence.js';
-import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
+import { actionPricingFromRequest, presentActionPricing } from '../services/catalogue/action-pacing.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { isNodeAccount } from '../services/audience.js';

@@ -49,7 +49,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperatorPrincipal } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
-import { SiteError } from '../services/site.js';
+import { SiteError } from '../services/site-record/site-owner.js';
 import { SurfaceLayoutService, type LayoutSubmission, type PassageProvenance } from '../services/surface-layout/service.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { loadServedProvenanceMany, provenanceItemBlock } from '../services/ai/provenance-marks.js';

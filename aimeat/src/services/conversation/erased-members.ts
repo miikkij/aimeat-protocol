@@ -48,7 +48,7 @@ import { recordRequiredIncident, type IncidentEntry } from '../security-incident
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ERASED_GROUP_MEMBERS_KEY = 'migrations.secaudit2026dec22.erased-group-members';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const ERASED_GROUP_MEMBERS_INCIDENT_TYPE = 'erased_group_members';
 
 /** Threads read in one page. */
@@ -203,7 +203,7 @@ async function askOperator(storage: Storage, config: Pick<AimeatConfig, 'nodeId'
   logger.warn(`${entries.length} group membership(s) may be an earlier account's of the same name; see the Security page`);
 }
 
-/** Carry out 'delete' on one entry: the account and its agents leave that group (services/incident-decisions.ts). */
+/** Carry out 'delete' on one entry: the account and its agents leave that group (services/incident-acts/decisions.ts). */
 export async function removeReusedMember(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {
   const id = String(entry.params?.thread ?? '');
   const ghii = `${String(entry.params?.account ?? '')}@${config.nodeId}`;

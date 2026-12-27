@@ -3,7 +3,7 @@
 This page describes the current implementation in
 [vc-issuer.ts](../aimeat/src/services/credentials/vc-issuer.ts),
 [verification.ts](../aimeat/src/routes/verification.ts) and
-[mydata-receipt.ts](../aimeat/src/services/mydata-receipt.ts).
+[consent-audit/mydata-receipt.ts](../aimeat/src/services/consent-audit/mydata-receipt.ts).
 Declaring a standards context in JSON does not, by itself, prove conformance.
 
 ## Request your identity credential
@@ -97,7 +97,7 @@ The response is in `data.receipt`. It contains the receipt id, consent timestamp
 principal, controller, purpose, data categories and termination condition.
 The implementation emits `version: "KI-CR-v1.1.0"` and the node id as controller. Since
 2026-10-15 three fields come from the node and the consent
-([mydata-receipt.ts](../aimeat/src/services/mydata-receipt.ts)): the jurisdiction is the
+([consent-audit/mydata-receipt.ts](../aimeat/src/services/consent-audit/mydata-receipt.ts)): the jurisdiction is the
 node's `operator.country` setting (an ISO 3166-1 alpha-2 code when it names a country,
 `unspecified` when it is empty), the language is the consenting person's account language
 (else the node's default), and the collection method is how the consent was given, stamped

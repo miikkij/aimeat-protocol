@@ -5,7 +5,7 @@
  * @description A contact invitation followed to its end (Rule 2b): the invited person accepts the link
  *   (POST /v1/invitations/:token/accept), the account is made and signed in, the address is proven in
  *   the new session (POST /v1/ghii/email/confirm), and the inviter's card for the address then reads as
- *   that account (services/contacts.ts promoteContactsForVerifiedEmail). On REST, and over the node MCP
+ *   that account (services/contact/contacts.ts promoteContactsForVerifiedEmail). On REST, and over the node MCP
  *   (aimeat_contact_add, aimeat_contact_invite, aimeat_contact_list).
  *
  *   THE REFUSALS: a second accept of the same link is 410 INVITE_USED and makes no account; an agent

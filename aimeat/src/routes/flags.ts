@@ -24,7 +24,7 @@
  *     the call carries: it read the admin's GHII from `req.auth.owner`, so the admin's own agent
  *     moderated in their name and so did a same-named visitor from another node. Invariant 11.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
- *   v1.1.0 — 2026-08-11 — The flag write moves to services/moderation-flags.ts, which the MCP tool
+ *   v1.1.0 — 2026-08-11 — The flag write moves to services/moderation/flags.ts, which the MCP tool
  *     now calls too (August 2026 audit step 8). The valid target types and reasons, the organism
  *     lookup and the auto-hide weighting come from there; this file renders the HTTP answer.
  */
@@ -42,7 +42,7 @@ import {
     createModerationFlag,
     resolveOrganismForFlag,
     activeReporterCount,
-} from '../services/moderation-flags.js';
+} from '../services/moderation/flags.js';
 
 function param(p: string | string[]): string {
     return Array.isArray(p) ? p[0] : p;

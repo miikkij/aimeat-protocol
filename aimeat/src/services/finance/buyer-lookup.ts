@@ -29,7 +29,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { InvoiceParty } from '../../models/finance-schemas.js';
-import { mailContactId } from '../contacts.js';
+import { mailContactId } from '../contact/contacts.js';
 
 /** How many of the owner's newest invoices one lookup reads. */
 export const INVOICE_SCAN = 1000;

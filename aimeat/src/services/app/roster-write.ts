@@ -50,7 +50,7 @@ import { displayNamesOf } from './member-roster.js';
 import { sendMemberNotice, noticeLang } from './member-notices.js';
 import { listInvites, removeInvite, sendAppInvite, inviteView, MAX_OPEN_INVITES_PER_APP, INVITE_DAYS } from './member-invites.js';
 import { endMembership } from './member-end.js';
-import { resolveContactEmail, ContactsError } from '../contacts.js';
+import { resolveContactEmail, ContactsError } from '../contact/contacts.js';
 import { inviteEmailHash, InvitationError } from '../invitations.js';
 import { inviteEmailLocale } from '../invitation/email.js';
 import { displayPrefsFor } from '../display-prefs.js';

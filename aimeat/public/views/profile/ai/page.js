@@ -469,7 +469,7 @@ function secConsumers(ctx, num = '08', fold = null) {
   const top = (ctx.roll?.apps || []).filter((a) => !a.app.includes(':')).slice(0, 3).map((a) => appUsageName(a.app));
   const chat = ctx.chat;
   // What the own key never reaches here, as the server says it (own_key.not_covered, services/
-  // own-key-coverage.ts). Without the server's answer the crews' row is still shown: no runtime takes
+  // ai/own-key-coverage.ts). Without the server's answer the crews' row is still shown: no runtime takes
   // the key from the node today, whatever the node's configuration.
   const gaps = (chat?.own_key?.not_covered || []).map((g) => g.part);
   const chatMissed = gaps.includes('chat');

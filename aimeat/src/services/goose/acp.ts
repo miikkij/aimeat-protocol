@@ -73,7 +73,8 @@ import { EventEmitter } from 'node:events';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { cardFromToolResult, type ChatCard } from './cards.js';
-import { chatUsesSharedKey, gooseChildEnv } from './env.js';
+import { gooseChildEnv } from './env.js';
+import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
 import { decideRegion, regionBaseUrl, regionChoiceFor } from '../ai/openrouter-region.js';
 import { DEFAULT_RULES } from '../ai/routing.js';
 

@@ -43,7 +43,7 @@ import type { Locale } from '../../i18n.js';
 import { prepareAiCall, type AiCallPlan } from '../ai/completion.js';
 import { AiCompletionError } from '../ai-record/errors.js';
 import { chatEnabled } from './session.js';
-import { chatUsesSharedKey } from '../goose/env.js';
+import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
 import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 import { readRouting } from '../ai/routing.js';
 import { agentAiView } from '../ai/agent-keys.js';

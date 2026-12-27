@@ -31,7 +31,7 @@
  *   2026-12-15 — POST /v1/ghii/register-web with an address another account proved answers 201 as a
  *     fresh registration does, in place of 409 EMAIL_TAKEN, which told anyone whether the address has
  *     an account. The account is made without the address, and the address holder is mailed a sign-in
- *     link (services/email/verification-start.ts startRegistrationAddress; F-a06623db56).
+ *     link (services/sign-in-mail/verification-start.ts startRegistrationAddress; F-a06623db56).
  *   2026-12-15 — GET /v1/ghii/magic-link/verify has the sign-in limiter per network address, and a
  *     second-factor code sent with a link counts against that link: after five codes the link ends
  *     (429 TOO_MANY_ATTEMPTS), whatever the account's own lock says (F-d09e526393). An account that the
@@ -99,11 +99,11 @@
  *   v1.11.0 — 2026-10-01 — POST /v1/ghii/verify-email applies the open app roster invitations of the
  *     address it verifies (services/app-member-invites.ts), beside the contact promotion.
  *   v1.10.0 — 2026-09-29 — POST /v1/ghii/magic-link takes `redirect`, the place the link returns to
- *     (services/login-link.ts loginReturnTarget).
+ *     (services/sign-in-mail/login-link.ts loginReturnTarget).
  *   v1.9.0 — 2026-09-29 — The emailed sign-in link points at GET /v1/ghii/magic-link/open
  *     (login-link-open.ts), which opens a browser session and redirects; a person clicking the link
  *     used to get this file's JSON answer. POST /v1/ghii/magic-link sends through
- *     services/login-link.ts, which the install-set welcome mail uses too.
+ *     services/sign-in-mail/login-link.ts, which the install-set welcome mail uses too.
  *   v1.8.0 — 2026-09-14 — The welcome bonus is creditWelcomeBonus() from owner-provisioning, not a
  *     transaction this route writes itself.
  *   v1.7.0 -- 2026-09-06 -- Review item 2.5: both BR-04 refusals move ABOVE the writes they were
@@ -138,14 +138,14 @@ import { fromNodeMachine } from '../../auth/loopback-pass.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { sendLoginLink, LOGIN_LINK_TTL_MS, redeemLoginLink } from '../../services/login-link.js';
+import { sendLoginLink, LOGIN_LINK_TTL_MS, redeemLoginLink } from '../../services/sign-in-mail/login-link.js';
 import { registerLoginLinkOpenRoute } from './login-link-open.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { accountNameRefusal, accountNameTaken } from '../../services/account-name/account-name.js';
 import { generateSessionId, issueJWT } from '../../auth/jwt.js';
 import { createHash } from 'node:crypto';
 import { GhiiWebRegistrationSchema, validateBody } from '../../models/schemas.js';
-import { promoteContactsForVerifiedEmail } from '../../services/contacts.js';
+import { promoteContactsForVerifiedEmail } from '../../services/contact-record/verified-email.js';
 import { applyAppInvitesForVerifiedEmail } from '../../services/app/member-invites.js';
 import { sendHeldKeyCredentials, keyCredentialsPending, notePreSignInAgentKey } from '../../services/owner/key-credentials.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
@@ -160,8 +160,8 @@ import { checkSecondFactor } from '../../services/sign-in/password-check.js';
 import { recoveryAddressIs, EMAIL_CHANGED_MESSAGE } from '../../services/owner/recovery-address.js';
 import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { checkEmailCode } from '../../services/email/code-check.js';
-import { startRegistrationAddress } from '../../services/email/verification-start.js';
-import { twoStepArmed } from '../../services/passkeys.js';
+import { startRegistrationAddress } from '../../services/sign-in-mail/verification-start.js';
+import { twoStepArmed } from '../../services/account-facts/two-step.js';
 import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in/sign-in-policy.js';
 import { evenAnswer } from '../../utils/even-answer.js';
 import { signInHomeOf } from '../../services/owner/session.js';
@@ -431,7 +431,7 @@ export function registerWebVerifyRoutes(
         }
 
         // Send verification email if email is provided and email service is enabled: the registration
-        // code every route that starts one writes (services/email/verification-start.ts). With mail off
+        // code every route that starts one writes (services/sign-in-mail/verification-start.ts). With mail off
         // no row is written and verification_id is null, as before.
         let verificationId: string | undefined;
         if (typeof email === 'string' && email.length > 0 && emailService?.enabled) {
@@ -511,7 +511,7 @@ export function registerWebVerifyRoutes(
         }
 
         // This route takes the codes it mails itself: the registration code (register-web) and the
-        // attach-email code (services/email/verification-start.ts), both stored with purpose
+        // attach-email code (services/sign-in-mail/verification-start.ts), both stored with purpose
         // 'registration'. The table also holds sign-in links (purpose 'login', keyed by the token's
         // hash with the same hash as code), address-change and password-reset codes. A row of
         // another purpose answers as not found and is left as it is, so a sign-in link token could
@@ -724,7 +724,7 @@ export function registerWebVerifyRoutes(
             return;
         }
 
-        // The one check and spend of a sign-in link (services/login-link.ts redeemLoginLink), the one
+        // The one check and spend of a sign-in link (services/sign-in-mail/login-link.ts redeemLoginLink), the one
         // the emailed link's endpoint runs: the account is live, its link is still on, the address the
         // link was mailed to is still the account's, and the link is spent once under concurrent
         // clicks. This endpoint had its own copy, which checked the first and spent unconditionally

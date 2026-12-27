@@ -16,7 +16,7 @@
  *   receipt the hold stays out, and the home asks for the receipt later (open-calls.ts).
  *
  *   ON THE OTHER SERVER (withLentHold): the room the settlement ceiling leaves that home server today
- *   is asked first (settlement-ceiling.ts), and a hold past it is refused 429 before anything moves.
+ *   is asked first (settlement/ceiling.ts), and a hold past it is refused 429 before anything moves.
  *   The hold is lent to the member account as `federation_use_lent` and counted in the use counter
  *   (use-counter.ts); the call runs on the node's own paths, which charge the member account as any
  *   caller; what is left is taken back as `federation_use_unused` and off the counter. Every forwarded
@@ -38,8 +38,8 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { settlementRoom, settlementRefusalMessage, withSettlementRoom } from '../../settlement-ceiling.js';
-import { addUse, utcDayOf } from './use-counter.js';
+import { settlementRoom, settlementRefusalMessage, withSettlementRoom } from '../../settlement/ceiling.js';
+import { addUse, utcDayOf } from '../../federation-record/use-counter.js';
 import { logger } from '../../../utils/logger.js';
 import { FORWARD_HOLD_MAX } from './wire.js';
 

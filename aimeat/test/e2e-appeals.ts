@@ -17,7 +17,7 @@
  *       membership row keyed the same way, routes/organisms/workspace-access.ts), so the two lists
  *       were never in the same alphabet and the organism-admin arm of both doors was unreachable.
  *     - THE OWNER OF FLAGGED MEMORY COULD NOT APPEAL IT. Every producer of a memory flag writes
- *       `targetId` as `<ownerGaii>::<key>` (services/moderation-flags.ts reads it back that way for
+ *       `targetId` as `<ownerGaii>::<key>` (services/moderation/flags.ts reads it back that way for
  *       the organism lookup and the flagCount bump), while getContentOwner's memory arm treated the
  *       whole string as the KEY and looked it up under each agent, so the owner of the flagged
  *       record resolved as null and got 403.
@@ -327,7 +327,7 @@ await test('9. A flagged memory record is appealed by the owner of the agent tha
 
 await test('10. The owner of memory flagged the way flags are actually written may appeal it', async () => {
     // Every producer of a memory flag writes targetId as `<ownerGaii>::<key>` — the MCP tool, the UI
-    // and services/moderation-flags.ts, which reads it back in that shape for the organism lookup and
+    // and services/moderation/flags.ts, which reads it back in that shape for the organism lookup and
     // the flagCount bump. Until 2026-09-08 getContentOwner took the whole string as the KEY and
     // asked each agent for it, so nothing resolved and the person whose record was flagged was told
     // only the content owner may appeal (403). Fixed in src/routes/appeals.ts; this asserts the fix.
@@ -525,7 +525,7 @@ await test('25. Overturned: the appeal is decided and the flag is dismissed', as
 });
 
 // ─── Phase 4: who decides an appeal on an organism's content ───
-// The rule archiving asks (services/archive.ts archiveRoleOf): the organism's creator or an admin, in
+// The rule archiving asks (services/archive/archive.ts archiveRoleOf): the organism's creator or an admin, in
 // person or through one of their own agents; an agent ATTACHED to the organism is a member there,
 // whoever its owner is (Jouni, 2026-10-16). The review read organism.admins for the owner name alone,
 // so the creator's attached agent decided appeals until then.

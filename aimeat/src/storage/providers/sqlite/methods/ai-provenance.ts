@@ -365,7 +365,7 @@ export const aiProvenanceMethods = {
   },
 
   // ── Served page candidates, kept apart from PUBLICLY_LINKED for the same reason: whether the page is
-  //    served now is decided in services/served-page-provenance.ts. ──
+  //    served now is decided in services/page-provenance/served-page.ts. ──
   async fileProvenanceIds(
     this: SqliteStorage,
     query: { keys: Array<{ prefix: string; suffix: string }>; contentHash?: string; limit?: number; scan?: { ownerGhii?: string; since?: string } },

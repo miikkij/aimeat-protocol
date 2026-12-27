@@ -44,7 +44,7 @@ export interface ExtensionLoadConfig {
   /**
    * The most bytes, in megabytes, one extension namespace (`ext:{name}`, and each instance's
    * `ext:{name}.{id}`) may hold before ctx.memory.set refuses a NEW key; an existing key is still
-   * updated (services/quota.ts). Separate from the owner's own memory limits. 0: no limit (the default).
+   * updated (services/quota/quota.ts). Separate from the owner's own memory limits. 0: no limit (the default).
    */
   extensionNamespaceMaxMb: number;
   /** The most instances one extension may have; POST /v1/extensions/:name/instances refuses past it. 0: no limit (the default). */

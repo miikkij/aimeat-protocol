@@ -27,7 +27,7 @@
  *     lock was a previous holder's: it takes the pseudonym the incident drew for that name) or 'keep'
  *     (it is the current account's). The same decision is POST /v1/admin/security/incidents/:id/resolve
  *     { name: <entry id>, resolution }, the MCP tool aimeat_admin_incident_resolve and its CLI twin
- *     (services/incident-decisions.ts).
+ *     (services/incident-acts/decisions.ts).
  *   - Left: every other lock, the live holders among them. A node whose locks are all live sees no
  *     change and no incident.
  *
@@ -59,7 +59,7 @@ import { recordRequiredIncident, type IncidentEntry } from '../security-incident
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ERASED_LOCK_HOLDERS_KEY = 'migrations.secaudit2026nov08.erased-lock-holders';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const ERASED_LOCK_INCIDENT_TYPE = 'erased_lock_holders';
 
 /** Principals that are not an account's, whatever follows the prefix. */

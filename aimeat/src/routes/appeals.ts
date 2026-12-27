@@ -17,7 +17,7 @@
  *   2026-10-16 — GET /v1/appeals lists an organism's appeals by archiveRoleOf too: the creator or an admin,
  *     in person or through their own agent; an attached agent sees none. It read organism.admins for the
  *     owner name alone (Jouni, 2026-10-16).
- *   2026-10-16 — POST /v1/appeals/:id/review decides the organism arm with archiveRoleOf (services/archive.ts),
+ *   2026-10-16 — POST /v1/appeals/:id/review decides the organism arm with archiveRoleOf (services/archive/archive.ts),
  *     the rule archiving asks: the creator or an admin, in person or through one of their own agents; an
  *     agent attached to the organism is refused whoever its owner is. It read organism.admins for the
  *     owner name alone, so an attached agent of an admin decided appeals (Jouni, 2026-10-16).

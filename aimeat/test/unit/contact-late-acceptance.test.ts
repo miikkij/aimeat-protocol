@@ -17,7 +17,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
-import { addContact } from '../../src/services/contacts.js';
+import { addContact } from '../../src/services/contact/contacts.js';
 
 requirePostgresWhenAsked('contact-late-acceptance');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

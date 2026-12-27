@@ -37,7 +37,7 @@
  *     CONTENT_HELD), and a crew definition only under the agent it names (security review portion 72,
  *     F-504bcd2840, F-92a5d6a502).
  *   2026-12-26 — A patch of a key of a kept skill version is measured with those versions counted
- *     (services/quota.ts heldBytesFor; Jouni, 2026-12-26).
+ *     (services/quota/quota.ts heldBytesFor; Jouni, 2026-12-26).
  *   2026-12-25 — A patch over a deleted record goes on from its version and keeps its history, as POST
  *     does (security review portion 59, F-a49a7a1ec5).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -107,9 +107,9 @@ import { continueOrCreate } from '../memory/first-write.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../value/write-tally-buffer.js';
 import { tallyWriterOf } from '../value/tally-writer.js';
-import { checkMemoryQuota, heldBytesFor } from '../quota.js';
+import { checkMemoryQuota, heldBytesFor } from '../quota/quota.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
-import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
+import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota/alarm.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import { enqueueMemoryReplication } from '../memory/replication.js';
@@ -135,7 +135,7 @@ import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js
 import { readsAsOwner, visibleToSameOwnerReader, hiddenRecordRelabel, READ_AS_OWNER_SCOPE, READ_AS_OWNER_NOTE } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { memoryWriteAsks, fileMemoryWriteAsks, type MemoryWriteAsk } from '../memory/write-asks.js';
-import { isKeyArchived } from '../archive.js';
+import { isKeyArchived } from '../archive-record/state.js';
 import { undeclaredSpaceForKey } from '../place/undeclared-space.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { offerSignalsRefusal } from '../../utils/signal-limits.js';

@@ -62,7 +62,7 @@ export type AlertChannel = typeof ALERT_CHANNELS[number];
 /**
  * What an alert does until an operator chooses. A security incident and the node's own state are
  * mailed at once. A failed job is off: the node already writes its operators a message about it
- * (services/system-fault-report.ts).
+ * (services/schedule/system-fault-report.ts).
  */
 export const ALERT_DEFAULTS: Readonly<Record<OperatorAlert, AlertChannel>> = {
     security_incident: 'email', node_degraded: 'email',

@@ -30,7 +30,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createStorage, type StorageProvider } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { emailHashOf } from '../../src/services/owner/provisioning.js';
-import { promoteContactsForVerifiedEmail } from '../../src/services/contacts.js';
+import { promoteContactsForVerifiedEmail } from '../../src/services/contact-record/verified-email.js';
 import { applyAppInvitesForVerifiedEmail } from '../../src/services/app/member-invites.js';
 import { pinnedSqlitePath, serverDbUrl } from './server-db.js';
 

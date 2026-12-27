@@ -2,7 +2,7 @@
  * @file test/unit/own-key-coverage.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What an owner's own AI key reaches on this node (services/own-key-coverage.ts): the
+ * @description What an owner's own AI key reaches on this node (services/ai/own-key-coverage.ts): the
  *   coverage per configuration, and whether a key counts as set, including the legacy copy that a
  *   deleted key leaves behind until the next providers read.
  * @version-history
@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, GHIIRecord, AgentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { ownKeyCoverageOf, hasOwnAiKey, ownKeyCoverage, hasRuntime } from '../../src/services/own-key-coverage.js';
+import { ownKeyCoverageOf, hasOwnAiKey, ownKeyCoverage, hasRuntime } from '../../src/services/ai/own-key-coverage.js';
 
 const NODE = 'node-test';
 const GAII = `alice@${NODE}`;

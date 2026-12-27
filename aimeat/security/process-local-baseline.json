@@ -86,11 +86,11 @@
       "count": 1,
       "reason": "One counter per rate-limit area, shared by the REST routes and the MCP tools of that area in this process. With a second process each counts its own requests, as the REST limiters already did, so the limit applies per process."
     },
-    "src/services/settlement-ceiling.ts :: let :: ceilingQueue": {
+    "src/services/settlement/ceiling.ts :: let :: ceilingQueue": {
       "count": 1,
       "reason": "The one-at-a-time section around the daily ceiling on morsels another server adds, shared by the settle route and the delivery of work another server asked for (federation phase 5.3; the settle route kept the same queue inside its router before), and since phase 5.4 by a request for work from another server, whose person's daily limit is read and hold written in it. A second process has its own queue, so two writers in two processes can still both take the last of the room; the ceiling then holds per process."
     },
-    "src/services/settlement-ceiling.ts :: map :: beingSent": {
+    "src/services/settlement/ceiling.ts :: map :: beingSent": {
       "count": 1,
       "reason": "What a delivery of work keeps of the daily ceiling while this process asks the requester's server, so the one-at-a-time section is not held during a network answer (2026-12-23). A delivery another process is sending is not counted here, as its section is not this one's either (ceilingQueue above); a credit that was written is counted from the database by every process."
     },
@@ -1566,7 +1566,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/mydata-receipt.ts :: let :: regionByName": {
+    "src/services/consent-audit/mydata-receipt.ts :: let :: regionByName": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1738,7 +1738,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/quota-alarm.ts :: map :: lastNotified": {
+    "src/services/quota/alarm.ts :: map :: lastNotified": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1970,7 +1970,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/system-fault-report.ts :: map :: seen": {
+    "src/services/schedule/system-fault-report.ts :: map :: seen": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2334,7 +2334,7 @@
       "count": 1,
       "reason": "every process sweeps the counters; with two processes each one tells the streams of a change it sees, so a page may hear one change twice and read the counters twice"
     },
-    "src/services/site.ts :: let :: nodeSite": {
+    "src/services/site/site.ts :: let :: nodeSite": {
       "count": 1,
       "reason": "the SiteService of this process; a second process has its own front-page cache, so a page stored there is served here until siteCacheTtlSeconds runs out"
     },

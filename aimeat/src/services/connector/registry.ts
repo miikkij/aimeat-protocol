@@ -65,7 +65,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { connectedDaemons } from '../basic-agents.js';
+import { connectedDaemons } from '../node/connected-daemons.js';
 import { nodeContext } from '../node/context.js';
 import { featureOff } from '../feature-switch/switch.js';
 import { onTunnelSocketOpened, onTunnelSocketClosed, type TunnelSocketOpened } from '../tunnel-hooks/hooks.js';

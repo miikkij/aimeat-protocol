@@ -118,7 +118,7 @@
  *   v1.13.3 — 2026-10-12 — The member consent's reach is `local`, the name `private` now has (Core 2026-11 AUTHZ-18).
  *   v1.13.2 — 2026-10-09 — The password gate admits a share token only when its password version
  *     matches the share's current password (secrets audit 2026-10-09, S-6).
- *   v1.13.1 — 2026-10-09 — archiveHandler asks archiveRoleOf (services/archive.ts), the same rule
+ *   v1.13.1 — 2026-10-09 — archiveHandler asks archiveRoleOf (services/archive/archive.ts), the same rule
  *     ctx.workspace.archiveRecords asks. Same answer as memberRole for every caller.
  *   v1.13.0 — 2026-10-06 — publishDraftsBatch takes `opts`: `createOnly` refuses an id that already has
  *     a `.latest` (code EXISTS), `dryRun` decides every record and writes nothing. An expected version
@@ -185,7 +185,7 @@ import { authorizeRead, grantOwnerOf } from '../../access-guard.js';
 import { ecoMayReadKey } from '../../ecosystem-record/access.js';
 import { validateMemoryWrite, validateValueAgainstSchema, effectiveSchemaOf, explainStrictClose } from '../../schema-validator.js';
 import { validateArchiveTarget } from '../../place/archive-target.js';
-import { archivedRecords, isRecordArchived, RECORD_ARCHIVED } from '../../archive.js';
+import { archivedRecords, isRecordArchived, RECORD_ARCHIVED } from '../../archive-record/state.js';
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, listWorkspaceMemberRoles, type WsRole, type WsGrantSource, type WsMemberRole } from '../../place/roles.js';
 import { listVersionRefs, versionRefsByBase, maxVersionOf, pruneVersionsAfterPublish, effectiveMaxVersions, versionRefsToPrune } from '../versions.js';
 import { readPublishSpace, type UndeclaredSpaceRefusal } from '../../place/undeclared-space.js';
@@ -202,7 +202,7 @@ import type { ResolvedShare } from '../../../routes/organisms/share-types.js';
 import { readShareMetaOf, redactShareOf, memberRoleOf } from '../share.js';
 import { htmlPageRetention, isHtmlPageValue, schemaViewOfDocument } from '../../page/html-page.js';
 import { recordMemoryTouch } from '../../value/write-tally-buffer.js';
-import { checkMemoryQuotaAlarmFromTotals } from '../../quota-alarm.js';
+import { checkMemoryQuotaAlarmFromTotals } from '../../quota/alarm.js';
 import { valueBytes } from '../../value/signal-buffer.js';
 import { holderLivingStatus } from '../../living/config-publish.js';
 import { contentRiskAfterWrite } from '../../content/risk-intake.js';

@@ -15,7 +15,7 @@
  *                     This is the group the voice rules are for, and the moment somebody decides
  *                     whether the system is worth the trouble.
  *     ours       ~6%  the node failed. Say so, apologise, and report it ourselves — nobody should
- *                     be asked to describe our bug. See services/system-fault-report.ts.
+ *                     be asked to describe our bug. See services/schedule/system-fault-report.ts.
  *     upstream   ~2%  somebody else's system did not answer. Not the person's doing and not really
  *                     ours either; they hear "not you, we will try again".
  *
@@ -78,7 +78,7 @@ const PERSON = [
     'WEAK_PASSWORD', 'INVALID_TOTP', 'INVALID_CODE', 'TOO_MANY_ATTEMPTS', 'NOT_FEDERATED',
 ];
 
-/** WE BROKE. Kept in step with FAULT_CODES in services/system-fault-report.ts, which reports them. */
+/** WE BROKE. Kept in step with FAULT_CODES in services/schedule/system-fault-report.ts, which reports them. */
 const OURS = ['INTERNAL_ERROR', 'INTERNAL', 'UPDATE_FAILED', 'IMPORT_FAILED', 'ZIP_ERROR', 'ENCRYPTION_NOT_CONFIGURED'];
 
 /** SOMEBODY ELSE DID NOT ANSWER. Another node, a payment handler, a model provider. */

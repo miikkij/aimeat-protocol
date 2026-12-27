@@ -190,7 +190,7 @@
  *     owner already holds the key. Covered by test/e2e-memory-namespaces.ts.
  *   v1.11.0 -- 2026-07-26 -- Storage tools moved to ./core-storage.ts, where aimeat_storage_download
  *     now reads by REFERENCE (new `owner` param, or an
- *     "owner@node/key" key) through services/file-refs.ts, so an agent can open a file its OWNER
+ *     "owner@node/key" key) through services/file-refs/file-refs.ts, so an agent can open a file its OWNER
  *     uploaded or one that arrived as a DM/task attachment. It previously looked only in the caller's
  *     own namespace and answered a bare "File not found" — the file was reachable by policy the whole
  *     time (visibility:'owner' / a consent grant), only the lookup was namespaced. Denials now name
@@ -287,7 +287,7 @@ import type { CallerContext } from '../services/caller-context.js';
 import { ownerRoster } from '../services/agent/owner-roster.js';
 import { presentWorkCost } from '../services/morsel/morsel.js';
 import { workServerFields } from '../services/work/work-server.js';
-import { presentActionPricing } from '../services/action-pacing.js';
+import { presentActionPricing } from '../services/catalogue/action-pacing.js';
 import { memoryVisibilityDefault } from '../services/content-defaults.js';
 import { avatarView } from '../services/agent/avatar.js';
 import { riskForRead } from '../services/content/risk-read.js';

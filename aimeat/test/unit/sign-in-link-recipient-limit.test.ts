@@ -20,7 +20,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { EmailService } from '../../src/services/email.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { checkLoginLink } from '../../src/services/login-link.js';
+import { checkLoginLink } from '../../src/services/sign-in-mail/login-link.js';
 import { registerWebVerifyRoutes } from '../../src/routes/ghii/web-verify.js';
 
 const NODE_ID = 'aimeat-link-recipient-limit';

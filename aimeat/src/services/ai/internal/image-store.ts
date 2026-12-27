@@ -32,7 +32,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, StorageFileRecord } from '../../../storage/interface.js';
-import { checkStorageQuota } from '../../quota.js';
+import { checkStorageQuota } from '../../quota/quota.js';
 import {
   closedFileLevel, fileCapRefusal, fileRaiseAsk, keptFileLevel, type StoragePublishGate,
 } from '../../stored-files/publish.js';

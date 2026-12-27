@@ -1,5 +1,5 @@
 /**
- * @file src/services/own-key-coverage.ts
+ * @file src/services/ai/own-key-coverage.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What an owner's own AI key pays for on this node, and what it does not.
@@ -44,13 +44,13 @@
  *   v1.0.0 — 2026-10-02 — Initial. Served by GET /v1/chat/status and GET /v1/ai/capabilities
  *     (aimeat_ai_capabilities), and read by the chat's status line and the AI page.
  */
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import type { AgentRecord } from '../storage/types/identity.js';
-import { chatUsesSharedKey } from './goose/env.js';
-import { ownerKeyIds, PROVIDER_KEY_PREFIX } from './ai/provider-store.js';
-import { CHAT_AGENT_NAME } from './agent-record/chat-agent-name.js';
-import { localAccountOf } from '../utils/gaii.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { AgentRecord } from '../../storage/types/identity.js';
+import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
+import { ownerKeyIds, PROVIDER_KEY_PREFIX } from './provider-store.js';
+import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
+import { localAccountOf } from '../../utils/gaii.js';
 
 /** A part of the node that can spend AI on the owner's behalf. */
 export type OwnKeyPart = 'node_ai' | 'agent_calls_via_node' | 'chat' | 'agent_runtimes';

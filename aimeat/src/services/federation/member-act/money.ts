@@ -42,7 +42,7 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { updateRecord } from '../../record-cas.js';
-import { addMoneyUse, utcDayOf } from './use-counter.js';
+import { addMoneyUse, utcDayOf } from '../../federation-record/use-counter.js';
 import { USE_BUDGET_KEY } from './pacing.js';
 
 /** One charge in money: its tracking code, the amount in micro-units and the currency. */

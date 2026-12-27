@@ -76,7 +76,7 @@ import { isParticipant } from '../message-record/participant.js';
 import { agentAddressHidden } from '../known/agent.js';
 import { acceptedAlready } from '../contact/acceptance.js';
 import { blockedSenderAccount } from '../contact-record/same-account.js';
-import { normalizeContactId } from '../contacts.js';
+import { normalizeContactId } from '../contact/contacts.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '../account-name/local-identity.js';
 import { notify } from '../notify.js';

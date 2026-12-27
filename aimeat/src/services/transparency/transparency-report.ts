@@ -61,7 +61,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, AiProvenanceFacet, AiProvenanceFacts } from '../../storage/interface.js';
 import { sharePublicInScope, SHARE_SCAN_LIMIT } from '../workspace/shared-provenance.js';
-import { servedPageProvenanceIn } from '../served-page-provenance.js';
+import { servedPageProvenanceIn } from '../page-provenance/served-page.js';
 import { AI_PROVENANCE_SPEC_V1, levelInvolvesModel, type AiProvenance, type AiProvenanceLevel } from '../../models/ai-provenance-schemas.js';
 import { disclosureFor, type DisclosureLabelPolicy } from '../ai-provenance/disclosure.js';
 import { servedContext } from '../ai-provenance/disclosure-served.js';

@@ -24,7 +24,7 @@ import { seedBundledCortexes } from '../../src/services/cortex/seeder.js';
 import { bundledCortexNames } from '../../src/services/component-address/bundled-cortex-names.js';
 import { HELD_NAMES_INCIDENT_CODE, HELD_NAMES_INCIDENT_TYPE, openHeldNamesIncident } from '../../src/services/account-name/held-account-names.js';
 import { HELD_NAMES_RECORD_KEY } from '../../src/storage/repositories/held-names.repository.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { ERASED_LOCK_HOLDERS_KEY, ERASED_LOCK_INCIDENT_TYPE, moveErasedLockHoldersOnce } from '../../src/services/csm/erased-lock-holders.js';
 import { APP_ID_MIGRATION_KEY, assignAppIdsOnce, EMPTY_APP_GRANTS_INCIDENT_TYPE } from '../../src/services/app-space/id-migration.js';
 import type { Storage } from '../../src/storage/interface.js';

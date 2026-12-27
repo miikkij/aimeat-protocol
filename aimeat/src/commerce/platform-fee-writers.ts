@@ -29,7 +29,7 @@
  *   from anybody. Every other record whose writer the evidence cannot name goes to the Security page as
  *   one incident with one entry per record: "uncount" (do not count it) or "keep" (count it), with one
  *   press, POST /v1/admin/security/incidents/:id/resolve, or the MCP tool aimeat_admin_incident_resolve
- *   and its CLI twin (services/incident-decisions.ts).
+ *   and its CLI twin (services/incident-acts/decisions.ts).
  *
  *   THE MARK. `notCounted: { at, reason, by }` on the record's value, written on its version with its
  *   metadata kept. The prefix is service-owned, so no memory route writes it again; the owner in person
@@ -59,7 +59,7 @@ import { settleWriteTally } from '../services/value/write-tally-buffer.js';
 /** The record under `system@<nodeId>` that says the step has run. */
 export const PLATFORM_FEE_WRITERS_STEP_KEY = 'migrations.secaudit2026oct26.platform-fee-writers';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const PLATFORM_FEE_INCIDENT_TYPE = 'platform_fee_records';
 
 const PREFIX = 'commerce.platform-fee.';

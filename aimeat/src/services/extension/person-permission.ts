@@ -43,7 +43,7 @@ import { findExtension, isNamespacedName } from '../component-address/address.js
 import { consentGranted, revokeConsent } from '../consent/write.js';
 import { consentAuditOf } from '../consent/consent-read.js';
 import { getPendingConsentAudit } from '../consent-audit/audit-buffer.js';
-import { COLLECTION_METHOD_KEY } from '../mydata-receipt.js';
+import { COLLECTION_METHOD_KEY } from '../consent-audit/mydata-receipt.js';
 import { deleteMemoryRecord } from '../memory-bin/bin.js';
 import { serviceRecords } from '../service-records.js';
 import { areaId, areasOf, personDataOf, type PersonArea } from './person-data-declaration.js';

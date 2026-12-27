@@ -31,7 +31,7 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { federationSettlementsRouter } from '../../src/routes/federation-settlements.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { NS_SETTLEMENT, writePeerSettlementCeiling } from '../../src/services/settlement-ceiling.js';
+import { NS_SETTLEMENT, writePeerSettlementCeiling } from '../../src/services/settlement/ceiling.js';
 
 requirePostgresWhenAsked('settlement-code-of-peer');
 

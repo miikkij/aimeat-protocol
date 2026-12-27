@@ -39,7 +39,7 @@ import { memoryWriteVisibilitySchema } from '../../../utils/visibility-words.js'
 import { memoryGroupRefusal } from '../../../storage/memory-sharing.js';
 import { aiJobKeyRefusal } from '../../ai/job-keys.js';
 import { readerForCaller } from '../../classification/reader.js';
-import type { FileRefAccessor } from '../../file-refs.js';
+import type { FileRefAccessor } from '../../file-refs/file-refs.js';
 import { organismVisibilityRefusal } from '../../place/visibility.js';
 import { startFunctionJob } from '../../ai-functions/job.js';
 import { FunctionRunError } from '../../ai-functions-record/run-error.js';

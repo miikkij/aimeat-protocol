@@ -19,7 +19,7 @@ vi.mock('../../src/services/operators.js', () => ({
   findOperatorGhii: vi.fn(async () => 'operator@unit-node'),
 }));
 
-const { reportSystemFault } = await import('../../src/services/system-fault-report.js');
+const { reportSystemFault } = await import('../../src/services/schedule/system-fault-report.js');
 const { systemFaultReporter } = await import('../../src/middleware/system-fault.js');
 const { hideInternalErrorText, keepErrorMessage } = await import('../../src/middleware/internal-error-text.js');
 

@@ -119,7 +119,7 @@ import {
     CONSENT_REACH_ALIAS_REMOVED_IN, CONSENT_REACH_INPUTS, consentReachOf, DEFAULT_CONSENT_REACH, isConsentReachAlias,
 } from '../../utils/consent-reach.js';
 import { noteDeprecatedUse, removedFrom } from '../telemetry/deprecation.js';
-import { COLLECTION_METHOD_KEY } from '../mydata-receipt.js';
+import { COLLECTION_METHOD_KEY } from '../consent-audit/mydata-receipt.js';
 import { notifyDirectoryChange } from '../catalogue/directory.js';
 import { callerFromAuth } from '../caller-context.js';
 import { fileAsk, publishAskOf, publishRequestedBody } from '../publish-requests/ask.js';
@@ -258,7 +258,7 @@ export interface ConsentCaller {
     roles: string[];
     /**
      * How the consent is being given, in the receipt's words (consentCollectionMethod in
-     * services/mydata-receipt.ts). Stamped as metadata.collection_method on a grant; a caller's own
+     * services/consent-audit/mydata-receipt.ts). Stamped as metadata.collection_method on a grant; a caller's own
      * metadata cannot set that key (feature-list audit #161).
      */
     collectionMethod?: string;

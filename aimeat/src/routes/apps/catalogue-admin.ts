@@ -444,7 +444,7 @@ export function registerCatalogueAdminRoutes(
             };
         });
 
-        // One app's byte limit, so the page says which spaces are past it (services/app-space/quota.ts).
+        // One app's byte limit, so the page says which spaces are past it (services/quota/app-space.ts).
         res.json(success(config.nodeId, { apps: result, total, offset, limit, space_limits: { app_bytes: config.appSpaceQuotaMb * 1024 * 1024 } }));
     });
 

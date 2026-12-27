@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The last step of a write that adds to a holder's memory or files: the quota asked again
  *   where it is close, so writes at the same moment do not each take the last room (security review
- *   portion 34, change-prover). services/quota.ts answers whether a write fits; between that answer and
+ *   portion 34, change-prover). services/quota/quota.ts answers whether a write fits; between that answer and
  *   the write another one lands, and since 2026-12-22 the quota is the only thing that stops them.
  *
  *   AN ORDINARY WRITE TAKES NO LOCK. A write that leaves the holder far from the quota goes straight
@@ -39,7 +39,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { checkMemoryQuota, heldBytesFor, type QuotaCheckResult } from '../quota.js';
+import { checkMemoryQuota, heldBytesFor, type QuotaCheckResult } from './quota.js';
 import { sizeWords } from './full-words.js';
 import { BIN_QUOTAS, afterBinnedDropped, dropOldestBinned } from './bin-room.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
@@ -96,7 +96,7 @@ export const mayEndBinned = (writer: RoomWriter | null): boolean => !!writer
 /**
  * The room of a memory write that adds `adds` bytes. With no `writer`, no deleted record is given up for it.
  * `keys` are the keys it writes, for a writer whose caller names them: a key shaped like a kept skill
- * version is asked with those versions counted, as the caller's own check does (services/quota.ts heldBytesFor).
+ * version is asked with those versions counted, as the caller's own check does (services/quota/quota.ts heldBytesFor).
  */
 export function memoryRoom(
   { storage, config }: Deps, holder: string, adds: number, writer: RoomWriter | null = null, measured?: Measured, keys: readonly string[] = [],

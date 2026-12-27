@@ -1,5 +1,5 @@
 /**
- * @file src/services/moderation-flags.ts
+ * @file src/services/moderation/flags.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Raising a moderation flag, once, for every surface that can raise one.
@@ -55,12 +55,12 @@
  *   v1.0.0 — 2026-08-11 — Initial (August 2026 audit step 8): the flag write moves off both surfaces.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, FlagRecord, OrganismRecord } from '../storage/interface.js';
-import { emitChange } from './event-bus.js';
-import { logger } from '../utils/logger.js';
-import { ownerGhiiOf } from '../utils/gaii.js';
-import { RunLock } from './process/run-lock.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, FlagRecord, OrganismRecord } from '../../storage/interface.js';
+import { emitChange } from '../event-bus.js';
+import { logger } from '../../utils/logger.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
+import { RunLock } from '../process/run-lock.js';
 
 const locks = new WeakMap<Storage, RunLock>();
 
@@ -105,7 +105,7 @@ function inModerationOrder<T>(storage: Storage, config: AimeatConfig, kind: 'fla
  * than an investigation.
  */
 // In models/ since 2026-10-05: the tool catalog states them (secaudit 2026-10, M3).
-import { FLAG_TARGET_TYPES, FLAG_REASONS } from '../models/tool-input-vocabulary.js';
+import { FLAG_TARGET_TYPES, FLAG_REASONS } from '../../models/tool-input-vocabulary.js';
 export { FLAG_TARGET_TYPES, FLAG_REASONS };
 
 export type FlagTargetType = typeof FLAG_TARGET_TYPES[number];

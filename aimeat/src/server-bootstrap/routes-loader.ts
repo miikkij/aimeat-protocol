@@ -373,9 +373,9 @@ import { createOidcClient, type OidcClient } from '../services/sign-in/oidc-clie
 import { createDidDocumentService } from '../services/credentials/did-document.js';
 import { deriveNodeMlDsaKey } from '../auth/node-pq-key.js';
 import { createVcIssuerService } from '../services/credentials/vc-issuer.js';
-import { createMyDataReceiptService } from '../services/mydata-receipt.js';
+import { createMyDataReceiptService } from '../services/consent-audit/mydata-receipt.js';
 import { createEmailService } from '../services/email.js';
-import { SiteService, registerNodeSiteService } from '../services/site.js';
+import { SiteService, registerNodeSiteService } from '../services/site/site.js';
 import { startSiteSyncJob, triggerSiteSync } from '../services/site/site-sync.js';
 import { featureOff } from '../services/feature-switch/switch.js';
 import { createGenesisPeeringService } from '../services/genesis/peering.js';
@@ -462,7 +462,7 @@ export async function mountRoutes(
   // custom portal template (set via the admin Template Editor) instead of
   // always redirecting human visitors to the SPA. Reused by siteRouter below.
   // Registered as the node's one instance, so the MCP tool aimeat_site_template stores through the
-  // same cache GET / serves from (services/site.ts nodeSiteService).
+  // same cache GET / serves from (services/site/site.ts nodeSiteService).
   const siteService = new SiteService(config, storage);
   registerNodeSiteService(siteService);
   // RFC 8288 discovery Link headers (api-catalog + service-desc) on every GET/HEAD —

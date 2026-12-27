@@ -39,7 +39,7 @@ export interface WalletRepository {
   findTransactionByTrackingCode(gaii: string, trackingCode: string, type: string): Promise<WalletTransaction | null>;
   listAllTransactions(limit?: number): Promise<WalletTransaction[]>;
   /** The sum of the positive amounts of these transaction types since `since` (ISO), by the database;
-   *  with `counterparty`, only the rows that name it (a peer node's settlements, settlement-ceiling.ts). */
+   *  with `counterparty`, only the rows that name it (a peer node's settlements, settlement/ceiling.ts). */
   sumTransactionsSince(types: readonly string[], since: string, counterparty?: string): Promise<number>;
   /**
    * Totals per transaction type, computed in the database over the WHOLE ledger, or over the rows at

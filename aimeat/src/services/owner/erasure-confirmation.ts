@@ -36,7 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { checkPassword, checkSecondFactor, type CheckRefusal } from '../sign-in/password-check.js';
-import { twoStepArmed } from '../passkeys.js';
+import { twoStepArmed } from '../account-facts/two-step.js';
 import { passwordWayInRefusal } from '../sign-in/sign-in-policy.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { serviceRecords } from '../service-records.js';

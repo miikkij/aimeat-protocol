@@ -217,10 +217,10 @@ const DELEGATES: Record<string, string> = {
     'src/mcp/workspace-create.ts': 'writeRecord() from mcp/workspaces.ts, which emits organisms',
     'src/mcp/apps-fork.ts': 'emits apps itself',
     'src/mcp/consent.ts': "services/consent/write.ts, which emits 'consent'",
-    'src/mcp/contacts.ts': "services/contacts.ts, which emits 'messages'",
+    'src/mcp/contacts.ts': "services/contact/contacts.ts, which emits 'messages'",
     'src/mcp/dm-messages.ts': "services/message/send.ts, which emits 'messages'",
     'src/mcp/feedback.ts': "services/feedback.ts, which emits 'feedback'",
-    'src/mcp/flags.ts': "services/moderation-flags.ts, which emits 'flags'",
+    'src/mcp/flags.ts': "services/moderation/flags.ts, which emits 'flags'",
     'src/mcp/agent-messages.ts': "services/agent/message-send.ts, which emits 'agent-messages' scoped to the owner",
     'src/mcp/agent-tasks.ts': "services/task/task-write.ts (create, event, plan and todo) and "
         + "services/task/task-fanout.ts (completion and failure), both emitting 'agent-tasks' scoped to the owner",

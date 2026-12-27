@@ -1,5 +1,5 @@
 /**
- * @file src/services/served-page-provenance.ts
+ * @file src/services/page-provenance/served-page.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The provenance records of the pages a node serves to anyone although their stored
@@ -22,12 +22,12 @@
  *     hash or a report's population, which found none (security review portion 38, coherence C1).
  *   v1.0.0 — 2026-10-18 — Initial.
  */
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { localAccountOf } from '../utils/gaii.js';
-import { PORTFOLIO_HTML_KEY, portfolioReadGaiis, portfolioSwitchState } from './portfolio-record/config.js';
-import { companyPortfolioKey } from './company/company-portfolio.js';
-import { pageNeedsSignIn } from './page/access.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { PORTFOLIO_HTML_KEY, portfolioReadGaiis, portfolioSwitchState } from '../portfolio-record/config.js';
+import { companyPortfolioKey } from '../company/company-portfolio.js';
+import { pageNeedsSignIn } from '../page/access.js';
 
 /** The record ids of the pages one account serves to anyone now. */
 async function servedByOwner(storage: Storage, config: AimeatConfig, ownerGhii: string): Promise<Set<string>> {

@@ -132,7 +132,7 @@ import { ensureChatAgent, mintChatAgentToken } from './agent.js';
 import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 import { AgentPool, AgentPoolFullError, type AgentLease, type PoolStart } from './internal/agent-pool.js';
 import { NameNotReadyError } from '../agent/free-name.js';
-import { chatUsesSharedKey } from '../goose/env.js';
+import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
 import { prepareAiCall } from '../ai/completion.js';
 import { AiCompletionError } from '../ai-record/errors.js';
 import type { BalanceChoice } from '../ai/ai-fix-words.js';

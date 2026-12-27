@@ -277,7 +277,7 @@ export const peopleKinds: Kind[] = [
         // services/contact/invitations.ts: "AN INVITATION IS AN ADDRESS LOOKUP. Its answer says whether the
         // address has an account here (ALREADY_HERE), so it draws on the account's lookups".
         designed: [
-            { what: /: POST \/v1\/contacts\/resolve$/, why: 'services/contacts.ts: "EXACT-match email → local owner (privacy-preserving hash equality; no enumeration)", counted by the account\'s lookups.' },
+            { what: /: POST \/v1\/contacts\/resolve$/, why: 'services/contact/contacts.ts: "EXACT-match email → local owner (privacy-preserving hash equality; no enumeration)", counted by the account\'s lookups.' },
             { what: /: POST \/v1\/contacts\/invite$/, why: 'services/contact/invitations.ts: the answer says whether the address has an account here, and draws on the account\'s lookups.' },
             { what: /: aimeat_contact_resolve_email/, why: 'The same function as POST /v1/contacts/resolve, with the same lookups.' },
             { what: /: aimeat_contact_invite/, why: 'The same function as POST /v1/contacts/invite, with the same lookups.' },

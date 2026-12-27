@@ -15,7 +15,7 @@
  *   became the icon, and no tool said so (an app's agent hit this on 2026-11-14). Naming the file
  *   here copies its bytes into the owner's bucket under the icon key.
  *
- *   The stored file is read through services/file-refs.ts resolveFileRef (the read guard and the
+ *   The stored file is read through services/file-refs/file-refs.ts resolveFileRef (the read guard and the
  *   caller's classification reader, as GET /v1/storage/{key} reads), in the caller's own namespace
  *   or, named `<owner@node>/<key>`, in another namespace of the caller's own account, and it must be
  *   allowed to leave, because the icon is served to anybody: a file the caller may not see answers
@@ -42,7 +42,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import type { ContentReader } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
-import { resolveFileRef, fileRefFor, parseFileRef } from '../file-refs.js';
+import { resolveFileRef, fileRefFor, parseFileRef } from '../file-refs/file-refs.js';
 import { emitChange } from '../event-bus.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { localAccountName } from '../../utils/gaii.js';

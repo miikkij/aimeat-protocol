@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The emailed sign-in link's token is stored as its SHA-256, never as itself
- *   (services/login-link.ts). Secrets audit 2026-10-09, auth S3: the token was the row id, so anyone
+ *   (services/sign-in-mail/login-link.ts). Secrets audit 2026-10-09, auth S3: the token was the row id, so anyone
  *   who read the EmailVerification table or a backup of it could sign in as every person with a
  *   link outstanding. A row written the old way (the raw token as id) is still redeemed for one
  *   release, because a welcome link lasts seven days.
@@ -20,7 +20,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { issueLoginLink, redeemLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
+import { issueLoginLink, redeemLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/sign-in-mail/login-link.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');

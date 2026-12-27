@@ -51,7 +51,7 @@ import { contentRiskAfterWrite } from '../../content/risk-intake.js';
 import { commentPrefix, removeCommentRow } from '../../place/comment-thread.js';
 import { memoryCeilings } from '../../memory/ceilings.js';
 import { heldWhenMeasured, memoryRoom, writeInRoom, type RoomWriter } from '../../quota/room.js';
-import { checkMemoryQuotaAlarm } from '../../quota-alarm.js';
+import { checkMemoryQuotaAlarm } from '../../quota/alarm.js';
 import { storeHeldProvenance } from '../../ai-provenance/provenance.js';
 import type { AiProvenanceRecordRow } from '../../../storage/interface.js';
 

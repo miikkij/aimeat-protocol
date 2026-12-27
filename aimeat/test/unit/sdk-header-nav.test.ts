@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { PUBLIC_LINKS, SIGNED_IN_LINKS, headerLinks, linkShown, brandPath, signInTarget } from '../../src/static/sdk-libs/header/nav.js';
 import { headerPrelude } from '../../src/routes/libs/sdk-serve.js';
-import { PUBLIC_NAV_LINK_IDS } from '../../src/services/site.js';
+import { PUBLIC_NAV_LINK_IDS } from '../../src/services/site/site.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const spa = readFileSync(join(here, '..', '..', 'public', 'spa.html'), 'utf8');

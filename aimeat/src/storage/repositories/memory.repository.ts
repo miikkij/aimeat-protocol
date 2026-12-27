@@ -27,7 +27,7 @@
  *   2026-12-25 — Security review portion 59: a hard delete and the expiry take the kept versions with the
  *     row, a create over a deleted or expired record starts a history of its own, restoreMemory takes
  *     `unarchive`, listAllMemory, listAllMemoryMeta and listAllDeletedMemory take `after`, and the bin has one order.
- *   2026-12-22 — binnedMemoryBytes and memoryTotalsOver, for the quota (services/quota.ts, services/quota/over-quota.ts).
+ *   2026-12-22 — binnedMemoryBytes and memoryTotalsOver, for the quota (services/quota/quota.ts, services/quota/over-quota.ts).
  *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo: only the rows last written
  *     at or before that time (the erasure's sweep after the commit spares the name's next holder).
  *   2026-12-17 — deleteMemoryIfVersion: the delete that the record-cas read decided, bound to the version

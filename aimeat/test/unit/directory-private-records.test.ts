@@ -15,7 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DirectoryService, registerDirectoryNotifier } from '../../src/services/catalogue/directory.js';
 import { createOrganismRecord, updateOrganismRecord } from '../../src/services/organism/lifecycle.js';
-import { archiveTarget, unarchiveTarget } from '../../src/services/archive.js';
+import { archiveTarget, unarchiveTarget } from '../../src/services/archive/archive.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';

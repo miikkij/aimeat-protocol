@@ -21,7 +21,7 @@
  *            service normalizes a saved order to include them all and a partial list cannot round-trip.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
-import { PUBLIC_NAV_LINK_IDS } from '../src/services/site.js';
+import { PUBLIC_NAV_LINK_IDS } from '../src/services/site/site.js';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';

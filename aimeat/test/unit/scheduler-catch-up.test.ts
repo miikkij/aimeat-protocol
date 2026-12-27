@@ -26,7 +26,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
     const quiet: unknown = new Proxy({}, { get: () => () => quiet });
     return { ...real, logger: quiet };
 });
-vi.mock('../../src/services/system-fault-report.js', () => ({ reportJobFault: vi.fn(async () => {}) }));
+vi.mock('../../src/services/schedule/system-fault-report.js', () => ({ reportJobFault: vi.fn(async () => {}) }));
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => ({ stored: true })) }));
 
 import { createStorage } from '../../src/storage/storage-factory.js';

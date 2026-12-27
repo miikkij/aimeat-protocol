@@ -82,7 +82,7 @@ import { NameNotReadyError } from '../agent/free-name.js';
 import { withMemberMoney } from '../federation/member-act/money.js';
 import { recordUsesFrom } from '../federation/member-act/use-from.js';
 import { networkRelations } from '../federation/network/relations.js';
-import { addMoneyUse, utcDayOf } from '../federation/member-act/use-counter.js';
+import { addMoneyUse, utcDayOf } from '../federation-record/use-counter.js';
 import { homeAccountFor, noteHomeAccountUse, type HomeAccount } from '../home-link/account-access.js';
 import { homeAccountInput, homeAccountWords, wordsOfCall } from '../home-link-record/account-rights.js';
 import { memberOrganisms, noticeDepsOf, sendMembershipNotice } from '../federation/member-act/memberships.js';

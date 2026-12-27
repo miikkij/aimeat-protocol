@@ -42,7 +42,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isTodaysCheckout } from './bin-room.js';
-import { checkMemoryQuota } from '../quota.js';
+import { checkMemoryQuota } from './quota.js';
 import { sizeWords } from './full-words.js';
 import { lockMemoryRoom, memoryRoom, valueBytesOf, writeInRoom, type RoomRefused, type RoomWriter } from './room.js';
 

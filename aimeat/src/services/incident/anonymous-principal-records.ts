@@ -50,7 +50,7 @@ import { recordRequiredIncident, type IncidentEntry } from '../security-incident
 import { emitChange } from '../event-bus.js';
 import { deleteSkill } from '../skills.js';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const ANONYMOUS_RECORDS_INCIDENT_TYPE = 'anonymous_principal_records';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */

@@ -78,7 +78,7 @@ import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
 import { logger } from '../../../utils/logger.js';
 import { emitChange } from '../../event-bus.js';
-import { peerText } from '../settle-code.js';
+import { peerText } from '../../federation-record/settle-code.js';
 import { ackFor, signWorkStep, type MoneyRow, type SettlementBody, type SettlementItem, type WorkStep } from './wire.js';
 import { sendWorkStep, stepOutcome, type StepSent } from './send.js';
 import { oldestOpenCalls } from '../member-act/open-calls.js';

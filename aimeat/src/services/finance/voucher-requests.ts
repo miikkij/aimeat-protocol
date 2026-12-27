@@ -34,7 +34,7 @@ import { listOwnCompanies } from '../company/company-service.js';
 import { requireOwnCompany } from '../company-record/own-company.js';
 import { voucherBooksForWrite } from './company-scope.js';
 import { yearIn } from './fiscal-years.js';
-import { fileRefFor, parseFileRef } from '../file-refs.js';
+import { fileRefFor, parseFileRef } from '../file-refs/file-refs.js';
 import { FinanceError } from './errors.js';
 import { requireVatCode } from './vat-codes.js';
 import { assertVoucherInput, attachEvidence, bookVoucher, reversalOf, type VoucherInput } from './vouchers.js';

@@ -45,7 +45,7 @@
 import { randomInt } from 'node:crypto';
 import type { MemoryRecord, SignedWorkStep, Storage } from '../../../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../../../record-cas.js';
-import { NS_SETTLEMENT } from '../../../settlement-ceiling.js';
+import { NS_SETTLEMENT } from '../../../settlement/ceiling.js';
 import { logger } from '../../../../utils/logger.js';
 import type { MoneyRow, SettlementBody, SettlementItem, WorkStep } from '../wire.js';
 

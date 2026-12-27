@@ -27,8 +27,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { createT, type Locale } from '../../i18n.js';
 import { takeAiCallOnNode } from '../account/limits.js';
-import { chatUsesSharedKey } from '../goose/env.js';
-import { checkMemoryQuota } from '../quota.js';
+import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
+import { checkMemoryQuota } from '../quota/quota.js';
 
 /** A refusal of the chat as the route answers it. */
 export interface ChatLimitRefusal { status: number; code: string; message: string; retryAfterSec?: number }

@@ -72,7 +72,7 @@ export const SUBDOMAIN_INCIDENT_ENTRIES_STEP_KEY = 'migrations.secaudit2026oct22
 /** The record that says the redirects and the operators' own apps were kept as they are. */
 export const SUBDOMAIN_OPERATOR_OWN_STEP_KEY = 'migrations.secaudit2026oct22.subdomain-site-origin-operator-own';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE = 'subdomain_site_origin';
 
 /** How many unclassified labels the incident's detail names one by one. */

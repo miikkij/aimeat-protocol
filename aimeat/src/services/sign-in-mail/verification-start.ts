@@ -1,5 +1,5 @@
 /**
- * @file src/services/email/verification-start.ts
+ * @file src/services/sign-in-mail/verification-start.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Creates a pending 'registration' email verification (a 15-minute 6-digit code, stored
@@ -35,11 +35,11 @@ import type { AimeatConfig } from '../../config.js';
 import type { EmailService } from '../email.js';
 import { accountsNow } from '../account/late-write.js';
 import { sendMail } from '../mail-gate.js';
-import { sendRegistrationAttemptNotice } from '../login-link.js';
+import { sendRegistrationAttemptNotice } from './login-link.js';
 import { sixDigitCode } from '../../utils/one-time-code.js';
 import { evenAnswer } from '../../utils/even-answer.js';
 import { logger } from '../../utils/logger.js';
-import { takeSignInMail, recipientKey } from './sign-in-mail-limit.js';
+import { takeSignInMail, recipientKey } from '../email/sign-in-mail-limit.js';
 
 /** Write the pending row of one registration code. The code is stored hashed; the caller mails it. */
 async function writeRegistrationCode(storage: Storage, ownerName: string, clean: string): Promise<{ verificationId: string; code: string }> {
@@ -89,7 +89,7 @@ export async function registrationAddressHolder(storage: Storage, email: string)
  * whether the address has an account (F-fb2e87eb74, F-a06623db56): a registration row is written for
  * the new account with a code that is never mailed and an address hash of no address, so every code
  * given for it is wrong, as a mistyped code is; and the holder is mailed that someone tried to register
- * with their address, with a sign-in link (login-link.ts sendRegistrationAttemptNotice). The caller
+ * with their address, with a sign-in link (sign-in-mail/login-link.ts sendRegistrationAttemptNotice). The caller
  * keeps the typed address on the new account unproven, as it keeps a free one, so the account's own
  * profile does not tell either (security review, item 37.4; Jouni, 2026-12-24). An unproven address
  * finds, signs in and recovers nothing: all three ask the proven emailHash, which stays the holder's.

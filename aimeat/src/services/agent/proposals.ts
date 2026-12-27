@@ -114,7 +114,7 @@ import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
-import { basicAgentsApprovalUrl, residentRunnable } from '../basic-agents.js';
+import { basicAgentsApprovalUrl, residentRunnable } from '../node/connected-daemons.js';
 import { ownerDefaultIsNode } from '../crews/menu.js';
 import { findConnector, listConnectors } from '../connector/registry.js';
 import { logger } from '../../utils/logger.js';

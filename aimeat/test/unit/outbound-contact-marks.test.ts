@@ -15,7 +15,8 @@ import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { ensureContact, recordBounce, setOptOut, updateContactCard } from '../../src/services/outbound/outbound-service.js';
-import { mailContactId, promoteContactsForVerifiedEmail, removeContact } from '../../src/services/contacts.js';
+import { mailContactId, removeContact } from '../../src/services/contact/contacts.js';
+import { promoteContactsForVerifiedEmail } from '../../src/services/contact-record/verified-email.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
 import { ERASED_ACCOUNT_RECORDS } from '../../src/storage/erased-account-records.js';
 

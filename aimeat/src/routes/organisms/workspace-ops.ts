@@ -154,7 +154,7 @@ import { workspaceMetaReader } from '../../services/place/meta-read.js';
 import { provisionWorkspace, WorkspaceProvisionError, registerEmptyWorkspace } from '../../services/workspace/provision.js';
 import { deriveWorkspaceEvents } from '../../services/workspace/operations/enrichment.js';
 import { activateEngagement, retireEngagement, listByWorkspace as listEngagementsByWorkspace } from '../../services/workspace/engagements.js';
-import { isKeyArchived } from '../../services/archive.js';
+import { isKeyArchived } from '../../services/archive-record/state.js';
 import { callerOf } from '../../middleware/caller.js';
 import { workspaceCallerOf, deleteRecordsBatchOp } from '../../services/workspace/tool-ops.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
@@ -815,7 +815,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
    * Flag an organism, a workspace, a record-table/document-space, or a single record as read-only +
    * archived so it drops out of every AI-facing material (overview, workspace read, search) yet stays
    * findable via archive search and resolvable by key. Cascades down a container with smart restore
-   * (see services/archive.ts). Creator/admin only — archiving is a structural, destructive-adjacent op.
+   * (see services/archive/archive.ts). Creator/admin only — archiving is a structural, destructive-adjacent op.
    * Body: { level: 'organism'|'workspace'|'space'|'record', ws?, namespace?, key? }. */
 
   // aimeat_organism_archive publishes organism:write; these are the routes behind it.

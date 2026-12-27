@@ -39,6 +39,7 @@
  *   gooseChildEnv(config, parentEnv, personal?)
  * @usage spawn(bin, ['acp'], { env: gooseChildEnv(config, process.env, { token }) })
  * @version-history
+ *   2026-12-27 — chatUsesSharedKey moved to ai-record/chat-shared-key.ts (folder boundaries).
  *   v1.3.0 — 2026-10-31 — The shared key's child gets OPENROUTER_HOST from the node's OpenRouter region
  *     (eu.openrouter.ai, us.openrouter.ai or openrouter.ai; services/ai/openrouter-region.ts).
  *   v1.2.0 — 2026-10-04 — GOOSE_PATH_ROOT is always the chat's own root (services/goose-chat-config.ts),
@@ -50,6 +51,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import { chatGooseRoot } from './internal/chat-config.js';
+import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
 
 /** Names every process needs, on Linux, macOS and Windows. None of them holds a credential. */
 export const GOOSE_BASE_ENV = [
@@ -85,11 +87,6 @@ const NODE_ROUTE_REMOVED = new Set(['OPENROUTER_API_KEY', 'OPENAI_BASE_URL']);
 
 type GooseEnvConfig = Pick<AimeatConfig,
   'baseUrl' | 'nodeId' | 'goosePathRoot' | 'gooseProviderApiKey' | 'gooseProvider' | 'gooseModel' | 'gooseEnvPassthrough'>;
-
-/** True when the operator set AIMEAT_GOOSE_PROVIDER_API_KEY: one shared child, not metered per person. */
-export function chatUsesSharedKey(config: Pick<AimeatConfig, 'gooseProviderApiKey'>): boolean {
-  return !!config.gooseProviderApiKey;
-}
 
 /**
  * The child's environment. Names are matched without regard to case, because Windows keeps `Path`

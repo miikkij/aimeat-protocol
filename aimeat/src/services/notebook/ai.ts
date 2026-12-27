@@ -30,7 +30,7 @@
  *     chokepoint needs (storage, config, gaii) instead of a decrypted key, and takes an `appId` so
  *     each feature's spend is legible in the owner's usage breakdown rather than pooled.
  *   v1.3.0 — 2026-10-13 — The early key check counts a key on one of the owner's providers
- *     (own-key-coverage.ts hasOwnAiKey), not only the legacy openrouter.apikey record. From node 4.0.0
+ *     (ai/own-key-coverage.ts hasOwnAiKey), not only the legacy openrouter.apikey record. From node 4.0.0
  *     the providers are the only place a key is set, so AI sorting answered NO_OPENROUTER_KEY to every
  *     owner who set one there (the 4.0.0 sweep).
  *   v1.4.0 — 2026-11-04 — A person with no key of their own is asked of prepareAiCall, the question
@@ -55,7 +55,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CompletionOptions } from '../ai/openrouter.js';
 import { completeForOwner, prepareAiCall, AiCompletionError, type CompleteForOwnerResult } from '../ai/completion.js';
 import { getEncryptionKey } from '../encryption.js';
-import { hasOwnAiKey } from '../own-key-coverage.js';
+import { hasOwnAiKey } from '../ai/own-key-coverage.js';
 import { OWNER_CALLER, type AiCallerContext } from '../ai/caller-context.js';
 import { nodeAiProviders, type AiProvider } from '../ai/providers.js';
 import { ownerKeyIds, PROVIDER_KEY_PREFIX, providersForOwner } from '../ai/provider-store.js';

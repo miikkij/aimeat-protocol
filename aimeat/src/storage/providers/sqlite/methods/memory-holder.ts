@@ -21,7 +21,7 @@
  *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
  *     read past the first page with `skip` (services/quota/bin-room.ts).
  *   v1.3.0 — 2026-12-22 — binnedMemoryBytes and memoryTotalsOver: how much a holder holds, for the quota
- *     (services/quota.ts, services/quota/over-quota.ts).
+ *     (services/quota/quota.ts, services/quota/over-quota.ts).
  *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page: LIMIT and a keyset after (holder, key).
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is

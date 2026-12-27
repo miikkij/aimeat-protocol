@@ -1558,14 +1558,21 @@
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: saved workflow definitions and run summaries, read to say from when the answers of a workflow are complete. Definitions and run states; the answers come from the run log."
     },
-    "src/services/archive.ts": {
+    "src/services/archive/archive.ts": {
       "reads": {
-        "listAllMemory": 2,
-        "getMemory": 2,
-        "listAllMemoryMeta": 1,
+        "listAllMemory": 1,
+        "getMemory": 1,
+        "listAllMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-12-13 (coherence review C5): setRegistryWorkspaceArchived reads the registry record again after a lost compare-and-swap, to write its entry on the version now stored. 2026-11-08 (secaudit2026nov08 round 14): archivedOwnersUnder reads value-free meta rows of archived records only for their ownerGaii, so an unarchive can ask each holder's memory limits; no value or content leaves the function."
+    },
+    "src/services/archive-record/state.ts": {
+      "reads": {
+        "listAllMemory": 1,
+        "getMemory": 1,
         "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-12-25 (security review portion 59): archivedRecords reads every holder's copy of a workspace record for its key, holder and archived flag, and answers only which records are archived; no value leaves the function.2026-12-13 (coherence review C5): setRegistryWorkspaceArchived reads the registry record again after a lost compare-and-swap, to write its entry on the version now stored. 2026-11-08 (secaudit2026nov08 round 14): archivedOwnersUnder reads value-free meta rows of archived records only for their ownerGaii, so an unarchive can ask each holder's memory limits; no value or content leaves the function."
+      "why": "Moved unchanged from services/archive/archive.ts 2026-12-27, with its reviews. Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-12-25 (security review portion 59): archivedRecords reads every holder's copy of a workspace record for its key, holder and archived flag, and answers only which records are archived; no value leaves the function."
     },
     "src/services/message-attachments/duplication.ts": {
       "reads": {
@@ -3002,7 +3009,7 @@
       },
       "why": "Reviewed 2026-12-23 (security review portion 48), the node's own read: the note in the system namespace federation-outbox that a peer has signed a receipt with its post-quantum key, read to require that signature from then on. A public key and a time; no content."
     },
-    "src/services/federation/member-act/use-counter.ts": {
+    "src/services/federation-record/use-counter.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -3145,7 +3152,7 @@
       },
       "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the settlements of work with other servers in the system namespace federation-settlement (the month records, the proposal waiting and, since 2026-12-23, the money periods already stated and the time of the last round), read to propose, to acknowledge again and to show the operator. Tracking codes, pacing and money amounts and node ids; no content. Moved out of settlement.ts on 2026-12-23."
     },
-    "src/services/file-refs.ts": {
+    "src/services/file-refs/file-refs.ts": {
       "reads": {
         "getStorageFile": 2,
         "generateDownloadToken": 1
@@ -3988,7 +3995,7 @@
       },
       "why": "Reviewed 2026-10-31, the node's own read. No content anybody classified; the workspace activity is read through storage.listKeyActivity, which returns keys and times and never a value. getMemoryByKeysAnyOwner (2026-11-09) reads the offers document of each of the owner's own agents, by its exact key and kept only under that agent's own identity, to list what the owner's agents offer; it replaced one loadAgentOffers read per agent and reads nothing more."
     },
-    "src/services/own-key-coverage.ts": {
+    "src/services/ai/own-key-coverage.ts": {
       "reads": {
         "getMemory": 2
       },
@@ -4486,13 +4493,19 @@
       },
       "why": "Reviewed 2026-12-26 (security review portion 76), the node's own read: the publish requests that hold a moved app's file name are found, to put its new name in the field that says which app asked (renameAppInRequestRecords); nothing is shown to anyone."
     },
-    "src/services/quota.ts": {
+    "src/services/quota/quota.ts": {
       "reads": {
-        "listStorageFiles": 2,
+        "listStorageFiles": 1,
         "getMemory": 1,
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), read again 2026-12-22, the node's own read: File sizes (the size of the file a write replaces too) and key existence for quota."
+    },
+    "src/services/file-store/used-bytes.ts": {
+      "reads": {
+        "listStorageFiles": 1
+      },
+      "why": "Moved unchanged from services/quota/quota.ts 2026-12-27, with its review. Reviewed 2026-09-29 (TARGET-082 V4), read again 2026-12-22, the node's own read: File sizes for quota."
     },
     "src/services/quota/purchase-records.ts": {
       "reads": {
@@ -4667,7 +4680,7 @@
       },
       "why": "Written 2026-11-21, the node's own read: a boot seed's fingerprint stamp under SEED_STAMP_OWNER (an owner no account can be), compared with the stored record to decide whether this build may update it. No content is shown to anyone."
     },
-    "src/services/served-page-provenance.ts": {
+    "src/services/page-provenance/served-page.ts": {
       "reads": {
         "getStorageFileMeta": 2
       },
@@ -4681,7 +4694,7 @@
       },
       "why": "Reviewed 2026-11-04 (codebase analysis 2026-11-03, B6); the seventh getMemory on 2026-12-12 is update(), which reads the live record to change it on its version (AI functions phase 1). The node's own reads: a service's records in an account's service namespace (and, until a prefix's move step has run, the same key in the account's own namespace), read by the one service that writes them, the move step's marker under the node's system identity, and the rows the move step copies. The values go back to that service, never to a caller; the routes that show them (the GDPR export) present them through the classification reader."
     },
-    "src/services/settlement-ceiling.ts": {
+    "src/services/settlement/ceiling.ts": {
       "reads": {
         "getMemory": 4,
         "listMemory": 1
@@ -4715,7 +4728,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tags resolved against the operator's own __site__ content."
     },
-    "src/services/site.ts": {
+    "src/services/site/site.ts": {
       "reads": {
         "getStorageFile": 4,
         "listStorageFiles": 2,

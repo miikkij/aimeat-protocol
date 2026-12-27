@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { audienceOf, nextStepFor, NEXT_STEP_BY_CODE } from '../../src/middleware/message-audience.js';
 import { error } from '../../src/middleware/envelope.js';
-import { FAULT_CODES } from '../../src/services/system-fault-report.js';
+import { FAULT_CODES } from '../../src/services/schedule/system-fault-report.js';
 
 describe('who hears which error', () => {
     it('sends the caller\'s own mistakes to the machine, where precision beats warmth', () => {

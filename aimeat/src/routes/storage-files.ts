@@ -242,7 +242,7 @@ import { contractReadOfFile } from '../services/datapackage/contract-read.js';
 import { storedFileShownTo } from '../services/datapackage-record/source-labels.js';
 import { withdrawnMessage } from '../services/datapackage/withdraw.js';
 import { pubEmbedUrl, pubEmbedMarkdown } from '../services/record/doc-images.js';
-import { FOREIGN_HANDLE_TTL_SECONDS, OWN_HANDLE_TTL_SECONDS } from '../services/file-refs.js';
+import { FOREIGN_HANDLE_TTL_SECONDS, OWN_HANDLE_TTL_SECONDS } from '../services/file-refs/file-refs.js';
 // Named apart from this file's own byte `readerFor` below: this one is the classification reader.
 import { readerFor as contentReaderFor } from '../services/classification/reader.js';
 import { createOrganismHelpers, type OrganismHelpers } from './organisms/shared.js';

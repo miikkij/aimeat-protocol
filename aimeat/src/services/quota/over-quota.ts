@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description How many accounts hold more than their memory or file quota, for the operator. A write
- *   that adds is refused for them (services/quota.ts), and what they hold stays, so the operator needs to
+ *   that adds is refused for them (services/quota/quota.ts), and what they hold stays, so the operator needs to
  *   see who they are and give more room or not (Jouni, 2026-12-22).
  *
  *   A quota is asked of each principal by itself: a person, each of their agents and each connected app.
@@ -59,7 +59,7 @@ export async function accountsOverQuota(storage: Storage, config: AimeatConfig):
     if (exists.get(account)) found.set(principal, { ...(found.get(principal) ?? { principal, account }), ...sizes });
   };
   for (const m of memory) {
-    // What is in the bin makes room at once, as the write's own check counts it (services/quota.ts).
+    // What is in the bin makes room at once, as the write's own check counts it (services/quota/quota.ts).
     const bytes = m.bytes - await storage.binnedMemoryBytes(m.ownerGaii);
     if (bytes > limits.memory_bytes) await note(m.ownerGaii, { memory_bytes: bytes });
   }

@@ -62,7 +62,7 @@ import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
 /** The record under `system@<nodeId>` that says the step has run. */
 export const WRITE_ROLE_STEP_KEY = 'migrations.writerole2026nov21.member-written-spaces';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const WRITE_ROLE_INCIDENT_TYPE = 'workspace_write_role';
 
 /** The kind of each entry, which the Security page words in the reader's language. */

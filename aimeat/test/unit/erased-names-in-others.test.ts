@@ -23,7 +23,7 @@ import { eraseNamesInOthersRecordsDb } from '../../src/storage/providers/postgre
 import type { ContentLabelRow } from '../../src/storage/types/content-labels.js';
 import type { PendingApprovalRecord } from '../../src/storage/types/approvals.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
-import { promoteContactsForVerifiedEmail } from '../../src/services/contacts.js';
+import { promoteContactsForVerifiedEmail } from '../../src/services/contact-record/verified-email.js';
 import { ensureContact } from '../../src/services/outbound/outbound-service.js';
 import { holdForApproval, type HoldSpec } from '../../src/services/place/held-approval.js';
 

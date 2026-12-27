@@ -32,7 +32,7 @@ import {
     recordSecurityIncident, findSecurityIncident, deleteSecurityIncident, resolveSecurityIncident, type IncidentEntry, type SecurityIncidentValue,
 } from '../../src/services/security-incident.js';
 import { decideIncidentEntry, type EntryActor } from '../../src/services/incident/incident-entries.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { ERASURE_LEFTOVER_INCIDENT_TYPE } from '../../src/services/incident/erasure-leftover-schedules.js';
 
 const NODE = 'aimeat-incidents';

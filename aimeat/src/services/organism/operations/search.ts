@@ -35,7 +35,7 @@
  *     what the held words are, as the librarian and discovery decide (content/risk-titles.ts keyHasQuery).
  */
 import type { ArchiveFilter, Storage, MemoryRecord, OrganismRecord } from '../../../storage/interface.js';
-import { withoutFlagHiddenMemory } from '../../moderation-flags.js';
+import { withoutFlagHiddenMemory } from '../../moderation/flags.js';
 import type { AimeatConfig } from '../../../config.js';
 import { localAccountOf } from '../../../utils/gaii.js';
 import { workspaceMetaReader } from '../../place/meta-read.js';
@@ -96,7 +96,7 @@ export async function searchOrganismContent(
   // Indexed full-text candidates, scoped to the organism (or one workspace).
   const keyPrefix = onlyWs ? `organism.${id}.w.${onlyWs}.` : `organism.${id}.w.`;
   // The classification reader (TARGET-082): a hit this reader may not see is not a candidate. A flag
-  // hides a document on review or on the threshold, not on its own (moderation-flags.ts, W2-9).
+  // hides a document on review or on the threshold, not on its own (moderation/flags.ts, W2-9).
   const found = await storage.searchText(q, { keyPrefix, limit: CANDIDATES, archived: opts.archived });
   const shownByFlags = new Set(await withoutFlagHiddenMemory({ storage, config }, found.map(h => h.record)));
   const hits = await opts.reader.show(

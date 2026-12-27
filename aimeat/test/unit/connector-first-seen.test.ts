@@ -19,8 +19,8 @@ const NODE = `conn-${randomUUID().slice(0, 6)}`;
 const OWNER = 'alice';
 const gaii = (a: string) => `${a}#${OWNER}@${NODE}`;
 let live: Array<{ id: string; agents: string[] }> = [];
-vi.mock('../../src/services/basic-agents.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/services/basic-agents.js')>()),
+vi.mock('../../src/services/node/connected-daemons.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/node/connected-daemons.js')>()),
   connectedDaemons: () => live.map(d => ({ installId: d.id, principals: d.agents.map(gaii), target: gaii(d.agents[0]!), runModes: null, name: d.id, features: null })),
 }));
 const { CONNECTORS_KEY } = await import('../../src/services/connector/registry.js');

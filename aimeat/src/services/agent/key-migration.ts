@@ -20,7 +20,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { credentialHealthForOwner } from './credential-health.js';
-import { connectedDaemons } from '../basic-agents.js';
+import { connectedDaemons } from '../node/connected-daemons.js';
 import { enrolTarget, enrolCandidateOf, openEnrolmentGrant, enrolmentOfferFor, sendEnrolmentOffer } from './enrolment-offer.js';
 import { emitChange } from '../event-bus.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';

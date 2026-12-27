@@ -14,7 +14,7 @@
  *
  *   WHAT IS COUNTED. `keys` counts the live keys (not archived, not deleted); `keyBytes` every row
  *   under the prefix that is not deleted, a key's kept versions included. A deleted key makes room at
- *   once: a full space refuses what adds, so its owner must be able to make room (services/app-space/quota.ts).
+ *   once: a full space refuses what adds, so its owner must be able to make room (services/quota/app-space.ts).
  * @structure sumSpaces(db, where, param) · spaceContentByOwner(db, owners)
  * @usage return sumSpaces(this.db, 'ownerGhii = ? AND organismId IS NULL', ownerGhii);
  * @version-history

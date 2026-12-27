@@ -39,7 +39,7 @@ import type { CallerContext } from '../caller-context.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { grantConsent } from '../consent/write.js';
-import { consentCollectionMethod } from '../mydata-receipt.js';
+import { consentCollectionMethod } from '../consent-audit/mydata-receipt.js';
 import {
     PARTY_KINDS, PARTY_MANAGE_SCOPE, MAX_KEYS_PER_PARTY, partyRefOf, partyView, validatePartyName,
     type PartyKind, type PartyRecord,

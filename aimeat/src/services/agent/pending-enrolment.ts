@@ -160,7 +160,7 @@ export async function offerPendingEnrolment(
 
 /** Schedule one offer for this owner's connector SETTLE_MS from now, unless one is already scheduled. */
 export function schedulePendingEnrolment(deps: Deps, info: TunnelSocketOpened): void {
-  // An ecosystem app's socket is not a connector that can hold agent keys (basic-agents.ts
+  // An ecosystem app's socket is not a connector that can hold agent keys (agent/basic-agents.ts
   // connectedDaemons filters them the same way).
   if (info.principal.startsWith('eco:')) return;
   if (info.nodeId !== deps.config.nodeId) return;

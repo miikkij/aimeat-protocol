@@ -75,7 +75,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { identityProofRefusal, type EudiwService } from '../services/credentials/eudiw.js';
 import { identityCheckOf, type VcIssuerService } from '../services/credentials/vc-issuer.js';
-import { receiptLanguageFor, type MyDataReceiptService } from '../services/mydata-receipt.js';
+import { receiptLanguageFor, type MyDataReceiptService } from '../services/consent-audit/mydata-receipt.js';
 import type { OidcClient } from '../services/sign-in/oidc-client.js';
 import { requireAuth, requireOwnerPrincipal, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';

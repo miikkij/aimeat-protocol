@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A write past a storage quota is refused, whatever the balance, and nobody pays (Jouni,
- *   2026-12-22; services/quota.ts).
+ *   2026-12-22; services/quota/quota.ts).
  *
  *   The operator gives both quotas room, people fill them, and the operator then lowers both to 1 MB, so
  *   the accounts are over their quota as an account on an updated server can be. Over REST, over MCP, as

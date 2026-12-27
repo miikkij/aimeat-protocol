@@ -77,7 +77,7 @@ import { readWorkspaceManifest } from '../../place/meta-read.js';
 import { resolveSpace } from '../write-items.js';
 import { type WriteObjectType } from '../../place/undeclared-space.js';
 import { archivedRefusal } from './write-guards.js';
-import { isRecordArchived } from '../../archive.js';
+import { isRecordArchived } from '../../archive-record/state.js';
 import { memoryCeilings } from '../../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../../quota/room.js';
 import { validateMemoryWrite } from '../../schema-validator.js';
@@ -88,7 +88,7 @@ import { storeHeldProvenance } from '../../ai-provenance/provenance.js';
 import { provenanceForDocEdit } from '../internal/doc-provenance.js';
 import { documentContentBytes } from '../../../utils/memory-content.js';
 import { emitChange } from '../../event-bus.js';
-import { checkMemoryQuotaAlarm } from '../../quota-alarm.js';
+import { checkMemoryQuotaAlarm } from '../../quota/alarm.js';
 import { insertAt, isHeadingLine, locateSection, replaceRange } from '../internal/doc-markdown.js';
 
 /**
@@ -411,7 +411,7 @@ async function editKnownDocument(
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
             onLanded: () => storeHeldProvenance(storage, held),
         }).finally(room.release);
-        // The memory bands from what the check measured, as on every other write (services/quota-alarm.ts).
+        // The memory bands from what the check measured, as on every other write (services/quota/alarm.ts).
         // After the write: the warning is a record that takes room too.
         void checkMemoryQuotaAlarm(deps.config, deps.storage, holder, ceiling.measured);
         if (!outcome.written) { lastVersion = outcome.version; continue; }

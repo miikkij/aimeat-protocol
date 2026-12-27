@@ -38,7 +38,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { checkSignInPassword, checkSecondFactor } from '../../services/sign-in/password-check.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
-import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
+import { registrationAddressHolder, startRegistrationAddress } from '../../services/sign-in-mail/verification-start.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { passwordSignInRefusal, passwordWayInRefusal } from '../../services/sign-in/sign-in-policy.js';
 import { takeSignInMail, recipientKey } from '../../services/email/sign-in-mail-limit.js';

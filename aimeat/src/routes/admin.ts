@@ -30,7 +30,7 @@
  *     (services/owner/operator-close.ts), and GET /v1/admin/owners answers `paid_contracts_stopped` (Jouni, 2026-12-22).
  *   2026-12-21 -- Mounts admin/owner-connector.ts: the operator gives one person's connector its anchor and
  *     moves their named agents onto a key, when agents.operator_anchors is on.
- *   2026-12-15 -- The setup token's "TOTP armed" test is twoStepArmed (services/passkeys.ts), not written inline (coherence R13).
+ *   2026-12-15 -- The setup token's "TOTP armed" test is twoStepArmed (services/passkeys/passkeys.ts), not written inline (coherence R13).
  *   2026-12-13 -- GET /v1/admin/owners answers `home_ghii` for a member account of a person of another node
  *     (services/federation-accounts/account.ts), read in one query and only when the list holds one.
  *   2026-12-13 -- DELETE /v1/admin/owners/:name: the operator erases an account that is already

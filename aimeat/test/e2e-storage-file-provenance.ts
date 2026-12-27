@@ -28,7 +28,7 @@
  *   2026-12-15 -- Rule 2b: the copy uploaded over MCP is served with its record, as the REST copy is.
  *   v1.2.0 -- 2026-10-18 -- B10: the portfolio page's record resolves while the page is on and answers
  *     404 once it is switched off. It answered 404 while on since the page file became owner-only
- *     (plan doc-mvcn6c7e4e5q V0.3); services/served-page-provenance.ts is the source fix.
+ *     (plan doc-mvcn6c7e4e5q V0.3); services/page-provenance/served-page.ts is the source fix.
  *   v1.1.0 -- 2026-10-12 -- Each owner aims the node at the peer with a provider of their own
  *     (PUT /v1/ai/providers/:id and PUT /v1/ai/routing) instead of PUT /v1/openrouter/settings, which
  *     node 4.0.0 removes (the 4.0.0 sweep). The assertions are unchanged.

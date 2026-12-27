@@ -14,7 +14,7 @@
  *   counted, so the operator's mail view says how many the send skips.
  *
  *   ACTIVE ACCOUNTS ONLY. A deactivated account gets no mail the node writes (services/notifications/
- *   sweeps.ts, login-link.ts), and a deactivated operator is not one of the operators. They are counted
+ *   sweeps.ts, sign-in-mail/login-link.ts), and a deactivated operator is not one of the operators. They are counted
  *   too; a reactivated account is listed again.
  *
  * @structure

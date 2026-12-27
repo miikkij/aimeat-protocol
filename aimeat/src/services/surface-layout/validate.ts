@@ -32,7 +32,7 @@
  *   v1.0.0 — 2026-08-26 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
-import { SiteError } from '../site.js';
+import { SiteError } from '../site-record/site-owner.js';
 import { blockById, blockIsPresent } from './registry.js';
 import type { BlockPropDef, SurfaceBlockDef } from './registry-types.js';
 import type {

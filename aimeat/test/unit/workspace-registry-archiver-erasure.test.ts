@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The workspace registry of an organism names who archived a workspace (`archivedBy`,
- *   services/archive.ts). The name is inside the registry record, which stays when that person's account
+ *   services/archive/archive.ts). The name is inside the registry record, which stays when that person's account
  *   is erased, and the name is released for reuse. After an erasure every registry entry the person or an
  *   agent of theirs archived holds the erasure's pseudonym: the entry the organism takes over, the entry
  *   the organism held already, the entry in another member's registry record, and the entries of an
@@ -20,7 +20,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { setRegistryWorkspaceArchived } from '../../src/services/archive.js';
+import { setRegistryWorkspaceArchived } from '../../src/services/archive/archive.js';
 import { placeKeepsDepartedContent } from '../../src/services/workspace/place-held.js';
 import { organismNamespace } from '../../src/services/place/own-namespace.js';
 

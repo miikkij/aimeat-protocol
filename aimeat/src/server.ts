@@ -429,7 +429,7 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // When a response says the NODE broke, tell whoever runs the node — the user is never asked to
   // describe it. It wraps res.json, so it must be mounted before any route can answer, and it reads
   // the ENVELOPE rather than the status code: a 500 carrying a caller-error code is not a fault, and
-  // a fault answered with a 200 still is one. services/system-fault-report.ts decides what counts.
+  // a fault answered with a 200 still is one. services/schedule/system-fault-report.ts decides what counts.
   app.use(systemFaultReporter(config, storage));
   // Mounted AFTER the fault reporter, so its res.json wrapper runs first: the exception text of a
   // 500 goes to the log, and both the caller and the fault report get the sentence instead.

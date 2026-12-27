@@ -1293,9 +1293,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/incident-decisions.ts",
+    "from": "src/services/incident-acts/decisions.ts",
     "to": "src/services/workspace/operations/lost-workspaces.ts",
-    "unresolvedTo": "./workspace/operations/lost-workspaces.js",
+    "unresolvedTo": "../workspace/operations/lost-workspaces.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1307,9 +1307,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/incident-decisions.ts",
+    "from": "src/services/incident-acts/decisions.ts",
     "to": "src/services/workspace/operations/write-role-hold.ts",
-    "unresolvedTo": "./workspace/operations/write-role-hold.js",
+    "unresolvedTo": "../workspace/operations/write-role-hold.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -2912,37 +2912,6 @@
         "name": "src/services/schedule/remote-jobs.ts",
         "dependencyTypes": [
           "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "src/services/site.ts",
-    "to": "src/services/site/site-sync.ts",
-    "unresolvedTo": "./site/site-sync.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "no-circular-type-only"
-    },
-    "cycle": [
-      {
-        "name": "src/services/site/site-sync.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/services/site.ts",
-        "dependencyTypes": [
-          "local",
-          "type-only",
           "import"
         ]
       }

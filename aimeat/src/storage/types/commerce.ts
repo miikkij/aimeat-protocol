@@ -78,7 +78,7 @@ export interface MemoryRecord {
    * bulk read/search primitives (listMemory/listAllMemory/searchText/searchMemory/countMemory) by
    * default — so it drops out of every AI-facing material assembly — yet stays resolvable by key via
    * getMemory and findable via an explicit archive search (`archived: 'only'|'include'`). Default
-   * /absent = false (active). See src/services/archive.ts.
+   * /absent = false (active). See src/services/archive/archive.ts.
    */
   archived?: boolean;
   /** ISO timestamp the record was archived (set with `archived`). */

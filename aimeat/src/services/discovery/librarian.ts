@@ -70,7 +70,7 @@ import { organismKeysCarried } from '../classification/group-shares-classificati
 import { ownerScopeView } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { organismReadableRecords, type OrganismListCaller } from '../place/namespace-access.js';
-import { withoutFlagHiddenMemory } from '../moderation-flags.js';
+import { withoutFlagHiddenMemory } from '../moderation/flags.js';
 import { riskReaderOfContent, type RiskReader } from '../content/risk-read.js';
 import { heldRecords, keyHasQuery } from '../content/risk-titles.js';
 import { withoutHiddenToolManifests, type ManifestReader } from '../app-rights/tools-manifest-reach.js';
@@ -228,7 +228,7 @@ export async function librarianSearch(
     raw = await storage.searchText(opts.query, { ownerGaiis, keyPrefix: opts.keyPrefix, limit });
     ownersSearched = ownerGaiis.length;
   }
-  // A flag hides a record on review or on the threshold, not on its own (moderation-flags.ts, W2-9).
+  // A flag hides a record on review or on the threshold, not on its own (moderation/flags.ts, W2-9).
   const shownByFlags = new Set(await withoutFlagHiddenMemory({ storage, config }, raw.map(h => h.record)));
   raw = raw.filter(h => shownByFlags.has(h.record));
 

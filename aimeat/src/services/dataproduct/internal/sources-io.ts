@@ -51,7 +51,7 @@ import { waitExtensionRunSlot } from '../../extension-record/run-slots.js';
 import { unattendedActsFor } from '../../extension/acts-for-keep.js';
 import { extensionWallClockMs } from '../../extension-record/run-deadline.js';
 import { personalRowsFor } from '../../datapackage/personal-guard.js';
-import { resolveFileRef } from '../../file-refs.js';
+import { resolveFileRef } from '../../file-refs/file-refs.js';
 import { readerFor } from '../../classification/reader.js';
 import { fileTarget } from '../../classification/labels.js';
 import { readTable } from '../../table-file/read-bounded.js';

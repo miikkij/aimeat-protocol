@@ -54,7 +54,7 @@ import { accountConsentHolders, grantConsent, revokeConsent } from '../services/
 import { consentAuditOf, consentHolderOf, consentRecordFor, listConsentsFor } from '../services/consent/consent-read.js';
 import { createDataWalletService } from '../services/db/data-wallet-db-service.js';
 import { callerOf } from '../middleware/caller.js';
-import { consentCollectionMethod } from '../services/mydata-receipt.js';
+import { consentCollectionMethod } from '../services/consent-audit/mydata-receipt.js';
 import { auditWithin, groupConsentAudit } from '../services/consent/audit-groups.js';
 
 /** A query value that parses as a time, as ISO; anything else is absent. */

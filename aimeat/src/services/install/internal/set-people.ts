@@ -47,7 +47,7 @@ import { provisionOwner, emailHashOf, registrationRefusal, ProvisionEmailTakenEr
 import { deriveUniqueUsername } from '../../sso/external-login.js';
 import { addOrganismMember, InvitationError } from '../../invitations.js';
 import { createEmailInvitation } from '../../invitation/email.js';
-import { sendWelcomeLink } from '../../login-link.js';
+import { sendWelcomeLink } from '../../sign-in-mail/login-link.js';
 import type { InstallSet, InstallSetUser, WorkspaceRole, OrganismRole } from '../../install-set/set-spec.js';
 
 export type Refusal = { ok: false; status: number; code: string; message: string };
@@ -202,7 +202,7 @@ export async function ownerToWelcome(storage: Storage, config: AimeatConfig, own
 }
 
 /**
- * Mail each account this install created the welcome sign-in link (login-link.ts), once. `created`
+ * Mail each account this install created the welcome sign-in link (sign-in-mail/login-link.ts), once. `created`
  * and `welcomed` are the record's lists of emails; the ones mailed now are returned. An email that
  * could not be sent (this node sends no mail yet) stays unwelcomed, so applying the set again tries it.
  * `landing` is where one person's link opens, by email: the owner's goes to the set's landing app.

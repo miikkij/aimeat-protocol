@@ -1,5 +1,5 @@
 /**
- * @file src/services/passkeys.ts
+ * @file src/services/passkeys/passkeys.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Passkeys (WebAuthn): the four ceremonies, and the short-lived challenges that hold
@@ -36,6 +36,7 @@
  *   - PasskeyCeremony: what a caller gets back, and the refusal shape both doors render
  * @usage const r = await beginLogin(config, storage, 'alice');
  * @version-history
+ *   2026-12-27 — twoStepArmed moved to account-facts/two-step.ts (folder boundaries).
  *   2026-12-25 — A sign-in to an account whose home is another node is refused before the device is marked
  *     as used (services/owner/sign-in-refusal.ts; security review portion 53, C5).
  *   v1.5.1 — 2026-12-03 — PASSKEY_UNKNOWN and NO_PASSKEY name the Access and security page; "Account
@@ -62,12 +63,13 @@ import {
   generateRegistrationOptions, verifyRegistrationResponse,
   generateAuthenticationOptions, verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, GHIIRecord } from '../storage/interface.js';
-import type { PasskeyRecord } from '../storage/types/passkeys.js';
-import { logger } from '../utils/logger.js';
-import { oneTimeStore } from './ephemeral-claims.js';
-import { signInRefusalFor } from './owner/sign-in-refusal.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, GHIIRecord } from '../../storage/interface.js';
+import type { PasskeyRecord } from '../../storage/types/passkeys.js';
+import { logger } from '../../utils/logger.js';
+import { oneTimeStore } from '../ephemeral-claims.js';
+import { signInRefusalFor } from '../owner/sign-in-refusal.js';
+import { twoStepArmed } from '../account-facts/two-step.js';
 
 /** A ceremony lives one minute. Long enough for a fingerprint, short enough not to be a store. */
 const CHALLENGE_TTL_MS = 60_000;
@@ -117,15 +119,6 @@ function expectedOrigins(config: AimeatConfig): string[] {
 function disabled(config: AimeatConfig): PasskeyResult<never> | null {
   if (config.passkeyEnabled) return null;
   return { ok: false, status: 503, code: 'FEATURE_DISABLED', message: 'Passkeys are not enabled on this server.' };
-}
-
-/**
- * Does this account ask for two factors? The same test the password door applies before it asks for
- * a code (routes/ghii/register-login.ts): a confirmed setup with a secret behind it. A setup that was
- * started and never confirmed does not count there, so it does not count here.
- */
-export function twoStepArmed(account: Pick<GHIIRecord, 'totpEnabled' | 'totpSecret'> | null | undefined): boolean {
-  return !!account && account.totpEnabled === true && !!account.totpSecret;
 }
 
 /** The refusal for an answer without user verification, on an account that needs it. */

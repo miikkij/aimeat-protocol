@@ -30,7 +30,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { issueLoginLink, checkLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
+import { issueLoginLink, checkLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/sign-in-mail/login-link.js';
 import { setupTotp, totpConfigOf } from '../../src/services/sign-in/totp.js';
 import { registerWebVerifyRoutes } from '../../src/routes/ghii/web-verify.js';
 import { registerRegisterLoginRoutes } from '../../src/routes/ghii/register-login.js';

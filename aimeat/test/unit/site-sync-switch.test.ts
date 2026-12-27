@@ -18,7 +18,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { SiteService } from '../../src/services/site.js';
+import { SiteService } from '../../src/services/site/site.js';
 import { storeTemplateOp } from '../../src/services/site/template-ops.js';
 import { getSiteSyncState, startSiteSyncJob, triggerSiteSync } from '../../src/services/site/site-sync.js';
 

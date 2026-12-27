@@ -173,7 +173,7 @@ export class MemoryDbService {
       const replacedBytes = stagedBytes.get(key)
         ?? (existing ? Buffer.byteLength(JSON.stringify(existing.value ?? null), 'utf8') : 0);
       const projected = runningBytes - replacedBytes + valueBytes;
-      // An entry that adds nothing passes, also over the quota, as the single write's does (services/quota.ts).
+      // An entry that adds nothing passes, also over the quota, as the single write's does (services/quota/quota.ts).
       if (projected > runningBytes && projected > opts.quota.totalQuotaBytes) { results.push({ key, status: 'failed', reason: 'memory quota exceeded' }); continue; }
 
       staged.push({

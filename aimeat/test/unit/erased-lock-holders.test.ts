@@ -34,7 +34,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import {
     moveErasedLockHoldersOnce, lockHolderAccount, ERASED_LOCK_INCIDENT_TYPE, ERASED_LOCK_HOLDERS_KEY,
 } from '../../src/services/csm/erased-lock-holders.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { listSecurityIncidents, type SecurityIncidentValue } from '../../src/services/security-incident.js';
 import type { SchemaRecord, Storage } from '../../src/storage/interface.js';
 

@@ -1,5 +1,5 @@
 /**
- * @file src/services/federation/member-act/use-counter.ts
+ * @file src/services/federation-record/use-counter.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The morsels a forwarded call paced between this server and another one, counted per
@@ -10,7 +10,7 @@
  *   the hold to the member account for the call and takes back what the call left, so the morsels the
  *   call used were added on this server from nothing, the same as agent work a provider is credited
  *   for (federation_work_earned). They count against the other server's daily settlement ceiling
- *   (settlement-ceiling.ts), and the two servers compare them when they settle (work/settlement.ts).
+ *   (settlement/ceiling.ts), and the two servers compare them when they settle (work/settlement.ts).
  *   The wallet rows cannot give that number by a sum of positive amounts, so it is kept here.
  *
  *   `in` is what this server lent to the other server's people and they used; `out` is what this
@@ -27,8 +27,8 @@
  *   v1.1.0 — 2026-12-16 — Money per currency beside the morsels (addMoneyUse; federation phase A.3).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.2).
  */
-import type { Storage } from '../../../storage/interface.js';
-import { updateRecord } from '../../record-cas.js';
+import type { Storage } from '../../storage/interface.js';
+import { updateRecord } from '../record-cas.js';
 
 export const NS_USE = 'federation-settlement';
 const TAG = 'federation-use-counter';

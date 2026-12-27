@@ -8,7 +8,7 @@
  *   one button that posts the token back. POST /v1/ghii/magic-link/open, that press, spends
  *   the link, opens an owner session the way a Google or Entra sign-in does (refresh cookie, then the
  *   SPA boots signed in), and redirects to the place the link was asked from: the `redirect` it
- *   carries, when loginReturnTarget() (services/login-link.ts) accepts it here, on open, and the
+ *   carries, when loginReturnTarget() (services/sign-in-mail/login-link.ts) accepts it here, on open, and the
  *   node's front page otherwise. A refused link redirects to the front page with
  *   `auth_error=<CODE>`, the same query parameter the OAuth callback uses, whatever address it
  *   carries.
@@ -31,7 +31,7 @@
  *     so the page that asks for the press names the account (security review portion 55).
  *   2026-12-15 — A link for an account whose home is another node redirects with
  *     ?auth_error=SIGN_IN_AT_HOME and opens no session (services/owner/session.ts refuseSignIn; coherence C1).
- *   2026-12-15 — "TOTP armed" is asked with twoStepArmed (services/passkeys.ts), the one test, not written inline (coherence R13).
+ *   2026-12-15 — "TOTP armed" is asked with twoStepArmed (services/passkeys/passkeys.ts), the one test, not written inline (coherence R13).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.6.0 — 2026-12-01 — The GET checks the link and hands it to the front page's sign-in dialog;
  *     POST /v1/ghii/magic-link/open, a form post from that page, spends it and signs in. A POST
@@ -55,10 +55,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { signInRefusalOf } from '../../services/owner/session.js';
 import { establishForGhii } from '../../services/sso/external-login.js';
-import { checkLoginLink, loginReturnTarget, redeemLoginLink } from '../../services/login-link.js';
+import { checkLoginLink, loginReturnTarget, redeemLoginLink } from '../../services/sign-in-mail/login-link.js';
 import { startLinkSecondFactor, registerLoginLinkSecondFactorRoute } from './login-link-second-factor.js';
 import { twoStepCovers } from '../../services/sign-in/sign-in-policy.js';
-import { twoStepArmed } from '../../services/passkeys.js';
+import { twoStepArmed } from '../../services/account-facts/two-step.js';
 import { twoStepSetupRedirect } from './login-two-step.js';
 import { error, success } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';

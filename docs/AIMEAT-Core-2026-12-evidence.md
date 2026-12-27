@@ -190,7 +190,7 @@ The first count, on 2026-10-12 at `9902b6287` (node 3.26.1), was 209 requirement
 | DATA-22 | met | `aimeat/src/services/memory-bin/sweep.ts`; started at `aimeat/src/server-bootstrap/service-init.ts` (`initializeServices`) | |
 | DATA-23 | met | `aimeat/src/services/memory-bin/bin.ts` (`binRefusal`) | |
 | DATA-24 | met | `aimeat/src/storage/types/commerce.ts` (`MemoryRecord`); `aimeat/src/routes/memory/crud.ts` (the `GET /v1/memory` route) | |
-| DATA-25 | met | `aimeat/src/services/archive.ts` (`archiveTarget`, `unarchiveTarget`: `archivedRoot`) | |
+| DATA-25 | met | `aimeat/src/services/archive/archive.ts` (`archiveTarget`, `unarchiveTarget`: `archivedRoot`) | |
 | DATA-26 | met | 413 `QUOTA_EXCEEDED` at `aimeat/src/services/memory/ceilings.ts` (`memoryCeilings`), and at memory copy (`aimeat/src/routes/memory/bulk.ts`) since 2026-10-12 | Memory copy answered 429 until 2026-10-12. Not covered by a test that fills a quota. |
 | DATA-27 | partial | Deleted list uses the classification reader (the `GET /v1/memory/deleted` route in `aimeat/src/routes/memory/key.ts`) | Not verified that search applies classification to every result. |
 | DATA-28 | met | `aimeat/src/services/event-bus.ts` (`emitChange`, `isOwnerOnlyChange`, `emitRecordChange`); `aimeat/src/routes/sse.ts` (the `POST /v1/events/ticket` and `GET /v1/events` routes) | |

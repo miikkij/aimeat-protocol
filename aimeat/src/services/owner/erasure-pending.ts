@@ -41,7 +41,7 @@ import { logger } from '../../utils/logger.js';
 /** The record under `system@<nodeId>` that names what an erasure left: `<prefix><name>`. */
 export const ERASURE_PENDING_PREFIX = 'erasure.pending.';
 
-/** The Security page incident's type, which services/incident-decisions.ts dispatches on. */
+/** The Security page incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const ERASURE_NAME_INCIDENT_TYPE = 'erasure_name_reserved';
 
 /** What an erasure left to do for a name it keeps reserved. */

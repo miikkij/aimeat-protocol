@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What class of identity an id names, and whether that identity actually exists on THIS
  *   node. Two questions, one answer each, asked by every surface that takes an id from a caller: the
- *   address book (services/contacts.ts) and direct-message send (services/message/send.ts).
+ *   address book (services/contact/contacts.ts) and direct-message send (services/message/send.ts).
  *
  *   IT LIVES IN ITS OWN MODULE because those two cannot import each other — contacts reaches the
  *   outbound service, and the outbound service sends messages — and because the check had already
@@ -26,7 +26,7 @@
  *   const exists = await localIdentityExists(storage, config, recipientGhii);
  *   if (exists === false) return { ok: false, code: 'RECIPIENT_NOT_FOUND' };
  * @version-history
- *   v1.0.0 — 2026-09-06 — Extracted from services/contacts.ts so the send path can ask the same
+ *   v1.0.0 — 2026-09-06 — Extracted from services/contact/contacts.ts so the send path can ask the same
  *     question. aimeat_dm_send answered `delivered`, with a timestamp and a readable thread, for
  *     `<name>#<owner>@<node>` where the owner existed and the agent never had.
  *   v1.0.1 — 2026-09-26 — The account a local GHII names comes from localAccountName, the one cut of an

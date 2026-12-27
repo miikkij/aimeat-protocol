@@ -58,7 +58,7 @@ import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire
 import { errorOf, linkRefusal, sendWorkStep, stepOutcome } from './send.js';
 import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
 import { WORK_METADATA_MAX_BYTES } from '../../work-record/work-payload.js';
-import { withSettlementRoom } from '../../settlement-ceiling.js';
+import { withSettlementRoom } from '../../settlement/ceiling.js';
 import { forwardSpentToday, useBudgetOf } from '../member-act/pacing.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createMyDataReceiptService, consentCollectionMethod } from '../../src/services/mydata-receipt.js';
+import { createMyDataReceiptService, consentCollectionMethod } from '../../src/services/consent-audit/mydata-receipt.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { ConsentRecord } from '../../src/storage/interface.js';
 

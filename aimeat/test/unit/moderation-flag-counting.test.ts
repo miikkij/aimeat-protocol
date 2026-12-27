@@ -2,7 +2,7 @@
  * @file test/unit/moderation-flag-counting.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The two rules of services/moderation-flags.ts that decide what a flag changes for
+ * @description The two rules of services/moderation/flags.ts that decide what a flag changes for
  *   readers (secaudit2026oct31w2 round 10, W2-8 and W2-9):
  *     - activeReporterCount: one reporting account is one vote, whatever principals of it flagged
  *       (the owner session's bare name, its agents, its ecosystem apps); a visitor from another node
@@ -22,7 +22,7 @@ vi.mock('../../src/utils/logger.js', () => ({
     logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { activeReporterCount, reporterAccount, withoutFlagHiddenMemory } from '../../src/services/moderation-flags.js';
+import { activeReporterCount, reporterAccount, withoutFlagHiddenMemory } from '../../src/services/moderation/flags.js';
 import type { Storage, FlagRecord } from '../../src/storage/interface.js';
 
 const NODE = 'aimeat-unit-001-flagcount';

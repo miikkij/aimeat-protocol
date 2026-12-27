@@ -29,7 +29,7 @@
  *   2026-12-15 — POST /v1/ghii with an address another account proved answers 201 as a fresh
  *     registration does, in place of 409 EMAIL_TAKEN, which told anyone whether the address has an
  *     account. The account is made without the address, and the address holder is mailed a sign-in
- *     link (services/email/verification-start.ts startRegistrationAddress; F-fb2e87eb74).
+ *     link (services/sign-in-mail/verification-start.ts startRegistrationAddress; F-fb2e87eb74).
  *   2026-12-13 — A federated sign-in sends the password to the home node only inside the window
  *     config/federation.ts names (passwordRelayAllowed): with a home peer on 4.7.0 or newer, and
  *     with every peer from 4.8.0, POST /v1/ghii/login answers 409 FEDERATED_SIGN_IN_AT_HOME with
@@ -129,13 +129,13 @@ import { logger } from '../../utils/logger.js';
 import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { GhiiRegistrationSchema, GhiiLoginSchema, validateBody } from '../../models/schemas.js';
 import { findCodeKeyInvitation } from '../../services/owner/code-key-lookup.js';
-import { resolveOwnerByVerifiedEmail } from '../../services/contacts.js';
+import { resolveOwnerByVerifiedEmail } from '../../services/contact-record/verified-email.js';
 import { parseLoginIdentifier, readAccountName, remoteNameRefusal } from '../../utils/login-identifier.js';
-import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
+import { registrationAddressHolder, startRegistrationAddress } from '../../services/sign-in-mail/verification-start.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
 import { passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal, twoStepCovers } from '../../services/sign-in/sign-in-policy.js';
-import { twoStepArmed } from '../../services/passkeys.js';
+import { twoStepArmed } from '../../services/account-facts/two-step.js';
 import { twoStepSetupAnswer } from './login-two-step.js';
 import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
 import { roleCallsFor } from '../../services/federation/network/role-calls.js';

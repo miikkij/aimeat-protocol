@@ -24,7 +24,7 @@ import { NS_SEEN, forgetVisitsLastSeenBefore } from '../../src/services/app-memb
 import { appKeySegment, listAppRecords } from '../../src/services/app-record/record-keys.js';
 import { entitlementsOfAccount } from '../../src/services/entitlement/erasure.js';
 import { NS_ENTITLEMENT } from '../../src/services/metered/entitlements.js';
-import { liveOwnersUnder } from '../../src/services/archive.js';
+import { liveOwnersUnder } from '../../src/services/archive/archive.js';
 import { binnedDocumentsBefore, dropThreadsOfPurgedDocuments } from '../../src/services/place/document-purge.js';
 import { binnedRowsBefore } from '../../src/services/content/risk-bin.js';
 import { isInMemoryBin } from '../../src/services/content-risk/risk-keys.js';

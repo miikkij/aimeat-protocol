@@ -29,7 +29,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
 import { validateOwnerName } from '../../utils/gaii.js';
-import { issueLoginLink } from '../login-link.js';
+import { issueLoginLink } from '../sign-in-mail/login-link.js';
 
 /** How long a handed-over link opens: long enough for a thank-you page to be read, short enough to be worthless once it is not. */
 export const HANDOVER_LINK_TTL_MS = 10 * 60 * 1000;

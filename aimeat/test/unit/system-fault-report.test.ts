@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-08-16 — Initial.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { FAULT_CODES, SYSTEM_FAULT_REPLY } from '../../src/services/system-fault-report.js';
+import { FAULT_CODES, SYSTEM_FAULT_REPLY } from '../../src/services/schedule/system-fault-report.js';
 import { systemFaultReporter } from '../../src/middleware/system-fault.js';
 
 /**

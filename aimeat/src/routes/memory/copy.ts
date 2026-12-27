@@ -20,7 +20,7 @@
  *     counts against the key limit (413), and a crew definition only under its agent (403; security
  *     review portion 72, coherence C4).
  *   2026-12-26 — A copy onto a key of a kept skill version is measured with those versions counted
- *     (services/quota.ts heldBytesFor; Jouni, 2026-12-26).
+ *     (services/quota/quota.ts heldBytesFor; Jouni, 2026-12-26).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
@@ -84,7 +84,7 @@ import { provenanceForCopy } from '../../services/ai/provenance-copy.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { recordMemoryTouch } from '../../services/value/write-tally-buffer.js';
-import { checkMemoryQuota, heldBytesFor } from '../../services/quota.js';
+import { checkMemoryQuota, heldBytesFor } from '../../services/quota/quota.js';
 import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
@@ -102,7 +102,7 @@ import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from 
 import { decisionToolRefusal } from '../../services/app-tools-record/decision-binding.js';
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
 import { misdirectedCrewKey } from '../../services/crews-record/def-envelope.js';
-import { isKeyArchived, RECORD_ARCHIVED } from '../../services/archive.js';
+import { isKeyArchived, RECORD_ARCHIVED } from '../../services/archive-record/state.js';
 import { undeclaredSpaceForKey } from '../../services/place/undeclared-space.js';
 import { heldEchoRefusal, withoutRiskMark } from '../../services/content-risk/risk-echo.js';
 import { newKeyRefusal } from '../../services/memory/ceilings.js';
@@ -242,7 +242,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
 
     const sourceBytes = Buffer.byteLength(JSON.stringify(sourceRecord.value), 'utf8');
     // A copy over a record of the caller's own replaces it, so only the difference counts, and one that
-    // adds past the quota is refused, as every memory write is (services/quota.ts).
+    // adds past the quota is refused, as every memory write is (services/quota/quota.ts).
     const existing = await storage.getMemory(callerGaii, key);
     if (existing?.archived) { res.status(409).json(error(config.nodeId, 'ARCHIVED', RECORD_ARCHIVED)); return; }
     // A new key counts against the key limit. The value may be larger than one memory value: a copied

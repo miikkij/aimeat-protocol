@@ -19,7 +19,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { SiteError, SiteService } from '../../src/services/site.js';
+import { SiteService } from '../../src/services/site/site.js';
+import { SiteError } from '../../src/services/site-record/site-owner.js';
 import { SurfaceLayoutService, layoutKey, freeformKey, isReservedSurfaceKey } from '../../src/services/surface-layout/service.js';
 import { defaultLayout } from '../../src/services/surface-layout/registry.js';
 

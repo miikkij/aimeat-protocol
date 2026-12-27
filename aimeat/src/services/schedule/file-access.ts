@@ -28,7 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { readerForCaller } from '../classification/reader.js';
-import { resolveFileRef, type FileRefAccessor } from '../file-refs.js';
+import { resolveFileRef, type FileRefAccessor } from '../file-refs/file-refs.js';
 import { scheduleActor } from './actor.js';
 
 /** The refusal shape services/schedule/write.ts answers with, without its `ok: false`. */

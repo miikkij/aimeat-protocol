@@ -12,9 +12,9 @@
  *
  * @version-history
  *   2026-12-23 — A tracking code belongs to the node that sent it: one that carries another node's id is refused, and two
- *     peers with the same code are both credited (services/federation/settle-code.ts). A code has a longest
+ *     peers with the same code are both credited (services/federation-record/settle-code.ts). A code has a longest
  *     length, on both routes (security review portion 43, F-8b7cb52944, F-707d1268a3).
- *   2026-12-15 — The one-at-a-time section around the ceiling is withSettlementRoom (services/settlement-ceiling.ts), shared
+ *   2026-12-15 — The one-at-a-time section around the ceiling is withSettlementRoom (services/settlement/ceiling.ts), shared
  *     with the deliveries of work another server asked for (change-prover run of federation phase 5.3).
  *   2026-12-14 — POST /v1/federation/settle/outbound debits the calling operator's own account and
  *     writes a federation_settlement_out row before it sends, returns the morsels when the peer
@@ -66,11 +66,11 @@ import { sendOutboundSettlement } from '../services/federation/settle-outbound.j
 import type { RouteManifest } from '../types/route-manifest.js';
 import { buildHopSigningMessage, computeRelayFeeDistribution } from '../types/route-manifest.js';
 import type { RelayFeeDistribution } from '../types/route-manifest.js';
-import { SETTLEMENT_CODE_MAX, OUTBOUND_CODE_MAX, otherNodeOfCode, settlementLedgerCode, peerText } from '../services/federation/settle-code.js';
+import { SETTLEMENT_CODE_MAX, OUTBOUND_CODE_MAX, otherNodeOfCode, settlementLedgerCode, peerText } from '../services/federation-record/settle-code.js';
 import { emitChange } from '../services/event-bus.js';
 import { NONCE_WINDOW_MS } from '../services/request/nonce.js';
 import { isUniqueViolation } from './agent-tasks/dedupe.js';
-import { settlementRoom, recordRefusedSettlement, settlementRefusalMessage, withSettlementRoom } from '../services/settlement-ceiling.js';
+import { settlementRoom, recordRefusedSettlement, settlementRefusalMessage, withSettlementRoom } from '../services/settlement/ceiling.js';
 
 /** Thrown inside the settlement transaction when the credited identity is not on this node, to roll the ledger row back. */
 class NoSuchAccount extends Error {}
@@ -150,7 +150,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
             return;
         }
 
-        // A code belongs to the node that sent it (services/federation/settle-code.ts).
+        // A code belongs to the node that sent it (services/federation-record/settle-code.ts).
         const code = String(tracking_code);
         if (code.length > SETTLEMENT_CODE_MAX) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `tracking_code is at most ${SETTLEMENT_CODE_MAX} characters.`));
@@ -234,7 +234,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
             }
         }
 
-        // The daily ceiling on what a peer's settlements add (services/settlement-ceiling.ts; ruling 3 of
+        // The daily ceiling on what a peer's settlements add (services/settlement/ceiling.ts; ruling 3 of
         // 2026-10-31, secaudit2026oct31w2 round 10): the room is read and the credit written one
         // settlement at a time in this process, so two that arrive together cannot both take the last
         // of it. A refusal credits nothing, leaves the tracking code unused, and is recorded and told.

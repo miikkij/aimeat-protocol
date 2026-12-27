@@ -5,7 +5,7 @@
  * @description How much the bin of deleted records may hold beside the quota.
  *
  *   A delete makes room at once: what lies in the bin does not count in what a write is measured against
- *   (services/quota.ts). Without a bound of its own, writing and deleting in turn kept many times the
+ *   (services/quota/quota.ts). Without a bound of its own, writing and deleting in turn kept many times the
  *   quota on the node, each of it ready to be put back (security review portion 34, change-prover). So an
  *   account's live records and its bin together hold at most two quotas. A write that passes that
  *   removes the oldest deleted records for good, once it is made: a write that was refused, or that added

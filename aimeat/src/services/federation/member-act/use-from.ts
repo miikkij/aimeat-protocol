@@ -23,7 +23,7 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { updateRecord } from '../../record-cas.js';
-import { utcDayOf } from './use-counter.js';
+import { utcDayOf } from '../../federation-record/use-counter.js';
 
 /** One home server's calls on one offering. */
 export interface UseFrom { calls: number; networks: string[] }

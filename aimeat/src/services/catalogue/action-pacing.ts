@@ -1,5 +1,5 @@
 /**
- * @file src/services/action-pacing.ts
+ * @file src/services/catalogue/action-pacing.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An action's pacing amount on every route that reads, writes or federates it. Ruling
@@ -15,11 +15,11 @@
  *   v1.1.0 — 2026-12-25 — The version question is gone: base_morsels is refused, and no response mirrors it.
  *   v1.0.0 — 2026-10-11 — Initial (wish-tarjouksella-rahahinta-ja-tahdistus-morselhinnat-tahdistukse).
  */
-import type { AimeatConfig } from '../config.js';
-import type { ActionRecord } from '../storage/interface.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
-import { resolvePacingToll } from './metered/settlement.js';
-import { TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
+import type { AimeatConfig } from '../../config.js';
+import type { ActionRecord } from '../../storage/interface.js';
+import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
+import { resolvePacingToll } from '../metered/settlement.js';
+import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
 
 /** The `pricing` object a REST client sends for an action. */
 export interface ActionPricingInput {

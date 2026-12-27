@@ -50,7 +50,7 @@ vi.mock('../../src/services/federation/member-act/wire.js', async (orig) => ({ .
 
 const { forwardToolCall } = await import('../../src/services/federation-acts/forward.js');
 const { USE_BUDGET_KEY } = await import('../../src/services/federation/member-act/pacing.js');
-const { utcDayOf } = await import('../../src/services/federation/member-act/use-counter.js');
+const { utcDayOf } = await import('../../src/services/federation-record/use-counter.js');
 const { updateRecord } = await import('../../src/services/record-cas.js');
 
 const SQLITE_PATH = `./test/.money-room-${process.pid}.db`;

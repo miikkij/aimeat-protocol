@@ -26,7 +26,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
-import { archiveTarget } from '../../src/services/archive.js';
+import { archiveTarget } from '../../src/services/archive/archive.js';
 
 requirePostgresWhenAsked('organism-unarchive-other-members');
 

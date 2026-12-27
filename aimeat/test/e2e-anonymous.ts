@@ -309,7 +309,7 @@ await test('POST /v1/docsign/validate with a stored file: the minted token is 40
 });
 
 // ─── Phase 3c: A members file over MCP aimeat_storage_download ───
-// secaudit2026oct22, services/file-refs.ts resolveFileRef members-tier-admits-anonymous-identity.
+// secaudit2026oct22, services/file-refs/file-refs.ts resolveFileRef members-tier-admits-anonymous-identity.
 // `members` means everyone with an account on this node. authorizeRead() allows the tier for any
 // accessor and leaves the anonymous check to its caller; GET /v1/pub makes it, resolveFileRef did not,
 // so the shared anonymous token read another owner's members file through the MCP download tool.

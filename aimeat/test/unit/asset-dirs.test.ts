@@ -10,6 +10,7 @@
  *   fails on the candidate list this replaced.
  * @usage pnpm test -- asset-dirs
  * @version-history
+ *   2026-12-27 — The front page finds the SPA shell from services/site/.
  *   2026-12-27 — The two services that read a shipped file by a path from their own folder find it.
  *   2026-12-26 — Every caller in src/ passes a folder one level under src/.
  *   v1.0.0 -- 2026-09-08 -- Initial, with the four layouts.
@@ -21,6 +22,10 @@ import { dirname, join, normalize, relative, sep } from 'node:path';
 import { assetDirCandidates, resolveAssetDir } from '../../src/server-bootstrap/asset-dirs.js';
 import { readSeed } from '../../src/services/ai-catalog/store.js';
 import { csmTemplates } from '../../src/services/csm/csm-service.js';
+import { SiteService } from '../../src/services/site/site.js';
+import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import type { Storage } from '../../src/storage/interface.js';
+import { loadConfig } from '../../src/config.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aimeat-asset-dirs-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -123,5 +128,10 @@ describe('a service that reads a shipped file by a path from its own folder', ()
 
     it('finds the CSM examples', () => {
         expect(csmTemplates().map(t => t.type)).toContain('auction');
+    });
+
+    it('finds the SPA shell for a front page without a template', async () => {
+        const site = new SiteService(loadConfig().config, new SqliteStorage(':memory:') as unknown as Storage);
+        expect(await site.getPortalHtml(undefined, undefined, undefined)).toContain('type="importmap"');
     });
 });

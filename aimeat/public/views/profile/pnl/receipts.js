@@ -44,7 +44,7 @@ function euros(minor) {
 /** A booking date is a calendar day, the same day for everybody, so it is read in UTC. */
 const day = (iso) => formatDate(`${iso}T12:00:00Z`, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-/** A file reference is "<holder>/<key>" when it is not the person's own (services/file-refs.ts parseFileRef). */
+/** A file reference is "<holder>/<key>" when it is not the person's own (services/file-refs/file-refs.ts parseFileRef). */
 function fileOf(ref) {
   const slash = ref.indexOf('/');
   const holder = slash > 0 && ref.slice(0, slash).includes('@') ? ref.slice(0, slash) : '';

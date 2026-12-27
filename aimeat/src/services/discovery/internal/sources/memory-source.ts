@@ -98,7 +98,7 @@ import { shownMemoryValue } from '../../../secret/records.js';
 import { withheldFrom } from '../../../notifications/withheld.js';
 import { appIdFromToolsKey } from '../../../../models/app-tool-schemas.js';
 import type { DiscoveryPlace } from '../../types.js';
-import { withoutFlagHiddenMemory } from '../../../moderation-flags.js';
+import { withoutFlagHiddenMemory } from '../../../moderation/flags.js';
 import { isPublicActivityRecord } from '../../../activity/public-activity.js';
 import { withoutHiddenAgents } from '../../../known/agent-records.js';
 import { withoutHiddenToolManifests } from '../../../app-rights/tools-manifest-reach.js';
@@ -371,7 +371,7 @@ async function enumerateShared(storage: Storage, config: AimeatConfig, ctx: Disc
       const { items } = await storage.listAllMemory({ prefix, limit });
       pairs = items.map(rec => ({ rec, score: 0 }));
     }
-    // A flag hides a record on review or on the threshold, not on its own (moderation-flags.ts, W2-9).
+    // A flag hides a record on review or on the threshold, not on its own (moderation/flags.ts, W2-9).
     const shownRecs = new Set(await withoutFlagHiddenMemory({ storage, config }, pairs.map(p => p.rec)));
     pairs = pairs.filter(p => shownRecs.has(p.rec));
 
@@ -446,7 +446,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
         hits = pages.flatMap(p => p.items).map(rec => toMemHit(rec, 0));
       }
       // A flag hides a record on review or on the threshold, not on its own, and a dismissed flag
-      // stops counting (moderation-flags.ts withoutFlagHiddenMemory, W2-9). Every scope reads it.
+      // stops counting (moderation/flags.ts withoutFlagHiddenMemory, W2-9). Every scope reads it.
       hits = await withoutFlagHiddenMemory({ storage, config }, hits);
 
       let candidates = hits.filter(h => !isOwnedElsewhere(h.key, h.tags) && !isCopyOrMeta(h.key) && !isPublicActivityRecord(h, config.nodeId));

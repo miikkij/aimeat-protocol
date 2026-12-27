@@ -46,7 +46,7 @@ import { ActionPublishSchema, ActionUpdateSchema, validateBody } from '../models
 import { JSON_MAX_CHARS, jsonGrownOverLimit } from '../models/input-limits.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
-import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
+import { actionPricingFromRequest, presentActionPricing } from '../services/catalogue/action-pacing.js';
 import { callerOf } from '../middleware/caller.js';
 import { seesAction } from '../services/cortex/action-reach.js';
 

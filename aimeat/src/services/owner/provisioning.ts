@@ -80,7 +80,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, GHIIRecord, OwnerRecord } from '../../storage/interface.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
-import { promoteContactsForVerifiedEmail } from '../contacts.js';
+import { promoteContactsForVerifiedEmail } from '../contact-record/verified-email.js';
 import { applyAppInvitesForVerifiedEmail } from '../app/member-invites.js';
 import { executeHooks } from '../hooks/hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';

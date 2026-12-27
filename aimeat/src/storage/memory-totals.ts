@@ -48,7 +48,7 @@ export const MEMORY_COUNT_EXCLUDED_PREFIXES: readonly string[] = ['commerce.ucp.
  * (services/skill/refs.ts versionKey and wsVersionKey). Ten kept versions made one skill eleven times its
  * own size in the memory quota (Jouni, 2026-12-26). They have a bound of their own: SKILL_STORE_BYTES
  * (services/skills.ts) for a publish, and the memory quota for any other write to such a key
- * (services/quota.ts heldBytesFor).
+ * (services/quota/quota.ts heldBytesFor).
  *
  * `*` stands for any run of characters. `except` keeps a file of a skill whose name contains
  * `.versions.` in the total: a skill's name, an organism's id and a workspace's id contain no dot.

@@ -1,5 +1,5 @@
 /**
- * @file quota.ts
+ * @file quota/quota.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Quota enforcement — RFC §8.2, §8.4, §5.7.4
@@ -20,6 +20,8 @@
  * the same moment do not both take the last room, and the bin of deleted records has a bound.
  *
  * @version-history
+ *   2026-12-27 — getStorageTotalBytes, totalFileBytes, countedFileBytes moved to
+ *     file-store/used-bytes.ts (folder boundaries).
  *   2026-12-26 — The kept versions of published skills are outside the memory quota; heldBytesFor counts
  *     them for a write to such a key (Jouni, 2026-12-26; security review portion 81).
  *   2026-12-26 — Archived memory is outside the memory quota on both providers (Jouni, 2026-12-26).
@@ -34,7 +36,7 @@
  *     stored yet count toward the projected total, while the store's own size test reads this file
  *     alone (ctx.files.write through the shared write, security review portion 26, FY3).
  *   2026-12-08 — A file of an app's own space (`app:<appId>`) meets the app space limits
- *     (services/app-space/quota.ts), and chargeOverage bills the app's owner, never the space.
+ *     (services/quota/app-space.ts), and chargeOverage bills the app's owner, never the space.
  *   2026-11-08 — checkStorageQuota takes the file's media type: a small file the person's store does
  *     not take stays in the database and counts toward the node's quota (store-takes.ts).
  *   2026-11-04 — checkMemoryQuota takes the byte total its caller already read (codebase analysis
@@ -54,14 +56,15 @@
  *     extension ctx.memory.set respects the per-value-size + per-key-count limits.
  */
 
-import type { AimeatConfig } from '../config.js';
-import type { Storage, StorageFileRecord } from '../storage/interface.js';
-import { isSkillVersionKey } from '../storage/memory-totals.js';
-import { checkMemoryQuotaAlarm } from './quota-alarm.js';
-import { writesToOwnStore } from './file-store/file-store-resolver.js';
-import { parseAppSpaceOwner } from '../utils/app-id.js';
-import { checkAppSpaceQuota } from './app-space/quota.js';
-import { quotaFullWords } from './quota/full-words.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { isSkillVersionKey } from '../../storage/memory-totals.js';
+import { checkMemoryQuotaAlarm } from './alarm.js';
+import { writesToOwnStore } from '../file-store/file-store-resolver.js';
+import { parseAppSpaceOwner } from '../../utils/app-id.js';
+import { checkAppSpaceQuota } from './app-space.js';
+import { quotaFullWords } from './full-words.js';
+import { totalFileBytes, countedFileBytes } from '../file-store/used-bytes.js';
 
 const MB = 1024 * 1024;
 
@@ -83,21 +86,6 @@ export async function getMemoryTotalBytes(storage: Storage, gaii: string): Promi
 export async function heldBytesFor(storage: Storage, gaii: string, keys: readonly string[], keptTotal?: number): Promise<number> {
     const bytes = keptTotal ?? await getMemoryTotalBytes(storage, gaii);
     return keys.some(isSkillVersionKey) ? bytes + await storage.skillVersionBytes(gaii) : bytes;
-}
-
-/** Calculate total storage file size for an agent (sum of file.size). A file kept in the storage its
- *  owner connected (`owner:` reference) is kept at their expense and is not counted. */
-export async function getStorageTotalBytes(storage: Storage, gaii: string): Promise<number> {
-    return totalFileBytes(await storage.listStorageFiles(gaii));
-}
-
-const totalFileBytes = (files: Array<Pick<StorageFileRecord, 'size' | 'blobRef'>>): number =>
-    files.reduce((total, f) => total + countedFileBytes(f), 0);
-
-/** What one stored file uses of its owner's storage quota: its size, or nothing for no file and for
- *  one kept in the storage its owner connected. */
-function countedFileBytes(file: Pick<StorageFileRecord, 'size' | 'blobRef'> | null | undefined): number {
-    return !file || file.blobRef?.startsWith('owner:') ? 0 : file.size;
 }
 
 /**

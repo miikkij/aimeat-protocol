@@ -8,7 +8,7 @@
  *   step fails again, the name stays reserved and a new incident names what is still left.
  *
  *   An action of an incident entry (services/incident/incident-entries.ts EntryActor), reached through
- *   services/incident-decisions.ts by the route POST /v1/admin/security/incidents/:id/resolve, the MCP
+ *   services/incident-acts/decisions.ts by the route POST /v1/admin/security/incidents/:id/resolve, the MCP
  *   tool aimeat_admin_incident_resolve and its CLI twin, and by the Security page. Operator only.
  *
  *   It never erases an account: when the name is held by anything other than the reservation (a person

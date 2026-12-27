@@ -32,7 +32,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { reportErasureLeftoverSchedulesOnce, ERASURE_LEFTOVER_INCIDENT_TYPE, ERASURE_LEFTOVER_SCHEDULES_KEY } from '../../src/services/incident/erasure-leftover-schedules.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { listSecurityIncidents, type SecurityIncidentValue } from '../../src/services/security-incident.js';
 import type { ScheduledJobRecord, Storage } from '../../src/storage/interface.js';
 

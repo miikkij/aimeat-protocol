@@ -41,7 +41,7 @@ import { emitChange } from '../services/event-bus.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { rateLimit } from '../middleware/rate-limit.js';
-import { beginRegistration, finishRegistration, beginLogin, finishLogin } from '../services/passkeys.js';
+import { beginRegistration, finishRegistration, beginLogin, finishLogin } from '../services/passkeys/passkeys.js';
 import { completeOwnerLogin } from './ghii/owner-session.js';
 import { SIGN_OUT_EVERYWHERE, signOutEverywhereAction } from './ghii/sign-out-offer.js';
 import type { PasskeyRecord } from '../storage/types/passkeys.js';

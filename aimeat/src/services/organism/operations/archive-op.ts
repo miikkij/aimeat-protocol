@@ -10,7 +10,7 @@
  *   answers 'member' for a principal listed among the organism's own agents, so an attached agent is
  *   refused even when its owner is the creator; the target is valid for its level; a record or space
  *   of a fenced record space is archived for an agent only through one of the extensions it names
- *   (services/place/fenced-space.ts); then the archive itself (services/archive.ts), the organisms change
+ *   (services/place/fenced-space.ts); then the archive itself (services/archive/archive.ts), the organisms change
  *   event, and the organism timeline entry (services/structure/snapshot.ts).
  *
  *   The MCP tool decided the role from the owner's membership row alone and wrote no timeline entry
@@ -39,7 +39,8 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { archiveTarget, unarchiveTarget, archiveRoleOf, archivedOwnersUnder, liveOwnersUnder, type ArchiveLevel } from '../../archive.js';
+import { archiveTarget, unarchiveTarget, archivedOwnersUnder, liveOwnersUnder } from '../../archive/archive.js';
+import { archiveRoleOf, type ArchiveLevel } from '../../archive-record/state.js';
 import { validateArchiveTarget } from '../../place/archive-target.js';
 import { archiveWithinCeiling, flipWithinCeilings } from '../../memory/ceilings.js';
 import { archiveFenceTarget, fencedSpaceRefusal } from '../../place/fenced-space.js';
@@ -72,7 +73,7 @@ export async function organismArchiveOp(
   const { storage, config } = deps;
   const organism = await storage.getOrganism(organismId);
   if (!organism) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
-  // The rule ctx.workspace.archiveRecords asks too (services/archive.ts archiveRoleOf).
+  // The rule ctx.workspace.archiveRecords asks too (services/archive/archive.ts archiveRoleOf).
   const role = await archiveRoleOf(storage, organism, { principal: caller.principal, ownerName: caller.ownerName });
   if (role !== 'creator' && role !== 'admin') {
     return { ok: false, status: 403, code: 'ACCESS_DENIED', message: `Only the creator or an admin can ${mode} organism content` };

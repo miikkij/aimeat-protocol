@@ -103,7 +103,7 @@ export interface AgentRuntimeSource {
    * Where the crew's model calls go: `node` when they go through this node's /v1/llm with the agent's
    * own token (the node then picks the key: the agent's own, the owner's own, then the node's), or
    * `machine` when the crew calls its provider itself with a key on the machine that runs it. Absent
-   * means the runtime has not said. services/own-key-coverage.ts reads it (2026-10-02).
+   * means the runtime has not said. services/ai/own-key-coverage.ts reads it (2026-10-02).
    * `local` when the model runs on the machine that runs the crew and no prompt leaves it: the one
    * value that lets the agent read content whose label refuses an outside model (2026-10-23, plan
    * doc-mvlftkh9zmc9 C3.4). The node records the claim and cannot check it.

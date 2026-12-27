@@ -26,7 +26,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
     const quiet: unknown = new Proxy({}, { get: () => () => quiet });
     return { ...real, logger: quiet };
 });
-vi.mock('../../src/services/system-fault-report.js', () => ({ reportJobFault: vi.fn(async () => {}) }));
+vi.mock('../../src/services/schedule/system-fault-report.js', () => ({ reportJobFault: vi.fn(async () => {}) }));
 
 // The refinery batch itself is replaced: each call returns a promise the test settles, or never does.
 const batches: Array<{ run: { status: string }; resolve: (v: unknown) => void }> = [];

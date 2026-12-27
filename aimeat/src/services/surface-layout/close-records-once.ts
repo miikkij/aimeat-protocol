@@ -24,7 +24,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { UNCHANGED, updateMemoryRecord } from '../record-cas.js';
-import { SITE_OWNER_GAII } from '../site.js';
+import { SITE_OWNER_GAII } from '../site-record/site-owner.js';
 import { LAYOUT_KEY_PREFIX } from './keys.js';
 import { SurfaceLayoutService } from './service.js';
 

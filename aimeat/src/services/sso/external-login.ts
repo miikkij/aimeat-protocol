@@ -86,7 +86,7 @@ import { emitChange } from '../event-bus.js';
 import { accountNameRefusal, accountNameTaken } from '../account-name/account-name.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { safeRedirectPath } from '../../utils/same-origin-path.js';
-import { twoStepArmed } from '../passkeys.js';
+import { twoStepArmed } from '../account-facts/two-step.js';
 import { logger } from '../../utils/logger.js';
 import { cookieSecure, cookieValue } from '../../utils/cookies.js';
 import { readAccountName } from '../../utils/login-identifier.js';

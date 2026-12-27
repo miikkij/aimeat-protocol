@@ -1,6 +1,6 @@
 # 09 Hardening guide
 
-> Checked against AIMEAT node 4.9.0 (commit daa9eb679) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 143cbec59) on 2026-12-27. Maintained with the code: see the README for how.
 
 This page is the hardening checklist for the sysadmin and the security officer who take a node into production. Its section 0 holds the node-level items every deployment runs first (they were the separate security deployment checklist until 2026-12-11); the order of the whole go-live is [00 Go-live checklist](00-go-live-checklist.md), and the proxy, TLS and health-check detail is in [Production deployment](../operations/production-deployment.md). This page adds the decisions an organisation makes on top of those, and says for each item whether the shipped default already does it or the operator must change something. The reasons behind each default are in [07 Security](07-security.md); the threats they answer are in [08 Threat model](08-threat-model.md).
 
@@ -103,7 +103,7 @@ Marks used below:
 
 ## Limits
 
-- The emailed sign-in link has no node-wide switch; `AIMEAT_PASSWORD_SIGN_IN=off` leaves it on (`aimeat/src/services/login-link.ts`).
+- The emailed sign-in link has no node-wide switch; `AIMEAT_PASSWORD_SIGN_IN=off` leaves it on (`aimeat/src/services/sign-in-mail/login-link.ts`).
 - A passkey or an IdP sign-in satisfies required two-step sign-in without the node's TOTP code, by design; on the IdP path MFA is the IdP's (`aimeat/src/services/sign-in/sign-in-policy.ts`).
 - The node has no outbound proxy setting; egress is controlled only by firewall destinations.
 - The shipped systemd unit does not set `NODE_ENV=production`, so its log is coloured text, not JSON, until the operator adds it.

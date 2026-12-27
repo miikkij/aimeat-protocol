@@ -18,7 +18,7 @@ vi.mock('../../src/services/operators.js', () => ({
 }));
 
 const { systemFaultReporter } = await import('../../src/middleware/system-fault.js');
-const { reportSystemFault } = await import('../../src/services/system-fault-report.js');
+const { reportSystemFault } = await import('../../src/services/schedule/system-fault-report.js');
 
 const deps = { config: { nodeId: 'unit-node' } as never, storage: {} as never };
 
@@ -63,7 +63,7 @@ describe('the once-an-hour memory', () => {
     beforeEach(() => { sent.length = 0; });
 
     it('keeps a bounded number of keys and still reports a new fault', async () => {
-        const mod = await import('../../src/services/system-fault-report.js');
+        const mod = await import('../../src/services/schedule/system-fault-report.js');
         for (let n = 0; n < mod.SEEN_MAX + 50; n++) {
             await reportSystemFault(deps, { code: 'INTERNAL_ERROR', route: `/v1/bound-${n}`, method: 'GET' });
         }

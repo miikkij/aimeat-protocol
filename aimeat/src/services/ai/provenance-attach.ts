@@ -25,7 +25,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { ecoMayWriteKey } from '../ecosystem-record/access.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
-import { isKeyArchived } from '../archive.js';
+import { isKeyArchived } from '../archive-record/state.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { canonicalJson, documentContentBytes, memoryContentHashes } from '../../utils/memory-content.js';

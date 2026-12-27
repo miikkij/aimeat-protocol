@@ -1,5 +1,5 @@
 /**
- * @file src/services/incident-decisions.ts
+ * @file src/services/incident-acts/decisions.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The operator's decision on one case of a Security page incident, whatever kind of case
@@ -51,28 +51,28 @@
  *   v1.0.0 — 2026-10-18 — Initial: the dispatch moved out of the route and the MCP tool when the
  *     offered default caps became a second kind of case (plan doc-mvdipuyqraas, L5.1).
  */
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { findSecurityIncident } from './security-incident.js';
-import { resolveHeldName } from './account-name/held-account-names.js';
-import { DEFAULT_CAPS_INCIDENT_TYPE, decideDefaultCap } from './classification/default-caps.js';
-import { decideIncidentEntry } from './incident/incident-entries.js';
-import { ANONYMOUS_RECORDS_INCIDENT_TYPE, clearAnonymousRecord } from './incident/anonymous-principal-records.js';
-import { ERASURE_LEFTOVER_INCIDENT_TYPE, deleteLeftoverSchedule } from './incident/erasure-leftover-schedules.js';
-import { SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE, serveAtAppAddressOnly } from './subdomain/site-origin-keep.js';
-import { PLATFORM_FEE_INCIDENT_TYPE, uncountPlatformFeeRecord } from '../commerce/platform-fee-writers.js';
-import { ERASED_LOCK_INCIDENT_TYPE, pseudonymiseLockEntry } from './csm/erased-lock-holders.js';
-import { ERASED_GROUP_MEMBERS_INCIDENT_TYPE, removeReusedMember } from './conversation/erased-members.js';
-import { WRITE_ROLE_INCIDENT_TYPE, enforceHeldSpace, letMembersWriteHeldSpace } from './workspace/operations/write-role-hold.js';
-import { STRAY_AGENT_FACES_INCIDENT_TYPE, deleteStrayAgentFaceCopies } from './app/stray-agent-faces.js';
-import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace/operations/lost-workspaces.js';
-import { RUN_MOVE_INCIDENT_TYPE, deleteLeftRunRecord } from './workflow/run-table-move.js';
-import { ERASURE_NAME_INCIDENT_TYPE } from './owner/erasure-pending.js';
-import { retryReservedName } from './owner/erasure-retry.js';
-import { NAMES_LEFT_INCIDENT_TYPE, settleOlderNameEntry } from './owner/names-left-once.js';
-import { ROWS_LEFT_INCIDENT_TYPE, settleRowsEntry } from './owner/rows-left-once.js';
-import { recordOperatorNodeAct } from './operator-record/access-audit.js';
-import { ownerGhiiOf } from '../utils/gaii.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { findSecurityIncident } from '../security-incident.js';
+import { resolveHeldName } from '../account-name/held-account-names.js';
+import { DEFAULT_CAPS_INCIDENT_TYPE, decideDefaultCap } from '../classification/default-caps.js';
+import { decideIncidentEntry } from '../incident/incident-entries.js';
+import { ANONYMOUS_RECORDS_INCIDENT_TYPE, clearAnonymousRecord } from '../incident/anonymous-principal-records.js';
+import { ERASURE_LEFTOVER_INCIDENT_TYPE, deleteLeftoverSchedule } from '../incident/erasure-leftover-schedules.js';
+import { SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE, serveAtAppAddressOnly } from '../subdomain/site-origin-keep.js';
+import { PLATFORM_FEE_INCIDENT_TYPE, uncountPlatformFeeRecord } from '../../commerce/platform-fee-writers.js';
+import { ERASED_LOCK_INCIDENT_TYPE, pseudonymiseLockEntry } from '../csm/erased-lock-holders.js';
+import { ERASED_GROUP_MEMBERS_INCIDENT_TYPE, removeReusedMember } from '../conversation/erased-members.js';
+import { WRITE_ROLE_INCIDENT_TYPE, enforceHeldSpace, letMembersWriteHeldSpace } from '../workspace/operations/write-role-hold.js';
+import { STRAY_AGENT_FACES_INCIDENT_TYPE, deleteStrayAgentFaceCopies } from '../app/stray-agent-faces.js';
+import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from '../workspace/operations/lost-workspaces.js';
+import { RUN_MOVE_INCIDENT_TYPE, deleteLeftRunRecord } from '../workflow/run-table-move.js';
+import { ERASURE_NAME_INCIDENT_TYPE } from '../owner/erasure-pending.js';
+import { retryReservedName } from '../owner/erasure-retry.js';
+import { NAMES_LEFT_INCIDENT_TYPE, settleOlderNameEntry } from '../owner/names-left-once.js';
+import { ROWS_LEFT_INCIDENT_TYPE, settleRowsEntry } from '../owner/rows-left-once.js';
+import { recordOperatorNodeAct } from '../operator-record/access-audit.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 
 export type IncidentCaseResult =
   | { ok: true; data: Record<string, unknown> }

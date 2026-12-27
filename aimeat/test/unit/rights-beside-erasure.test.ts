@@ -34,7 +34,7 @@ import { attachOrganismAgent } from '../../src/services/organism-agents/attach.j
 import { receivingDevices, registerDevice } from '../../src/services/notifications/push-devices.js';
 import { setPushTarget } from '../../src/services/agent/v2-messaging-ops.js';
 import { ensureChatAgent } from '../../src/services/chat/agent.js';
-import { issueLoginLink } from '../../src/services/login-link.js';
+import { issueLoginLink } from '../../src/services/sign-in-mail/login-link.js';
 import { attachCredential } from '../../src/services/connections/attach.js';
 import { buildOutboundProviders } from '../../src/services/connections/providers.js';
 import { getEncryptionKey } from '../../src/services/encryption.js';

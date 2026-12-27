@@ -1,5 +1,5 @@
 /**
- * @file src/services/system-fault-report.ts
+ * @file src/services/schedule/system-fault-report.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description When the node breaks, the node says so — to the people who run it, without asking
@@ -44,14 +44,14 @@
  *     operator account's message limit (services/message-send-limit.ts).
  *   v1.0.0 — 2026-08-16 — Initial, from the review of what 2107 user-visible messages actually say.
  */
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { logger } from '../utils/logger.js';
-import { redactCredentialText } from '../utils/redact-credentials.js';
-import { findOperatorGhii } from './operators.js';
-import { sendDirectMessage } from './message/send.js';
-import { opsEvent } from './node-admin/ops-events.js';
-import { raiseOperatorAlert } from './notifications/operator-alerts.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
+import { redactCredentialText } from '../../utils/redact-credentials.js';
+import { findOperatorGhii } from '../operators.js';
+import { sendDirectMessage } from '../message/send.js';
+import { opsEvent } from '../node-admin/ops-events.js';
+import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 
 /**
  * The codes that mean the node failed, as opposed to a caller getting the call wrong.

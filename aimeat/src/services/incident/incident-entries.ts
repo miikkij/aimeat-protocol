@@ -9,7 +9,7 @@
  *   decided what and when, and resolves the incident with its last entry.
  *
  *   The route POST /v1/admin/security/incidents/:id/resolve with { name, resolution }, the MCP tool
- *   aimeat_admin_incident_resolve and its CLI twin reach it through services/incident-decisions.ts,
+ *   aimeat_admin_incident_resolve and its CLI twin reach it through services/incident-acts/decisions.ts,
  *   so the three surfaces and the control on the Security page decide alike.
  *
  *   WHO. Operator only: the route asks requireOperator and the MCP tool the operator:admin word before

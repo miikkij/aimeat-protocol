@@ -5,7 +5,7 @@
  * @description Who is told when a scheduled run fails, and when a failing schedule is paused.
  *
  *   A CORE JOB has no owner: it is the node's own maintenance. Its failure goes to the operator as
- *   the same deduplicated message a failed request sends (services/system-fault-report.ts,
+ *   the same deduplicated message a failed request sends (services/schedule/system-fault-report.ts,
  *   reportJobFault): one message per job per hour, however often it fails. A core job is never
  *   paused here, because a paused cleanup or expiry job stops work the node depends on, and the
  *   operator, who is told, decides.
@@ -45,7 +45,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import { notify } from '../notify.js';
-import { reportJobFault } from '../system-fault-report.js';
+import { reportJobFault } from './system-fault-report.js';
 import { logger } from '../../utils/logger.js';
 import { openItemLink } from '../notifications/links.js';
 

@@ -374,7 +374,7 @@ const OWN_HEAD_TAGS: ReadonlyArray<readonly ['meta' | 'link', string, string, st
  * No markdown alternate link is written: the registry's mirror (`/index.md`) holds the classic
  * front page's text, a different document, and the head names no second address for this page.
  *
- * `languages` describes a front page stored as one page per language (services/site.ts): the
+ * `languages` describes a front page stored as one page per language (services/site/site.ts): the
  * language of this page, its own address when it is a language version, and the hreflang set. The
  * address becomes the canonical link, og:url and the WebPage url unless the template states a
  * canonical link; the hreflang links are written unless the template states any itself. A page of

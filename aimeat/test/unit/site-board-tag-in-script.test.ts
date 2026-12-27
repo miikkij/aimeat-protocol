@@ -2,7 +2,7 @@
  * @file test/unit/site-board-tag-in-script.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A board tag in a front page template (services/site.ts validateTemplate, security review
+ * @description A board tag in a front page template (services/site/site.ts validateTemplate, security review
  *   portion 64, F-f81b17a8a5): refused inside a script, where the page's escaping is not the script's,
  *   and accepted in the page. A template stored before is served.
  * @usage cd aimeat && pnpm exec vitest run test/unit/site-board-tag-in-script.test.ts
@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 64).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { SiteService } from '../../src/services/site.js';
+import { SiteService } from '../../src/services/site/site.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';

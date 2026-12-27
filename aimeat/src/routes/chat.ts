@@ -85,7 +85,7 @@ import { ensureChatAgent } from '../services/chat/agent.js';
 import { NameNotReadyError } from '../services/agent/free-name.js';
 import { readAllowance, remainingOf } from '../services/ai/allowance.js';
 import { allowanceShown } from '../services/ai/node-key-balance.js';
-import { ownKeyCoverage } from '../services/own-key-coverage.js';
+import { ownKeyCoverage } from '../services/ai/own-key-coverage.js';
 import { recordFirstChatTurn } from '../services/onboarding/funnel.js';
 import { openBuildOffer } from '../services/builder/with-you.js';
 import { nodeOpenRouterKey } from '../services/ai/node-openrouter-key.js';
@@ -164,7 +164,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
             allowance_remaining_usd: shown.remainingUsd,
             allowance_low: shown.low,
             has_own_key: ownKey.set,
-            // WHAT THE OWN KEY REACHES ON THIS NODE (services/own-key-coverage.ts). `has_own_key`
+            // WHAT THE OWN KEY REACHES ON THIS NODE (services/ai/own-key-coverage.ts). `has_own_key`
             // beside `pays: "node"` read as "my key is in use" while the node's key paid: on the
             // shared chat key the own key never pays for the chat, and an agent's crew never uses it.
             own_key: ownKey,

@@ -106,7 +106,7 @@
  *   v1.2.0 — 2026-08-17 — TARGET-063. ensureContact stamps `emailHash` (so a person who verifies
  *     this address later can be found) and accepts the address-book fields links/relation. The
  *     identity lookup now calls storage.getGHIIByEmailHash directly instead of going through
- *     services/contacts.ts: the address book has to be able to CREATE a contact, and an edge in
+ *     services/contact/contacts.ts: the address book has to be able to CREATE a contact, and an edge in
  *     both directions between those two modules is an import cycle.
  *   v1.1.0 — 2026-08-07 — A company's own SMTP sender is resolved BEFORE the email-enabled
  *     guard, so a company that brings its own server is not blocked by the node's being off.

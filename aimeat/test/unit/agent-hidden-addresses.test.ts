@@ -17,7 +17,7 @@ import type { AgentRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { withoutHiddenAgents } from '../../src/services/known/agent-records.js';
 import { agentHiddenFrom } from '../../src/services/known/agent.js';
-import { addContact } from '../../src/services/contacts.js';
+import { addContact } from '../../src/services/contact/contacts.js';
 import { blockContact } from '../../src/services/contact/block.js';
 import { classifyMember } from '../../src/services/conversation/group-manage.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';

@@ -12,7 +12,7 @@
  *     (POST /v1/knowledge/:id/entries) and runs its dispatch definition, so no connector tool keeps a
  *     handler of its own and the name-recording proxy went with it.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
- *   2026-10-12 — contacts.ts, companies.ts, portfolio.ts, commerce.ts, exchange.ts, organisms.ts,
+ *   2026-10-12 — contact/contacts.ts, companies.ts, portfolio.ts, commerce.ts, exchange.ts, organisms.ts,
  *     dm-messages.ts and agent-telemetry.ts are gone: their 30 tools got a CLI dispatch definition
  *     and run it, so /local/call serves them too. knowledge.ts is the one module left with a handler
  *     of its own (security/connector-own-handlers.json).

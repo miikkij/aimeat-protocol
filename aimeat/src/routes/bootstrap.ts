@@ -116,7 +116,7 @@ import type { AimeatConfig } from '../config.js';
 import { acceptLanguageLists, DEFAULT_LOCALE, detectLocale, pickedLocale, toLocale } from '../i18n.js';
 import type { Storage } from '../storage/interface.js';
 import type { TunnelManager } from '../services/personal-node/personal-tunnel.js';
-import type { SiteService } from '../services/site.js';
+import type { SiteService } from '../services/site/site.js';
 import { injectCspNonce } from '../utils/csp-nonce.js';
 import { success } from '../middleware/envelope.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';

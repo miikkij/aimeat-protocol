@@ -27,7 +27,7 @@ import { listSendableCompanies, resolveSendingCompany } from '../../src/services
 import { cancelContactInvitation, CONTACT_INVITE_MAX_PENDING_PER_INVITER, CONTACT_INVITE_MAX_PER_ADDRESS_DAY, createContactInvitation } from '../../src/services/contact/invitations.js';
 import { InvitationUse } from '../../src/services/invitation/use.js';
 import { settleFirstContact } from '../../src/services/contact/acceptance.js';
-import { addContact } from '../../src/services/contacts.js';
+import { addContact } from '../../src/services/contact/contacts.js';
 import { applyOverdue } from '../../src/services/finance/invoice-service.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
 

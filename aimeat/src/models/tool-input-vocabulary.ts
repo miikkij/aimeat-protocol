@@ -16,7 +16,7 @@
  *   2026-11-20 — OWNER_REPORTS gains value, NODE_REPORTS value and rhythm (value signals, phase 2).
  *   v1.1.0 — 2026-11-14 — NODE_REPORTS moved unchanged from services/usage/usage-read.ts, and
  *     USAGE_REPORT_PARAMS: aimeat_admin_usage states the node reports and reads them.
- *   v1.0.0 — 2026-10-05 — Moved from services/usage/usage-read.ts, services/moderation-flags.ts,
+ *   v1.0.0 — 2026-10-05 — Moved from services/usage/usage-read.ts, services/moderation/flags.ts,
  *     services/appdev-overview.ts, commerce/beneficiary-split.ts, routes/memory/shared.ts and
  *     services/themes/font-registry.ts (secaudit 2026-10, M3).
  */
@@ -67,7 +67,7 @@ export const NODE_REPORTS: Record<string, string> = {
 export const USAGE_REPORT_PARAMS = ['report', 'owner', 'grain', 'series', 'limit'] as const;
 
 /**
- * What a moderation flag may point at, and why (services/moderation-flags.ts). `ai_provenance` takes
+ * What a moderation flag may point at, and why (services/moderation/flags.ts). `ai_provenance` takes
  * a record id because that is the identifier a reader actually holds.
  */
 export const FLAG_TARGET_TYPES = ['memory', 'board_post', 'action', 'agent', 'app', 'ai_provenance'] as const;

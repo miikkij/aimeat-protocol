@@ -22,7 +22,7 @@
  * @version-history
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-8).
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: an archive marked while every slot is in use answers
- *     503 BUSY instead of being unpacked (archive.ts archiveSlot).
+ *     503 BUSY instead of being unpacked (archive/archive.ts archiveSlot).
  *   v1.2.0 — 2026-12-23 — The file is read through the caller's classification reader and the marked
  *     copy carries its label (security review portion 51, F-15a2b6b136); an account marks one archive
  *     at a time (F-8b38b96e82).

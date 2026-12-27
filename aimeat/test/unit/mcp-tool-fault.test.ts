@@ -21,8 +21,8 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const reports: Array<Record<string, unknown>> = [];
-vi.mock('../../src/services/system-fault-report.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/services/system-fault-report.js')>();
+vi.mock('../../src/services/schedule/system-fault-report.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/schedule/system-fault-report.js')>();
   return { ...real, reportSystemFault: vi.fn(async (_deps: unknown, input: Record<string, unknown>) => { reports.push(input); }) };
 });
 

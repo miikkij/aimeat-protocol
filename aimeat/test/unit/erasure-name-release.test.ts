@@ -32,7 +32,7 @@ import { readPendingErasure, ERASURE_NAME_INCIDENT_TYPE } from '../../src/servic
 import { isErasureReservation } from '../../src/services/account/erasure-reservation.js';
 import { retryReservedName } from '../../src/services/owner/erasure-retry.js';
 import { securityIncidentsOfType, type SecurityIncidentValue } from '../../src/services/security-incident.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 
 requirePostgresWhenAsked('erasure-name-release');
 

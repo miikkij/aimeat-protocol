@@ -35,7 +35,7 @@ vi.mock('../../src/services/identity-record/person-store.js', async (orig) => ({
 const { forwardToolCall } = await import('../../src/services/federation-acts/forward.js');
 const { signReceipt, inputHash } = await import('../../src/services/federation/member-act/wire.js');
 const { withLentHold } = await import('../../src/services/federation/member-act/pacing.js');
-const { writePeerSettlementCeiling } = await import('../../src/services/settlement-ceiling.js');
+const { writePeerSettlementCeiling } = await import('../../src/services/settlement/ceiling.js');
 
 let home: Storage;
 let visit: Storage;

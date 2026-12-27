@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The MCP tool aimeat_site_template: the operator's own front page and its language
  *   versions (GET, POST and DELETE /v1/site/template). It runs the code the routes run
- *   (services/site/template-ops.ts) on the node's one SiteService (services/site.ts
+ *   (services/site/template-ops.ts) on the node's one SiteService (services/site/site.ts
  *   nodeSiteService), so storing a page here drops the cached page GET / serves, as the Portal page
  *   does. The operator test is the route's: the operator, or their agent holding operator:admin.
  * @structure registerSiteTemplateTools()
@@ -22,7 +22,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { emitChange } from '../services/event-bus.js';
 import { OPERATOR_AGENT_REFUSAL } from '../services/operator/principal.js';
-import { nodeSiteService } from '../services/site.js';
+import { nodeSiteService } from '../services/site/site.js';
 import { readTemplateOp, storeTemplateOp, removeTemplateOp } from '../services/site/template-ops.js';
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });

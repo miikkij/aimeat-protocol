@@ -22,7 +22,7 @@
  *   routes/memory/key.ts (delete, restore, the deleted list, TTL on read), services/memory-bin/bin.ts and
  *   memory-bin/sweep.ts (the bin and its window), routes/memory-hands.ts (who wrote it),
  *   routes/owners/export.ts (the account export), routes/owners.ts and services/owner/erasure.ts
- *   (erasure), routes/agents/management.ts (agent export, import, port), services/archive.ts and
+ *   (erasure), routes/agents/management.ts (agent export, import, port), services/archive/archive.ts and
  *   routes/organisms/workspace-transfer.ts (archive, organism and workspace export and import),
  *   services/place/row-space.ts (row retention), services/core-jobs/core-jobs.ts (the TTL job).
  * @structure DATA_OWNERSHIP_SKILL_ENTRY

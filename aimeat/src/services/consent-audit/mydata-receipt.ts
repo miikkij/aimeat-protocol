@@ -1,5 +1,5 @@
 /**
- * @file src/services/mydata-receipt.ts
+ * @file src/services/consent-audit/mydata-receipt.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Generates Kantara/MyData-style consent receipts from AIMEAT consent records — mapping a
@@ -30,10 +30,10 @@
  *     (feature-list audit #161).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import type { AimeatConfig } from '../config.js';
-import type { ConsentRecord, Storage } from '../storage/interface.js';
-import { DEFAULT_LOCALE } from '../i18n.js';
-import type { CallerContext, CallerKind } from './caller-context.js';
+import type { AimeatConfig } from '../../config.js';
+import type { ConsentRecord, Storage } from '../../storage/interface.js';
+import { DEFAULT_LOCALE } from '../../i18n.js';
+import type { CallerContext, CallerKind } from '../caller-context.js';
 
 export interface MyDataConsentReceipt {
   version: string;

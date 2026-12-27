@@ -135,7 +135,7 @@ import { blockedSentence, fullSentence, joinByInvitation } from '../services/org
 import { memberLimitReached } from '../services/organism-seat/member-limit.js';
 import { appInviteMeta, type AppInviteMeta } from '../services/app/invite-link.js';
 import { appInviterStanding, findInvite, applyAppInvitesForVerifiedEmail } from '../services/app/member-invites.js';
-import { startRegistrationEmailVerification } from '../services/email/verification-start.js';
+import { startRegistrationEmailVerification } from '../services/sign-in-mail/verification-start.js';
 import { createEmailService } from '../services/email.js';
 import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
 import { logger } from '../utils/logger.js';

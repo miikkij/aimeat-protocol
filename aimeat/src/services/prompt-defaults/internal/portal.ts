@@ -28,7 +28,7 @@ import type { PromptSeedEntry } from '../prompt-defaults.js';
 
 export const PORTAL_SEEDS: PromptSeedEntry[] = [
   // ═══════════════════════════════════════════════════════════════════
-  // Group: portal — from src/routes/bootstrap.ts, src/services/site.ts,
+  // Group: portal — from src/routes/bootstrap.ts, src/services/site/site.ts,
   //                 src/routes/prompts.ts
   // ═══════════════════════════════════════════════════════════════════
 

@@ -113,7 +113,7 @@ export interface HeldAccountNameRepository {
    * are settled as above, up to when the account that holds the name now was made, in one transaction.
    * Everything under the name when nobody holds it any more; nothing while an unfinished erasure keeps it
    * reserved. Returns the rows changed. Applies no authorization: the caller is the decision on the
-   * incident (services/incident-decisions.ts).
+   * incident (services/incident-acts/decisions.ts).
    */
   settleNamesOlderThanHolder(input: { name: string; nodeId: string; pseudonym: string }): Promise<number>;
 
@@ -130,7 +130,7 @@ export interface HeldAccountNameRepository {
    * were an earlier holder's: they go or take `pseudonym` as an erasure's own do, in one transaction.
    * Nothing the current account wrote changes, and nothing at all changes when no account holds the name
    * or an unfinished erasure keeps it reserved. Returns the rows changed. Applies no authorization: the
-   * caller is the decision on the incident (services/incident-decisions.ts).
+   * caller is the decision on the incident (services/incident-acts/decisions.ts).
    */
   eraseRowsOlderThanHolder(input: { name: string; nodeId: string; pseudonym: string }): Promise<number>;
 

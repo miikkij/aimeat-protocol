@@ -21,7 +21,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { removeContact } from '../../src/services/contacts.js';
+import { removeContact } from '../../src/services/contact/contacts.js';
 import {
   getActiveBook, storeActiveBook, assembleBook, pullBook, bookSignString,
   FEDERATION_BOOK_GAII, FEDERATION_BOOK_KEY, type FederationBook,

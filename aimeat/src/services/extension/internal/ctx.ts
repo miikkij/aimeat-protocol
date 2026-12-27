@@ -171,7 +171,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { ExtensionCtx } from '../runtime.js';
-import { enforceExtensionMemoryLimits } from '../../quota.js';
+import { enforceExtensionMemoryLimits } from '../../quota/quota.js';
 import { isServerWrittenKey, serverWrittenKeyRefusal } from '../../../utils/reserved-keys.js';
 import { ownDoorRefusal } from '../../../utils/own-door-keys.js';
 import { extensionCrossNotify, safeNotificationLink } from './notify.js';

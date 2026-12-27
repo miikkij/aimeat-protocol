@@ -33,7 +33,7 @@ import { layoutDeclared } from '../../src/services/app/internal/book-parts.js';
 import { buildNotesDeclared } from '../../src/services/design-book-record/build-notes.js';
 import { addedScriptHashes } from '../../src/utils/csp-nonce.js';
 import { obfuscateInlineScripts, MAX_OBFUSCATED_BLOCKS } from '../../src/utils/app-obfuscate.js';
-import { SiteService } from '../../src/services/site.js';
+import { SiteService } from '../../src/services/site/site.js';
 import { loadConfig } from '../../src/config.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 

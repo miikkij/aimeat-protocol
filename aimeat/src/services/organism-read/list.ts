@@ -74,7 +74,7 @@ export async function listedOrganisms(
         // The owner's OWN list includes archived (the client splits them into an "Archived" section);
         // browsing/discovery excludes archived — retired organisms are read-only and not discoverable.
         // Only for the owner or the operator in person: an archived organism drops out of every
-        // AI-facing material assembly (services/archive.ts), as aimeat_organism_list leaves it out.
+        // AI-facing material assembly (services/archive/archive.ts), as aimeat_organism_list leaves it out.
         archived: (params.member && selfOrOperator && isOwnerInPerson(auth)) ? 'include' : 'exclude',
     });
 

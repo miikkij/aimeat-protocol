@@ -87,7 +87,7 @@
  *   v1.0.1 — 2026-10-05 — The file's workspace binding goes to fileTarget (secaudit 2026-10, DATA-4).
  *   v1.0.0 — 2026-07-26 — Initial: ctx.files.read/write so a capability can take a file REFERENCE
  *     instead of its bytes (image pipelines, MCP-safe handoff).
- *   v1.1.0 — 2026-07-26 — parseRef delegates to services/file-refs.ts: the same reference form now
+ *   v1.1.0 — 2026-07-26 — parseRef delegates to services/file-refs/file-refs.ts: the same reference form now
  *     serves MCP tools, DM attachments and task attachments, and there is one implementation of it.
  *   v1.2.0 — 2026-08-15 — TARGET-063 A2/A4: `keyPrefix` is a dependency (default unchanged), so a
  *     host-derived key path can live outside `ext/{name}/` without the guest gaining that choice.
@@ -107,7 +107,7 @@ import { emitResourceUpdated, emitResourceListChanged } from '../../resource-eve
 import { publishAskOf } from '../../publish-requests/ask.js';
 import type { PublishActor } from '../../publish-requests/actors.js';
 import { authorizeRead } from '../../access-guard.js';
-import { parseFileRef } from '../../file-refs.js';
+import { parseFileRef } from '../../file-refs/file-refs.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { readerForCaller } from '../../classification/reader.js';
 import { ClassificationError } from '../../classification/labels.js';

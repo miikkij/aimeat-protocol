@@ -42,7 +42,7 @@
  *     given twice at once passed twice, a code used before the last one passed again, and the written
  *     backup list could bring a spent or replaced code back (security review portion 53, F-8d78bd98ec).
  *     forgetSignInAttempts, for an erased account (F-b5668af62a).
- *   2026-12-15 — checkSecondFactor asks "TOTP armed" with twoStepArmed (services/passkeys.ts), the one
+ *   2026-12-15 — checkSecondFactor asks "TOTP armed" with twoStepArmed (services/passkeys/passkeys.ts), the one
  *     test, not written inline (coherence R13).
  *   2026-11-02 — The lockout is off unless auth.sign_in_lockout is on (Jouni, 08.02): off, no attempt is
  *     counted and no lock is read, for the password and the TOTP code alike.
@@ -73,7 +73,7 @@ import { hashPassword, verifyPassword, isLegacyHash, costOfComparison } from './
 import { validateTotpCode, validateBackupCode, totpConfigOf } from './totp.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { spendOnce } from '../ephemeral-claims.js';
-import { twoStepArmed } from '../passkeys.js';
+import { twoStepArmed } from '../account-facts/two-step.js';
 import { logger } from '../../utils/logger.js';
 
 /** `lockedUntil` is set when the account's own lock refuses: when a caller may try again. */

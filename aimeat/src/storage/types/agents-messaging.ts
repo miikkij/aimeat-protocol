@@ -109,7 +109,7 @@ export interface AgentTaskRating {
 
 /**
  * One file attached to a task. `ref` is the canonical "<ownerGaii>/<key>" reference (see
- * services/file-refs.ts) — the same form ctx.files.read and the DM attachment view use.
+ * services/file-refs/file-refs.ts) — the same form ctx.files.read and the DM attachment view use.
  */
 export interface AgentTaskFileRef {
   ref: string;

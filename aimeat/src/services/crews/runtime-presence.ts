@@ -53,7 +53,7 @@
  */
 import type { AgentRecord } from '../../storage/interface.js';
 import { listConnectors, type ConnectorView, type RegistryContext } from '../connector/registry.js';
-import { connectedDaemons } from '../basic-agents.js';
+import { connectedDaemons } from '../node/connected-daemons.js';
 import { nodeContext } from '../node/context.js';
 import { runsCrews } from '../crews-record/crew-features.js';
 

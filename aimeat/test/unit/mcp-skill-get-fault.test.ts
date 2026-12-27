@@ -13,8 +13,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../../src/services/system-fault-report.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/services/system-fault-report.js')>();
+vi.mock('../../src/services/schedule/system-fault-report.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/schedule/system-fault-report.js')>();
   return { ...real, reportSystemFault: vi.fn(async () => undefined) };
 });
 

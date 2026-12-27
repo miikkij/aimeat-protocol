@@ -70,7 +70,7 @@
  *   v1.17.1 — 2026-12-08 — File data that is not a Buffer is refused before its size is read (CodeQL alert 1864).
  *   v1.17.0 — 2026-12-08 — A file of an app's own space (`app:<appId>`, services/app-space/files.ts): a
  *     text file holding a key is refused 422, and the content intake, the data counts and the welcome
- *     page record are left out; services/quota.ts answers its quota and bills its app's owner.
+ *     page record are left out; services/quota/quota.ts answers its quota and bills its app's owner.
  *   v1.15.0 — 2026-11-20 — A stored file is counted in the data counts by its size and namespace (services/value/data-buffer.ts).
  *   2026-11-15 — The app-owned key refusal says "the app's own endpoint", not "the app's own door".
  *   2026-11-13 — isAnonymousGaii is imported from utils/visibility-words.ts, where it lives, and not
@@ -158,7 +158,7 @@
 import { recordDataWrite } from '../value/data-buffer.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, StorageFileRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
-import { checkStorageQuota } from '../quota.js';
+import { checkStorageQuota } from '../quota/quota.js';
 import { fileRoom, writeInRoom } from '../quota/room.js';
 import { generateUploadToken, buildUploadMeta } from '../upload/token.js';
 import { emitRecordChange, emitRecordChangePriorUnknown } from '../event-bus.js';

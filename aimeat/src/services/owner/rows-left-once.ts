@@ -51,7 +51,7 @@ import { NAMES_LEFT_INCIDENT_TYPE } from './names-left-once.js';
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ROWS_LEFT_KEY = 'migrations.2026-12-26.rows-of-erased-accounts';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const ROWS_LEFT_INCIDENT_TYPE = 'erased_account_rows';
 
 /** The step named in a reservation this file makes, so a run that was interrupted is found and finished. */
@@ -257,7 +257,7 @@ export async function settleRowsLeftOnce(storage: Storage, config: AimeatConfig)
   }
 }
 
-/** Carry out 'delete' on one entry, by who holds the name now (services/incident-decisions.ts). */
+/** Carry out 'delete' on one entry, by who holds the name now (services/incident-acts/decisions.ts). */
 export async function settleRowsEntry(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {
   // The answers do not repeat the name: they stay on the incident after an erasure took it out.
   const name = String(entry.params?.account ?? '');

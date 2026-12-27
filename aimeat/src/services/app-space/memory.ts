@@ -40,7 +40,7 @@ import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk, type AppSpaceDecision, type AppSpaceSide } from './access.js';
 import { audienceOfPart } from '../data-map-record/app-space-parts.js';
-import { checkAppSpaceQuota } from './quota.js';
+import { checkAppSpaceQuota } from '../quota/app-space.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { announceSpacePart } from '../app-space-record/part-live.js';

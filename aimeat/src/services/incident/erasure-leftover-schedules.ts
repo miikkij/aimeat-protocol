@@ -53,7 +53,7 @@ import { forgetSchedule } from '../schedule/forget.js';
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ERASURE_LEFTOVER_SCHEDULES_KEY = 'migrations.secaudit2026oct22.erasure-leftover-schedules';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const ERASURE_LEFTOVER_INCIDENT_TYPE = 'erasure_leftover_schedules';
 
 /** The account name a job's ownerScope names on this node, or null when it names none. */

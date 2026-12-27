@@ -6,7 +6,7 @@
  *
  *   A value may hold at most `memoryMaxValueSizeKb`. A principal may hold at most
  *   `memoryMaxKeysPerAgent` keys. And the bytes together must fit the principal's quota: a
- *   write that would grow them past it is refused (services/quota.ts).
+ *   write that would grow them past it is refused (services/quota/quota.ts).
  *
  *   They were written out twice: once in services/memory/write.ts for a single record, and once in
  *   services/workspace/operations/write-guards.ts for a workspace batch. The workspace path deliberately does
@@ -30,7 +30,7 @@
  * @version-history
  *   2026-12-26 — newKeyRefusal, and the key limit's words in one place (security review portion 72, C4).
  *   2026-12-26 — A set that writes a key of a kept skill version is measured with those versions counted
- *     (services/quota.ts heldBytesFor; Jouni, 2026-12-26).
+ *     (services/quota/quota.ts heldBytesFor; Jouni, 2026-12-26).
  *   2026-12-26 — An operator can limit the bytes of one principal's archive (memoryArchivedQuotaMb), asked
  *     where the archived keys are; archived bytes are outside the memory quota on both providers (Jouni, 2026-12-26).
  *   2026-12-22 — memoryCeilings answers `addedBytes`, and a restore holds the principal's write lock
@@ -59,10 +59,10 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { checkMemoryQuota, heldBytesFor } from '../quota.js';
+import { checkMemoryQuota, heldBytesFor } from '../quota/quota.js';
 import { archiveFullWords, quotaFullWords } from '../quota/full-words.js';
 import { lockMemoryRoom } from '../quota/room.js';
-import { PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
+import { PUBLISHED_RECORDS_COUNT } from '../quota/alarm.js';
 import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../../storage/memory-totals.js';
 
 export interface CeilingRefusal {
@@ -243,7 +243,7 @@ export async function flipWithinCeilings<T>(
                             + 'record holding an array or an object keyed by id, or ask the operator to raise the limit.',
                     });
                 }
-                // The kept total counts the bin, and a write's quota does not (services/quota.ts), so a
+                // The kept total counts the bin, and a write's quota does not (services/quota/quota.ts), so a
                 // restore grows what counts without changing the total. Read only past the quota.
                 if (now.bytes > quotaBytes) {
                     const held = now.bytes - await storage.binnedMemoryBytes(o);

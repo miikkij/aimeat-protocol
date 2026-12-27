@@ -22,7 +22,7 @@ export interface ScheduleWriteCaller {
     /** True only for a session acting as the owner themselves. Drives the scope bypass and canManage. */
     isOwnerSession: boolean;
     scopes: string[];
-    /** The session's roles, for the reader a file-access check runs as (services/file-refs.ts). */
+    /** The session's roles, for the reader a file-access check runs as (services/file-refs/file-refs.ts). */
     roles?: string[];
     /** The app grant an app's token was issued under (`req.auth.app_grant`): the schedule fires as
      *  that app, while the grant is live (services/schedule/actor.ts). */

@@ -13,7 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { OutboundContactLink } from '../../src/models/outbound-schemas.js';
-import { addContact, updatePersonContact } from '../../src/services/contacts.js';
+import { addContact, updatePersonContact } from '../../src/services/contact/contacts.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { standingAccount } from '../helpers/standing-account.js';
 

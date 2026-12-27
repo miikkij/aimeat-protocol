@@ -247,7 +247,7 @@ await test('4. aimeat_flag_report works for memory target type', async () => {
 });
 
 // ─── Phase 3: What the tool copy of the write used to be missing ───
-// Until the write moved to services/moderation-flags.ts the tool wrote its own FlagRecord, and the
+// Until the write moved to services/moderation/flags.ts the tool wrote its own FlagRecord, and the
 // three tests below are the three things POST /v1/flags did that the tool did not.
 console.log('\nPhase 3 — Parity with POST /v1/flags');
 

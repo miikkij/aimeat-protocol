@@ -57,7 +57,7 @@ import { homeComputers, liveAccess } from '../home-link-record/store.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { notify } from '../notify.js';
 import { UNCHANGED } from '../record-cas.js';
-import { peerSettlementCeilingView } from '../settlement-ceiling.js';
+import { peerSettlementCeilingView } from '../settlement/ceiling.js';
 import { removedNameRefusal } from '../agent/free-name.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };

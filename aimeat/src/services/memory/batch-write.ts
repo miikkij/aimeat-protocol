@@ -37,7 +37,7 @@
 import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryDbService, BulkWriteItem, BulkWriteOptions } from '../db/memory-db-service.js';
-import { heldBytesFor } from '../quota.js';
+import { heldBytesFor } from '../quota/quota.js';
 import { batchInMemoryRoom, type RoomWriter } from '../quota/room.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-content.js';
@@ -97,12 +97,12 @@ export async function writeMemoryBatch(
   const atMost = items.reduce((sum, item) => sum + Buffer.byteLength(JSON.stringify(item.value ?? null), 'utf8'), 0);
   const result = await batchInMemoryRoom({ storage, config }, caller.targetGaii, atMost, caller.session ?? null, async (totalAtMost) => {
     // The kept total leaves the versions of published skills out, so a batch that writes such a key
-    // answers for them here (services/quota.ts heldBytesFor): an account's own backup may hold some.
+    // answers for them here (services/quota/quota.ts heldBytesFor): an account's own backup may hold some.
     const versions = await heldBytesFor(storage, caller.targetGaii, items.map(item => item.key), 0);
     const result = await memoryDb.writeMany(caller.targetGaii, items, {
       ...opts,
       // The batch measures against the kept total, which counts the bin; a deleted record makes room at
-      // once, as for a single write (services/quota.ts). What other writes are adding now takes room.
+      // once, as for a single write (services/quota/quota.ts). What other writes are adding now takes room.
       quota: { ...opts.quota, totalQuotaBytes: totalAtMost - versions },
       // Asked with the level and the tags writeMany gives the row when the item names none.
       waits: (item, before) => waitsForOwner(before, { value: item.value, visibility: item.visibility ?? 'private', tags: Array.isArray(item.tags) ? item.tags : [] }),

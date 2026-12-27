@@ -216,7 +216,7 @@ export const MemoryUpdateSchema = z.object({
 // decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa, 2026-10-11). `toll_morsels` is the
 // pacing amount per use, within the 100 every pacing amount shares (TOLL_MORSELS_MAX) and the node
 // ceiling the route applies. `base_morsels` is the 3.x morsel price, parsed so that the route can
-// refuse it by name (services/action-pacing.ts). No amount sent: the node default on publish, the
+// refuse it by name (services/catalogue/action-pacing.ts). No amount sent: the node default on publish, the
 // stored amount on update. `per_unit` is pacing per 1000 units, declared and not charged anywhere.
 export const ActionPricingSchema = z.object({
     toll_morsels: z.number().int().nonnegative().max(100).optional(),
@@ -397,7 +397,7 @@ export const PeeringDecisionSchema = z.object({
 });
 
 /** PUT /v1/federation/peers/:nodeId/settlement-ceiling: a whole number, "none", "node" or null.
- *  The words themselves are read by services/settlement-ceiling.ts parseSettlementCeiling. */
+ *  The words themselves are read by services/settlement/ceiling.ts parseSettlementCeiling. */
 export const PeerSettlementCeilingSchema = z.object({
     settlement_ceiling: z.union([z.number(), z.string().max(INPUT_LIMITS.id), z.null()]),
 });

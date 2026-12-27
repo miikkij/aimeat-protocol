@@ -27,7 +27,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ActionRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
-import { actionPricingFromPeer } from '../action-pacing.js';
+import { actionPricingFromPeer } from '../catalogue/action-pacing.js';
 import { onePeerAtATime } from './peer-store-turn.js';
 
 const FEDERATED = 'federated:';

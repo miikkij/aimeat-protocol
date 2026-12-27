@@ -32,7 +32,7 @@ For the owner side of this: upload with `visibility="owner"` (`upload_file(...)`
 the file stays private and even the owner's own agents are refused -- which is the single most common
 reason a handoff "does not work".
 
-Mirrors the node contract in aimeat/src/services/file-refs.ts and aimeat/src/services/task-files.ts
+Mirrors the node contract in aimeat/src/services/file-refs/file-refs.ts and aimeat/src/services/task-files.ts
 (the node schema wins on any mismatch).
 
 Changelog:

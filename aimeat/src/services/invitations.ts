@@ -90,7 +90,7 @@
  *   2026-09-28 — The invitation email carries each workspace's name; it showed the id (ws-...).
  *   v1.8.1 — 2026-09-26 — A workspace creator's and a departing member's account names come from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.8.0 — 2026-08-25 — Withdraw and edit find a pending invitation through
- *     services/invitation-lookup.ts, which also matches a legacy row keyed by the full GHII. Such a
+ *     services/record/pending-invitation.ts, which also matches a legacy row keyed by the full GHII. Such a
  *     row was listed as pending and refused as absent, and the VIP organism on prod held one since
  *     2026-07-11. The withdraw notice goes to the owner behind the row, not to name@node@node.
  *   v1.7.0 — 2026-08-15 — revokeDepartedMemberAccess() also withdraws the departing member's OPEN
@@ -125,7 +125,7 @@ import { accountsNow } from './account/late-write.js';
 import { emitChange } from './event-bus.js';
 import { organismLink } from './notifications/links.js';
 import { revokeWorkspaceRole } from './place/roles.js';
-import { findPendingInvitation, membershipOwner } from './invitation-lookup.js';
+import { findPendingInvitation, membershipOwner } from './record/pending-invitation.js';
 import { isOrganismOwner } from './place/owners.js';
 import { inMemberListOrder } from './organism-record/member-list-lock.js';
 import { localAccountName } from '../utils/gaii.js';

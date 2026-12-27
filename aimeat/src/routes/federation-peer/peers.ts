@@ -40,7 +40,7 @@
  *   2026-11-04 — The single use of a signed heartbeat or presence message is spent in the node's storage (signedMessageRefusalOnNode), so another process refuses a replay too (codebase analysis 2026-11-03, HA stage 2).
  *   v1.14.0 — 2026-10-31 — A peer's settlement ceiling: settlement_ceiling on GET /peers, on PUT
  *     /peers/:nodeId, and its own door PUT /peers/:nodeId/settlement-ceiling (a whole number, "none",
- *     or "node"; services/settlement-ceiling.ts; secaudit2026oct31w2 round 10, W2-4).
+ *     or "node"; services/settlement/ceiling.ts; secaudit2026oct31w2 round 10, W2-4).
  *   v1.13.0 — 2026-10-29 — GET /v1/admin/peering/requests deletes the requests that expired before it
  *     lists, and a decision on an expired request answers 404 and deletes it
  *     (federation.peering_request_days; secaudit2026oct26 round 8c, federation-06).
@@ -106,7 +106,7 @@ import { readPolicyOrNull, evaluatePromotion } from '../../services/federation/n
 import { parsePeerRelayClaim, setPeerRelayClaim, peerRelayClaimView } from '../../services/federation/relay-claim-policy.js';
 import {
     parseSettlementCeiling, peerSettlementCeiling, setPeerSettlementCeiling, writePeerSettlementCeiling, type SettlementCeilingSetting,
-} from '../../services/settlement-ceiling.js';
+} from '../../services/settlement/ceiling.js';
 import { promotionMetrics } from './promotion.js';
 import { describePeerOrigins } from '../../services/peer/origin-view.js';
 import { pendingRegistrationView } from '../../services/peer/origin.js';
@@ -599,7 +599,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             next.relayClaim = parsed.value;
         }
 
-        // How much this peer's settlements may add a day (services/settlement-ceiling.ts): the same
+        // How much this peer's settlements may add a day (services/settlement/ceiling.ts): the same
         // words as PUT /peers/:nodeId/settlement-ceiling; a stray one refuses the whole call.
         let ceiling: { value: SettlementCeilingSetting } | null = null;
         if (settlement_ceiling !== undefined) {
@@ -667,7 +667,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
     // PUT /v1/federation/peers/:nodeId/settlement-ceiling — how many morsels this peer's settlements
     // may add a day (operator only): a whole number, "none" for no limit, or "node" for this node's
     // daily ceiling. The door aimeat_admin_federation_settlement_ceiling_set calls;
-    // services/settlement-ceiling.ts does the work for both (secaudit2026oct31w2 round 10, ruling 3).
+    // services/settlement/ceiling.ts does the work for both (secaudit2026oct31w2 round 10, ruling 3).
     router.put('/v1/federation/peers/:nodeId/settlement-ceiling', requireAuth(), requireOperator(storage), validateBody(PeerSettlementCeilingSchema, config.nodeId), async (req, res) => {
         const out = await setPeerSettlementCeiling(config, storage, peers, req.params.nodeId as string, req.body?.settlement_ceiling, req.auth?.owner ?? 'operator');
         if (!out.ok) {

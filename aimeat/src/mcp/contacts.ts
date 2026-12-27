@@ -1,9 +1,9 @@
 /**
- * @file contacts.ts
+ * @file contact/contacts.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description MCP tools for the OWNER's contacts (address book) — a thin layer over the shared
- *   core in services/contacts.ts (also behind the REST /v1/contacts routes, so both surfaces
+ *   core in services/contact/contacts.ts (also behind the REST /v1/contacts routes, so both surfaces
  *   behave identically). The list merges saved identities, DM conversation peers and saved
  *   PEOPLE (someone with no account on this node); save/remove never disturb the DM first-contact
  *   gate; email lookup is EXACT-match only (privacy-preserving hash — no enumeration). Contacts
@@ -48,7 +48,7 @@
  *     functions as the routes.
  *   v1.1.0 — 2026-08-17 — TARGET-063: aimeat_contact_add takes name + email (a person with no
  *     account here) beside contact_id. Same handler, same service call — the decision of what a
- *     contact IS stays in services/contacts.ts rather than being made once per surface.
+ *     contact IS stays in services/contact/contacts.ts rather than being made once per surface.
  *   v1.0.0 — 2026-07-16 — Initial: list/add/remove/resolve_email over the shared contacts core.
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -61,7 +61,7 @@ import { localAccountName } from '../utils/gaii.js';
 import {
     ContactsError, addContact, removeContact, listContactsFor, resolveContactEmail,
     type AddContactInput,
-} from '../services/contacts.js';
+} from '../services/contact/contacts.js';
 import { createContactInvitation, cancelContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';
 import { invitePublic } from '../services/invitations.js';
 import { toolError } from './tool-error.js';

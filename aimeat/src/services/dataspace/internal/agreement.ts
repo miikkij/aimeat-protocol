@@ -70,7 +70,7 @@ import type { ConsentRecord, Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { grantConsent } from '../../consent/write.js';
-import { COLLECTION_METHOD_KEY } from '../../mydata-receipt.js';
+import { COLLECTION_METHOD_KEY } from '../../consent-audit/mydata-receipt.js';
 import { endShares, isLiveShare, noteSharesEnded, revokeShares, setShareMeta, shareMetaOf, sharePatternOf } from '../../parties/shares.js';
 import { partyRefOf } from '../../parties/contract.js';
 import { changeParty } from '../../parties/store.js';

@@ -99,7 +99,7 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
 import { expireOverdueApprovals } from '../../services/workspace/gate-expiry.js';
 import { requestApprovalOp, listApprovalsOp } from '../../services/organism/operations/approvals.js';
-import { isKeyArchived, isRecordArchived, RECORD_ARCHIVED } from '../../services/archive.js';
+import { isKeyArchived, isRecordArchived, RECORD_ARCHIVED } from '../../services/archive-record/state.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
 import { canReadWorkspace } from '../../services/place/access.js';
 import { resolveSpaceNamespace } from '../../services/workspace/write-items.js';

@@ -186,7 +186,7 @@ export interface AiProvenanceRepository {
    * file that is not public itself and whose key has one of these shapes (it starts with `prefix` and
    * ends with `suffix`), and that the SQL rule above does not count public. A welcome page is such a
    * file: owner-only, and served to anyone while its switch is on, which is decided in
-   * services/served-page-provenance.ts. With `contentHash` only records about those bytes; with `scan`
+   * services/page-provenance/served-page.ts. With `contentHash` only records about those bytes; with `scan`
    * only a report's population. Applies no authorization: a candidate is not an answer. At most
    * `limit` ids (default 200, at most 5000), newest first.
    */

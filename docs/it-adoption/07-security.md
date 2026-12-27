@@ -1,6 +1,6 @@
 # 07 Security
 
-> Checked against AIMEAT node 4.9.0 (commit daa9eb679) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 143cbec59) on 2026-12-27. Maintained with the code: see the README for how.
 
 This page is for the security officer and the architect who must approve AIMEAT. It says how the node separates principals, which settings are safe as shipped and which are not, how sign-in, input, CORS, secrets and dependencies are handled, how to report a vulnerability, and what security work has been done. The live state of one node is on its admin Security page; this page says what to look for there. Threats and their residual risk are in [08 Threat model](08-threat-model.md); the production checklist is in [09 Hardening guide](09-hardening-guide.md).
 
@@ -202,7 +202,7 @@ The security work the repository records. Where the repository gives no figure, 
 
 - Two-step sign-in is required for nobody and password sign-in is on for everyone until the operator sets `AIMEAT_TWO_STEP_REQUIRED` and `AIMEAT_PASSWORD_SIGN_IN` (`aimeat/src/config/types-account-security.ts`).
 - A passkey or an IdP sign-in satisfies required two-step sign-in without the node's TOTP code, by design; the node does not check the IdP's MFA (`aimeat/src/services/sign-in/sign-in-policy.ts`).
-- The emailed sign-in link has no node-wide switch; `AIMEAT_PASSWORD_SIGN_IN=off` leaves it on (`aimeat/src/services/login-link.ts`, `aimeat/src/services/sign-in/sign-in-policy.ts`).
+- The emailed sign-in link has no node-wide switch; `AIMEAT_PASSWORD_SIGN_IN=off` leaves it on (`aimeat/src/services/sign-in-mail/login-link.ts`, `aimeat/src/services/sign-in/sign-in-policy.ts`).
 - The startup self-check only warns. A `public` node with no `AIMEAT_ENCRYPTION_KEY`, `*` CORS or an empty AI provider allowlist still starts.
 - `aimeat validate` does not read the security profile, so it does not report the posture warnings that the start log reports.
 - The shipped default agent scopes include memory write and delete-to-bin, message sending and file storage. The Security DNA advises a minimal list on a public node; the operator must set it.

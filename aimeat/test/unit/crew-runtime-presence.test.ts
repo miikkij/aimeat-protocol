@@ -30,8 +30,8 @@ const NODE = `crewrt-${randomUUID().slice(0, 6)}`;
 const OWNER = 'alice';
 const gaii = (name: string) => `${name}#${OWNER}@${NODE}`;
 
-vi.mock('../../src/services/basic-agents.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/services/basic-agents.js')>();
+vi.mock('../../src/services/node/connected-daemons.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/node/connected-daemons.js')>();
   return {
     ...real,
     connectedDaemons: () => [

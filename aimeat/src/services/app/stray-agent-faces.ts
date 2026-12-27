@@ -66,7 +66,7 @@ import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
 
-/** The incident's type, which services/incident-decisions.ts dispatches on. */
+/** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const STRAY_AGENT_FACES_INCIDENT_TYPE = 'stray_agent_faces';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */

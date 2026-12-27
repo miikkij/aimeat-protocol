@@ -65,7 +65,7 @@ import { readUsageCalls, recordOperatorCallsRead } from '../../services/usage/ca
 import { resolveOwnerAppRef } from '../../services/app-record/app-ref.js';
 import { nodeGatewayView, type NodeGatewayView } from '../../services/mcp-client/gateway-view.js';
 import { buildUsagePage } from '../../services/usage/page.js';
-import { chatUsesSharedKey } from '../../services/goose/env.js';
+import { chatUsesSharedKey } from '../../services/ai-record/chat-shared-key.js';
 import { freeModelOf } from '../../services/ai/openrouter-region.js';
 import { nodeOpenRouterKey } from '../../services/ai/node-openrouter-key.js';
 import { logger } from '../../utils/logger.js';

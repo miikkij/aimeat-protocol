@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One reporter, one flag per target, also for two reports sent at the same moment
- *   (security review portion 61a, lead of unit u002 on services/moderation-flags.ts). The check for an
+ *   (security review portion 61a, lead of unit u002 on services/moderation/flags.ts). The check for an
  *   earlier flag and the insert were two steps with awaits between them, so both reports passed the
  *   check and two flags were stored: the target's flag count and the record's counter went up twice.
  *   The use kept: the first report is stored, a later one gets ALREADY_FLAGGED, and another reporter
@@ -16,7 +16,7 @@ import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, holdFirst, settledOrWaiting } from './erasure-test-kit.js';
-import { createModerationFlag } from '../../src/services/moderation-flags.js';
+import { createModerationFlag } from '../../src/services/moderation/flags.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 requirePostgresWhenAsked('flag-one-per-reporter-at-once');

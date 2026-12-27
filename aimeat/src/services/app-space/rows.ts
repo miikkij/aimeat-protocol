@@ -48,7 +48,7 @@ import { decideAppRows, type AppRowsAsk } from './internal/rows-access.js';
 import type { AppRowSpaceDecl } from '../data-map-record/app-space-rows.js';
 import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../place/row-space.js';
 import { checkRowBodies } from '../workspace-rows/row-schema.js';
-import { appSpaceUsage, checkAppSpaceQuota } from './quota.js';
+import { appSpaceUsage, checkAppSpaceQuota } from '../quota/app-space.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { pseudonymKey } from '../security/pseudonym-key.js';
 import { emitAppSpaceChange } from '../event-bus.js';

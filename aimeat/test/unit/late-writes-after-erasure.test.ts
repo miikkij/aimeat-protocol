@@ -30,7 +30,7 @@ import { ensureContact, sendOutbound } from '../../src/services/outbound/outboun
 import { requireSenderAccount } from '../../src/services/outbound/sender-account.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
 import { sendGroupMessage } from '../../src/services/message-group/group.js';
-import { addContact } from '../../src/services/contacts.js';
+import { addContact } from '../../src/services/contact/contacts.js';
 import { forwardToHome } from '../../src/services/federation/member-account/forward-home.js';
 import { OUTBOX_NS } from '../../src/services/federation/work/outbox.js';
 import type { OutboundMessageRecord } from '../../src/models/outbound-schemas.js';

@@ -63,7 +63,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOwnerPrincipal, requireScope } from '../../auth/middleware.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { success, error } from '../../middleware/envelope.js';
-import { connectedDaemons } from '../../services/basic-agents.js';
+import { connectedDaemons } from '../../services/node/connected-daemons.js';
 import { migrationCandidates, runMigration } from '../../services/agent/key-migration.js';
 import { logger } from '../../utils/logger.js';
 import { approvingPat } from '../../services/owner/pat-approvals.js';

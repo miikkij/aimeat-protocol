@@ -20,7 +20,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { putRecord, sumPlatformFees, recordMoneyPlatformFee } from '../../src/commerce/platform-fee.js';
 import { markPlatformFeeWritersOnce, PLATFORM_FEE_INCIDENT_TYPE } from '../../src/commerce/platform-fee-writers.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { listAllMemoryPages } from '../../src/storage/memory-pages.js';
 import { resetOperatorFeeCache } from '../../src/services/morsel/marketplace-fee.js';
 

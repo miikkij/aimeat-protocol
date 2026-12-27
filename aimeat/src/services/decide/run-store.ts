@@ -37,7 +37,7 @@ import { logger } from '../../utils/logger.js';
 import type { warningsNote } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
 import { updatePrivateRecord } from '../record/private-record.js';
-import { checkMemoryQuota } from '../quota.js';
+import { checkMemoryQuota } from '../quota/quota.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { DecideError } from '../decide-record/errors.js';
 import type { JevQuestion } from './limits.js';

@@ -1,5 +1,5 @@
 /**
- * @file quota-alarm.ts
+ * @file quota/alarm.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Warns an owner while there is still room to act, instead of letting a memory quota
@@ -14,7 +14,7 @@
  *     nothing itself (a workspace publish): reads each principal's kept totals first.
  *   - QUOTA_ALARM_BANDS / QUOTA_ALARM_WINDOW_MS — the thresholds and the per-band repeat window.
  *   - __resetQuotaAlarmThrottle() — test seam.
- * @usage import { checkMemoryQuotaAlarm } from '../services/quota-alarm.js';
+ * @usage import { checkMemoryQuotaAlarm } from './alarm.js';
  *   void checkMemoryQuotaAlarm(config, storage, gaii, { keyCount, usedBytes });
  * @version-history
  *   v1.0.0 — 2026-08-09 — Initial. Born from the memory-key-shape audit: aimeat.io runs the key
@@ -28,11 +28,11 @@
  *   v1.1.0 — 2026-12-01 — checkMemoryQuotaAlarmFromTotals: a workspace publish and a workspace draft write
  *     raise the same bands as /v1/memory; an account filled by published records was first told at 97%.
  */
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { notify } from './notify.js';
-import { localAccountOf } from '../utils/gaii.js';
-import { logger } from '../utils/logger.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { notify } from '../notify.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Where keys come from that nobody wrote one by one: a workspace publish (services/workspace/operations/gate.ts)

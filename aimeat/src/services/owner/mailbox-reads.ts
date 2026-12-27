@@ -280,7 +280,7 @@ export async function readOwnerThread(
       participants: conversation.participants, alias: conversation.alias, created_by: conversation.createdBy,
       // Group chat: who is still to answer, and whether this reader manages the members (the rule of
       // conversation-group-manage.ts groupView, written here because importing that file closes an
-      // import cycle through contacts.ts).
+      // import cycle through contact/contacts.ts).
       invited: conversation.invited ?? [],
       you_manage: !conversation.alias && isSameOwner(conversation.createdBy, readAs),
     } : null,

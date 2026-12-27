@@ -12,7 +12,7 @@
  *
  *   It reads the ENVELOPE rather than the status code, because that is where the meaning is: a 500
  *   with a caller-error code is not a fault, and a fault answered with a 200 would still be one.
- *   FAULT_CODES in services/system-fault-report.ts decides, and it is short on purpose.
+ *   FAULT_CODES in services/schedule/system-fault-report.ts decides, and it is short on purpose.
  *
  *   Fire-and-forget, always. The user's response is already written by the time this runs; a report
  *   that fails must never become a second failure the person waits on.
@@ -28,7 +28,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { reportSystemFault } from '../services/system-fault-report.js';
+import { reportSystemFault } from '../services/schedule/system-fault-report.js';
 
 interface ErrorEnvelope {
     ok?: boolean;

@@ -30,7 +30,7 @@ import { logger } from '../../utils/logger.js';
 import { APP_FILENAME_RE } from '../app-record/app-ref.js';
 import { mosaicKey } from '../app-ui/keys.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { SITE_OWNER_GAII } from '../site.js';
+import { SITE_OWNER_GAII } from '../site-record/site-owner.js';
 import { layoutKey } from '../surface-layout/keys.js';
 import { SURFACE_IDS } from '../surface-layout/types.js';
 

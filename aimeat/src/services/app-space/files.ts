@@ -8,7 +8,7 @@
  *
  *   ONE WRITE PATH. A file is stored through writeStorageFile with the space as its owner
  *   (`app:<appId>` or `app:<appId>~draft`), so the per-file limit, the store, the bytes and the change
- *   events are the ones every file has. services/quota.ts asks the app space quota for such an owner;
+ *   events are the ones every file has. services/quota/quota.ts asks the app space quota for such an owner;
  *   writeStorageFile refuses a text file holding a key and leaves out the side effects made for a
  *   person's namespace (stored-files/write.ts).
  *

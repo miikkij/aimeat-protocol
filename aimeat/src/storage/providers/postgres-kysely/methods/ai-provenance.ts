@@ -393,7 +393,7 @@ export const aiProvenanceMethods = {
   },
 
   // ── Served page candidates, kept apart from publiclyLinked for the same reason: whether the page is
-  //    served now is decided in services/served-page-provenance.ts. ──
+  //    served now is decided in services/page-provenance/served-page.ts. ──
   async fileProvenanceIds(
     this: PostgresKyselyStorage,
     query: { keys: Array<{ prefix: string; suffix: string }>; contentHash?: string; limit?: number; scan?: { ownerGhii?: string; since?: string } },

@@ -103,7 +103,7 @@ import { resumeIfStalled } from './resume.js';
 import { moveTask, moveTaskOnVersion } from '../agent-tasks/move.js';
 import { taskEventItem } from './internal/task-event-item.js';
 import { resolveTaskFileInputs } from './files.js';
-import type { FileRefAccessor } from '../file-refs.js';
+import type { FileRefAccessor } from '../file-refs/file-refs.js';
 import { recordTaskStarted } from '../activity/activity-recorder.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';

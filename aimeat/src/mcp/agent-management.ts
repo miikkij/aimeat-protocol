@@ -82,7 +82,7 @@ import { toolError } from './tool-error.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 import { setAgentTags, setAgentMode, setAgentRunMode, setAgentRuntimeSource, setAgentDescription, setAgentConsoleUrl } from '../services/agent/profile-write.js';
 import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../services/agent/directives-write.js';
-import { describeBasicAgents, requestBasicAgents } from '../services/basic-agents.js';
+import { describeBasicAgents, requestBasicAgents } from '../services/agent/basic-agents.js';
 import { proposeAgent, proposalApprovalUrl, proposalNextStep } from '../services/agent/proposals.js';
 import { connectorListAnswer, renameConnector } from '../services/connector/registry.js';
 import { setProgramDecision } from '../services/connector-programs/programs.js';

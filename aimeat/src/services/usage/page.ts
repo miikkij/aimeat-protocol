@@ -47,7 +47,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { chatUsesSharedKey } from '../goose/env.js';
+import { chatUsesSharedKey } from '../ai-record/chat-shared-key.js';
 import { getAdminLedger } from './ledger-admin.js';
 import { readKeySpend, type KeySpend } from '../ai/openrouter-key.js';
 import { nodeOpenRouterKey } from '../ai/node-openrouter-key.js';

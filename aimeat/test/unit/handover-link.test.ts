@@ -14,7 +14,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { redeemLoginLink } from '../../src/services/login-link.js';
+import { redeemLoginLink } from '../../src/services/sign-in-mail/login-link.js';
 import { issueHandoverLink } from '../../src/services/sign-in/handover-link.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

@@ -32,7 +32,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 
-/** The node's own identity for operational records, shared with services/site.ts. */
+/** The node's own identity for operational records, shared with services/site/site.ts. */
 const SITE_OWNER_GAII = '__site__';
 const KEY = 'site/indexnow-last-run';
 /** How many notices the record keeps. */

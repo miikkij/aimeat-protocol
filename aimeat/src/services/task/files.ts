@@ -23,7 +23,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskFileRef } from '../../storage/interface.js';
-import { resolveFileRef, fileHandleFor, type FileRefAccessor, type FileHandle } from '../file-refs.js';
+import { resolveFileRef, fileHandleFor, type FileRefAccessor, type FileHandle } from '../file-refs/file-refs.js';
 
 export interface TaskFileInput {
     ref: string;

@@ -1,5 +1,5 @@
 /**
- * @file src/services/file-refs.ts
+ * @file src/services/file-refs/file-refs.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One place that turns a FILE REFERENCE into either an authorized handle or a legible
@@ -23,7 +23,7 @@
  *   - fileHandleFor(...) — resolveFileRef + mint the presigned download handle
  *   - OWN_HANDLE_TTL_SECONDS / FOREIGN_HANDLE_TTL_SECONDS
  * @usage
- *   import { fileHandleFor } from '../services/file-refs.js';
+ *   import { fileHandleFor } from './file-refs.js';
  *   const h = await fileHandleFor(storage, config, `${ownerGhii}/${key}`, { gaii: agentGaii });
  *   if (h.access !== 'granted') return refuse(h.reason);
  * @version-history
@@ -54,18 +54,18 @@
  *   v1.1.0 — 2026-09-29 — The accessor carries a classification reader, and a granted file passes it
  *     (TARGET-082): a file the caller may not see resolves as missing.
  */
-import type { AimeatConfig } from '../config.js';
-import type { Storage, StorageFileRecord } from '../storage/interface.js';
-import { authorizeRead } from './access-guard.js';
-import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { generateDownloadToken } from './stored-files/download-token.js';
-import { fileTarget } from './classification/labels.js';
-import type { ContentReader } from './classification/reader.js';
-import { packageFileHiddenBySourceLabel } from './datapackage-record/source-labels.js';
-import { ownExtensionFileKey } from './component-address/address.js';
-import { localAccountName } from '../utils/gaii.js';
-import type { MailboxReader } from './owner/mailbox-reads.js';
-import { mailboxAttachmentReadable } from './mailbox/attachment-read.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, StorageFileRecord } from '../../storage/interface.js';
+import { authorizeRead } from '../access-guard.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+import { generateDownloadToken } from '../stored-files/download-token.js';
+import { fileTarget } from '../classification/labels.js';
+import type { ContentReader } from '../classification/reader.js';
+import { packageFileHiddenBySourceLabel } from '../datapackage-record/source-labels.js';
+import { ownExtensionFileKey } from '../component-address/address.js';
+import { localAccountName } from '../../utils/gaii.js';
+import type { MailboxReader } from '../owner/mailbox-reads.js';
+import { mailboxAttachmentReadable } from '../mailbox/attachment-read.js';
 
 /** A handle for one of the caller's OWN files may live an hour (parity with GET /v1/storage?mode=handle). */
 export const OWN_HANDLE_TTL_SECONDS = 3600;

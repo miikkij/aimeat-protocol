@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The portal template tag grammar and its resolver: {{config|memory|storage|kv|board:key}}.
- *   Extracted from site.ts unchanged so a second caller can reuse it without reaching into
+ *   Extracted from site/site.ts unchanged so a second caller can reuse it without reaching into
  *   SiteService.
  *
  *   ONE TAG IS NOT ESCAPED, AND THAT IS THE WHOLE SECURITY STORY OF THIS FILE. `config`, `storage`
@@ -29,9 +29,9 @@
  *     posts are read as GET /v1/boards/:id/posts reads them for a caller with no sign-in, so a post flags
  *     have hidden is not on the front page (security review portion 32, boards lead).
  *   v1.0.1 — 2026-10-05 — HTML is escaped with escapeHtml (utils/html-escape.ts), which escapes all five characters (secaudit 2026-10, C8).
- *   v1.0.0 — 2026-08-26 — Pure extraction from site.ts (v1.3.0): the tag grammar, escapeHtml, the
+ *   v1.0.0 — 2026-08-26 — Pure extraction from site/site.ts (v1.3.0): the tag grammar, escapeHtml, the
  *     config whitelist, the board renderer and the batching resolver move here as free functions
- *     taking their dependencies. No behaviour change; site.ts calls these instead of its own
+ *     taking their dependencies. No behaviour change; site/site.ts calls these instead of its own
  *     private copies.
  */
 import type { AimeatConfig } from '../../config.js';

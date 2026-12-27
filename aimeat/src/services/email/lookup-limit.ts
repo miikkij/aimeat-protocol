@@ -6,7 +6,7 @@
  *   door that tells whether an address has an account here.
  *
  *   WHAT COUNTS. Three acts, each in the service every door reaches: the lookup itself
- *   (resolveContactEmail in services/contacts.ts, behind POST /v1/contacts/resolve and the
+ *   (resolveContactEmail in services/contact/contacts.ts, behind POST /v1/contacts/resolve and the
  *   aimeat_contact_resolve_email tool that asks it), saving a person by email (addContact with an
  *   email, behind POST /v1/contacts and aimeat_contact_add), and inviting a person
  *   (createContactInvitation in services/contact/invitations.ts, behind POST /v1/contacts/invite and

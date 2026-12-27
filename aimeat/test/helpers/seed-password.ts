@@ -35,7 +35,7 @@
  *   v1.0.0 — 2026-10-12 — Initial (wish-e2e-testit-ja-sandbox-kirjautuvat-omistaja-avaimella-joka-po).
  */
 import { hashPassword } from '../../src/services/sign-in/password.js';
-import { issueLoginLink } from '../../src/services/login-link.js';
+import { issueLoginLink } from '../../src/services/sign-in-mail/login-link.js';
 import { openSignInLink } from './open-sign-in-link.js';
 import { storageFor, markEmailVerified } from './verified-email.js';
 import { OWNER_PASSWORD } from './owner-login.js';

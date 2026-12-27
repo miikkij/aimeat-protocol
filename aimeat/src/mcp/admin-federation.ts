@@ -50,7 +50,7 @@
  *     revoke on the hub, join, connect and sync on a member, through services/federation/network/
  *     operations.ts (federation phase 1, network membership).
  *   v1.4.0 — 2026-10-31 — aimeat_admin_federation_settlement_ceiling_set: how many morsels one peer's
- *     settlements may add a day, through services/settlement-ceiling.ts, the one implementation
+ *     settlements may add a day, through services/settlement/ceiling.ts, the one implementation
  *     PUT /v1/federation/peers/:nodeId/settlement-ceiling calls too (secaudit2026oct31w2 round 10).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -78,7 +78,7 @@ import { removePeerAndMemberships } from '../services/federation-admin/peer-remo
 import { joinAnyTier } from '../services/home-link/join-tier.js';
 import { decidePeeringRequest } from '../services/federation/decide-request.js';
 import { recordFederationJoin, recordPeeringDecision } from '../services/operator-record/access-audit.js';
-import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
+import { setPeerSettlementCeiling } from '../services/settlement/ceiling.js';
 import { setSupportUpstream } from '../services/federation-admin/support-switch.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {

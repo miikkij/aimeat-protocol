@@ -58,7 +58,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { grantConsent, revokeConsent } from '../services/consent/write.js';
 import { consentRecordFor, listConsentsFor } from '../services/consent/consent-read.js';
-import { consentCollectionMethod } from '../services/mydata-receipt.js';
+import { consentCollectionMethod } from '../services/consent-audit/mydata-receipt.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { resourceRefusal } from './resource-refusal.js';

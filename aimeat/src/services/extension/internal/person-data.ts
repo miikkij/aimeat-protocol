@@ -41,7 +41,7 @@ import { memoryTarget } from '../../classification/label-rows.js';
 import { presentMemory } from '../../classification/present-memory.js';
 import { readerForCaller } from '../../classification/reader.js';
 import type { LabelTrail } from '../../datapackage/label-trail.js';
-import { parseFileRef } from '../../file-refs.js';
+import { parseFileRef } from '../../file-refs/file-refs.js';
 import { deleteMemoryRecord } from '../../memory-bin/bin.js';
 import { writeMemoryRecord } from '../../memory/write.js';
 import { getOwnerScopeMemory } from '../../owner-scope/memory.js';

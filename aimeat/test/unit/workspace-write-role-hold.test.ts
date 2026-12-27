@@ -42,7 +42,7 @@ import { fencedSpaceRefusal } from '../../src/services/place/fenced-space.js';
 import {
     holdMemberWrittenSpacesOnce, WRITE_ROLE_INCIDENT_TYPE, WRITE_ROLE_STEP_KEY,
 } from '../../src/services/workspace/operations/write-role-hold.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import { readWorkspaceManifest } from '../../src/services/place/meta-read.js';
 

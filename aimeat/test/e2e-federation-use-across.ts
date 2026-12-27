@@ -42,7 +42,7 @@ import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { memberAccountName } from '../src/services/federation-accounts/account.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
-import { useOnDay, utcDayOf } from '../src/services/federation/member-act/use-counter.js';
+import { useOnDay, utcDayOf } from '../src/services/federation-record/use-counter.js';
 import { listPayables } from '../src/commerce/payable-book.js';
 import { USE_BUDGET_KEY } from '../src/services/federation/member-act/pacing.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';

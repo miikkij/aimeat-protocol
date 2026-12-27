@@ -92,7 +92,7 @@ const SURFACES = ['portal', 'home', 'home-onboarding'];
 
 /**
  * Public header link ids → their nav i18n label key (mirror of PUBLIC_NAV_LINKS in spa.html and
- * PUBLIC_NAV_LINK_IDS in src/services/site.ts). Gated links are not configurable. These are the
+ * PUBLIC_NAV_LINK_IDS in src/services/site/site.ts). Gated links are not configurable. These are the
  * LOGGED-OUT bar (plus Help, which shows in both states); a signed-in person's links are forced by
  * the session and the role.
  */

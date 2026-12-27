@@ -30,7 +30,7 @@ vi.mock('../../src/services/agent/enrolment-offer.js', async (orig) => ({
   }),
   enrolTarget: async () => 'connector#probe',
 }));
-vi.mock('../../src/services/basic-agents.js', async (orig) => ({
+vi.mock('../../src/services/node/connected-daemons.js', async (orig) => ({
   ...(await orig() as object),
   connectedDaemons: () => [{ installId: 'laptop-2', principals: ['connector#probe'] }],
 }));

@@ -5,7 +5,7 @@
  * @description The account rules every sign-in asks before it writes anything, and how a route answers
  *   them: a deactivated account opens nothing, and an account whose home is another node signs in only
  *   through that home. Moved out of services/owner/session.ts, which re-exports all of it, so that
- *   services/passkeys.ts can ask the same rules: session.ts imports passkeys.ts through
+ *   services/passkeys/passkeys.ts can ask the same rules: session.ts imports passkeys/passkeys.ts through
  *   services/sign-in/sign-in-policy.ts, and importing it back would be a cycle.
  * @structure signInHomeOf(owner) · SignInAtHomeError · refuseSignIn(owner, name, opts) ·
  *   signInAtHomeSentence(home) · signInRefusalOf(err) · signInRefusalFor(owner, name)

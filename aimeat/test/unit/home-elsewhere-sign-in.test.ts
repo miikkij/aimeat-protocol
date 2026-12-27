@@ -29,7 +29,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { emailHashOf, provisionOwner } from '../../src/services/owner/provisioning.js';
 import { registerWebVerifyRoutes } from '../../src/routes/ghii/web-verify.js';
-import { issueLoginLink, redeemLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
+import { issueLoginLink, redeemLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/sign-in-mail/login-link.js';
 
 const NODE_ID = 'aimeat-home-elsewhere-test';
 const HOME = 'federation:home.example';

@@ -14,7 +14,7 @@ import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createOrganismHelpers } from '../../src/routes/organisms/shared.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
-import { __resetQuotaAlarmThrottle } from '../../src/services/quota-alarm.js';
+import { __resetQuotaAlarmThrottle } from '../../src/services/quota/alarm.js';
 
 const ORG = '7a2b9c1d-3e4f-4a5b-8c6d-0e1f2a3b4c5d';
 const WS = 'ws-quotaband1';

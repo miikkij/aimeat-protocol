@@ -9,7 +9,7 @@
  * @version-history
  *   2026-12-23 — listTransactionsPage: a page and its row count from the database (security review portion 43).
  *   2026-10-31 — sumTransactionsSince takes an optional counterparty, for the per-peer settlement ceiling
- *     (services/settlement-ceiling.ts; secaudit2026oct31w2 round 10).
+ *     (services/settlement/ceiling.ts; secaudit2026oct31w2 round 10).
  *   2026-10-16 — getTransactions breaks a timestamp tie by id, the order SQLite uses (QA audit D4-04).
  *   2026-11-09 — sumTransactionsByType(since, gaii): one principal's ledger, resolved as getTransactions resolves it.
  *   2026-10-15 — sumTransactionsByType: per-type totals in one GROUP BY (feature-list audit #169).

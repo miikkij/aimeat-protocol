@@ -19,7 +19,7 @@ const getExtension = vi.fn(async (_name: string) => ({ installedBy: 'alice' }));
 
 vi.mock('../../src/services/notifications/push.js', () => ({}));
 
-import { checkMemoryQuotaAlarm, __resetQuotaAlarmThrottle, QUOTA_ALARM_BANDS } from '../../src/services/quota-alarm.js';
+import { checkMemoryQuotaAlarm, __resetQuotaAlarmThrottle, QUOTA_ALARM_BANDS } from '../../src/services/quota/alarm.js';
 
 const config = {
     nodeId: 'test-node',

@@ -50,7 +50,7 @@
  *   v3.2.0 — 2026-12-13 — Phase 5: a sold function (payers buyer) is charged to its caller's contract
  *     before its body runs, refunded when the run fails and booked when it delivers (sale.ts).
  *   v3.1.0 — 2026-12-12 — Phase 4: outside content goes through the content check first (guard.ts), and every run leaves its trace (trace.ts).
- *   v3.0.0 — 2026-12-12 — Phase 3: the payer and the data owner's policy (pay.ts), the quota (quota.ts), running in the owner's name; the bodies load when they run.
+ *   v3.0.0 — 2026-12-12 — Phase 3: the payer and the data owner's policy (pay.ts), the quota (quota/quota.ts), running in the owner's name; the bodies load when they run.
  *   v2.0.0 — 2026-12-12 — Phase 2: bodies workflow and extension (body-workflow.ts, body-extension.ts),
  *     the chain (locks, declared calls, depth, cycle, ceiling, deadline), dry run, trace and `appId`.
  *     FunctionRunError moved to run-error.ts and is exported from here as before.
@@ -550,7 +550,7 @@ export async function runAiFunction(
 
     // A cache hit asked nothing and took no turn.
     await takeTurn();
-    // The quota per caller of a function someone else pays for (quota.ts); the owner's own side is not counted.
+    // The quota per caller of a function someone else pays for (quota/quota.ts); the owner's own side is not counted.
     if (payerKind !== 'caller' && def.quota && !ownersSide) {
       const turn = await takeQuotaTurn(storage, rec.ownerGhii, rec.name, def.quota, principalAccount);
       if (turn.ok) quotaPeriod = turn.period;

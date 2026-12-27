@@ -22,7 +22,7 @@ import { answerGroupInvitation, changeGroupMembers, listGroupInvitations } from 
 import { acceptedAlready, settleFirstContact } from '../../src/services/contact/acceptance.js';
 import { refreshSupportParticipants, SUPPORT_ADDRESS } from '../../src/services/message/alias.js';
 import { clearErasedGroupMembersOnce, ERASED_GROUP_MEMBERS_INCIDENT_TYPE } from '../../src/services/conversation/erased-members.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 

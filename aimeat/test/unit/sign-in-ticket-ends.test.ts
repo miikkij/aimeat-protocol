@@ -33,7 +33,7 @@ import { provisionOwner, emailHashOf } from '../../src/services/owner/provisioni
 import { hashPassword, isLegacyHash } from '../../src/services/sign-in/password.js';
 import { setupTotp, totpConfigOf } from '../../src/services/sign-in/totp.js';
 import { issueSetupToken, readSetupTicket, spendSetupTicket, storePendingSecret } from '../../src/services/sign-in/two-step-setup.js';
-import { issueLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
+import { issueLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/sign-in-mail/login-link.js';
 import { registerLoginLinkOpenRoute } from '../../src/routes/ghii/login-link-open.js';
 import { registerLoginTwoStepRoutes } from '../../src/routes/ghii/login-two-step.js';
 import { registerRegisterLoginRoutes } from '../../src/routes/ghii/register-login.js';

@@ -46,7 +46,7 @@ import { primaryDomainOf } from '../services/app-domains-record/registry.js';
 import { indexedDatasetPages } from '../services/datapackage/copy-origin.js';
 import { escapeHtml } from '../utils/html-escape.js';
 import { signedInOnly } from '../config/visibility.js';
-import type { SiteService } from '../services/site.js';
+import type { SiteService } from '../services/site/site.js';
 import { templateAddress, templateAlternates } from '../services/site/template-languages.js';
 
 /** Register `/sitemap.xml` and `/sitemap-index.xml` on the given router. */

@@ -15,7 +15,7 @@
  *   A THROW. Caught here. An error that carries an HTTP status other than 500 (a typed service error:
  *   a refusal, or an authored 503) is answered `CODE: message` as written.
  *   Every other throw is a fault: one log line with the tool, the caller, the request id, the message
- *   and the stack; one fault report to the operator (services/system-fault-report.ts, deduplicated
+ *   and the stack; one fault report to the operator (services/schedule/system-fault-report.ts, deduplicated
  *   per tool per hour); and the answer `INTERNAL_ERROR: <sentence with the request id>`. An McpError
  *   is the SDK's own protocol answer and is rethrown.
  *
@@ -49,7 +49,7 @@ import { errorFields } from '../utils/error-fields.js';
 import { currentRequestId } from '../utils/request-context.js';
 import { generateRequestId } from '../utils/tracking-code.js';
 import { redactCredentialText } from '../utils/redact-credentials.js';
-import { reportSystemFault, FAULT_CODES } from '../services/system-fault-report.js';
+import { reportSystemFault, FAULT_CODES } from '../services/schedule/system-fault-report.js';
 import { internalErrorSentence } from '../middleware/internal-error-text.js';
 import { resultErrorCode } from './tool-usage-wrap.js';
 

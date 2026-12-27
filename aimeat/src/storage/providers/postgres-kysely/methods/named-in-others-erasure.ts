@@ -99,7 +99,7 @@ async function eraseApprovalNamesDb(db: Kysely<DB>, exact: string[], suffix: str
 /**
  * The cards of other people's contact books lose the link to the account, so the next mail goes to the
  * address the card holds. The card, the address, its hash and the opt-out stay: when the person proves
- * the address again, the card is linked again (services/contacts.ts promoteContactsForVerifiedEmail).
+ * the address again, the card is linked again (services/contact/contacts.ts promoteContactsForVerifiedEmail).
  */
 async function eraseContactLinksDb(db: Kysely<DB>, exact: string[], whoNow: WhoNow): Promise<number> {
   const { rows } = await sql<{ id: string; updatedAt: string }>`

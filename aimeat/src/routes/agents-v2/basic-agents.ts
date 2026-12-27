@@ -46,7 +46,7 @@
  *     answers 401 and takes back what the press made (services/owner/pat-approvals.ts; security review M3).
  *   2026-11-05 — On a store place a basic agent gets the place's default when the owner's press makes it
  *     (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
- *   2026-10-19 — The GET gives each basic agent that exists as an agent record its `avatar`, null otherwise, read in services/basic-agents.ts so aimeat_agent_basics_get answers it too.
+ *   2026-10-19 — The GET gives each basic agent that exists as an agent record its `avatar`, null otherwise, read in services/agent/basic-agents.ts so aimeat_agent_basics_get answers it too.
  *   2026-10-18 — A new agent gets the node's classification.agent_clearance_default as its clearance (plan doc-mvdipuyqraas, L2.1).
  *   2026-10-18 — A basic agent is tagged `unlisted` when visibility.agent_listed_default is off (plan doc-mvcn6c7e4e5q, V5.8).
  *   2026-10-15 — Each basic agent runs pre_agent_registration (a refused one is skipped and named) and post_agent_registration (feature-list audit 89).
@@ -58,7 +58,7 @@
  *     button uses stay this button's; only the sequence is shared.
  *   v1.2.0 — 2026-09-01 — The button seeds each agent's crew definition at creation, before the
  *     enrolment offer, and rolls back everything it created if any seed fails.
- *   v1.1.0 — 2026-08-31 — The GET moves to services/basic-agents.ts and drops to requireAuth(), so a
+ *   v1.1.0 — 2026-08-31 — The GET moves to services/agent/basic-agents.ts and drops to requireAuth(), so a
  *     chat can ask what this account would get and hand the person the page to press it on. The POST
  *     is untouched: creating agents stays with the account holder in person.
  *   v1.0.0 — 2026-08-31 — Initial (Agent v2, V1).
@@ -71,7 +71,7 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { success, error } from '../../middleware/envelope.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { BASIC_AGENTS } from '../../data/basic-agents.js';
-import { describeBasicAgents, requestBasicAgents, daemonPrincipals } from '../../services/basic-agents.js';
+import { describeBasicAgents, requestBasicAgents, daemonPrincipals } from '../../services/agent/basic-agents.js';
 import { crewSeedAuthored, type CrewCaller } from '../../services/crews/ops.js';
 import { offerEnrolment } from '../../services/agent/enrolment-offer.js';
 import { emitChange } from '../../services/event-bus.js';

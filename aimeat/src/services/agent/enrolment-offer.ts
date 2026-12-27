@@ -71,7 +71,7 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import type { EnrolmentGrantKind } from '../../storage/types/identity.js';
-import { connectedDaemons } from '../basic-agents.js';
+import { connectedDaemons } from '../node/connected-daemons.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { nodeContext } from '../node/context.js';
 import { recordPlacement } from '../connector/registry.js';

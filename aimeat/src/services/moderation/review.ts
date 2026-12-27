@@ -14,7 +14,7 @@
  *   organism admin in person for content inside the organism; never an admin's agent. An appeal:
  *   the content's owner or one of the owner's agents, or the operator. An appeal's decision: the
  *   operator, or the organism's creator or an admin, in person or through one of their own agents
- *   (services/archive.ts archiveRoleOf); an agent attached to the organism decides nothing. What the
+ *   (services/archive/archive.ts archiveRoleOf); an agent attached to the organism decides nothing. What the
  *   operator decided against the content, only the operator changes (standsByOperator). On content of
  *   their own account an organism's admin does not change what somebody else decided, and decides a
  *   report that nobody else decided (decidedByAnotherOnOwnContent).
@@ -58,9 +58,9 @@ import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { actsForOperatorAccount, isOperatorCaller, operatorOverride } from '../operator/override.js';
-import { archiveRoleOf } from '../archive.js';
+import { archiveRoleOf } from '../archive-record/state.js';
 import { isNodeAccount } from '../audience.js';
-import { resolveOrganismForFlag, inAppealOrder, reporterAccount } from '../moderation-flags.js';
+import { resolveOrganismForFlag, inAppealOrder, reporterAccount } from './flags.js';
 import { isAnOrganismNamespace, recordWriter } from '../place/own-namespace.js';
 
 /** The caller as a token carries it: what req.auth and an MCP session's caller().auth both hold. */
@@ -346,7 +346,7 @@ export async function listAppealsFor(deps: Deps, auth: ModerationAuth, query: { 
     const isOperator = await isOperatorCaller(storage, auth);
 
     // Find the organisms whose appeals the caller decides: the creator or an admin, in person or
-    // through one of their own agents, by the rule the review and archiving ask (services/archive.ts
+    // through one of their own agents, by the rule the review and archiving ask (services/archive/archive.ts
     // archiveRoleOf). An agent attached to the organism is a member there and sees none. The list
     // read organism.admins for the owner name alone until 2026-10-16 (Jouni, 2026-10-16).
     let adminOrgIds: Set<string> | null = null;
@@ -404,7 +404,7 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
     if (!appeal) return appealNotFound(id);
 
     // The organism's creator or an admin reviews an appeal on that organism's content, in person or
-    // through one of their own agents, by the rule archiving asks (services/archive.ts
+    // through one of their own agents, by the rule archiving asks (services/archive/archive.ts
     // archiveRoleOf): an agent attached to the organism is a member there whoever its owner is,
     // and the role is read for the resolved principal, never for the owner name alone. The owner
     // name used to decide it, so an attached agent of an admin decided appeals (Jouni, 2026-10-16).

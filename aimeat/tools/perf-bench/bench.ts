@@ -33,7 +33,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { traceOperation, formatTrace, instrumentStorage } from '../../src/services/telemetry/perf-trace.js';
 import { listOwnerScopeMemory, listOwnerScopeMemoryMeta, getOwnerScopeMemory } from '../../src/services/owner-scope/memory.js';
 import { getOwnerUsageSummary, invalidateOwnerUsage } from '../../src/services/usage/summary.js';
-import { checkMemoryQuota } from '../../src/services/quota.js';
+import { checkMemoryQuota } from '../../src/services/quota/quota.js';
 import { validateMemoryWrite } from '../../src/services/schema-validator.js';
 import { createMemoryDbService, createHomeDashboardService } from '../../src/services/db/index.js';
 import { createOrganismHelpers } from '../../src/routes/organisms/shared.js';

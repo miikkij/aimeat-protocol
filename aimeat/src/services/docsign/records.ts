@@ -86,7 +86,7 @@ import type { CallerContext } from '../caller-context.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { localAccountOf, ownerGhiiOf, parseGEAI } from '../../utils/gaii.js';
 import { verify as verifyEd25519 } from '../../auth/keypair.js';
-import { beginSigning, finishSigning } from '../passkeys.js';
+import { beginSigning, finishSigning } from '../passkeys/passkeys.js';
 import { notify } from '../notify.js';
 import { removeStorageFile } from '../stored-files/write.js';
 import { readerFor } from '../classification/reader.js';

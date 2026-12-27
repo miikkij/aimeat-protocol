@@ -110,7 +110,7 @@ function eraseMessageMarks(db: Database.Database, exact: string[], upTo: string 
 /**
  * The cards of other people's contact books lose the link to the account, so the next mail goes to the
  * address the card holds. The card, the address, its hash and the opt-out stay: when the person proves
- * the address again, the card is linked again (services/contacts.ts promoteContactsForVerifiedEmail).
+ * the address again, the card is linked again (services/contact/contacts.ts promoteContactsForVerifiedEmail).
  */
 function eraseContactLinks(db: Database.Database, exact: string[], upTo: string | null): number {
   return db.prepare(`UPDATE outbound_contacts SET ghii = NULL WHERE ${inList('ghii', exact)} AND updatedAt <= COALESCE(?, updatedAt)`).run(...exact, upTo).changes;

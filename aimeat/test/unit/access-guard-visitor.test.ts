@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The shared read guard (src/services/access-guard.ts authorizeRead) and the file
- *   reference resolver behind the MCP file read (src/services/file-refs.ts resolveFileRef, which
+ *   reference resolver behind the MCP file read (src/services/file-refs/file-refs.ts resolveFileRef, which
  *   aimeat_storage_download, task attachments and scheduled runs call) decide the 'members' tier from
  *   the reader identity itself: an identity of another node is a visitor and is admitted only through
  *   a consent, whether or not the caller said it was a visitor. Identities of this node, the owner's
@@ -18,7 +18,7 @@ import type { Storage, StorageFileRecord } from '../../src/storage/interface.js'
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { authorizeRead } from '../../src/services/access-guard.js';
-import { resolveFileRef } from '../../src/services/file-refs.js';
+import { resolveFileRef } from '../../src/services/file-refs/file-refs.js';
 import type { ContentReader } from '../../src/services/classification/reader.js';
 
 const NODE = 'aimeat-guard-visitor-test';

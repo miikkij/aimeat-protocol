@@ -61,7 +61,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, GHIIRecord, OwnerRecord } from '../../storage/interface.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
-import { twoStepArmed } from '../passkeys.js';
+import { twoStepArmed } from '../account-facts/two-step.js';
 import { HOME_BOOKKEEPING_KEYS } from '../member-account/lookup.js';
 
 export const TWO_STEP_REQUIRED_PATH = 'auth.two_step_required';

@@ -1,5 +1,5 @@
 /**
- * @file services/login-link.ts
+ * @file services/sign-in-mail/login-link.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The emailed sign-in link: issued, sent, and redeemed in a browser.
@@ -78,20 +78,20 @@
  *   v1.0.0 — 2026-09-29 — Initial (install packages: users created at install can sign in).
  */
 import { createHash, randomBytes } from 'node:crypto';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, GHIIRecord } from '../storage/interface.js';
-import type { Locale } from '../i18n.js';
-import type { EmailService } from './email.js';
-import { accountsNow } from './account/late-write.js';
-import { nodeContext } from './node/context.js';
-import { sendMail } from './mail-gate.js';
-import { appendMailLog } from './notifications/settings.js';
-import { welcomeEmail } from './email/template-welcome.js';
-import { registrationAttemptEmail } from './email/template-registration-attempt.js';
-import { resolveAppOriginTarget } from './app-address/origin-target.js';
-import { isSameOriginPath } from '../utils/same-origin-path.js';
-import { takeSignInLinkMail } from './email/sign-in-mail-limit.js';
-import { signInHomeOf } from './owner/session.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, GHIIRecord } from '../../storage/interface.js';
+import type { Locale } from '../../i18n.js';
+import type { EmailService } from '../email.js';
+import { accountsNow } from '../account/late-write.js';
+import { nodeContext } from '../node/context.js';
+import { sendMail } from '../mail-gate.js';
+import { appendMailLog } from '../notifications/settings.js';
+import { welcomeEmail } from '../email/template-welcome.js';
+import { registrationAttemptEmail } from '../email/template-registration-attempt.js';
+import { resolveAppOriginTarget } from '../app-address/origin-target.js';
+import { isSameOriginPath } from '../../utils/same-origin-path.js';
+import { takeSignInLinkMail } from '../email/sign-in-mail-limit.js';
+import { signInHomeOf } from '../owner/session.js';
 
 /** Why a link goes to the address the caller names (mail-gate.ts sign-in). */
 const LINK_ADDRESS = 'The address the account was found by (its email hash), or the address an install set created the account with.';

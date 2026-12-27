@@ -126,7 +126,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 // ownerGhiiOf: the GHII whose mailbox holds an agent's DMs (a message to `agent#alice@node` lands under `alice@node`).
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { throughServer } from '../utils/messaging.js';
-import { fileRefFor } from '../services/file-refs.js';
+import { fileRefFor } from '../services/file-refs/file-refs.js';
 import type { DirectMessageAttachment, DirectMessageRecord } from '../storage/interface.js';
 import type { ContentRisk } from '../services/content-risk/risk-types.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';

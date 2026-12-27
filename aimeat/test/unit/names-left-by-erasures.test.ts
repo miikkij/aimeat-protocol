@@ -23,7 +23,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { reserveErasedName } from '../../src/services/owner/erasure-pending.js';

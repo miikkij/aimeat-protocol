@@ -62,7 +62,7 @@ export function takeSignInMail(kind: SignInMailKind, key: string): RateTake {
 const takeLink = rateBuckets(usageLimit('signInLinkRecipient').windowMs);
 
 /**
- * Count one sign-in link mailed to `address` (services/login-link.ts sendLoginLink). The number is the
+ * Count one sign-in link mailed to `address` (services/sign-in-mail/login-link.ts sendLoginLink). The number is the
  * operator's setting rate_limits.sign_in_link_recipient (default 10 an hour), read on every call.
  */
 export function takeSignInLinkMail(address: string): RateTake {

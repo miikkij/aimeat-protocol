@@ -34,7 +34,7 @@ import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { peerWords } from '../../utils/peer-words.js';
 import { logger } from '../../utils/logger.js';
-import { presentActionPricing } from '../action-pacing.js';
+import { presentActionPricing } from '../catalogue/action-pacing.js';
 import { isPeerAction } from '../federation/peer-actions.js';
 
 /** Per-peer sync metadata. */

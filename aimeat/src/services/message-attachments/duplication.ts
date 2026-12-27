@@ -64,7 +64,7 @@ import type { Storage, DirectMessageRecord, DirectMessageAttachment, StorageFile
 import type { PeerInfo } from '../federation.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
-import { checkStorageQuota } from '../quota.js';
+import { checkStorageQuota } from '../quota/quota.js';
 import { fileRoom, reserveRoom } from '../quota/room.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';

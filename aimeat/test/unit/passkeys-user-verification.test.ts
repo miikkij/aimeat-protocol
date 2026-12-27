@@ -27,7 +27,7 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => {
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import {
     beginLogin, finishLogin, beginRegistration, finishRegistration, _resetPasskeyCeremonies,
-} from '../../src/services/passkeys.js';
+} from '../../src/services/passkeys/passkeys.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { PasskeyRecord } from '../../src/storage/types/passkeys.js';

@@ -1,5 +1,5 @@
 /**
- * @file src/services/federation/settle-code.ts
+ * @file src/services/federation-record/settle-code.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Whose a settlement's tracking code is, and how much of a peer's text this node keeps.

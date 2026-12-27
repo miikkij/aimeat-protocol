@@ -40,7 +40,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../storage/interface.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { staysInDatabase } from '../app-space-record/file-write.js';
-import { checkStorageQuota } from '../quota.js';
+import { checkStorageQuota } from '../quota/quota.js';
 import { fileRoom, writeInRoom } from '../quota/room.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';

@@ -31,7 +31,7 @@
  */
 import type { Storage, GHIIRecord, SsoConnectionRecord } from '../../storage/interface.js';
 import { notify } from '../notify.js';
-import { twoStepArmed } from '../passkeys.js';
+import { twoStepArmed } from '../account-facts/two-step.js';
 import { logger } from '../../utils/logger.js';
 
 export const SSO_SIGNED_IN_PAST_CODE_TYPE = 'sso_signed_in_past_code';

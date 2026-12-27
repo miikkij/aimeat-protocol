@@ -143,7 +143,7 @@ import { getAgentSkillLinks } from './skill/agent-link-records.js';
 import { storedSkillFile, type SkillFileEntry } from './skill/files.js';
 import { takeSkillRoom } from './skill/room.js';
 import type { RoomWriter } from './quota/room.js';
-import { checkMemoryQuotaAlarmFromTotals } from './quota-alarm.js';
+import { checkMemoryQuotaAlarmFromTotals } from './quota/alarm.js';
 import { mayReadVersion, retainedVersions, settleSkillLevels, versionsFor, versionTags } from './skill/version-levels.js';
 
 // The addresses (ref grammar, scope owner, key conventions) live in skill-refs.ts since 2026-09-03.

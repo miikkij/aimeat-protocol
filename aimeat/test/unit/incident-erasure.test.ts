@@ -21,7 +21,7 @@ import { readPendingErasure, ERASURE_NAME_INCIDENT_TYPE } from '../../src/servic
 import {
   recordSecurityIncident, findSecurityIncident, deleteSecurityIncident, securityIncidentsOfType, securityOwner, type SecurityIncidentValue,
 } from '../../src/services/security-incident.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { decideIncidentEntry } from '../../src/services/incident/incident-entries.js';
 import * as notices from '../../src/services/operator/notify-owner.js';
 import type { AimeatConfig } from '../../src/config.js';

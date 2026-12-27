@@ -1,5 +1,5 @@
 /**
- * @file src/services/app-space/quota.ts
+ * @file src/services/quota/app-space.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The quota of an app's own space. Three limits, all operator settings:
@@ -16,7 +16,7 @@
  *   PAST A LIMIT A WRITE THAT ADDS IS REFUSED, whoever writes, with nothing stored and nobody paying
  *   (Jouni, 2026-12-22). A write that does not grow the space, a smaller replacement and a delete always
  *   pass, also over the limit. Past the key limit the remedy is to fold small keys into one record: a
- *   value can hold 1024 kB. services/quota.ts asks this file for a file written in an app space; this
+ *   value can hold 1024 kB. services/quota/quota.ts asks this file for a file written in an app space; this
  *   file imports nothing from it (no cycle).
  * @structure appSpaceUsage · sharedAppSpaceUsage · checkAppSpaceQuota · AppSpaceQuotaResult
  * @usage const q = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes, newKeys: 1 });
@@ -34,7 +34,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
-import { quotaFullWords } from '../quota/full-words.js';
+import { quotaFullWords } from './full-words.js';
 
 const MB = 1024 * 1024;
 

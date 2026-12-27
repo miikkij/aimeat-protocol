@@ -10,12 +10,12 @@
  *
  *   - a result key that holds a record no AI job wrote, for a starter without the permission to write it;
  *   - an `organism.*` result key the starter may not write (services/place/namespace-access.ts);
- *   - a result key whose record, workspace or organism is archived (services/archive.ts);
+ *   - a result key whose record, workspace or organism is archived (services/archive/archive.ts);
  *   - a schema lock on the key whose JSON type cannot take the answer the op produces (a text
  *     answer is a string, an image record and a JSON transcription are objects); a lock that could
  *     take it is checked against the real answer at the write;
  *   - a new key on an account at its key ceiling, and a new key on an account over its byte quota with
- *     no balance for what it would add (services/memory/ceilings.ts, services/quota.ts).
+ *     no balance for what it would add (services/memory/ceilings.ts, services/quota/quota.ts).
  *
  *   The size of the answer cannot be known before the model answers, so the per-value ceiling stays
  *   at the write.
@@ -28,7 +28,7 @@
  *   2026-12-22 — A result key that holds a record no AI job wrote needs memory:write of an app, and
  *     memory:write-as-owner of an agent in its owner's space (security review portion 33, F-2ab1206f01).
  *   2026-12-22 — The byte quota is asked for a new key only: a write that adds past the quota is refused
- *     (services/quota.ts), and a replaced value may add nothing.
+ *     (services/quota/quota.ts), and a replaced value may add nothing.
  *   2026-11-08 — The schema-type check skips the lock a CSM owns when the job's writer may not read that
  *     CSM, as the write does, so the refusal never names it (secaudit2026nov08b round 15).
  *   v1.0.0 — 2026-10-21 — Initial (secaudit 2026-10, ai-jobs/service.ts:writeResult): the organism
@@ -39,8 +39,8 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { checkOrganismNamespaceAccess } from '../../place/namespace-access.js';
-import { isKeyArchived } from '../../archive.js';
-import { checkMemoryQuota } from '../../quota.js';
+import { isKeyArchived } from '../../archive-record/state.js';
+import { checkMemoryQuota } from '../../quota/quota.js';
 import { aiRecordReplaceRefusal } from '../../ai/use-reach.js';
 import { jobWriter } from '../starter.js';
 import { csmLockHiddenFromWriter, writerAudienceAuth } from '../../csm/readers.js';

@@ -82,7 +82,7 @@
  *     knows for the owner; the name alone made it verified (feature-list audit 74).
  *   v1.5.1 -- 2026-10-05 -- The node's scope ceiling is exceedsCeiling (utils/scope-coverage.ts; secaudit 2026-10, C3).
  *   v1.5.0 -- 2026-10-02 -- setAgentRuntimeSource takes `llm` ('node' | 'machine'): where the crew's
- *     model calls go, which the own-key answer reads per agent (services/own-key-coverage.ts).
+ *     model calls go, which the own-key answer reads per agent (services/ai/own-key-coverage.ts).
  *   v1.4.0 -- 2026-09-06 -- A scope change here also pushes scopes_changed to a live tunnel. The MCP
  *     tool list was the only thing being told; a connector holds a token the node pinned at attach
  *     and went on being authorized by the old permissions.

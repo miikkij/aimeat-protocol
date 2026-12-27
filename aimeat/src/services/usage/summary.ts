@@ -28,7 +28,7 @@
  *     storage/micro/actions/counts fan-outs run concurrently (Promise.all) instead of ~500 serial
  *     round-trips per cache-miss.
  *   v1.3.0 — 2026-10-13 — `ai.own_key` counts a key on one of the owner's providers
- *     (own-key-coverage.ts hasOwnAiKey), not only the legacy openrouter.apikey record, which node
+ *     (ai/own-key-coverage.ts hasOwnAiKey), not only the legacy openrouter.apikey record, which node
  *     4.0.0 no longer writes.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -36,7 +36,7 @@ import type { Storage } from '../../storage/interface.js';
 import { cached, invalidateKey, TTL } from '../cache.js';
 import { readAllowance, remainingOf } from '../ai/allowance.js';
 import { allowanceShown } from '../ai/node-key-balance.js';
-import { hasOwnAiKey } from '../own-key-coverage.js';
+import { hasOwnAiKey } from '../ai/own-key-coverage.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../owner-scope/owner-identity.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 

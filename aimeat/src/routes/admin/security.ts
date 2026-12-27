@@ -38,7 +38,7 @@
  *   v1.6.0 -- 2026-10-25 -- The resolve endpoint decides an entry of an incident that names records to
  *     act on too: its action ("clear" or "delete") or "keep" (services/incident/incident-entries.ts; secaudit2026oct22).
  *   v1.5.0 -- 2026-10-18 -- The resolve endpoint decides one case of either kind through
- *     services/incident-decisions.ts: a held name ("holder" / "previous") or an offered default
+ *     services/incident-acts/decisions.ts: a held name ("holder" / "previous") or an offered default
  *     audience cap ("apply" / "keep", plan doc-mvdipuyqraas, L5.1). A refused close or delete says why
  *     in the words of the incident's kind.
  *   v1.4.0 -- 2026-10-05 -- The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
@@ -65,7 +65,7 @@ import {
 } from '../../services/security-incident.js';
 import { buildSecurityOverview } from '../../services/security/security-overview.js';
 import { readRecentAuthFailures } from '../../services/security/auth-audit.js';
-import { decideIncidentCase } from '../../services/incident-decisions.js';
+import { decideIncidentCase } from '../../services/incident-acts/decisions.js';
 import { callerOf } from '../../middleware/caller.js';
 import { capByOf } from '../../services/classification/audience-cap.js';
 import { findLostWorkspaces, reportLostWorkspaces } from '../../services/workspace/operations/lost-workspaces.js';

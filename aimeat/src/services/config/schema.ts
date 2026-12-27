@@ -39,7 +39,7 @@
  *   2026-12-23 — federation.partner_tag_networks (security review portion 47).
  *   2026-12-22 — memoryDeleteGraceDays says that a full bin ends the time earlier (services/quota/bin-room.ts).
  *   2026-12-22 — The two morsel_policy settings of the storage overage are removed: a write past a quota is
- *     refused (services/quota.ts; Jouni, 2026-12-22).
+ *     refused (services/quota/quota.ts; Jouni, 2026-12-22).
  *   2026-12-21 — extensions.max_installed and extensions.max_per_owner name the range 1-1000 (defaults 500 and 100).
  *   2026-12-21 — auth.app_origin_sign_in_refuse is on by default; its description says what on and off do now.
  *   2026-12-17 — security.siem_format, security.siem_webhook_url and security.siem_webhook_secret (a

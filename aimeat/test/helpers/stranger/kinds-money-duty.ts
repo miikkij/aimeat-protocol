@@ -365,7 +365,7 @@ export const dutyKinds: Kind[] = [
         read: (w) => `/v1/memory/quiet.${w.S}`,
         blind: [
             { what: /\/v1\/flags\/summary\//, why: 'The summary counts the reports of an address and never says whether anything stands at it.' },
-            { what: /^POST \/v1\/flags$/, why: 'A report is stored as it was sent, with no answer about the thing it names (services/moderation-flags.ts).' },
+            { what: /^POST \/v1\/flags$/, why: 'A report is stored as it was sent, with no answer about the thing it names (services/moderation/flags.ts).' },
         ],
     },
 ];

@@ -26,7 +26,7 @@
  *   THE DELIVERY credits the provider here with the toll, as `federation_work_earned` against the
  *   requester's server, after the home settled its side. Those morsels come from nothing until the two
  *   servers settle (phase 5.4), so the daily ceiling on morsels another server adds counts them
- *   (settlement-ceiling.ts), and a delivery past it is refused before anything moves.
+ *   (settlement/ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
  *   2026-12-26 — An agent hidden from the requester is answered as one that does not exist (consumer accounts phase 3).
@@ -55,7 +55,7 @@ import { executeHooks } from '../../hooks/hooks.js';
 import { emitChange } from '../../event-bus.js';
 import { refreshTrustScore } from '../../trust/trust.js';
 import { takeLock } from '../../ephemeral-claims.js';
-import { sentNow, settlementRoom, settlementRefusalMessage } from '../../settlement-ceiling.js';
+import { sentNow, settlementRoom, settlementRefusalMessage } from '../../settlement/ceiling.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
 import { errorOf, linkRefusal, sendWorkStep } from './send.js';
 import { recordWorkUsage } from './internal/usage.js';
@@ -233,7 +233,7 @@ export async function deliveryRoom(deps: Deps, work: WorkRecord): Promise<{ ok: 
     const terms = await settlementTermsOf(deps.storage, f.agreement);
     if (terms.cap_morsels !== undefined) {
       const period = periodOf(terms.period_days);
-      // A delivery on its way to that server counts as credited (settlement-ceiling.ts keepRoom).
+      // A delivery on its way to that server counts as credited (settlement/ceiling.ts keepRoom).
       const used = sentNow(f.peerNode) + await deps.storage.sumTransactionsSince(['federation_work_earned'], period.start, f.peerNode);
       if (used + work.cost.toll > terms.cap_morsels) {
         return { ok: false, status: 429, code: 'AGREEMENT_CAP', message: `The network agreement allows ${terms.cap_morsels} morsels a period for work ${f.peerNode} asked for; ${used} were credited since ${period.start.slice(0, 10)}. Nothing moved; deliver after ${period.end.slice(0, 10)}, or the two hubs agree a larger cap.`, details: { cap_morsels: terms.cap_morsels, used, period_end: period.end } };

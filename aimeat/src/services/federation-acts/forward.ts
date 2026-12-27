@@ -62,7 +62,7 @@ import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMembershipsWhil
 import { holdForForward, PACED_TOOLS } from '../federation/member-act/pacing.js';
 import { reserveMoneyRoom } from '../federation/member-act/money.js';
 import { closeOpenCall, openCall, settleOpenCall, type CallReceipt } from '../federation/member-act/open-calls.js';
-import { utcDayOf } from '../federation/member-act/use-counter.js';
+import { utcDayOf } from '../federation-record/use-counter.js';
 import { workSpentToday } from '../federation/work/requester.js';
 
 export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }

@@ -99,7 +99,7 @@ export function TierLadderLegend() {
 }
 
 /**
- * How many morsels this peer's settlements may add a day (services/settlement-ceiling.ts): this
+ * How many morsels this peer's settlements may add a day (services/settlement/ceiling.ts): this
  * server's daily ceiling, no limit, or a number of its own. Choosing "a ceiling of its own" only opens
  * the number field; the setting is saved when a whole number is typed and the field is left.
  */

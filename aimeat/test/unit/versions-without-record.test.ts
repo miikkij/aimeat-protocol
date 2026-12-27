@@ -19,7 +19,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { MemoryRecord } from '../../src/storage/interface.js';
-import { SITE_OWNER_GAII } from '../../src/services/site.js';
+import { SITE_OWNER_GAII } from '../../src/services/site-record/site-owner.js';
 import { layoutKey } from '../../src/services/surface-layout/keys.js';
 import { SurfaceLayoutService } from '../../src/services/surface-layout/service.js';
 import { mosaicKey } from '../../src/services/app-ui/keys.js';

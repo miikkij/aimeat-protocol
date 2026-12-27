@@ -19,7 +19,7 @@
  *     (services/hooks/hooks.ts). subject: the hook's name.
  *   - `certificate_failed`: a custom domain's certificate was not issued
  *     (services/app-domains/cert-task.ts). subject: the domain.
- *   - `job_failed`: a scheduled job of the node ended in error (services/system-fault-report.ts).
+ *   - `job_failed`: a scheduled job of the node ended in error (services/schedule/system-fault-report.ts).
  *     subject: the job's id.
  *
  *   This module reads only the export, so any service may send an event without a new import edge

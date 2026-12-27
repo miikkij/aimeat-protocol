@@ -1,5 +1,5 @@
 /**
- * @file src/services/site.ts
+ * @file src/services/site/site.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description SiteService — serves the portal HTML (custom operator template or default spa.html
@@ -16,6 +16,7 @@
  *   - registerNodeSiteService() / nodeSiteService(): the node's one instance, for one cache
  *
  * @version-history
+ *   2026-12-27 — SITE_OWNER_GAII, SiteError moved to site-record/site-owner.ts (folder boundaries).
  *   v1.7.3 — 2026-12-26 — validateTemplate refuses a board tag inside a script as it refuses a memory
  *     tag. A template stored before is served as it was (security review portion 64, F-f81b17a8a5).
  *   v1.7.2 — 2026-12-11 — containsMemoryTag finds a memory tag in a script in one pass, in place of
@@ -54,15 +55,16 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, SiteChangeLogEntry } from '../storage/interface.js';
-import { getSiteSyncState } from './site/site-sync.js';
-import { substituteVariables, resolvePromptContent } from './prompts/variables.js';
-import { extractTags, findUnresolvableTags, resolveTags, type TagDeps } from './site/site-tags.js';
-import { isReservedSurfaceKey } from './surface-layout/keys.js';
-import { documentLanguage, pickTemplateVersion, type TemplateReader, type TemplateVersions } from './site/template-languages.js';
-import { logger } from '../utils/logger.js';
-import { scriptElements } from '../utils/html-blocks.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, SiteChangeLogEntry } from '../../storage/interface.js';
+import { getSiteSyncState } from './site-sync.js';
+import { substituteVariables, resolvePromptContent } from '../prompts/variables.js';
+import { extractTags, findUnresolvableTags, resolveTags, type TagDeps } from './site-tags.js';
+import { isReservedSurfaceKey } from '../surface-layout/keys.js';
+import { documentLanguage, pickTemplateVersion, type TemplateReader, type TemplateVersions } from './template-languages.js';
+import { logger } from '../../utils/logger.js';
+import { scriptElements } from '../../utils/html-blocks.js';
+import { SITE_OWNER_GAII, SiteError } from '../site-record/site-owner.js';
 
 const __dirname_site = dirname(fileURLToPath(import.meta.url));
 
@@ -93,8 +95,8 @@ function containsTag(open: string, text: string): boolean {
 /** Resolve path to public/spa.html (works from both src/ and dist/). */
 function resolveSpaHtmlPath(): string {
     const candidates = [
-        join(__dirname_site, '..', '..', 'public', 'spa.html'),      // dev: src/services/../../public
-        join(__dirname_site, '..', '..', '..', 'public', 'spa.html'), // dist: dist/src/services/../../../public
+        join(__dirname_site, '..', '..', '..', 'public', 'spa.html'),       // dev: src/services/site/../../../public
+        join(__dirname_site, '..', '..', '..', '..', 'public', 'spa.html'), // dist: dist/src/services/site/../../../../public
     ];
     for (const p of candidates) {
         if (existsSync(p)) return p;
@@ -134,13 +136,7 @@ export interface TemplateListing {
     sizeBytes: number;
     updatedAt: string;
 }
-/**
- * System owner GAII used for site template storage, and for every other piece of node-level content
- * that belongs to nobody in particular: the `portal/*` records, the email templates, and the surface
- * layouts. Exported because the surface-layout service stores under the same pseudo-owner and a
- * second copy of the string is a second thing to keep in step.
- */
-export const SITE_OWNER_GAII = '__site__';
+
 // Portal memory key holding the header navigation configuration (order + hidden)
 const HEADER_NAV_KEY = 'portal/header-nav';
 // Canonical ids of the public header links an operator may show/hide/reorder.
@@ -713,17 +709,6 @@ export class SiteService {
     ): Promise<string> {
         // Serve the SPA shell (language detection happens client-side)
         return readFileSync(SPA_HTML_PATH, 'utf-8');
-    }
-}
-
-export class SiteError extends Error {
-    constructor(
-        public readonly code: string,
-        message: string,
-        public readonly httpStatus: number,
-    ) {
-        super(message);
-        this.name = 'SiteError';
     }
 }
 

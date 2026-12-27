@@ -28,7 +28,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { FileRefAccessor } from '../file-refs.js';
+import type { FileRefAccessor } from '../file-refs/file-refs.js';
 import { createTask } from './task-write.js';
 import { logger } from '../../utils/logger.js';
 

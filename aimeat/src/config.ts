@@ -34,7 +34,7 @@
  *     AIMEAT_AGENT_SYSTEM_PRINCIPLES that is no JSON no longer stops the start (security review portion 50, C1, C6).
  *   2026-12-23 — chatMaxMessageKb (AIMEAT_CHAT_MAX_MESSAGE_KB, 512, 0 = no limit).
  *   2026-12-22 — capabilityLogRetentionDays (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 365) with the nightly job that acts on it.
- *   2026-12-22 — The two storage overage prices in morsels are removed (services/quota.ts; Jouni, 2026-12-22).
+ *   2026-12-22 — The two storage overage prices in morsels are removed (services/quota/quota.ts; Jouni, 2026-12-22).
  *   2026-12-21 — extensionMaxInstalled defaults to 500 and maxExtensionsPerOwner to 100: package installs count against them now.
  *   2026-12-21 — appOriginSignInRefuse is on unless AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE is 'false'.
  *   2026-12-17 — usageWatchDefaults(): the usage watch and the address precision (config/usage-watch.ts).

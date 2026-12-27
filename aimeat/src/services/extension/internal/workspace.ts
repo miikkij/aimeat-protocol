@@ -85,7 +85,7 @@
  *     as the batch route does now (ruling decision-4-0-0-siivouksen-23-avointa-p-t-st-suositusten-mukaan,
  *     item 9); it asked memory:purge.
  *   v1.4.0 — 2026-10-09 — archiveRecords: up to 500 records of one space archived in one host call,
- *     through services/archive.ts archiveRecordsBatchOp, under the archive route's rule (organism:write
+ *     through services/archive/archive.ts archiveRecordsBatchOp, under the archive route's rule (organism:write
  *     of a token, creator or admin of the organism). For Lifecycle Central's closed claims.
  *   v1.3.0 — 2026-10-08 — appendRows and readRows (manifest workspace.rows), through the row
  *     service's extension path, built in extension-workspace-rows.ts, which also gives a schedule or
@@ -115,7 +115,7 @@ import {
     type WorkspaceOpRefusal, type WorkspaceOpsCaller,
 } from '../../workspace/tool-ops.js';
 import { buildRowCalls, type ExtensionWorkspaceRefusal } from './workspace-rows.js';
-import { archiveRecordsBatchOp } from '../../archive.js';
+import { archiveRecordsBatchOp } from '../../archive/archive.js';
 import { extensionMarker, fencedSpaceRefusal } from '../../place/fenced-space.js';
 import { emitChange, emitWorkspaceChange } from '../../event-bus.js';
 import { isNonHumanPrincipal } from '../../ai-provenance/provenance.js';
@@ -299,7 +299,7 @@ export function buildExtensionWorkspace(deps: ExtensionWorkspaceDeps): Extension
             return settle(await deleteRecordsBatchOp(ops, opsCaller, { organismId, ws, namespace, ids }));
         },
         // Archiving is undoable and asks what POST /v1/organisms/:id/archive asks: organism:write of a
-        // token, and the creator or an admin of the organism (services/archive.ts archiveRoleOf).
+        // token, and the creator or an admin of the organism (services/archive/archive.ts archiveRoleOf).
         archiveRecords: async (organismId, ws, namespace, ids) => {
             allow('archive');
             // The fenced-space rule is handed in, because archiveRecordsBatchOp takes no session: it

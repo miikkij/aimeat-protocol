@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { appSpaceFixture, AGENT, ALICE, ALICE_GHII, NODE, type AppSpaceFixture } from '../helpers/app-space-fixture.js';
-import { checkMemoryQuota, checkStorageQuota } from '../../src/services/quota.js';
+import { checkMemoryQuota, checkStorageQuota } from '../../src/services/quota/quota.js';
 import { accountsOverQuota } from '../../src/services/quota/over-quota.js';
 import { flipWithinCeilings, memoryCeilings } from '../../src/services/memory/ceilings.js';
 import { resultWriteRefusal } from '../../src/services/ai-jobs/internal/result-precheck.js';
@@ -24,7 +24,7 @@ import { writeStorageFile } from '../../src/services/stored-files/write.js';
 import { uploadSpaceFile } from '../../src/services/app-space/files.js';
 import { deleteSpaceKey, writeSpaceKey } from '../../src/services/app-space/memory.js';
 import { appendSpaceRows } from '../../src/services/app-space/rows.js';
-import { appSpaceUsage } from '../../src/services/app-space/quota.js';
+import { appSpaceUsage } from '../../src/services/quota/app-space.js';
 import { applyConfigOverrides } from '../../src/config/overrides.js';
 import { ConfigProvenance } from '../../src/services/config/provenance.js';
 import { envWarnings } from '../../src/config/unknown-env.js';

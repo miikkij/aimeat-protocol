@@ -1,9 +1,9 @@
 /**
- * @file contacts.ts
+ * @file contact/contacts.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Generic per-owner CONTACTS (address book) REST API — a thin HTTP layer over the
- *   shared core in services/contacts.ts (also used by the MCP tools, so both surfaces behave
+ *   shared core in services/contact/contacts.ts (also used by the MCP tools, so both surfaces behave
  *   identically). The address book is a PROJECTION over three sources: contact-consent rows (the
  *   DM first-contact gate, whose `origin` marks how a row arrived), the owner's DM conversation
  *   peers, and contact records — a person who may have no identity on this node at all.
@@ -29,7 +29,7 @@
  *     address book (feature-list audit #127).
  *   v1.7.2 — 2026-10-06 — POST /v1/contacts/handles refuses an app's draft origin (secaudit 2026-10
  *     follow-up, A2).
- *   v1.7.1 — 2026-10-05 — GET /v1/contacts answers listContactsFor (services/contacts.ts), which the MCP
+ *   v1.7.1 — 2026-10-05 — GET /v1/contacts answers listContactsFor (services/contact/contacts.ts), which the MCP
  *     tool calls too, in place of reaching this route over loopback (secaudit 2026-10, M6).
  *   v1.7.0 — 2026-10-01 — GET /v1/contacts admits an app grant, an agent or an ecosystem app holding
  *     contacts:read beside the owner in person, and reads the owner's own book for each of them
@@ -81,7 +81,7 @@ import { callerOf } from '../middleware/caller.js';
 import {
   ContactsError, listContactsMerged, listContactsFor, addContact, updatePersonContact, removeContact, resolveContactEmail,
   sendToContact, type AddContactInput,
-} from '../services/contacts.js';
+} from '../services/contact/contacts.js';
 import { identityKind } from '../services/account-name/local-identity.js';
 import { contactTogether } from '../services/contact/contacts-together.js';
 import { createContactInvitation, cancelContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';

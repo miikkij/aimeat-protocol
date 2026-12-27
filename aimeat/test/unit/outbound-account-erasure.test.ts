@@ -27,7 +27,7 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { ensureContact, sendOutbound, recordBounce } from '../../src/services/outbound/outbound-service.js';
 import { requireSenderAccount } from '../../src/services/outbound/sender-account.js';
-import { addContact } from '../../src/services/contacts.js';
+import { addContact } from '../../src/services/contact/contacts.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
 import { sha256Hex } from '../../src/services/docsign/statement.js';
 import { createRequestAndMail } from '../../src/services/docsign/email-link-mail.js';

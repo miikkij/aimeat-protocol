@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Where a surface layout and its passages are stored, and which keys this feature
- *   claims. Deliberately dependency-free: site.ts has to refuse these keys on its own memory doors,
+ *   claims. Deliberately dependency-free: site/site.ts has to refuse these keys on its own memory doors,
  *   and the layout service has to store under them, so putting the strings in either one of those
  *   files would make the two import each other.
  *
@@ -19,7 +19,7 @@
  * @version-history
  *   v1.1.0 — 2026-12-26 — syncValueOf: a layout leaves in the sync feed without the changer's name and
  *     message (security review U9, F-843bbd433b). withoutChanger: the same for the layout reads.
- *   v1.0.0 — 2026-08-26 — Initial, split out of service.ts so site.ts can guard without a cycle.
+ *   v1.0.0 — 2026-08-26 — Initial, split out of service.ts so site/site.ts can guard without a cycle.
  */
 import { logger } from '../../utils/logger.js';
 import type { SurfaceId } from './types.js';

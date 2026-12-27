@@ -1,5 +1,5 @@
 /**
- * @file src/services/settlement-ceiling.ts
+ * @file src/services/settlement/ceiling.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description How many morsels a federation peer's signed settlements may credit on this node in one
@@ -35,7 +35,7 @@
  *   2026-12-23 — What a peer wrote in a refused settlement is cut to a fixed length and quoted as that node's text
  *     (security review portion 43, F-707d1268a3).
  *   2026-12-16 — The room also counts the morsels this server lent today to another server's people for forwarded
- *     calls (federation/member-act/use-counter.ts, federation phase A.2).
+ *     calls (federation-record/use-counter.ts, federation phase A.2).
  *   2026-12-15 — withSettlementRoom also holds a request's daily-limit read and escrow hold (change-prover run of phase 5.4).
  *   2026-12-15 — withSettlementRoom: one section, in this process, for every reader of the room and writer of
  *     what another server adds, the settlement route and the delivery of work alike (change-prover, phase 5.3).
@@ -46,15 +46,15 @@
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10, W2-4,
  *     federation-settlements.ts:settle:peer-credit-not-bound-to-obligation).
  */
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { DAILY_ADDED_TYPES } from './morsel/mint-ceiling.js';
-import { useInToday } from './federation/member-act/use-counter.js';
-import { peerText } from './federation/settle-code.js';
-import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from './security-incident.js';
-import { notify } from './notify.js';
-import { listOperatorGhiis } from './operators.js';
-import { logger } from '../utils/logger.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { DAILY_ADDED_TYPES } from '../morsel/mint-ceiling.js';
+import { useInToday } from '../federation-record/use-counter.js';
+import { peerText } from '../federation-record/settle-code.js';
+import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from '../security-incident.js';
+import { notify } from '../notify.js';
+import { listOperatorGhiis } from '../operators.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * What another server adds to balances here from nothing: its settlements, and the toll this server credits

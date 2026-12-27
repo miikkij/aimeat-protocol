@@ -202,7 +202,7 @@ import { filePublishApproval, publishGateOf } from './operations/publish-approva
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
 import type { RowObjectType } from '../place/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './operations/write-guards.js';
-import { archivedRecords, isRecordArchived, recordBaseOf, RECORD_ARCHIVED } from '../archive.js';
+import { archivedRecords, isRecordArchived, recordBaseOf, RECORD_ARCHIVED } from '../archive-record/state.js';
 import { memoryRoom, reserveRoom, valueBytesOf } from '../quota/room.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { entryTitle } from '../structure/overview.js';

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description MCP flags tool registration. Provides 1 tool for content moderation
  *   (reporting content for review). No resource — flag status is read-only and
- *   operator-managed. The write itself is services/moderation-flags.ts, which POST /v1/flags
+ *   operator-managed. The write itself is services/moderation/flags.ts, which POST /v1/flags
  *   calls as well; this file declares the tool and renders its answer.
  *
  *   The moderation review sits beside it (registerModerationReviewTools): the operator's flag list
@@ -27,7 +27,7 @@
  *   v1.1.0 -- 2026-05-29 -- Add tool annotations (title + read/destructive/idempotent/openWorld hints)
  *     from shared annotations.ts for Connectors Directory compliance.
  *   v1.2.0 -- 2026-05-30 -- MCP audit Phase 1: tool descriptions sourced from canonical catalog via descriptionFor().
- *   v1.3.0 — 2026-08-11 — August 2026 audit step 8: the write moves to services/moderation-flags.ts.
+ *   v1.3.0 — 2026-08-11 — August 2026 audit step 8: the write moves to services/moderation/flags.ts.
  *     The tool gains what the HTTP door had and it did not: `app`, `ai_provenance` and
  *     `undisclosed_ai` (the AI Act correction procedure), the organism's flagsEnabled setting, the
  *     flagCount bump on a flagged memory record, and the bounds on targetId and description.
@@ -38,7 +38,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { createModerationFlag } from '../services/moderation-flags.js';
+import { createModerationFlag } from '../services/moderation/flags.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { toolError } from './tool-error.js';

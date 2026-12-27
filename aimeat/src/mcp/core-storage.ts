@@ -8,7 +8,7 @@
  *
  *   The reference form is the point of the download tool: storage is keyed by (owner, key), and a
  *   key-only lookup made every file the CALLER did not upload unreachable — an owner's PDF answered
- *   "not found" to that owner's own agent. Foreign reads go through services/file-refs.ts, i.e. the
+ *   "not found" to that owner's own agent. Foreign reads go through services/file-refs/file-refs.ts, i.e. the
  *   same authorizeRead() guard as GET /v1/pub and ctx.files.read, and answer with a presigned handle
  *   so binary never enters a model context.
  * @structure registerCoreStorageTools() — registers the three tools on an McpServer
@@ -71,7 +71,7 @@ import { readerForAgent } from '../services/classification/reader.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { writeStorageFile, mintStorageUploadUrl, removeStorageFile } from '../services/stored-files/write.js';
 import { normalizeWorkspaceRefs } from '../utils/workspace-ref.js';
-import { resolveFileRef, handleFromResolved } from '../services/file-refs.js';
+import { resolveFileRef, handleFromResolved } from '../services/file-refs/file-refs.js';
 import { pubEmbedUrl, pubEmbedMarkdown } from '../services/record/doc-images.js';
 import { versionedAddress } from '../utils/http-range.js';
 import { decodeStrictBase64 } from '../utils/base64.js';

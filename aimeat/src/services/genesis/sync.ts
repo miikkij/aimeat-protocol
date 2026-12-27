@@ -52,7 +52,7 @@ import { sign } from '../../auth/keypair.js';
 import { deliveryProof } from '../signed-node-request.js';
 import { logger } from '../../utils/logger.js';
 import { leaveToPeer } from '../classification/egress.js';
-import { presentActionPricing } from '../action-pacing.js';
+import { presentActionPricing } from '../catalogue/action-pacing.js';
 import { federationConsentCovers, noteSentToPeer, recordMark, retractNoLongerEligible } from '../memory/replication.js';
 import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
 import { csmMayReadAs } from '../csm/readers.js';

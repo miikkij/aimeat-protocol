@@ -24,7 +24,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { SiteService } from '../site.js';
+import type { SiteService } from './site.js';
 import { LAYOUT_KEY_PREFIX } from '../surface-layout/keys.js';
 import { logger } from '../../utils/logger.js';
 

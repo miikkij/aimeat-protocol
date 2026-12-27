@@ -13,7 +13,7 @@
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
  *   2026-12-25 — The sign-in refusal rules (signInHomeOf, refuseSignIn, signInRefusalOf) moved to
- *     owner/sign-in-refusal.ts and re-exported here, so services/passkeys.ts asks them too (security review portion 53).
+ *     owner/sign-in-refusal.ts and re-exported here, so services/passkeys/passkeys.ts asks them too (security review portion 53).
  *   2026-12-24 — endPersonSessions ends the push devices of the sign-ins it ends, at a sign-out and at a
  *     password change or reset alike (security review, item 32.1).
  *   2026-12-23 — The date of the old refresh cookie is stored in a turn and counts as seen, so the first

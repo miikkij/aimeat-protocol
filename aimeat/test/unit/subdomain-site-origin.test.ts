@@ -22,7 +22,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { apexServesSite, autoLabelCandidates, classifySiteOrigin } from '../../src/services/subdomain/site-origin.js';
 import { classifySubdomainSiteOriginsOnce, addSubdomainIncidentEntriesOnce, keepOperatorOwnAddressesOnce } from '../../src/services/subdomain/site-origin-keep.js';
 import { listSecurityIncidents, recordSecurityIncident } from '../../src/services/security-incident.js';
-import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { decideIncidentCase } from '../../src/services/incident-acts/decisions.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const NODE = 'test-node';

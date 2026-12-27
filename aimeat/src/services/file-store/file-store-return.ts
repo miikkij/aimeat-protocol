@@ -42,7 +42,7 @@ import { storeTakesFile, type StoreTakes } from '../../storage/blob/store-takes.
 import type { StorageFileRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { getStorageTotalBytes } from '../quota.js';
+import { getStorageTotalBytes } from './used-bytes.js';
 import { storeTargetOf } from './file-store-resolver.js';
 import type { FileStoreCtx } from './owner-file-store.js';
 import { takeTurns, type StoreWork } from './internal/store-turns.js';
@@ -109,7 +109,7 @@ export async function returnUntakenFiles(ctx: FileStoreCtx, opts: {
   const results: ReturnResult[] = [];
   const work = places.map((place): StoreWork & { r: ReturnResult } => {
     const r: ReturnResult = { storeId: place.store, checked: 0, moved: 0, failed: 0 };
-    // A file in a person's own store is outside their quota (quota.ts getStorageTotalBytes); one in
+    // A file in a person's own store is outside their quota (quota/quota.ts getStorageTotalBytes); one in
     // the node's store is counted already, so only the per-file ceiling applies to it.
     const ownStore = place.store.startsWith('owner:');
     let takes: StoreTakes | undefined;

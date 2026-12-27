@@ -9,7 +9,7 @@
  * @version-history
  *   2026-12-26 — Moved unchanged out of services/organism/archive-op.ts.
  */
-import type { ArchiveLevel, ArchiveTarget } from '../archive.js';
+import type { ArchiveLevel, ArchiveTarget } from '../archive-record/state.js';
 
 /** The target of an archive, checked for its level. The key of a record must lie in its workspace. */
 export function validateArchiveTarget(id: string, body: Record<string, unknown>): { ok: true; target: ArchiveTarget } | { ok: false; msg: string } {

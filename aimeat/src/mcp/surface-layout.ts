@@ -39,7 +39,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { SiteError } from '../services/site.js';
+import { SiteError } from '../services/site-record/site-owner.js';
 import { SurfaceLayoutService, type LayoutSubmission } from '../services/surface-layout/service.js';
 import { blocksForSurface, operatorLabelKey } from '../services/surface-layout/registry.js';
 import type { SurfaceId } from '../services/surface-layout/types.js';

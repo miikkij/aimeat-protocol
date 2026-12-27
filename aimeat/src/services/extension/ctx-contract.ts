@@ -43,7 +43,7 @@
  *   v1.8.0 — 2026-10-09 — `fetch` takes `gunzip`, and ExtensionLimits carries `fetchMaxBytes`: the
  *     manifest's `limits.fetch_max_mb`, the ceiling one answer is read under, raw and inflated.
  *   v1.7.0 — 2026-10-09 — `ctx.workspace.archiveRecords`: archive many records of one space in one
- *     call, under the archive route's creator-or-admin rule (services/archive.ts).
+ *     call, under the archive route's creator-or-admin rule (services/archive/archive.ts).
  *   v1.6.0 — 2026-10-08 — `ctx.workspace.appendRows` and `readRows`: a row space that names the
  *     extension, also on a schedule or a workflow step (services/extension-workspace.ts).
  *   v1.5.0 — 2026-10-06 — `ctx.workspace.publishRecords` and `deleteRecords`: a batch of records in
