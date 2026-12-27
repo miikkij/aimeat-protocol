@@ -168,10 +168,17 @@ async function recordingServer(): Promise<{ port: number; lines: string[]; close
         const bob = await registerOwner(BASE, `smtphostb${Date.now()}`);
         const body = JSON.stringify({ host: '127.0.0.1', port: 587, from_address: 'laskut@posti.example' });
         expectHiddenFromOther(await json(url, { method: 'PUT', headers: { Authorization: `Bearer ${bob.token}` }, body }), 'bob writes alice\'s mail server');
+        // The one choice of the mail page, and the check of a change of several parts, which stores nothing.
+        const choice = JSON.stringify({ allow_unprotected: true });
+        const checkBody = JSON.stringify({ update: { phone: '+358 1' } });
+        expectHiddenFromOther(await json(`/v1/companies/${companyId}/smtp`, { method: 'PATCH', headers: { Authorization: `Bearer ${bob.token}` }, body: choice }), 'bob makes the choice for alice\'s mail');
+        expectHiddenFromOther(await json(`/v1/companies/${companyId}/update-check`, { method: 'POST', headers: { Authorization: `Bearer ${bob.token}` }, body: checkBody }), 'bob checks a change of alice\'s company');
         const agent = await makeAgent(BASE, alice, ['company:read']);
         expectRefusal(await json(url, { method: 'PUT', headers: { Authorization: `Bearer ${agent.token}` }, body }), 403, 'SCOPE_DENIED');
+        expectRefusal(await json(`/v1/companies/${companyId}/smtp`, { method: 'PATCH', headers: { Authorization: `Bearer ${agent.token}` }, body: choice }), 403, 'SCOPE_DENIED');
+        expectRefusal(await json(`/v1/companies/${companyId}/update-check`, { method: 'POST', headers: { Authorization: `Bearer ${agent.token}` }, body: checkBody }), 403, 'SCOPE_DENIED');
         const after = await read();
-        assert(before?.host === 'localhost' && after?.host === 'localhost', `nothing moved: ${JSON.stringify(after)}`);
+        assert(before?.host === 'localhost' && after?.host === 'localhost' && after?.allowUnprotected === before?.allowUnprotected, `nothing moved: ${JSON.stringify(after)}`);
     });
 
     finish();
