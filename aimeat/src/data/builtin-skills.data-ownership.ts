@@ -728,11 +728,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   account name and when the erasure was done, as the proof that it was. When they used this node's own
   chat, the program that answers in it keeps a copy of those conversations in a temporary folder on the
   server while it runs. The erasure does not wait for that: its answer says so in \`note\`, and the
-  server deletes the folder when that program stops. When the operator gave the chat one AI key for everybody,
-  the one program that answers them all stops as soon as the turns it is running end; a person's own
-  program stops some time after the last chat message or when the server restarts. When they signed in on
-  other AIMEAT servers through this one and got an account of their own there (a member account),
-  this server tells those servers, and each erases that account as it erases its own; a server that
+  server deletes the folder when that program stops. On one AI key for everybody, the program that answers
+  them all stops when its running turns end; a person's own program stops some time after the last chat
+  message or when the server restarts. When they signed in on other AIMEAT servers through this one and
+  got an account of their own there (a member account), this server tells those servers, and each erases that account as it erases its own; a server that
   is down at that moment is told again until it has taken the message, or until the operator here
   removes the link to it. Their persistent identifier
   and its log go too, so whoever takes the name next gets a new identifier and never opens those

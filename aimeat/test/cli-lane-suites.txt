@@ -90,6 +90,7 @@ e2e-calibrator-mcp
 e2e-classification-clearance
 e2e-consent-read-as-owner
 e2e-contacts-invite-accept
+e2e-cortex-memory-ceilings
 e2e-cortex-parts-visibility
 e2e-csm
 e2e-data-share
