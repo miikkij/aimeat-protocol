@@ -3712,9 +3712,12 @@
           "federation_settlement": "Liquidaciones de un par por encima del límite diario",
           "federated_signin_closed": "Fin del inicio de sesión en servidores pares",
           "package_grants_unbound": "Derechos de paquetes sin la clave de un servidor",
-          "organism_consent_giver_unknown": "Consentimientos a un organismo de cuentas no miembros"
+          "organism_consent_giver_unknown": "Consentimientos a un organismo de cuentas no miembros",
+          "external_accounts_open": "Cuentas temporales abiertas después de su último día"
         },
         "detail": {
+          "zip_import": "El servidor rechazó más archivos de esta cuenta. Los primeros {limit} archivos de 24 horas tienen una fila cada uno. Esta fila cuenta los demás: {count}. El tamaño y el código son los del último archivo, y el registro del servidor los tiene todos.",
+          "external_accounts_open": "Estas cuentas ({count}) se crearon con una invitación que les dio un último día. Ese día ya pasó y las cuentas están abiertas: {accounts}. El servidor cerró cada una en su último día. Después la volvió a abrir un operador, o el servidor o directorio desde el que la persona inicia sesión. Ahora no se cambió nada. Cierra en la página {page} las cuentas que no deben estar abiertas. Si alguien necesita más días, pide a tu IA que lo invite de nuevo por correo con un nuevo número de días.",
           "headless_browser_sandbox": "El navegador propio del servidor no arrancó con su sandbox, así que el servidor lo arranca sin él. Las imágenes de las aplicaciones, las mediciones del Design Book y las pruebas de las piezas de Cultivar funcionan como antes. El sandbox es la protección del propio navegador entre una página y el servidor: sin él, una página que aproveche un fallo del navegador podría ejecutar programas con el usuario del servidor. Para repararlo, revisa tres cosas. Ejecuta el servidor con un usuario normal, no como root. Permite que ese usuario cree espacios de nombres de usuario (user namespaces): en Ubuntu 23.10 o posterior, dale al navegador un perfil de AppArmor o pon kernel.apparmor_restrict_unprivileged_userns en 0; en un contenedor, usa un perfil de seccomp que los permita. En un contenedor, dale a /dev/shm al menos 1 GB. Esta entrada se cierra sola cuando el navegador vuelva a arrancar con su sandbox. Error del navegador: {error}",
           "config_file":"El servidor arrancó sin los ajustes de {file} porque no pudo leer el archivo. Cada uno tiene su valor predeterminado o el que da el entorno. El registro dice qué falla. Corrige el archivo o la ruta indicada con --config y reinicia el servidor; esta entrada se cierra entonces sola.",
           "mail_server_changed": "El correo del servidor sale ahora por {to}. Antes salía por {from}. Hay una contraseña de correo, así que el servidor da el usuario y la contraseña del correo a la nueva dirección. El registro de operadores dice quién cambió el ajuste. Si nadie quería cambiarlo, vuelve a poner el servidor de correo anterior y cambia la contraseña en tu proveedor de correo.",
@@ -14711,7 +14714,7 @@
   "dwpage.proof.from": "Desde",
   "dwpage.proof.to": "Hasta",
   "dwpage.proof.name": "Nombre",
-  "dwpage.proof.nameHint": "El nombre de tu empresa o el tuyo. La constancia dice que tú indicaste el nombre y que el servidor no lo comprobó.",
+  "dwpage.proof.nameHint": "El nombre de tu empresa o el tuyo. La constancia dice que tú indicaste el nombre y que el servidor no lo comprobó. Quien tenga la dirección de la constancia ve el nombre, también después de que elimines tu cuenta.",
   "dwpage.proof.make": "Hacer la constancia",
   "dwpage.proof.making": "Haciéndola…",
   "dwpage.proof.needName": "Escribe el nombre con el que se muestra la constancia.",
@@ -14811,6 +14814,8 @@
   "dwpage.del.kept.records_of_others.what": "Ventas, trabajos terminados y disputas, y los recibos de otras personas. En lugar de tu nombre muestran un código.",
   "dwpage.del.kept.signed_documents.name": "Documentos firmados",
   "dwpage.del.kept.signed_documents.what": "Un documento que alguien ya firmó, con los nombres que contiene. Es la prueba de quienes lo firmaron.",
+  "dwpage.del.kept.privacy_proofs.name": "Constancias de privacidad",
+  "dwpage.del.kept.privacy_proofs.what": "Una constancia de privacidad que hiciste, con el nombre que escribiste en ella. Quien tenga su dirección ve el nombre, porque una constancia firmada no se puede cambiar.",
   "dwpage.del.kept.messages.name": "Notificaciones",
   "dwpage.del.kept.messages.what": "Las notificaciones que recibieron otras personas. Se eliminan en un plazo de 90 días.",
   "dwpage.del.kept.outside.name": "Fuera de este servidor",

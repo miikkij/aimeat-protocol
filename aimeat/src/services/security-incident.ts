@@ -25,6 +25,8 @@
  *   QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-27 -- One notice counts an account's refused uploads after the first three of a day
+ *     (incident/more-refused.ts; security review portion 72, item 6).
  *   2026-12-26 -- 'delete' is offered for the rows an earlier account of a name left (Jouni, 2026-12-26).
  *   2026-12-26 -- recordRequiredIncident: throws when the incident could not be written, for the once-only
  *     start steps, which recorded themselves as run with the question lost (security review portion 59).
@@ -100,6 +102,8 @@ import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { recordOperatorNodeAct } from './operator/access-audit.js';
 import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
 import { keepIncidentFile, SECURITY_QUARANTINE_PREFIX, type NotKept } from './incident/files.js';
+import { countRefused, ownNoticeToday } from './incident/more-refused.js';
+import { pseudonymKey } from './classification/pseudonymise.js';
 import { incidentRenamer } from './usage-watch/person-names.js';
 import { erasedPartyPseudonym } from '../storage/erased-party.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
@@ -299,7 +303,7 @@ export async function recordSecurityIncident(
   config: Pick<AimeatConfig, 'nodeId'>,
   input: SecurityIncidentInput,
 ): Promise<{ id: string; quarantined: boolean; recorded: boolean }> {
-  const id = randomUUID();
+  const newId = randomUUID();
   const now = new Date().toISOString();
   const owner = securityOwner(config.nodeId);
 
@@ -310,14 +314,26 @@ export async function recordSecurityIncident(
   // Read before the file is stored, which can take long enough for the account to be erased meanwhile.
   const person = localPersonOf(input.actorGhii, config.nodeId);
   const heldSince = person ? await accountSince(storage, person) : null;
-  const file = blob && blob.length > 0 ? await keepIncidentFile(storage, owner, id, input.actorGhii, blob) : null;
+  const file = blob && blob.length > 0 ? await keepIncidentFile(storage, owner, newId, input.actorGhii, blob) : null;
   let quarantineKey = file?.key ?? null;
+
+  // The first refused uploads of an account in a day have a notice each, and so has one whose file is
+  // kept; one notice counts the rest (incident/more-refused.ts; Jouni, 2026-12-27).
+  const uploader = ownerGhiiOf(input.actorGhii);
+  const day = file ? await ownNoticeToday(uploader) : null;
+  const more = file && !file.key && day && !day.own
+    ? await countRefused(storage, {
+      serverKey: () => pseudonymKey(storage, config.nodeId), owner, prefix: SECURITY_INCIDENT_PREFIX, person: uploader, since: heldSince ?? '', dayStart: day.dayStart,
+      type: input.type, code: input.code, source: input.source ?? '', size: blob?.length ?? 0, file,
+    })
+    : null;
+  const id = more?.id ?? newId;
 
   let recorded = false;
   let actor = input.actorGhii;
-  const key = `${SECURITY_INCIDENT_PREFIX}${now}.${id.slice(0, 8)}`;
+  const key = more?.key ?? `${SECURITY_INCIDENT_PREFIX}${now}.${id.slice(0, 8)}`;
   try {
-    await storage.setMemory({
+    if (!more) await storage.setMemory({
       key,
       ownerGaii: owner,
       value: {
@@ -366,7 +382,8 @@ export async function recordSecurityIncident(
   // To the organisation's monitoring as it opens (services/node-admin/siem-export.ts, T10): the category, the
   // code, who and where, and whether evidence was kept. The detail stays on the Security page.
   siemEmit('incident', { id, type: input.type, code: input.code, actor, source: input.source ?? '', quarantined: quarantineKey !== null });
-  if (recorded) {
+  // The operators are told of a notice once, not of each upload it counts.
+  if (recorded && more?.made !== false) {
     const opened: IncidentOpened = { id, type: input.type, code: input.code, actor, source: input.source ?? '', status: input.status ?? 'open' };
     for (const l of openedListeners) {
       try { l(opened); } catch (err) { logger.warn('recordSecurityIncident: a listener threw', { error: String(err) }); }

@@ -28,6 +28,8 @@
  * @structure ProofPayload · ProofListItem · previewName · makeProof · listProofs · readProof · proofAddress
  * @usage const made = await makeProof({ storage, config }, ownerGhii, { from, to, in_name_of: 'Example Ltd' });
  * @version-history
+ *   v1.1.0 — 2026-12-27 — makeProof answers `name_note`: the name stays public after the account is deleted
+ *     (security review portion 72, item 7).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -42,6 +44,8 @@ export const PRIVACY_PROOF_KIND = 'privacy-proof';
 export const PRIVACY_PROOF_READ_SCOPE = 'wallet:read';
 /** The word a person's own agent holds to make a proof: the one a signed record asks. REST and MCP both ask it. */
 export const PRIVACY_PROOF_MAKE_SCOPE = 'memory:write-reserved';
+/** What the answer that makes a proof says of the name, for the AI to tell the person (Jouni, 2026-12-27). */
+export const PROOF_NAME_STAYS = 'Anyone who has this address sees the name, also after the account is deleted, because a signed proof is not changed or removed. Tell the person.';
 const INDEX_MAX = 200;
 const NAME_MAX = 120;
 
@@ -91,7 +95,7 @@ export function previewName(raw: unknown): string {
 /** Make and sign a proof of the account's facts for a past period. */
 export async function makeProof(
   deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, input: { from?: unknown; to?: unknown; in_name_of?: unknown },
-): Promise<{ proof: ProofListItem; payload: ProofPayload; url: string; verified: boolean }> {
+): Promise<{ proof: ProofListItem; payload: ProofPayload; url: string; verified: boolean; name_note: string }> {
   const { storage, config } = deps;
   const in_name_of = nameOf(input.in_name_of);
   if (typeof input.from !== 'string' || typeof input.to !== 'string' || !input.from || !input.to) {
@@ -112,7 +116,7 @@ export async function makeProof(
   writing.set(ownerGhii, write);
   try { await write; } finally { if (writing.get(ownerGhii) === write) writing.delete(ownerGhii); }
 
-  return { proof: item, payload, url: proofAddress(config, att.id), verified: await verifyAttestation(storage, att) };
+  return { proof: item, payload, url: proofAddress(config, att.id), verified: await verifyAttestation(storage, att), name_note: PROOF_NAME_STAYS };
 }
 
 /** The proofs an account made, newest first. */

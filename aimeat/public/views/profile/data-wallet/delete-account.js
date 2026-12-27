@@ -13,6 +13,7 @@
  *   secDeleteAccount(ctx, num)
  * @usage const del = useDeleteAccount({ … }); … ${secDeleteAccount(ctx, '07')}
  * @version-history
+ *   2026-12-27 -- What stays names the privacy proofs (security review portion 72, item 7).
  *   2026-12-26 -- What stays names the reserved username, on a server that protects account names.
  *   v1.2.0 — 2026-12-26 — What this browser kept under the person's name goes with the account, their
  *     unsent messages included (js/leave-browser.js; Jouni, 2026-12-26).
@@ -48,7 +49,7 @@ const d = (key, vars) => x('del.' + key, vars);
 const FIRST_APPS = 8;
 const EMPTY = { password: '', code: '', backup: false, exported: false, duty: false };
 /** The kinds of ERASURE_STAYS (services/owner/erasure-preview.ts), each with words under dwpage.del.kept. */
-const STAYS = new Set(['records_of_others', 'signed_documents', 'messages', 'outside', 'request_line', 'name_reserved']);
+const STAYS = new Set(['records_of_others', 'signed_documents', 'privacy_proofs', 'messages', 'outside', 'request_line', 'name_reserved']);
 
 export function useDeleteAccount({ session, federated, open, confirm, toast, onAccountDeleted }) {
   const [plan, setPlan] = useState(null);

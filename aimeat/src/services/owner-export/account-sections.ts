@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.5.2 — 2026-12-27 — `ghii_flags_filed` holds the reports of an identity of the person that has no entry
+ *     of its own in the file, with `filed_by` (security review portion 72, item 10).
  *   v1.5.1 — 2026-12-26 — The flags are the account's own, read by storage: the newest 20 of the node were
  *     read, and an older flag of the person was missing (security review portion 72, F-baa78e5a19).
  *   v1.5.0 — 2026-12-25 — The `structure_locks` section: the locks on the person's own records (Core 6.6).
@@ -343,8 +345,15 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   yield ['chat_instances', chats.map(c => ({ id: c.id, platform: c.platform, app_name: c.appName, ghii: c.ghii, is_anonymous: c.isAnonymous, created_at: c.createdAt, last_seen: c.lastSeen }))];
 
   // POST /v1/flags stamps flaggedBy with the bare account name on an owner session, so both are read.
-  yield ['ghii_flags_filed', ghii ? flagsFiled.filter(f => f.flaggedBy === ghii || f.flaggedBy === name)
-    .map(f => ({ id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })) : []];
+  // A report by an identity of theirs that has no entry of its own in the file (an agent removed since)
+  // is here too, with `filed_by`: the text is the person's, and nothing else in the file holds it.
+  const apps = ghii ? await appIdentitiesOf(storage, name, ghii) : [];
+  const listedElsewhere = new Set([...agentGaiis, ...apps.map(a => a.geai)]);
+  yield ['ghii_flags_filed', ghii ? flagsFiled.filter(f => !listedElsewhere.has(f.flaggedBy))
+    .map(f => ({
+      id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt,
+      ...(f.flaggedBy === ghii || f.flaggedBy === name ? {} : { filed_by: f.flaggedBy }),
+    })) : []];
 
   // ── Published apps, outside-account connections (never the credential), the apps taken ──
   const extra = await exportExtraSections(storage, ghii, agentGaiis);
@@ -384,7 +393,6 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
     yield* cascadeSections(deps, who, reader, { all: allBoards, postsByBoard });
     // What the person's outside apps stored under their own identities, the removed ones included
     // (ecosystem-app-data.ts). The ZIP job writes their memory records as NDJSON files (build.ts).
-    const apps = await appIdentitiesOf(storage, name, ghii);
     yield ['ecosystem_app_data', new ExportList(() => ecosystemAppEntries(storage, {
       apps, reader, postsByBoard, flagsFiled,
       ...(input.memories ? { memories: geai => memoryPages(storage, reader, geai, organismKey, NODE_NOTES) } : {}),

@@ -6,6 +6,8 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — POST /comments answers 413 QUOTA_EXCEEDED for a comment its writer's storage limit does
+ *     not take, and nothing of it is stored (security review portion 72, item 10).
  *   2026-12-25 — GET /:id/workspace?space=a,b answers the records of those spaces alone, with the manifest: a
  *     page that shows two kinds no longer reads every value of the workspace at each change.
  *   2026-12-25 — commentPrefix is imported from services/place/comment-thread.ts, where it moved; no change in behaviour.
@@ -111,7 +113,7 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import { validateBody } from '../../models/schemas.js';
 import { CommentCreateBody } from '../../models/write-body-schemas.js';
-import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { AiProvenanceRecordRow, Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -126,7 +128,7 @@ import { workspaceRowIndex } from '../../services/workspace-rows/row-service.js'
 import { emitChange } from '../../services/event-bus.js';
 import { searchOrganismContent } from '../../services/organism/operations/search.js';
 import { scanOrganismDanglingRefs } from '../../services/dangling-refs.js';
-import { canAccessWorkspaceComments, addComment, listComments, type WorkspaceComment } from '../../services/organism/operations/comments.js';
+import { canAccessWorkspaceComments, addComment, CommentRefused, listComments, type WorkspaceComment } from '../../services/organism/operations/comments.js';
 import { commentPrefix } from '../../services/place/comment-thread.js';
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
 import { withoutRiskMark } from '../../services/content/risk-echo.js';
@@ -695,9 +697,10 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     }
     const declaredId = typeof (req.body ?? {}).ai_provenance_id === 'string' ? (req.body as { ai_provenance_id: string }).ai_provenance_id : undefined;
     let aiProvenanceId: string | undefined;
+    const held: AiProvenanceRecordRow[] = [];
     try {
       aiProvenanceId = await provenanceForWrite(storage, {
-        principal: callerGaii, scopes: req.auth!.scopes, content: body.slice(0, 10_000),
+        held, principal: callerGaii, scopes: req.auth!.scopes, content: body.slice(0, 10_000),
         declaredId, declared: declaration.declared, pipeline: 'rest.workspace_comment',
         surface: { visibility: 'private', humanAudience: true },
         labelPolicy: config.aiLabelPublic, nodeId: config.nodeId, baseUrl: config.baseUrl, enabled: config.aiProvenance,
@@ -707,7 +710,15 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       if (err instanceof ProvenanceScopeError) { res.status(403).json(error(config.nodeId, err.code, err.message)); return; }
       throw err;
     }
-    const comment = await addComment(storage, id, callerGaii, { ws, space, instanceId: instance_id, body, anchor, parentId: parent_id, aiProvenanceId }, config);
+    let comment: WorkspaceComment;
+    try {
+      comment = await addComment(storage, id, callerGaii, {
+        ws, space, instanceId: instance_id, body, anchor, parentId: parent_id, aiProvenanceId, held, writer: req.auth!,
+      }, config);
+    } catch (err) {
+      if (err instanceof CommentRefused) { res.status(err.status).json(error(config.nodeId, err.code, err.message)); return; }
+      throw err;
+    }
     emitChange('organisms');
     res.status(201).json(success(config.nodeId, {
       comment, ai_provenance_id: aiProvenanceId ?? null,

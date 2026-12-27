@@ -237,7 +237,7 @@ describe('the room of one account\'s skills', () => {
     const big = { scope: 'user' as const, owner: 'alice', publisher: GHII, files: new Map([['SKILL.md', md('big')], ['assets/a.txt', 'x'.repeat(4_000_000)]]) };
     await expect(publishSkill(full, config, big)).rejects.toMatchObject({ code: 'STORE_FULL', message: expect.stringMatching(/at most 1034 MB/) });
     expect(await records()).toEqual({});
-    held = 200 * 1024 * 1024;   // far past the 10 MB memory quota, which a publish never asked
+    held = 5 * 1024 * 1024;   // the 4 MB file fits in the 10 MB memory quota, which a publish asks since 2026-12-27
     expect((await publishSkill(full, config, big)).version).toBe('1.0.0');
   });
 });

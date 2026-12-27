@@ -19,6 +19,8 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-27 -- POST /v1/skills answers 413 QUOTA_EXCEEDED for a skill the holder's storage limit does
+ *     not take (security review portion 72, item 10).
  *   2026-12-26 -- GET /v1/apps/:owner/:filename/skills with nothing to list names the app as the caller sent it, so
  *     it does not say that an app closed to them exists (consumer accounts phase 3).
  *   2026-12-26 -- GET and POST /v1/agents/:name/skills decide with the caller's own accessor (accessorOf),
@@ -167,6 +169,11 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
   }
 
   function sendSkillError(res: Response, err: unknown): void {
+    // The holder's storage limit, as every other write answers it.
+    if (err instanceof SkillValidationError && err.code === 'QUOTA_EXCEEDED') {
+      res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', err.message));
+      return;
+    }
     if (err instanceof SkillValidationError) {
       res.status(422).json(error(config.nodeId, 'SKILL_INVALID', err.message, 422, { code: err.code }));
       return;
@@ -310,6 +317,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
         publisher: req.auth!.sub as string,
         files,
         keepFiles: keepFiles === true,
+        writer: req.auth!,
         visibility: ask ? undefined : closed.visibility,
         // The accessor is the membership gate of a workspace and of an organisation level.
         accessor,

@@ -12,6 +12,7 @@
  * @structure ERASURE_STAYS · organismsAtErasure · erasurePreviewFor
  * @usage const out = await erasurePreviewFor({ storage, config }, caller, name, sessionId);
  * @version-history
+ *   2026-12-27 — A privacy proof and the name in it are among what stays (security review portion 72, item 7).
  *   2026-12-26 — On a node that protects account names, the reserved name is among what stays.
  *   2026-12-25 — The outside apps' records and files are counted by the export's own measure (security
  *     review, decisions of portions 53 and 54).
@@ -39,6 +40,7 @@ const refuse = (status: number, code: string, message: string): Outcome => ({ ok
 export const ERASURE_STAYS = [
   { id: 'records_of_others', what: 'Records that are also another person\'s: sales and fees already booked, finished work and disputes, other people\'s receipts. They show a pseudonym in place of the name.' },
   { id: 'signed_documents', what: 'A document somebody has signed, with the names in it, because it is the signers\' evidence.' },
+  { id: 'privacy_proofs', what: 'A privacy proof the person made, with the name written into it. Anyone who has its address sees the name, because a signed proof cannot be changed.' },
   { id: 'messages', what: 'Notifications other people received. They are those people\'s own copies and expire within 90 days.' },
   { id: 'outside', what: 'What is not on this server: files in the person\'s own file store, data an app keeps on another service, and copies another AIMEAT server or a partner holds.' },
   { id: 'request_line', what: 'One line with the account name and the time of the deletion, as proof that it was done.' },

@@ -39352,7 +39352,8 @@ paths:
             `FILE_TOO_LARGE` — the body exceeds the per-file size limit encoded in the token, or
             `QUOTA_EXCEEDED` — a storage upload would put the account over its total storage quota
             (the same gate the inline `POST /v1/storage` applies; the token's limit caps one file,
-            the quota caps the account).
+            the quota caps the account), or a skill ZIP would put it over its memory quota, as on
+            `POST /v1/skills`.
         '500':
           description: |
             Processing failed. The body includes a `reason` naming the failure. An extension upsert
@@ -45818,6 +45819,7 @@ paths:
                               made_at: { type: string, format: date-time }
                           url: { type: string, format: uri }
                           verified: { type: boolean, description: 'Whether the node''s signature holds.' }
+                          name_note: { type: string, description: 'One sentence for the account holder: anyone who has the address sees the name, also after the account is deleted.' }
                           document: { type: object, additionalProperties: true, description: 'The `document` shape of GET /v1/privacy-proof/facts, with the signature section.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -77864,6 +77866,11 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          description: >-
+            QUOTA_EXCEEDED: what the publish adds does not fit in the memory quota of the account that holds
+            the skill. Nothing is stored; every skill that is there stays, and a publish that adds nothing
+            passes. A skill of the node (scope `node`) has no quota. Since 2026-12-27.
         '422':
           description: >-
             SKILL_INVALID with `code`: the SKILL.md violates the shared contract (NO_FRONTMATTER,
@@ -81661,6 +81668,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: 'QUOTA_EXCEEDED: the comment does not fit in the memory limits of the one who writes it (the key count or the byte quota). Nothing is stored, and every comment that is there stays readable. Since 2026-12-27.' }
     get:
       operationId: listOrganismComments
       summary: List a workspace object's comment thread

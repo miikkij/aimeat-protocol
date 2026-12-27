@@ -32,6 +32,7 @@
  *     (services/owner/internal/erasure-extension-records.ts; security review portion 84).
  *   2026-12-26 — Section 6: an erasure ends the chat program that runs on the operator's one key once its
  *     turns end, so its copy of the conversations goes then (services/owner/erasure.ts, chat/session.ts).
+ *   2026-12-27 — Section 6: a privacy proof keeps the name written in it (security review portion 72, item 7).
  *   2026-12-26 — Section 6: on a node that protects account names an erased name is given to nobody again.
  *   2026-12-26 — Section 4: the gate off and an agent's move out of a team wait for a lead (security review portion 80).
  *   2026-12-26 — A record is opened only to a sharing group its writer owns or is in.
@@ -709,7 +710,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   each of whom is told that someone left a split. What stays, under a
   pseudonym: the sales, fees and revenue shares already booked, so a share that was not paid yet can
   no longer be paid to them (tell them to collect it first); finished work and disputes (the other party has a right to them), other people's ledger
-  lines and receipts, and AI provenance records. Work with a person or agent of another server is
+  lines and receipts, and AI provenance records. A privacy proof they made stays public at its address, with
+  the name they wrote in it: say so before they write a name there. Work with a person or agent of another server is
   treated the same way on this server, and the other server is told that the open items ended; the
   signed record of each work item's steps, which names the person and holds what was asked, goes from
   here, and so do the copies and the words they wrote (a rating's comment, a dispute's reason) in what

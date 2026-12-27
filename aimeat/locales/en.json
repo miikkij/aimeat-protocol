@@ -3667,9 +3667,12 @@
           "federation_settlement": "Peer settlements over the daily ceiling",
           "federated_signin_closed": "Ended sign-in to peer servers",
           "package_grants_unbound": "Package rights not tied to a server's key",
-          "organism_consent_giver_unknown": "Consents to an organism from non-members"
+          "organism_consent_giver_unknown": "Consents to an organism from non-members",
+          "external_accounts_open": "Temporary accounts open after their last day"
         },
         "detail": {
+          "zip_import": "The server refused files from this account again. The first {limit} files of 24 hours have a row each. This row counts the rest: {count}. Its size and code are those of the last file, and the server log has all of them.",
+          "external_accounts_open": "These accounts ({count}) were made with an invitation that gave them a last day. The day has passed, and the accounts are open: {accounts}. The server closed each of them on its last day. After that, an operator, or the server or directory the person signs in from, opened it again. Nothing was changed now. Close the accounts that must not be open on the page {page}. If a person needs more days, ask your AI to invite them again by email with a new number of days.",
           "headless_browser_sandbox": "The server's own browser did not start with its sandbox, so the server starts it without one. App pictures, Design Book benches and the tests of Cultivar parts work as before. The sandbox is the browser's own barrier between a page and the server: without it, a page that uses a fault in the browser could run a program as the user the server runs as. To repair it, check three things. Run the server as an ordinary user, not as root. Let that user create user namespaces: on Ubuntu 23.10 or later, give the browser an AppArmor profile or set kernel.apparmor_restrict_unprivileged_userns to 0; in a container, use a seccomp profile that allows them. In a container, give /dev/shm at least 1 GB. This entry closes by itself when the browser next starts with its sandbox. The browser said: {error}",
           "config_file":"The server started without the settings in {file}, because it could not read the file. Each of them has its default value, or the value the environment gives. The log says what is wrong. Correct the file or the path given with --config, and restart the server; this entry then closes by itself.",
           "mail_server_changed": "The server's mail now goes to {to}. Before, it went to {from}. A mail password is set, so the server gives the mail user name and password to the new address. The operator log names who changed the setting. If nobody meant to change it, set the mail server back and change the mail password at your mail provider.",
@@ -13926,7 +13929,7 @@
   "dwpage.proof.from": "From",
   "dwpage.proof.to": "To",
   "dwpage.proof.name": "Name",
-  "dwpage.proof.nameHint": "Your company's name or your own. The proof says that you gave the name and that the server did not check it.",
+  "dwpage.proof.nameHint": "Your company's name or your own. The proof says that you gave the name and that the server did not check it. Anyone who has the address of the proof sees the name, also after you delete your account.",
   "dwpage.proof.make": "Make the proof",
   "dwpage.proof.making": "Making…",
   "dwpage.proof.needName": "Write the name the proof is shown under.",
@@ -14026,6 +14029,8 @@
   "dwpage.del.kept.records_of_others.what": "Sales, finished work and disputes, and the receipts of other people. They show a code in place of your name.",
   "dwpage.del.kept.signed_documents.name": "Signed documents",
   "dwpage.del.kept.signed_documents.what": "A document that somebody has signed, with the names in it. It is the evidence of the people who signed.",
+  "dwpage.del.kept.privacy_proofs.name": "Privacy proofs",
+  "dwpage.del.kept.privacy_proofs.what": "A privacy proof you made, with the name you wrote in it. Anyone who has its address sees the name, because a signed proof cannot be changed.",
   "dwpage.del.kept.messages.name": "Notifications",
   "dwpage.del.kept.messages.what": "Notifications that other people received. They are removed within 90 days.",
   "dwpage.del.kept.outside.name": "Outside this server",

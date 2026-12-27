@@ -4,6 +4,8 @@
  *   out-of-format entry are all REJECTED (422 ZIP_REJECTED) — never processed — and each rejection
  *   records a quarantined security incident the operator can list on the admin Security endpoint.
  * @version-history
+ *   2026-12-27 — Test 3b reads the code from the incident that counts a day's further refusals too
+ *     (security review portion 72, item 6).
  *   v1.1.0 — 2026-11-15 — Audit M025, M026, M027: quarantine download refused to a plain owner,
  *     RATIO_EXCEEDED and SYMLINK refusals, a non-member's workspace import refused.
  *   v1.0.0 — 2026-06-09 — Initial: bomb/traversal/format rejection + incident logging.
@@ -116,7 +118,9 @@ for (const hostile of ['../bb.json', '/b/bb.json']) {
         const after = await json('/v1/admin/security/incidents', { headers: auth(token) });
         const fresh = (after.body.data.incidents ?? []).filter((i: any) => !seen.has(i.id));
         assert(fresh.length >= 1, 'the refusal was quarantined as an incident');
-        const codes = fresh.map((i: any) => i.code);
+        // Past the day's first refusals one incident counts the rest, and its detail names the last one's code.
+        const codes = fresh.map((i: any) => (i.code === 'MORE_REFUSED' ? /The last one: (\w+)/.exec(i.detail ?? '')?.[1] ?? i.code : i.code));
+        assert(!codes.includes('MORE_REFUSED'), `the counting incident names the last refusal: ${JSON.stringify(fresh)}`);
         assert(!codes.includes('BAD_FORMAT'),
             `refused by the format allowlist, which says nothing about the name: ${JSON.stringify(codes)}`);
     });

@@ -13,6 +13,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/once-only-step-incident.test.ts
  * @version-history
  *   v1.1.0 -- 2026-12-26 -- The step for the rows older account erasures left.
+ *   2026-12-27 -- The outsider accounts open past their last day (security review portion 72, item 8).
  *   v1.0.0 -- 2026-12-26 -- Initial (security review portion 59).
  */
 import { describe, it, expect } from 'vitest';
@@ -30,6 +31,8 @@ import { reportStrayAgentFacesOnce, STRAY_AGENT_FACES_KEY } from '../../src/serv
 import { assignAppIdsOnce, APP_ID_MIGRATION_KEY } from '../../src/services/app-space/id-migration.js';
 import { reportErasureLeftoverSchedulesOnce, ERASURE_LEFTOVER_SCHEDULES_KEY } from '../../src/services/erasure-leftover-schedules.js';
 import { flagOrphanPeerApprovalsOnce, FEDERATION_ORPHAN_APPROVALS_KEY } from '../../src/services/federation/orphan-approvals.js';
+import { EXTERNAL_GAII } from '../../src/services/account/external.js';
+import { EXTERNAL_OPEN_KEY, reportOpenExternalsOnce } from '../../src/services/account/external-open-once.js';
 import { nameClosedSignInPeersOnce, FED16_SIGNIN_STEP_KEY } from '../../src/services/federation/signin-permission-step.js';
 import { placeKnowledgeLinkOwnersOnce, KNOWLEDGE_LINK_OWNER_STEP_KEY } from '../../src/services/knowledge/link-owner-keep.js';
 import { bindPackageGrantKeysOnce, PACKAGE_GRANT_KEYS_KEY } from '../../src/services/packages/sale/package-grant-key-migration.js';
@@ -146,6 +149,13 @@ const STEPS: Step[] = [
     stored: s => s.createPeeringRequest({
       id: 'r1', fromNodeId: 'gone', fromNodeUrl: 'https://gone.example', toNodeId: NODE, publicKey: 'a2V5', status: 'approved', createdAt: EARLY, updatedAt: EARLY,
     }),
+  },
+  {
+    name: 'the outsider accounts open past their last day', key: EXTERNAL_OPEN_KEY, type: 'external_accounts_open', run: s => reportOpenExternalsOnce(s, config),
+    stored: async s => {
+      await account(s, 'carol', EARLY);
+      await record(s, 'external.carol', { organisms: [], at: EARLY, until: EARLY, closedAt: EARLY }, { ownerGaii: EXTERNAL_GAII });
+    },
   },
   {
     name: 'the peers whose sign-in checks stopped', key: FED16_SIGNIN_STEP_KEY, type: 'federated_signin_closed',

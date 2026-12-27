@@ -14,6 +14,8 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-27 — aimeat_skill_publish answers QUOTA_EXCEEDED for a skill the holder's storage limit does
+ *     not take (security review portion 72, item 10).
  *   2026-12-25 — aimeat_skill_list view=linked refuses the shared anonymous principal with AUTH_REQUIRED,
  *     as GET /v1/agents/:name/skills/links refuses it.
  *   2026-12-17 — aimeat_skill_publish: a new skill bound to an app opened only to signed-in people or
@@ -186,6 +188,7 @@ export function registerSkillsTools(
                     publisher: agentGaii,
                     files: fileMap,
                     keepFiles: keep_files === true,
+                    writer: gate.caller.auth,
                     visibility: ask ? undefined : closed.visibility as SkillVisibility | undefined,
                     // The accessor is the membership gate of a workspace and of an organisation level.
                     accessor: acc,
@@ -210,6 +213,7 @@ export function registerSkillsTools(
                     ...(asked.warnings ? { warnings: asked.warnings } : closedNodeWarnings(closed.warning)),
                 });
             } catch (e) {
+                if (e instanceof SkillValidationError && e.code === 'QUOTA_EXCEEDED') return toolError(e.code, e.message);
                 // A refused SKILL.md names its code (NOT_STANDARD, BAD_FILE_PATH, BAD_ENCODING …), as the REST answer does.
                 const code = e instanceof SkillValidationError ? `${e.code}: ` : '';
                 return withCaughtError(err(`Skill publish failed: ${code}${(e as Error).message}`), e);

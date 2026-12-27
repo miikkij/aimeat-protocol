@@ -11,6 +11,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/owner-export-flags.test.ts
  *   PostgreSQL: node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/owner-export-flags.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — A report of an agent removed since is in the export (security review portion 72, item 10).
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -115,6 +116,28 @@ describe.each(names)('flags in the export and the erasure on %s', which => {
     ].map(own).sort());
     expect(ids(out.appeals)).toEqual([own('ap-post'), own('ap-star')].sort());
     for (const f of [...out.content, ...star.flags_against]) expect(JSON.stringify(f)).not.toContain(p.bob);
+  }, 60_000);
+
+  it('a report filed by an agent that is removed since is in the export with its text and who filed it', async () => {
+    const p = await people(s());
+    const gone = `old-helper#${p.aliceGhii}`;
+    const file = (id: string, flaggedBy: string, description: string) => s().createFlag({
+      id: `${id}-${p.alice}`, targetType: 'memory', targetId: `${p.bobGhii}::notes.bob`, flaggedBy, reason: 'spam', description, status: 'active', createdAt: now(),
+    });
+    await file('by-alice', p.alice, 'written by the person');
+    await file('by-gone', gone, 'written by the removed agent');
+    await file('by-star', p.star, 'written by an agent that is here');
+    await file('by-carol', `old-helper#carol@${NODE}`, 'written for another person');
+    const out = await exportOf(s(), p);
+    const mine = out.filed.map(f => ({ id: f.id, text: f.description, by: f.filed_by }));
+    expect(mine).toHaveLength(2);
+    expect(mine).toEqual(expect.arrayContaining([
+      { id: `by-alice-${p.alice}`, text: 'written by the person', by: undefined },
+      { id: `by-gone-${p.alice}`, text: 'written by the removed agent', by: gone },
+    ]));
+    // An agent that is here has its own list, and nobody else's report is in the file.
+    expect(out.agents.find(a => a.gaii === p.star)!.flags_filed.map(f => f.description)).toEqual(['written by an agent that is here']);
+    expect(out.text).not.toContain('written for another person');
   }, 60_000);
 
   it('the erasure removes the flags on what goes with the account, and no flag on what stays', async () => {

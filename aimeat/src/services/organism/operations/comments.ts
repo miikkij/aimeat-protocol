@@ -15,6 +15,8 @@
  *   - deleteComment(...) -- author or creator/admin removes one comment
  *   The key prefix and the removal of a row or a whole thread are ./comment-thread.ts.
  * @version-history
+ *   2026-12-27 -- addComment() asks the writer's storage limits before it stores, and throws CommentRefused
+ *     when the comment does not fit (security review portion 72, item 10).
  *   2026-12-25 -- commentPrefix, removeCommentRow and removeDocumentThread moved unchanged to
  *     ./comment-thread.ts: the recycle bin's import of this file closed an import cycle.
  *   2026-12-23 -- A deleted comment's content risk entry stays with it while it is in the bin
@@ -47,6 +49,19 @@ import { classificationWarningOf } from '../../classification/present-memory.js'
 import { isOrganismOwner } from '../../place/owners.js';
 import { contentRiskAfterWrite } from '../../content/risk-intake.js';
 import { commentPrefix, removeCommentRow } from '../../place/comment-thread.js';
+import { memoryCeilings } from '../../memory/ceilings.js';
+import { heldWhenMeasured, memoryRoom, writeInRoom, type RoomWriter } from '../../quota/room.js';
+import { checkMemoryQuotaAlarm } from '../../quota-alarm.js';
+import { storeHeldProvenance } from '../../ai/provenance.js';
+import type { AiProvenanceRecordRow } from '../../../storage/interface.js';
+
+/** A comment its writer's storage limit does not take: nothing was stored. */
+export class CommentRefused extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+    this.name = 'CommentRefused';
+  }
+}
 
 export interface CommentAnchor { section?: string; quote?: string }
 export interface WorkspaceComment {
@@ -86,8 +101,12 @@ export async function addComment(
     ws: string; space: string; instanceId: string; body: string; anchor?: unknown; parentId?: unknown;
     /** TARGET-058: the provenance record describing this comment's body. Absent means UNSTATED. */
     aiProvenanceId?: string;
+    /** The provenance records held back until the comment is stored (services/ai/provenance.ts `held`). */
+    held?: AiProvenanceRecordRow[];
+    /** The session that writes, for what may leave the bin to make room (services/quota/room.ts mayEndBinned). */
+    writer?: RoomWriter;
   },
-  /** For the content risk marks of a comment someone other than the workspace's owner writes. */
+  /** For the storage limit, and for the content risk marks of a comment someone other than the workspace's owner writes. */
   config: AimeatConfig,
 ): Promise<WorkspaceComment> {
   const commentId = randomUUID();
@@ -98,11 +117,21 @@ export async function addComment(
     parentId: typeof input.parentId === 'string' ? input.parentId : null, createdAt: now,
   };
   const key = `${commentPrefix(organismId, input.ws, input.space, input.instanceId)}${commentId}`;
-  await storage.setMemory({
+  // The comment is a record of its writer, so it asks the writer's limits, as every other record they
+  // write in a workspace does (Jouni, 2026-12-27). A comment that does not fit stores nothing.
+  const deps = { storage, config };
+  const measuredAt = performance.now();
+  const fits = await memoryCeilings(deps, author, [{ key, value: comment }], new Map([[key, null]]));
+  if (!fits.ok) throw new CommentRefused(fits.refusal.status, fits.refusal.code, fits.refusal.message);
+  const room = memoryRoom(deps, author, fits.measured.addedBytes, input.writer ?? null, heldWhenMeasured(fits.measured, measuredAt));
+  const landed = await writeInRoom(deps, room, () => storage.setMemory({
     key, ownerGaii: author, value: comment, visibility: 'private', tags: ['comment'],
     ...(input.aiProvenanceId ? { aiProvenanceId: input.aiProvenanceId } : {}),
     ttlHours: null, version: 1, createdAt: now, updatedAt: now,
-  });
+  }));
+  if (!landed.ok) throw new CommentRefused(413, 'QUOTA_EXCEEDED', landed.reason);
+  if (input.held) await storeHeldProvenance(storage, input.held);
+  void checkMemoryQuotaAlarm(config, storage, author, fits.measured);
   // A shared write: the comment's risk marks, when its author is not the workspace's owner
   // (content/risk-intake.ts decides that, off this call).
   contentRiskAfterWrite({ storage, config }, { kind: 'comment', org: organismId, ws: input.ws, key },

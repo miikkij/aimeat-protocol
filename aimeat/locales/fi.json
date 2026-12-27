@@ -3712,9 +3712,12 @@
           "federation_settlement": "Vertaisen päivärajan ylittäneet selvitykset",
           "federated_signin_closed": "Päättynyt kirjautuminen vertaispalvelimille",
           "package_grants_unbound": "Palvelimen avaimeen sitomattomat pakettioikeudet",
-          "organism_consent_giver_unknown": "Muiden kuin jäsenten suostumukset organismille"
+          "organism_consent_giver_unknown": "Muiden kuin jäsenten suostumukset organismille",
+          "external_accounts_open": "Määräaikaisia tilejä auki viimeisen päivän jälkeen"
         },
         "detail": {
+          "zip_import": "Palvelin hylkäsi tältä tililtä lisää tiedostoja. Vuorokauden ensimmäisillä {limit} tiedostolla on kullakin oma rivinsä. Tämä rivi laskee loput: {count}. Koko ja koodi ovat viimeisimmän tiedoston, ja palvelimen loki kertoo kaikista.",
+          "external_accounts_open": "Nämä tilit ({count}) tehtiin kutsulla, jossa tilille annettiin viimeinen päivä. Päivä on mennyt, mutta tilit ovat auki: {accounts}. Palvelin sulki jokaisen tilin sen viimeisenä päivänä. Sen jälkeen tilin avasi uudelleen ylläpitäjä tai se palvelin tai hakemisto, jonka kautta henkilö kirjautuu. Mitään ei nyt muutettu. Sulje sivulla {page} ne tilit, joiden ei pidä olla auki. Jos joku tarvitsee lisää päiviä, pyydä tekoälyäsi kutsumaan hänet sähköpostilla uudelleen ja kerro uusi päivien määrä.",
           "headless_browser_sandbox": "Palvelimen oma selain ei käynnistynyt hiekkalaatikkonsa kanssa, joten palvelin käynnistää sen ilman hiekkalaatikkoa. Sovellusten kuvat, Design Bookin mittaukset ja Cultivar-osien testit toimivat kuten ennen. Hiekkalaatikko on selaimen oma suoja sivun ja palvelimen välissä. Ilman sitä sivu, joka käyttää hyväkseen selaimen vikaa, voisi ajaa ohjelmia sillä käyttäjällä, jolla palvelin toimii. Korjaa asia tarkistamalla kolme kohtaa. Aja palvelinta tavallisena käyttäjänä, älä rootina. Salli käyttäjän luoda käyttäjänimiavaruuksia (user namespace): Ubuntu 23.10:ssä ja uudemmissa anna selaimelle AppArmor-profiili tai aseta kernel.apparmor_restrict_unprivileged_userns arvoon 0, ja kontissa käytä seccomp-profiilia, joka sallii ne. Anna kontissa hakemistolle /dev/shm vähintään 1 Gt. Tämä merkintä sulkeutuu itsestään, kun selain seuraavan kerran käynnistyy hiekkalaatikkonsa kanssa. Selaimen virhe: {error}",
           "config_file":"Palvelin käynnistyi ilman tiedoston {file} asetuksia, koska se ei pystynyt lukemaan tiedostoa. Jokaisella niistä on oletusarvo tai ympäristömuuttujan antama arvo. Loki kertoo, mikä tiedostossa on vikana. Korjaa tiedosto tai --config-valitsimella annettu polku ja käynnistä palvelin uudelleen, niin tämä merkintä sulkeutuu itsestään.",
           "mail_server_changed": "Palvelimen sähköposti lähtee nyt osoitteen {to} kautta. Ennen se lähti osoitteen {from} kautta. Sähköpostille on asetettu salasana, joten palvelin antaa sähköpostin käyttäjätunnuksen ja salasanan uudelle osoitteelle. Ylläpidon loki kertoo, kuka asetusta muutti. Jos kukaan ei tarkoittanut muuttaa sitä, palauta entinen sähköpostipalvelin ja vaihda sähköpostin salasana palveluntarjoajallasi.",
@@ -14711,7 +14714,7 @@
   "dwpage.proof.from": "Alkupäivä",
   "dwpage.proof.to": "Loppupäivä",
   "dwpage.proof.name": "Nimi",
-  "dwpage.proof.nameHint": "Yrityksesi nimi tai oma nimesi. Todisteessa sanotaan, että nimen ilmoitit sinä eikä palvelin tarkistanut sitä.",
+  "dwpage.proof.nameHint": "Yrityksesi nimi tai oma nimesi. Todisteessa sanotaan, että nimen ilmoitit sinä eikä palvelin tarkistanut sitä. Nimen näkee jokainen, jolla on todisteen osoite, myös sen jälkeen, kun olet poistanut tilisi.",
   "dwpage.proof.make": "Luo todiste",
   "dwpage.proof.making": "Tehdään…",
   "dwpage.proof.needName": "Kirjoita nimi, jonka nimissä todiste näytetään.",
@@ -14811,6 +14814,8 @@
   "dwpage.del.kept.records_of_others.what": "Myynnit, valmiit työt ja riidat sekä muiden kuitit. Nimesi tilalla näkyy niissä tunniste.",
   "dwpage.del.kept.signed_documents.name": "Allekirjoitetut asiakirjat",
   "dwpage.del.kept.signed_documents.what": "Asiakirja, jonka joku on allekirjoittanut, ja siinä olevat nimet. Se on allekirjoittajien todiste.",
+  "dwpage.del.kept.privacy_proofs.name": "Tietosuojatodisteet",
+  "dwpage.del.kept.privacy_proofs.what": "Tekemäsi tietosuojatodiste ja siihen kirjoittamasi nimi. Nimen näkee jokainen, jolla on todisteen osoite, koska allekirjoitettua todistetta ei voi muuttaa.",
   "dwpage.del.kept.messages.name": "Ilmoitukset",
   "dwpage.del.kept.messages.what": "Muiden saamat ilmoitukset. Ne poistuvat 90 päivän kuluessa.",
   "dwpage.del.kept.outside.name": "Muualla olevat tiedot",

@@ -25,9 +25,11 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-27 -- reportOpenExternalsOnce, last: the outsider accounts open past their last day
+ *     (services/account/external-open-once.ts; security review portion 72, item 8).
  *   2026-12-27 -- closeLayoutsOfClosedAppsOnce, after the data maps: the page layout records of closed apps,
  *     stored public before (services/app-ui/close-layouts-once.ts; security review U4, decision 8).
- *   2026-12-26 -- markDecisionRowsOnce, last: from when the approval gate's decision rows have their own key
+ *   2026-12-26 -- markDecisionRowsOnce: from when the approval gate's decision rows have their own key
  *     (services/workspace/operations/decision-archive.ts; security review portion 72, F-b74534863d).
  *   2026-12-26 -- keepPlaceNameReadersOnce, after keepBoardReadersOnce: the callers from before the notebook AI
  *     calls asked organism:read (services/notebook/place-names-scope.ts; security review U4-4).
@@ -271,6 +273,7 @@ import { CLOSED_APP_MAPS_KEY, closeMapsOfClosedAppsOnce } from '../services/data
 import { CLOSED_SKILL_VERSIONS_KEY, closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
 import { markDecisionRowsOnce } from '../services/workspace/operations/decision-archive.js';
 import { CLOSED_LAYOUT_RECORDS_KEY, closeLayoutRecordsOnce } from '../services/surface-layout/close-records-once.js';
+import { reportOpenExternalsOnce } from '../services/account/external-open-once.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -627,5 +630,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // the front page stayed public (services/surface-layout/close-records-once.ts). Awaited, so no memory
   // read meets such a record first.
   await closing.run({ key: CLOSED_LAYOUT_RECORDS_KEY, what: 'close the page layouts and the texts the front page does not show to the plain memory reads', run: () => closeLayoutRecordsOnce(storage, config) });
+  // The outsider accounts that another party opened again after their last day, before 2026-12-26, are
+  // named to the operator once; none is closed (services/account/external-open-once.ts). A node that
+  // never had an outsider reads one key prefix.
+  await reportOpenExternalsOnce(storage, config)
+    .catch(err => logger.error('Failed to name the outsider accounts open past their last day; the next boot tries again', { error: String(err) }));
   await closing.settle();
 }

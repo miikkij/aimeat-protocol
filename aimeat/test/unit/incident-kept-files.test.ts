@@ -80,7 +80,8 @@ describe('what is kept of a refused upload', () => {
         const all = [];
         for (let i = 0; i < 8; i++) all.push(await refused(archive(), who[i % 2]));
         expect(all.filter(r => r.quarantined)).toHaveLength(3);
-        expect((await listSecurityIncidents(storage, config)).total).toBe(8);
+        // Three have a notice each, and one notice counts the other five (Jouni, 2026-12-27).
+        expect((await listSecurityIncidents(storage, config)).total).toBe(4);
         expect((await valueOf(all[7]!.id)).file_not_kept).toBe('person_limit');
         // Usage: another account's refused upload is kept.
         expect(await refused(archive(), `bob${alice}`)).toMatchObject({ quarantined: true });

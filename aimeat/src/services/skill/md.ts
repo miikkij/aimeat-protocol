@@ -26,6 +26,8 @@
  * @usage
  *   import { parseSkillMd, validateSkillFiles, SkillValidationError } from './md.js';
  * @version-history
+ *   2026-12-27 -- QUOTA_EXCEEDED: a publish past the holder's memory quota (room.ts; security review
+ *     portion 72, item 10).
  *   2026-12-26 -- STORE_FULL: a publish past what one account's skills may hold (services/skills.ts;
  *     security review portion 62).
  *   v2.0.0 -- 2026-10-26 -- Agent Skills standard: a skill folder holds any file whose path stays
@@ -41,7 +43,7 @@ import { parse as parseYaml } from 'yaml';
 export type SkillValidationCode =
   | 'NO_FRONTMATTER' | 'BAD_YAML' | 'BAD_NAME' | 'BAD_DESCRIPTION'
   | 'BAD_FIELD' | 'BODY_TOO_LARGE' | 'NAME_MISMATCH' | 'MISSING_SKILL_MD' | 'BAD_FILE_PATH'
-  | 'BAD_ENCODING' | 'NOT_STANDARD' | 'STORE_FULL';
+  | 'BAD_ENCODING' | 'NOT_STANDARD' | 'STORE_FULL' | 'QUOTA_EXCEEDED';
 
 export class SkillValidationError extends Error {
   constructor(public readonly code: SkillValidationCode, message: string) {

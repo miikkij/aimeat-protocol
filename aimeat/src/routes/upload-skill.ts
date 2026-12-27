@@ -9,6 +9,8 @@
  * @structure SKILL_ZIP_LIMITS · handleSkillUpload(res, config, storage, sub, meta, data)
  * @usage await handleSkillUpload(res, config, storage, verified.sub, verified.meta, data);
  * @version-history
+ *   2026-12-27 — A skill the holder's storage limit does not take answers 413 QUOTA_EXCEEDED (security
+ *     review portion 72, item 10).
  *   2026-12-17 — A new skill bound to an app opened only to signed-in people or to one organism takes
  *     that audience's level (boundSkillLevel), as the inline publish does (decision d of portion 23).
  *   2026-12-14 — A token minted for an owner name carries the publish gate's answer (`publish_ask`), and
@@ -160,6 +162,11 @@ export async function handleSkillUpload(
             ...(asked.warnings ? { warnings: asked.warnings } : closedNodeWarnings(closed.warning)),
         });
     } catch (err) {
+        // The holder's storage limit, as POST /v1/skills answers it.
+        if (err instanceof SkillValidationError && err.code === 'QUOTA_EXCEEDED') {
+            res.status(413).json({ success: false, error: 'QUOTA_EXCEEDED', message: err.message });
+            return;
+        }
         if (err instanceof SkillValidationError) {
             res.status(422).json({ success: false, error: 'SKILL_INVALID', message: err.message, code: err.code });
             return;

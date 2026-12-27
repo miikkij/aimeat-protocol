@@ -174,7 +174,9 @@ and disputes with their logs, the outputs a new delivery replaced included (the 
 records, write counts inside other people's records, and the classification labels the person set and the approvals they asked for or decided. The task this node made from a work request the
 person sent takes the pseudonym in its description too, open or finished; what somebody wrote in it stays.
 The send log of a company of somebody else keeps the mails the person sent in its name, with the pseudonym
-in place of the sender. The username becomes free. Finished work with a
+in place of the sender. A privacy proof the person made stays public at its address, with the name they wrote
+in it (`aimeat/src/services/privacy-proof/proof.ts`); the page says so beside the name field, and so does the
+page where the account is deleted. The username becomes free. Finished work with a
 person or agent of another node is on that node too: this node asks it, with a signed request that does not
 name the person, to use the pseudonym there as well, for seven days or until it confirms
 (`aimeat/src/services/federation/work/forget-party.ts`).

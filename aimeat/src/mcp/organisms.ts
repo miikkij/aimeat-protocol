@@ -11,6 +11,8 @@
  *   import { registerOrganismsTools } from './organisms.js';
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-27 — aimeat_workspace_comment answers QUOTA_EXCEEDED for a comment its writer's storage limit
+ *     does not take (security review portion 72, item 10).
  *   2026-12-26 — The organism-details resource answers a missing or hidden organism with NOT_FOUND and the next step.
  *   2026-12-25 — commentPrefix is imported from services/place/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-25 — aimeat_organism_members gives each agent `mcp_connected`, and its mcp_last_seen only as
@@ -140,7 +142,7 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { AiProvenanceRecordRow, Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -151,7 +153,7 @@ import { registerOrganismNameInviteTools } from './organisms-name-invites.js';
 import { registerOrganismEmailInviteTools } from './organisms-email-invites.js';
 import { searchOrganismContent } from '../services/organism/operations/search.js';
 import { organismArchiveOp } from '../services/organism/operations/archive-op.js';
-import { addComment, listComments } from '../services/organism/operations/comments.js';
+import { addComment, CommentRefused, listComments, type WorkspaceComment } from '../services/organism/operations/comments.js';
 import { commentPrefix } from '../services/place/comment-thread.js';
 import { riskForRead, commentRiskItems, withRisk } from '../services/content/risk-read.js';
 import { commentWorkspace, deleteCommentIn } from '../services/organism-read/comments.js';
@@ -583,7 +585,9 @@ export function registerOrganismsTools(
             // board reply, in a members-only room. The body is stored truncated to 10 000 chars, so
             // the hash is taken over the SAME slice that is stored: a record about bytes nobody kept
             // would never match a detection query.
+            const held: AiProvenanceRecordRow[] = [];
             const aiProvenanceId = await provenanceForWrite(storage, {
+                held,
                 principal: agentGaii,
                 // The session's own words: a declaration needs provenance:write there as well as
                 // on the grant, as on every other write tool (aiprov E8).
@@ -598,7 +602,13 @@ export function registerOrganismsTools(
                 baseUrl: config.baseUrl,
                 enabled: config.aiProvenance,
             });
-            const comment = await addComment(storage, organism_id, agentGaii, { ws, space, instanceId: instance_id, body, anchor, parentId: parent_id, aiProvenanceId }, config);
+            let comment: WorkspaceComment;
+            try {
+                comment = await addComment(storage, organism_id, agentGaii, { ws, space, instanceId: instance_id, body, anchor, parentId: parent_id, aiProvenanceId, held, writer: caller().auth }, config);
+            } catch (err) {
+                if (err instanceof CommentRefused) return { ...toolError(err.code, err.message) };
+                throw err;
+            }
             return { content: [{ type: 'text' as const, text: JSON.stringify({ comment, ...(await writeProvenanceEcho(storage, config, aiProvenanceId)) }) }] };
         },
     );

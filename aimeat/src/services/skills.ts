@@ -32,6 +32,9 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2026-12-27 — A publish asks the holder's memory quota for what it adds and is refused with
+ *     QUOTA_EXCEEDED past it (skill/room.ts); the node's own skills are not asked (security review
+ *     portion 72, item 10).
  *   2026-12-26 — The versions the node keeps are outside the memory quota, and SKILL_STORE_BYTES counts
  *     them beside the memory, so the bound is the same (Jouni, 2026-12-26; security review portion 81).
  *   2026-12-26 — Security review portion 62. A change of who may read a skill reaches its version
@@ -138,6 +141,9 @@ import { settleRequestsForRemovedTarget } from './publish-requests/store.js';
 import { mayReadSkill, publisherMayName, skillVisibilityOf, storedSkillVisibility, type SkillVisibility } from './skill/audience.js';
 import { getAgentSkillLinks } from './skill/agent-link-records.js';
 import { storedSkillFile, type SkillFileEntry } from './skill/files.js';
+import { takeSkillRoom } from './skill/room.js';
+import type { RoomWriter } from './quota/room.js';
+import { checkMemoryQuotaAlarmFromTotals } from './quota-alarm.js';
 import { mayReadVersion, retainedVersions, settleSkillLevels, versionsFor, versionTags } from './skill/version-levels.js';
 
 // The addresses (ref grammar, scope owner, key conventions) live in skill-refs.ts since 2026-09-03.
@@ -157,11 +163,10 @@ import { SkillAccessError, skillFeatureOff, type SkillVersionSnapshot, type Skil
 export { SkillAccessError, type SkillPackageTag, type SkillManifestValue, type SkillSummary, type ResolvedSkill, type SkillAccessor } from './skill/types.js';
 
 /**
- * What one account's memory may hold beside its memory quota before a publish is refused. A publish is
- * not asked the quota, and the versions the node keeps never count in it (storage/memory-totals.ts
- * SKILL_VERSION_KEYS): they make one skill eleven copies of itself. This bound counts both the memory
- * and the versions, and only stops an account from filling the node's disk. The largest skill a ZIP can
- * carry (20 MB) fits with all its versions four times over.
+ * What one account's memory may hold beside its memory quota before a publish is refused. A skill's files
+ * are in the quota (skill/room.ts), but the versions the node keeps never count in it
+ * (storage/memory-totals.ts SKILL_VERSION_KEYS): they make one skill eleven copies of itself. This bound
+ * counts both the memory and the versions, and only stops an account from filling the node's disk.
  */
 export const SKILL_STORE_BYTES = 1024 * 1024 * 1024;
 
@@ -263,10 +268,18 @@ export interface PublishSkillOpts {
    * package install carries a skill its author published under the older rules.
    */
   standard?: 'enforce-new' | 'warn';
+  /** The session that publishes, for what may leave the bin to make room (services/quota/room.ts mayEndBinned). */
+  writer?: RoomWriter;
 }
 
-export async function publishSkill(
-  storage: Storage, config: AimeatConfig, opts: PublishSkillOpts,
+/** Publish a skill, or a new version of one. The room it took in the holder's quota is given back at the end. */
+export async function publishSkill(storage: Storage, config: AimeatConfig, opts: PublishSkillOpts): Promise<SkillSummary> {
+  const room: { release?: () => Promise<void> } = {};
+  try { return await publishHolding(storage, config, opts, room); } finally { await room.release?.(); }
+}
+
+async function publishHolding(
+  storage: Storage, config: AimeatConfig, opts: PublishSkillOpts, room: { release?: () => Promise<void> },
 ): Promise<SkillSummary> {
   if (opts.scope !== 'node' && !opts.owner) {
     throw new SkillValidationError('BAD_FIELD', 'A user/workspace-scope publish requires the owner name');
@@ -329,7 +342,13 @@ export async function publishSkill(
       `The skill does not follow the Agent Skills standard (agentskills.io/specification): ${blocking.map(i => i.message).join(' ')}`);
   }
   const files = opts.files;
-  if (opts.scope !== 'node') await assertSkillRoom(storage, config, ownerGaii, files.values());
+  // The node's own skills are the operator's and have no quota; a person's count in theirs (skill/room.ts).
+  if (opts.scope !== 'node') {
+    await assertSkillRoom(storage, config, ownerGaii, files.values());
+    room.release = await takeSkillRoom({ storage, config }, ownerGaii, {
+      files, prior, mKey, fKey, fPrefix: isWs ? wsFilePrefix(org, ws, name) : filePrefix(name), keepFiles: opts.keepFiles === true,
+    }, opts.writer ?? null);
+  }
 
   const workspaceRef = isWs ? `${org}/${ws}` : undefined;
   // How SKILL.md was made, decided before the first write so a refused declaration stores nothing.
@@ -447,6 +466,7 @@ export async function publishSkill(
   for (let attempt = 0; attempt < CAS_ATTEMPTS && !written; attempt++) written = await writeOnce();
   if (!written) throw new Error(`skill ${name} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
   const { record, manifest, version, visibility, fileTexts, replaced } = written;
+  if (opts.scope !== 'node') void checkMemoryQuotaAlarmFromTotals(config, storage, [ownerGaii]);
 
   // Version snapshot for `@{semver}` pins: an immutable {manifest, files} copy per publish,
   // pruned to the newest VERSION_SNAPSHOTS_KEPT (own copies only).
