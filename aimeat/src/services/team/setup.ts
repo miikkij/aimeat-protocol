@@ -30,6 +30,8 @@
  *   const parsed = parseTeamSetup(req.body, callerLocale);
  *   const out = await planOrApplyTeams({ storage, config }, caller, parsed, dryRun);
  * @version-history
+ *   v1.4.5 — 2026-12-27 — The team skill's publish names the session (`writer`), so a person's own setup makes
+ *     room in their bin as their other writes do (security review portion 72, item 10; change-prover).
  *   v1.4.4 — 2026-12-26 — The leads to be and the last days are stored by updateTeamRecord, and a store that
  *     fails is said in `problems`; a member who joined with an address they have not confirmed reads `already`.
  *   v1.4.3 — 2026-12-26 — A typed account name is read in lower case, so the end day finds the account
@@ -58,6 +60,7 @@ import { isOrganismOwner } from '../place/owners.js';
 import { createNameInvitation, InvitationError, inviteEmailHash } from '../invitations.js';
 import { createEmailInvitation } from '../invitation/email.js';
 import { publishSkill } from '../skills.js';
+import type { RoomWriter } from '../quota/room.js';
 import { parseDay } from './expiry.js';
 import { parseDependsOn, applyTeamChanges, untilKeyOf, type TeamChanges } from './changes.js';
 import { holderOfAddress } from './end-day.js';
@@ -194,7 +197,7 @@ export interface TeamOutcome {
 }
 
 /** Who sets the team up. `inPerson`: the account holder with their own hands, not an agent or an app. */
-interface Caller { owner: string; principal: string; locale: string | null; inPerson: boolean }
+interface Caller { owner: string; principal: string; locale: string | null; inPerson: boolean; writer?: RoomWriter }
 type Deps = { storage: Storage; config: AimeatConfig };
 
 /** The account a person is in this team: the one named, who holds the address now, or the member who joined with it and has not confirmed it. */
@@ -268,17 +271,18 @@ function slug(s: string): string {
 
 /**
  * Publish the team skill every member's AI reads, readable by the organism's members. The setup and
- * the organism import (services/team/transfer.ts) both publish it here.
+ * the organism import (services/team/transfer.ts) both publish it here. `writer` is the session, for the
+ * storage limit.
  */
 export async function publishTeamSkill(
-    deps: Deps, caller: { owner: string; principal: string },
+    deps: Deps, caller: { owner: string; principal: string; writer?: RoomWriter },
     t: { orgId: string; teamName: string; lang: TeamLang; ws: TeamRecord['workspaces']; teamType: string },
 ): Promise<{ ok: true; skill: NonNullable<TeamRecord['skill']> } | { ok: false; message: string }> {
     const skillName = `team-${slug(t.teamName)}-${t.orgId.replace(/[^a-z0-9]/gi, '').slice(0, 6).toLowerCase()}`;
     const type = teamTypeOf(t.teamType);
     try {
         await publishSkill(deps.storage, deps.config, {
-            scope: 'user', owner: caller.owner, publisher: caller.principal, visibility: `organism:${t.orgId}`,
+            scope: 'user', owner: caller.owner, publisher: caller.principal, writer: caller.writer, visibility: `organism:${t.orgId}`,
             files: new Map([['SKILL.md', teamSkillMarkdown({ lang: t.lang, skillName, teamName: t.teamName, orgId: t.orgId, ws: t.ws, typeLine: type.skillLine[t.lang] })]]),
         });
         return { ok: true, skill: { name: skillName, ref: `user:${caller.owner}/${skillName}` } };

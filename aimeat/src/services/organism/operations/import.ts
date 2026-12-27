@@ -11,6 +11,7 @@
  *   restoreOrganismFromFiles(storage, config, { importerGaii, importerOwner, caller, files, options }) ·
  *   previewOrganismImport(config, zip, options)
  * @version-history
+ *   2026-12-27 -- The team's skill of a bundle is published as the session that imports it.
  *   2026-12-26 -- Every interest of a bundle comes back, also when a new organism could not have so many.
  *   v1.5.0 -- 2026-11-15 -- The bundle's people and a team's setup come back as the importer chooses
  *     (`options`: people "none" or "invite", team true or false; services/team/transfer.ts, team setup
@@ -142,7 +143,7 @@ export async function restoreOrganismFromFiles(
   }
 
   // The team's setup and its people, as the importer chose (services/team/transfer.ts, T12).
-  const transfer = await restoreTeamAndPeople({ storage, config }, { owner: importerOwner, principal: importerGaii }, {
+  const transfer = await restoreTeamAndPeople({ storage, config }, { owner: importerOwner, principal: importerGaii, writer: caller }, {
     orgId: id, bundle: oj, restored, options: opts.options ?? parseTransferOptions({}),
   });
 

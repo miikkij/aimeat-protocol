@@ -15,6 +15,7 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-27 — `writer`, the session that installs, reaches the storage limit a skill component asks.
  *   2026-12-27 — A package's extension that goes live at its install carries the day it did (activatedAt).
  *   2026-12-26 — Removing a memory component leaves a record the node trusts, a credential and a due
  *     diligence record where they are, whatever the component's list names (internal/memory-part-removal.ts;
@@ -150,6 +151,7 @@ import { memoryComponentEntries, reservedKeysInComponent, reservedComponentMessa
 import { writeAppConfigValues, type AppConfigValues } from '../app/config.js';
 import { mergeExtensionConfig } from '../packages/compose/package-config.js';
 import { registerSkillComponent, deleteSkillComponent } from '../packages/install/package-skill-component.js';
+import type { RoomWriter } from '../quota/room.js';
 import { registerFunctionComponent, deleteFunctionComponent } from '../packages/install/package-function-component.js';
 import { componentCollision, cortexComponentsOf, packageTag } from '../packages/compose/package-component-collisions.js';
 import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from '../packages/install/package-schema-lock.js';
@@ -251,6 +253,8 @@ export interface ComponentRegistrationInput {
   codeWriter?: string;
   /** Who installs, for the schema lock rule on a cortex's schema parts; absent: the owner in person. */
   lockCaller?: SchemaLockCaller;
+  /** The session that installs, for what may leave the bin to make room for a skill (services/quota/room.ts). */
+  writer?: RoomWriter;
   /**
    * The locks of the cortex this replaces that stay node-wide (services/schema-lock/place.ts
    * operatorNodeWideLocks), read before that cortex was deleted. On a dry run it is still there, and the
@@ -798,7 +802,7 @@ export async function registerComponent(
         // Published in the owner's registry, bound to this install's copy of its app; the owner's own
         // skill of the same name is never overwritten (package-skill-component.ts).
         const out = await registerSkillComponent(storage, {
-          config, owner, ownerGaii, publisher: input.callerGaii ?? ownerGaii, content, meta: input.meta,
+          config, owner, ownerGaii, publisher: input.callerGaii ?? ownerGaii, writer: input.writer, content, meta: input.meta,
           packageContext: input.packageContext, dryRun: input.dryRun,
         });
         if (!out.ok) return { success: false, componentId, registeredAs, error: out.error };

@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-27 — A skill the package holds is published as the session that installs it, for the room
+ *     its account has (services/quota/room.ts).
  *   2026-12-26 — A package the caller may not know of answers as a missing one, its version in the
  *     words, and whether a version is published is asked after that (consumer accounts phase 3; security
  *     review portion 63, decision U4-2).
@@ -493,6 +495,7 @@ export async function installPackage(
         // category it was published under rather than the package's.
         meta: comp.meta,
         callerGaii: caller.sub,
+        writer: caller,
         codeWriter: codeWriterOf(caller),
         packageContext,
     });

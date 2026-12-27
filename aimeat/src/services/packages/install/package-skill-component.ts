@@ -42,6 +42,8 @@
  *   const comps = await boundSkillComponents(storage, ownerGhii, `app:${owner}/${filename}`, filename);
  *   const out = await registerSkillComponent(storage, { config, owner, ownerGaii, ... });
  * @version-history
+ *   v1.3.1 — 2026-12-27 — The publish names who installs (`writer`), so a person's own install makes room in
+ *     their bin as their other writes do (security review portion 72, item 10; change-prover).
  *   v1.3.0 — 2026-12-14 — skillOrganismRequestOf: a component may ask that its skill be visible to the
  *     members of an organism its set makes (`meta.skill.visibility: "organism"`, `meta.skill.organism`);
  *     the fourth chat walk's C5 (Corp's staff workspace told every member's AI to load skills only the
@@ -64,6 +66,7 @@ import { publishSkill, deleteSkill, SkillAccessError, type SkillManifestValue, t
 import { skillFileBytes, skillFileEncodings, type SkillFileEncoding } from '../../skill/files.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { memoryTarget } from '../../classification/labels.js';
+import type { RoomWriter } from '../../quota/room.js';
 
 /** A skill component's id in its package. The name is unique in the composer's registry. */
 export const skillComponentId = (name: string): string => `skill-${name}`;
@@ -195,6 +198,8 @@ export interface SkillComponentInput {
     owner: string;
     ownerGaii: string;
     publisher: string;
+    /** The session that installs, for the storage limit (skills.ts PublishSkillOpts.writer). */
+    writer?: RoomWriter;
     content: string;
     meta?: Record<string, unknown>;
     /** The install this skill belongs to, and app component id -> the filename this install gave it. */
@@ -256,7 +261,7 @@ export async function registerSkillComponent(
 
     try {
         await publishSkill(storage, input.config, {
-            scope: 'user', owner: input.owner, publisher: input.publisher, files: fileMap,
+            scope: 'user', owner: input.owner, publisher: input.publisher, files: fileMap, writer: input.writer,
             // A package carries a skill its author may have published under the older rules; the
             // installer gets it with the standard's issues named, never a refused install.
             standard: 'warn',

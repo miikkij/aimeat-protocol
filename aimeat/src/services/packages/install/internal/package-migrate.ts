@@ -29,6 +29,7 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-27 — A skill is published as the session that updates (services/quota/room.ts).
  *   2026-12-27 — Replacing a memory part leaves a company's public facts for a caller without company:write
  *     and says so in `warnings` (package-remove.ts recordsCallerMayRemove; change prover).
  *   2026-12-26 — The memory part's refusal reads the content too, so a company's public facts in a package
@@ -637,7 +638,7 @@ async function migrateNow(
                     packageTags: targetPkg.tags,
                     packageDescription: targetPkg.description,
                     meta: targetComp?.meta,
-                    callerGaii: caller.sub, lockCaller,
+                    callerGaii: caller.sub, lockCaller, writer: caller,
                     codeWriter: codeWriterOf(caller),
                     urlRewrites,
                     packageContext,
@@ -698,7 +699,7 @@ async function migrateNow(
                     packageTags: targetPkg.tags,
                     packageDescription: targetPkg.description,
                     meta: targetComp.meta,
-                    callerGaii: caller.sub, lockCaller,
+                    callerGaii: caller.sub, lockCaller, writer: caller,
                     codeWriter: codeWriterOf(caller),
                     urlRewrites,
                     packageContext,

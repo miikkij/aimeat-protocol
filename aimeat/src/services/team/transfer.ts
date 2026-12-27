@@ -30,6 +30,7 @@
  *   orgJson.people = …; orgJson.team = …  ←  await teamTransferOf(storage, config, org)
  *   const out = await restoreTeamAndPeople(deps, caller, { orgId, bundle, restored, options });
  * @version-history
+ *   v1.1.2 — 2026-12-27 — The caller carries `writer`, the session, for the storage limit of the team skill.
  *   v1.1.1 — 2026-12-26 — A last day is exported for the membership it was given for only, and an imported one is
  *     tied to the invitation it came with (end-day.ts).
  *   v1.1.0 — 2026-12-26 — The export names a last day kept by the address of the invitation; the import takes
@@ -49,6 +50,7 @@ import { accountEndKey, holderOfDay, tieEndDay } from './end-day.js';
 import { parseDay } from './expiry.js';
 import { readTeamRecord, updateTeamRecord, writeTeamRecord, TEAM_RECORD_TYPE, teamGateOn, type TeamRecord, type PendingLead } from './record.js';
 import { publishTeamSkill, grantsOf } from './setup.js';
+import type { RoomWriter } from '../quota/room.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -176,7 +178,7 @@ export function previewTransfer(bundle: { people?: unknown; team?: unknown }, op
  * After the workspaces are restored: write the team record and publish the team skill, and invite
  * the people the importer chose to invite. `restored` maps each source workspace id to its new id.
  */
-export async function restoreTeamAndPeople(deps: Deps, caller: { owner: string; principal: string }, args: {
+export async function restoreTeamAndPeople(deps: Deps, caller: { owner: string; principal: string; writer?: RoomWriter }, args: {
     orgId: string; bundle: { people?: unknown; team?: unknown; exportedAt?: unknown }; restored: Array<{ from: string; ws: string }>; options: TransferOptions;
 }): Promise<{ team: { restored: boolean; skill: string | null; problem?: string } | null; people: TransferPerson[]; considerations: string[] }> {
     const { storage, config } = deps;
