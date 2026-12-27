@@ -44,7 +44,7 @@ import { Note } from '/components/Note.js';
 
 const html = htm.bind(h);
 
-/** The id of the search field (Ctrl+F brings the focus to it, F172). */
+/** The id of the open view's search field (Ctrl/Cmd+K brings the focus to it, F172). */
 export const SEARCH_ID = 'appcat-search';
 
 /**

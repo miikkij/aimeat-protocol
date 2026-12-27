@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:981d867f509a5d13853d9cb7"
+      "digest": "sha256:1681f9faff0086248dde564b"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-27",
@@ -1266,7 +1266,7 @@
       "aimeat/src/mcp/apps.ts": "495607b7cbaee5c2",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "750ca26c5faa35e3",
       "aimeat/src/services/usage/usage-read.ts": "33cf81a9545088a6",
-      "aimeat/public/views/appcat.js": "f48d0b01e627cadb"
+      "aimeat/public/views/appcat.js": "900852b443a349ff"
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "55b27dad95fc89ec",

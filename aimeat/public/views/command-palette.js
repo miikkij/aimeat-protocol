@@ -13,6 +13,8 @@
  * @structure CommandPalette({ navigate })
  * @usage import { CommandPalette } from '/views/command-palette.js';  html`<${CommandPalette} navigate=${navigate} />`
  * @version-history
+ *   v1.3.1 — 2026-12-27 — A Cmd/Ctrl-K the page has already taken does not open the palette: on the
+ *     app catalogue the key goes to the catalogue's own search.
  *   v1.3.0 — 2026-10-16 — The large dialog (840px); a hit names its workspace by name and shows its
  *     ids (key, workspace id) on a typewriter line; the emoji marks in front of a name are gone (Jouni).
  *     A hit in a workspace opens that document or record itself, not the shared place (Jouni): the
@@ -72,8 +74,10 @@ export function CommandPalette({ navigate }) {
   const [busy, setBusy] = useState(false);
 
   // Global Cmd/Ctrl-K to open (ignore when typing in a field, except to toggle); Esc handled by Modal.
+  // A page with a search of its own may take the key first, in the capture phase (views/appcat.js).
   useEffect(() => {
     const onKey = (e) => {
+      if (e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault();
         setOpen(o => !o);

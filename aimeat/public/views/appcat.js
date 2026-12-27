@@ -16,11 +16,13 @@
  *   ?filter=<state or condition>, ?q=<search>, ?app=<owner>/<filename> (that app's details, in the view
  *   it belongs to), ?create=1 (the generate-with-AI dialog), ?add=1 (sign
  *   in, then the Add dialog on its Paste tab). Keys (F170–F173): Escape closes the app viewer, else
- *   the detail view; Ctrl/Cmd+N opens Add; Ctrl/Cmd+F brings the focus to the search; while a dialog
- *   is open the page's keys stand aside.
+ *   the detail view; Ctrl/Cmd+N opens Add; Ctrl/Cmd+K brings the focus to the search; while a dialog
+ *   is open the page's keys stand aside. Ctrl/Cmd+F is the browser's own find.
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-27 — Ctrl/Cmd+F opens the browser's find, and Ctrl/Cmd+K goes to the catalogue's own search
+ *     in place of the site's command palette (Jouni, 2026-12-27).
  *   2026-12-26 — In the new view (js/home-view.js, `focus`) an address that names no view, search or
  *     filter opens the page where a person says what they need (appcat/start.js; ?for= and ?need= hold
  *     its search), and Your apps is ?view=library, unchanged. The current view and a visitor see no
@@ -296,6 +298,7 @@ export default function AppCat() {
   }, [cat.loaded, cat.me, cat.building, params, view, focus]);
 
   // The page's keys (F170–F173).
+  const toSearch = useRef(() => {});
   useEffect(() => {
     const onKey = (e) => {
       if (dialogOpen()) return;
@@ -310,14 +313,31 @@ export default function AppCat() {
         openDialog('add', { tab: 'paste' }); // as the old page: the key skips the sign-in step (F171)
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-        e.preventDefault();
-        document.getElementById(SEARCH_ID)?.focus();
-      }
+    };
+    // Ctrl/Cmd+K is the catalogue's own search here. The capture phase runs before the site's command
+    // palette, which leaves a key alone that a page has taken (views/command-palette.js). Over a dialog
+    // or a running app the page does not take it. Ctrl/Cmd+F is never taken: it is the browser's find.
+    const onSearchKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== 'k' && e.key !== 'K')) return;
+      if (dialogOpen() || viewer.current?.isViewerOpen?.()) return;
+      e.preventDefault();
+      toSearch.current();
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onSearchKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onSearchKey, true);
+    };
   }, []);
+  // The field is focused after the redraw, because closing the details or changing the view may draw it.
+  const [searchAsked, askSearch] = useState(0);
+  useEffect(() => {
+    if (!searchAsked) return;
+    const field = /** @type {HTMLInputElement|null} */ (document.getElementById(SEARCH_ID));
+    field?.focus();
+    field?.select();
+  }, [searchAsked]);
 
   // A notice closes after 3.5 s, an error after 6.5 s (F344).
   const shownNotice = cat.notice;
@@ -336,6 +356,14 @@ export default function AppCat() {
     setView(next);
     setEntry(null);
     writeView(toStart ? 'start' : next, focus);
+  };
+  // To the search of the view that is open; an entry's page of Get apps closes to its cards, and a view
+  // with no search of its own gives way to the page's first list.
+  toSearch.current = () => {
+    closeDetail();
+    if (entry) chooseView('get');
+    else if (!document.getElementById(SEARCH_ID)) chooseView(focus ? 'start' : cat.me ? 'library' : 'community');
+    askSearch((n) => n + 1);
   };
   const chooseState = (s) => setStateFilter((cur) => (cur === s ? null : s));
 

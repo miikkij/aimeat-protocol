@@ -15,6 +15,7 @@
  * @structure GetAppsView({ get, signedIn, loaded, entry, onOpen })
  * @usage html`<${GetAppsView} get=${get} signedIn=${!!cat.me} entry=${entry} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-27 -- The search has the catalogue's search id, so Ctrl/Cmd+K goes to it (appcat.js).
  *   2026-12-20 -- A card names the languages of the entry's own screens after its price, the reader's own first,
  *     and the search finds an entry by a language's name (wish-app-catalogue-cards-show-the-app-s-languages).
  *   2026-12-06 -- A card of a package that makes a shared place says so in its line (placeMarks, profile/packages/places.js).
@@ -37,6 +38,7 @@ import { InkFoot } from '/components/InkFoot.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { nameOf, summaryOf, categoryOf, pictureOf, offerShort, stateWord, signOf, hostOf, sourceWord, languagesOf, languagesWord } from '/views/profile/packages/get-state.js';
 import { GetAppPage } from '/views/appcat/get-page.js';
+import { SEARCH_ID } from '/views/appcat/tools.js';
 import { placeMarks } from '/views/profile/packages/places.js';
 
 const html = htm.bind(h);
@@ -97,7 +99,7 @@ function cards(get, entries, host, onOpen) {
         <${Filter} key="all" on=${!get.category} count=${entries.length} onClick=${() => get.setCategory('')}>${x('facetAll')}<//>
         ${cats.map((c) => html`<${Filter} key=${'c:' + c} on=${get.category === c} count=${entries.filter((e) => categoryOf(e) === c).length} onClick=${() => get.setCategory(c)}>${categoryWord(c)}<//>`)}
       <//>` : null}
-    <${SearchLine} value=${get.query || ''} placeholder=${x('cat.search')} label=${x('cat.search')} onInput=${(ev) => get.setQuery(ev.target.value)} />
+    <${SearchLine} id=${SEARCH_ID} value=${get.query || ''} placeholder=${x('cat.search')} label=${x('cat.search')} onInput=${(ev) => get.setQuery(ev.target.value)} />
     ${!rows.length ? html`<${Note} kind="quiet">${x('noMatch')}<//>`
       // Everything shown at once stands under a heading per category, the largest first, because a
       // person reads the first screen and does not press the filters (Jouni's review, 4.12.2026). A
