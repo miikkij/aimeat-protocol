@@ -21,6 +21,7 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   2026-12-27 — A change that makes the app public opens the tool list that waits since its removal (./removed-app-tools.ts).
  *   2026-12-27 — A setting that closes the app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-26 — A code, and an access that opens the app for some, take the capability rows of the tools
  *     that are not for sale away at once, not at the next scan.
@@ -62,6 +63,8 @@ import { emitChange } from '../event-bus.js';
 import { parseAppAccessInput, appIsOwnerOnly } from '../app-access/access.js';
 import { appAccessOf, type AppAccess } from '../app-record/access-facts.js';
 import { settleOwnerOnlyRecords } from './owner-only-records.js';
+import { appIsPublic } from './publish-gate.js';
+import { openWaitingTools } from './removed-app-tools.js';
 import { removeAppToolCapabilities } from './internal/tool-capabilities.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { parseAudience } from '../audience.js';
@@ -479,6 +482,7 @@ export async function applyOwnerSettingsUpdate(
         if (after) {
             await closeMapWithApp(storage, after, appDataMapId(filename));
             await closeLayoutWithApp(storage, after);
+            if (appIsPublic(after) && !appIsPublic(before)) await openWaitingTools(storage, config, ownerGhiiOf(ownerGaii), filename);
         }
         await announceAppBecamePublic(storage, config, before, after, callerGaii);
     }

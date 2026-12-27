@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-27 — aimeat_memory_write has the tag limit of the REST write (utils/memory-tags.ts).
  *   2026-12-27 — aimeat_discover gives an `app` entry of another account its content_risk.
  *   2026-12-26 — Who sees an action and a hidden agent is asked of one function each (seesAction, agentAddressHidden).
  *   2026-12-25 — aimeat_agent_profile answers an unlisted agent hidden from the caller as a missing one
@@ -648,7 +649,7 @@ export function registerCoreTools(
                 gatePublic: true,
                 key, value, visibility,
                 groupId: visibility === 'group' ? group_id : undefined,
-                tags,
+                tags, tagLimit: true,
                 ttlHours: ttl_hours ?? null,
                 expectedVersion: expected_version,
                 declaredProvenanceId: ai_provenance_id,

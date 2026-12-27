@@ -21,6 +21,7 @@
  *   const out = await listByHand({ storage, config }, { owner, principal }, body);
  *   if (!out.ok) → out.status, out.code, out.message, out.details
  * @version-history
+ *   2026-12-27 — A tool of an app that was removed with its package is not listed (409 APP_REMOVED).
  *   2026-12-26 — A tool of an app only its owner opens is not listed (409 APP_OWNER_ONLY).
  *   2026-12-26 — A new ODPS address that is not http or https is refused (INVALID_ODPS); one the listing has stays.
  *   2026-12-25 — writtenPacing refuses price_morsels without asking the node's version.
@@ -32,7 +33,7 @@ import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
-import { AppToolsDocSchema, appToolsKey, toolMoneyPrices } from '../../models/app-tool-schemas.js';
+import { AppToolsDocSchema, appToolsKey, toolMoneyPrices, toolsOfRemovedApp } from '../../models/app-tool-schemas.js';
 import { ProvenanceSchema, OdpsExtrasSchema, odpsAddressesNotWeb, odpsAddressWords, type Provenance, type OdpsExtras } from '../../models/odps-schemas.js';
 import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
@@ -151,6 +152,9 @@ async function appToolDraft({ storage }: Deps, owner: string, sellerGhii: string
   }
   const manifestRec = await storage.getMemory(sellerGhii, appToolsKey(appId));
   if (!manifestRec) return refuse(404, 'NOT_FOUND', `App "${appId}" declares no tool manifest (${appToolsKey(appId)}) under your account`);
+  if (toolsOfRemovedApp(manifestRec)) {
+    return refuse(409, 'APP_REMOVED', `The app "${appId}" was removed from your account, so nobody could call its tools. Publish or restore the app under this name first, then list the tool`);
+  }
   const parsed = AppToolsDocSchema.safeParse(manifestRec.value);
   if (!parsed.success) return refuse(422, 'INVALID_TOOL_MANIFEST', `App "${appId}" has a malformed tool manifest: ${parsed.error.message}`);
   const tool = parsed.data.tools.find(t => t.name === toolName);

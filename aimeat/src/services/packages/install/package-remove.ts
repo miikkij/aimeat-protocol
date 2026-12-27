@@ -20,8 +20,10 @@
  *   made (takeBackParts), and an app it made goes with every record its registration wrote beside it
  *   (tool list, data map, config values), through the whole-app delete's own list
  *   (services/app/delete-sweep.ts). The replace step of an update leaves those records: the person may
- *   have priced the tools or changed the config since. An uninstall leaves the tool list, which holds the
- *   prices, and the config, and removes the data map (Jouni, 2026-12-27).
+ *   have priced the tools or changed the config since. An uninstall removes the data map and leaves the
+ *   config and the tool list, which holds the prices. The list becomes readable by the owner's side only
+ *   and the tools leave the EXCHANGE, until an app is stored under the name again
+ *   (../../app/removed-app-tools.ts; Jouni, 2026-12-27).
  *
  *   A COMPANY'S PUBLIC FACTS answer to the company permission wherever a key is deleted
  *   (services/company/company-facts-key.ts). A package may have brought them, so a removal, and the replace
@@ -33,6 +35,7 @@
  *   const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, id, { removeComponents: true });
  *   const left = await takeBackParts({ storage, config }, ownerGhii, { groupId, instanceId }, registered);
  * @version-history
+ *   2026-12-27 — The tool list of a removed app leaves public reach and its listings end (closeToolsOfRemovedApps).
  *   2026-12-27 — The data map of a removed app goes with the parts of its package.
  *   2026-12-27 — A company's public facts stay for a caller without company:write, and the answer names them
  *     (`keptRecords`; change prover).
@@ -48,6 +51,7 @@ import type { Storage, InstalledComponent, PackageInstanceRecord } from '../../.
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { removeAppDataMap, removeAppLeftovers } from '../../app/delete-sweep.js';
+import { closeToolsOfRemovedApps } from '../../app/removed-app-tools.js';
 import { companyFactsWriteRefusal } from '../../company/company-facts-key.js';
 import { deleteComponent } from '../../component/registrar.js';
 import { emitChange } from '../../event-bus.js';
@@ -178,6 +182,8 @@ async function removeComponentsOf(
                 logger.warn('package-remove: the data map of a removed app stays', { app: ic.registeredAs, error: String(err) }));
         }
     }
+    // After every part, because the listing of a tool reads the package's extension too.
+    await closeToolsOfRemovedApps(deps.storage, deps.config, ownerGhii, reversed.filter(ic => ic.type === 'app').map(ic => ic.registeredAs));
     if (reversed.some(ic => ic.type === 'skill')) emitChange('skills');
     return removed;
 }

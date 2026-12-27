@@ -1393,6 +1393,12 @@
       },
       "why": "Written 2026-12-08 (app space phase 3b). The requests to bind an app to an organism and the binding's builders, held under the platform namespace app-organism-binding: records about apps, not content, answered by service.ts only to the app's owner and the organism's members. 2026-12-17 (security review portion 24): the per-organism and per-owner request indexes in the same namespace, and one bounded listing that indexes requests stored before them."
     },
+    "src/services/app/removed-app-tools.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "2026-12-27, the node's own read: whether the tool list of an app still waits since the app's removal, asked before the list is opened. Only the record's tags are read here; no value of it is shown to anyone."
+    },
     "src/services/app/owner-only-records.ts": {
       "reads": {
         "listMemory": 1
@@ -2817,10 +2823,10 @@
     },
     "src/services/exchange/projection.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 3,
         "listMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App tool manifests and offer declarations, read to project listings."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App tool manifests and offer declarations, read to project listings. 2026-12-27: a third read asks whether the list of a hand-made listing still exists or waits for a removed app, to end the listing; no value of it is shown to anyone."
     },
     "src/services/exchange/proposals.ts": {
       "reads": {

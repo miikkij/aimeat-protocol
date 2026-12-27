@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — POST accepts the tags a record already has whatever their number; a new list keeps the limit.
  *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
  *     (security review, decision U3-9).
  *   2026-12-24 — A list or a search an operator service's agent makes as the owner is one line on the
@@ -108,7 +109,7 @@ import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
-import { MemoryWriteSchema, validateBody } from '../../models/schemas.js';
+import { MemoryWriteBodySchema, validateBody } from '../../models/schemas.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { cached, TTL } from '../../services/cache.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
@@ -143,7 +144,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, memoryDb, stats, onDirectoryChange, peers } = ctx;
 
   // POST /v1/memory — write a memory entry (agent auth required)
-  router.post('/v1/memory', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), validateBody(MemoryWriteSchema, config.nodeId), async (req, res) => {
+  router.post('/v1/memory', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), validateBody(MemoryWriteBodySchema, config.nodeId), async (req, res) => {
     const { key, value, visibility, tags, ttl_hours, group_id, workspace_ref, workspace_refs, agent: agentParam, ai_provenance_id, expected_version } = req.body ?? {};
 
     // How the content was made, declared with the write itself, validated as every REST declaration
@@ -276,6 +277,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       visibility: vis as MemoryRecord['visibility'],
       // Left out: the record keeps its tags (services/memory/write.ts); `[]` clears them.
       ...(Array.isArray(tags) ? { tags } : {}),
+      tagLimit: true,
       ttlHours: ttl_hours ?? null,
       ...(vis === 'group' && group_id ? { groupId: group_id } : {}),
       ...(vis === 'workspace' ? { workspaceRef: normalizeWorkspaceRefs(workspace_refs, workspace_ref) } : {}),

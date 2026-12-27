@@ -3184,7 +3184,9 @@ components:
           type: array
           description: >-
             Tags to filter and group by (GET /v1/memory?tags=a,b lists records with all of them). Left
-            out on an update, the record keeps its tags; an empty list clears them.
+            out on an update, the record keeps its tags; an empty list clears them. At most 20 tags of 64
+            characters each, else 400; the tags a record already has are accepted unchanged, whatever
+            their number. The same on POST, PUT and PATCH.
           items:
             type: string
           example: [research, climate]
@@ -25744,7 +25746,9 @@ paths:
             smallest working example and where its guide is read; and `similar_apps`: `items`, the apps the
             caller can open that already do something like it ({ app, name, description, url, made_by, yours, state,
             teams, forkable }, `state` as in GET /v1/teams/{id}/tools), and `note`, what to do with them. It only
-            suggests: nothing refuses a second app of the same kind.
+            suggests: nothing refuses a second app of the same kind. For an AI reader an app of another
+            account has `content_risk` (ContentRisk) when its name or description has risk marks, and
+            `similar_apps` has `content_risk_warning` when the reader's setting warns.
       responses:
         '200':
           description: >-
@@ -37238,7 +37242,8 @@ paths:
         output schema is required (else 400 SCHEMA_REQUIRED) and `usage_terms` is required (else 400
         USAGE_TERMS_REQUIRED). `usage_terms` = `{ derivatives?, resale?, attribution?, note? }`. Listing a
         product that is listed already changes that listing and keeps its id, and `changed` in the answer
-        says so; a product its source lists by itself answers 409 SOURCE_MANAGED. A plan whose price, size
+        says so; a product its source lists by itself answers 409 SOURCE_MANAGED, and a tool of an app that
+        was removed from the account answers 409 APP_REMOVED. A plan whose price, size
         or currency cannot be read is refused with 400. A text, a schema or a list over its size answers
         400 TOO_LARGE (title 200 characters, description 10000, a schema 64 KB, 40 tags, 40 plans), and an
         account has at most 200 listings made by hand (409 TOO_MANY_LISTINGS).
@@ -37905,7 +37910,7 @@ paths:
         refused, with the code and, for a missing consent, `allow_url`). A call a home node forwarded
         here asks no further. A memory record held from an AI caller for its content risk marks has
         `held` true, the last part of its key as `title` and an empty `description`, and a `q` finds it
-        only when the query is in its key. An `app` entry of another account has `content_risk`
+        only when the query is in its key. An `app` or `tool` entry of another account has `content_risk`
         (ContentRisk) for an AI reader when its title, description or tags have risk marks, and the
         answer has `content_risk_warning` when the reader's setting warns.
       tags: [Catalogue]
@@ -59330,6 +59335,11 @@ paths:
                                   by: { type: string }
                                   at: { type: string, format: date-time }
                           builder: { type: boolean }
+                          content_risk:
+                            allOf:
+                              - $ref: '#/components/schemas/ContentRisk'
+                            description: For an AI reader of another account, when the version label, a change or the notice has risk marks.
+                          content_risk_warning: { type: string, description: One line for the reading AI when the news is marked and the reader's setting warns. }
         '404':
           $ref: '#/components/responses/NotFound'
   /v1/apps/{owner}/{filename}/feedback:
@@ -61251,6 +61261,11 @@ paths:
                                 forked_by: { type: string }
                                 status: { type: string, enum: [public, parked, hidden, deleted] }
                                 download_url: { type: string }
+                                content_risk:
+                                  allOf:
+                                    - $ref: '#/components/schemas/ContentRisk'
+                                  description: For an AI reader, on another account's copy whose name or words about it have risk marks.
+                          content_risk_warning: { type: string, description: One line for the reading AI when a copy is marked and the reader's setting warns. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -61301,6 +61316,11 @@ paths:
                                 status: { type: string, enum: [public, parked, hidden, deleted] }
                                 forkedAt: { type: string, nullable: true, format: date-time }
                                 relation: { type: string, enum: [self, ancestor, descendant] }
+                                content_risk:
+                                  allOf:
+                                    - $ref: '#/components/schemas/ContentRisk'
+                                  description: For an AI reader, on another account's app whose name or words about it have risk marks.
+                          content_risk_warning: { type: string, description: One line for the reading AI when a node is marked and the reader's setting warns. }
                           edges:
                             type: array
                             items:

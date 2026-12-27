@@ -10,6 +10,7 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-27 — MemoryWriteInput.tagLimit: the tags of a request have the limit of a write.
  *   2026-12-26 — The refusal codes TEAM_APPROVAL_REQUIRED and TEAM_APPROVAL_DECLINED (services/team-record/gate-hold.ts).
  *   2026-12-26 — The refusal codes VALIDATION_ERROR (a lifetime) , ODPS_ADDRESS_NOT_WEB (an EXCHANGE listing) and
  *     INVALID_OFFERS (an offer's signal), and `restoring`.
@@ -74,6 +75,8 @@ export interface MemoryWriteInput {
     value: unknown;
     visibility: MemoryRecord['visibility'];
     tags?: string[];
+    /** The tags come from a request: a new list over the limit of a write is refused, and the tags the record has are accepted (utils/memory-tags.ts). */
+    tagLimit?: true;
     ttlHours?: number | null;
     groupId?: string;
     /** Already normalized by the caller through utils/workspace-ref.js — a single string. */

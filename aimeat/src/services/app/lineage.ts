@@ -31,6 +31,7 @@
  *   import { collectAppLineage, resolveAppStatus } from './lineage.js';
  *   const out = await appLineageView(storage, config, owner, filename, reader);
  * @version-history
+ *   2026-12-27 — An app of another account in the two answers carries the content risk marks for an AI (`asker`).
  *   2026-12-16 — A node of the forks list and of the lineage the reader may not open is a placeholder
  *     that names nothing: a visitor read the name of a fork open only to signed-in people, and the name
  *     and `status: hidden` of a fork the operator hid, in a public app's lineage (security review
@@ -46,6 +47,8 @@ import type { Storage, AppRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { AppReader } from '../app-access/read-gate.js';
 import { appReadRefusal } from '../app-rights/stranger-gate.js';
+import type { RiskReader } from '../content/risk-read.js';
+import { appRowsForReader, appWordsOf, type AppWords, type RiskFields } from './listing-risk.js';
 
 export type AppStatus = 'public' | 'parked' | 'hidden' | 'deleted';
 
@@ -218,17 +221,19 @@ async function gatedApp(
  * whether the list stops short of it.
  */
 export async function appForksView(
-  storage: Storage, config: AimeatConfig, owner: string, filename: string, reader: (appOwnerName: string) => AppReader,
-): Promise<{ ok: true; data: { owner: string; filename: string; count: number; truncated: boolean; forks: Array<AppForkView | RestrictedForkView> } } | LineageRefusal> {
+  storage: Storage, config: AimeatConfig, owner: string, filename: string, reader: (appOwnerName: string) => AppReader, asker: RiskReader | null = null,
+): Promise<{ ok: true; data: { owner: string; filename: string; count: number; truncated: boolean; forks: Array<(AppForkView | RestrictedForkView) & RiskFields> } & RiskFields } | LineageRefusal> {
   const gated = await gatedApp(storage, config, owner, filename, reader);
   if (!gated.ok) return gated;
   const { app } = gated;
   const events = await storage.listAppForks(app.ownerGaii, filename, FORKS_MAX);
   const count = events.length < FORKS_MAX ? events.length : await storage.countAppForks(app.ownerGaii, filename);
   const opens = opensFor(storage, config, reader);
+  const records = new Map<string, AppRecord | null>();
   const forks = await Promise.all(events.map(async (f): Promise<AppForkView | RestrictedForkView> => {
     const child = await storage.getAppByOwnerName(f.childOwnerName, f.childFilename);
     if (!(await opens(child))) return { visible: false };
+    records.set(idOf(f.childOwnerName, f.childFilename), child);
     return {
       owner: f.childOwnerName,
       filename: f.childFilename,
@@ -238,13 +243,19 @@ export async function appForksView(
       download_url: `/v1/apps/${encodeURIComponent(f.childOwnerName)}/${encodeURIComponent(f.childFilename)}`,
     };
   }));
-  return { ok: true, data: { owner: app.ownerName, filename, count, truncated: count > forks.length, forks } };
+  const marked = await appRowsForReader({ storage, config }, asker, forks, copyWords(records));
+  return { ok: true, data: { owner: app.ownerName, filename, count, truncated: count > forks.length, forks: marked.rows, ...marked.warning } };
 }
+
+/** The words of a copy in the list or the tree: its name, and what its owner wrote about it. A placeholder has none. */
+const copyWords = (records: ReadonlyMap<string, AppRecord | null>) =>
+  (n: { owner: string; filename: string } | { visible: false }): AppWords | null => ('visible' in n ? null
+    : { owner: n.owner, filename: n.filename, words: [n.filename, ...appWordsOf(records.get(idOf(n.owner, n.filename))?.manifest)] });
 
 /** GET /v1/apps/:owner/:filename/lineage and aimeat_app_manage action lineage: the app's fork tree. */
 export async function appLineageView(
-  storage: Storage, config: AimeatConfig, owner: string, filename: string, reader: (appOwnerName: string) => AppReader,
-): Promise<{ ok: true; data: AppLineage } | LineageRefusal> {
+  storage: Storage, config: AimeatConfig, owner: string, filename: string, reader: (appOwnerName: string) => AppReader, asker: RiskReader | null = null,
+): Promise<{ ok: true; data: AppLineage & RiskFields } | LineageRefusal> {
   const gated = await gatedApp(storage, config, owner, filename, reader);
   if (!gated.ok) return gated;
   const records = new Map<string, AppRecord | null>();
@@ -261,7 +272,9 @@ export async function appLineageView(
     nodes.push({ id, visible: false, relation: n.relation });
   }
   const edges = lineage.edges.map(e => ({ from: renamed.get(e.from) ?? e.from, to: renamed.get(e.to) ?? e.to }));
-  return { ok: true, data: { ...lineage, nodes, edges } };
+  records.set(idOf(gated.app.ownerName, gated.app.filename), gated.app);
+  const marked = await appRowsForReader({ storage, config }, asker, nodes, copyWords(records));
+  return { ok: true, data: { ...lineage, nodes: marked.rows, edges, ...marked.warning } };
 }
 
 /**

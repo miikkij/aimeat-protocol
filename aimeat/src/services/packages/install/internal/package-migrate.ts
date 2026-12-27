@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-27 — An app whose new version could not be registered is gone, so its tool list leaves public
+ *     reach and its listings end (../../../app/removed-app-tools.ts).
  *   2026-12-27 — A skill is published as the session that updates (services/quota/room.ts).
  *   2026-12-27 — Replacing a memory part leaves a company's public facts for a caller without company:write
  *     and says so in `warnings` (package-remove.ts recordsCallerMayRemove; change prover).
@@ -129,6 +131,7 @@ import { packageCapabilities, widenedItems, CODE_COMPONENT_TYPES } from '../pack
 import { approvedItems, codeInstallRefusal, recordApproval } from '../package-approvals.js';
 import { INSTALL_CODE_SCOPE } from '../../../managed-install/scope.js';
 import { grantApprovedAppScopes } from './package-update-grants.js';
+import { closeToolsOfRemovedApps } from '../../../app/removed-app-tools.js';
 import { isOwnerInPerson } from '../../../../utils/gaii.js';
 import { accountsNow, ACCOUNT_GONE, AccountGoneError, type AccountsNow } from '../../../account/late-write.js';
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
@@ -662,6 +665,7 @@ async function migrateNow(
                     // The old copy was already deleted, so there is nothing to keep; saying so is the
                     // only honest answer, and the instance keeps no entry claiming it is there.
                     failedComponents.push({ componentId: compId, error: result.error ?? 'registration failed' });
+                    if (existing?.type === 'app') await closeToolsOfRemovedApps(storage, config, ownerGhii, [registeredAs]);
                     break;
                 }
                 registered.push({ type, registeredAs });

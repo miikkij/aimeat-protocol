@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-27 -- Add e2e-removed-app-offers.ts: an app removed with its package offers no tool to others, and one published under the name gives them back.
  *   2026-12-26 -- Add e2e-cortex-memory-ceilings.ts: a cortex activation and a redeploy answer to the memory limits, 413 QUOTA_EXCEEDED (security review portion 71, Q3; U5 decision 17).
  *   2026-12-26 -- Add e2e-offers-record-version.ts: the offers document is written on the version its writer read, on REST and in the CLI handler (security review U7, decision 5, F-2052f2dd7e).
  *   2026-12-26 -- Add e2e-realtime-anonymous-upgrade-count.ts: a realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74, F-6deb2f4833).
@@ -2430,6 +2431,8 @@ const ALL_SUITES = [
     'test/e2e-dataproduct-history.ts',
     // An app's permission for one data package opens that package and nothing else.
     'test/e2e-app-package-scope.ts',
+    // An app removed with its package offers no tool to others: its list is closed and its listing ends.
+    'test/e2e-removed-app-offers.ts',
     // A data package version keeps the labels of every item it was copied from: records, another package, a memory record, an extension run's reads (secaudit2026nov08b round 15).
     'test/e2e-datapackage-label-sources.ts',
     // The other reads of a package's stored files ask the labels the version keeps, as GET /v1/pub does (secaudit2026nov08b round 15b).

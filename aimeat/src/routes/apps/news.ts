@@ -9,13 +9,17 @@
  * @structure registerAppNewsRoutes(router, config, storage)
  * @usage registerAppNewsRoutes(router, config, storage);   // from routes/apps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — An AI of another account gets the content risk marks of the news (listing-risk.ts).
  *   v1.0.0 — 2026-10-18 — Initial (wish-p-ivitysmerkki-ja-tietomerkki-sovelluksen-p-lle-merkkien-pii).
  */
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { optionalAuth } from '../../auth/middleware.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
+import { appWordsRisk, newsWordsOf } from '../../services/app/listing-risk.js';
 import { appViewerStanding, readAppNews } from '../../services/app/news.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
@@ -35,7 +39,13 @@ export function registerAppNewsRoutes(router: Router, config: AimeatConfig, stor
     const standing = await appViewerStanding(storage, config, req.auth, app);
     if (!standing.follow) { notFound(); return; }
     const news = await readAppNews(storage, app, standing.builder);
+    // The owner of the app wrote these words, so an AI of another account gets the marks of the memory reads.
+    const reader = req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
+    const words = await appWordsRisk({ storage, config }, reader, [{ owner: app.ownerName, filename: app.filename, words: newsWordsOf(news) }]);
     res.set('Cache-Control', 'no-store');
-    res.json(success(config.nodeId, { ...news, builder: standing.builder }));
+    res.json(success(config.nodeId, {
+      ...news, builder: standing.builder,
+      ...(words.warning ? { content_risk_warning: words.warning } : {}), ...(words.risks[0] ? { content_risk: words.risks[0] } : {}),
+    }));
   });
 }

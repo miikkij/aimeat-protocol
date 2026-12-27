@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-27 — The forks list and the lineage carry the content risk marks of other accounts' apps for an AI.
  *   2026-12-27 — The page of an app that is not open to anyone carries its layout (security review U4, decision 8).
  *   2026-12-26 — GET /v1/apps/:owner/:filename with a version that is no number answers 400 with the
  *     parameter's name (security review, decision U3-9).
@@ -275,6 +276,9 @@ export function registerReadRoutes(
             storage, config, req.auth, { ownerOf, area: 'app', action: 'read', subject: filename })), { ownerName: ownerOf, filename });
     };
 
+    // The signed-in caller, for the content risk marks an AI gets (services/app/listing-risk.ts).
+    const riskReader = (req: Request) => (req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null);
+
     // GET /v1/apps/:owner/:filename/forks — the direct forks of this app, each with
     // its CURRENT live status (public / parked / hidden / deleted), for whoever may read
     // the app itself: a hidden app answers as a missing one, an app that needs a sign-in
@@ -282,7 +286,7 @@ export function registerReadRoutes(
     // from the append-only app_forks log, so a fork that was later deleted still shows
     // (as status: deleted); at most FORKS_MAX are listed, newest first.
     router.get('/v1/apps/:owner/:filename/forks', optionalAuth(), async (req, res) => {
-        const out = await appForksView(storage, config, req.params.owner as string, req.params.filename as string, sideReader(req));
+        const out = await appForksView(storage, config, req.params.owner as string, req.params.filename as string, sideReader(req), riskReader(req));
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;
@@ -296,7 +300,7 @@ export function registerReadRoutes(
     // forks list. Feeds the catalog's lineage view — "the chain of how different versions
     // evolved from this".
     router.get('/v1/apps/:owner/:filename/lineage', optionalAuth(), async (req, res) => {
-        const out = await appLineageView(storage, config, req.params.owner as string, req.params.filename as string, sideReader(req));
+        const out = await appLineageView(storage, config, req.params.owner as string, req.params.filename as string, sideReader(req), riskReader(req));
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;

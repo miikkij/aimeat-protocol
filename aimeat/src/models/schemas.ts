@@ -15,6 +15,8 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-27 — MemoryWriteBodySchema and MemoryUpdateBodySchema: the two routes take the tags a record
+ *     already has, and the memory service asks the limit with the record in hand.
  *   2026-12-27 — The memory schemas read the tag limit from utils/memory-tags.ts, unchanged (security review portion 72/73, 72-4).
  *   2026-12-26 — A memory write and update take ttl_hours null (no end) and 0 (the same) and refuse a
  *     negative one (utils/memory-lifetime.ts, which holds the limit); a published action's schemas and
@@ -82,7 +84,7 @@
 import { z } from 'zod';
 import { annotationErrors } from '../utils/onto-context.js';
 import { lifetimeFormProblem } from '../utils/memory-lifetime.js';
-import { MEMORY_TAGS_MAX, MEMORY_TAG_LENGTH_MAX } from '../utils/memory-tags.js';
+import { MEMORY_TAGS_MAX, MEMORY_TAG_LENGTH_MAX, RESTORED_TAGS_MAX, RESTORED_TAG_LENGTH_MAX } from '../utils/memory-tags.js';
 import { CONSENT_REACH_INPUTS } from '../utils/consent-reach.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
@@ -209,6 +211,19 @@ export const MemoryUpdateSchema = z.object({
     /** See MemoryWriteSchema.ai_provenance_id. Must belong to the caller's own account. */
     ai_provenance_id: z.string().max(100).optional(),
 });
+
+/**
+ * The tags of a request that writes one record, before the record is read: up to what a restore stores. The
+ * limit of a write (20 tags of 64 characters) is asked where the stored record is known, because the tags a
+ * record already has are accepted unchanged (utils/memory-tags.ts batchTags).
+ */
+export const SentMemoryTagsSchema = z.array(z.string().max(RESTORED_TAG_LENGTH_MAX)).max(RESTORED_TAGS_MAX);
+
+/** The body of POST /v1/memory. */
+export const MemoryWriteBodySchema = MemoryWriteSchema.extend({ tags: SentMemoryTagsSchema.optional() });
+
+/** The body of PUT /v1/memory/:key. */
+export const MemoryUpdateBodySchema = MemoryUpdateSchema.extend({ tags: SentMemoryTagsSchema.optional() });
 
 // ── Actions ─────────────────────────────────────────────────
 

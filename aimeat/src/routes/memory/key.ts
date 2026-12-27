@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — PUT accepts the tags a record already has whatever their number; a new list keeps the limit.
  *   2026-12-26 — A delete and a restore name the app of an app grant to the bin service, and a refused
  *     restore answers its details (F-625e24d7b2).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
@@ -115,7 +116,7 @@ import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory-b
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { singleQuery } from '../../middleware/single-query.js';
-import { MemoryUpdateSchema, validateBody } from '../../models/schemas.js';
+import { MemoryUpdateBodySchema, validateBody } from '../../models/schemas.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { enqueueMemoryReplication } from '../../services/memory/replication.js';
@@ -493,7 +494,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   });
 
   // PUT /v1/memory/:key — update memory with optimistic locking
-  router.put('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, validateBody(MemoryUpdateSchema, config.nodeId), async (req, res) => {
+  router.put('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, validateBody(MemoryUpdateBodySchema, config.nodeId), async (req, res) => {
     const gaii = resolve(req);
     const key = decodeURIComponent(req.params.key as string);
     const { value, visibility, tags, ttl_hours, version, group_id, ai_provenance_id } = req.body ?? {};
@@ -614,6 +615,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       value: value !== undefined ? value : existing.value,
       visibility: visibility ?? existing.visibility,
       tags: tags ?? existing.tags,
+      tagLimit: true,
       // Null is the caller's own answer (no end); only a field left out keeps the stored lifetime.
       ttlHours: ttl_hours !== undefined ? ttl_hours : existing.ttlHours ?? null,
       ...((visibility ?? existing.visibility) === 'group' && (group_id ?? existing.groupId) ? { groupId: group_id ?? existing.groupId } : {}),

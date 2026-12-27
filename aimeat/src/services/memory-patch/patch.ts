@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-27 — A patch takes the tags the record already has whatever their number (utils/memory-tags.ts).
  *   2026-12-26 — A patch of a company's public facts asks company:write (F-625e24d7b2).
  *   2026-12-26 — The limit of `ttl_hours` is the one of every write (100 years, and the lifetime the record
  *     has is accepted); a second one of a year was here (utils/memory-lifetime.ts).
@@ -151,7 +152,8 @@ import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { actOfKey } from '../place/agent-policy.js';
 import { visibilityToZone, isAnonymousGaii, storedVisibilitySchema } from '../../utils/visibility-words.js';
-import { MemoryUpdateSchema } from '../../models/schemas.js';
+import { SentMemoryTagsSchema } from '../../models/schemas.js';
+import { batchTags } from '../../utils/memory-tags.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 
 /**
@@ -205,10 +207,11 @@ const fail = (status: number, code: string, message: string, details?: unknown):
     ({ ok: false, status, code, message, ...(details !== undefined ? { details } : {}) });
 
 /** What a patch says about the record: the limits of PUT /v1/memory/:key, with the word `workspace` a
- *  record of a workspace already holds. The lifetime is utils/memory-lifetime.ts's, as for every write. */
+ *  record of a workspace already holds. The lifetime is utils/memory-lifetime.ts's, as for every write, and
+ *  the number of tags is asked in the loop, where the tags the record has are known (utils/memory-tags.ts). */
 const patchMetadataSchema = z.object({
     visibility: storedVisibilitySchema.nullish(),
-    tags: MemoryUpdateSchema.shape.tags.nullable(),
+    tags: SentMemoryTagsSchema.nullish(),
 });
 
 const typeName = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'list' : typeof v);
@@ -362,6 +365,8 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if (existing?.archived) return fail(409, 'ARCHIVED', 'This record is archived (read-only). Unarchive it before writing.');
         const badLifetime = lifetimeRefusal(input.ttlHours, existing);
         if (badLifetime) return fail(badLifetime.status, badLifetime.code, badLifetime.message);
+        const counted = batchTags(tags, existing?.tags);
+        if ('refused' in counted) return fail(400, 'INVALID_INPUT', `${counted.refused} Nothing was written.`);
         if (existing && existing.ownerGaii !== gaii) return fail(403, 'ACCESS_DENIED', 'You can only modify your own memory records');
         // A record that is not an object is not merged into (see the header).
         if (existing && (typeof existing.value !== 'object' || existing.value === null || Array.isArray(existing.value))) {
@@ -377,7 +382,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             ? publicUpdateAsker({ storage, config }, capCaller, auth.app) : null;
         const heldChange = publicAsker && existing ? await heldMemoryChangeFor({ storage, config }, publicAsker, existing) : null;
         const heldBase = heldChange?.held ?? null;
-        const tagsAfter = Array.isArray(tags) ? tags : (heldBase && Array.isArray(heldBase.tags) ? heldBase.tags : existing?.tags);
+        const tagsAfter = Array.isArray(tags) ? counted.tags : (heldBase && Array.isArray(heldBase.tags) ? heldBase.tags : existing?.tags);
         if (heldBase && (typeof heldBase.value !== 'object' || heldBase.value === null || Array.isArray(heldBase.value))) {
             return fail(409, 'NOT_AN_OBJECT',
                 `Your change to "${key}" that waits for the owner holds a ${typeName(heldBase.value)}, and a patch merges into an object. Write the whole new value instead (POST /v1/memory, or aimeat_memory_write with value).`,
@@ -508,7 +513,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         // about: held in the writer's grouped request instead of written (publish-requests/public-update.ts).
         // A held change already waiting is replaced even when the merge leaves the public value as it
         // was: the latest change is the one that waits.
-        if (existing && publicAsker && (heldChange?.rev || memoryContentChanges(existing, merged, Array.isArray(tags) ? tags : undefined))) {
+        if (existing && publicAsker && (heldChange?.rev || memoryContentChanges(existing, merged, Array.isArray(tags) ? counted.tags : undefined))) {
             const out = await holdMemoryMerge({ storage, config }, publicAsker, existing, {
                 value: merged, tags: candidate.tags, ttlHours: candidate.ttlHours ?? null,
                 ...(aiProvenanceId ? { aiProvenanceId } : {}),

@@ -106,7 +106,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:d23d9cd903251d6afaef8950"
+      "digest": "sha256:4ae2ec4828aac3521ba4705d"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-27",
@@ -151,7 +151,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:6bebb95504bb2256d8dc5ac1"
+      "digest": "sha256:15ffe54c3f5912f2b9e7d92a"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-27",
@@ -226,7 +226,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:a1dcae13f134ed537e79755c"
+      "digest": "sha256:48e864f7ef0dd865fcb6e978"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-27",
@@ -989,7 +989,7 @@
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/storage-files.ts": "9f4ab85c85dec74a",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "3322ae1c78e1f1e6",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "e3a2ac559a5adcb4",
       "aimeat/src/services/memory-bin/sweep.ts": "04cab7a6d96e0b50",
       "aimeat/src/services/schema-lock/rule.ts": "7500dab7d37c1b2c",
       "aimeat/src/services/discovery/librarian.ts": "8122d55bd6ec970b",
@@ -1046,7 +1046,7 @@
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
       "aimeat/src/services/agent/proposals.ts": "7efa5126023370b1",
       "aimeat/src/services/task/start-op.ts": "82f14bd9c529065c",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "3322ae1c78e1f1e6",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "e3a2ac559a5adcb4",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agent-tasks/completion.ts": "1a3fe8afed0b090e",
@@ -1138,12 +1138,12 @@
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "224b396df5aad305",
-      "aimeat/src/routes/apps/read.ts": "75e58856f6b3095d",
+      "aimeat/src/routes/apps/read.ts": "dc17ca29f9cf9e9a",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "25875b7b39b0afc7",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "272925605dd8eff0",
       "aimeat/src/services/app/fork-gate.ts": "82eaeb01db3c3388",
       "aimeat/src/services/design-book/grown-genre.ts": "65c402dc6aee0725",
-      "aimeat/src/services/app/lineage.ts": "ef8e2ce746de9a1e",
+      "aimeat/src/services/app/lineage.ts": "3851d983b4f1b678",
       "aimeat/src/services/app/publish-gate.ts": "399e90a02779d87c",
       "aimeat/src/services/app-access/read-gate.ts": "275c4c1bf71376ff",
       "aimeat/src/services/app-members/members.ts": "e1e458c46bf86a62",

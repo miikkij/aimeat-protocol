@@ -14,6 +14,7 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-27 — similar_apps carries the content risk marks of other accounts' words for an AI.
  *   2026-12-25 — opts.needs answers part_matches too: the kit's components, the Design Book's and Cultivar's parts
  *     and the libraries in one ordered list (part-need.ts). opts.caller is who asks, for Cultivar's reach. sections: ['parts'] answers that list alone.
  *   2026-12-24 — With needs, similar_apps: the apps the caller can open that already do something like it
@@ -100,7 +101,7 @@ import { OVERVIEW_SECTIONS } from '../../models/tool-input-vocabulary.js';
 import { librariesForNeed } from './library-need.js';
 import { partsForNeed } from './internal/part-need.js';
 import type { CallerContext } from '../caller-context.js';
-import { similarApps, SIMILAR_NOTE } from '../app/similar.js';
+import { similarApps, similarForReader, SIMILAR_NOTE } from '../app/similar.js';
 import type { AudienceAuth } from '../audience.js';
 export { OVERVIEW_SECTIONS };
 export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];
@@ -128,7 +129,10 @@ export interface AppdevOverviewOpts {
     view?: OwnerScopeViewer;
     /** Whose apps `needs` is compared with: the caller, for the apps they may open. Without it no app is named. */
     asker?: { auth: AudienceAuth; ownerGhii: string };
-    /** Who asks, for the parts of Cultivar in `part_matches`: each part has a reach. Without it none are answered. */
+    /**
+     * Who asks, for the parts of Cultivar in `part_matches`: each part has a reach. Without it none are answered.
+     * It also decides the content risk marks of the similar apps: an AI gets them for other accounts' words.
+     */
     caller?: CallerContext;
 }
 
@@ -237,7 +241,10 @@ export async function buildAppdevOverview(
         out.library_matches = librariesForNeed(opts.needs, config.baseUrl);
         // The apps that already do it answer the first question, about the whole app; a question for parts alone is about one thing in it.
         const partsAlone = opts.sections?.length === 1 && opts.sections[0] === 'parts';
-        if (opts.asker && !partsAlone) out.similar_apps = { items: await similarApps({ storage, config }, opts.asker, opts.needs), note: SIMILAR_NOTE };
+        if (opts.asker && !partsAlone) {
+            const similar = await similarForReader({ storage, config }, opts.caller ?? null, await similarApps({ storage, config }, opts.asker, opts.needs));
+            out.similar_apps = { items: similar.rows, note: SIMILAR_NOTE, ...similar.warning };
+        }
     }
 
     // ── Library packs (registry index + per-model proof summary) ──

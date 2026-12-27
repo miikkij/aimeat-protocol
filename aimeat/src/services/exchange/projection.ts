@@ -39,6 +39,8 @@
  *   await reconcileOwnerOfferings(storage, ownerGhii, { appId: 'prh.html' });
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
+ *   2026-12-27 — The tools of an app that was removed with its package are skipped with APP_REMOVED and their
+ *     listings are taken down; so is a listing made by hand whose app and tool list are both gone.
  *   2026-12-26 — The tools of an app only its owner opens are skipped with APP_OWNER_ONLY and their
  *     listings are taken down, one made by hand included.
  *   2026-12-24 — A datapackage listing keeps no freshness, so the hourly check no longer reconciles it.
@@ -88,7 +90,7 @@
  *   v1.0.0 — 2026-07-25 — Initial projection + reconcile + legacy adoption (TARGET-050 slices 1 & 3).
  */
 import type { Storage } from '../../storage/interface.js';
-import { AppToolsDocSchema, appToolsKey } from '../../models/app-tool-schemas.js';
+import { AppToolsDocSchema, appToolsKey, toolsOfRemovedApp } from '../../models/app-tool-schemas.js';
 import { OffersDocSchema, normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { ensureInterfaceVersion, getLatestInterface } from '../app-record/tool-interfaces.js';
 import { ownerOnlyAppsAmong } from '../app-access/access.js';
@@ -109,6 +111,16 @@ import { onLatestWritten } from '../datapackage-record/latest-hooks.js';
 
 /** The app a manifest key `apps.<filename>.tools` names. */
 const appIdOf = (key: string): string => key.replace(/^apps\./, '').replace(/\.tools$/, '');
+
+/** Those of these apps whose tools nobody can call any more: the list waits for a removed app, or the list and the app are both gone. */
+async function appsWithoutTools(storage: Storage, ownerGhii: string, ownerName: string, appIds: readonly string[]): Promise<Set<string>> {
+  const gone = new Set<string>();
+  for (const appId of new Set(appIds)) {
+    const rec = await storage.getMemory(ownerGhii, appToolsKey(appId));
+    if (rec ? toolsOfRemovedApp(rec) : !(await storage.getAppByOwnerName(ownerName, appId))) gone.add(appId);
+  }
+  return gone;
+}
 
 /** A tool binding's extension as stored: an owner's bare name for their own namespaced extension is that one. */
 async function ownBindingExt(storage: Storage, name: string, ownerName: string): Promise<string> {
@@ -184,6 +196,8 @@ export async function desiredFromAppTools(
       if (tool.exchange !== true) continue;
       const label = `${appId}/${tool.name}`;
       const skip = (reason: string) => skips.push({ action: 'skipped', offeringId: null, kind: 'app-tool', label, unit: null, currency: null, reason });
+      // The app went with its package; its list waits for it with the prices (services/app/removed-app-tools.ts).
+      if (toolsOfRemovedApp(rec)) { skip('APP_REMOVED'); continue; }
       if (ownerOnly.has(appId)) { skip('APP_OWNER_ONLY'); continue; }
       if (!hasSchema(tool.inputSchema) || !hasSchema(tool.outputSchema)) { skip('SCHEMA_REQUIRED'); continue; }
       // A money price and a pacing amount; a 3.x `price.morsels` is pacing (exchange-source-terms.ts).
@@ -478,13 +492,13 @@ export async function reconcileOwnerOfferings(
 
   // Anything this owner PROJECTED that the sources no longer ask for → delist. Hand-authored listings are
   // never delisted here: the provider made them by hand, only they (or the migration) may retire them.
-  // One exception: a tool of an app only its owner opens, which nobody else can call. Listing it by hand
-  // again revives the same offering (./hand-listing.ts).
-  const byHand = mine.flatMap(o => (!o.auto && o.state === 'listed' && o.surface?.kind === 'app-tool' ? [o.surface.appId] : []));
-  const ownerOnly = await ownerOnlyAppsAmong(storage, ownerName, byHand);
+  // One exception: a tool nobody else can call, because only the owner opens its app or the app is gone.
+  // Listing it by hand again revives the same offering (./hand-listing.ts).
+  const byHand = mine.flatMap(o => (!o.auto && o.state === 'listed' && o.surface?.kind === 'app-tool' && inPass(o) ? [o.surface.appId] : []));
+  const uncallable = new Set([...await ownerOnlyAppsAmong(storage, ownerName, byHand), ...await appsWithoutTools(storage, ownerGhii, ownerName, byHand)]);
   for (const o of mine) {
     if (o.state !== 'listed') continue;
-    if (!o.auto && !(o.surface?.kind === 'app-tool' && ownerOnly.has(o.surface.appId))) continue;
+    if (!o.auto && !(o.surface?.kind === 'app-tool' && uncallable.has(o.surface.appId))) continue;
     if (wanted.has(offeringKey(o))) continue;
     if (!inPass(o)) continue;
     if (!dryRun) await putOffering(storage, { ...o, state: 'delisted', updatedAt: now });

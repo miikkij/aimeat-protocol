@@ -41,6 +41,7 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-27 — A fork under the name of an app removed with its package opens that app's tool list again.
  *   2026-12-26 — A fork's result carries `openTo`: who may open it.
  *   2026-12-26 — deleteOwnedApp refuses a version that names none (0, below 1, no number) with 400 and
  *     deletes nothing; it removed the whole app (security review, decision U3-9).
@@ -187,6 +188,7 @@ import { removeAppSpace } from '../app-space-record/remove.js';
 import { organismAppRefusal } from '../app-rights/organism-gate.js';
 import { appNamesSince } from '../component-address/app-name-context.js';
 import { appIsOwnerOnly } from '../app-access/access.js';
+import { mayOpenTools, reopenToolsOfReturnedApp } from './removed-app-tools.js';
 import { appAccessOf, type AppAccess } from '../app-record/access-facts.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from '../app-rights/owner-scope.js';
 
@@ -683,6 +685,8 @@ export async function forkApp(
     await storage.createApp(fork);
     await storeHeldProvenance(storage, [...provenance]);
   });
+  // An app of this name that was removed with its package left its tool list closed.
+  if (mayOpenTools(input.publishGate)) await reopenToolsOfReturnedApp(storage, config, callerGhii, newFilename);
 
   // The fork's bytes are the source's, so its dependencies are too; the map gets its own row set.
   await refreshAppDependencies(storage, { ownerName: callerOwner, filename: newFilename, versionNumber: 1, mimeType: source.mimeType, data: source.data, manifest: forkedManifest })

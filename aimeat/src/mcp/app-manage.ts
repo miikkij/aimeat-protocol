@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-27 — lineage names the session, so a copy with suspicious words in another account carries its mark.
  *   2026-12-26 — cost passes the session's credential, so the answer does not say that a closed app exists.
  *   2026-12-25 — agent_instances names the viewer, so an instance's activity is told as its owner shows
  *     their presence (services/contact/presence.ts).
@@ -283,7 +284,7 @@ export function registerAppManageTool(
             }
             case 'lineage': {
                 // The app read's gates for this session, as GET .../lineage asks them (services/app/lineage.ts).
-                const out = await appLineageView(storage, config, appOwner, filename, callerAppReader(storage, config, caller(), filename));
+                const out = await appLineageView(storage, config, appOwner, filename, callerAppReader(storage, config, caller(), filename), caller());
                 if (!out.ok) return refusalText(out);
                 return answer(out.data);
             }

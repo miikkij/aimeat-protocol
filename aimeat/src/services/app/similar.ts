@@ -7,9 +7,10 @@
  *   with who made it and how many teams use it. It proposes and never refuses: building one's own is
  *   always possible. Asked before a build (services/appdev/overview.ts `needs`) and after the first
  *   publish of an app (services/app/internal/publish-next-steps.ts).
- * @structure SimilarApp · similarApps · SIMILAR_NOTE · similarStep
+ * @structure SimilarApp · similarApps · similarForReader · SIMILAR_NOTE · similarStep
  * @usage const rows = await similarApps(deps, callerContext, 'track the vacation requests of a team');
  * @version-history
+ *   2026-12-27 — Another account's name and description carry the content risk marks for an AI (similarForReader).
  *   2026-12-26 — The tools are read as the asking person: an app that opens for some tells its tools to them.
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
  */
@@ -24,6 +25,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import { appDisplayName } from '../app-record/app-ref.js';
 import { listingAudienceOf } from './catalogue-page.js';
 import { resolveAppUrls } from '../app-address/urls.js';
+import type { RiskReader } from '../content/risk-read.js';
+import { appRowsForReader, type RiskFields } from './listing-risk.js';
 
 const CANDIDATES = 1000;
 const MAX_SIMILAR = 5;
@@ -92,21 +95,30 @@ export async function similarApps(
   });
 }
 
+/** The same rows with the content risk marks of another account's name and description, for an AI (./listing-risk.ts). */
+export const similarForReader = (
+  deps: { storage: Storage; config: AimeatConfig }, reader: RiskReader | null, rows: readonly SimilarApp[],
+): Promise<{ rows: Array<SimilarApp & RiskFields>; warning: RiskFields }> =>
+  appRowsForReader(deps, reader, rows, r => ({ owner: r.made_by, filename: r.app.slice(r.made_by.length + 1), words: [r.name, r.description] }));
+
 /**
  * For the answer of an app's first publish: the similar apps of others, or nothing. Best-effort, because
- * the publish has already happened.
+ * the publish has already happened. `reader` is who reads the answer.
  */
 export async function similarStep(
   deps: { storage: Storage; config: AimeatConfig }, ownerName: string, app: { filename: string; name?: string; description?: string },
-): Promise<{ similar_apps: SimilarApp[]; similar_apps_note: string } | undefined> {
+  reader: RiskReader | null = null,
+): Promise<{ similar_apps: Array<SimilarApp & RiskFields>; similar_apps_note: string; content_risk_warning?: string } | undefined> {
   try {
     const ownerGhii = `${ownerName}@${deps.config.nodeId}`;
     const rows = (await similarApps(deps, { auth: { sub: ownerName, owner: ownerName }, ownerGhii }, `${app.name ?? ''} ${app.description ?? ''}`, { except: `${ownerName}/${app.filename}` }))
       .filter(r => !r.yours);
     if (!rows.length) return undefined;
+    const marked = await similarForReader(deps, reader, rows);
     return {
-      similar_apps: rows,
+      similar_apps: marked.rows,
       similar_apps_note: 'Apps of other people here that look alike. Tell your owner about them once: they may join forces with the maker, or say in the description what is different here. Nothing has to change.',
+      ...(marked.warning.content_risk_warning ? { content_risk_warning: marked.warning.content_risk_warning } : {}),
     };
   } catch (err) {
     logger.warn('similarStep: the similar apps were left out of the publish answer', { error: String(err) });

@@ -11,12 +11,13 @@
  *   morsel is never a price.
  * @structure AppToolSchema · AppToolPlanSchema · AppToolsDocSchema · appToolsKey · AppTool · AppToolsDoc ·
  *   isToolPriced · toolTollMorsels · isToolOffered · normalizeToolPacing · legacyToolPriceRefusal ·
- *   toolMoneyPrices · applyLockedInput
+ *   toolMoneyPrices · applyLockedInput · toolsOfRemovedApp
  * @usage
  *   const rec = await storage.getMemory(sellerGhii, appToolsKey(appId));
  *   const doc = AppToolsDocSchema.parse(rec.value);
  *   const pacing = toolTollMorsels(tool);   // tollMorsels + a deprecated price.morsels
  * @version-history
+ *   2026-12-27 — toolsOfRemovedApp (the mark is APP_REMOVED_TAG in utils/memory-tags.ts): the manifest of an app that was removed with its package.
  *   2026-12-26 — isToolForSale: a money price or a place on the EXCHANGE.
  *   2026-12-26 — A tool may carry `fromModel`: the app's data model states it, so the app's next publish replaces it.
  *   2026-12-25 — legacyToolPriceRefusal no longer asks the node's version, and presentToolPacing is gone:
@@ -61,6 +62,7 @@ import { MONEY_CURRENCIES, moneyPricesOf } from '../commerce/money.js';
 import { ProvenanceSchema, OdpsExtrasSchema } from './odps-schemas.js';
 import { TOLL_MORSELS_MAX } from './offer-schemas.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
+import { APP_REMOVED_TAG } from '../utils/memory-tags.js';
 
 /** A provider pricing plan on a sellable tool — mirrors exchange-market OfferingPlan so a tool can carry
  *  per-call / volume-bundle / subscription pricing surfaced on its EXCHANGE offering. */
@@ -214,6 +216,10 @@ export type AppToolsDoc = z.infer<typeof AppToolsDocSchema>;
 
 /** The memory key an app's tool manifest lives under (PUBLIC record, app owner's GHII). */
 export const appToolsKey = (appId: string): string => `apps.${appId}.tools`;
+
+/** Whether this manifest waits for a removed app: nobody else reads it and none of its tools is listed. A later write that makes it public ends that. */
+export const toolsOfRemovedApp = (rec: { tags?: readonly string[]; visibility: string }): boolean =>
+  (rec.visibility === 'owner' || rec.visibility === 'private') && (rec.tags ?? []).some(t => t.startsWith(APP_REMOVED_TAG));
 
 /** The app id back out of that key, or null when the key is not a tool manifest. */
 export const appIdFromToolsKey = (key: string): string | null => {

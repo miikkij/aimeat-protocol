@@ -40,6 +40,9 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-27 — A first version under the name of an app that was removed gives its tool list and listings
+ *     back (internal/records-after-version.ts, with the step that closes the map and the layout). The
+ *     similar apps in the answer carry the content risk marks of other accounts' words.
  *   2026-12-27 — A version that closes the app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-26 — The data map of an app the operator hid stays private through a new version, and the app is read
  *     again after the store for it (security review portion 72, F-3785c13f85).
@@ -238,8 +241,8 @@ import { otherAppNow } from './internal/other-app-now.js';
 import { buildPublishNextSteps } from './internal/publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './internal/version-label.js';
-import { closeMapWithApp, mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
-import { closeLayoutWithApp } from '../app-ui/closed-record.js';
+import { mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
+import { recordsFollowVersion } from './internal/records-after-version.js';
 import { publishModelTools } from '../app-model-tools/store.js';
 import { forgetOwnerAppKeyPrefixes } from '../data-map-record/declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
@@ -782,15 +785,8 @@ export async function publishApp(
       await storage.updateAppMeta(ownerGhii, filename, { dataMap });
     }
   }
-  // A version that closes the app, or an act since the row was stored, closes a map the owner wrote and the page layout too.
-  const closing = await storage.getApp(ownerGhii, filename).catch(err => {
-    logger.warn('publishApp: the stored app could not be read again; its map and layout follow this version', { filename, owner: ownerName, error: String(err) });
-    return null;
-  }) ?? { ownerGaii: ownerGhii, filename, ...exposure, operatorHidden };
-  await closeMapWithApp(storage, closing, appDataMapId(filename))
-    .catch(err => logger.warn('publishApp: the data map of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
-  await closeLayoutWithApp(storage, closing)
-    .catch(err => logger.warn('publishApp: the page layout of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
+  // A closed app's map and layout become private, and an app that comes back gets its tool list back.
+  await recordsFollowVersion(storage, config, { ownerName, ownerGaii: ownerGhii, filename, ...exposure, operatorHidden }, { first: !isUpdate, ask: input.publishGate });
 
   // The app tools the model offers, as this version declares them. Best-effort, as the map above.
   const dataModel = isHtml ? modelReport(live && /html/i.test(live.mimeType) ? Buffer.from(live.data).toString('utf8') : null, html) : null;
@@ -941,7 +937,8 @@ export async function publishApp(
       designSpecVersion: designSpec?.version, newVersion, criteria: specRecord?.criteria,
     } : undefined,
     // The Cultivar parts this version holds, and what it removed from the one before (cultivar/copies.ts).
-    isHtml ? { versionNumber: newVersion, ...(live && /html/i.test(live.mimeType) ? { earlierHtml: Buffer.from(live.data).toString('utf8') } : {}) } : undefined);
+    // Who reads the answer decides the content risk marks of the similar apps it names.
+    isHtml ? { versionNumber: newVersion, reader: { principal: callerGaii, ownerGhii: ownerGhiiOf(callerGaii), inPerson: callerGaii === ownerGhii && !input.publishingApp }, ...(live && /html/i.test(live.mimeType) ? { earlierHtml: Buffer.from(live.data).toString('utf8') } : {}) } : undefined);
 
   const specHint = designSpecHint({ stamp: designSpec, newVersion, shared });
   // A password field or hidden code in the page is a shape the usage watch looks at (kind 7).

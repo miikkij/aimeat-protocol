@@ -29,6 +29,7 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-27 — The tags of a request are counted here (`tagLimit`), with the stored record in hand.
  *   2026-12-27 — A package's record list is refused to an agent and an app in every namespace (security
  *     review portion 73).
  *   2026-12-26 — A company's public facts (`company.public.<slug>`) are written with company:write
@@ -288,6 +289,7 @@ import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js
 import { stableIdOfAppRef } from '../app-record/app-space-identity.js';
 import { heldEchoRefusal, withoutRiskMark } from '../content-risk/risk-echo.js';
 import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
+import { batchTags } from '../../utils/memory-tags.js';
 import type {
     MemoryWriteFanout, MemoryWriteCaller, MemoryWriteInput, MemoryWriteWarning, AfterMemoryWriteReport, MemoryWriteResult,
     ExchangeReconcileReport,
@@ -509,6 +511,9 @@ async function writeOnVersionRead(
     // A lifetime that would delete the record at once is refused before anything is asked or stored.
     const badLifetime = lifetimeRefusal(input.ttlHours, existing, { restoring: input.restoring });
     if (badLifetime) return { ok: false, ...badLifetime };
+    const counted = input.tagLimit ? batchTags(input.tags, existing?.tags) : null;
+    if (counted && 'refused' in counted) return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: counted.refused };
+    if (counted && Array.isArray(input.tags)) input = { ...input, tags: counted.tags };
 
     // 3a. The publish gate (plan doc-mvcn6c7e4e5q, V4.4). A write that makes the record public, by a
     //     caller the node asks the owner about (an agent without publish:public; an app grant too when

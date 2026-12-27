@@ -11,7 +11,8 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
- *   2026-12-27 — aimeat_app_list and aimeat_app_get give the content risk marks of another account's app words.
+ *   2026-12-27 — aimeat_app_list and aimeat_app_get give the content risk marks of another account's app words,
+ *     the news of the app among them.
  *   2026-12-26 — The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-26 — aimeat_app_delete with a version that names none answers INVALID_INPUT and deletes nothing;
  *     0 deleted the whole app (security review, decision U3-9).
@@ -178,7 +179,7 @@ import { roadmapGate } from '../services/app/roadmap.js';
 import { draftToPublish } from '../services/app/draft-to-publish.js';
 import { draftNoticeFrom, appViewerStanding, readAppNews } from '../services/app/news.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
-import { appRowsForReader, appWordsOf, appWordsRisk } from '../services/app/listing-risk.js';
+import { appRowsForReader, appWordsOf, appWordsRisk, newsWordsOf } from '../services/app/listing-risk.js';
 import { resolveAppUrls } from '../services/app-address/urls.js';
 import { registerAppIndexUi, APP_INDEX_UI_URI, uiToolMeta, appUiAvailable } from './apps-ui.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
@@ -754,7 +755,7 @@ export function registerAppsTools(
             // answer as GET /v1/apps/:owner/:filename/news (services/app/news.ts).
             const standing = await appViewerStanding(storage, config, session?.auth ?? null, app);
             const news = await readAppNews(storage, app, standing.builder);
-            const words = await appWordsRisk({ storage, config }, session, [{ owner: app.ownerName, filename: app.filename, words: appWordsOf(manifest) }]);
+            const words = await appWordsRisk({ storage, config }, session, [{ owner: app.ownerName, filename: app.filename, words: [...appWordsOf(manifest), ...newsWordsOf(news)] }]);
 
             return {
                 content: [{

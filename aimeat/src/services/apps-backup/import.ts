@@ -13,6 +13,8 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from './import.js';
  * @version-history
+ *   2026-12-27 — An app restored under the name of one removed with its package opens that app's tool list
+ *     again (./app/removed-app-tools.ts).
  *   2026-12-26 — Security review portion 63. An archive entry is read once: an app or extension listed
  *     twice, and a file two versions share, are refused; one restore takes an app or extension once.
  *     A restored version's manifest is checked and its node-decided facts are decided here
@@ -86,6 +88,7 @@ import { carriedState } from '../app/publish-carry.js';
 import { generateAccessCode } from '../app/publish-exposure.js';
 import { parseAppAccessInput } from '../app-access/access.js';
 import { settleOwnerOnlyRecords } from '../app/owner-only-records.js';
+import { reopenToolsOfReturnedApp } from '../app/removed-app-tools.js';
 import { appAccessMembershipRefusal } from '../app/settings.js';
 import { archivedManifest, pastTime, restoredManifest, restoreFactsOf } from '../app/restored-manifest.js';
 import { onAppVersionPublished } from '../internet-opening/opening-version.js';
@@ -597,6 +600,7 @@ export async function restoreAppsBackup(
         const quota = await appQuotaRefusal(storage, ownerGhii, config);
         if (quota) { summary.errors.push({ item: sel.filename, message: quota }); continue; }
         await writeVersions(sel.filename);                 // free name — keep original numbering
+        await reopenToolsOfReturnedApp(storage, config, ownerGhii, sel.filename);
         // An app of this name that was deleted while open left its sale records public.
         if (app.access === 'owner') await settleOwnerOnlyRecords(storage, ownerGhii, { ownerName: owner, filename: sel.filename }, true);
         summary.apps_created.push(sel.filename);
@@ -633,6 +637,7 @@ export async function restoreAppsBackup(
         if (quota) { summary.errors.push({ item: sel.filename, message: quota }); continue; }
         const copyName = await uniqueCopyFilename(storage, ownerGhii, sel.filename);
         await writeVersions(copyName);                      // keep original numbering under the new name
+        await reopenToolsOfReturnedApp(storage, config, ownerGhii, copyName);
         summary.apps_copied.push({ from: sel.filename, to: copyName });
         await liveVersionChanged(storage, config, owner, ownerGhii, copyName);
       } else {

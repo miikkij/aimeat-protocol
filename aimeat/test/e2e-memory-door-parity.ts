@@ -12,11 +12,14 @@
  *     3. PATCH /v1/memory/:key with owner_scope: an agent holding Full access but not
  *        memory:read-as-owner gets no value of the owner's private record in the answer and does not
  *        relabel it; the merge is still stored. An agent with the tick sees the value as before.
+ *     4. POST, PUT and PATCH of one record refuse the tags a batch write refuses (more than 20), with
+ *        nothing written; 20 tags are stored and read back.
  *     6. DELETE /v1/memory/:key and POST /v1/memory/:key/restore: an app grant does not remove or put
  *        back a reserved owner key; it still removes and restores its ordinary records, and the owner
  *        in person still removes the reserved key.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-door-parity
  * @version-history
+ *   2026-12-27 -- 4: the tag limit of a batch write also holds for a write of one record.
  *   2026-12-15 -- Rule 2b: bulk deletes, the owner's restore, the relabels and the merged PATCH values
  *     are read back with GET /v1/memory/:key.
  *   2026-12-15 -- 2a, 2c, 3a and 3c: the hidden record answers 403 READ_AS_OWNER_REQUIRED with no value,
@@ -273,6 +276,42 @@ await test('3e. Usage: the app grant and the owner in person get the merged valu
   const r = await json('/v1/memory/probe.private', { headers: auth(ownerTok) });
   const v = r.body.data?.value ?? {};
   assert(v.appNote === 'y' && v.ownerNote === 'z' && r.body.data?.visibility === 'owner', `both patches do not read back: ${JSON.stringify(r.body.data)}`);
+});
+
+console.log('\n4. The tag limit of a batch write holds for one record');
+
+const tagList = (n: number) => Array.from({ length: n }, (_, i) => `tag-${i}`);
+const TAGGED = 'probe.tagged';
+const readTagged = async () => (await json(`/v1/memory/${TAGGED}`, { headers: auth(ownerTok) }));
+
+await test('4a. Usage: a record with 20 tags is stored, and the tags read back', async () => {
+  const w = await json('/v1/memory', { method: 'POST', headers: auth(ownerTok), body: JSON.stringify({ key: TAGGED, value: { n: 1 }, visibility: 'private', tags: tagList(20) }) });
+  assert(w.status === 201, `20 tags: ${w.status} ${JSON.stringify(w.body)}`);
+  const r = await readTagged();
+  assert(r.body.data?.tags?.length === 20, `the tags do not read back: ${JSON.stringify(r.body.data?.tags)}`);
+});
+
+await test('4b. 21 tags are refused on POST, PUT and PATCH, for the owner and for the agent, and nothing is written', async () => {
+  const body = { value: { n: 2 }, tags: tagList(21) };
+  for (const tok of [ownerTok, agents.maker.tok]) {
+    const fresh = await json('/v1/memory', { method: 'POST', headers: auth(tok), body: JSON.stringify({ key: 'probe.toomany', ...body }) });
+    assert(fresh.status === 400, `POST: ${fresh.status} ${JSON.stringify(fresh.body)}`);
+    const absent = await json('/v1/memory/probe.toomany', { headers: auth(tok) });
+    assert(absent.status === 404, `the refused POST wrote the record: ${absent.status}`);
+  }
+  const put = await json(`/v1/memory/${TAGGED}`, { method: 'PUT', headers: auth(ownerTok), body: JSON.stringify(body) });
+  assert(put.status === 400, `PUT: ${put.status} ${JSON.stringify(put.body)}`);
+  const patch = await json(`/v1/memory/${TAGGED}`, { method: 'PATCH', headers: auth(ownerTok), body: JSON.stringify({ patch: { n: 2 }, tags: tagList(21) }) });
+  assert(patch.status === 400, `PATCH: ${patch.status} ${JSON.stringify(patch.body)}`);
+  const r = await readTagged();
+  assert(r.body.data?.value?.n === 1 && r.body.data?.tags?.length === 20, `a refused write changed the record: ${JSON.stringify(r.body.data)}`);
+});
+
+await test('4c. Usage: a write that names no tags keeps the 20 the record has', async () => {
+  const p = await json(`/v1/memory/${TAGGED}`, { method: 'PATCH', headers: auth(ownerTok), body: JSON.stringify({ patch: { more: true } }) });
+  assert(p.status === 200, `PATCH: ${p.status} ${JSON.stringify(p.body)}`);
+  const r = await readTagged();
+  assert(r.body.data?.value?.more === true && r.body.data?.tags?.length === 20, `the record: ${JSON.stringify(r.body.data)}`);
 });
 
 finish();

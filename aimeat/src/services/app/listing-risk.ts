@@ -3,8 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The content risk marks of the words an app's owner wrote about the app: its name, its
- *   descriptions, its longer text and its tags. The app list, the app read and the discovery answers give
- *   another account's words to an AI, so they carry the field the memory reads carry (Jouni, 2026-12-27).
+ *   descriptions, its longer text and its tags. The app list, the app read, the similar apps, the copies
+ *   of an app, its news and the discovery answers (its tools too) give another account's words to an AI,
+ *   so they carry the field the memory reads carry (Jouni, 2026-12-27).
  *
  *   WHO GETS IT. An AI reader, for an app of another account or another server. The account holder in
  *   person, a reader with no sign-in and the app owner's own agents get the answer as it was.
@@ -13,9 +14,10 @@
  *   the name and the address of an app are never left out. An app with nothing to say about carries no
  *   field: a catalogue page has up to 200 apps, and an empty field on each would double its size.
  * @structure AppWords · RiskFields · appWordsOf(app) · appWordsRisk(deps, reader, apps) ·
- *   appRowsForReader(deps, reader, rows, wordsOf) · discoveredAppWords(entry)
+ *   appRowsForReader(deps, reader, rows, wordsOf) · discoveredAppWords(entry) · newsWordsOf(news)
  * @usage const { rows, warning } = await appRowsForReader(deps, callerOf(req), result, r => ({ owner: r.owner, filename: r.filename, words: [r.name] }));
  * @version-history
+ *   2026-12-27 — An app's tool in discovery (discoveredAppWords) and an app's news (newsWordsOf).
  *   v1.0.0 — 2026-12-27 — Initial (security review portion 72, item 9).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -39,12 +41,20 @@ export function appWordsOf(manifest: Partial<AppManifest> | null | undefined): u
   return [m.name, m.description, ...Object.values(m.descriptions ?? {}), m.about?.text, ...(Array.isArray(m.tags) ? m.tags : [])];
 }
 
-/** The app words of a discovery entry, or null for an entry of another type (its source decides what it shows). */
+/**
+ * The app words of a discovery entry, or null for an entry of another type (its source decides what it
+ * shows). An app's tool (`tool`) is described by the app's owner too, so its name and description count.
+ */
 export function discoveredAppWords(e: { type: string; owner: string; id: string; title: string; description: string; tags: readonly string[] }): AppWords | null {
-  return e.type === 'app' ? { owner: e.owner, filename: e.id, words: [e.title, e.description, ...e.tags] } : null;
+  return e.type === 'app' || e.type === 'tool' ? { owner: e.owner, filename: e.id, words: [e.title, e.description, ...e.tags] } : null;
 }
 
-const saysSomething =(r: ContentRisk | null): boolean => !!r && (r.marked || r.marks.length > 0 || !!r.unchecked);
+/** The words an app's news hands out: the version label, what the last versions changed and the draft's notice. */
+export function newsWordsOf(news: { label?: string; changes: ReadonlyArray<{ what: string }>; draft?: { notice?: { text: string } } | null }): unknown[] {
+  return [news.label, ...news.changes.map(c => c.what), news.draft?.notice?.text];
+}
+
+const saysSomething = (r: ContentRisk | null): boolean => !!r && (r.marked || r.marks.length > 0 || !!r.unchecked);
 
 /**
  * The marks of each app's words, in the order given, and the answer's one warning line. `reader` is null

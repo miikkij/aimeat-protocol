@@ -62,6 +62,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-27 — Step 'market listing' also ends a listing made by hand and makes the records of the sale
+ *     readable by the owner's side only (Jouni, 2026-12-27).
  *   2026-12-27 — removeAppDataMap: a removed package's app loses its data map by the same rule (Jouni, 2026-12-27).
  *   2026-12-25 — INVITE_PREFIX comes from member-invites.ts, which no longer closes an import cycle.
  *   2026-12-24 — The teams that use the app: their records go with it (services/team-record/tools-store.ts).
@@ -147,7 +149,7 @@ import { refreshOpenings } from '../internet-opening/opening-registry.js';
 import { removeDomainsOfApp } from '../app-domains/remove-all.js';
 import { appTarget } from '../classification/containers.js';
 import { forgetAppInAiSettings } from './internal/ai-settings-names.js';
-import { reconcileOwnerOfferings } from '../exchange/projection.js';
+import { settleOwnerOnlyRecords } from './owner-only-records.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
 import { appDataMapId, appDisplayName } from '../app-record/app-ref.js';
 import { removeAppSpace } from '../app-space-record/remove.js';
@@ -310,9 +312,9 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     },
   },
   {
-    // The tool manifest went, so the market listing projected from it is delisted (the record stays,
-    // because a contract made under it points to it).
-    name: 'market listing', run: c => reconcileOwnerOfferings(c.storage, c.t.ownerGhii, { appId: c.t.filename }),
+    // The tool manifest went, so its market listings are delisted, one made by hand included. The records
+    // of the sale stay, because a contract made under them points to them, readable by the owner's side only.
+    name: 'market listing', run: c => settleOwnerOnlyRecords(c.storage, c.t.ownerGhii, { ownerName: c.t.ownerName, filename: c.t.filename }, true),
   },
   {
     // Keys derived by a lossy rule: removed only when no remaining app derives the same one.

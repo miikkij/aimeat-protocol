@@ -18,6 +18,7 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.16.1 — 2026-12-27 — `similar_apps` carries the content risk marks for an AI that reads the answer.
  *   v1.16.0 — 2026-12-24 — `similar_apps` on an app's first publish: other people's apps that look alike (similar.ts).
  *   v1.15.2 — 2026-12-21 — `legal_pages` says, when the accessibility statement is missing, that it is
  *     set from facts (format statement). Additive.
@@ -121,6 +122,7 @@ import { boundSkillIssues } from '../freshness.js';
 import { needsProof } from './declared-needs.js';
 import { publishStep } from '../../cultivar/copies.js';
 import { similarStep } from '../similar.js';
+import type { RiskReader } from '../../content/risk-read.js';
 
 /**
  * The post-publish reflection: does this app have its agent face and its bound skill yet, and what
@@ -183,8 +185,8 @@ export function documentSteps(ownerName: string, filename: string, d: DocumentsB
 export async function buildPublishNextSteps(
   storage: Storage, config: AimeatConfig, ownerName: string, filename: string, publishedBytes?: number,
   track?: 'classic' | 'atelier', register?: string, html?: string, documents?: DocumentsBesideApp,
-  /** The version this publish made, and the source of the one it replaced when there was one. */
-  published?: { versionNumber: number; earlierHtml?: string },
+  /** The version this publish made, the source of the one it replaced when there was one, and who reads the answer. */
+  published?: { versionNumber: number; earlierHtml?: string; reader?: RiskReader },
 ): Promise<Record<string, unknown> | undefined> {
   try {
     // The Cultivar parts this version holds a copy of (cultivar/copies.ts). Best-effort like the rest.
@@ -250,7 +252,7 @@ export async function buildPublishNextSteps(
 
     // On the first publish only: the next ones are of an app its owner has already compared.
     const similar = published?.versionNumber === 1 && appRec
-      ? await similarStep({ storage, config }, ownerName, { filename, name: appRec.manifest.name, description: appRec.manifest.description })
+      ? await similarStep({ storage, config }, ownerName, { filename, name: appRec.manifest.name, description: appRec.manifest.description }, published.reader)
       : undefined;
 
     return {
