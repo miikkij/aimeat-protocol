@@ -16,7 +16,7 @@
  *   The welcome-mat handler below is moved verbatim; nothing about it changed.
  *
  *   `ai-instructions` was already built and simply unreachable: buildInstructionBlocks() has
- *   generated the block a person pastes into their AI's own settings since services/hello-mcp.ts
+ *   generated the block a person pastes into their AI's own settings since services/node-docs/hello-mcp.ts
  *   was written, and it was served from ONE place, an organism's workspace read. A person on the
  *   home path who has just made their first organism had no way to find it. This is a route to what
  *   exists, not a feature.
@@ -35,9 +35,9 @@ import { success } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { sendPlainText } from '../middleware/plain-text.js';
 import { optionalAuth } from '../auth/middleware.js';
-import { buildOpenItemsPrompt, OPEN_ITEMS_SKILL } from '../services/open-items-prompt.js';
+import { buildOpenItemsPrompt, OPEN_ITEMS_SKILL } from '../services/goals/open-items-prompt.js';
 import { buildWelcomeMatPrompt } from '../services/welcome/mat-prompt.js';
-import { buildInstructionBlocks } from '../services/hello-mcp.js';
+import { buildInstructionBlocks } from '../services/node-docs/hello-mcp.js';
 import { listWorkspaces } from '../services/structure/workspace-list.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { error } from '../middleware/envelope.js';

@@ -46,7 +46,7 @@
  */
 import { callerPrincipal } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
-import { publishGateDecision } from '../publish-gate.js';
+import { publishGateDecision } from '../publishing/publish-gate.js';
 import {
   filePublishRequest, approveUrl, memoryValueDigest,
   type PublishRequest, type PublishRequestDraft, type PublishRequester, type PublishStoreCtx,
@@ -170,7 +170,7 @@ export async function fileAsk(
 }
 
 /**
- * Who asks, for a question no publish gate decides (services/approval-standard.ts): an app grant by
+ * Who asks, for a question no publish gate decides (services/permission/approval-standard.ts): an app grant by
  * its app (`eco:<app>#<owner>@<node>`), an ecosystem app by its GEAI, an agent by its GAII, and the
  * account holder in person by their GHII. `app` is an app grant's `owner/filename`.
  */

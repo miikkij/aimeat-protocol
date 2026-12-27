@@ -19,7 +19,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, GHIIRecord, AgentV2MessageRecord } from '../../src/storage/interface.js';
-import type { PushPayload, PushService } from '../../src/services/push.js';
+import type { PushPayload, PushService } from '../../src/services/notifications/push.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { applyMemoryTotals } from '../../src/storage/providers/sqlite/schema-memory-totals.js';
 import { NOTIF_PREFIX, notify, openPushWindows, setNotifyPushService } from '../../src/services/notify.js';
@@ -28,7 +28,7 @@ import { MAX_KEPT_NOTICES, SENDER_NOTICE_LIMIT, trimNotices } from '../../src/se
 import { sweepHeldPushes, sweepNotificationDigests } from '../../src/services/notifications/sweeps.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { listOperatorGhiis } from '../../src/services/operators.js';
-import { notifyGrantIssued, notifyGrantsRevoked } from '../../src/services/membership-notify.js';
+import { notifyGrantIssued, notifyGrantsRevoked } from '../../src/services/app/membership-notify.js';
 import { deliverToPushTargets } from '../../src/services/agent/v2-messaging.js';
 import { setPushTarget } from '../../src/services/agent/v2-messaging-ops.js';
 import { answerNotifications } from '../../src/services/notifications/answers.js';

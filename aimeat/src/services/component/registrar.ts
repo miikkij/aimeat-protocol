@@ -145,7 +145,7 @@ import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { storeCortexPartLocks } from './internal/cortex-part-locks.js';
 import { deleteMemoryPart, type MayRemove } from './internal/memory-part-removal.js';
 import { shelfRefusal } from '../cortex/library.js';
-import { holdAppLabels } from '../held-app-labels.js';
+import { holdAppLabels } from '../subdomain/held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
 import { memoryComponentEntries, reservedKeysInComponent, reservedComponentMessage } from '../packages/install/package-memory-component.js';
 import { writeAppConfigValues, type AppConfigValues } from '../app/config.js';
@@ -892,7 +892,7 @@ export async function deleteComponent(
         await forgetDependencies(storage, 'app', appRef(ownerName, registeredAs));
 
         // The app's own address is held for this owner, not deleted: its visitors' browser data lives
-        // on that origin (services/held-app-labels.ts; secaudit2026oct22).
+        // on that origin (services/subdomain/held-app-labels.ts; secaudit2026oct22).
         await holdAppLabels(storage, ownerName, registeredAs, pkg?.config);
         return await storage.deleteApp(ownerGaii, registeredAs);
       }

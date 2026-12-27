@@ -80,7 +80,7 @@ import { emitResourceUpdated, emitResourceListChanged } from '../services/resour
 import { ChunkedUploadInitSchema, validateBody } from '../models/schemas.js';
 import { randomBytes } from 'node:crypto';
 import { versionedAddress } from '../utils/http-range.js';
-import { pubEmbedUrl } from '../services/doc-images.js';
+import { pubEmbedUrl } from '../services/record/doc-images.js';
 import { storageProvenanceFromBody, uploadProvenanceBlock } from './storage-provenance-input.js';
 import { callerOf } from '../middleware/caller.js';
 import { uploadVisibilityOf, isAppGrantRoles, NODE_DEFAULT_LEVEL } from '../services/content-defaults.js';

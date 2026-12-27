@@ -16,7 +16,7 @@
  *   - `budget_alert`: an account crossed 80 % or 100 % of its daily AI budget
  *     (services/ledger/budget-alerts.ts). subject: the account.
  *   - `hook_gate`: a hook's action was missing, had no address or gave no answer
- *     (services/hooks.ts). subject: the hook's name.
+ *     (services/hooks/hooks.ts). subject: the hook's name.
  *   - `certificate_failed`: a custom domain's certificate was not issued
  *     (services/app-domains/cert-task.ts). subject: the domain.
  *   - `job_failed`: a scheduled job of the node ended in error (services/system-fault-report.ts).

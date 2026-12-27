@@ -31,7 +31,7 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { singleQuery } from '../../middleware/single-query.js';
 import { stableStringify } from '../../utils/stable-json.js';
-import { PROMPT_SEEDS } from '../../services/prompt-defaults.js';
+import { PROMPT_SEEDS } from '../../services/prompt-defaults/prompt-defaults.js';
 import { seedSystemPrompts } from '../../services/prompts/seeder.js';
 import { promptSourceKind, promptDiffersFromDefault } from '../../services/prompts/ownership.js';
 import type { SystemPromptRecord } from '../../storage/interface.js';

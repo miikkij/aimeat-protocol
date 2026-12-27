@@ -95,7 +95,7 @@
  *     asks the owner before it reads or spends for it (secaudit2026nov02d round 13).
  *   2026-10-30 — A published document's embedded images are bound by the publisher's principal too.
  *   2026-10-30 — publishDraft and publishDraftsBatch bind every file a published value links with
- *     /v1/pub, and the publisher controls, to the workspace (services/record-files.ts; Jouni, 2026-10-30).
+ *     /v1/pub, and the publisher controls, to the workspace (services/record/record-files.ts; Jouni, 2026-10-30).
  *   2026-10-27 — readManifest takes the newest copy of a current creator or admin (readOrganismMetaValue),
  *     and findWsEntry the registry copy that counts (workspaceRegistrations), not the first copy in store
  *     order (secaudit2026oct26, organism-meta-first-store-order-copy).
@@ -105,14 +105,14 @@
  *     where they moved unchanged.
  *   2026-10-16 — readShareMeta, redactShare and memberRole delegate to services/workspace-share.ts,
  *     which the share MCP tool runs too; the share has end dates (`until`). An HTML page publishes
- *     under its own version window (services/html-page.ts htmlPageRetention).
+ *     under its own version window (services/page/html-page.ts htmlPageRetention).
  *   2026-10-16 — archiveHandler calls organismArchiveOp (services/organism-archive-op.ts), which holds
  *     the role rule, the target check, the fence, the archive and the timeline entry, so
  *     aimeat_organism_archive runs the same operation. No change to what the route answers (QA audit D2-08).
  *   v1.14.1 — 2026-10-13 — archiveHandler hands the session's scopes to the fenced-space rule: a
  *     session that covers organism:direct archives and brings back a record of a space that names
  *     extensions (ruled by the developer on 2026-10-13).
- *   v1.14.0 — 2026-10-13 — archiveHandler asks the fenced-space rule (services/fenced-space.ts) for a
+ *   v1.14.0 — 2026-10-13 — archiveHandler asks the fenced-space rule (services/place/fenced-space.ts) for a
  *     record or a space before it archives or brings back: a record space that names extensions
  *     takes that from an agent only through one of them (ruled by the developer on 2026-10-13).
  *   v1.13.3 — 2026-10-12 — The member consent's reach is `local`, the name `private` now has (Core 2026-11 AUTHZ-18).
@@ -127,7 +127,7 @@
  *     provenance record travels to `.version.N` and `.latest`, as publishDraft carries it, and a direct
  *     value may name one (`aiProvenanceId`). Wish bulk-records-for-ai, 2026-10-06.
  *   v1.12.0 — 2026-09-29 — publishDraft and publishDraftsBatch schedule write-time classification of
- *     each published `.latest` (services/classify-on-write.ts, TARGET-082 V3).
+ *     each published `.latest` (services/classification/classify-on-write.ts, TARGET-082 V3).
  *   v1.11.0 — 2026-09-29 — The share and member-record collectors moved to shared-public.ts
  *     (max-file-lines) and take the classification reader (TARGET-082).
  *   v1.10.2 — 2026-09-26 — The publisher's account and bareOwner come from localAccountName
@@ -176,8 +176,8 @@ import type { VerifiedToken } from '../../../auth/jwt.js';
 import { verifyShareToken, shareTokenVersionOf } from '../../share/token.js';
 import { emitMemoryWritten } from '../../event-bus.js';
 import { ensureConsentGranted } from '../../consent/write.js';
-import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../../doc-images.js';
-import { scopeRecordFilesToWorkspace } from '../../record-files.js';
+import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../../record/doc-images.js';
+import { scopeRecordFilesToWorkspace } from '../../record/record-files.js';
 import { isGEAI, localAccountName } from '../../../utils/gaii.js';
 import { readsAsWorkspaceCreator } from '../../place/meta-read.js';
 import { isNodeAccount, isOrganismMember } from '../../audience.js';
@@ -193,14 +193,14 @@ import { noteResultApproved } from '../../ai-permission/results.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader, workspaceRegistrations } from '../../place/meta-read.js';
 import { createPublicCollectors } from './public-collectors.js';
 import { logger } from '../../../utils/logger.js';
-import { classifyAfterWrite } from '../../classify-on-write.js';
+import { classifyAfterWrite } from '../../classification/classify-on-write.js';
 
 import { fresherRec, ownerGhiiOf, canWriteNamespaceRule, reopenRefusalOf, revertRecordToDraft, readOrganismConfig, readOrganismMetaValue } from '../../place/record-helpers.js';
 
 // The share shapes live in routes/organisms/share-types.ts (a type-only import).
 import type { ResolvedShare } from '../../../routes/organisms/share-types.js';
 import { readShareMetaOf, redactShareOf, memberRoleOf } from '../share.js';
-import { htmlPageRetention, isHtmlPageValue, schemaViewOfDocument } from '../../html-page.js';
+import { htmlPageRetention, isHtmlPageValue, schemaViewOfDocument } from '../../page/html-page.js';
 import { recordMemoryTouch } from '../../data-map/write-tally-buffer.js';
 import { checkMemoryQuotaAlarmFromTotals } from '../../quota-alarm.js';
 import { valueBytes } from '../../value/signal-buffer.js';
@@ -355,13 +355,13 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // scopeDocImagesToWorkspace). The rewritten URL is identical either way.
     let draftValue = await normalizeDocValueImages(storage, config, draft.value, localAccountName(ownerGhii));
 
-    // An HTML page is checked without the node's own page fields (services/html-page.ts).
+    // An HTML page is checked without the node's own page fields (services/page/html-page.ts).
     const docSpace = pubOt?.mode === 'document' || (!pubOt?.mode && pubOt?.kind === 'document');
     const validation = await validateMemoryWrite(`${base}.latest`, schemaViewOfDocument(draftValue, docSpace), storage, { viaPublish: true, expectedVersion });
     if (!validation.valid) return { ok: false, code: 'INVALID', violations: validation.errors };
 
     // Past every refusal, once the document is published: its images are scoped to the members who can
-    // read it, and every file it links; only what the publisher controls (services/record-files.ts).
+    // read it, and every file it links; only what the publisher controls (services/record/record-files.ts).
     const openFiles = async (): Promise<void> => {
       if (!ws) return;
       const writer = { principal: publisher, ownerName: localAccountName(ownerGhii), ownerGhii };
@@ -659,7 +659,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       // Schema: the lock of this record's own key, compiled once per lock.
       const lock = await lockFor(`${base}.latest`);
       if (lock) {
-        // An HTML page is checked without the node's own page fields (services/html-page.ts).
+        // An HTML page is checked without the node's own page fields (services/page/html-page.ts).
         const sv = validateValueAgainstSchema(schemaViewOfDocument(draftValue, docSpace), lock.schema);
         if (!sv.ok) {
           const violations = sv.violations ? explainStrictClose(sv.violations, lock.rec) : (sv.errors ?? []).map(m => ({ message: m }));

@@ -21,7 +21,7 @@
  *   once for every node MCP tool that takes `organism_id` (mcp/organism-agent-gate.ts), and in the
  *   shared gates reached from elsewhere: canReadWorkspace (services/place/access.ts), the
  *   `organism.*` key gate (services/place/namespace-access.ts) and consent to an organism
- *   (services/consent.ts).
+ *   (services/consent/consent.ts).
  * @structure agentAccessOf(), agentBarred(), organismsAdmitting(), attachedAsParticipant(), participantRefusalMessage(),
  *   agentBarredMessage(), barredAgentFor()
  * @usage if (agentBarred(organism, req.auth?.sub)) → refuse as for a non-member

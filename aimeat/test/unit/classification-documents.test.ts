@@ -25,7 +25,7 @@ import {
 import { readerForAgent } from '../../src/services/classification/reader.js';
 import { defaultPolicy } from '../../src/services/classification/defaults.js';
 import { pendingClassificationAudit, resetClassificationAudit } from '../../src/services/classification/audit.js';
-import { queuedItemText } from '../../src/services/classification-queue-job.js';
+import { queuedItemText } from '../../src/services/core-jobs/internal/classification-queue-job.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';
 
 const N = 'test-node';

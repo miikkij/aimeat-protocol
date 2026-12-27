@@ -22,7 +22,7 @@ import { ALL_CONFIG_MAP } from '../../src/services/config/schema.js';
 import { acceptsWrite } from '../../src/services/config/schema-validators.js';
 import { valueRefusal } from '../../src/services/config/apply.js';
 import { securityPostureWarnings } from '../../src/config/posture.js';
-import { buildSecurityOverview } from '../../src/services/security-overview.js';
+import { buildSecurityOverview } from '../../src/services/security/security-overview.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';

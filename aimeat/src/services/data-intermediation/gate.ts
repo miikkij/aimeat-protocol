@@ -15,7 +15,7 @@
  *   compliance report lists those as findings, and a person decides (security-fix-keeps-every-use).
  *
  *   THE RUNNING CONFIG. The EXCHANGE projection runs from memory write hooks that carry no config, so
- *   the config object is set here at boot (setIntermediationConfig, from services/core-jobs.ts) and read
+ *   the config object is set here at boot (setIntermediationConfig, from services/core-jobs/core-jobs.ts) and read
  *   live: a change on the Config page writes the same object.
  * @structure setIntermediationConfig · intermediationMode · readIntermediationDocs · nodeNotification ·
  *   providerOrganisms · declaredProviderOf · dataListingRefusal · DATA_INTERMEDIATION_NOT_OFFERED

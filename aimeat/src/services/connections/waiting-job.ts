@@ -6,7 +6,7 @@
  *   hour becomes `unconfirmed` (abandoned-attempts.ts), what waited for a provider's daily allowance is
  *   sent when there is room again, and a post that can never be sent is closed (waiting-send.ts).
  * @structure runPublishWaitingJob(config, storage)
- * @usage registered as the `publish-waiting` core handler (services/core-jobs.ts)
+ * @usage registered as the `publish-waiting` core handler (services/core-jobs/core-jobs.ts)
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */

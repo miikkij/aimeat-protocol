@@ -35,7 +35,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { commerceFeePercent } from '../marketplace-fee.js';
+import { commerceFeePercent } from '../morsel/marketplace-fee.js';
 import { formatMoneyMajor, percentFee } from '../../commerce/money.js';
 import { expectedPriceOf, expectedPriceText, samePrice, type ExpectedPrice } from '../../commerce/expected-price.js';
 import { sellerMaySell } from '../../commerce/seller-open.js';

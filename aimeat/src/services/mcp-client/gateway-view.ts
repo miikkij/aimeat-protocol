@@ -46,7 +46,7 @@ import type { Storage, UsageCallRecord, UsageCallFilter } from '../../storage/in
 import type { AimeatConfig } from '../../config.js';
 import { readWithWaitingCalls } from '../usage/usage-buffer.js';
 import { readUsageCalls } from '../usage/calls-read.js';
-import { readTrailRows, stoppedByNode } from '../place-trail.js';
+import { readTrailRows, stoppedByNode } from '../activity/place-trail.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 /** The most rows one read lists or tallies. The storage's own ceiling for one list is 2000. */
@@ -94,7 +94,7 @@ const strs = (v: unknown): string[] | undefined => {
 function outcomeOf(row: UsageCallRecord): ProxiedOutcome {
   if (row.outcome === 'ok') return 'sent';
   if (row.outcome === 'error') return 'failed';
-  // What a call the node stopped is, the trail decides (services/place-trail.ts stoppedByNode).
+  // What a call the node stopped is, the trail decides (services/activity/place-trail.ts stoppedByNode).
   return stoppedByNode(row) ? 'stopped' : 'tool-refused';
 }
 

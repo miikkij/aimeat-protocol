@@ -2,7 +2,7 @@
  * @file test/unit/page-space-names.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A space's name is free text in the manifest (services/manifest-schema.ts), so what names
+ * @description A space's name is free text in the manifest (services/csm/manifest-schema.ts), so what names
  *   a page by its space takes any name: the page frame token (services/page/frame-token.ts) and a
  *   share's targets (services/workspace/internal/share-target.ts). The token was minted for every name and
  *   verified against letters, digits and `. _ : -`, so every HTML page of a space named with a space

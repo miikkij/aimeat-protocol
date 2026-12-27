@@ -10,7 +10,7 @@
  *   opens at once where the owner may open without asking ('self' mode, an operator, a trusted
  *   owner), and otherwise waits for an operator while the rest of the app stays open.
  *
- *   THE SWEEP runs hourly (services/core-jobs.ts): an opening past its end date closes; its owner is
+ *   THE SWEEP runs hourly (services/core-jobs/core-jobs.ts): an opening past its end date closes; its owner is
  *   reminded REMIND_DAYS before; a request nobody decided within REQUEST_DAYS lapses; an opening whose
  *   app was deleted or taken down closes; an owner's trust past its end date is dropped. Then the
  *   in-memory list is reloaded.

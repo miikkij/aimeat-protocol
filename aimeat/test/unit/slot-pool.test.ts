@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-08-31 — Written with the extraction.
  */
 import { describe, it, expect } from 'vitest';
-import { SlotPool, SlotAbortedError } from '../../src/services/slot-pool.js';
+import { SlotPool, SlotAbortedError } from '../../src/services/process/slot-pool.js';
 
 /** Let every already-resolved microtask run, so a woken waiter has actually resumed. */
 const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };

@@ -5,7 +5,7 @@
  * @description The ordinary read of one stored memory record by another reader: who may read it,
  *   decided on the stored record's visibility by the shared guard (services/access-guard.ts
  *   authorizeRead), whether an organism's record may leave the organism to this reader
- *   (services/group-shares-classification.ts), and then what the classification reader shows of it
+ *   (services/classification/group-shares-classification.ts), and then what the classification reader shows of it
  *   (presentMemory).
  *
  *   WHY THIS FILE EXISTS. The decision was written inline in GET /v1/memory/:gaii/:key
@@ -35,7 +35,7 @@ import { authorizeRead } from '../access-guard.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { readerFor } from '../classification/reader.js';
-import { shareCarriesKey } from '../group-shares-classification.js';
+import { shareCarriesKey } from '../classification/group-shares-classification.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { isOrganismVisibilityWord } from '../../utils/visibility-words.js';
@@ -137,7 +137,7 @@ export async function readStoredRecord(
         if (!decision.allowed) return { ok: false, refusal: 'miss' };
         if (!isAnonymousReader && !reader.hasReadWord()) return { ok: false, refusal: 'read_word' };
         // A key-space share hands an organism's record to a reader outside the organism only when its
-        // classification lets it leave (services/group-shares-classification.ts).
+        // classification lets it leave (services/classification/group-shares-classification.ts).
         if (decision.reason === 'group_share') {
             const kept = await keptInside('through the share');
             if (kept) return kept;

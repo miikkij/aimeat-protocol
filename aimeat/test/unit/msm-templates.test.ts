@@ -20,7 +20,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { parseMsm, validateMsm } from '../../src/services/msm-parser.js';
+import { parseMsm, validateMsm } from '../../src/services/csm/msm-parser.js';
 
 const MSM_DIR = join(import.meta.dirname, '../../../docs/msm-examples');
 const files = readdirSync(MSM_DIR).filter(f => f.endsWith('.msm.yaml')).sort();

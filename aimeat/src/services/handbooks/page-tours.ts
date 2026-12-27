@@ -20,7 +20,7 @@ import { createT } from '../../i18n.js';
 interface TourStep { words: string; titleKey?: string; textKey?: string; place?: string }
 interface PageTour { id: string; version: number; titleKey: string; address: string; operator?: boolean; steps: TourStep[] }
 
-/** Read once at start, like the index of places (services/places.ts). */
+/** Read once at start, like the index of places (services/node-docs/places.ts). */
 const TOURS = (JSON.parse(readFileSync(new URL('../../../public/data/tours.json', import.meta.url), 'utf8')) as { tours: PageTour[] }).tours;
 
 const LANGS = [['en', createT('en')], ['fi', createT('fi')], ['es', createT('es')]] as const;

@@ -24,7 +24,7 @@ import { adminRouter } from '../../src/routes/admin.js';
 import { ownersRouter } from '../../src/routes/owners.js';
 import { adminMonitoringRouter } from '../../src/routes/admin/monitoring.js';
 import { activeOperators } from '../../src/services/operators.js';
-import { hashPassword } from '../../src/services/password.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';

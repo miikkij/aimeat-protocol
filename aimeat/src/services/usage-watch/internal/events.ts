@@ -101,7 +101,7 @@ export function fromUsageCall(ctx: WatchContext, call: UsageCallRecord, client?:
   };
 }
 
-/** The fields the refusal log writes for one refusal (services/auth-audit.ts recordAuthFailure). */
+/** The fields the refusal log writes for one refusal (services/security/auth-audit.ts recordAuthFailure). */
 export interface RefusalFields {
   status: number; code: string; reason: string; method: string; path: string; ip: string; ua: string;
   credential: string; credential_digest: string;

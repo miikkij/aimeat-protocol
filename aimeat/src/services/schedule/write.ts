@@ -136,7 +136,7 @@ import type { Scheduler, JobOutcome } from '../scheduler.js';
 import { nodeContext } from '../node/context.js';
 import { withSchedulePrompt } from './prompt.js';
 import { withDeliver } from '../task/result-delivery.js';
-import { agentNotifiesItself, dropNotifyOfAgent } from '../delivery-crew.js';
+import { agentNotifiesItself, dropNotifyOfAgent } from '../crews/delivery-crew.js';
 
 export type { ScheduleWriteCaller, ScheduleWriteErrorCode, ScheduleWriteRefusal } from './internal/write-types.js';
 
@@ -367,7 +367,7 @@ export async function createScheduleRecord(
 
 /**
  * The node delivers this schedule's results, so the agent's own notify tool goes out of its published
- * definition (services/delivery-crew.ts). An app or an ecosystem app may not change an agent's definition
+ * definition (services/crews/delivery-crew.ts). An app or an ecosystem app may not change an agent's definition
  * (services/crews/ops.ts refuseAppGrant), and until 2026-12-23 `deliver` was a way to do it (security
  * review portion 40, F-6626561621). Its schedule is stored as asked, the definition stays, and the answer
  * says what the owner can do about it. Asked after the row is stored, so a refused schedule changes nothing.

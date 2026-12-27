@@ -335,7 +335,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/routes/ghii/web-verify.ts': {
     "display_name.split('@')[0]": 'A display name typed at registration: an old front end sent the GHII there, and the text before its \'@\' is the name the person chose. Nothing is looked up by it.',
   },
-  'src/services/external-login.ts': {
+  'src/services/sso/external-login.ts': {
     "email?.split('@')[0]": 'Suggests a name for a NEW account from its email\'s local part; the name is then validated and made unique, and never looks up an existing account.',
   },
   'src/utils/login-identifier.ts': {
@@ -363,10 +363,10 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/routes/saml-login.ts': {
     "email?.split('@')[0]": 'The local part of the email the identity provider sent, as a display name when it sent none; an email, not an identity.',
   },
-  'src/services/oidc-providers.ts': {
+  'src/services/sign-in/oidc-providers.ts': {
     "email?.split('@')[0]": 'The local part of the email the identity provider sent, as a display name when it sent none; an email, not an identity.',
   },
-  'src/services/scim-users.ts': {
+  'src/services/sso/scim-users.ts': {
     "userName.split('@')[0]": 'A SCIM userName is the directory\'s login (an email or UPN); its local part is a display name or the base of a NEW account\'s name, which is then made unique.',
   },
 

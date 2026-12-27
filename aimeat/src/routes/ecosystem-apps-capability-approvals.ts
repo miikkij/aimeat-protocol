@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The answer to another account's capability that asks the owner's outside (ecosystem)
- *   app to run one of its actions (services/eco-capability-approvals.ts). A refused call names the
+ *   app to run one of its actions (services/ecosystem/eco-capability-approvals.ts). A refused call names the
  *   page /v1/eco-capability-allow?app=&capability= (views/eco-capability-allow.js) and the bell
  *   notice carries Allow; both reach the routes below. The owner answers, or an agent of theirs that
  *   holds account:security, the word that governs outside apps; the service decides it, for these
@@ -32,7 +32,7 @@ import { callerOf } from '../middleware/caller.js';
 import {
   readEcoCapabilityApproval, approveEcoCapabilityUse, declineEcoCapabilityUse, withdrawEcoCapabilityApproval,
   type EcoQuestion, type EcoApprovalRefusal,
-} from '../services/eco-capability-approvals.js';
+} from '../services/ecosystem/eco-capability-approvals.js';
 
 export function registerEcoCapabilityApprovalRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const gate = [requireAuth(), requireRoleOrScope('owner', ACCOUNT_SECURITY_SCOPE)];

@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { resolveOperatorFeeGhii } from '../../src/services/marketplace-fee.js';
+import { resolveOperatorFeeGhii } from '../../src/services/morsel/marketplace-fee.js';
 import { resolvePlaceOwner } from '../../src/services/visibility/visibility-counter.js';
 import { custodyAccountOf } from '../../src/services/app/transfer/service.js';
 import { buildNodeCard } from '../../src/services/federation/book.js';

@@ -84,7 +84,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../storage/interface.js';
-import type { PushService, PushPayload } from './push.js';
+import type { PushService, PushPayload } from './notifications/push.js';
 import { logger } from '../utils/logger.js';
 import { isSameOriginPath } from '../utils/same-origin-path.js';
 import { localAccountName } from '../utils/gaii.js';

@@ -22,7 +22,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { listOfferings } from '../services/exchange/market.js';
-import { membersOnlyRefusal } from '../services/members-only.js';
+import { membersOnlyRefusal } from '../services/extension-access/members-only.js';
 import { logger } from '../utils/logger.js';
 
 type Product = Record<string, unknown>;

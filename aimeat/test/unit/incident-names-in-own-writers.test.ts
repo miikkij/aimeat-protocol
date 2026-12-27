@@ -25,7 +25,7 @@ import {
   recordSecurityIncident, findSecurityIncident, securityIncidentsOfType, securityOwner, type SecurityIncidentValue,
 } from '../../src/services/security-incident.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
-import { HELD_NAMES_INCIDENT_TYPE, HELD_NAMES_INCIDENT_CODE } from '../../src/services/held-account-names.js';
+import { HELD_NAMES_INCIDENT_TYPE, HELD_NAMES_INCIDENT_CODE } from '../../src/services/account-name/held-account-names.js';
 import { stopReach } from '../../src/services/agent/stop-all.js';
 import { verifyReceiverRequest, WRONG_KEY_INCIDENT_AT } from '../../src/services/receivers/verify.js';
 import { createReceiverRecord } from '../../src/services/receivers/store.js';

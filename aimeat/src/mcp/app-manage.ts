@@ -25,7 +25,7 @@
  * @version-history
  *   2026-12-26 — cost passes the session's credential, so the answer does not say that a closed app exists.
  *   2026-12-25 — agent_instances names the viewer, so an instance's activity is told as its owner shows
- *     their presence (services/presence.ts).
+ *     their presence (services/contact/presence.ts).
  *   2026-12-25 — visitors without a filename passes the config and whose posts the session may read.
  *   2026-12-24 — visitors without a filename: the statistics of all the caller's apps (statistics.ts).
  *   2026-12-23 — The marks action passes `analytics`.
@@ -121,7 +121,7 @@ import { ownerAppSettings, SETTINGS_FIELDS, SETTINGS_OFFERING_FIELDS } from '../
 import { listAppVersionsView } from '../services/app/versions.js';
 import { callerAppReader, mayPassAppCode } from '../services/app/read-gate.js';
 import { appLineageView } from '../services/app/lineage.js';
-import { captureAppScreenshot } from '../services/screenshot-capture.js';
+import { captureAppScreenshot } from '../services/headless/screenshot-capture.js';
 import { storeAppScreenshot, clearAppScreenshot } from '../services/app/screenshot-store.js';
 import { storeAppIcon } from '../services/app/icon-store.js';
 import { readerFor } from '../services/classification/reader.js';

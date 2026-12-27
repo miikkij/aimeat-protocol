@@ -5,7 +5,7 @@
  *   The SD-JWT VC is built here with real keys: an issuer key signs a credential whose disclosures
  *   are referenced by `_sd` digests and whose `cnf.jwk` names the holder key; the holder key signs
  *   the Key Binding JWT with `nonce`, `aud`, `iat` and `sd_hash`. Each refusal below is proved
- *   against the real verifier (services/sd-jwt.ts), the real service (services/eudiw.ts) and a real
+ *   against the real verifier (services/credentials/sd-jwt.ts), the real service (services/credentials/eudiw.ts) and a real
  *   SQLite storage, so the replay test spends through the same revoked-token table production uses.
  *   The route tests drive the unauthenticated wallet callback of routes/verification.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/eudiw-presentation.test.ts
@@ -18,8 +18,8 @@ import * as jose from 'jose';
 import { createHash, randomUUID } from 'node:crypto';
 import express from 'express';
 import type { Server } from 'node:http';
-import { createSdJwtVerifier } from '../../src/services/sd-jwt.js';
-import { createEudiwService, type EudiwService } from '../../src/services/eudiw.js';
+import { createSdJwtVerifier } from '../../src/services/credentials/sd-jwt.js';
+import { createEudiwService, type EudiwService } from '../../src/services/credentials/eudiw.js';
 import { verificationRouter } from '../../src/routes/verification.js';
 import { eudiwSettingAllowed } from '../../src/config/eudiw-guard.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

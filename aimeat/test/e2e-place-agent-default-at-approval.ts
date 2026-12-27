@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description On a store place (site.purchase_plan set) an agent gets the place's default words when
  *   it is approved, and every agent that exists when the plan is set gets them then, in one write
- *   (services/place-agent-scopes.ts; codebase analysis 2026-11-03, decision 8b of 2026-11-05). A token
+ *   (services/agent/place-agent-scopes.ts; codebase analysis 2026-11-03, decision 8b of 2026-11-05). A token
  *   mint copies the record and adds nothing, so a word the owner removed stays removed, and an agent
  *   used only through MCP OAuth has the words too. A node with no purchase plan changes nothing.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=place-agent-default-at-approval

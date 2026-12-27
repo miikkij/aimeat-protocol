@@ -42,7 +42,7 @@ The five registers below are drafted for the installation with the operator as c
 | Data subjects | Account holders; visitors who try to sign in (draft) | same |
 | Personal data | Account name, IP address, time, refused requests (draft) | same |
 | Source | The node, when a request is made (draft) | same |
-| Retention | [ORGANIZATION] *The draft states none. The refusal log file rotates at a size ceiling and keeps one older generation (`aimeat/src/services/auth-audit.ts`); add your log platform's retention.* | Open question below |
+| Retention | [ORGANIZATION] *The draft states none. The refusal log file rotates at a size ceiling and keeps one older generation (`aimeat/src/services/security/auth-audit.ts`); add your log platform's retention.* | Open question below |
 
 ### B3. Consent ledger
 

@@ -42,7 +42,7 @@
  */
 import type { Storage, AgentOnboardingRecord, AgentOnboardingStep, AgentRecord } from '../../storage/interface.js';
 import { checkAutoSteps, validateStep } from './internal/validator.js';
-import { calculateReadiness } from '../readiness-scorer.js';
+import { calculateReadiness } from './readiness-scorer.js';
 import { emitChange } from '../event-bus.js';
 import { recordSelfReportedPlatform } from '../agent/profile-write.js';
 import { reportIdentities } from '../agent/identities.js';

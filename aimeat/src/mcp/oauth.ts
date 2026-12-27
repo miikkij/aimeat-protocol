@@ -103,9 +103,9 @@
  *   v1.1.0 — 2026-08-10 — Both mints stamp the agent's own scopes. Omitting them meant a wildcard,
  *     so every MCP OAuth session ignored the per-tool scope filter written for exactly that surface.
  *   v1.4.0 — 2026-07-28 — /.well-known/oauth-protected-resource answers per ORIGIN
- *     (services/protected-resource.ts): an app origin names itself, its app and its declared
+ *     (services/subdomain/protected-resource.ts): an app origin names itself, its app and its declared
  *     scopes instead of the apex MCP endpoint. Apex response unchanged.
- *   v1.3.0 — 2026-07-14 — agent_auth object construction moved to services/auth-md.ts
+ *   v1.3.0 — 2026-07-14 — agent_auth object construction moved to services/node-docs/auth-md.ts
  *     (buildAgentAuthMetadata) — /auth.md embeds the same block inline, one source of truth
  *   v1.2.0 — 2026-07-14 — agent_auth carries its own `skill` field (isitagentready expects it
  *     inside the block, not only at the metadata top level)

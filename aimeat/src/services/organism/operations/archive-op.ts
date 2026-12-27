@@ -10,7 +10,7 @@
  *   answers 'member' for a principal listed among the organism's own agents, so an attached agent is
  *   refused even when its owner is the creator; the target is valid for its level; a record or space
  *   of a fenced record space is archived for an agent only through one of the extensions it names
- *   (services/fenced-space.ts); then the archive itself (services/archive.ts), the organisms change
+ *   (services/place/fenced-space.ts); then the archive itself (services/archive.ts), the organisms change
  *   event, and the organism timeline entry (services/structure/snapshot.ts).
  *
  *   The MCP tool decided the role from the owner's membership row alone and wrote no timeline entry
@@ -42,7 +42,7 @@ import type { Storage } from '../../../storage/interface.js';
 import { archiveTarget, unarchiveTarget, archiveRoleOf, archivedOwnersUnder, liveOwnersUnder, type ArchiveLevel } from '../../archive.js';
 import { validateArchiveTarget } from '../../place/archive-target.js';
 import { archiveWithinCeiling, flipWithinCeilings } from '../../memory/ceilings.js';
-import { archiveFenceTarget, fencedSpaceRefusal } from '../../fenced-space.js';
+import { archiveFenceTarget, fencedSpaceRefusal } from '../../place/fenced-space.js';
 import { releaseAppsOfOrganism } from '../../app/organism-binding/hooks.js';
 import { updateOrganismStructure } from '../../structure/snapshot.js';
 import { emitChange } from '../../event-bus.js';

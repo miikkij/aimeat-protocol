@@ -29,7 +29,7 @@
  *   WHO THE NEW VERSION NAMES. The caller that rolls back, as on any publish: a rollback through a
  *   role-'app' token names that app (`manifest.publishedByApp`, services/app/published-by-app.ts),
  *   so the owner is told when the app is another author's and the words the restored bytes add are
- *   asked at the owner's next sign-in (services/own-app-consent.ts). The stamp is never copied from
+ *   asked at the owner's next sign-in (services/app/own-app-consent.ts). The stamp is never copied from
  *   the restored version: the owner's own rollback, also one back to a version an app once
  *   published, is the owner's, exactly as the owner publishing those bytes again would be. The audit
  *   row names the app too (`detail.app`).

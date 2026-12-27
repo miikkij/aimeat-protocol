@@ -22,7 +22,7 @@
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
  *   2026-12-26 — An answer to a question asked in a group is checked as in a one-to-one thread
- *     (services/interactive-answers.ts answersRefusal; security review portion 83).
+ *     (services/message/interactive-answers.ts answersRefusal; security review portion 83).
  *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
  *     (security review, decision U3-9).
  *   2026-12-25 — A transcript is stored on the message as it is then (coherence review portion 59, C5).
@@ -73,7 +73,7 @@
  *   2026-10-21 -- Group chat: /v1/messages/groups/* is registered here (./message-groups.ts).
  *   2026-10-17 -- POST /v1/messages/as-owner is registered here (./messages-as-owner.ts).
  *   2026-10-15 -- POST /v1/messages checks interactive answers against the question they reply to
- *     (services/interactive-answers.ts): an unknown question or option, two answers to a
+ *     (services/message/interactive-answers.ts): an unknown question or option, two answers to a
  *     single-choice question, a free-text answer where none is allowed and an unanswered required
  *     question are refused with 400 INVALID_INPUT and `details.problems` (feature-list audit #123).
  *   v1.18.0 -- 2026-10-08 -- POST /v1/messages and POST /v1/messages/broadcast take ai_provenance and
@@ -161,7 +161,7 @@ import { numberQuery, singleQuery, wholeQuery } from '../middleware/single-query
 import { resolveIdentity } from '../utils/gaii.js';
 import { conversationIdFor, deliveryTargetFor, isAddressableRecipient } from '../utils/messaging.js';
 import { emitChange } from '../services/event-bus.js';
-import { deleteOwnerMessage } from '../services/direct-message-delete.js';
+import { deleteOwnerMessage } from '../services/message/direct-message-delete.js';
 import { dismissConversationNotifications } from '../services/notify.js';
 import { MessageSendSchema, BroadcastSendSchema } from '../models/message-schemas.js';
 import { sendReadReceipts } from '../services/message/delivery.js';
@@ -195,7 +195,7 @@ import { assertStoredAudioSize, countCallBeforeFiles } from '../services/ai/call
 import { readerFor, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { aiCallerOf } from './ai-policy.js';
-import { answersRefusal, type AnswersRefusal } from '../services/interactive-answers.js';
+import { answersRefusal, type AnswersRefusal } from '../services/message/interactive-answers.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
 import { withRisk } from '../services/content/risk-read.js';
 import { conversationAddress, withConversationAddress, withMessageAddresses } from '../services/message/address.js';
@@ -387,7 +387,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // the question landed in its OWNER's mailbox with recipientGhii = the agent. So resolve the mailbox via
     // deliveryTargetFor and require the question be addressed to (or owned by) the sender. The question spec
     // itself (role:'questions') is validated structurally by Zod.
-    // The answers must also fit the question (services/interactive-answers.ts, feature-list audit #123).
+    // The answers must also fit the question (services/message/interactive-answers.ts, feature-list audit #123).
     const answersRefused = await answersRefusal(storage, senderGhii, input.interactive, async q =>
       (q.recipientGhii === senderGhii || q.ownerGhii === senderGhii)
       // A question a removed agent of the same name received is not this agent's (services/agent/dm-since.ts).
@@ -837,7 +837,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   // An owner session still passes untouched: requireScope lets an owner-role principal through
   // without looking at the word, which is the same admission requireRole('owner') gave it.
   router.delete('/v1/messages/:id', requireAuth(), requireLocalSession(), requireScope('messages:delete-as-owner'), async (req, res) => {
-    // The mailbox and the emit both live in services/direct-message-delete.ts, so this door and the
+    // The mailbox and the emit both live in services/message/direct-message-delete.ts, so this door and the
     // MCP tool cannot come to different answers about whose messages are being removed.
     const id = req.params.id as string;
     const ok = await deleteOwnerMessage({ storage, config }, req.auth!, id);

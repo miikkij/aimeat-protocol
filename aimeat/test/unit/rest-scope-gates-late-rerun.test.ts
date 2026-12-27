@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The two steps that give packages:read and agent:read to the agents and ecosystem apps
- *   that existed before the 4.0.0 gates (services/rest-scope-gates-migration.ts), when the first try
+ *   that existed before the 4.0.0 gates (services/scope/rest-scope-gates-migration.ts), when the first try
  *   failed and the step runs at a later start: a principal that was made in between, whose owner chose
  *   its words from a list that names these two, does not get them. A principal from before gets them at
  *   the later run, and a first run gives them to all.
@@ -16,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import {
   AGENT_READ_GRANT_KEY, REST_SCOPE_GATES_KEY, migrateAgentReadGrantOnce, migrateRestScopeGatesOnce,
-} from '../../src/services/rest-scope-gates-migration.js';
+} from '../../src/services/scope/rest-scope-gates-migration.js';
 
 const NODE = 'late-gates';
 const OWNER = 'alice';

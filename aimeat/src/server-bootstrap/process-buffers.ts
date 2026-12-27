@@ -38,10 +38,10 @@
  *   2026-11-15 — configureSiem: security events to the organisation's monitoring (team setup T10).
  *   2026-11-04 — The running AI job service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveAiJobService (codebase analysis 2026-11-03, item D-i).
- *   2026-11-04 — The cache listener's rule moves to services/cache-invalidation.ts, where a memory
+ *   2026-11-04 — The cache listener's rule moves to services/process/cache-invalidation.ts, where a memory
  *     change only its owner reads keeps the `domain:memory` entries computed from records others read
  *     (codebase analysis 2026-11-03, item C4).
- *   2026-11-04 — flushProcessBuffers releases this process's claims in the stored outbox (services/outbox.ts;
+ *   2026-11-04 — flushProcessBuffers releases this process's claims in the stored outbox (services/webhook/outbox.ts;
  *     codebase analysis 2026-11-03, item HA 1.5).
  *   2026-11-04 — flushProcessBuffers marks the running AI jobs first, so the next start queues them again
  *     (codebase analysis 2026-11-03, item HA 1.4).
@@ -50,7 +50,7 @@
  *   2026-10-25 — The usage and tally buffers take their flush intervals from the config, and the usage
  *     settings are bound (services/usage/usage-settings.ts), so the admin Config tab reaches them.
  *   2026-10-17 — initAgentRefusals gets the listener that asks the person when a refusal opens
- *     (services/permission-ask-notice.ts).
+ *     (services/permission/permission-ask-notice.ts).
  *   2026-10-15 — flushProcessBuffers: the shutdown flush of the write buffers, moved from
  *     index-start.ts, and the agent refusal notes flushed with them (feature-list audit #30).
  *   v1.1.0 — 2026-10-02 — initScopeUse: the record of the permissions each `*` agent uses.
@@ -68,10 +68,10 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
 import { onChangeEvent } from '../services/event-bus.js';
-import { dropCachesForChange } from '../services/cache-invalidation.js';
+import { dropCachesForChange } from '../services/process/cache-invalidation.js';
 import { runAsNode } from '../utils/gaii.js';
 import { initStats } from '../services/stats.js';
-import { configureAuthAudit } from '../services/auth-audit.js';
+import { configureAuthAudit } from '../services/security/auth-audit.js';
 import { configureSiem } from '../services/node-admin/siem-export.js';
 import { startEventTargetsSync } from '../services/node-admin/event-targets/store.js';
 import { startOperatorAlertSources } from '../services/notifications/operator-alert-sources.js';
@@ -79,7 +79,7 @@ import { startNodeStateWatch } from '../services/node-admin/node-state-watch.js'
 import { configureUsageWatch } from '../services/usage-watch/watch.js';
 import { setAgentStopped } from '../services/agent/stop.js';
 import { watchAgentLifecycle } from '../services/agent/lifecycle-events.js';
-import { initTelemetryBuffer } from '../services/telemetry-buffer.js';
+import { initTelemetryBuffer } from '../services/activity/telemetry-buffer.js';
 import { initUsageBuffer } from '../services/usage/usage-buffer.js';
 import { bindUsageSettings } from '../services/usage/usage-settings.js';
 import { initWriteTallyBuffer } from '../services/data-map/write-tally-buffer.js';
@@ -93,7 +93,7 @@ import { initClassificationAudit } from '../services/classification/audit.js';
 import '../services/content/risk-read.js';
 import { registerRegulatedSource } from '../services/compliance/regulated-ai.js';
 import { initAgentRefusals } from '../services/agent/refusals.js';
-import { sendPermissionAsk } from '../services/permission-ask-notice.js';
+import { sendPermissionAsk } from '../services/permission/permission-ask-notice.js';
 import { initScopeUse } from '../services/scope/use.js';
 import { initStandingUse } from '../services/ai-standing/use.js';
 import { initServiceReadLog } from '../services/operator-services/read-log.js';
@@ -183,7 +183,7 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // The agent refusal notes: a scope refusal of an agent goes on its card and its open tasks
   // (services/agent/refusals.ts). Armed with the refusal log, before any route can refuse. A newly
   // opened refusal the person can allow with one press asks them in the bell and by email
-  // (services/permission-ask-notice.ts).
+  // (services/permission/permission-ask-notice.ts).
   initAgentRefusals(storage, (owner, agent, words, call) => sendPermissionAsk({ storage, config }, owner, agent, words, call));
 
   // Generic read-cache invalidation: translate every mutation (`emitChange(domain, ownerGaii?)`)
@@ -194,7 +194,7 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // one node can be another node, so this one runs as THIS node and cuts the owner for it. A
   // production process serves one node, so nothing there changes.
   // A memory change that only its owner reads keeps the broad `domain:memory` entries, which are
-  // computed from records other people read (services/cache-invalidation.ts; codebase analysis
+  // computed from records other people read (services/process/cache-invalidation.ts; codebase analysis
   // 2026-11-03, item C4).
   onChangeEvent((evt) => runAsNode(config.nodeId, () => dropCachesForChange(evt)));
 
@@ -214,11 +214,11 @@ export async function flushProcessBuffers(): Promise<void> {
   await nodeContext().aiJobs?.markStoppingJobs()
     .catch(err => logger.warn('process-buffers: marking the running AI jobs failed', { error: String(err) }));
   // The webhook and mail retries this process holds in the stored outbox: no further attempt here,
-  // and the claims freed so the next start resumes them when due (services/outbox.ts).
-  const { releaseOutbox } = await import('../services/outbox.js');
+  // and the claims freed so the next start resumes them when due (services/webhook/outbox.ts).
+  const { releaseOutbox } = await import('../services/webhook/outbox.js');
   await releaseOutbox()
     .catch(err => logger.warn('process-buffers: releasing the outbox failed', { error: String(err) }));
-  const { shutdownTelemetryBuffer } = await import('../services/telemetry-buffer.js');
+  const { shutdownTelemetryBuffer } = await import('../services/activity/telemetry-buffer.js');
   await shutdownTelemetryBuffer();
   const { shutdownUsageBuffer } = await import('../services/usage/usage-buffer.js');
   await shutdownUsageBuffer();

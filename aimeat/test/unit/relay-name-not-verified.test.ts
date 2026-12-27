@@ -30,7 +30,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 });
 
 import { createStorage } from '../../src/storage/storage-factory.js';
-import { noteRelay, peerRelayClaimView, relayClaimSummary } from '../../src/services/relay-claim-policy.js';
+import { noteRelay, peerRelayClaimView, relayClaimSummary } from '../../src/services/federation/relay-claim-policy.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 

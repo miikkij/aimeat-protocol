@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolveFlat } from '../../src/i18n.js';
-import { settingsExplainPiece, settingsExplainPieceIds } from '../../src/services/settings-explain.js';
+import { settingsExplainPiece, settingsExplainPieceIds } from '../../src/services/node-docs/settings-explain.js';
 
 const en = JSON.parse(readFileSync(new URL('../../locales/en.json', import.meta.url), 'utf8')) as Record<string, unknown>;
 

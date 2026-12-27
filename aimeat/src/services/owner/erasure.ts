@@ -311,7 +311,7 @@
  *     keyed by the reusable app id (secaudit2026oct26, app-builder-records-keyed-by-reusable-name-survive).
  *   2026-10-27 — Step name_bound_grants: the operator's beneficiary approval of the person, the accountant
  *     grants other owners gave them, and the agreements naming their account as the counterparty's
- *     (services/name-bound-grants-erasure.ts, secaudit2026oct26).
+ *     (services/owner/internal/name-bound-grants-erasure.ts, secaudit2026oct26).
  *   2026-10-25 — The scheduled_jobs step deletes every job whose ownerScope is the account, not only
  *     those the person made in person: a job an agent or ecosystem app made carries the maker's
  *     identity as createdBy and survived (secaudit2026oct22).
@@ -368,7 +368,7 @@ import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { acrossWorkOf, openOf, tellAcrossCancelled } from '../federation/work/cancel.js';
 import { purgeOutboxFor } from '../federation/work/outbox.js';
-import { evictAgentTelemetry } from '../telemetry-buffer.js';
+import { evictAgentTelemetry } from '../activity/telemetry-buffer.js';
 import { removeWithClassificationAudit, flushClassificationAudit } from '../classification/audit.js';
 import { holdWriteBuffersForErasure } from './internal/erasure-holds.js';
 import { eraseContentNamesOf } from '../content/names-erasure.js';
@@ -378,7 +378,7 @@ import { forgetQueueOf } from '../classification-run/queue-record.js';
 import { eraseAppMembership } from '../app/member-erasure.js';
 import { handAppsOnBeforeErasure, type LegalConsent } from '../app/transfer/erasure-apps.js';
 import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
-import { holdAppLabelsOfErasedAccount } from '../held-app-labels.js';
+import { holdAppLabelsOfErasedAccount } from '../subdomain/held-app-labels.js';
 import { erasePublicActivityOf } from '../public-activity.js';
 import type { AimeatConfig } from '../../config.js';
 import { eraseCommerceNames, tellSplitProviders, type SplitLeft } from '../../commerce/commerce-erasure.js';
@@ -394,7 +394,7 @@ import { releaseOwnerReservations } from '../install/quotas.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { appendRequest } from '../compliance/docs.js';
 import { eraseAccountFromCompliance } from '../compliance/account-erasure.js';
-import { eraseNameBoundGrants } from '../name-bound-grants-erasure.js';
+import { eraseNameBoundGrants } from './internal/name-bound-grants-erasure.js';
 import { SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
@@ -421,8 +421,8 @@ import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
 import { forgetMoves } from '../identity/move-store.js';
 import { forgetExternalMark } from '../account/external.js';
-import { forgetKeyCredentials } from '../key-credentials.js';
-import { forgetSignInAttempts } from '../password-check.js';
+import { forgetKeyCredentials } from './key-credentials.js';
+import { forgetSignInAttempts } from '../sign-in/password-check.js';
 import { erasePublicationsOf } from '../federation/publications/store.js';
 import { keepErasureNotices } from '../federation/publications/erased.js';
 import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
@@ -825,7 +825,7 @@ export async function eraseOwner(
     }, deletionLog, storage, failed);
 
     // The held addresses of those apps: held for nobody, so the next holder of the released name does
-    // not get an erased person's app origin back (services/held-app-labels.ts).
+    // not get an erased person's app origin back (services/subdomain/held-app-labels.ts).
     await step('app_addresses', async () => {
       const n = await holdAppLabelsOfErasedAccount(storage, name, logPseudonym);
       return n ? `app_addresses:${n}` : null;
@@ -965,7 +965,7 @@ export async function eraseOwner(
 
     // The operator's beneficiary approval, the accountant grants other owners gave the person, the right to open
     // apps without an operator, and the agreements naming the account as the counterparty's: kept by others,
-    // keyed by the released name (services/name-bound-grants-erasure.ts, secaudit2026oct26).
+    // keyed by the released name (services/owner/internal/name-bound-grants-erasure.ts, secaudit2026oct26).
     await step('name_bound_grants', async () => {
       const c = await eraseNameBoundGrants({ storage, config }, name);
       const n = c.approvals + c.accountantLists + c.agreements + c.functions + c.signatories + c.openers;

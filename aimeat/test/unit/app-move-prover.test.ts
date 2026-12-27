@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description change-prover probes of services/app/move-ops.ts moveAppFor and
- *   services/held-app-labels.ts forwardAppLabels, on both backends.
+ *   services/subdomain/held-app-labels.ts forwardAppLabels, on both backends.
  *   1. Two moves at once onto each other (a -> b and b -> a): at most one may succeed, and one app stays.
  *   2. A forward made by a move does not point at another owner's app after the target app is deleted
  *      and its held label is released.
@@ -22,7 +22,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { moveAppFor } from '../../src/services/app/move-ops.js';
 import { deleteOwnedApp } from '../../src/services/app/lifecycle.js';
-import { sweepHeldAppLabels } from '../../src/services/held-app-labels.js';
+import { sweepHeldAppLabels } from '../../src/services/subdomain/held-app-labels.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
 
 requirePostgresWhenAsked('app-move-prover');

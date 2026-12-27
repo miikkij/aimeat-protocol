@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The approvals a session on a personal access token gives end when that token is
- *   revoked, as a token made from a token does (services/access-token.ts revokePatAndChildren). Every
+ *   revoked, as a token made from a token does (services/owner/access-token.ts revokePatAndChildren). Every
  *   route where such a session gives a credential records the approving token's id on what it
  *   approves (`approvedByPat`):
  *   - an agent and its key: POST /v1/agents/verify, the same-owner approval of POST

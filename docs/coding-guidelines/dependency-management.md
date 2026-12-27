@@ -169,7 +169,7 @@ outside. Each entry has its reason here, and it leaves the list when a fix ships
 
 ### The one outbound call that must not use safeFetch
 
-`src/services/consul-config.ts` talks to the Consul agent with plain `fetch`, and that is deliberate:
+`src/services/config/consul-config.ts` talks to the Consul agent with plain `fetch`, and that is deliberate:
 `safeFetch` refuses private and loopback addresses unless `AIMEAT_ALLOW_PRIVATE_EGRESS` is set, and a
 Consul agent is on one in every real deployment, so routing it through there would break the feature
 for everyone who uses it. The URL is `AIMEAT_CONSUL_URL` read from config at boot, and no request,

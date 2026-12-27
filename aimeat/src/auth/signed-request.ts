@@ -30,7 +30,7 @@
  *   if (!await spendSignature(signature)) return refuse('That signature has already been used');
  * @version-history
  *   2026-12-25 — signatureSpendKey is exported: a return proof is spent under the same key
- *     (services/device-return-proof.ts; security review portion 53, F-cd67065d6a).
+ *     (services/sign-in/device-return-proof.ts; security review portion 53, F-cd67065d6a).
  *   v1.3.0 — 2026-12-14 — A spent signature is remembered for two windows from its first use, so a
  *     signature whose timestamp was ahead of the node's clock cannot be used again while it is fresh.
  *   v1.2.0 — 2026-11-08 — spendSignature spends the decoded signature bytes, not the text, so a second

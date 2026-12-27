@@ -16,7 +16,7 @@
  *
  *   NEVER FOR ITSELF. An agent of the account may answer as the person can, except a post it made.
  *
- *   THE ROUND (services/core-jobs.ts, every ten minutes) sends a queued post when there is room again,
+ *   THE ROUND (services/core-jobs/core-jobs.ts, every ten minutes) sends a queued post when there is room again,
  *   oldest first; it puts one back to the owner when the owner has to read it (first); and it closes a
  *   post whose account, permission or maker is gone.
  * @structure answerWaitingPost(deps, caller, id, answer) · answerFields(out) · sendDuePosts(deps) ·

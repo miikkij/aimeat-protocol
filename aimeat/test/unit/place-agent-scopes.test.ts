@@ -2,7 +2,7 @@
  * @file test/unit/place-agent-scopes.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A store place's default for an agent (src/services/place-agent-scopes.ts) and the split of
+ * @description A store place's default for an agent (src/services/agent/place-agent-scopes.ts) and the split of
  *   exchange:invoke out of exchange:write (src/utils/scope-coverage.ts). crew76 gave agents words on the
  *   task start floor, so every scheduled task stayed queued for the owner (guestkoey3wfwk, 2.11); Jouni
  *   chose on 2026-11-02 at 10.25 to leave those out and to split the word.
@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-11-02 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { placeAgentScopes } from '../../src/services/place-agent-scopes.js';
+import { placeAgentScopes } from '../../src/services/agent/place-agent-scopes.js';
 import { TASK_START_FLOOR, decideTaskStart, floorScopesOf } from '../../src/services/agent/task-rules.js';
 import { intersectScopes } from '../../src/auth/effective-scopes.js';
 import { scopeIsCovered } from '../../src/utils/scope-coverage.js';

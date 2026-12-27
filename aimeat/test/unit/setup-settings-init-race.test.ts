@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description POST /v1/setup/settings saved a new node id and asked for the restart while a
  *   POST /v1/setup/init sent on the running settings was still in flight. The init must not create
- *   the first account on the node id the restart is about to drop (services/setup-env.ts v1.3.0,
+ *   the first account on the node id the restart is about to drop (services/node/setup-env.ts v1.3.0,
  *   routes/setup.ts POST /v1/setup/settings; wish: ask the name and restart before the account).
  * @usage cd aimeat && pnpm exec vitest run test/unit/setup-settings-init-race.test.ts
  * @version-history
@@ -24,8 +24,8 @@ let releaseHash: () => void = () => {};
 let hashEntered: () => void = () => {};
 const hashEnteredP = new Promise<void>(r => { hashEntered = r; });
 const hashGate = new Promise<void>(r => { releaseHash = r; });
-vi.mock('../../src/services/password.js', async (orig) => {
-    const real = await orig<typeof import('../../src/services/password.js')>();
+vi.mock('../../src/services/sign-in/password.js', async (orig) => {
+    const real = await orig<typeof import('../../src/services/sign-in/password.js')>();
     return {
         ...real,
         hashPassword: async (p: string) => { hashEntered(); await hashGate; return real.hashPassword(p); },
@@ -36,7 +36,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setupRouter } from '../../src/routes/setup.js';
-import { setupCodeGateFor } from '../../src/services/setup-code.js';
+import { setupCodeGateFor } from '../../src/services/node/setup-code.js';
 import { recordEnvFileAtStart } from '../../src/config/env-file-at-start.js';
 import { setRestarter } from '../../src/services/node/lifecycle.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';

@@ -117,7 +117,7 @@ import { srcProgram, AIMEAT } from './inventory/program.js';
 import { loadFacts } from './inventory/field-reach-facts.js';
 import { captureServer, captureConnector, captureCliDispatch, type CapturedTool } from './inventory/mcp-capture.js';
 import { listRouteCapabilities } from '../src/services/invoke/route-capabilities.js';
-import { routeKey } from '../src/services/openapi-body-contract.js';
+import { routeKey } from '../src/services/node-docs/openapi-body-contract.js';
 
 const EXEMPTIONS = join(AIMEAT, 'security', 'field-reach-exemptions.json');
 const PLACEHOLDER = 'NOT YET REVIEWED';

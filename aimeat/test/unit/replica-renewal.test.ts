@@ -55,8 +55,8 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { registerMessagingRoutes } from '../../src/routes/federation-sync/messaging.js';
 import { registerRetractRoute } from '../../src/routes/federation-sync/retract.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
-import { runCleanupCycle } from '../../src/services/cache-cleanup.js';
-import { startSyncScheduler } from '../../src/services/sync-scheduler.js';
+import { runCleanupCycle } from '../../src/services/federation-sync/cache-cleanup.js';
+import { startSyncScheduler } from '../../src/services/federation-sync/sync-scheduler.js';
 
 const HOUR = 3_600_000;
 const START = Date.parse('2026-12-01T08:00:00.000Z');

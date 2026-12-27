@@ -18,7 +18,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const calls: Array<{ hook: string; ctx: Record<string, unknown> }> = [];
 let refuse = false;
 
-vi.mock('../../src/services/hooks.js', () => ({
+vi.mock('../../src/services/hooks/hooks.js', () => ({
   executeHooks: vi.fn(async (_config: unknown, _storage: unknown, hook: string, ctx: Record<string, unknown>) => {
     calls.push({ hook, ctx });
     if (hook === 'pre_owner_registration' && refuse) return { allowed: false, reason: 'Only staff may register here.' };

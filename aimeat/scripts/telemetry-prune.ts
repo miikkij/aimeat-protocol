@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: MIT
  * @description Measure and prune the raw agent telemetry store (TelemetryEvent collection /
  *   telemetry_events table). Raw telemetry is no longer written by the server (see
- *   services/telemetry-buffer.ts), so any existing rows are legacy backlog that only takes
+ *   services/activity/telemetry-buffer.ts), so any existing rows are legacy backlog that only takes
  *   up space — this script reports the size and lets you clear it or trim by age.
  *   Detects the configured storage provider from .env (sqlite). The command's name decides
  *   the action (scripts/lib/prune-mode.ts): telemetry:stats only reads and refuses a delete

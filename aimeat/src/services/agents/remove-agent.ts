@@ -75,7 +75,7 @@ import { standingWorkOf, noticeStandingWork } from '../agent/standing-work.js';
 import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
 import { confirmRemoval, dropRemovals, openRemoval, runRemoval } from '../agent/removal-entries.js';
 import type { ScheduleTurnedOff } from '../agent/stop-removed-agent.js';
-import { evictAgentTelemetry } from '../telemetry-buffer.js';
+import { evictAgentTelemetry } from '../activity/telemetry-buffer.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
 import { noteAgentRemoved } from '../operator-services/agent-removed.js';

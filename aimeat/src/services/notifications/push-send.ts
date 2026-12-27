@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One web push to one device, and what a failed one does to the device's registration.
- *   Both senders use it: a person's own devices (services/push.ts) and the devices of a personal node
- *   (services/mailbox-notification.ts).
+ *   Both senders use it: a person's own devices (services/notifications/push.ts) and the devices of a personal node
+ *   (services/personal-node/mailbox-notification.ts).
  *
  *   web-push builds, encrypts and signs the request (generateRequestDetails); the request leaves
  *   through safeFetch, so the address is checked when the socket opens, a redirect is not followed,

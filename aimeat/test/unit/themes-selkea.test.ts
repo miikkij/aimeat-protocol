@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-11-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { ratio } from '../../src/services/atelier-color.js';
+import { ratio } from '../../src/services/atelier/atelier-color.js';
 import { checkContrast } from '../../src/services/themes/internal/contrast.js';
 import { lintCss } from '../../src/services/themes/internal/css-lint.js';
 import { checkShape } from '../../src/services/themes/internal/shapes.js';

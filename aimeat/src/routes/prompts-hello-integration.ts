@@ -6,7 +6,7 @@
  *   connected agent so it completes Hello Integration, served from the node.
  *
  *   The same text the CLI prints after `aimeat connect` and writes into the skill bundle, from the
- *   same function (services/hello-integration-prompt.ts). The profile's Agents tab showed a hand
+ *   same function (services/prompts/hello-integration-prompt.ts). The profile's Agents tab showed a hand
  *   copy of it, and by 2026-09-18 that copy had fallen two versions behind: it lacked the rule
  *   that only five aimeat_onboarding_* tools exist, and the stop condition. Serving it here is
  *   what lets the page show the CLI's text, and lets a correction reach a page already open
@@ -25,7 +25,7 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success } from '../middleware/envelope.js';
 import { sendPlainText } from '../middleware/plain-text.js';
-import { buildAgentOnboardingInstruction, HELLO_INTEGRATION_TOOL_SEQUENCE } from '../services/hello-integration-prompt.js';
+import { buildAgentOnboardingInstruction, HELLO_INTEGRATION_TOOL_SEQUENCE } from '../services/prompts/hello-integration-prompt.js';
 
 export function registerHelloIntegrationPrompt(router: Router, config: AimeatConfig): void {
   // MUST be registered before /v1/prompts/:tier.

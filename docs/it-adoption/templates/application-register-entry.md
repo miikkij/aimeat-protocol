@@ -37,7 +37,7 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 | Deployment form | One Node.js 24 process on port 40050 behind your reverse proxy, which holds TLS; PostgreSQL (production) or SQLite database | [02 Architecture](../02-architecture.md), [production deployment](../../operations/production-deployment.md) |
 | Access paths | Web UI (`aimeat/public/spa.html`), REST API (`openapi.yaml`), MCP endpoint `/v1/mcp`, command line `aimeat` | `openapi.yaml`, [13 Apps, agents and endpoints](../13-apps-agents-endpoints.md) |
 | Reachable from | [ORGANIZATION] *Internal network only, VPN, or the internet.* | Set `AIMEAT_SECURITY_PROFILE` to match |
-| Sign-in | Password, emailed sign-in link, passkey, TOTP second factor; optional, each off by default: Microsoft Entra ID (OIDC), Google, Casdoor (OIDC), Finnish bank ID (FTN), and SAML 2.0 with SCIM | `aimeat/src/routes/passkeys.ts`, `aimeat/src/services/totp.ts`, `aimeat/src/config.ts` (`AIMEAT_GOOGLE_OAUTH_ENABLED`, `AIMEAT_CASDOOR_OAUTH_ENABLED`, `AIMEAT_FTN_ENABLED`, `AIMEAT_ENTRA_OAUTH_ENABLED`, `AIMEAT_SSO_ENABLED`), [organisation node sign-in](../../organisation-node-sign-in.md) |
+| Sign-in | Password, emailed sign-in link, passkey, TOTP second factor; optional, each off by default: Microsoft Entra ID (OIDC), Google, Casdoor (OIDC), Finnish bank ID (FTN), and SAML 2.0 with SCIM | `aimeat/src/routes/passkeys.ts`, `aimeat/src/services/sign-in/totp.ts`, `aimeat/src/config.ts` (`AIMEAT_GOOGLE_OAUTH_ENABLED`, `AIMEAT_CASDOOR_OAUTH_ENABLED`, `AIMEAT_FTN_ENABLED`, `AIMEAT_ENTRA_OAUTH_ENABLED`, `AIMEAT_SSO_ENABLED`), [organisation node sign-in](../../organisation-node-sign-in.md) |
 | Identity provider used | [ORGANIZATION] *As in the organisation profile, section 4.* | |
 
 ## Data content and classification
@@ -90,7 +90,7 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 | AI agents | An agent connects by device authorization: the owner approves it and picks its permissions; the owner sees and removes every agent; an agent passes on only permissions it holds | `aimeat/src/routes/agents/device-auth.ts`, `aimeat/src/services/agent/scope-add.ts`, `aimeat_agents_list` |
 | Administrator accounts | The first operator is created either in the setup wizard (`/v1/setup/wizard`, `POST /v1/setup/settings` and `POST /v1/setup/init`; on a node whose address is not loopback, with the one-time setup code from the start log) or at `POST /v1/admin/setup/register` with `AIMEAT_ADMIN_PASSWORD` (or the generated secret in the `admin-setup-secret` file, mode 0600) and the same setup code; further operators are granted on the admin page Accounts and operators | `aimeat/.env.example`, `aimeat/src/routes/setup.ts`, `aimeat/src/routes/admin/setup-register.ts`, `aimeat/src/services/node-admin/setup-secret.ts` |
 | Named administrators | [ORGANIZATION] *Names of everyone with the operator role, and of everyone with shell or database access.* | Operator role and host access are separate trust boundaries ([threat model](../../security/threat-model.md)) |
-| Second factor for administrators | [ORGANIZATION] *Your rule.* The hardening guide asks for two-step sign-in on operator accounts; `AIMEAT_TWO_STEP_REQUIRED=operators` makes the node enforce it | [09 Hardening guide](../09-hardening-guide.md#2-identity-and-sign-in), `aimeat/src/services/sign-in-policy.ts` |
+| Second factor for administrators | [ORGANIZATION] *Your rule.* The hardening guide asks for two-step sign-in on operator accounts; `AIMEAT_TWO_STEP_REQUIRED=operators` makes the node enforce it | [09 Hardening guide](../09-hardening-guide.md#2-identity-and-sign-in), `aimeat/src/services/sign-in/sign-in-policy.ts` |
 | Access review | [ORGANIZATION] *Interval and who reviews operators, agents and SSO connections.* | `aimeat_admin_agents`, `aimeat_admin_sso_list` |
 
 ## Server management and updates
@@ -104,6 +104,6 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 | Operating system patching | [ORGANIZATION] *Patch process and interval.* | Not part of AIMEAT |
 | Database patching | [ORGANIZATION] *Patch process for PostgreSQL.* | Not part of AIMEAT |
 | Node.js runtime patching | [ORGANIZATION] *Who updates Node.js within the 24 line.* | `aimeat/package.json` (`engines`) |
-| Logs | Application log level `AIMEAT_LOG_LEVEL`; refused requests in a rotating refusal log; metrics at `/v1/metrics` when switched on | `aimeat/src/services/auth-audit.ts`, [observability guide](../../../aimeat/docs/observability-guide.md), [10 Logging and monitoring](../10-logging-monitoring.md) |
+| Logs | Application log level `AIMEAT_LOG_LEVEL`; refused requests in a rotating refusal log; metrics at `/v1/metrics` when switched on | `aimeat/src/services/security/auth-audit.ts`, [observability guide](../../../aimeat/docs/observability-guide.md), [10 Logging and monitoring](../10-logging-monitoring.md) |
 | Log forwarding | [ORGANIZATION] *SIEM or log platform, and retention.* | |
 | Exit plan | Data leaves through account exports and a database dump | [17 Exit plan](../17-exit-plan.md) |

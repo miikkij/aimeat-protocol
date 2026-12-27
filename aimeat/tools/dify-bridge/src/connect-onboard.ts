@@ -14,7 +14,7 @@
  *   The token and the agent's private key of the approval are kept in AIMEAT_DIFY_HOME (default
  *   <cwd>/.aimeat-dify) as <agent>@<owner>.token and .key at 0600. A later run signs its device
  *   request with that key (`proof`), so the owner sees the agent coming back and not a new device
- *   taking it over (src/services/device-return-proof.ts). No stored token is sent with the device
+ *   taking it over (src/services/sign-in/device-return-proof.ts). No stored token is sent with the device
  *   request: the node refuses a dead one. Beside them, <agent>@<owner>.node records the origin of the
  *   node that gave the key and that node's id; the key signs only toward that origin.
  * @version-history
@@ -34,7 +34,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sign } from '../../../src/auth/keypair.js';
-import { returnProofMessageV2 } from '../../../src/services/device-return-proof.js';
+import { returnProofMessageV2 } from '../../../src/services/sign-in/device-return-proof.js';
 
 const env = (k: string, d = ''): string => process.env[k] ?? d;
 const BASE = env('AIMEAT_BASE_URL', 'http://127.0.0.1:40050').replace(/\/+$/, '');

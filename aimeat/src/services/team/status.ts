@@ -43,7 +43,7 @@
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { agentBarred } from '../place/agent-access.js';
-import { presence } from '../presence.js';
+import { presence } from '../contact/presence.js';
 import { isOrganismOwner, organismOwners } from '../place/owners.js';
 import { leadInvitationHolds } from './leads.js';
 import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from './record.js';

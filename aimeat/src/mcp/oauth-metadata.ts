@@ -23,8 +23,8 @@
 import { type Request, type Response, type Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { buildAgentAuthMetadata } from '../services/auth-md.js';
-import { buildProtectedResourceMetadata, mcpResourceMetadata, MCP_RESOURCE_METADATA_PATH } from '../services/protected-resource.js';
+import { buildAgentAuthMetadata } from '../services/node-docs/auth-md.js';
+import { buildProtectedResourceMetadata, mcpResourceMetadata, MCP_RESOURCE_METADATA_PATH } from '../services/subdomain/protected-resource.js';
 import { TOKEN_ENDPOINT_AUTH_METHODS } from './oauth-client-auth.js';
 import { isV2Role, V2_ROLES } from '../tool-catalog/surfaces.js';
 import { error } from '../middleware/envelope.js';
@@ -39,7 +39,7 @@ export function registerOAuthMetadataRoutes(router: Router, config: AimeatConfig
     // MCP clients discover this URL from the WWW-Authenticate header on 401 responses.
     // It tells them WHERE the authorization server is and WHAT scopes are needed.
     //
-    // Answered PER ORIGIN (services/protected-resource.ts). The apex keeps the document it has
+    // Answered PER ORIGIN (services/subdomain/protected-resource.ts). The apex keeps the document it has
     // always served; an app origin (`<sub>.apps.<apex>`) and a portfolio origin describe
     // themselves, because each is a distinct protected resource with its own grant and scopes.
     // Serving the apex's identifier there was a wrong answer: RFC 9728 §3.3 has the client reject
@@ -80,7 +80,7 @@ export function registerOAuthMetadataRoutes(router: Router, config: AimeatConfig
     // machine-readable summary of how agents get identities on THIS node — the RFC 8628 device
     // flow (register → owner approval → claim), the Ed25519 re-auth token endpoint, revocation,
     // and the three identity types (GHII/GAII/GEAI) with their registration entry points.
-    // Keep in sync with services/auth-md.ts, which narrates the same flow.
+    // Keep in sync with services/node-docs/auth-md.ts, which narrates the same flow.
     router.get('/.well-known/oauth-authorization-server', (_req: Request, res: Response) => {
         const baseUrl = config.baseUrl;
         // Read on every request: the setting is changed at run time, and a client must not be told

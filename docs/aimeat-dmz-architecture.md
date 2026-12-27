@@ -18,4 +18,4 @@
 | Who may reach what, and the boundary between owners and between nodes | [IT adoption 07 Security](it-adoption/07-security.md#the-security-model-in-brief), and its [federation default state](it-adoption/07-security.md#federation-default-state) |
 | Which data the node keeps, how it is classified, and what leaves the node | [IT adoption 05 Data protection](it-adoption/05-data-protection.md#where-the-data-is-and-what-leaves) |
 | What is sent between nodes, and what federation does not copy | [IT adoption 18 Scope and deployment patterns](it-adoption/18-scope-and-deployment-patterns.md#many-nodes) and the [federation guide](operations/federation.md) |
-| The code | consent: `aimeat/src/services/consent.ts`; visibility words and zones: `aimeat/src/utils/visibility-words.ts`; consent reach: `aimeat/src/utils/consent-reach.ts`; catalogue sync to peers: `aimeat/src/services/catalogue-sync.ts` |
+| The code | consent: `aimeat/src/services/consent/consent.ts`; visibility words and zones: `aimeat/src/utils/visibility-words.ts`; consent reach: `aimeat/src/utils/consent-reach.ts`; catalogue sync to peers: `aimeat/src/services/federation-sync/catalogue-sync.ts` |

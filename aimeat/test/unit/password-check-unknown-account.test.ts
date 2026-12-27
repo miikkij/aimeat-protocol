@@ -27,8 +27,8 @@ vi.mock('node:crypto', async (importOriginal) => {
 
 import { scryptSync } from 'node:crypto';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { checkSignInPassword } from '../../src/services/password-check.js';
-import { hashPassword } from '../../src/services/password.js';
+import { checkSignInPassword } from '../../src/services/sign-in/password-check.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 
 const NODE = 'aimeat-local-001-dev';

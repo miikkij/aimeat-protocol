@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The "build it with you" tools on the CLI dispatch (`/local/call/<tool>`) and the
  *   connector MCP: a thin REST proxy over /v1/build-with-you/*, so the node decides everything
- *   (services/builder/with-you.ts, services/place-trail.ts).
+ *   (services/builder/with-you.ts, services/activity/place-trail.ts).
  * @version-history
  *   v1.3.0 — 2026-12-05 — aimeat_trail_list with `export` reaches the approvals export routes, with
  *     reach, organism_id and lang (routes/owners/approvals-export.ts).

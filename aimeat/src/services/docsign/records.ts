@@ -22,7 +22,7 @@
  *   - Look up by hash: anyone. It shows the signatures given, never who has yet to sign.
  *
  *   STORAGE. Records sit in the reserved `sys:docsign` namespace, which no principal-writable path
- *   reaches (services/attestation.ts gives the reasoning): request-store.ts holds the keys, the
+ *   reaches (services/attestation/attestation.ts gives the reasoning): request-store.ts holds the keys, the
  *   indexes and changeRequest, which writes a request only on the version it was read at. Every check
  *   that allows a change stands inside the change, because it runs again when another process wrote
  *   the request meanwhile. The public lookup by hash is public-lookup.ts.

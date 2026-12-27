@@ -10,7 +10,7 @@
  *   - WorkspaceOpsDeps / WorkspaceOpsCaller / workspaceCallerOf() — who is asking
  *   - WorkspaceOpRefusal / WorkspaceOpResult / refuse() — the verdict
  *   - denyReason() / memberRoleOf() — membership and the role for the meta.* rule
- *   - fencedOpRefusal() — the fenced-space rule (services/fenced-space.ts) as an operation's refusal
+ *   - fencedOpRefusal() — the fenced-space rule (services/place/fenced-space.ts) as an operation's refusal
  * @usage
  *   const caller = workspaceCallerOf({ principal: agentGaii, ownerName, roles: ['agent'] }, config);
  *   const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
@@ -33,7 +33,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { parseGAII } from '../../utils/gaii.js';
-import { fencedSpaceRefusal, type FenceTarget } from '../fenced-space.js';
+import { fencedSpaceRefusal, type FenceTarget } from '../place/fenced-space.js';
 import { memberRoleOf as organismMemberRoleOf } from './share.js';
 
 export interface WorkspaceOpsDeps { storage: Storage; config: AimeatConfig }
@@ -54,7 +54,7 @@ export interface WorkspaceOpsCaller {
      * The session's own scope words, as the token carries them. Two rules read them: a provenance
      * declaration needs provenance:write there as well as on the grant, and a session that covers
      * `organism:direct` writes a record space that names extensions directly
-     * (services/fenced-space.ts). Every code path hands them over, the extension sandbox included
+     * (services/place/fenced-space.ts). Every code path hands them over, the extension sandbox included
      * (its writes carry the node's own provenance stamp, so the first rule is not asked there). A
      * caller built without them is read as not holding `organism:direct`.
      */
@@ -62,7 +62,7 @@ export interface WorkspaceOpsCaller {
     /**
      * `installer/name` of the extension whose action makes the call, lower-cased. Set only by
      * services/extension/internal/workspace.ts: it is what lets a caller that is not a person write a
-     * record space that names the extension (services/fenced-space.ts).
+     * record space that names the extension (services/place/fenced-space.ts).
      */
     extension?: string;
 }
@@ -118,7 +118,7 @@ export async function memberRoleOf(storage: Storage, caller: WorkspaceOpsCaller,
 }
 
 /**
- * The fenced-space rule (services/fenced-space.ts) as an operation's refusal, or null. The
+ * The fenced-space rule (services/place/fenced-space.ts) as an operation's refusal, or null. The
  * operations here ask it themselves because none of them hands the record's real key to the
  * organism namespace rule: the draft write asks that rule with a stand-in key, and a publish, a
  * reopen and a delete do not ask it at all.

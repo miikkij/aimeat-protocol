@@ -25,7 +25,7 @@
  *     which the invoke handler lays over the caller's input; of the held products, one whose fixed
  *     fields the input already matches is settled first. The raw route ran the caller's input
  *     whatever the settled product fixed (pitfall review 2026-12-16, group A item 2).
- *   2026-11-20 — The gated app's carry plan is read through resolveGatedAppRef (services/members-only.ts),
+ *   2026-11-20 — The gated app's carry plan is read through resolveGatedAppRef (services/extension-access/members-only.ts),
  *     and the x-aimeat-app-tool header takes the app named without `.html`.
  *   2026-11-04 — Moved unchanged from routes/extensions/ with the five modules it reads, so the MCP
  *     tool and the services take the paywall from a service (codebase analysis 2026-11-03, item D-f).
@@ -58,7 +58,7 @@
  *     when the script throws.
  *   v1.9.1 — 2026-10-09 — The SETTLEMENT_FAILED sentence ("you were not charged") passes the 500 text
  *     filter through keepErrorMessage (middleware/internal-error-text.ts; secrets audit d4).
- *   v1.9.0 — 2026-10-01 — The members-only question is services/members-only.ts, asked by every route
+ *   v1.9.0 — 2026-10-01 — The members-only question is services/extension-access/members-only.ts, asked by every route
  *     that charges before it charges, and asked here again on a call settled upstream: the internal
  *     pass used to return before step 1.5, so a non-member who paid through the checkout or an
  *     app-tool was charged and served. A refusal there throws in invokeCapability and the settling
@@ -96,7 +96,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { ExtensionRecord } from '../../storage/interface.js';
 import { error } from '../../middleware/envelope.js';
 import { paymentChallenge } from '../../commerce/x402.js';
-import { checkExtPayToken, consumeExtPayToken, accrueTokenShare } from '../ext-pay-token.js';
+import { checkExtPayToken, consumeExtPayToken, accrueTokenShare } from './ext-pay-token.js';
 import type { DynamicDesignation } from '../../commerce/beneficiary-split.js';
 import { settleViaEntitlement, settleMeteredCoordinate } from './internal/entitlement-gate.js';
 import { getCarryPlan } from '../app/members.js';
@@ -109,9 +109,9 @@ import { listInterfaceVersions } from '../app/tool-interfaces.js';
 import { appSpendRefusal } from '../metered/access.js';
 import { respondMeteredRefusal } from './metered-response.js';
 import { burnPacingToll, refusePacingShortfall, resolvePacingToll } from './pacing.js';
-import { resolveGatedAppRef } from '../members-only.js';
+import { resolveGatedAppRef } from './members-only.js';
 import { appFilenameCandidates } from '../app/app-ref.js';
-import { membersOnlyRefusal, MEMBERS_ONLY_MESSAGE } from '../members-only.js';
+import { membersOnlyRefusal, MEMBERS_ONLY_MESSAGE } from './members-only.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { findBackingCapability, findExtension } from '../component/address.js';
@@ -366,7 +366,7 @@ export async function enforcePaywall(args: {
   const upstream = presented ? await coveringPass(storage, config.nodeId, ext, action, presented) : null;
   if (upstream?.kind === 'settled') {
     // The route that settled is meant to have asked the members-only question before it charged
-    // (services/members-only.ts). Asked again here as the second line: a refusal now throws inside
+    // (services/extension-access/members-only.ts). Asked again here as the second line: a refusal now throws inside
     // invokeCapability, and every route that settles refunds on a throw, so a route that forgot to
     // ask still cannot keep the money of somebody the app does not serve.
     const shut = await membersOnlyRefusal(storage, ext, callerGaii);

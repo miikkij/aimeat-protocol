@@ -41,7 +41,7 @@ vi.mock('../../src/utils/logger.js', () => ({
     logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 vi.mock('../../src/services/stats.js', () => ({ getStats: () => null }));
-vi.mock('../../src/services/prometheus.js', () => ({ getPromMetrics: () => null }));
+vi.mock('../../src/services/telemetry/prometheus.js', () => ({ getPromMetrics: () => null }));
 
 import { generateKeyPair, type KeyPair } from '../../src/auth/keypair.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -168,7 +168,7 @@ describe('a revoked token is refused by what it is, not by how its bytes are spe
 
 describe('a credential counts only while the account it acts for holds its name', () => {
     type Middleware = typeof import('../../src/auth/middleware.js');
-    type Pats = typeof import('../../src/services/access-token.js');
+    type Pats = typeof import('../../src/services/owner/access-token.js');
     type OwnerSessions = typeof import('../../src/services/owner/session.js');
 
     /** The owners, app grants, ecosystem apps and revoked sessions in miniature. */
@@ -200,7 +200,7 @@ describe('a credential counts only while the account it acts for holds its name'
         j.initRevocationStorage(accounts);
         mw = await import('../../src/auth/middleware.js');
         mw.initSessionAuth(accounts, { nodeId: NODE } as AimeatConfig);
-        pats = await import('../../src/services/access-token.js');
+        pats = await import('../../src/services/owner/access-token.js');
         sessions = await import('../../src/services/owner/session.js');
     });
 

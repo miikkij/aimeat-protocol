@@ -64,7 +64,7 @@
  *     this node's answer (a 401 that read as the caller's own session ending), and the MCP tool
  *     answered "routed" whatever came back (QA audit F14b-01, F18-01).
  *   v1.5.0 — 2026-09-26 — Work for a provider on another node checks the node's address first, then
- *     takes the 1-morsel routing fee as the call goes out (routingFee, services/morsel.ts). The fee
+ *     takes the 1-morsel routing fee as the call goes out (routingFee, services/morsel/morsel.ts). The fee
  *     goes back when the node cannot be reached or answers with an error (secaudit 2026-09, R4 6).
  *   v1.4.3 — 2026-09-26 — createWorkItem refuses INVALID_INPUT (400) when provider_gaii is not a full
  *     identity (a GHII, a GAII or a GEAI), for every work endpoint and MCP tool (secaudit 2026-09, R4 5).
@@ -98,18 +98,18 @@
 import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { MailboxNotificationService } from '../services/mailbox-notification.js';
+import type { MailboxNotificationService } from '../services/personal-node/mailbox-notification.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
 import { isOwnerInPerson, mayActOnAgent, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
 import { success, error } from '../middleware/envelope.js';
-import { presentWorkCost } from '../services/morsel.js';
+import { presentWorkCost } from '../services/morsel/morsel.js';
 import { createWorkTabService } from '../services/db/work-tab-db-service.js';
 import { WorkRequestSchema, WorkBatchSchema, WorkDeliverySchema, WorkRatingSchema, validateBody } from '../models/schemas.js';
 import type { PeerInfo } from '../services/federation.js';
 import { emitChange } from '../services/event-bus.js';
 import { createWorkItem } from '../services/work/create-work-item.js';
 import { acceptWork, deliverWork, fireWebhook, type ActsForParty } from '../services/work/lifecycle.js';
-import { refreshTrustScore } from '../services/trust.js';
+import { refreshTrustScore } from '../services/trust/trust.js';
 import { identitiesActingFor } from '../services/db/owner-identity.js';
 import { knownWork, workNotFound } from '../services/work/known-to.js';
 import { listPendingWork } from '../services/work/work-inbox.js';
@@ -424,7 +424,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
     // transaction as the refund, and only the call that moved it refunds: the status was read, the
     // escrow returned and the status written apart, so two concurrent rejects returned the escrow
     // twice (secaudit2026oct22, work-status-transition-without-cas).
-    const { returnEscrow } = await import('../services/morsel.js');
+    const { returnEscrow } = await import('../services/morsel/morsel.js');
     const updated = await storage.transaction(async () => {
       if (!await storage.transitionWorkStatus(tc, ['pending'], 'cancelled', new Date().toISOString())) return null;
       await returnEscrow(storage, work);

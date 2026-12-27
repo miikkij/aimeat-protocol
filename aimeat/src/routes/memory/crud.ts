@@ -13,7 +13,7 @@
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
  *   2026-12-22 — The listing and the search show a notice of a direct message without the message to a
  *     caller who may not read the owner's messages (security review portion 32, F-70a23f8c4b).
- *   2026-12-22 — POST's rule on `agent` is namedAgentTarget (services/write-target.ts), which PUT and DELETE
+ *   2026-12-22 — POST's rule on `agent` is namedAgentTarget (services/record/write-target.ts), which PUT and DELETE
  *     of /v1/memory/:key ask too; same answers.
  *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
  *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
@@ -114,7 +114,7 @@ import { cached, TTL } from '../../services/cache.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { ecoMayWriteKey } from '../../services/ecosystem/access.js';
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
-import { namedAgentTarget, resolveWriteTarget } from '../../services/write-target.js';
+import { namedAgentTarget, resolveWriteTarget } from '../../services/record/write-target.js';
 import { resolveIdentity, isForeignPrincipal, isOwnerInPerson, localAccountName } from '../../utils/gaii.js';
 import { exchangeOutcome } from '../../services/exchange/projection.js';
 import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone, MEMORY_LIST_MAX_LIMIT } from './shared.js';
@@ -175,7 +175,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const ownerScopeWrite = (req.body ?? {}).owner_scope === true;
 
     // Owner sessions use GHII identity (owner@nodeId) for memory storage. An agent lands under its
-    // own GAII unless it asked for the owner namespace AND holds the scope (see services/write-target.ts).
+    // own GAII unless it asked for the owner namespace AND holds the scope (see services/record/write-target.ts).
     const target = resolveWriteTarget(req, config, ownerScopeWrite);
     if ('deny' in target) {
       // An agent refused memory:write-as-owner gets the one-press address as auth/deny.ts hands it.

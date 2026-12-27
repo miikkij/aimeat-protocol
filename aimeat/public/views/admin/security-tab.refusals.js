@@ -5,7 +5,7 @@
  * @description Section 02 of the admin Security page: who was turned away. The refusal log read as
  *   a story first (by door, by source, by credential, and the one fingerprint that keeps coming
  *   back), then the filters, then the lines themselves, newest first. The groupings come from the
- *   server (services/security-overview.ts, the last 24 hours); the filters and the search run over
+ *   server (services/security/security-overview.ts, the last 24 hours); the filters and the search run over
  *   the lines already fetched, and "Show the next 200" asks the refusals door for a longer tail.
  * @structure credentialWord · whenText · matches · RefusalsSection
  * @version-history

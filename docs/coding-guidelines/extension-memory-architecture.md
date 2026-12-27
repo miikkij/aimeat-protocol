@@ -325,7 +325,7 @@ Six rules, and each one closes a way the value could leak back:
   is refused with `SECRET_HOST`, and tells every operator (and an installing account) once per
   secret and host; the operator approves by adding the host to `allow_hosts`
   (`PATCH /v1/extensions/:name/config` or `aimeat_extension_config_set`), and the same use then
-  works for every account (`src/services/shared-secret-ask.ts`; secaudit2026oct22, Jouni, 2026-10-24).
+  works for every account (`src/services/extension/internal/shared-secret-ask.ts`; secaudit2026oct22, Jouni, 2026-10-24).
 - **Every refused first use asks the owner.** It files a question on the secret, rings the bell
   with an Allow button, and names `/v1/secret-allow?secret=&extension=&host=` in the `SECRET_HOST`
   text. The owner, signed in, allows that extension (installed by that account) to send that secret

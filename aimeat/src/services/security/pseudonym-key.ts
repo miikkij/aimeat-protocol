@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The server's pseudonym key: 32 random bytes in the record `compliance.pseudonym-key` of
  *   system@<node>, made on first use. Whatever turns a name or a value into an id that does not say whose
- *   it is hashes it under this key: the stand-ins of protect mode (classification/pseudonymise.ts), a kept
+ *   it is hashes it under this key: the stand-ins of protect mode (classification/internal/pseudonymise.ts), a kept
  *   account name, the notice that counts an account's refused uploads. It never leaves this server.
  *
  *   A LEAF. It imports no service folder, because security-incident.ts needs the key and the
@@ -12,7 +12,7 @@
  * @structure pseudonymKey(storage, nodeId) · resetPseudonymKey()
  * @usage const key = await pseudonymKey(storage, config.nodeId);
  * @version-history
- *   v1.0.0 — 2026-12-27 — Moved out of classification/pseudonymise.ts, unchanged.
+ *   v1.0.0 — 2026-12-27 — Moved out of classification/internal/pseudonymise.ts, unchanged.
  */
 import { randomBytes } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';

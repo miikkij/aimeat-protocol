@@ -113,7 +113,7 @@ try {
     });
 
     // The first account of a public node needs the one-time setup code the start log printed
-    // (services/setup-code.ts; Jouni, 2026-10-16).
+    // (services/node/setup-code.ts; Jouni, 2026-10-16).
     const setupCode = /Setup code: ([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(log)?.[1] ?? '';
 
     await test('the first registration without the setup code is refused', async () => {

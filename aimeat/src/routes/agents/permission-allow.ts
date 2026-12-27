@@ -8,7 +8,7 @@
  *
  *   WHY. An agent that lacks a permission hands its person one address (services/permission-ask.ts)
  *   instead of the name of a permission she cannot act on. Behind the address is one question and one
- *   press. The bell's Allow button (services/permission-ask-notice.ts) calls the same POST.
+ *   press. The bell's Allow button (services/permission/permission-ask-notice.ts) calls the same POST.
  *
  *   WHO. The owner in person, and nothing acting in their name: an agent that could press Allow would
  *   give itself permissions, which PATCH /v1/agents/:name/scopes refuses for the same reason
@@ -52,7 +52,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { scopeIsCovered, exceedsCeiling } from '../../utils/scope-coverage.js';
 import { isOneClickWord, agentPageUrl } from '../../services/permission-ask.js';
 import { announceScopes } from './announce-scopes.js';
-import { tellPermissionAnswer, closePermissionAsk } from '../../services/permission-ask-notice.js';
+import { tellPermissionAnswer, closePermissionAsk } from '../../services/permission/permission-ask-notice.js';
 import { readAgentAccess } from '../../services/agent/refusals.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
@@ -174,7 +174,7 @@ export function registerPermissionAllowRoutes(router: Router, config: AimeatConf
     }
     announceScopes(updated.gaii);
     emitChange('agents');
-    // The agent hears the answer, not only its token (services/approval-standard.ts).
+    // The agent hears the answer, not only its token (services/permission/approval-standard.ts).
     await tellPermissionAnswer({ storage, config }, updated, added, 'allowed', by);
     await closePermissionAsk({ storage, config }, updated, words, 'allowed', by);
     res.json(success(config.nodeId, { ...(await view(updated, words)), added }));

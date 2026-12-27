@@ -104,7 +104,7 @@ import type { SellableRef } from './sellable-resolvers.js';
 import { CommerceError } from './errors.js';
 import { expectedPriceOf, linePriceChanged } from './expected-price.js';
 import { requireSellerOpen } from './seller-open.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
+import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { isMoneyCurrency, percentFee, MONEY_CURRENCIES } from './money.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { logger } from '../utils/logger.js';

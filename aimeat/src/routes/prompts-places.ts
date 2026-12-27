@@ -5,7 +5,7 @@
  * @description GET /v1/prompts/places/sections and /sections/:id — where things are on this node's
  *   own pages (Settings & Controls and the admin pages), the HTTP half of
  *   aimeat_handbook_get { tier: "places" | "places/admin" }. The connector's MCP tool and the CLI
- *   dispatch call these; the node's own MCP tool reads the same service (services/places.ts), so
+ *   dispatch call these; the node's own MCP tool reads the same service (services/node-docs/places.ts), so
  *   the doors cannot answer differently. Public, like the page code that holds the same menus.
  * @structure registerPlacesPrompt(router, config)
  * @usage registerPlacesPrompt(router, config);   // BEFORE /v1/prompts/:tier
@@ -16,7 +16,7 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success, error } from '../middleware/envelope.js';
 import { sendPlainText } from '../middleware/plain-text.js';
-import { placesParts, placesPiece, placesPieceIds } from '../services/places.js';
+import { placesParts, placesPiece, placesPieceIds } from '../services/node-docs/places.js';
 
 export function registerPlacesPrompt(router: Router, config: AimeatConfig): void {
   router.get('/v1/prompts/places/sections', (_req, res) => {

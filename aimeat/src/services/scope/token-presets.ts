@@ -15,7 +15,7 @@
  *   are the Agents page's presets of the same names (SCOPE_TEMPLATES.readonly and .standard in
  *   public/views/profile/agents/scope-model.js); test/unit/token-presets.test.ts holds the two lists
  *   equal. `test-app` is what an agent driving an app it built uses: it reads, and writes in its own
- *   space (an agent's write lands under its own identity, services/write-target.ts).
+ *   space (an agent's write lands under its own identity, services/record/write-target.ts).
  *
  *   THE LIST. Every word of the scope vocabulary (utils/scope-vocabulary.ts) the node's ceiling for
  *   agents (config.maxAgentScopes) allows, grouped by family in the vocabulary's order. The words of

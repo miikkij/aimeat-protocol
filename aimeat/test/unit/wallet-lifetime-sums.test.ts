@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { lifetimeOf, lifetimeFromTypeSums } from '../../src/services/wallet-stats.js';
+import { lifetimeOf, lifetimeFromTypeSums } from '../../src/services/wallet/wallet-stats.js';
 
 const NODE = 'wallet-node';
 const ALICE = `alice@${NODE}`;

@@ -17,7 +17,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
-import { readCallTiming } from '../../src/services/call-timing.js';
+import { readCallTiming } from '../../src/services/telemetry/call-timing.js';
 
 type ToolResult = { content: { type: string; text: string }[]; isError?: boolean };
 type Handler = (args: Record<string, unknown>) => Promise<ToolResult>;

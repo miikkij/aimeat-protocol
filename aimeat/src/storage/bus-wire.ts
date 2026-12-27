@@ -6,7 +6,7 @@
  *   node on one database (Storage.busWire). PostgreSQL gives one over LISTEN/NOTIFY
  *   (providers/postgres-kysely/bus-wire.ts); a provider with one process per database (SQLite) gives
  *   none, and the bus stays in its process. The wire moves text and knows nothing of events: the relay
- *   (services/bus-relay.ts) writes and reads the messages.
+ *   (services/process/bus-relay.ts) writes and reads the messages.
  * @structure BUS_WIRE_PAYLOAD_BYTES · BusWireHandlers · BusWire
  * @usage const wire = storage.busWire?.(); if (wire) await wire.listen({ message, reconnected });
  * @version-history

@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { runCleanupCycle } from '../../src/services/cache-cleanup.js';
+import { runCleanupCycle } from '../../src/services/federation-sync/cache-cleanup.js';
 import { storePeerCatalogue } from '../../src/services/federation/peer-actions.js';
 
 const config = { nodeId: 'aimeat-unit-sweep', genesisMemoryCacheTtlHours: 168, depeeringGracePeriodHours: 72 } as AimeatConfig;

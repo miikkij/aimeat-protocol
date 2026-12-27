@@ -70,7 +70,7 @@
  *   v1.0.0 -- 2026-05-22 -- Initial creation for Agent Dashboard Phase 3
  */
 
-import { enrichThreadTitles } from '../services/thread-titles.js';
+import { enrichThreadTitles } from '../services/task/thread-titles.js';
 import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentMessageRecord } from '../storage/interface.js';

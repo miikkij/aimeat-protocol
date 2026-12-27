@@ -62,7 +62,7 @@
  *   v1.8.0 - 2026-10-22 - The `ecosystem` case refuses another account's capability unless the
  *     caller's outside app declared the action and the account holder allowed it once with one press
  *     (ECOSYSTEM_CAPABILITY_NEEDS_APPROVAL with the address, ECOSYSTEM_CAPABILITY_NOT_YOURS,
- *     ECO_APP_NOT_FOUND; services/eco-capability-approvals.ts). The registrant chose the action and,
+ *     ECO_APP_NOT_FOUND; services/ecosystem/eco-capability-approvals.ts). The registrant chose the action and,
  *     through lockedInput, the arguments the caller's own app ran as the caller (secaudit 2026-10,
  *     capability-invoke.ts:ecosystem-source:app-slug-resolved-in-caller-reach). Own use unchanged.
  *   v1.7.0 - 2026-10-20 - The `mcp` case refuses a capability of ANOTHER owner unless the publisher
@@ -108,8 +108,8 @@ import { requireUsableServer } from '../mcp-client/registry.js';
 import { callRemoteTool, statusForRemoteRefusal } from '../mcp-client/invoke.js';
 import { verifyJWT } from '../../auth/jwt.js';
 import { callAuthority, withCurrentScopes } from '../../auth/effective-scopes.js';
-import { resolvePat, PAT_PREFIX } from '../access-token.js';
-import { ecosystemCallRefusal } from '../eco-capability-approvals.js';
+import { resolvePat, PAT_PREFIX } from '../owner/access-token.js';
+import { ecosystemCallRefusal } from '../ecosystem/eco-capability-approvals.js';
 import { personalSignInCapabilityRefusal } from '../mcp-client/capability-consent.js';
 import { takesPersonalSignIn } from '../../models/mcp-server-schemas.js';
 import { splitExtensionRef } from './extension-ref.js';
@@ -534,7 +534,7 @@ export async function invokeCapability(
       // allow. Another account's capability chose both and the caller's app ran them as the caller
       // (secaudit 2026-10, capability-invoke.ts:ecosystem-source:app-slug-resolved-in-caller-reach).
       // It now runs only for an action the app declared and after the account holder allowed it once
-      // with one press; the account's own capability is unchanged (services/eco-capability-approvals.ts).
+      // with one press; the account's own capability is unchanged (services/ecosystem/eco-capability-approvals.ts).
       const refusal = await ecosystemCallRefusal({ storage, config }, { capability, app, action: capId, callerGhii, input });
       if (refusal) throw Object.assign(new Error(refusal.message), refusal);
       const owner = localAccountName(callerGhii);

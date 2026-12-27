@@ -50,10 +50,10 @@
  *   2026-11-01 — /v1/privacy, /v1/terms and /v1/connect with `?lang=<a language the node ships>` go to
  *     that language's own path (302); the English page was served (crew45 check).
  *   2026-10-31 — The privacy page's {{aiRegionNotice}}: where the node's OpenRouter key has a request
- *     processed (services/privacy-ai-region.ts).
+ *     processed (services/ai/privacy-ai-region.ts).
  *   2026-10-22 — /v1/eco-capability-allow joins the SPA routes: the owner allows another account's
  *     capability to run one action of their outside app (views/eco-capability-allow.js,
- *     services/eco-capability-approvals.ts).
+ *     services/ecosystem/eco-capability-approvals.ts).
  *   2026-10-18 — /v1/app-open joins the SPA routes: the page that opens an app, a welcome page or a company front page needing a sign-in.
  *   2026-10-18 — /v1/portfolio/:username gives a page that is not open to anyone the generic head (V3.10).
  *   2026-10-11 — GET /v1/build also says which commit runs, when the process started and whether
@@ -137,7 +137,7 @@ import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth } from '../auth/middleware.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
-import { PROMPT_SEEDS } from '../services/prompt-defaults.js';
+import { PROMPT_SEEDS } from '../services/prompt-defaults/prompt-defaults.js';
 import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
 // i18n imports removed — SPA handles translations client-side
 import { buildStandaloneSnippetJs } from '../middleware/cookie-consent.js';
@@ -164,10 +164,10 @@ import { logger } from '../utils/logger.js';
 export { serveSpa, resolvePublicFile } from './portal-spa.js';
 import { LOCALES, type Locale } from '../i18n.js';
 import { usageWatchPrivacyVars } from '../services/usage-watch/privacy-words.js';
-import { prefersMarkdown, sendMarkdown, htmlToMarkdown, buildLandingMarkdown } from '../services/markdown-negotiation.js';
+import { prefersMarkdown, sendMarkdown, htmlToMarkdown, buildLandingMarkdown } from '../services/node-docs/markdown-negotiation.js';
 import { tagsInUseOnNode } from '../services/visibility/visibility-settings.js';
 import { ownerAnalyticsNotice } from '../services/visibility/privacy-notice.js';
-import { aiRegionNotice } from '../services/privacy-ai-region.js';
+import { aiRegionNotice } from '../services/ai/privacy-ai-region.js';
 import { operatorPlaceVars } from '../services/operator/place.js';
 import { renderPolicyNotSetPage } from './portal-policy-not-set.js';
 import { bootSeedsState } from '../server-bootstrap/boot-seed-lock.js';
@@ -251,7 +251,7 @@ function templateVars(config: AimeatConfig, locale: Locale): Record<string, stri
     // uses Clarity or Google Analytics on the pages they publish (services/visibility/privacy-notice.ts).
     ownerAnalyticsNotice: ownerAnalyticsNotice(locale, nodeName, tagsInUseOnNode()),
     // Section 5.1's paragraph on where the node's AI key has a request processed: its OpenRouter
-    // region, the fallback and whether a person may choose (services/privacy-ai-region.ts).
+    // region, the fallback and whether a person may choose (services/ai/privacy-ai-region.ts).
     aiRegionNotice: aiRegionNotice(config, locale),
     refreshIdleDays: String(config.refreshIdleDays),
     refreshAbsoluteDays: String(config.refreshAbsoluteDays),

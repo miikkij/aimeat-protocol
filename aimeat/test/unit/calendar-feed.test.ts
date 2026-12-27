@@ -1,6 +1,6 @@
 /**
  * @file calendar-feed.test.ts
- * @description The ICS feed of a shared records space (services/calendar-feed.ts): which records
+ * @description The ICS feed of a shared records space (services/calendar/calendar-feed.ts): which records
  *   become events, which fields of a record reach the feed, and what the feed key opens.
  * @version-history
  *   v1.0.0 — 2026-10-13 — Written with the service. The "series from 1970" case holds the service to
@@ -8,7 +8,7 @@
  *     years past the latest and refuses a span over fifty.
  */
 import { describe, expect, it } from 'vitest';
-import { recordsToIcs, newIcsKey, icsKeyMatches, MAX_FEED_EVENTS } from '../../src/services/calendar-feed.js';
+import { recordsToIcs, newIcsKey, icsKeyMatches, MAX_FEED_EVENTS } from '../../src/services/calendar/calendar-feed.js';
 
 const count = (ics: string): number => (ics.match(/BEGIN:VEVENT/g) ?? []).length;
 

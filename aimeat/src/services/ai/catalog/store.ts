@@ -24,7 +24,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { upsertPrivateRecord } from '../../private-record.js';
+import { upsertPrivateRecord } from '../../record/private-record.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { CATALOG_TYPES, type CatalogMeta, type CatalogModel, type CatalogRecord, type CatalogType } from './types.js';

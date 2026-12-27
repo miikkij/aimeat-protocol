@@ -21,7 +21,7 @@ vi.mock('../../src/utils/peer-fetch.js', async () => (await import('./federation
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { receiveWorkStep } from '../../src/services/federation/work/receive.js';
 import { forgetStanding, runForgetAsks } from '../../src/services/federation/work/forget-party.js';
-import { registerCoreHandlers } from '../../src/services/core-jobs.js';
+import { registerCoreHandlers } from '../../src/services/core-jobs/core-jobs.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { initUsageBuffer, recordUsageCall, resetUsageBuffer } from '../../src/services/usage/usage-buffer.js';
 import { closeServers, link, makeServer, net, person, signedStep, workRow, type Server } from './federation-work-pair.js';

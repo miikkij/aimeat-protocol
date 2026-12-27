@@ -71,7 +71,7 @@ import { isValidEmail } from '../../utils/email-validator.js';
 import { requiredText, safeText } from '../../models/input-limits.js';
 import { logger } from '../../utils/logger.js';
 import { mailHeld, releaseBookingMailOnNode, takeBookingMailOnNode, takeMailSendOnNode } from '../account/limits.js';
-import { calendarLib } from '../calendar-lib.js';
+import { calendarLib } from '../calendar/calendar-lib.js';
 import { readerForCaller } from '../classification/reader.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
@@ -322,7 +322,7 @@ export function describePending(p: PendingBooking): Record<string, unknown> {
   };
 }
 
-/** The row a booking is stored as: a calendar event (services/calendar-feed.ts reads these fields) and the booking's own. */
+/** The row a booking is stored as: a calendar event (services/calendar/calendar-feed.ts reads these fields) and the booking's own. */
 function rowBody(id: string, p: PendingBooking, status: BookingStatus, now: string): Record<string, unknown> {
   return {
     id, title: `${p.service_name}: ${p.name}`, start: p.local_start, end: p.local_end, timeZone: p.time_zone,

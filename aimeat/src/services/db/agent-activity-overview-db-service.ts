@@ -27,7 +27,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
-import { listTelemetryBuffered } from '../telemetry-buffer.js';
+import { listTelemetryBuffered } from '../activity/telemetry-buffer.js';
 import { agentEventLog, type AgentLogEvent } from '../agent/event-log.js';
 
 export interface AgentActivityOverview {

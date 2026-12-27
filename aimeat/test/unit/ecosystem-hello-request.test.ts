@@ -15,7 +15,7 @@ import { optionalAuth } from '../../src/auth/middleware.js';
 import { startAdminNode, type AdminNode, type Answer } from './admin-node-harness.js';
 import { ecosystemAppsRouter } from '../../src/routes/ecosystem-apps.js';
 import { helloMayWait, helloRefusal, MANIFEST_MAX_BYTES, PENDING_CEILING } from '../../src/services/ecosystem/hello-request.js';
-import { ecoHelloProofMessageV2 } from '../../src/services/device-return-proof.js';
+import { ecoHelloProofMessageV2 } from '../../src/services/sign-in/device-return-proof.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import type { Scheduler } from '../../src/services/scheduler.js';
 

@@ -41,7 +41,7 @@
  *     server names that server (provider_server, route, network); the `forwarded` answer is gone (federation phase 5.3).
  *   2026-12-15 — aimeat_memory_write with `patch` passes ai_provenance and ai_provenance_id for the merged value.
  *   2026-12-13 — aimeat_memory_write's owner_scope refusal hands the address where the person allows
- *     memory:write-as-owner with one press (services/write-target.ts resolveMcpWriteTarget, baseUrl).
+ *     memory:write-as-owner with one press (services/record/write-target.ts resolveMcpWriteTarget, baseUrl).
  *   2026-12-13 — aimeat_memory_write answers `written: false` with the grouped publish request when the
  *     record is public already and its new content waits for the owner, and aimeat_memory_read answers
  *     `pending_publish_request` to the agent whose change waits (services/publish-requests/public-update.ts).
@@ -268,7 +268,7 @@ import { registerAdminNodeUpdateTools } from './admin-node-update.js';
 import { registerCoreStorageTools } from './core-storage.js';
 import { registerCoreDataPackageTools } from './core-datapackage.js';
 import { logger } from '../utils/logger.js';
-import { resolveMcpWriteTarget } from '../services/write-target.js';
+import { resolveMcpWriteTarget } from '../services/record/write-target.js';
 import { versionConflict } from './memory-version-lock.js';
 import { writeMemoryRecord } from '../services/memory/write.js';
 import { presentMemory, classificationWarningOf } from '../services/classification/present-memory.js';
@@ -285,7 +285,7 @@ import { agentListRows } from '../services/agent/list-view.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { ownerRoster } from '../services/agent/owner-roster.js';
-import { presentWorkCost } from '../services/morsel.js';
+import { presentWorkCost } from '../services/morsel/morsel.js';
 import { workServerFields } from '../services/work/work-server.js';
 import { presentActionPricing } from '../services/action-pacing.js';
 import { memoryVisibilityDefault } from '../services/content-defaults.js';

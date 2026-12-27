@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-09-04 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { lifetimeOf } from '../../src/services/wallet-stats.js';
+import { lifetimeOf } from '../../src/services/wallet/wallet-stats.js';
 import type { WalletTransaction } from '../../src/storage/interface.js';
 
 const row = (type: string, amount: number): WalletTransaction => ({

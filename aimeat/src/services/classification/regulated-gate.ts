@@ -60,7 +60,7 @@ import { isLocalModelRef, type ExternalAiCheck } from './external-ai.js';
 import { activeExceptionsFor, recordExceptionUse, type ClassificationException } from './exceptions.js';
 import { recordClassificationAudit } from './audit.js';
 import { pseudonymKey } from '../security/pseudonym-key.js';
-import { protectValue, type Protected } from './pseudonymise.js';
+import { protectValue, type Protected } from './internal/pseudonymise.js';
 import { logger } from '../../utils/logger.js';
 
 /** What makes one piece of content regulated, and the mode that holds for it (compliance/regulated-ai.ts). */

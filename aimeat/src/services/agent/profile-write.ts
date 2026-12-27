@@ -116,7 +116,7 @@ import { nodeContext } from '../node/context.js';
 import { emitToolListChanged } from '../resource-events.js';
 import { deriveStepsForMode, VALID_MODES } from '../../models/agent-onboarding-schemas.js';
 import { AgentCapabilitiesUpdateSchema } from '../../models/agent-capabilities-schemas.js';
-import { inferModeFromPlatform } from '../platform-detector.js';
+import { inferModeFromPlatform } from './platform-detector.js';
 import { logger } from '../../utils/logger.js';
 import { exceedsCeiling } from '../../utils/scope-coverage.js';
 import { notify } from '../notify.js';

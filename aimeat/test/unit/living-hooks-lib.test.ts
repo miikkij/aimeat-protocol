@@ -22,7 +22,7 @@
 import { describe, it, expect } from 'vitest';
 import { LIVING_HOOKS_LIB_JS } from '../../src/data/builtin-extensions/living-hooks-lib.js';
 import { LIVING_HOOKS_GATE_JS } from '../../src/data/builtin-extensions/living-hooks-gate.js';
-import { compareVersions, mergeOwnerConfig } from '../../src/services/builtin-extension-seeder.js';
+import { compareVersions, mergeOwnerConfig } from '../../src/services/extension/builtin-extension-seeder.js';
 
 /** The shipped source, evaluated once, exactly as the sandbox receives it. */
 const lib = new Function(`

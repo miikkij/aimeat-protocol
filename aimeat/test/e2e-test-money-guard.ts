@@ -79,7 +79,7 @@ async function startNode(port: string, publicUrl: string, label: string, testMon
       const r = await fetch(`${node.base}/v1/spec`);
       if (r.ok) {
         // A node with a public base URL prints the one-time setup code its first operator needs
-        // (services/setup-code.ts); the loopback node prints none and needs none.
+        // (services/node/setup-code.ts); the loopback node prints none and needs none.
         node.setupCode = /Setup code: ([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(node.log)?.[1];
         return node;
       }

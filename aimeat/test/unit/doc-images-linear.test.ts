@@ -2,7 +2,7 @@
  * @file test/unit/doc-images-linear.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The image addresses of a workspace document (services/doc-images.ts): reading them costs
+ * @description The image addresses of a workspace document (services/record/doc-images.ts): reading them costs
  *   time in proportion to the document's size, finds what the pattern the reader replaced found, and
  *   an address that cannot be decoded stops nothing after the write.
  * @usage cd aimeat && pnpm exec vitest run test/unit/doc-images-linear.test.ts
@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { normalizeDocImageUrls, scopeDocImagesToWorkspace } from '../../src/services/doc-images.js';
+import { normalizeDocImageUrls, scopeDocImagesToWorkspace } from '../../src/services/record/doc-images.js';
 import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 const config = { nodeId: 'node' } as AimeatConfig;

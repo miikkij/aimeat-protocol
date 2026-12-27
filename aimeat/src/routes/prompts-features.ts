@@ -5,7 +5,7 @@
  * @description GET /v1/prompts/features/sections and /sections/:id — what this node can do, in parts,
  *   the HTTP half of aimeat_handbook_get { tier: "features" | "features/<id>" } (guided journey P6).
  *   The connector's MCP tool and the CLI dispatch call these; the node's own MCP tool reads the same
- *   service (services/feature-map.ts), so the doors cannot answer differently. Public, like the
+ *   service (services/node-docs/feature-map.ts), so the doors cannot answer differently. Public, like the
  *   Everything page it is cut from.
  * @structure registerFeaturesPrompt(router, config)
  * @usage registerFeaturesPrompt(router, config);   // BEFORE /v1/prompts/:tier
@@ -16,7 +16,7 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success, error } from '../middleware/envelope.js';
 import { sendPlainText } from '../middleware/plain-text.js';
-import { featureMapParts, featureMapPiece, featureMapPieceIds } from '../services/feature-map.js';
+import { featureMapParts, featureMapPiece, featureMapPieceIds } from '../services/node-docs/feature-map.js';
 
 export function registerFeaturesPrompt(router: Router, config: AimeatConfig): void {
   router.get('/v1/prompts/features/sections', (_req, res) => {

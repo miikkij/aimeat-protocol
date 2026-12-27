@@ -38,7 +38,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { workRouter } from '../../src/routes/work.js';
 import { disputesRouter } from '../../src/routes/disputes.js';
-import { runWorkTimeoutJob } from '../../src/services/core-jobs.js';
+import { runWorkTimeoutJob } from '../../src/services/core-jobs/core-jobs.js';
 
 requirePostgresWhenAsked('atomic-dispute-work-routes');
 

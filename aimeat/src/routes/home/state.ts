@@ -15,7 +15,7 @@
  *   v1.4.1 — 2026-11-09 — The state, the rooms, the playbooks and the journey are read in one read
  *     scope, so the agent list and the onboarding records are read once for the whole answer.
  *   v1.4.0 — 2026-10-01 — The response carries `journey`: the seven stages of the path and what the
- *     person said they want (services/journey-state.ts), for every account, initialized or not.
+ *     person said they want (services/situation/journey-state.ts), for every account, initialized or not.
  *   v1.3.0 — 2026-09-18 — `client_options` carries the two apps behind a shared name when the
  *     pending question is which-variant.
  *   v1.2.0 — 2026-09-09 — Next actions lead to connection instructions and useful work.
@@ -31,7 +31,7 @@ import { readHomeState, HOME_STEPS } from '../../services/home/state.js';
 import { aiClientQuestionOptions, aiClientVariantOptions, resolveAiClient, decideBranch } from '../../services/ai/tool-branch.js';
 import { openRooms } from '../../services/home/rooms.js';
 import { openPlaybooks } from '../../services/home/playbooks.js';
-import { readJourney } from '../../services/journey-state.js';
+import { readJourney } from '../../services/situation/journey-state.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { requireOwnerSession, type HomeRouteCtx } from './welcome-mat.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
@@ -65,7 +65,7 @@ export function registerHomeStateRoutes(router: Router, ctx: HomeRouteCtx): void
             const playbooks = state.initialized ? await openPlaybooks(storage, config) : [];
 
             // The seven stages and the person's own words, so the page draws the same path their AI
-            // reads in its handbook (services/journey-state.ts).
+            // reads in its handbook (services/situation/journey-state.ts).
             const journey = await readJourney(storage, config, owner, state);
             return { state, rooms, playbooks, journey };
         });

@@ -51,7 +51,7 @@
  *   v1.20.0 -- 2026-11-07 -- chatPayer() moved into services/chat/chat-status.ts chatAiStatus(), which asks the same plan once for the payer, the model and the refusal.
  *   v1.19.0 -- 2026-11-02 -- The turn note carries the person's local date and time (clockLine): their
  *     own time zone, else `opts.timezone`, the one their browser sent with the turn (crew68), which is
- *     also remembered for the home feed's local times (services/person-zone.ts).
+ *     also remembered for the home feed's local times (services/account-facts/person-zone.ts).
  *   v1.18.0 -- 2026-11-02 -- A turn that ends with no words, no tool call and no card is asked once more
  *     in the same session; only an empty second answer writes chatTurn.noAnswer (the Chief of Staff,
  *     2.11 02.20).
@@ -142,7 +142,7 @@ import { readAttachments, MAX_ATTACHMENTS_PER_TURN } from './internal/attachment
 import { pdfReadLimits } from '../file-text/pdf-bounded.js';
 import { systemReader } from '../classification/reader.js';
 import { displayPrefsFor } from '../display-prefs.js';
-import { rememberPersonZone } from '../person-zone.js';
+import { rememberPersonZone } from '../account-facts/person-zone.js';
 import { logger } from '../../utils/logger.js';
 import { chatAgentHealth, noteChatAgentDown, noteChatAgentUp } from './internal/agent-health.js';
 

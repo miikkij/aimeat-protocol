@@ -7,7 +7,7 @@
  *   owner reaches them, and an agent's address in them holds the person's account name:
  *     - what an earlier removal could not clear (services/agent/clear-removed-agent-grants-once.ts): the
  *       steps left run now, because after the erasure nobody would know of them, and the entry goes
- *     - the store place's default, which an agent gets once (services/place-agent-scopes.ts)
+ *     - the store place's default, which an agent gets once (services/agent/place-agent-scopes.ts)
  *     - the stops of all agents (services/agent/stop-state.ts): the person's own stop and their agents in
  *       the node's list go; a stop of the node or of a shared place that the person made holds, and
  *       names the pseudonym
@@ -21,7 +21,7 @@ import type { Storage } from '../../../storage/interface.js';
 import { clearLeftOfAccount } from '../../agent/clear-removed-agent-grants-once.js';
 import type { ReachStop, StopState } from '../../agent/stop-rules.js';
 import { changeStopState, loadStopState } from '../../agent/stop-state.js';
-import { forgetPlaceDefaults } from '../../place-agent-scopes.js';
+import { forgetPlaceDefaults } from '../../agent/place-agent-scopes.js';
 
 /** Answers how many of the records named the person or an agent of theirs. Throws when one could not be cleared. */
 export async function forgetAgentsInNodeRecords(

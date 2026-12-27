@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Writes every authenticated REST change to the usage stream as surface `http`, so the
- *   place's trail (services/place-trail.ts) lists what was done through REST as it lists every MCP
+ *   place's trail (services/activity/place-trail.ts) lists what was done through REST as it lists every MCP
  *   tool call (mcp/tool-usage-wrap.ts). One line per request that changed something: POST, PUT, PATCH
  *   or DELETE on a matched /v1 route, by a signed-in caller.
  *

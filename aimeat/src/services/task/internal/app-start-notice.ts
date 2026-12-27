@@ -29,7 +29,7 @@
 import type { Storage, AgentTaskRecord, AgentRecord } from '../../../storage/interface.js';
 import type { StartCaller, TaskStartDecision } from '../../agent/task-rules.js';
 import { waitReason } from '../start-notice.js';
-import { recordTrailEvent } from '../../place-trail.js';
+import { recordTrailEvent } from '../../activity/place-trail.js';
 import { notify } from '../../notify.js';
 import { grantedApp } from '../../app/grant-name.js';
 import { logger } from '../../../utils/logger.js';

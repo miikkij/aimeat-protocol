@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { DirectoryService, registerDirectoryNotifier } from '../../src/services/directory.js';
-import { expireConsents } from '../../src/services/consent.js';
+import { DirectoryService, registerDirectoryNotifier } from '../../src/services/catalogue/directory.js';
+import { expireConsents } from '../../src/services/consent/consent.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 // Minimal config sufficient for DirectoryService

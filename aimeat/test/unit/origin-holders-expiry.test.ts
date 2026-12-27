@@ -16,7 +16,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { Scheduler } from '../../src/services/scheduler.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { registerCoreHandlers } from '../../src/services/core-jobs.js';
+import { registerCoreHandlers } from '../../src/services/core-jobs/core-jobs.js';
 import { markOriginOwner, ownerMark, ORIGIN_OWNER_COOKIE } from '../../src/routes/origin-owner-cookie.js';
 import { ORIGIN_HOLDERS_GAII } from '../../src/services/subdomain/origin-holders.js';
 

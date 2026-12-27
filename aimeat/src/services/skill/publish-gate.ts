@@ -43,7 +43,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import { appListingOf, type Storage } from '../../storage/interface.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, doorPublishAsk, type DoorAsk, type DoorGate } from '../publish-requests/door.js';
 import { resolveSkillRef, formatSkillRef, SkillAccessError } from '../skills.js';

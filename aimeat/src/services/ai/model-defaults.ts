@@ -84,7 +84,7 @@ export const IMPLICIT_FREE_MODEL = 'openrouter/free';
 /**
  * Whether the record's `model` is the free router NOBODY chose: written by a key-only save before
  * 2026-10-02, with no `modelChosen` mark. The same test the boot migration uses to clear it
- * (services/openrouter-settings-migration.ts), so a record the migration has not reached yet
+ * (services/ai/openrouter-settings-migration.ts), so a record the migration has not reached yet
  * resolves the same way.
  */
 export function holdsImplicitFreeModel(prefs: OwnerModelPrefs | undefined): boolean {

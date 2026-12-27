@@ -24,7 +24,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { proofVerifies } from '../../src/services/device-return-proof.js';
+import { proofVerifies } from '../../src/services/sign-in/device-return-proof.js';
 
 interface Seen { method: string; path: string; authorization?: string; body?: Record<string, unknown> }
 

@@ -20,7 +20,7 @@ import type { ConsentRecord, Storage } from '../../storage/interface.js';
 import { isSameOwner, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { actsForOperatorAccount, type OperatorAuth } from '../operator/override.js';
 import { isAnOrganismNamespace } from '../place/own-namespace.js';
-import { organismOfRecipient } from './organism-member.js';
+import { organismOfRecipient } from './internal/organism-member.js';
 
 /** The account a recipient names: `ghii:<ghii>`, a GAII, a GHII, or the holder of `party:<owner>/<name>@<node>`. */
 function accountOfRecipient(recipient: string): string | null {

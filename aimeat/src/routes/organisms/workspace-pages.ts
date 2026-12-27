@@ -35,7 +35,7 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { findWorkspaceRecord } from '../../services/workspace/write.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
-import { isHtmlPageValue, pageAppAncestor } from '../../services/html-page.js';
+import { isHtmlPageValue, pageAppAncestor } from '../../services/page/html-page.js';
 import { frameUrlFor } from '../../services/page/frame.js';
 import { PAGE_FRAME_TTL_SECONDS } from '../../services/page/frame-token.js';
 import { markPageOpened } from '../../services/workspace/operations/opened.js';

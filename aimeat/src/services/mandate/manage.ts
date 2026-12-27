@@ -25,7 +25,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentRecord } from '../../storage/types/identity.js';
 import type { CallerContext } from '../caller-context.js';
-import { createNodeAttestation } from '../attestation.js';
+import { createNodeAttestation } from '../attestation/attestation.js';
 import { requireOwnCompany, CompanyError } from '../company/company-service.js';
 import { agentPageUrl } from '../permission-ask.js';
 import { notify } from '../notify.js';

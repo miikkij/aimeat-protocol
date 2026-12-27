@@ -32,7 +32,7 @@ import express from 'express';
 import http from 'node:http';
 import { a2aRouter } from '../../src/routes/a2a.js';
 import { a2aCardFor } from '../../src/services/a2a/card.js';
-import { oasfRecordFor } from '../../src/services/oasf-projection.js';
+import { oasfRecordFor } from '../../src/services/agent/oasf-projection.js';
 import { offeringsForAgent } from '../../src/services/a2a/offering.js';
 import { toA2ATask } from '../../src/services/a2a/internal/projection.js';
 import { Task as A2ATask } from '@a2a-js/sdk';

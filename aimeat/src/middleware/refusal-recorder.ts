@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Writes every 401 and 403 this node answers to the refusal log
- *   (services/auth-audit.ts), whichever code path answered it.
+ *   (services/security/auth-audit.ts), whichever code path answered it.
  *
  *   WHY ONE PLACE. The refusal log had two writers: the auth middleware (auth/deny.ts) and the
  *   sign-in tarpit on four routes. Every other route that refused a credential or an owner answered
@@ -14,7 +14,7 @@
  *   line is written where every response passes, as middleware/system-fault.ts does for faults.
  *
  *   NOT TWICE. A refusal auth/deny.ts or the tarpit already wrote is marked on the response
- *   (services/auth-audit.ts markRefusalRecorded), and this middleware skips it. A 401 deny401 has not counted moves
+ *   (services/security/auth-audit.ts markRefusalRecorded), and this middleware skips it. A 401 deny401 has not counted moves
  *   `auth_failures_total` here, so the counter covers a wrong password and a refused token too.
  *
  *   WHAT IS WRITTEN. The status, the code and the sentence the caller received, the route, and what
@@ -26,9 +26,9 @@
  *   2026-10-16 — Initial (QA audit S1-02, E2-07, E2-08).
  */
 import type { Request, Response, NextFunction } from 'express';
-import { recordAuthFailure, refusalMarkOf } from '../services/auth-audit.js';
+import { recordAuthFailure, refusalMarkOf } from '../services/security/auth-audit.js';
 import { getStats } from '../services/stats.js';
-import { getPromMetrics } from '../services/prometheus.js';
+import { getPromMetrics } from '../services/telemetry/prometheus.js';
 import { auditContext } from '../auth/deny.js';
 
 /** The longest reason written for one line; the caller's sentence can carry their own input. */

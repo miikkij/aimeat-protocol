@@ -37,7 +37,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { assembleBook, pullBook, getActiveBook, storeActiveBook, bookSignString, verifyBookSignature, type FederationBook, type NodeCard } from '../../src/services/federation/book.js';
-import { coercePolicy, getActivePolicy, policySignString, type NetworkPolicyDoc } from '../../src/services/network-policy.js';
+import { coercePolicy, getActivePolicy, policySignString, type NetworkPolicyDoc } from '../../src/services/federation/network-policy.js';
 import { registerPolicyBookRoutes } from '../../src/routes/federation-peer/policy-book.js';
 import { peerKeyCache } from '../../src/services/federation/helpers.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';

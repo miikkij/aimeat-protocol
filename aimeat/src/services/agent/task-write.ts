@@ -104,7 +104,7 @@ import { moveTask, moveTaskOnVersion } from '../task/move.js';
 import { taskEventItem } from './internal/task-event-item.js';
 import { resolveTaskFileInputs } from '../task/files.js';
 import type { FileRefAccessor } from '../file-refs.js';
-import { recordTaskStarted } from '../activity-recorder.js';
+import { recordTaskStarted } from '../activity/activity-recorder.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';

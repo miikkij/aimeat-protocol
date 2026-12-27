@@ -189,7 +189,7 @@ export async function markPlatformFeeWritersOnce(storage: Storage, config: Aimea
   }
 }
 
-/** One undecided record as an entry of the incident (services/incident-entries.ts). */
+/** One undecided record as an entry of the incident (services/incident/incident-entries.ts). */
 function entryOf(rec: MemoryRecord): IncidentEntry {
   const v = rec.value as { fee: number; currency: string; sellerGhii: string; buyerGhii: string };
   const amount = `${(v.fee / 1_000_000).toFixed(2)} ${v.currency}`;
@@ -200,7 +200,7 @@ function entryOf(rec: MemoryRecord): IncidentEntry {
   };
 }
 
-/** The offered action of one entry (services/incident-entries.ts EntryActor): leave the record out of the total. */
+/** The offered action of one entry (services/incident/incident-entries.ts EntryActor): leave the record out of the total. */
 export async function uncountPlatformFeeRecord(storage: Storage, _config: AimeatConfig, entry: IncidentEntry): Promise<string> {
   const owner = String(entry.params?.owner ?? '');
   const ok = owner && await mark(storage, owner, entry.where, { at: new Date().toISOString(), reason: 'the operator decided not to count it', by: 'operator' });

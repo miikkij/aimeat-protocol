@@ -414,7 +414,7 @@ await test('Memory CRUD', async () => {
     assert(entry, 'found entry');
 });
 
-// The old morsel price on the generic memory routes (services/legacy-pacing-write.ts) is
+// The old morsel price on the generic memory routes (services/morsel/legacy-pacing-write.ts) is
 // refused as the dedicated routes refuse it. Owner-written listing sources.
 await test('Memory — a tool manifest or offers document with the old morsel price is refused (400 MORSEL_PRICE_REMOVED) and not stored', async () => {
     const tools = {

@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   coercePolicy, evaluateAutoAdmit, evaluatePromotion, type PromotionMetrics,
-} from '../../src/services/network-policy.js';
+} from '../../src/services/federation/network-policy.js';
 
 function policy(min: string) {
   return coercePolicy({

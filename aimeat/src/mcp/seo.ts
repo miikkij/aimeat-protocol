@@ -41,7 +41,7 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { buildSeoStatus, announceNote } from '../services/seo/seo-status.js';
-import { planAnnouncement, announceEverything } from '../services/indexnow-site.js';
+import { planAnnouncement, announceEverything } from '../services/seo/indexnow-site.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';

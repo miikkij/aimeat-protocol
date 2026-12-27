@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The one status table and reason policy every AI path uses (services/ai/errors.ts), the
  *   speech answer's audio block and voice check (services/ai/internal/voice-audio.ts) and the picture sniffer
- *   (services/openrouter.ts sniffImage). aiprov plan, workstream A (A1, A2, A4, A6, A8, A13): until
+ *   (services/ai/openrouter.ts sniffImage). aiprov plan, workstream A (A1, A2, A4, A6, A8, A13): until
  *   2026-10-08 a permanent 4xx was 502 "try again shortly" on six of seven AI paths.
  * @version-history
  *   v1.1.0 — 2026-12-02 — speechTakesNoVoice: a catalogued speech model with no voice list takes no voice.
@@ -16,7 +16,7 @@ import {
   providerReasonFromText, providerStatusError, redactKeyShaped, retryAfterHeader,
 } from '../../src/services/ai/errors.js';
 import { speechAudioOf, checkSpeechVoice, speechFormatHint, speechTakesNoVoice } from '../../src/services/ai/internal/voice-audio.js';
-import { sniffImage } from '../../src/services/openrouter.js';
+import { sniffImage } from '../../src/services/ai/openrouter.js';
 import type { AiCandidate } from '../../src/services/ai/internal/route-plan.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { writeCatalog } from '../../src/services/ai/catalog/store.js';

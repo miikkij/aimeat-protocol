@@ -291,7 +291,7 @@ export type CatalogueView = CatalogueEntry & {
 
 /**
  * The key that opens the pictures of a private entry of the repository's signed listing, for one group:
- * an HMAC under the node's own pseudonym key (classification/pseudonymise.ts), so only the signed-in
+ * an HMAC under the node's own pseudonym key (classification/internal/pseudonymise.ts), so only the signed-in
  * view that lists the entry gives it. The picture route is open, as an <img> sends no session, and it
  * answered a private group's pictures to anybody who named it, which told whether a private package was
  * distributed to this node (security review portion 29, F-3e097f08ec).

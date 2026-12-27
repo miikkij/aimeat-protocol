@@ -13,7 +13,7 @@
  */
 import { setImmediate as breathe } from 'node:timers/promises';
 import type { Storage } from '../../../storage/interface.js';
-import { inSavepoint } from '../../tolerant-step.js';
+import { inSavepoint } from '../../record/tolerant-step.js';
 import { logger } from '../../../utils/logger.js';
 
 /** Run one clean-up step, recording what it cleared and never letting a broken subsystem block the

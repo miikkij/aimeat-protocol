@@ -64,7 +64,7 @@
  *     `restartPending` on a field whose database override was removed since start: its value is
  *     still the removed one until a restart.
  *   v1.8.0 -- 2026-10-09 -- POST /v1/admin/consul/export leaves the secret rows out unless the body
- *     says include_secrets: true, and answers secrets_skipped (services/consul-export.ts, shared with
+ *     says include_secrets: true, and answers secrets_skipped (services/config/consul-export.ts, shared with
  *     the CLI); the Consul import stores a secret row encrypted (secrets audit 2026-10-09, S3, S4b).
  *   v1.7.0 -- 2026-10-05 -- The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.6.0 -- 2026-09-29 -- PUT and the classification switch (classification.mode): an AI
@@ -98,13 +98,13 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { MUTABLE_CONFIG_MAP, DOT_PATH_TO_ENV, readConfigField } from '../../services/config/schema.js';
-import { planConsulExport } from '../../services/consul-export.js';
+import { planConsulExport } from '../../services/config/consul-export.js';
 import { resetConfigValue } from '../../services/config/apply.js';
 import { FOLLOWS_GLOBAL, syncRateLimitTiers } from '../../services/config/rate-limit-sync.js';
 import { buildConfigView, changeNodeSettings } from '../../services/config/admin-view.js';
 import { isSealed, sealRefusal } from '../../services/config/sealing.js';
 import type { ConfigProvenance } from '../../services/config/provenance.js';
-import type { ConsulConfigService } from '../../services/consul-config.js';
+import type { ConsulConfigService } from '../../services/config/consul-config.js';
 import { importConsulValues } from '../../services/config/consul-import.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
@@ -239,7 +239,7 @@ export function adminConfigRouter(
 
         // A sealed value is left out (it looks editable in KV and is discarded on import), and so
         // is a secret row unless the operator sends include_secrets: true (secrets audit
-        // 2026-10-09, S3): services/consul-export.ts, the same plan the CLI uses.
+        // 2026-10-09, S3): services/config/consul-export.ts, the same plan the CLI uses.
         const includeSecrets = req.body?.include_secrets === true;
         const plan = planConsulExport(config, { includeSecrets });
         const written: string[] = [];

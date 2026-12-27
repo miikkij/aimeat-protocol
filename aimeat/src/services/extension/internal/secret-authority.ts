@@ -28,7 +28,7 @@
  *   list asks once, because an app granted memory:write can change that list. It is designated by
  *   name AND by the installer `system`, which no account can register
  *   (utils/gaii.ts RESERVED_NAMES) and which only the builtin seeder writes
- *   (services/builtin-extension-seeder.ts), so an owner who installs an extension under the same
+ *   (services/extension/builtin-extension-seeder.ts), so an owner who installs an extension under the same
  *   name on a node without the builtin does not inherit it. vocab-finto, the other builtin, names no
  *   secret and is not designated.
  *
@@ -50,7 +50,7 @@
  *   resolveSecretForHeaders({ ..., ownerGhii: vaultOwner, firstUse: () => decideFirstUse({ ... }) });
  * @version-history
  *   2026-12-24 — The refusal of a shared secret's new host says whether the operators were told
- *     (services/shared-secret-ask.ts; security review portion 53).
+ *     (services/extension/internal/shared-secret-ask.ts; security review portion 53).
  *   2026-12-10— secretRefusalText words the refusal of an installer's shared secret sent to another
  *     host: the installer sets that host, not the caller (services/extension/shared-vault-secrets.ts).
  *   2026-10-25 — decideFirstUse reads the owner's "Ask me before my secret is sent to a new address
@@ -101,7 +101,7 @@ import { declaredUse, declaresHost } from '../secret-uses.js';
 import { keepsPreAuditFirstUse } from '../first-use-keep.js';
 import { namesUnvettedHost, HOST_FIELDS_UNVETTED_KEY } from '../network-hosts.js';
 import { secretHostAskOn } from '../../secret/host-ask-setting.js';
-import { askOperatorsAboutSharedHost, sharedFirstUseMessage } from '../../shared-secret-ask.js';
+import { askOperatorsAboutSharedHost, sharedFirstUseMessage } from './shared-secret-ask.js';
 import { installerSharedHostMessage } from '../shared-vault-secrets.js';
 import { isOperatorAccount } from '../../../utils/operator-account.js';
 
@@ -346,7 +346,7 @@ function withoutUnvettedMark(config: Record<string, unknown> | undefined): Recor
  *   c. for an extension an account installed, the call is that account's (it set the map); for a
  *      node-provided extension, the call is an operator account's, by any of its principals.
  * Anyone else is refused, nothing is sent or bound, and the operators are asked once
- * (services/shared-secret-ask.ts).
+ * (services/extension/internal/shared-secret-ask.ts).
  */
 export async function decideSharedFirstUse(deps: {
     storage: Storage;

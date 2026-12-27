@@ -15,8 +15,8 @@ import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import { loadBodyContract, firstIssue } from '../../src/services/openapi-body-contract.js';
-import { findOpenApiFile } from '../../src/services/openapi-file.js';
+import { loadBodyContract, firstIssue } from '../../src/services/node-docs/openapi-body-contract.js';
+import { findOpenApiFile } from '../../src/services/node-docs/openapi-file.js';
 
 const contract = loadBodyContract();
 const MATCH = 'match';

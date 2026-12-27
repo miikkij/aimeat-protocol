@@ -24,7 +24,7 @@
  *     missing group (services/sharing-groups/reach.ts knowsSharingGroup).
  *   2026-12-14 -- GET /v1/shares says why an owner's agent lists the owner's shares without
  *     consent:groups (kept by the developer's decision, portion 9 C7).
- *   2026-12-14 -- GET /v1/groups/:id/shares asks services/group-shares.ts groupSharesFor: the owner's
+ *   2026-12-14 -- GET /v1/groups/:id/shares asks services/sharing-groups/group-shares.ts groupSharesFor: the owner's
  *     view for the owner in person and an agent with consent:groups, a member's view (live shares, no
  *     note, no creating principal) for a member whose read permission is on; an owner's agent without
  *     consent:groups and a member whose read permission is off are refused (F-bf2f13f229). A reader's
@@ -50,7 +50,7 @@
  *     now (owner, group, key pattern), the record stays private, and both list directions exist —
  *     including the reader's, whose absence is why nobody could find what they had been given.
  *   v1.1.0 -- 2026-08-11 -- Create, add-member and remove-member call
- *     services/sharing-group-members.ts, which aimeat_group_create and friends now call too. This
+ *     services/sharing-groups/sharing-group-members.ts, which aimeat_group_create and friends now call too. This
  *     router keeps the envelope and the status codes and nothing else of those three.
  *   v1.0.0 -- 2026-05-21 -- Initial creation for Agent Dashboard Phase 1
  */
@@ -63,7 +63,7 @@ import {
   removeSharingGroupMember,
   setSharingGroupMemberPermissions,
   inGroupOrder,
-} from '../services/sharing-group-members.js';
+} from '../services/sharing-groups/sharing-group-members.js';
 import {
   createShare,
   revokeShare,
@@ -71,7 +71,7 @@ import {
   listIncomingShares,
   groupSharesFor,
   type ReaderShare,
-} from '../services/group-shares.js';
+} from '../services/sharing-groups/group-shares.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
@@ -98,7 +98,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     const ownerGaii = groupOwner(req);
 
     // Validation, the 50-group ceiling, the member's stored address, the record and the change
-    // event are services/sharing-group-members.ts, because aimeat_group_create decides them too.
+    // event are services/sharing-groups/sharing-group-members.ts, because aimeat_group_create decides them too.
     const created = await createSharingGroup({ storage, config }, ownerGaii, req.body);
     if (!created.ok) {
       res.status(created.status).json(error(config.nodeId, created.code, created.message));
@@ -137,7 +137,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     const id = req.params.id as string;
     const ownerGaii = resolve(req);
 
-    // In the group's lock, as a member change is (services/sharing-group-members.ts inGroupOrder). The
+    // In the group's lock, as a member change is (services/sharing-groups/sharing-group-members.ts inGroupOrder). The
     // storage writes only the fields named here, so the member list stays as it is stored.
     await inGroupOrder({ storage, config }, id, async () => {
       const group = await storage.getSharingGroup(id);
@@ -214,7 +214,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     const ownerGaii = groupOwner(req);
 
     // Ownership, the ceiling, the duplicate test, the member's stored address and the write are
-    // services/sharing-group-members.ts, because aimeat_group_add_member decides them too.
+    // services/sharing-groups/sharing-group-members.ts, because aimeat_group_add_member decides them too.
     const added = await addSharingGroupMember({ storage, config }, ownerGaii, id, req.body);
     if (!added.ok) {
       res.status(added.status).json(error(config.nodeId, added.code, added.message));
@@ -228,7 +228,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   // WHO. As DELETE below: the owner, or their agent holding consent:groups, on the owner's groups
   // (codebase analysis 2026-11-03, decision 13a of 2026-11-05: the looser of a path's verbs decides).
   router.patch('/v1/groups/:id/members/:identifier', requireAuth(), requireRole('agent'), requireScope('consent:groups'), async (req, res) => {
-    // Ownership, the member and the write are services/sharing-group-members.ts, inside the group's
+    // Ownership, the member and the write are services/sharing-groups/sharing-group-members.ts, inside the group's
     // lock, so this change and an add or a remove at the same moment both stay.
     const parsed = SharingGroupUpdateMemberSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -266,7 +266,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   // different people's questions, and the reader's half is the one whose absence made groups
   // unusable: without it you have to be handed the owner identity and the exact key out of band.
 
-  // A share as one caller may see it: a reader's view (services/group-shares.ts shareForReader) has
+  // A share as one caller may see it: a reader's view (services/sharing-groups/group-shares.ts shareForReader) has
   // no note and no creating principal, and answers both as null.
   const shareApi = (share: ReaderShare) => ({
     id: share.id,
@@ -287,7 +287,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     roles: req.auth!.roles,
   });
 
-  // The write gate for shares lives in services/group-shares.ts and nowhere else, so this door and
+  // The write gate for shares lives in services/sharing-groups/group-shares.ts and nowhere else, so this door and
   // the MCP one refuse for the same reason. It cannot be a `requireRole('owner')` here: an agent's
   // token carries its owner's `owner` role (routes/auth.ts), so a role check would pass every agent
   // and `share:manage` would be decoration. The service distinguishes the human from the agent.
@@ -312,7 +312,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   });
 
   /* ── GET /v1/groups/:id/shares -- what this group can reach ── */
-  // The owner's view or a member's view, decided in services/group-shares.ts groupSharesFor by the
+  // The owner's view or a member's view, decided in services/sharing-groups/group-shares.ts groupSharesFor by the
   // rules the other read paths ask: the group reach rule for the owner's side (an agent with
   // consent:groups), the member's read permission for the member's side. Anyone else learns nothing,
   // not even that the group exists.

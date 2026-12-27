@@ -39,7 +39,7 @@
  *     so its Yjs snapshots are filed under the GHII and never under the bare account name. Rooms live
  *     in memory only, so no stored room carries the old spelling.
  *   v1.3.0 — 2026-10-09 — GET /v1/realtime/ice-servers hands an expiring TURN credential derived per
- *     caller from AIMEAT_TURN_SECRET (services/turn-credentials.ts) instead of the static pair, gives
+ *     caller from AIMEAT_TURN_SECRET (services/realtime/turn-credentials.ts) instead of the static pair, gives
  *     a visitor from another node no TURN entry, and answers Cache-Control: no-store.
  *   v1.2.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail. The operator routes ask requireOperator (askOperator with operator:admin) (secaudit 2026-10, C2).
  *   v1.1.0 — 2026-09-12 — GET /v1/admin/realtime answers 200 with `enabled: false` when realtime is
@@ -63,7 +63,7 @@ import { PeerRoomsBusyError } from '../services/realtime/relay.js';
 import { maySeePeers } from '../services/realtime/upgrade-guards.js';
 import type { PeerInfo } from '../services/federation.js';
 import { operatorOverride } from '../services/operator/override.js';
-import { turnEntryFor, type IceServer } from '../services/turn-credentials.js';
+import { turnEntryFor, type IceServer } from '../services/realtime/turn-credentials.js';
 import { callerOf } from '../middleware/caller.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
 import { resolveIdentity } from '../utils/gaii.js';

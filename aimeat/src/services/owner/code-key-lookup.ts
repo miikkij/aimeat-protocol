@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The account a code key belongs to, found from the key alone. A code key is an account
  *   whose password is the code until its first sign-in (routes/organisms/workspace-access.ts,
- *   services/key-credentials.ts). Its holder signs in in the node's own window by typing only the key
+ *   services/owner/key-credentials.ts). Its holder signs in in the node's own window by typing only the key
  *   (POST /v1/ghii/login with `key`), so an app never handles it (decision-a-code-key-signs-in-in-the-
  *   node-s-own-window, 2026-12-21).
  *

@@ -7,7 +7,7 @@
  *   by the new-agent page, by the home's "Make an agent" and "Make an app" tasks, by an agent's
  *   "Make an app of its work", and by a connected AI (aimeat_handbook_get { tier: "home-ideas" }).
  *
- *   WHERE IT LIVES. The managed prompt `home-ideas` (services/prompt-defaults/home-ideas.ts seeds
+ *   WHERE IT LIVES. The managed prompt `home-ideas` (services/prompt-defaults/internal/home-ideas.ts seeds
  *   it): a JSON document in `content` (English) and one per language in `locales`. The operator
  *   edits it on the Prompts page like any managed prompt, and after the first seed the seeder never
  *   writes over the operator's text. Ruled by Jouni on 2026-10-14: the node keeps one record, which

@@ -2,7 +2,7 @@
  * @file public/views/home/journey-steps.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The person's next steps, read from GET /v1/home/state `journey` (services/journey-state.ts),
+ * @description The person's next steps, read from GET /v1/home/state `journey` (services/situation/journey-state.ts),
  *   in one place for every page that shows a first step: the settings overview, the help page and the
  *   chat's starters. Each stage has one name, one line under it and one place where it is done, so the
  *   pages cannot drift into six different first steps again (survey 2026-10-02, gap 1).

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The visiting permission caps are no setting of the network policy any more
- *   (services/network-policy.ts): the operator saved them, and nothing applied them. What must keep working
+ *   (services/federation/network-policy.ts): the operator saved them, and nothing applied them. What must keep working
  *   is the signature between servers of two versions, because an earlier version signs and verifies the text
  *   with the four fields: a policy written here verifies there, one written there verifies here, and one that
  *   is stored with the field still loads and still decides who joins.
@@ -27,7 +27,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { evaluateAutoAdmit, getActivePolicy, NETWORK_POLICY_GAII, NETWORK_POLICY_KEY } from '../../src/services/network-policy.js';
+import { evaluateAutoAdmit, getActivePolicy, NETWORK_POLICY_GAII, NETWORK_POLICY_KEY } from '../../src/services/federation/network-policy.js';
 import { registerPolicyBookRoutes } from '../../src/routes/federation-peer/policy-book.js';
 import { generateKeyPair, sign, verify } from '../../src/auth/keypair.js';
 

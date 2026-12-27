@@ -10,7 +10,7 @@
  *   2026-10-15 — Initial (feature-list audit #123).
  */
 import { describe, it, expect } from 'vitest';
-import { checkInteractiveAnswers } from '../../src/services/interactive-answers.js';
+import { checkInteractiveAnswers } from '../../src/services/message/interactive-answers.js';
 import type { InteractiveQuestion } from '../../src/storage/interface.js';
 
 const QUESTIONS: InteractiveQuestion[] = [

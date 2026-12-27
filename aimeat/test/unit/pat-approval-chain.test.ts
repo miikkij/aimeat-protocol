@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { revokePatAndChildren } from '../../src/services/access-token.js';
+import { revokePatAndChildren } from '../../src/services/owner/access-token.js';
 import { approvingPat } from '../../src/services/owner/pat-approvals.js';
 import { hashToken } from '../../src/services/owner/session.js';
 

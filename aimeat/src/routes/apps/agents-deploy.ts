@@ -16,7 +16,7 @@
  * @usage registered from appsRouter() in src/routes/apps.ts
  * @version-history
  *   2026-12-25 — GET .../instances names the viewer, so an instance's activity is told as its owner shows
- *     their presence (services/presence.ts).
+ *     their presence (services/contact/presence.ts).
  *   2026-12-16 — The three routes pass the caller's credential, so the service answers 404 to a caller
  *     the app's audience does not admit (services/app/agent-deploy.ts; decision 2026-12-17).
  *   2026-11-11 — A deploy or undeploy that acted on the agent the caller already has answers 200
@@ -56,7 +56,7 @@ import {
     deployAppAgent, appAgentInstances, appAgentStatus, type AppAgentRefusal,
 } from '../../services/app/agent-deploy.js';
 import type { ProposerPrincipal } from '../../services/agent/proposals.js';
-import { presenceViewer } from '../../services/presence.js';
+import { presenceViewer } from '../../services/contact/presence.js';
 import { callerOf } from '../../middleware/caller.js';
 
 /** Bare owner name of the authenticated principal (owner claim may carry an @node suffix). */

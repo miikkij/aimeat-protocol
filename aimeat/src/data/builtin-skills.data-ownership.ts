@@ -24,7 +24,7 @@
  *   routes/owners/export.ts (the account export), routes/owners.ts and services/owner/erasure.ts
  *   (erasure), routes/agents/management.ts (agent export, import, port), services/archive.ts and
  *   routes/organisms/workspace-transfer.ts (archive, organism and workspace export and import),
- *   services/workspace-rows/row-space.ts (row retention), services/core-jobs.ts (the TTL job).
+ *   services/workspace-rows/row-space.ts (row retention), services/core-jobs/core-jobs.ts (the TTL job).
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
@@ -287,9 +287,9 @@
  *     it reached under `truncated` (feature-list audit #68).
  *   v1.3.2 — 2026-10-14 — Section 4: an agent that holds organism:direct deletes, restores and
  *     archives in a closed space directly, and the workspace's structure record is protected when
- *     a change touches a closed space's list (services/fenced-space.ts v1.1.0).
+ *     a change touches a closed space's list (services/place/fenced-space.ts v1.1.0).
  *   v1.3.1 — 2026-10-13 — Section 4: a record space that names extensions takes an agent's delete,
- *     restore, archive and unarchive only through one of them (services/fenced-space.ts).
+ *     restore, archive and unarchive only through one of them (services/place/fenced-space.ts).
  *   v1.3.0 — 2026-10-12 — Says what owner_scope reaches on delete and restore: another agent's record
  *     of the same person, and the person's own with memory:write-as-owner (services/memory-bin.ts v1.6.0).
  *   v1.2.0 — 2026-10-12 — The batch delete of workspace records goes to the bin and needs memory:delete,

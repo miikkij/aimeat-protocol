@@ -19,13 +19,13 @@ import http from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { oauthLoginRouter } from '../../src/routes/oauth-login.js';
 import { samlLoginRouter } from '../../src/routes/saml-login.js';
-import { mapGoogleClaims, type OidcProvider } from '../../src/services/oidc-providers.js';
+import { mapGoogleClaims, type OidcProvider } from '../../src/services/sign-in/oidc-providers.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { bindingHash } from '../../src/services/oauth/round-secrets.js';
-import type { OidcClient } from '../../src/services/oidc-client.js';
+import type { OidcClient } from '../../src/services/sign-in/oidc-client.js';
 import { FAKE_IDP, buildSamlResponse, requestIdFromAuthorizeUrl } from '../helpers/fake-saml-idp.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

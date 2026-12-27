@@ -21,7 +21,7 @@
  *   synchronous and buffered, as the usage stream is: a call never waits on this, and a write never
  *   fails a call. Another word checked inline rather than through requireScope is not seen, which
  *   is why the card says that a narrowed agent may later ask for a word, and why that request
- *   carries both Allow and Don't allow (services/permission-ask-notice.ts).
+ *   carries both Allow and Don't allow (services/permission/permission-ask-notice.ts).
  *
  *   ONE RECORD PER OWNER, `scope-use.agents`: the agents and, per word, when it was last used. A
  *   collection read as a unit, a few dozen words per agent at most. Service-owned

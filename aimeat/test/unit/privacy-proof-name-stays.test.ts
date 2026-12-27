@@ -18,7 +18,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
-import { getAttestation } from '../../src/services/attestation.js';
+import { getAttestation } from '../../src/services/attestation/attestation.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { ERASURE_STAYS, erasurePreviewFor } from '../../src/services/owner/erasure-preview.js';
 import { makeProof } from '../../src/services/privacy-proof/proof.js';

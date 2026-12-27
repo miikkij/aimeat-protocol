@@ -13,7 +13,7 @@
  *   v1.5.0 — 2026-12-13 — AppGrantRecord.approvedByPat and OAuthRefreshTokenRecord.approvedByPat: the
  *     access token whose session approved, so revoking that token ends the grant (migration 0163).
  *   v1.4.0 — 2026-11-02 — VerificationNonceRecord type `two_step_setup`: the setup token of a required
- *     two-step enrolment (services/two-step-setup.ts).
+ *     two-step enrolment (services/sign-in/two-step-setup.ts).
  *   v1.3.0 — 2026-10-12 — ConsentRecord.scope is the reach `local` | `federation` | `auth`
  *     (utils/consent-reach.ts, Core 2026-11 AUTHZ-18); `private` and `dmz` are read as `local`.
  *   v1.2.0 — 2026-10-09 — VerificationNonceRecord type `login_second_factor`: the ticket an emailed
@@ -116,7 +116,7 @@ export interface AppGrantRecord {
   /**
    * When the owner themselves ended the whole grant (DELETE /v1/app-grants/:id), or null for any other
    * ending and for one from before 2026-12-26. The owner's own app then asks once at the next sign-in
-   * (services/own-app-consent.ts, migration 0202).
+   * (services/app/own-app-consent.ts, migration 0202).
    */
   endedByOwnerAt?: string | null;
   refreshTokenHash: string | null;  // SHA-256 of current refresh token; null once revoked
@@ -308,7 +308,7 @@ export interface VerificationNonceRecord {
   owner: string;
   /** `mcp_connect` is a remote MCP server's OAuth round; `connect` is an outbound ACCOUNT's.
    *  `login_second_factor` is a spent sign-in link waiting for the account's TOTP code.
-   *  `two_step_setup` is a checked sign-in waiting for a required two-step enrolment (services/two-step-setup.ts).
+   *  `two_step_setup` is a checked sign-in waiting for a required two-step enrolment (services/sign-in/two-step-setup.ts).
    *  `identity_proof` is a finished identity check waiting for its account holder (services/account/identity-proof.ts). */
   type: 'eudiw' | 'ftn' | 'google_login' | 'casdoor_login' | 'entra_login' | 'saml_login' | 'connect' | 'mcp_connect'
     | 'login_second_factor' | 'two_step_setup' | 'identity_proof';

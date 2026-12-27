@@ -48,7 +48,7 @@
  */
 import type { Request, Response, NextFunction } from 'express';
 import { parseGAII } from '../utils/gaii.js';
-import { PAT_PREFIX } from '../services/access-token.js';
+import { PAT_PREFIX } from '../services/owner/access-token.js';
 
 const ME = '/v1/agents/me';
 /** Served as literals by routes/prompts.ts, and must not be rewritten. */

@@ -63,7 +63,7 @@ import { callAuthority } from '../../auth/effective-scopes.js';
 import { success, error } from '../../middleware/envelope.js';
 import { agentGaiiFromIdentifier, resolveIdentity, localAccountName } from '../../utils/gaii.js';
 import { OffersDocSchema, normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
-import { evaluateOfferPrereqs, offerHasPrereqs } from '../../services/offer-prereqs.js';
+import { evaluateOfferPrereqs, offerHasPrereqs } from '../../services/workflow/offer-prereqs.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { chargePacing, pacingReceipt, resolvePacingToll } from '../../services/metered/settlement.js';
 import { insufficientMorselsMessage } from '../../commerce/pacing-pack.js';

@@ -259,7 +259,7 @@ async function tellSellerOfKept(storage: Storage, sellerGhii: string, payment: s
 
 /**
  * A share booked after its sale was refunded: a paid extension call splits the money when the call runs
- * (services/ext-pay-token.ts), and the refund can come between the checkout and the call. The refund's
+ * (services/extension-access/ext-pay-token.ts), and the refund can come between the checkout and the call. The refund's
  * part is taken off the share that was just booked.
  */
 export async function takeBackFromLateShare(

@@ -29,7 +29,7 @@ import { recordStays, movedRecordRefusal } from '../../src/services/identity/int
 import { restoreBackup } from '../../src/services/node-admin/restore.js';
 import { appMayWriteKey, isReservedServerKey, reservedKeyRefusalText } from '../../src/utils/reserved-keys.js';
 import { memoryRouter } from '../../src/routes/memory.js';
-import { resolveMcpWriteTarget } from '../../src/services/write-target.js';
+import { resolveMcpWriteTarget } from '../../src/services/record/write-target.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 
 const NODE = 'aimeat-record-list-001';

@@ -246,7 +246,7 @@ export function renderSettingsPanel(ctx) {
     <//>`;
 }
 
-/** How far "Extend" moves a page's end date: the 90 days an HTML page's open link lasts (src/services/html-page.ts). */
+/** How far "Extend" moves a page's end date: the 90 days an HTML page's open link lasts (src/services/page/html-page.ts). */
 const SHARE_EXTEND_DAYS = 90;
 
 /** The names of the held pages the last change opened, as the list above names them; a page that is not loaded goes by its id. */

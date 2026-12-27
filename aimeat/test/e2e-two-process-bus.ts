@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Two processes of one node on one PostgreSQL database, A and B, and the event bus between
- *   them (services/bus-relay.ts over LISTEN/NOTIFY):
+ *   them (services/process/bus-relay.ts over LISTEN/NOTIFY):
  *     1. a memory write on A reaches a live stream (SSE) opened on B;
  *     2. a federation peer the operator adds on A is known on B; a plain owner's removal on B is
  *        refused (403) and the peer stays; after the operator's emergency removal on A, B refuses
@@ -21,7 +21,7 @@
  *        B is told (auth_revoked) and detached, and a task created afterwards is not pushed there; a
  *        still-valid agent's tunnel on B gets its task (secaudit2026nov08 round 14);
  *     11. a peer removal committed with its registry mark but whose event never went out is in force
- *        on B within the resync time (services/bus-relay.ts RegistryVersions).
+ *        on B within the resync time (services/process/bus-relay.ts RegistryVersions).
  *
  *   WHY. With the bus in one process, a change made on A reached only A: B's pages did not update,
  *   B kept accepting a peer the operator had removed in an emergency, and B ran with the old settings
@@ -51,7 +51,7 @@ import { startLimitMs } from './helpers/start-limit.js';
 import { setupOperator, registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
-import { presenceSignString } from '../src/services/presence.js';
+import { presenceSignString } from '../src/services/contact/presence.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 import { wholeWait } from './helpers/whole-wait.js';

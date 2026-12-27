@@ -3,7 +3,7 @@
 *AIMEAT Protocol: a guide for people and for the AI that writes the manifest*
 
 Checked against the node's code on 2026-10-11: the parser and validator in
-`aimeat/src/services/msm-parser.ts`, the routes in `aimeat/src/routes/msm.ts`, and the ten shipped
+`aimeat/src/services/csm/msm-parser.ts`, the routes in `aimeat/src/routes/msm.ts`, and the ten shipped
 examples in [`docs/msm-examples/`](../msm-examples/).
 
 ---

@@ -37,7 +37,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { sharingGroupsRouter } from '../../src/routes/sharing-groups.js';
 import { registerSharingGroupTools } from '../../src/mcp/sharing-groups.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
-import { addSharingGroupMember, removeSharingGroupMember } from '../../src/services/sharing-group-members.js';
+import { addSharingGroupMember, removeSharingGroupMember } from '../../src/services/sharing-groups/sharing-group-members.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 requirePostgresWhenAsked('sharing-group-shares-reader');

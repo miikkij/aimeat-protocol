@@ -26,7 +26,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { exportAccountRecords } from '../../src/services/owner-export/internal/export-records.js';
-import { deleteLeftoverSchedule } from '../../src/services/erasure-leftover-schedules.js';
+import { deleteLeftoverSchedule } from '../../src/services/incident/erasure-leftover-schedules.js';
 import { HOLD_PREFIX, readInstructionHold } from '../../src/services/schedule/instruction-hold.js';
 import { createScheduleRecord, deleteScheduleRecord, updateScheduleRecord, type ScheduleWriteCaller } from '../../src/services/schedule/write.js';
 import { readPublishRequest } from '../../src/services/publish-requests/store.js';

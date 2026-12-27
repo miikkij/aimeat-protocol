@@ -2,7 +2,7 @@
  * @file test/unit/setup-code.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The one-time setup code (src/services/setup-code.ts): which nodes ask for it, that a
+ * @description The one-time setup code (src/services/node/setup-code.ts): which nodes ask for it, that a
  *   code matches only itself, that take() lets one caller through, and that release() puts a code
  *   back when the owner could not be created.
  * @version-history
@@ -15,7 +15,7 @@
  *   2026-10-16 — Initial (Jouni, 2026-10-16: first-owner setup needs a one-time code on a public node).
  */
 import { describe, it, expect } from 'vitest';
-import { SetupCodeGate, normalizeSetupCode, setupCodeGateFor, setupCodeRefusal, setupCodeRequired, requestFromThisMachine } from '../../src/services/setup-code.js';
+import { SetupCodeGate, normalizeSetupCode, setupCodeGateFor, setupCodeRefusal, setupCodeRequired, requestFromThisMachine } from '../../src/services/node/setup-code.js';
 
 describe('setupCodeRequired', () => {
     it('asks on any base URL that is not loopback, a private LAN address included, whoever asks', () => {

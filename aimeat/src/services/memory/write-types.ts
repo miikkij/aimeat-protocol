@@ -58,7 +58,7 @@ export interface MemoryWriteFanout {
 export interface MemoryWriteCaller {
     /** The principal that WROTE this. Provenance names this, never the namespace it lands in. */
     principal: string;
-    /** Namespace the record lands in, already resolved through services/write-target.ts. */
+    /** Namespace the record lands in, already resolved through services/record/write-target.ts. */
     targetGaii: string;
     /** Scopes on the session. An owner or operator role passes without one, as requireScope does. */
     scopes: string[];
@@ -133,7 +133,7 @@ export interface MemoryWriteInput {
      */
     authorisingScope?: string;
     /**
-     * Ask the node's publish gate when this write makes the record public (services/publish-gate.ts,
+     * Ask the node's publish gate when this write makes the record public (services/publishing/publish-gate.ts,
      * plan doc-mvcn6c7e4e5q V4.4). The generic memory doors set it: POST, PUT and PATCH /v1/memory and
      * aimeat_memory_write. A door whose record is public BY DESIGN leaves it unset: an agent's offers
      * document on the exchange market (decision 11.6), the node's own pitfall knowledge base.
@@ -248,7 +248,7 @@ export type MemoryWriteResult =
             // visibility 'organism:<id>' naming an organism the writer's account is not an active
             // member of (services/place/visibility.ts).
             | 'NOT_ORGANISM_MEMBER'
-            // Making it public, by a caller with nobody on this node to ask (services/publish-gate.ts).
+            // Making it public, by a caller with nobody on this node to ask (services/publishing/publish-gate.ts).
             | 'PUBLISH_NOT_ALLOWED'
             // A level wider than the record's label allows (services/classification/audience-cap.ts).
             | 'LABEL_CAPS_AUDIENCE'

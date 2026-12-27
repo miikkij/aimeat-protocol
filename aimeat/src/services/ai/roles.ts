@@ -38,7 +38,7 @@
  *   v1.0.0 — 2026-09-28 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
-import { updatePrivateRecord } from '../private-record.js';
+import { updatePrivateRecord } from '../record/private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import {

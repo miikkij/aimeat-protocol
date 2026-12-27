@@ -17,7 +17,7 @@ import { describe, it, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import { buildBodyContract, type BodyContract } from '../../src/services/openapi-body-contract.js';
+import { buildBodyContract, type BodyContract } from '../../src/services/node-docs/openapi-body-contract.js';
 import { openapiBodyGuard, type OpenApiBodyGuardOptions } from '../../src/middleware/openapi-body-guard.js';
 import {
     BODY_CHECK_MODES, DEFAULT_BODY_CHECK_MODE, EXEMPT_BODY_ROUTES, bodyCheckModeFrom, type BodyCheckMode,

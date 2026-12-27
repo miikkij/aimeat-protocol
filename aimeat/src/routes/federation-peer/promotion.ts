@@ -11,7 +11,7 @@
 
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../../services/federation.js';
-import type { PromotionMetrics } from '../../services/network-policy.js';
+import type { PromotionMetrics } from '../../services/federation/network-policy.js';
 import { logger } from '../../utils/logger.js';
 
 /** Build the measurable metrics for a peer's promotion eligibility (Phase B). */

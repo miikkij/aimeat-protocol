@@ -90,7 +90,7 @@ import {
   assertHostsConfirmed, bindKey, heldKeysOf, keyHostsOf, openStoredKey, releaseHeldKeys, storedProvider, type HeldKey,
 } from '../ai/key-binding.js';
 import { encrypt, getEncryptionKey } from '../encryption.js';
-import { updatePrivateRecord, upsertPrivateRecord } from '../private-record.js';
+import { updatePrivateRecord, upsertPrivateRecord } from '../record/private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { recordAiKeyChanged } from '../ai/settings-trail.js';

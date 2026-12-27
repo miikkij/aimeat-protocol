@@ -49,7 +49,7 @@
  *     organism read and the role aimeat_workspace_revert_to_draft asks; the answers are unchanged
  *     (structure programme 2026-11, unit 2b).
  *   v1.7.2 — 2026-11-13 — POST /approvals takes approverRole from a caller not in person only through a
- *     manifest flow gate it names, else the default, as risk is floored for it (services/gate-policy.ts
+ *     manifest flow gate it names, else the default, as risk is floored for it (services/place/gate-policy.ts
  *     approverRoleFor; structure programme 2026-11, unit 7).
  *   v1.7.1 — 2026-10-24 — POST /publish and POST /revert ask the organism rule's write test with the
  *     record's draft key (refusedWorkspaceWrite), so a viewer or a member with no grant neither
@@ -61,7 +61,7 @@
  *     scopes to the fenced-space rule: a session that covers organism:direct publishes and reopens
  *     a record of a space that names extensions directly (ruled by the developer on 2026-10-13).
  *   v1.6.0 — 2026-10-13 — POST /publish and POST /revert ask the fenced-space rule
- *     (services/fenced-space.ts) before the publish gate files an approval and before any write: a
+ *     (services/place/fenced-space.ts) before the publish gate files an approval and before any write: a
  *     record space that names extensions takes an agent's publish or reopen only through one of
  *     them (ruled by the developer on 2026-10-13). Neither route asked an access rule with the
  *     record's key, so an agent published and reopened records of an app's space directly.
@@ -97,7 +97,7 @@ import { singleQuery } from '../../middleware/single-query.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
-import { expireOverdueApprovals } from '../../services/gate-expiry.js';
+import { expireOverdueApprovals } from '../../services/workspace/gate-expiry.js';
 import { requestApprovalOp, listApprovalsOp } from '../../services/organism/operations/approvals.js';
 import { isKeyArchived, isRecordArchived, RECORD_ARCHIVED } from '../../services/archive.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
@@ -111,7 +111,7 @@ import { logger } from '../../utils/logger.js';
 import { callerOf } from '../../middleware/caller.js';
 import { workspaceCallerOf, publishRecordsBatchOp } from '../../services/workspace/tool-ops.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
-import { fencedSpaceRefusal } from '../../services/fenced-space.js';
+import { fencedSpaceRefusal } from '../../services/place/fenced-space.js';
 import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
 import { isTeamGateAction } from '../../services/team/action-gate.js';
 import { applyApprovedWorkplace, isWorkplaceMove } from '../../services/team/workplace-gate.js';
@@ -148,7 +148,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     }
   };
   /**
-   * The fenced-space rule (services/fenced-space.ts) for one record: true when the refusal was sent.
+   * The fenced-space rule (services/place/fenced-space.ts) for one record: true when the refusal was sent.
    * The publish and the reopen below write the record without asking the organism namespace rule
    * with its key, so they ask this themselves, before the publish gate files an approval and before
    * any write. A record space that names extensions takes this from an agent only through one of them.

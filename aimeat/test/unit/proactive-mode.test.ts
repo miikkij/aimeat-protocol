@@ -20,7 +20,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import {
   readProactiveMode, writeProactiveMode, proactiveGuidance, PROACTIVE_KEY,
-} from '../../src/services/proactive-mode.js';
+} from '../../src/services/mcp/proactive-mode.js';
 import { PROACTIVE_GUIDANCE_TEXT } from '../../src/services/prompt-defaults/proactive.js';
 
 const OWNER = 'alice';

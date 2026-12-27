@@ -45,7 +45,7 @@ import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, findAppFilename } f
 import { appOriginUrl } from './urls.js';
 import { deleteOwnedApp } from './lifecycle.js';
 import { organismAppRefusal } from './organism-binding/internal/gate.js';
-import { forwardAppLabels, ownAppLabels } from '../held-app-labels.js';
+import { forwardAppLabels, ownAppLabels } from '../subdomain/held-app-labels.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 

@@ -21,7 +21,7 @@
  *     - An agent missing the word is refused, and the refusal is noted on the agent
  *       (services/agent/refusals.ts noteAgentRefusal), which asks the owner in the bell and by email:
  *       an Allow button for a word one press may give, the agent's page for a powerful word such as
- *       task:write (services/permission-ask-notice.ts). The sentence in the run log carries the same
+ *       task:write (services/permission/permission-ask-notice.ts). The sentence in the run log carries the same
  *       address. A deleted agent is not asked about: it is gone, and the plain sentence says so.
  * @structure FireRefusalContext · scheduleFireRefusal(storage, job, ctx)
  * @usage

@@ -9,7 +9,7 @@
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item A8).
  */
 import { describe, it, expect } from 'vitest';
-import { createMaintenanceCache } from '../../src/services/maintenance-cache.js';
+import { createMaintenanceCache } from '../../src/services/node/maintenance-cache.js';
 import type { MaintenanceState } from '../../src/storage/interface.js';
 
 const OFF: MaintenanceState = { enabled: false, message: '', enabledAt: null, enabledBy: null };

@@ -75,13 +75,13 @@ import { describeBasicAgents, requestBasicAgents, daemonPrincipals } from '../..
 import { crewSeedAuthored, type CrewCaller } from '../../services/crews/ops.js';
 import { offerEnrolment } from '../../services/agent/enrolment-offer.js';
 import { emitChange } from '../../services/event-bus.js';
-import { executeHooks } from '../../services/hooks.js';
+import { executeHooks } from '../../services/hooks/hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
-import { applyPlaceDefault, undoPlaceDefault } from '../../services/place-agent-scopes.js';
+import { applyPlaceDefault, undoPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 import { removedNameRefusal } from '../../services/agents/free-name.js';
@@ -221,7 +221,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
         continue;
       }
       // The owner's press approves the agent, so on a store place it gets the place's default now
-      // (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+      // (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
       const defaultScopes = await applyPlaceDefault(storage, config, gaii, template.scopes);
       await account.write(() => storage.createAgent({
         name: template.name,

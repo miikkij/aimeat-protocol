@@ -19,7 +19,7 @@
  *       told once;
  *     - when its first use comes from an app by another author, also when the channel owner holds an
  *       app of that name, the channel owner gets ONE question with Allow and Don't allow
- *       (services/approval-standard.ts). Allow binds it to that author's app; Don't allow keeps that
+ *       (services/permission/approval-standard.ts). Allow binds it to that author's app; Don't allow keeps that
  *       app out. Nothing is published while the question waits.
  *
  *   WHERE. One record per delegation, `connections.delegation-app.<delegation id>`, under

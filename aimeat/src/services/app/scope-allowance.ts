@@ -77,7 +77,7 @@ import { recordAppAudit } from './audit.js';
 import { resolveCortexLib } from '../component/versions.js';
 import { cortexLibRefs, undeclaredScopeNeeds, type ScopeNeed } from './scope-needs.js';
 import { heldOwnerAdded } from './grant-scopes.js';
-import { parseAppScopes } from '../protected-resource.js';
+import { parseAppScopes } from '../subdomain/protected-resource.js';
 import { emitChange } from '../event-bus.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 import {
@@ -121,7 +121,7 @@ export interface KeepWorkingAppsOptions {
  * For every app published before `cutoff` whose code needs a word its sign-in does not ask for:
  * record the allowance, put the words on its live grants, and note it in the app's own change log.
  * An app that already has an allowance gets only the words it lacks, and never a word its owner
- * removed. The callers (services/rest-scope-keep-working-migration.ts and
+ * removed. The callers (services/app/rest-scope-keep-working-migration.ts and
  * services/app/storage-read-keep-migration.ts) decide that this runs once.
  */
 export async function keepWorkingAppsOnce(

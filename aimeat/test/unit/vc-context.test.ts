@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { SignJWT, importJWK } from 'jose';
-import { createVcIssuerService } from '../../src/services/vc-issuer.js';
+import { createVcIssuerService } from '../../src/services/credentials/vc-issuer.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 

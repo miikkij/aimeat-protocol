@@ -31,7 +31,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { GLOSSARY, GLOSSARY_AREAS, findTerm, glossaryByArea, glossaryTermId, type GlossaryTerm } from '../data/glossary.js';
 import { canonicalPageUrl, sitemapPages } from '../data/public-pages.js';
-import { sendMarkdown } from '../services/markdown-negotiation.js';
+import { sendMarkdown } from '../services/node-docs/markdown-negotiation.js';
 import { success, error } from '../middleware/envelope.js';
 import { LOCALES, createT, toLocale, type Locale, type TFunction } from '../i18n.js';
 

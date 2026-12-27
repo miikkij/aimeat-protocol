@@ -47,7 +47,7 @@ successful provider verification are required before treating it as operational.
 
 ## What the node checks in a presentation
 
-[sd-jwt.ts](../aimeat/src/services/sd-jwt.ts) and [eudiw.ts](../aimeat/src/services/eudiw.ts)
+[sd-jwt.ts](../aimeat/src/services/credentials/sd-jwt.ts) and [eudiw.ts](../aimeat/src/services/credentials/eudiw.ts)
 accept a wallet presentation only when all of these hold:
 
 - the issuer's signature verifies against a trusted issuer of type `eudiw`;

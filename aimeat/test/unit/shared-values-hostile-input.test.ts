@@ -24,7 +24,7 @@ import { applyMergePatch } from '../../src/utils/json-merge-patch.js';
 import { validatePasswordStrength } from '../../src/utils/password-validation.js';
 import { csvCell } from '../../src/utils/csv-cell.js';
 import { originListRefusal } from '../../src/utils/origin-list.js';
-import { setCorsList } from '../../src/services/cors-overview.js';
+import { setCorsList } from '../../src/services/node-admin/cors-overview.js';
 import { readBodyCapped, readBodyPrefix } from '../../src/utils/read-capped.js';
 import { serveStoredFile } from '../../src/utils/http-range.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

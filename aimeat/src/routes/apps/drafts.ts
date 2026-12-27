@@ -79,7 +79,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { generateFrameToken } from '../../services/draft-token.js';
+import { generateFrameToken } from '../../services/app/draft-token.js';
 import { mintDraftPreview } from '../../services/app/draft-preview.js';
 import { openToAnswer } from '../../services/app/access.js';
 import { resolveIdentity } from '../../utils/gaii.js';

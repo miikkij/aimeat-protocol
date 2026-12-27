@@ -100,7 +100,7 @@ import { STORED_VISIBILITY_WORDS } from '../../utils/visibility-words.js';
 import { isStoredVisibility, organismVisibilityRefusal } from '../../services/place/visibility.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
-import { pubEmbedUrl, pubEmbedMarkdown } from '../../services/doc-images.js';
+import { pubEmbedUrl, pubEmbedMarkdown } from '../../services/record/doc-images.js';
 import { versionedAddress } from '../../utils/http-range.js';
 import { emitRecordChange } from '../../services/event-bus.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';

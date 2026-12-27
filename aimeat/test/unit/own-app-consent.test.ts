@@ -5,7 +5,7 @@
  * @description The owner's own app signs in silently on the bridge (GET /v1/auth/app-grant-silent),
  *   except for the words its grant lacks when another account published the live version or the
  *   owner narrowed the grant by hand: those go to the owner's one-press consent, listed
- *   (services/own-app-consent.ts; secaudit2026oct22, own-app-silent-ignores-publisher-and-owner-
+ *   (services/app/own-app-consent.ts; secaudit2026oct22, own-app-silent-ignores-publisher-and-owner-
  *   narrowing). Drives the real appGrantsRouter over in-memory SQLite, and reads the grant from
  *   storage rather than trusting the reply.
  * @usage cd aimeat && pnpm exec vitest run test/unit/own-app-consent.test.ts

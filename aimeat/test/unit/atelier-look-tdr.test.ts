@@ -19,7 +19,7 @@ import { LOOKS } from '../../src/services/app-ui/registry.js';
 import { validateUiLayout } from '../../src/services/app-ui/validate.js';
 import { SERVED_FONT_FAMILIES, unservedFirstFamily } from '../../src/services/app-ui/signature-tokens.js';
 import { THEME_FACES } from '../../src/services/themes/tokens.js';
-import { evalColor, loadAtelierSheets, runMatrix, type Vars } from '../../src/services/atelier-contrast.js';
+import { evalColor, loadAtelierSheets, runMatrix, type Vars } from '../../src/services/atelier/atelier-contrast.js';
 import { emitLooksCss } from '../../tools/build-atelier-looks.js';
 import { layerStage, lookStage } from '../../src/services/design-book/internal/preview-stages.js';
 

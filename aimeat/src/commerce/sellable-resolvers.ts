@@ -95,8 +95,8 @@ import { integerMicros, percentFee, moneyPricesOf } from './money.js';
 import { readPsp } from './psp-record.js';
 import { readSplit } from './beneficiary-split.js';
 import { movedNoMoney } from './seller-money-mode.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
-import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
+import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
+import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/extension-access/members-only.js';
 import { findBackingCapability, findExtension, addressSegment } from '../services/component/address.js';
 import { appNameContext } from '../services/component/app-name-context.js';
 import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
@@ -305,7 +305,7 @@ export function appToolSellableResolver(): SellableResolver {
 
       // Who the app serves is decided before a session opens, so nothing is collected from somebody
       // the app would refuse. Without this a non-member paid here and the paywall let the call through
-      // on the checkout's pass (services/members-only.ts).
+      // on the checkout's pass (services/extension-access/members-only.ts).
       // A bare extension name in a binding means what it means in the app (services/component/app-name-context.ts).
       const app = appNameContext({ storage, config }, `${sellerOwner}/${appId}`, null);
       if (await membersOnlyRefusalForCapability(storage, tool.action_id, buyerIdentityOf(buyerOwner, config), sellerOwner, app)) {
@@ -408,7 +408,7 @@ export function appToolSellableResolver(): SellableResolver {
  * raw extension action. The item is `{ kind:'ext-call', app:'<extName>', tool:'<actionId>' }`; the
  * price comes from the action's `commercial.payMoney` (money only — the morsel channel is charged
  * inline by the paywall, never here). On completion the fulfill() mints a one-time invoke token
- * (services/ext-pay-token.ts) which the buyer replays to the raw endpoint via `x-aimeat-pay-token`.
+ * (services/extension-access/ext-pay-token.ts) which the buyer replays to the raw endpoint via `x-aimeat-pay-token`.
  * Settlement is the registered money handler (EE Stripe in prod; the test handler in E2E).
  */
 export function extCallSellableResolver(): SellableResolver {
@@ -458,7 +458,7 @@ export function extCallSellableResolver(): SellableResolver {
         // Payment already settled by the time fulfill runs (collect → fulfill). Mint the one-time
         // token bound to this buyer + ext + action; the buyer replays it to the raw endpoint.
         async fulfill(ctx, { session, item, payment }) {
-          const { mintExtPayToken } = await import('../services/ext-pay-token.js');
+          const { mintExtPayToken } = await import('../services/extension-access/ext-pay-token.js');
           const gross = item.unitPrice * item.quantity;
           const { token, expiresAt } = await mintExtPayToken(ctx.storage, {
             buyerOwner: session.buyerOwner, ext: extName, action: actionId, currency, amount: unitPrice,

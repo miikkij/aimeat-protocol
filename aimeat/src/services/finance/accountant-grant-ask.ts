@@ -17,7 +17,7 @@
  *   the estimate decides with certainty are not touched.
  *
  *   THE QUESTION. Filed in the client's request store under the approval standard
- *   (services/approval-standard.ts, publish-requests/store.ts, kind 'accountant-grant'): the client gets
+ *   (services/permission/approval-standard.ts, publish-requests/store.ts, kind 'accountant-grant'): the client gets
  *   a notice with Allow and Don't allow, sees it pending on GET /v1/publish-requests/:id and the MCP tool
  *   aimeat_publish_requests, and an agent of the client holding finance:write may answer it. Allow
  *   (publish-requests/internal/apply-accountant-grant.ts) dates the entry now and records it as confirmed;

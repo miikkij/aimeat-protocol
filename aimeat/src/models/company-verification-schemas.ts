@@ -74,7 +74,7 @@ export interface CompanyCheck {
   registeredAddress?: string | null;
 }
 
-/** A statement the node signed about this company's checked details (services/attestation.ts). */
+/** A statement the node signed about this company's checked details (services/attestation/attestation.ts). */
 export interface CompanyStatementRef {
   id: string;
   issuedAt: string;

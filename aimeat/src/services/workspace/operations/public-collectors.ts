@@ -53,7 +53,7 @@ import { leftOutOf } from '../../classification-exits.js';
 import { logger } from '../../../utils/logger.js';
 import { isDocPublicAt } from '../share.js';
 import { findWorkspaceRecord } from '../write.js';
-import { isHtmlPageValue } from '../../html-page.js';
+import { isHtmlPageValue } from '../../page/html-page.js';
 import { spacePrefixesOf, spaceRowAt } from '../../place/record-key.js';
 import type { ResolvedShare, PublicDoc, PublicRecord } from '../../../routes/organisms/share-types.js';
 

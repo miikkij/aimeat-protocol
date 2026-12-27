@@ -26,7 +26,7 @@
  *   v1.x -- 2026-07-11 -- Referential-integrity scan: GET /:id/workspace/dangling-refs flags reference
  *     fields (must_read/refs/born_from.docs/parent_id/target_id/card_id/release_id) + document prose
  *     mentions that point to a missing or archived id in the SAME workspace — read-only, never blocks a
- *     write (the anomaly-watch pattern). See services/dangling-refs.ts.
+ *     write (the anomaly-watch pattern). See services/workspace/dangling-refs.ts.
  *   v1.x -- 2026-07-05 -- Provisioned-code invitations: POST/GET/cancel /:id/invitations/code. A member
  *     provisions a numbered guest account whose emailed code IS its password; per-inviter quota
  *     (INVITE_CODE_QUOTA_PER_MEMBER, org creator/admin unlimited); cancel while un-activated deletes the

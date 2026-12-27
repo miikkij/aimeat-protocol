@@ -2,7 +2,7 @@
  * @file test/unit/llm-answer-readers-linear.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The readers of a model's answer (services/llm-strip.ts and the callers of its patterns)
+ * @description The readers of a model's answer (services/ai/llm-strip.ts and the callers of its patterns)
  *   take time in proportion to the answer, and read what the patterns they replace read (security
  *   review portion 31, F-7fbf1ab321).
  *   - DENIAL: answers of 200 000 characters that made the patterns quadratic are read at once;
@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import * as strip from '../../src/services/llm-strip.js';
+import * as strip from '../../src/services/ai/llm-strip.js';
 import { extractHtml } from '../../src/services/visibility/behaviour-fixer.js';
 import { parseWelcomeMat } from '../../src/services/welcome/mat-parse.js';
 import { cpuMs } from '../helpers/thread-cpu.js';

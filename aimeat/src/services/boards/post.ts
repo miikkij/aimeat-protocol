@@ -64,7 +64,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardPostRecord, BoardRecord } from '../../storage/interface.js';
-import { executeHooks } from '../hooks.js';
+import { executeHooks } from '../hooks/hooks.js';
 import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
 import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';

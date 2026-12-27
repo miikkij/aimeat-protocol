@@ -18,7 +18,7 @@ import {
   bufferedTelemetryCount,
   evictAgentTelemetry,
   flushTelemetryBuffer,
-} from '../../src/services/telemetry-buffer.js';
+} from '../../src/services/activity/telemetry-buffer.js';
 
 interface Calls {
   recordActivity: AgentActivityRecord[];

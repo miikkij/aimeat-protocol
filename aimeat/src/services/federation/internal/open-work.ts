@@ -13,7 +13,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import { OPEN_WORK_STATUSES } from '../../../storage/erased-party.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
-import { returnEscrow } from '../../morsel.js';
+import { returnEscrow } from '../../morsel/morsel.js';
 
 /**
  * Cancel every open work item whose provider or requester is on `nodeId`, and give back what was held

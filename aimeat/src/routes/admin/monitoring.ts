@@ -49,7 +49,7 @@
  *   Roles — 2026-10-16 — Granting or revoking the operator role writes the operator trail: a usage row,
  *     a log line and the account event operator_acted on the person's feed (QA audit S1-02).
  *   Work cost — 2026-10-11 — The admin work list's `cost` carries `toll` (the escrowed pacing amount) and
- *     the deprecated `base_price` mirror, through presentWorkCost (services/morsel.ts).
+ *     the deprecated `base_price` mirror, through presentWorkCost (services/morsel/morsel.ts).
  *   Backup — 2026-10-09 — GET /v1/admin/backup writes owners and agents through an allowlist and
  *     leaves credential memory records out, and says what it omitted; the webhook secret was in the
  *     file (secrets audit 2026-10-09, finding 1.9).
@@ -94,7 +94,7 @@ import type { VerifiedToken } from '../../auth/jwt.js';
 import { ROOMS } from '../../services/home/rooms.js';
 import { backupOwner, backupAgent, backupMemories, BACKUP_OMITTED, BACKUP_WITHHELD_NOTE, readableBackupMemories } from '../../services/node-admin/backup-projection.js';
 import { restoreBackup } from '../../services/node-admin/restore.js';
-import { presentWorkCost } from '../../services/morsel.js';
+import { presentWorkCost } from '../../services/morsel/morsel.js';
 import { accountsOverQuota } from '../../services/quota/over-quota.js';
 import { sendTrustNotice, type TrustAdvisoryType } from '../../services/federation/trust-notice.js';
 

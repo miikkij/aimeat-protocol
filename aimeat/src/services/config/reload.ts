@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The settings another process of the node saved, applied to this process's running
- *   config (services/bus-relay.ts calls it on that process's `config` event). Each process applies
+ *   config (services/process/bus-relay.ts calls it on that process's `config` event). Each process applies
  *   the stored settings at boot (config/overrides.ts) and a saved change on the Config page only to
  *   itself, so a setting such as turning registration off held on one process until the others
  *   restarted (codebase analysis 2026-11-03, HA 2b).

@@ -108,12 +108,12 @@
  *     record space that names extensions directly, and a write or removal of a workspace's manifest
  *     record that changes a fenced space's list is refused to an agent without that word (ruled by
  *     the developer on 2026-10-13).
- *   v1.13.0 — 2026-10-13 — bulk-delete asks the fenced-space rule (services/fenced-space.ts) for the
+ *   v1.13.0 — 2026-10-13 — bulk-delete asks the fenced-space rule (services/place/fenced-space.ts) for the
  *     `organism.` keys it would remove and refuses the whole request before the first delete: a
  *     record space that names extensions takes an agent's delete only through one of them (ruled by
  *     the developer on 2026-10-13). Import and copy get the rule from the organism rule they ask.
  *   v1.12.1 — 2026-10-12 — The bulk write, the batch and the copy refuse an app tool manifest or offers
- *     document carrying the old morsel price from 4.0.0 (services/legacy-pacing-write.ts).
+ *     document carrying the old morsel price from 4.0.0 (services/morsel/legacy-pacing-write.ts).
  *   v1.12.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): memory:read on GET /v1/memory/discover. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.11.7 — 2026-10-12 — Copy over the memory quota answers 413 QUOTA_EXCEEDED, as every other write does; it answered 429 (Core 2026-11 DATA-26).
  *   v1.11.6 — 2026-10-11 — Copy refuses an `agents.` key that carries an identity where the agent's name belongs (400 AGENT_KEY_NOT_A_NAME); bulk and import refuse it through batchKeyRefusal.
@@ -177,13 +177,13 @@ import { readerFor } from '../../services/classification/reader.js';
 import { storedFileShownTo } from '../../services/datapackage/source-labels.js';
 import { leaveMemories } from '../../services/classification-exits.js';
 import { undeclaredSpaceForKey } from '../../services/workspace/write-items.js';
-import { fencedKeysRefusal } from '../../services/fenced-space.js';
+import { fencedKeysRefusal } from '../../services/place/fenced-space.js';
 import { bulkDeleteKeyRefusal } from '../../services/memory/bin.js';
 import { callerOf } from '../../middleware/caller.js';
 import { odpsWriteRefusal } from '../../services/exchange/odps-write.js';
 import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { lifetimeFormProblem } from '../../utils/memory-lifetime.js';
-import { legacyPacingWriteRefusal } from '../../services/legacy-pacing-write.js';
+import { legacyPacingWriteRefusal } from '../../services/morsel/legacy-pacing-write.js';
 import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';
 import type { AudienceAuth } from '../../services/audience.js';
 import { decisionToolRefusal } from '../../services/app-tools/decision-binding.js';
@@ -656,7 +656,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         totalQuotaBytes: config.memoryQuotaMb * 1024 * 1024,
       },
       // An import puts a record's whole history back, so the history-number limit of a single direct
-      // write does not apply to it (services/write-guards.ts WriteGuardCtx.restoring).
+      // write does not apply to it (services/place/write-guards.ts WriteGuardCtx.restoring).
       validate: (key, value) => validateMemoryWrite(key, value, storage, { restoring: true }, req.auth ?? null, gaii),
     }, 'import');
     await fileBatchWriteAsks({ storage, config }, ownerAsks, result);
@@ -742,7 +742,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       : await storage.listMemory(gaii, { prefix });
 
     // A record space that names extensions takes a delete from a caller that is not a person only
-    // through one of them (services/fenced-space.ts). This route asks no organism rule for the keys
+    // through one of them (services/place/fenced-space.ts). This route asks no organism rule for the keys
     // it removes (each goes to the deleted-memory bin through storage.deleteMemory, restorable for
     // the grace period), so one such key refuses the whole request before the first delete. The account holder in person returns from the rule before any manifest is read.
     // The same call refuses the removal of a workspace's manifest record that declares a fence, to

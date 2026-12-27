@@ -5,7 +5,7 @@
  * @description Which scope words an app's code needs for the routes the 4.0.0 gates check
  *   (auth/rest-scope-gate.ts), read from the code itself, and which of them its sign-in does not ask
  *   for. One reading for two callers: the once-per-node step that lets the apps published before
- *   4.0.x keep working (services/rest-scope-keep-working-migration.ts, ruling
+ *   4.0.x keep working (services/app/rest-scope-keep-working-migration.ts, ruling
  *   decision-4-0-x-olemassa-olevat-agentit-saavat-rest-porttien-uudet-san), and the publish check
  *   that tells an author which word to declare (services/app/artifact-lint.ts).
  *
@@ -22,7 +22,7 @@
  *   with the same rules. cortexLibRefs() names the libs an app loads.
  *
  *   WHAT AN APP ASKS FOR. Its `<meta name="aimeat-scopes">`, or the SDK's default set when it declares
- *   nothing (services/protected-resource.ts appScopesOf). Every rule names a word an app grant can
+ *   nothing (services/subdomain/protected-resource.ts appScopesOf). Every rule names a word an app grant can
  *   hold (routes/app-grant-vocabulary.ts): a gate that also takes a word no app is granted names the
  *   app's word, as checkout completion names contract:spend with commerce:buy as its alternative.
  * @structure ScopeNeed · PUBLISH_RULES · SCOPE_NEED_WORDS · AI_JOB_ON_DONE_RULE · AI_USE_DATA_RULE · AI_USE_RECORD_RULE · PROVENANCE_DECLARE_RULE · DATAPACKAGE_READ_RULE · scanScopeNeeds(sources, opts) · cortexLibRefs(html) · undeclaredScopeNeeds(html, libs, opts) ·
@@ -84,7 +84,7 @@
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { packageOfReadScope } from '../../utils/package-read-scope.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
-import { appScopesOf } from '../protected-resource.js';
+import { appScopesOf } from '../subdomain/protected-resource.js';
 
 /** One word the code needs, the text that shows it, and where that text is. */
 export interface ScopeNeed {

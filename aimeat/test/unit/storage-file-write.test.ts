@@ -21,7 +21,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, StorageFileRecord } from '../../src/storage/interface.js';
 
-vi.mock('../../src/services/push.js', () => ({}));
+vi.mock('../../src/services/notifications/push.js', () => ({}));
 
 /** The mint needs signing keys it cannot have in a unit test, so the token itself is stubbed and the
  *  meta builder stays real: the meta is the thing under test. */

@@ -104,7 +104,7 @@ export interface VisibilityConfig extends ContentDefaultsConfig {
   appOwedOnPublish: 'refuse' | 'warn';
   /**
    * Who may make something public without the owner answering a request first (plan
-   * doc-mvcn6c7e4e5q, V4; services/publish-gate.ts). 'off' (the code default, so a running node does
+   * doc-mvcn6c7e4e5q, V4; services/publishing/publish-gate.ts). 'off' (the code default, so a running node does
    * not change under its apps): anyone who may write it. 'agents': an agent needs publish:public,
    * otherwise its attempt becomes a request the owner approves. 'agents-and-apps': an app grant
    * needs the word too. The owner in person is never asked.

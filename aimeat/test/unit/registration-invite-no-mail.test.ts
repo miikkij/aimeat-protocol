@@ -14,7 +14,7 @@
  *   2026-10-15 — Initial (feature-list audit #23).
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { createRegistrationInvitation } from '../../src/services/invitations-agent-door.js';
+import { createRegistrationInvitation } from '../../src/services/invitation/invitations-agent-door.js';
 import { buildGettingStarted } from '../../src/data/getting-started.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import type { Storage } from '../../src/storage/interface.js';

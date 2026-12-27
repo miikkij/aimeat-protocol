@@ -11,7 +11,7 @@
  *   agent before it writes, and checks a form here before anything is sent. The node's validator is
  *   Ajv in draft-07 strict mode, so this file speaks draft-07: `dependencies` and `if`/`then` for
  *   rules between fields (Ajv refuses `dependentRequired`), and only formats both sides know. The
- *   annotation keywords below are registered on the node as well (src/services/input-formats.ts).
+ *   annotation keywords below are registered on the node as well (src/services/schema-lock/input-formats.ts).
  *
  *   WHY @cfworker/json-schema AND NOT AJV. Ajv compiles a schema into code with `new Function`, and
  *   a published app runs under a CSP without 'unsafe-eval' (src/routes/apps/read.ts). This
@@ -461,7 +461,7 @@ export function hint(schema, field, wanted) {
 /**
  * Add a format of the page's own. It is checked in the browser only: the node refuses a schema
  * lock that names a format it does not know, so a format both sides must check belongs in
- * formats.js and src/services/input-formats.ts.
+ * formats.js and src/services/schema-lock/input-formats.ts.
  * @param {string} name
  * @param {(value: string) => boolean|string} test  true, false, or the reason the value fails
  * @param {{ hint?: string|Record<string, string>, message?: string|Record<string, string> }} [words]

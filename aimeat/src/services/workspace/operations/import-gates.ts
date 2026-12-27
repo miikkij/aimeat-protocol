@@ -44,7 +44,7 @@ import { callerFromAuth } from '../../caller-context.js';
 import { isStoredVisibility, organismVisibilityRefusal } from '../../place/visibility.js';
 import { closedNodeLevel } from '../../closed-node-level.js';
 import { memoryCapRefusal, memoryWriterAsk } from '../../memory/publish-gate.js';
-import { isRaiseToPublic } from '../../publish-gate.js';
+import { isRaiseToPublic } from '../../publishing/publish-gate.js';
 import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
 
 /** The token facts a restore has about the principal that asked for it. */

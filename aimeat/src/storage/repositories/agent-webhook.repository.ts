@@ -7,7 +7,7 @@
  *   2026-12-26 -- appendDeliveryLog takes the moment the agent was made (security review portion 73,
  *     F-138024cf3e).
  *   v1.1.0 -- 2026-09-09 -- AgentTelemetryRepository deleted: appendTelemetry and listTelemetry had
- *     no caller once the in-process ring in services/telemetry-buffer.ts replaced them.
+ *     no caller once the in-process ring in services/activity/telemetry-buffer.ts replaced them.
  *   v1.0.0 -- 2026-05-23 -- Initial creation (Phase A push layer)
  */
 import type { WebhookDeliveryLog } from '../interface.js';

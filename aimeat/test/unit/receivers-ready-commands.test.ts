@@ -29,7 +29,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCsm, csmToJsonSchema } from '../../src/services/csm-parser.js';
+import { parseCsm, csmToJsonSchema } from '../../src/services/csm/csm-parser.js';
 import { validateValueAgainstSchema } from '../../src/services/schema-validator.js';
 
 const here = dirname(fileURLToPath(import.meta.url));

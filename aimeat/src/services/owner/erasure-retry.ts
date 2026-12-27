@@ -7,7 +7,7 @@
  *   recorded. When every step succeeds, the reservation and its record go and the name is free; when a
  *   step fails again, the name stays reserved and a new incident names what is still left.
  *
- *   An action of an incident entry (services/incident-entries.ts EntryActor), reached through
+ *   An action of an incident entry (services/incident/incident-entries.ts EntryActor), reached through
  *   services/incident-decisions.ts by the route POST /v1/admin/security/incidents/:id/resolve, the MCP
  *   tool aimeat_admin_incident_resolve and its CLI twin, and by the Security page. Operator only.
  *

@@ -28,7 +28,7 @@ import { logger } from '../../utils/logger.js';
 import {
     getActivePolicy, storeActivePolicy, coercePolicy, policySignString,
     type NetworkPolicyDoc,
-} from '../../services/network-policy.js';
+} from '../../services/federation/network-policy.js';
 import {
     buildNodeCard, assembleBook, getActiveBook, pullBook,
 } from '../../services/federation/book.js';

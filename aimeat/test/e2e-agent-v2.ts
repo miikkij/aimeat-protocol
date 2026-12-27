@@ -27,7 +27,7 @@
  *   2026-12-15 — Rule 2b: the open items after a repeated and a refused ask, the enrolled and attached cards,
  *     a proposal, the crew definition after refused publish and seeds, the run mode after a refused change
  *     and the daemon's credential after a refused migrate are read back.
- *   2026-11-02 — POST /v1/agents/v2/token carries a store place's default for agents, once (services/place-agent-scopes.ts).
+ *   2026-11-02 — POST /v1/agents/v2/token carries a store place's default for agents, once (services/agent/place-agent-scopes.ts).
  *   2026-10-31 — A proposal's approval_url is its own page on the home, /v1/home?new-agent=1&proposal=<id> (v31 K51).
  *   2026-10-19 — The public card's field list allows `avatar` and `avatar_problem`: the agent's picture is public by design.
  *   2026-10-15 — The approval's llm_choice carries the policy warning for a pinned model the owner's

@@ -34,7 +34,7 @@ import { deriveTierFlags, type PeerTier } from '../../src/services/federation/ti
 import { audienceProof } from '../../src/services/signed-node-request.js';
 import { mintLinkInvite } from '../../src/services/link-invites.js';
 import { createNetwork } from '../../src/services/federation/network/store.js';
-import { presence, presenceSignString, type PresenceUpdate } from '../../src/services/presence.js';
+import { presence, presenceSignString, type PresenceUpdate } from '../../src/services/contact/presence.js';
 import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

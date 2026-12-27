@@ -28,7 +28,7 @@
  */
 import type { Storage, DisputeAuditEntry, DisputeRecord } from '../../storage/interface.js';
 import type { DisputeListRow } from '../../storage/repositories/dispute.repository.js';
-import { disputedAmount, takeBackFromProvider } from '../morsel.js';
+import { disputedAmount, takeBackFromProvider } from '../morsel/morsel.js';
 import { checkAuditChain, resolveDisputeOnce, type AuditChainCheck } from './audit.js';
 import type { AimeatConfig } from '../../config.js';
 import { resolveAcross } from '../federation/work/dispute.js';

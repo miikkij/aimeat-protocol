@@ -2,7 +2,7 @@
  * @file test/unit/totp-service.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/totp.ts: setup, code and backup-code validation. The at-rest rules (which key,
+ * @description services/sign-in/totp.ts: setup, code and backup-code validation. The at-rest rules (which key,
  *   the refusal without one, the boot step) are in totp-at-rest.test.ts.
  * @version-history
  *   v1.1.0 — 2026-10-09 — Setup runs with a key: without one it refuses (secrets audit 2026-10-09,
@@ -10,8 +10,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { setupTotp, validateTotpCode, validateBackupCode, generateBackupCodes } from '../../src/services/totp.js';
-import type { TotpConfig } from '../../src/services/totp.js';
+import { setupTotp, validateTotpCode, validateBackupCode, generateBackupCodes } from '../../src/services/sign-in/totp.js';
+import type { TotpConfig } from '../../src/services/sign-in/totp.js';
 
 const BASE_CONFIG: TotpConfig = {
   issuer: 'AIMEAT-Test',

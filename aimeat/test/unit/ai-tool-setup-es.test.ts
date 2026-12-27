@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { buildAiToolSetup, lang } from '../../src/services/ai/tool-setup.js';
-import { desktopAppOffer } from '../../src/services/desktop-app-offer.js';
+import { desktopAppOffer } from '../../src/services/ai/internal/desktop-app-offer.js';
 
 const config = { nodeId: 'aimeat-test-node', baseUrl: 'https://test.example' } as any;
 

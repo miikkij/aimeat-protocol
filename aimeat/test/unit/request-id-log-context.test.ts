@@ -23,7 +23,7 @@ import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { refusalRecorder } from '../../src/middleware/refusal-recorder.js';
 import { error, success } from '../../src/middleware/envelope.js';
 import { deny401 } from '../../src/auth/deny.js';
-import { configureAuthAuditForTest } from '../../src/services/auth-audit.js';
+import { configureAuthAuditForTest } from '../../src/services/security/auth-audit.js';
 
 const lines: string[] = [];
 const sink = new PassThrough();

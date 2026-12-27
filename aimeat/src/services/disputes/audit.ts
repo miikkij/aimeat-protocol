@@ -26,8 +26,8 @@
  */
 import { createHash } from 'node:crypto';
 import type { Storage, DisputeAuditEntry, DisputeRecord } from '../../storage/interface.js';
-import { RefundHasNoReceiver } from '../morsel.js';
-import { refreshTrustScore } from '../trust.js';
+import { RefundHasNoReceiver } from '../morsel/morsel.js';
+import { refreshTrustScore } from '../trust/trust.js';
 import { askedRefund, dropAsked } from './across-records.js';
 
 /**

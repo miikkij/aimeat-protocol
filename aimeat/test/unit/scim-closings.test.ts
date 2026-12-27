@@ -1,6 +1,6 @@
 /**
  * @file scim-closings.test.ts
- * @description The SCIM endpoint (routes/scim.ts, services/scim-users.ts, services/sso/scim-groups.ts)
+ * @description The SCIM endpoint (routes/scim.ts, services/sso/scim-users.ts, services/sso/internal/scim-groups.ts)
  *   against real in-memory SQLite storage, for the security audit of 2026-12-15:
  *   - F-7d38c4ccf6: `active: true` from the directory lifts only a closing the directory made; the
  *     operator's and the home node's closings hold (PATCH, PUT and the adoption on create).

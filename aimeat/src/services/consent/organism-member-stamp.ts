@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The once-only start step that records, on every consent to an organism given before
- *   2026-12-13, whether its giver gave it as a member (`givenAsMember`, services/consent/organism-member.ts),
+ *   2026-12-13, whether its giver gave it as a member (`givenAsMember`, services/consent/internal/organism-member.ts),
  *   so the rule "a consent given as a member ends with the membership" holds for them too (decision 9 of
  *   2026-12-13).
  *
@@ -31,7 +31,7 @@ import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { packageNamespaces } from '../knowledge/package-copy.js';
 import { recordSecurityIncident } from '../security-incident.js';
-import { GIVEN_AS_MEMBER_KEY, organismOfRecipient } from './organism-member.js';
+import { GIVEN_AS_MEMBER_KEY, organismOfRecipient } from './internal/organism-member.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ORGANISM_CONSENT_STAMP_STEP_KEY = 'migrations.2026-12-13.organism-consent-given-as-member';

@@ -27,7 +27,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { runCleanupCycle } from '../../src/services/cache-cleanup.js';
+import { runCleanupCycle } from '../../src/services/federation-sync/cache-cleanup.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { MemoryMetaRow } from '../../src/storage/repositories/memory.repository.js';

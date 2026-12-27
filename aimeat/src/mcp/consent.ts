@@ -84,7 +84,7 @@ export function registerConsentTools(
      * The consent services' caller: the SESSION'S PRINCIPAL, with this session's scopes and roles.
      *
      * The identity a consent is filed under is the identity whose data it covers, because every
-     * access check reads the consents of the data's owner (services/consent.ts
+     * access check reads the consents of the data's owner (services/consent/consent.ts
      * checkConsentForRead). POST /v1/consent files under resolveIdentity, which for an agent token
      * is the agent's own GAII: an agent's consent covers the agent's own records (decision
      * 2026-10-02, 'consent stays per agent', routes/consent.ts).

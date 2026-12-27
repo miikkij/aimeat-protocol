@@ -7,7 +7,7 @@
  *   surface shares, and the two predicates that say where a space's data lives.
  *
  *   WHY IT IS ITS OWN MODULE. services/workspace/meta.ts held these beside updateWorkspaceMeta. The
- *   fenced-space rule (services/fenced-space.ts) reads the manifest through this reader, and since
+ *   fenced-space rule (services/place/fenced-space.ts) reads the manifest through this reader, and since
  *   2026-10-13 updateWorkspaceMeta asks that rule before it writes a manifest (a change to a fenced
  *   space's list of extensions is a protected change). With both halves in one file the two modules
  *   imported each other, which `pnpm check:deps` refuses. The readers moved here unchanged;
@@ -43,7 +43,7 @@
  *     since demoted or removed no longer names the creator; `opts.archived` for a reader that never
  *     read archived copies (secaudit2026oct26, organism-meta-first-store-order-copy).
  *   v1.0.0 — 2026-10-13 — Extracted from services/workspace-meta.ts, a pure move, so that
- *     updateWorkspaceMeta can ask services/fenced-space.ts without an import cycle.
+ *     updateWorkspaceMeta can ask services/place/fenced-space.ts without an import cycle.
  */
 import type { Storage, MemoryRecord, ArchiveFilter } from '../../storage/interface.js';
 import { localAccountName, localAccountOf, isSameOwner } from '../../utils/gaii.js';

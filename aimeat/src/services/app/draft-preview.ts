@@ -27,7 +27,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { generateDraftToken } from '../draft-token.js';
+import { generateDraftToken } from './draft-token.js';
 import { appOriginUrl } from './urls.js';
 import { DRAFT_LABEL_SUFFIX } from './origin-target.js';
 

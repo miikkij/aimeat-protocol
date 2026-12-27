@@ -1,6 +1,6 @@
 /**
  * @file attestation-verify.test.ts
- * @description verifyAttestation (src/services/attestation.ts) is the public "is this deed real"
+ * @description verifyAttestation (src/services/attestation/attestation.ts) is the public "is this deed real"
  *   answer, and the E2E suite only ever observes it answering true. This file makes it answer false:
  *   a completed attestation signed with real Ed25519 keys verifies, and the same record with its
  *   payload altered, with one signature replaced by another party's, or with a party whose key is
@@ -19,7 +19,7 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import {
   createAttestation, signAttestation, verifyAttestation, attestMessage, canonicalJson, type AttestationRecord,
-} from '../../src/services/attestation.js';
+} from '../../src/services/attestation/attestation.js';
 
 const NODE = 'aimeat-test-001-attest';
 const ALICE = `alice@${NODE}`;

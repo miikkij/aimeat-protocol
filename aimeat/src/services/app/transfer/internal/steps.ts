@@ -83,7 +83,7 @@
 import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, MemoryRecord } from '../../../../storage/interface.js';
 import { logger } from '../../../../utils/logger.js';
-import { inSavepoint } from '../../../tolerant-step.js';
+import { inSavepoint } from '../../../record/tolerant-step.js';
 import { appKeySegment, equalAppId } from '../../record-keys.js';
 import { APP_PLATFORM_RECORDS, legacyRowsOf } from '../../internal/platform-records.js';
 import { appConfigKey } from '../../config.js';
@@ -114,7 +114,7 @@ import { putDevGrant, APP_DEV_LEVELS } from '../../dev-grant.js';
 import { sendTransferNotice } from './notices.js';
 import { renameAppInItsHolds, renameAppInItsPermissions } from '../../../app-rename/kept-permissions.js';
 import { forgetDependencies, refreshAppDependencies } from '../../../dependency-map.js';
-import { moveAppLabels } from '../../../held-app-labels.js';
+import { moveAppLabels } from '../../../subdomain/held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../../metered/entitlements.js';
 import { ownerGhiiOf } from '../../../../utils/gaii.js';

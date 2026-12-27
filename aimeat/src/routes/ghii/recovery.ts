@@ -32,11 +32,11 @@
  *     through an identity provider (coherence C2).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.account_recovery; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-02 — /password/reset-request and /password/reset take an email address in `username` as the
- *     sign-in does (services/recovery-address.ts resetAccountName). An address in the field was read as
+ *     sign-in does (services/owner/recovery-address.ts resetAccountName). An address in the field was read as
  *     a name, matched nothing, and the answer still said a code was sent.
  *   2026-11-12 — An account made from an emailed invitation, whose invited address was never proven,
  *     gets the reset code and the username reminder at that address, and a reset made with that code
- *     proves the address (services/recovery-address.ts invitedRecoveryAddress). Such an account had no
+ *     proves the address (services/owner/recovery-address.ts invitedRecoveryAddress). Such an account had no
  *     way back in after a forgotten password (reported from an organisation node on 4.3.0).
  *     bindProvenAddress is the one place a returned code marks an address proven in this file.
  *   2026-11-08 — The held first sign-in credentials go only to an address whose code was asked for after
@@ -44,7 +44,7 @@
  *   2026-11-05 — A verified address receives the first sign-in's credentials that waited for it
  *     (key-credentials.ts sendHeldKeyCredentials; codebase analysis 2026-11-03, decision 14a of 2026-11-05).
  *   2026-11-04 — The code, reset and username mails go through mail-gate.ts sendMail as sign-in mail (codebase analysis 2026-11-03, item B3).
- *   2026-11-02 — The password sign-in policy (services/sign-in-policy.ts): with it off,
+ *   2026-11-02 — The password sign-in policy (services/sign-in/sign-in-policy.ts): with it off,
  *     /password/reset-request and /password/reset answer 403 PASSWORD_SIGN_IN_OFF before anything is
  *     read; under `operators` the reset refuses a non-operator after the code and before it is spent.
  *     /password/change refuses a new password the same way (IT review).
@@ -53,7 +53,7 @@
  *     owner-level-pat-session-survives-reset).
  *   2026-10-27 — POST /v1/ghii/email/confirm answers 409 EMAIL_CHANGED, and marks nothing, when the recovery
  *     address changed after the code was sent; the reset code and the username go only to the address
- *     whose hash is the proven one (services/recovery-address.ts). A reset code's guess is counted
+ *     whose hash is the proven one (services/owner/recovery-address.ts). A reset code's guess is counted
  *     before it is compared, in one conditional write, and a right code is spent before the password
  *     is set (secaudit2026oct26: email-confirm-binds-hash-not-current-recovery-address,
  *     password-reset-attempt-cap-read-then-write).
@@ -69,7 +69,7 @@
  *   v1.6.0 — 2026-10-09 — A password reset and a password change replace the owner's signing key, so
  *     the deprecated owner-key sign-in does not outlive them (secrets audit 2026-10-09, S2).
  *   v1.5.0 — 2026-10-05 — The password change checks the current password with checkPassword
- *     (services/password-check.ts), so the account's lock and attempt count apply (secaudit 2026-10, C1).
+ *     (services/sign-in/password-check.ts), so the account's lock and attempt count apply (secaudit 2026-10, C1).
  *   v1.4.0 — 2026-10-01 — POST /v1/ghii/email/confirm applies the open app roster invitations of the
  *     address it confirms (services/app-member-invites.ts), beside the contact promotion.
  *   v1.3.0 — 2026-09-29 — Password reset: only the newest code works (earlier pending codes expire
@@ -98,8 +98,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { createHash, randomBytes } from 'node:crypto';
-import { hashPassword } from '../../services/password.js';
-import { checkPassword } from '../../services/password-check.js';
+import { hashPassword } from '../../services/sign-in/password.js';
+import { checkPassword } from '../../services/sign-in/password-check.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { isValidEmail } from '../../utils/email-validator.js';
@@ -109,20 +109,20 @@ import { passwordResetEmail } from '../../services/email/template-reset.js';
 import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { promoteContactsForVerifiedEmail } from '../../services/contacts.js';
 import { applyAppInvitesForVerifiedEmail } from '../../services/app/member-invites.js';
-import { sendHeldKeyCredentials } from '../../services/key-credentials.js';
+import { sendHeldKeyCredentials } from '../../services/owner/key-credentials.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { recordAccountEvent } from '../../services/account/events.js';
-import { recordAuthFailure } from '../../services/auth-audit.js';
+import { recordAuthFailure } from '../../services/security/auth-audit.js';
 import { auditContext } from '../../auth/deny.js';
 import { sixDigitCode } from '../../utils/one-time-code.js';
 import { endPersonSessionsAfterPasswordChange } from '../../services/owner/session.js';
 import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
-import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, resetAccountName, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
+import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, resetAccountName, EMAIL_CHANGED_MESSAGE } from '../../services/owner/recovery-address.js';
 import { emailHashOf } from '../../services/owner/provisioning.js';
 import { tellOwnerTokensKept } from '../../services/owner/tokens-kept-notice.js';
 import { noteFirstPassword } from '../../services/owner/erasure-confirmation.js';
 import { forgetAllComputers } from '../../services/backup-computers/ops.js';
-import { passwordSignInRefusal, newPasswordRefusal, hasIdentityProviderLink } from '../../services/sign-in-policy.js';
+import { passwordSignInRefusal, newPasswordRefusal, hasIdentityProviderLink } from '../../services/sign-in/sign-in-policy.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { checkEmailCode } from '../../services/email/code-check.js';
 import { takeSignInMail, recipientKey } from '../../services/email/sign-in-mail-limit.js';
@@ -194,7 +194,7 @@ async function mailResetCode(storage: Storage, config: AimeatConfig, emailServic
     // Only to the address that was proven: notificationEmail whose hash is the proven emailHash
     // (secaudit2026oct26). An account made from an invitation, whose invited address was never
     // proven, gets the code at that address: it reaches the invited mailbox, and the code coming
-    // back proves the address (services/recovery-address.ts invitedRecoveryAddress). Before this
+    // back proves the address (services/owner/recovery-address.ts invitedRecoveryAddress). Before this
     // such an account had no way back in after a forgotten password.
     const provenTo = ghiiRecord?.emailVerifiedAt ? provenRecoveryAddress(ghiiRecord) : null;
     const invitedTo = !provenTo && ghiiRecord ? await invitedRecoveryAddress(storage, ghiiRecord) : null;
@@ -460,7 +460,7 @@ export function registerRecoveryRoutes(
     router.post('/v1/ghii/password/reset-request', rateLimit(usageLimitOptions(config, 'accountRecovery', { keyBy: 'ip' })), async (req, res) => {
         const rawUsername = (req.body ?? {}).username;
 
-        // Password sign-in off (services/sign-in-policy.ts): no reset code is mailed, because the
+        // Password sign-in off (services/sign-in/sign-in-policy.ts): no reset code is mailed, because the
         // password it would set signs nobody in. Under `operators` the code goes out as before and the
         // reset below refuses a non-operator after the code, so this answer tells no role.
         const passwordOff = passwordSignInRefusal(config);
@@ -493,7 +493,7 @@ export function registerRecoveryRoutes(
     router.post('/v1/ghii/password/reset', rateLimit(usageLimitOptions(config, 'accountRecovery', { keyBy: 'ip' })), async (req, res) => {
         const { username: rawUsername, code, newPassword } = req.body ?? {};
 
-        // Password sign-in off: no password is set (services/sign-in-policy.ts).
+        // Password sign-in off: no password is set (services/sign-in/sign-in-policy.ts).
         const passwordOff = passwordSignInRefusal(config);
         if (passwordOff) {
             res.status(passwordOff.status).json(error(config.nodeId, passwordOff.code, passwordOff.message));
@@ -633,7 +633,7 @@ export function registerRecoveryRoutes(
             return;
         }
 
-        // The password sign-in policy (services/sign-in-policy.ts): a new password is refused with
+        // The password sign-in policy (services/sign-in/sign-in-policy.ts): a new password is refused with
         // password sign-in off, and under `operators` for an account without the operator role. The
         // person is signed in, so the answer tells them nothing they could not read on their account.
         const noNewPassword = newPasswordRefusal(config, isOperatorAccount(await storage.getOwner(ownerName)));
@@ -658,7 +658,7 @@ export function registerRecoveryRoutes(
                 res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'current_password is required'));
                 return;
             }
-            // services/password-check.ts, as the sign-in route: the account's lock and attempt count
+            // services/sign-in/password-check.ts, as the sign-in route: the account's lock and attempt count
             // apply here too, so a held session cannot guess the password without limit (C1).
             const checked = await checkPassword(storage, config, ghiiRecord, current_password);
             if (!checked.ok) {

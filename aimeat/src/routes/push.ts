@@ -35,7 +35,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { tokenIssuedAt } from '../auth/credential-age.js';
-import type { PushService } from '../services/push.js';
+import type { PushService } from '../services/notifications/push.js';
 import { requireAuth, requireScope, requireAnyScope } from '../auth/middleware.js';
 import { validateOutboundUrl } from '../utils/url-validator.js';
 import { success, error } from '../middleware/envelope.js';

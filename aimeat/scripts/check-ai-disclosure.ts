@@ -30,6 +30,8 @@
  * @usage  pnpm check:ai-disclosure          (exit 1 on any violation)
  *         pnpm check:ai-disclosure --list   (print what each assertion currently protects)
  * @version-history
+ *   v1.9.5 — 2026-12-27 — The two imports of openrouter.ts it reads are found in services/ai/ too,
+ *     where the file moved.
  *   v1.9.4 — 2026-12-12 — aimeat_app_feedback_send and aimeat_app_feedback_update join AI_PROVENANCE_REQUIRED (delivered as direct messages).
  *   v1.9.3 — 2026-12-08 — aimeat_app_space_write joins AI_PROVENANCE_REVIEWED_WITHOUT (an agent's value is stamped by the write itself).
  *   v1.9.2 — 2026-12-07 — aimeat_workspace_publish joins AI_PROVENANCE_REVIEWED_WITHOUT (its note to the approver, on the approval).
@@ -176,7 +178,7 @@ export function stripComments(src: string): string {
 // somewhere else is, by construction, a completion nothing meters and nothing stamps.
 
 /** The one module allowed to speak HTTP to a model provider. */
-const LLM_TRANSPORT = 'src/services/openrouter.ts';
+const LLM_TRANSPORT = 'src/services/ai/openrouter.ts';
 
 /** THE chokepoint: mints provenance and meters the call. Everything new must go through it. */
 const LLM_CHOKEPOINT = 'src/services/ai/completion.ts';
@@ -223,7 +225,7 @@ const RAW_TRANSPORT_EXPORTS = ['complete', 'chatCompletionRaw', 'speechRaw', 'ge
  * and it still fires on `import { complete as run }`, because the LOCAL name is irrelevant.
  */
 export function importsTransportComplete(src: string): boolean {
-  const importClause = /import\s+(type\s+)?\{([^}]*)\}\s+from\s+['"](?:\.{1,2}\/)+(?:services\/)?openrouter\.js['"]/g;
+  const importClause = /import\s+(type\s+)?\{([^}]*)\}\s+from\s+['"](?:\.{1,2}\/)+(?:services\/)?(?:ai\/)?openrouter\.js['"]/g;
   for (const m of src.matchAll(importClause)) {
     if (m[1]) continue;                                   // `import type { … }` binds no runtime call
     const bindings = m[2].split(',').map(s => s.trim().split(/\s+as\s+/)[0].trim());
@@ -233,7 +235,7 @@ export function importsTransportComplete(src: string): boolean {
     if (bindings.some(b => RAW_TRANSPORT_EXPORTS.includes(b))) return true;
   }
   // A namespace import can reach anything on the module, so it counts as reaching `complete`.
-  return /import\s+\*\s+as\s+\w+\s+from\s+['"](?:\.{1,2}\/)+(?:services\/)?openrouter\.js['"]/.test(src);
+  return /import\s+\*\s+as\s+\w+\s+from\s+['"](?:\.{1,2}\/)+(?:services\/)?(?:ai\/)?openrouter\.js['"]/.test(src);
 }
 
 function checkOneLlmTransport(): void {

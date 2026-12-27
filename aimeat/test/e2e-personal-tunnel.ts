@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The personal-node WebSocket tunnel, driven over a real socket for the first time.
  *
- *   WHY THIS SUITE EXISTS. src/services/personal-tunnel.ts was 21 % covered. e2e-personal-node.ts
+ *   WHY THIS SUITE EXISTS. src/services/personal-node/personal-tunnel.ts was 21 % covered. e2e-personal-node.ts
  *   anchors a personal node, reads the `tunnel_url` the anchor hands back, asserts it is a string,
  *   and never opens it — so everything the tunnel is FOR was untested: the welcome frame that tells a
  *   home node how often to beat, the mailbox sync that hands it the work waiting for it, the ack that
@@ -49,7 +49,7 @@
  *   v1.1.0 — 2026-09-24 — An agent of the anchored owner is refused the tunnel (403): the upgrade now
  *     asks isOwnerPrincipal, as the anchor door asks requireRole('owner'). It failed on the source,
  *     where the agent's token opened the socket (secaudit 2026-09, found in verification).
- *   v1.0.0 — 2026-09-08 — Written to cover src/services/personal-tunnel.ts end to end.
+ *   v1.0.0 — 2026-09-08 — Written to cover src/services/personal-node/personal-tunnel.ts end to end.
  */
 import { WebSocket } from 'ws';
 import { nodeEntryArgs } from './helpers/node-entry.js';
@@ -98,7 +98,7 @@ async function registerOwner(base: string, name: string): Promise<string> {
 
 // ─── The home node's end of the tunnel ────────────────────────────────────────
 //
-// A real socket speaking the protocol in src/services/personal-tunnel.ts: it reads `welcome` and
+// A real socket speaking the protocol in src/services/personal-node/personal-tunnel.ts: it reads `welcome` and
 // `mailbox_sync`, sends `heartbeat`, `mailbox_ack` and `disconnect`, and remembers how it was closed
 // so a test can hold the server to the code and the reason it promised.
 

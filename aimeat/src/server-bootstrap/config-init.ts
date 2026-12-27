@@ -53,20 +53,20 @@
  *     (services/workspace-schema-relock.ts); an ambiguous one becomes a Security-page incident.
  *   v1.7.0 — 2026-09-26 — The app grants, personal access tokens and session rows of deleted accounts
  *     are settled once per node after the installs, under their own record
- *     (services/held-account-names.ts settleCredentialsAtStart), and join the same incident.
+ *     (services/account-name/held-account-names.ts settleCredentialsAtStart), and join the same incident.
  *   v1.6.0 — 2026-09-26 — The revocation storage is filed under this node's id, as the session auth
  *     storage is, so a process that serves more than one node reads each node's own revoked tokens.
  *   v1.5.0 — 2026-09-26 — The cortexes and ecosystem apps of deleted accounts are settled once per node
- *     after the move (services/held-account-names.ts settleInstallsAtStart), and what they leave joins
+ *     after the move (services/account-name/held-account-names.ts settleInstallsAtStart), and what they leave joins
  *     the same incident.
  *   v1.4.0 — 2026-09-26 — What the move to the full identity left for the operator becomes one
- *     incident on the Security page (services/held-account-names.ts openHeldNamesIncident).
+ *     incident on the Security page (services/account-name/held-account-names.ts openHeldNamesIncident).
  *   v1.3.0 — 2026-09-26 — After the settle, a binding stored as `id#<account name>` follows its
- *     action to the person's GHII (services/hooks-overview.ts moveAccountNameHookBindings), once per
+ *     action to the person's GHII (services/hooks/hooks-overview.ts moveAccountNameHookBindings), once per
  *     node (secaudit 2026-09: R3 row 5).
  *   v1.2.1 — 2026-09-26 — The comment at the settle says it runs once per node (security audit A8-3).
  *   v1.2.0 — 2026-09-26 — The stored hook bindings are settled once they are loaded
- *     (services/hooks-overview.ts settleStoredHookBindings): every reference names the one
+ *     (services/hooks/hooks-overview.ts settleStoredHookBindings): every reference names the one
  *     published action it was bound to, as a new binding does (security audit A8-3).
  *   v1.1.0 — 2026-08-18 — Report the DB rows the seal refused, by name. A sealed path that a
  *     previous operator had already written sits in the database forever, inert; without this line
@@ -78,23 +78,23 @@ import type { AimeatConfig, HookName } from '../config.js';
 import { applyConfigOverrides } from '../config.js';
 import { nodeModeVariables } from '../config/node-mode.js';
 import { createStorage } from '../storage/storage-factory.js';
-import { instrumentStorage } from '../services/perf-trace.js';
+import { instrumentStorage } from '../services/telemetry/perf-trace.js';
 import { installBalanceEvents } from '../services/wallet/balance-events.js';
 import { installRequestMemo } from '../services/request/memo.js';
 import { ConfigProvenance, bindConfigProvenance } from '../services/config/provenance.js';
 import { ALL_CONFIG_MAP, ENV_TO_DOT_PATH } from '../services/config/schema.js';
-import { createConsulConfigService, applyConsulValues } from '../services/consul-config.js';
-import type { ConsulConfigService } from '../services/consul-config.js';
+import { createConsulConfigService, applyConsulValues } from '../services/config/consul-config.js';
+import type { ConsulConfigService } from '../services/config/consul-config.js';
 import { applyWatchedConsulValues } from '../services/config/consul-watch.js';
 import { initRevocationStorage } from '../auth/jwt.js';
 import { initSessionAuth } from '../auth/middleware.js';
-import { settleStoredHookBindings, moveAccountNameHookBindings } from '../services/hooks-overview.js';
+import { settleStoredHookBindings, moveAccountNameHookBindings } from '../services/hooks/hooks-overview.js';
 import { applyStoredWhenMissing } from '../services/hooks/when-missing.js';
 import { loadStoredBinding } from '../services/config/unreadable-binding.js';
 import { seenRows } from '../services/config/stored-rows.js';
 import { startProcessLease } from '../services/process-lease.js';
 import { maskDbUrl } from '../utils/db-url-mask.js';
-import { openHeldNamesIncident, settleInstallsAtStart, settleCredentialsAtStart } from '../services/held-account-names.js';
+import { openHeldNamesIncident, settleInstallsAtStart, settleCredentialsAtStart } from '../services/account-name/held-account-names.js';
 import { settleWorkspaceSchemasAtStart } from '../services/workspace/operations/schema-relock.js';
 import { addTeamKitFieldsAtStart } from '../services/team/kit-fields.js';
 import { settleRefreshCookieWindowAtStart } from '../services/owner/session.js';
@@ -107,7 +107,7 @@ import { queueAfterListen } from './after-listen.js';
 import type { Storage } from '../storage/interface.js';
 import { installFileStores } from '../services/file-store/file-store-resolver.js';
 import { logger } from '../utils/logger.js';
-import { placeDefaultAfterSettings } from '../services/place-agent-scopes.js';
+import { placeDefaultAfterSettings } from '../services/agent/place-agent-scopes.js';
 import { operatorServicesAfterSettings } from '../services/operator-services/sweep.js';
 import { standingAfterSettings } from '../services/ai-standing/node-switch.js';
 import type { ConfigSources } from '../server.js';
@@ -202,7 +202,7 @@ export async function initializeConfig(
       consulService.startWatching(async (changes) => {
         const applied = await applyWatchedConsulValues({ config, storage, provenance }, changes);
         // A purchase plan that arrived now gives the store place's default to the agents that have not
-        // had it (services/place-agent-scopes.ts; decision 8b of 2026-11-05). It logs its own failure.
+        // had it (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05). It logs its own failure.
         void placeDefaultAfterSettings(storage, config, applied);
         // An operator service Consul switched off or narrowed takes its agents with it; it logs its own failure.
         void operatorServicesAfterSettings({ storage, config }, applied);

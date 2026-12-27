@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { accountNameRefusal, accountNameTaken, retireAccountName } from '../../src/services/account-name/account-name.js';
-import { deriveUniqueUsername } from '../../src/services/external-login.js';
+import { deriveUniqueUsername } from '../../src/services/sso/external-login.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 

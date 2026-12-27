@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { createMetricsRegistry } from '../../src/services/prometheus.js';
+import { createMetricsRegistry } from '../../src/services/telemetry/prometheus.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 /** Minimal config stub — only nodeId is used by the registry. */

@@ -22,7 +22,7 @@
  *     other owners that loaded the cortex before it was freed (the dependency map: the apps that load
  *     it, and the apps that load a cortex that loads it), keeps them in one record under the node's own
  *     namespace (HOLDER_CHANGE_KEY), and asks each app owner once in the request store under the
- *     approval standard (services/approval-standard.ts): a notice with Allow and Don't allow, the new
+ *     approval standard (services/permission/approval-standard.ts): a notice with Allow and Don't allow, the new
  *     holder hears the answer either way and reads the question as pending.
  *   - The library route asks heldForRequest(): a lib request whose page is one of those apps
  *     (its Origin or Referer, matched to this node's app addresses) answers 404 until the app's owner
@@ -71,7 +71,7 @@ import { dependentsOf } from '../dependency-map.js';
 import { appRefOfRequest } from '../app/request-app.js';
 import { fileAsk, accountGhii } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState } from '../publish-requests/store.js';
-import { askerKind } from '../approval-standard.js';
+import { askerKind } from '../permission/approval-standard.js';
 import { emitChange } from '../event-bus.js';
 import { equalAppId } from '../../utils/app-name-match.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';

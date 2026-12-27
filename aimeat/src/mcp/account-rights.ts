@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description aimeat_adult_status, aimeat_subscription_list, aimeat_subscription_cancel and
  *   aimeat_provenance_embed on the node's MCP endpoint (Comicland v3 A-3, A-5, A-8). They do not do the
- *   work: readAdult (services/adult-assurance.ts), listSubscriptions and cancelSubscription
+ *   work: readAdult (services/account-facts/adult-assurance.ts), listSubscriptions and cancelSubscription
  *   (commerce/subscriptions.ts) and embedProvenance (services/provenance-embed/) are what the REST
  *   routes call. The scope words are applied where every tool is registered (TOOL_SCOPES, from the
  *   catalog entries).
@@ -25,7 +25,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
-import { readAdult, NOT_VERIFIED } from '../services/adult-assurance.js';
+import { readAdult, NOT_VERIFIED } from '../services/account-facts/adult-assurance.js';
 import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
 import { embedProvenance, EmbedError } from '../services/provenance-embed/index.js';
 import { readerFor } from '../services/classification/reader.js';

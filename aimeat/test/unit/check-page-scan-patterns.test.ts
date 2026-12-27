@@ -102,7 +102,7 @@ describe('patternFindings', () => {
 describe('the current tree', () => {
   it('reads the app publish and serve code paths', () => {
     const files = scannedFiles();
-    for (const f of ['src/services/app/publish.ts', 'src/routes/apps/read.ts', 'src/routes/subdomain-app-html.ts', 'src/services/markdown-negotiation.ts', 'src/utils/html-blocks.ts']) {
+    for (const f of ['src/services/app/publish.ts', 'src/routes/apps/read.ts', 'src/routes/subdomain-app-html.ts', 'src/services/node-docs/markdown-negotiation.ts', 'src/utils/html-blocks.ts']) {
       expect(files).toContain(f);
     }
   });

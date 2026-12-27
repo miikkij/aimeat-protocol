@@ -133,7 +133,7 @@ export const ALLOWED: Record<string, string> = {
     'unwarned:AIMEAT_SETUP_ALLOWED_IPS':
         'DECIDED (Jouni, 2026-10-16): the address allowlist stays empty by default and unwarned, because '
         + 'what closes the first-owner setup on a node whose base URL is not loopback is the one-time setup '
-        + 'code (services/setup-code.ts): the node prints it in its start log while it has no operator, and '
+        + 'code (services/node/setup-code.ts): the node prints it in its start log while it has no operator, and '
         + 'every path that would grant the operator role (setup, registration, the sign-in self-heal) needs it. '
         + 'The allowlist is an extra restriction an operator may add.',
 };

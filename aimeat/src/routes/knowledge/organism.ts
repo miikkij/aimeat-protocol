@@ -53,7 +53,7 @@ import { readerFor } from '../../services/classification/reader.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
+import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { reviewsOfOwnPackage } from '../../services/knowledge/review-reach.js';
 import { linkSourceCopies, isCloneRow } from '../../services/knowledge/package-links.js';
 import { ensureConsentGranted } from '../../services/consent/write.js';
@@ -140,7 +140,7 @@ export function registerOrganismRoutes(
     // Find consents granted to this organism for package data — one IN query for every agent's
     // consents (was listConsents PER agent = O(agents) node-scan), and the active members' own: a
     // person who imports in person files the share under their GHII, which members read through but
-    // this list never named (coherence review C3; services/directory.ts read the same on 2026-09-08).
+    // this list never named (coherence review C3; services/catalogue/directory.ts read the same on 2026-09-08).
     const allAgents = await storage.listAgents();
     const memberGhiis = (await storage.listMembers(organismId, { status: 'active' }))
       .map(m => (m.ghii.includes('@') ? m.ghii : `${m.ghii}@${config.nodeId}`));

@@ -1,7 +1,7 @@
 /**
  * Every extension the node SHIPS goes through the same builder an uploaded one does, so a mistake
  * in a manifest written here is a refusal at boot rather than a record nothing validated. That is
- * the seeder's own claim (services/builtin-extension-seeder.ts) and it is worth asserting, because
+ * the seeder's own claim (services/extension/builtin-extension-seeder.ts) and it is worth asserting, because
  * these manifests are TypeScript template strings: a comma inside a flow mapping, a stray backtick
  * or a mis-indented block turns into valid YAML that means something else, with no error anywhere.
  *

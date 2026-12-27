@@ -21,7 +21,7 @@
  *   2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl), as /v1/ai/* does.
  *   v1.4.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-10-20 — The `own` search passes the caller to the organism read rule (organismReadableRecords
- *     in services/librarian.ts): an agent that a 'listed' organism does not admit got that
+ *     in services/discovery/librarian.ts): an agent that a 'listed' organism does not admit got that
  *     organism's records as snippets, while GET /v1/memory/:key answered it 403 (secaudit 2026-10,
  *     the v57 shape).
  *   2026-10-20 — Two refusals on the `own` fan-out (secaudit 2026-10). An ecosystem app never gets
@@ -72,7 +72,7 @@ import { resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { callerOf } from '../middleware/caller.js';
 import { denyScope403 } from '../auth/deny.js';
-import { librarianSearch } from '../services/librarian.js';
+import { librarianSearch } from '../services/discovery/librarian.js';
 import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
 import { readerFor } from '../services/classification/reader.js';
 import { aiCallerFromCredential, type AiCallerContext } from '../services/ai/caller-context.js';

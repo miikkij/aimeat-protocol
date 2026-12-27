@@ -402,7 +402,7 @@ await test('9b. an agent writes a doc embedding /v1/storage/<key> → rewritten 
     assert(!stored.includes(`/v1/storage/${IMG_KEY}`), `raw /v1/storage URL must be gone: ${stored}`);
     assert(stored.includes(embedUrlFor(imgAgentGaii, IMG_KEY)), `rewritten to owner-addressed /v1/pub: ${stored}`);
     // The writer is A's MCP agent and the image is the image agent's: an agent opens only its own
-    // files (services/record-files.ts; Jouni, 2026-10-30). Read 'workspace' before that change.
+    // files (services/record/record-files.ts; Jouni, 2026-10-30). Read 'workspace' before that change.
     assert(await imgVisibility(IMG_KEY) === 'private', `a sibling agent's image must stay private, got ${await imgVisibility(IMG_KEY)}`);
 });
 

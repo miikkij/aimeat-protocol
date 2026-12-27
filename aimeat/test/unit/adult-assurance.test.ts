@@ -2,7 +2,7 @@
  * @file test/unit/adult-assurance.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The verified-adult record (services/adult-assurance.ts): which attested claims make an
+ * @description The verified-adult record (services/account-facts/adult-assurance.ts): which attested claims make an
  *   adult, that only a positive answer is written, that nothing personal is kept, and that the memory
  *   routes cannot write it (it is a service-owned key).
  * @version-history
@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { ADULT_KEY, birthdateFromHetu, isAdultByClaims, readAdult, recordAdult } from '../../src/services/adult-assurance.js';
+import { ADULT_KEY, birthdateFromHetu, isAdultByClaims, readAdult, recordAdult } from '../../src/services/account-facts/adult-assurance.js';
 import { isServerWrittenKey, isServiceOwnedKey } from '../../src/utils/reserved-keys.js';
 
 const ALICE = 'alice@node';

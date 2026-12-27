@@ -134,7 +134,7 @@ import { decideProposal, listProposalsForOwner, proposalViews } from '../service
 import { givenUpView } from '../services/exchange/accept.js';
 import { sendExchangeNotice } from '../services/exchange/notice.js';
 import { takeDesignations } from '../commerce/beneficiary-designation.js';
-import { recordCallDuration } from '../services/call-timing.js';
+import { recordCallDuration } from '../services/telemetry/call-timing.js';
 import { applyLockedInput, isToolPriced } from '../models/app-tool-schemas.js';
 import { appToolManifestIds } from '../services/app-tools/manifest-hint.js';
 import { loadPublicToolManifest, resolveToolManifestId } from '../services/app-tools/manifest-read.js';
@@ -266,7 +266,7 @@ export function registerExchangeRunTools(
                 // retires sibling app-tool prices, while the action's own price still applies.
                 const invoked = await invokeCapability(config, storage, cap, toolInput,
                     callerGaii, getToken() ?? '', 'normal', mintInternalPass(coordExt, tool, paced.pass), { scopes });
-                // Measured, so the provider can propose a service commitment from evidence (services/call-timing.ts).
+                // Measured, so the provider can propose a service commitment from evidence (services/telemetry/call-timing.ts).
                 recordCallDuration(storage, providerGhii, coordExt, tool, Date.now() - startedAt);
                 // Nothing settled, so nothing is shared; the designation block is still not the buyer's.
                 const shared = takeDesignations(invoked.result);

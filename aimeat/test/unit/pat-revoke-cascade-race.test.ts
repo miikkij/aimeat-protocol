@@ -21,7 +21,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { accessTokensRouter } from '../../src/routes/access-tokens.js';
-import { revokePatAndChildren, resolvePat } from '../../src/services/access-token.js';
+import { revokePatAndChildren, resolvePat } from '../../src/services/owner/access-token.js';
 import { hashToken } from '../../src/services/owner/session.js';
 
 requirePostgresWhenAsked('prove-pat-revoke-cascade-race');

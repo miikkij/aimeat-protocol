@@ -22,7 +22,7 @@
  *     (services/message-send-limit.ts) counts the way every other limiter here does.
  */
 import { getStats } from './stats.js';
-import { getPromMetrics } from './prometheus.js';
+import { getPromMetrics } from './telemetry/prometheus.js';
 
 /** What one count against a key answers. */
 export interface RateTake {

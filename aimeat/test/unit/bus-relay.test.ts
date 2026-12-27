@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { createBusRelay, encodeMessage, MAX_MESSAGE_BYTES, type BusRelay, type RemoteReload } from '../../src/services/bus-relay.js';
+import { createBusRelay, encodeMessage, MAX_MESSAGE_BYTES, type BusRelay, type RemoteReload } from '../../src/services/process/bus-relay.js';
 import { BUS_WIRE_PAYLOAD_BYTES } from '../../src/storage/bus-wire.js';
 import {
   addBusTransport, emitChange, emitDelivery, emitPublicActivity, emitMemoryWritten, isRemoteEvent,
@@ -29,7 +29,7 @@ import {
 } from '../../src/services/event-bus.js';
 import { reloadPeers } from '../../src/services/federation/peer-reload.js';
 import { createStoredConfigReload } from '../../src/services/config/reload.js';
-import { createMaintenanceCache } from '../../src/services/maintenance-cache.js';
+import { createMaintenanceCache } from '../../src/services/node/maintenance-cache.js';
 import type { FederationPeerRecord, MaintenanceState } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { AimeatConfig } from '../../src/config.js';

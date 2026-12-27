@@ -15,7 +15,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { TunnelManager } from '../../src/services/personal-tunnel.js';
+import { TunnelManager } from '../../src/services/personal-node/personal-tunnel.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

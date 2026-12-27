@@ -38,7 +38,7 @@ import type { GHIIPatch } from '../../storage/types/identity.js';
 import { createT } from '../../i18n.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { notifyDirectoryChange } from '../directory.js';
+import { notifyDirectoryChange } from '../catalogue/directory.js';
 import { emitChange } from '../event-bus.js';
 import { sendMail, type MailOutcome } from '../mail-gate.js';
 import { nodeContext } from '../node/context.js';
@@ -191,7 +191,7 @@ export async function clearProfileContent(storage: Storage, config: AimeatConfig
   };
   if (row && !await storage.updateGHII(profile.ghii, patch)) return NO_PROFILE(act.target);
   if (cleared.includes('display_name') && account) await storage.updateOwner(account.name, { displayName: profile.username });
-  // The member directory holds a copy of all three parts (services/directory.ts), and open pages read again.
+  // The member directory holds a copy of all three parts (services/catalogue/directory.ts), and open pages read again.
   notifyDirectoryChange();
   emitChange('ghii');
 

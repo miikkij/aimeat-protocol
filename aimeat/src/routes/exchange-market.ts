@@ -79,7 +79,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
+import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import {
   getOffering, deleteOffering, getNeed, listNeeds, listBids, enrichNeeds, presentOffering, offeringTollMorsels,
 } from '../services/exchange/market.js';

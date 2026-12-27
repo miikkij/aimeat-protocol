@@ -19,7 +19,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { PROTOCOL_VERSION } from '@ag-ui/core';
-import { AGUI_PROTOCOL } from '../../src/services/agui-run.js';
+import { AGUI_PROTOCOL } from '../../src/services/task/agui-run.js';
 
 describe('the AG-UI version this node declares', () => {
   it('is the protocol version the package publishes, not the package version', () => {

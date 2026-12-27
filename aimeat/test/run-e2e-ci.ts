@@ -1311,7 +1311,7 @@ const ALL_SUITES = [
     // refresh until the owner takes it away. Reaches the runner's database to run the migration.
     'test/e2e-mail-read-consent.ts',
     // A node of its own on 28312 with real VAPID keys, an SMTP sink on 28313 and an HTTPS push
-    // receiver: services/push.ts, services/mailbox-notification.ts and both notification sweeps are
+    // receiver: services/notifications/push.ts, services/personal-node/mailbox-notification.ts and both notification sweeps are
     // dead code on the shared server, which pins the VAPID pair empty. Lane 0, two fixed ports.
     'test/e2e-mailbox-push.ts',
     // The three publish recipes and five metrics readers against the same fake upstreams, on an

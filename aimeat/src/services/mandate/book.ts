@@ -5,7 +5,7 @@
  * @description The mandate book of one account: every mandate its agents hold (drafts, signed,
  *   withdrawn) and every mandate another party's agent showed to it. One memory record per account
  *   under the reserved namespace `sys:mandate`, which no principal-writable path reaches (as
- *   `sys:attest`, services/attestation.ts); only this service writes it, on the version it read.
+ *   `sys:attest`, services/attestation/attestation.ts); only this service writes it, on the version it read.
  *
  *   HOW IT GOES STALE. A mandate always ends: withdrawn, or past its end date. An ended one stays
  *   ENDED_KEPT_DAYS for the owner to read and is dropped at the next write after that; the signed
@@ -47,7 +47,7 @@ function parseBook(v: unknown): MandateBook {
 /**
  * Remove one account's book for good: the account erasure's step (services/owner/erasure.ts). The book
  * holds the account's mandates and the mandates other people's agents showed it, with their names and
- * texts. The signed statements stay (services/attestation.ts: a statement the node signed is never
+ * texts. The signed statements stay (services/attestation/attestation.ts: a statement the node signed is never
  * removed), and with no book entry their check answers withdrawn or expired, never in force (check.ts
  * standingNow). Answers how many records went (0 or 1). With `writtenUpTo` (an ISO time), only a book
  * last written at or before it: the erasure's sweep after the commit spares the book of the name's next holder.

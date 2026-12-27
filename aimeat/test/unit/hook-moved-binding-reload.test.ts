@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A hook binding the operator's decision on a held name moves to the full identity
- *   (services/held-account-names.ts), while this process reads the rows another process changed: the
+ *   (services/account-name/held-account-names.ts), while this process reads the rows another process changed: the
  *   running node keeps the moved binding.
  * @usage cd aimeat && pnpm exec vitest run test/unit/hook-moved-binding-reload.test.ts
  * @version-history
@@ -15,8 +15,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createStoredConfigReload } from '../../src/services/config/reload.js';
-import { followActionsToFullIdentity, setHookActions } from '../../src/services/hooks-overview.js';
-import { indexActionRefs } from '../../src/services/hooks.js';
+import { followActionsToFullIdentity, setHookActions } from '../../src/services/hooks/hooks-overview.js';
+import { indexActionRefs } from '../../src/services/hooks/hooks.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 

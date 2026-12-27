@@ -2,7 +2,7 @@
  * @file test/unit/trust-work-ended-by-other-server.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What an agent's trust score (src/services/trust.ts) counts of work another server asked for
+ * @description What an agent's trust score (src/services/trust/trust.ts) counts of work another server asked for
  *   and that ended as `cancelled`. The rule is written in the feature list: work the agent declined, or let
  *   run past its time, lowers the score. An item the requester's server ended is neither, so it does not
  *   count (security review portion 66, F-4cc3ed8cf7). The agent's own refusal counts as before, and so does
@@ -22,7 +22,7 @@ vi.mock('../../src/utils/peer-fetch.js', async () => (await import('./federation
 import { closeServers, link, makeServer, net, signedStep, workRow, type Server } from './federation-work-pair.js';
 import { receiveWorkStep } from '../../src/services/federation/work/receive.js';
 import { tellRequesterHome } from '../../src/services/federation/work/provider.js';
-import { calculateTrustScore } from '../../src/services/trust.js';
+import { calculateTrustScore } from '../../src/services/trust/trust.js';
 
 let home: Server;
 let prov: Server;

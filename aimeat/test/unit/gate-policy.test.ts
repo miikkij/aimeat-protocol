@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { shouldGate, gatePolicyFromManifest, DEFAULT_ALWAYS_GATE } from '../../src/services/gate-policy.js';
+import { shouldGate, gatePolicyFromManifest, DEFAULT_ALWAYS_GATE } from '../../src/services/place/gate-policy.js';
 
 describe('gate-policy.shouldGate', () => {
   it('always-gates floor actions regardless of autonomy or rule', () => {

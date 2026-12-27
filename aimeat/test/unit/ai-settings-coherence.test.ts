@@ -42,7 +42,7 @@ import { OUTSIDE_APP_MAP_KEY } from '../../src/services/data-map/outside-app-map
 import { DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
 import { completeOwner, resolveOwnerModel } from '../../src/services/notebook/ai.js';
 import { operatorAiConfig } from '../../src/services/ai/operator-ai-config.js';
-import { listModels } from '../../src/services/openrouter.js';
+import { listModels } from '../../src/services/ai/openrouter.js';
 
 const NODE = 'node-test';
 const ALICE = `alice@${NODE}`;

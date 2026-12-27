@@ -32,7 +32,7 @@
  *   throws, the claim is released, and the next start tries again (services/once-only-step.ts).
  *
  *   RESOLVING OR DELETING THE INCIDENT without deciding keeps every open space held, as an open
- *   entry of any incident is kept (services/incident-entries.ts). The space's creator or an admin can
+ *   entry of any incident is kept (services/incident/incident-entries.ts). The space's creator or an admin can
  *   also set the writeRole to "member" in the manifest, which ends the question for that space.
  * @structure WRITE_ROLE_STEP_KEY · WRITE_ROLE_INCIDENT_TYPE · WRITE_ROLE_ENTRY_KIND · HeldSpace ·
  *   findMemberWrittenSpaces(storage, config) · holdMemberWrittenSpacesOnce(storage, config) ·
@@ -140,7 +140,7 @@ async function refusedWriters(storage: Storage, organismId: string, wsId: string
 /** Who a writeRole lets write, for an entry's line. */
 const whoOf = (role: SpaceWriteRole): string => role === 'admin' ? 'organism admins' : "the workspace's creator and organism admins";
 
-/** One held space as an entry of the incident (services/incident-entries.ts). */
+/** One held space as an entry of the incident (services/incident/incident-entries.ts). */
 function entryOf(s: HeldSpace): IncidentEntry {
     const shown = s.writers.slice(0, WRITERS_SHOWN).join(', ') + (s.writers.length > WRITERS_SHOWN ? ` and ${s.writers.length - WRITERS_SHOWN} more` : '');
     return {
@@ -217,7 +217,7 @@ export async function holdMemberWrittenSpacesOnce(storage: Storage, config: Pick
     }
 }
 
-/** The offered action of one entry (services/incident-entries.ts EntryActor): the space's writeRole holds from now on. */
+/** The offered action of one entry (services/incident/incident-entries.ts EntryActor): the space's writeRole holds from now on. */
 export async function enforceHeldSpace(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {
     const was = await releaseSpace(storage, config.nodeId, entry.id);
     const space = String(entry.params?.space ?? entry.id);

@@ -153,7 +153,7 @@ import { readWorkspaceManifest } from '../workspace/meta.js';
 import { isRowBackedSpace } from '../place/meta-read.js';
 import { emitChange, emitRowsAppended } from '../event-bus.js';
 import { rowTarget } from '../classification/labels.js';
-import { extensionMarker, fencedSpaceRefusal } from '../fenced-space.js';
+import { extensionMarker, fencedSpaceRefusal } from '../place/fenced-space.js';
 import { standingMeets, writeRoleMessage, writeStandingOf, type SpaceWriteRole } from '../place/write-role.js';
 import type { ContentReader } from '../classification/reader.js';
 import {
@@ -204,7 +204,7 @@ export interface RowCaller {
   extension?: string;
   /**
    * The session's scope words, for the member path's access rule: the fenced-space rule
-   * (services/fenced-space.ts) reads them when a row space lies under the namespace of a record
+   * (services/place/fenced-space.ts) reads them when a row space lies under the namespace of a record
    * space that names extensions. Absent for an extension's row call, which holds no session.
    */
   scopes?: readonly string[];
@@ -365,7 +365,7 @@ async function authorizeExtension(
  * it decides as its owner signed in as themselves would: the owner is an active member, the member
  * path's namespace rule and, on a read, the workspace read decision are asked for the owner's GHII,
  * and gate() then asks the space's writeRole for the owner. On top of that a receiver is not a
- * person: a write under the namespace of a record space that names extensions (services/fenced-space.ts)
+ * person: a write under the namespace of a record space that names extensions (services/place/fenced-space.ts)
  * is refused to it, as to every caller that is not the account holder in person and holds no
  * `organism:direct`, which a receiver never does. The app and extension paths are never taken, and
  * a caller that claims to be a receiver and one of those as well is refused. What is stored is the

@@ -293,7 +293,7 @@ await test('GET /v1/portal/prompts lists what there is, and each id resolves', a
   assert(list.status === 200, `status ${list.status}`);
   const packages = list.body.data?.packages ?? [];
   assert(list.body.data?.total === packages.length, `total ${list.body.data?.total} vs ${packages.length}`);
-  // The builders group is seeded (services/prompt-defaults/app-builders.ts), so a fresh node has it.
+  // The builders group is seeded (services/prompt-defaults/internal/app-builders.ts), so a fresh node has it.
   assert(packages.some((p: any) => p.id === 'app-builder-general'), `the seeded packages are listed: ${JSON.stringify(packages.map((p: any) => p.id))}`);
   for (const { id } of packages) {
     const one = await json(`/v1/portal/prompts/${encodeURIComponent(id)}`);

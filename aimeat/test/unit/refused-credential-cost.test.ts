@@ -18,7 +18,7 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 vi.mock('../../src/services/stats.js', () => ({ getStats: () => null }));
-vi.mock('../../src/services/prometheus.js', () => ({ getPromMetrics: () => null }));
+vi.mock('../../src/services/telemetry/prometheus.js', () => ({ getPromMetrics: () => null }));
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import type { Storage } from '../../src/storage/interface.js';

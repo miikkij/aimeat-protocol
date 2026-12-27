@@ -56,7 +56,7 @@ import { installPackage } from '../../src/services/packages/install/package-inst
 import { registerComponent } from '../../src/services/component/registrar.js';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import { writeExtensionRecord } from '../../src/services/extension/lifecycle.js';
-import { seedBuiltinExtensions } from '../../src/services/builtin-extension-seeder.js';
+import { seedBuiltinExtensions } from '../../src/services/extension/builtin-extension-seeder.js';
 import { installCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
 import { registerExtensionInstanceRoutes } from '../../src/routes/extensions/instances.js';

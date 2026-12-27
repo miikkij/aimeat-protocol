@@ -29,10 +29,10 @@ vi.mock('../../src/utils/logger.js', () => ({
     logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 vi.mock('../../src/services/stats.js', () => ({ getStats: () => null }));
-vi.mock('../../src/services/prometheus.js', () => ({ getPromMetrics: () => null }));
+vi.mock('../../src/services/telemetry/prometheus.js', () => ({ getPromMetrics: () => null }));
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { buildBodyContract, type BodyContract } from '../../src/services/openapi-body-contract.js';
+import { buildBodyContract, type BodyContract } from '../../src/services/node-docs/openapi-body-contract.js';
 import { openapiBodyGuard, type OpenApiBodyGuard } from '../../src/middleware/openapi-body-guard.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

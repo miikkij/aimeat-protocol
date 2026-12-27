@@ -49,12 +49,12 @@ import { ftnProviderLevel } from '../../config/ftn-provider-levels.js';
 import type { GHIIRecord, Storage, VerificationNonceRecord } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
-import { recordAdult } from '../adult-assurance.js';
+import { recordAdult } from '../account-facts/adult-assurance.js';
 import { pseudonymKey } from '../security/pseudonym-key.js';
 import { getEncryptionKey } from '../encryption.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { recordVerifiedName } from '../verified-name.js';
+import { recordVerifiedName } from '../account-facts/verified-name.js';
 import { AccountGoneError, accountsNow } from './late-write.js';
 import { isSameAccount } from './mark.js';
 import { eidasLevelOf, HISTORY_PREFIX, recordVerification, type AssuranceLevel } from './verification-history.js';
@@ -146,7 +146,7 @@ async function storeIdentityProof(storage: Storage, ghii: GHIIRecord, proof: Ide
   });
   // Adult or not, from the attested claims of this round; the birth date is not kept.
   if (proof.adult) await recordAdult(storage, ghii.ghii, proof.method);
-  // The name the verification proved, which a wallet signature's seal compares with (services/verified-name.ts).
+  // The name the verification proved, which a wallet signature's seal compares with (services/account-facts/verified-name.ts).
   if (proof.name) await recordVerifiedName(storage, ghii.ghii, proof.name, proof.method, now);
   // One more entry of the person's verification history, never over the last (customer due diligence).
   await recordVerification(storage, ghii.ghii, {

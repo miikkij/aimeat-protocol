@@ -19,7 +19,7 @@
  *
  *   NO OUTBOUND CALL UNLESS ASKED. `includeKeySpend` is what reaches the provider, and it is off
  *   for the page's own load: a page that phones a third party on every render stops loading when
- *   that third party is slow. → services/openrouter-key.ts
+ *   that third party is slow. → services/ai/openrouter-key.ts
  *
  *   IT REIMPLEMENTS NOTHING. The models and the people come from getAdminLedger, the same function
  *   GET /v1/admin/ledger calls; the key split comes from the same storage read GET
@@ -49,7 +49,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { chatUsesSharedKey } from '../goose/env.js';
 import { getAdminLedger } from '../ledger/admin.js';
-import { readKeySpend, type KeySpend } from '../openrouter-key.js';
+import { readKeySpend, type KeySpend } from '../ai/openrouter-key.js';
 import { nodeOpenRouterKey } from '../ai/node-openrouter-key.js';
 
 /** How many models get a row of their own before the rest fold into one. */

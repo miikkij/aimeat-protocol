@@ -22,7 +22,7 @@ import { onceOnlyStepState } from '../../src/services/once-only-step.js';
 import { deleteFrom, updateMemoryRecord, UNCHANGED } from '../../src/services/record-cas.js';
 import { deleteOwnerProviderKey } from '../../src/services/ai/provider-store.js';
 import { appendRequest } from '../../src/services/compliance/docs.js';
-import { CREDENTIAL_SEARCH_REINDEX_KEY, reindexCredentialSearchTextOnce } from '../../src/services/credential-search-reindex.js';
+import { CREDENTIAL_SEARCH_REINDEX_KEY, reindexCredentialSearchTextOnce } from '../../src/services/credentials/credential-search-reindex.js';
 import { SHARE_SEARCH_REINDEX_KEY } from '../../src/services/share/search-reindex.js';
 import { moveErasedLockHoldersOnce } from '../../src/services/csm/erased-lock-holders.js';
 import { moveManifestEntryValues } from '../../src/services/knowledge/manifest-entry-values.js';

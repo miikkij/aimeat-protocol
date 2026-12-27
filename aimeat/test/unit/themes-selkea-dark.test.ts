@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-12-07 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { ratio } from '../../src/services/atelier-color.js';
+import { ratio } from '../../src/services/atelier/atelier-color.js';
 import { checkContrast } from '../../src/services/themes/internal/contrast.js';
 import { THEME_TOKENS } from '../../src/services/themes/tokens.js';
 import { checkValue } from '../../src/services/themes/internal/values.js';

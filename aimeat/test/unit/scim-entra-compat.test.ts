@@ -3,7 +3,7 @@
  * @description Entra's default SCIM client is not RFC 7644 clean — op verbs arrive capitalised
  *   ("Replace") and booleans arrive as the STRINGS "True"/"False" unless the tenant opted into
  *   `aadOptscim062020`. The PARSER is SCIMMY's, so the claim under test is OUR coupling to it:
- *   the normalisation shim (services/scim-users.ts normalizeEntraPatchBody) plus the real router
+ *   the normalisation shim (services/sso/scim-users.ts normalizeEntraPatchBody) plus the real router
  *   (routes/scim.ts) driven end-to-end with Entra-shaped bodies against in-memory SQLite —
  *   create with the UPN, filter with the UPN verbatim (R11), capitalised-op PATCH with string
  *   booleans through deactivation and back, and the R13 operator refusal.
@@ -19,7 +19,7 @@ import express from 'express';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { scimRouter } from '../../src/routes/scim.js';
-import { normalizeEntraPatchBody } from '../../src/services/scim-users.js';
+import { normalizeEntraPatchBody } from '../../src/services/sso/scim-users.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';

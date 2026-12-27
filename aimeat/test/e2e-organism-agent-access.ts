@@ -190,7 +190,7 @@ async function run() {
     assert(!add.isError, `member add failed: ${add.text.slice(0, 400)}`);
 
     // B shares a private record with the organism by consent. Reading it goes through the consent layer
-    // (services/consent.ts), which no organism route or tool stands in front of.
+    // (services/consent/consent.ts), which no organism route or tool stands in front of.
     const bGhii = `${B.owner}@${NODE_ID}`;
     const note = await json('/v1/memory', {
         method: 'POST', headers: bearer(B.ownerToken),

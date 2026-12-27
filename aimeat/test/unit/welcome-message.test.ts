@@ -19,7 +19,7 @@ const sendDirectMessage = vi.hoisted(() => vi.fn(async () => ({ ok: true as cons
 const resolveOperatorFeeGhii = vi.hoisted(() => vi.fn(async () => 'boss@node-1' as string | null));
 
 vi.mock('../../src/services/message/send.js', () => ({ sendDirectMessage }));
-vi.mock('../../src/services/marketplace-fee.js', () => ({ resolveOperatorFeeGhii }));
+vi.mock('../../src/services/morsel/marketplace-fee.js', () => ({ resolveOperatorFeeGhii }));
 
 const { sendOperatorWelcome } = await import('../../src/services/welcome/message.js');
 

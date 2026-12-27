@@ -54,7 +54,7 @@ import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
-import { jsonObjectIn } from '../llm-strip.js';
+import { jsonObjectIn } from '../ai/llm-strip.js';
 import { finnishBusinessId } from '../../utils/business-id.js';
 import { logger } from '../../utils/logger.js';
 import { accountsNow, type AccountsNow } from '../account/late-write.js';

@@ -68,7 +68,7 @@
  *     served instead of 404. Only the version that was sent is granted: a changed or removed file is
  *     409 FILE_CHANGED (v82).
  *   2026-10-20 — The attachment download token names the stored file's version (createdAt), as every
- *     download token now must (services/download-token.ts).
+ *     download token now must (services/stored-files/download-token.ts).
  *   2026-10-18 — Replicate compares the timestamps against the stored record and writes the replica on
  *     the version it compared (createMemoryIfAbsent / setMemoryIfVersion), reading again on a conflict;
  *     the conflict copy and its notice follow the stored write.

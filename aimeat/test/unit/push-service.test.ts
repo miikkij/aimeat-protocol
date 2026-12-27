@@ -21,8 +21,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
-import { createPushService } from '../../src/services/push.js';
-import type { PushPayload } from '../../src/services/push.js';
+import { createPushService } from '../../src/services/notifications/push.js';
+import type { PushPayload } from '../../src/services/notifications/push.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PushSubscriptionRecord, OrganismRecord } from '../../src/storage/interface.js';
 

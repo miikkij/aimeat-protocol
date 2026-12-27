@@ -95,7 +95,7 @@ const h = vi.hoisted(() => {
                 },
                 // The personal tunnel: a mailbox_ack frame deletes the item, a closed socket marks the
                 // personal node offline. The ack reads the item first and deletes only the sending
-                // node's own (services/personal-tunnel.ts ackMailboxItems), so the item names that node.
+                // node's own (services/personal-node/personal-tunnel.ts ackMailboxItems), so the item names that node.
                 getMailboxItem: async (id: string) => ({ id, personalNodeId: 'personal-node-1' }),
                 deleteMailboxItem: async () => { state.record(node, 'a personal-tunnel frame'); return true; },
                 updatePersonalNode: async (_id: string, patch: { status?: string }) => {
@@ -143,7 +143,7 @@ vi.mock('../../src/server-bootstrap/service-init.js', () => ({
         h.every(node, 'a sweep service-init starts');
         void h.later(node, 'a job service-init starts and does not wait for');
         const { ConnectTunnelManager } = await import('../../src/services/connect-tunnel.js');
-        const { TunnelManager } = await import('../../src/services/personal-tunnel.js');
+        const { TunnelManager } = await import('../../src/services/personal-node/personal-tunnel.js');
         const connectTunnelManager = new ConnectTunnelManager(config as never, storage as never);
         h.tunnels.set(node, connectTunnelManager);
         return {
@@ -242,10 +242,10 @@ vi.mock('../../src/services/webhook-dispatcher.js', async (importOriginal) => ({
 vi.mock('../../src/services/stats.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), initStats: async () => ({}),
 }));
-vi.mock('../../src/services/auth-audit.js', async (importOriginal) => ({
+vi.mock('../../src/services/security/auth-audit.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), configureAuthAudit: () => {},
 }));
-vi.mock('../../src/services/telemetry-buffer.js', async (importOriginal) => ({
+vi.mock('../../src/services/activity/telemetry-buffer.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), initTelemetryBuffer: () => {},
 }));
 vi.mock('../../src/services/usage/usage-buffer.js', async (importOriginal) => ({
@@ -263,7 +263,7 @@ vi.mock('../../src/services/cache.js', async (importOriginal) => {
 });
 
 // ── What startBackgroundJobs starts ──
-vi.mock('../../src/services/job-seeding.js', async (importOriginal) => ({
+vi.mock('../../src/services/core-jobs/job-seeding.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     seedCoreScheduledJobs: (config: { nodeId: string }) => h.later(config.nodeId, 'the core job seeding'),
 }));
@@ -271,7 +271,7 @@ vi.mock('../../src/services/message/delivery.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     startMessageRetryJob: (config: { nodeId: string }) => h.every(config.nodeId, 'the message retry'),
 }));
-vi.mock('../../src/services/tracked-response.js', async (importOriginal) => ({
+vi.mock('../../src/services/message/tracked-response.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     startTrackedResponseReconciler: (config: { nodeId: string }) => h.every(config.nodeId, 'the tracked-response reconciler'),
     evaluateTrackedKey: async (ctx: { config: { nodeId: string } }) => {
@@ -279,7 +279,7 @@ vi.mock('../../src/services/tracked-response.js', async (importOriginal) => ({
         h.record(ctx.config.nodeId, 'the tracked-response reaction');
     },
 }));
-vi.mock('../../src/services/track-registry.js', async (importOriginal) => ({
+vi.mock('../../src/services/message/track-registry.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     rebuildTrackRegistry: async () => {},
     isTracked: (key: string) => key.startsWith('watched.'),
@@ -287,10 +287,10 @@ vi.mock('../../src/services/track-registry.js', async (importOriginal) => ({
 vi.mock('../../src/services/genesis/sync.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), createGenesisSyncService: () => null,
 }));
-vi.mock('../../src/services/cache-cleanup.js', async (importOriginal) => ({
+vi.mock('../../src/services/federation-sync/cache-cleanup.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), startCacheCleanupJob: () => {},
 }));
-vi.mock('../../src/services/sync-scheduler.js', async (importOriginal) => ({
+vi.mock('../../src/services/federation-sync/sync-scheduler.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), startSyncScheduler: () => {},
 }));
 vi.mock('../../src/services/extension/schedules.js', async (importOriginal) => ({

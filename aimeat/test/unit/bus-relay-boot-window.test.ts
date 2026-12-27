@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Two windows in which a registry change another process made was recorded as read
- *   without a read (services/bus-relay.ts; secaudit2026nov08b round 15,
+ *   without a read (services/process/bus-relay.ts; secaudit2026nov08b round 15,
  *   bus-relay.ts:resync/first-mark-taken-without-read):
  *     1. the boot window: process B loads its registries early in its start and listens on the bus
  *        later; a change process A makes in between arrives as no event, and B's first resync took
@@ -19,7 +19,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   createBusRelay, startBusRelay, stopBusRelays, storedRegistryVersions, type BusRelay, type RemoteReload,
-} from '../../src/services/bus-relay.js';
+} from '../../src/services/process/bus-relay.js';
 import type { BusWire } from '../../src/storage/bus-wire.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 

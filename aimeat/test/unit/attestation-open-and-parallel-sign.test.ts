@@ -1,6 +1,6 @@
 /**
  * @file attestation-open-and-parallel-sign.test.ts
- * @description Two rules of the co-signed record (src/services/attestation.ts, routes/attestations.ts):
+ * @description Two rules of the co-signed record (src/services/attestation/attestation.ts, routes/attestations.ts):
  *   - `verified` is true only for a complete record; an open one answers false with who has signed and
  *     who is missing (security review portion 66, F-bf4924ce53);
  *   - signatures that arrive at the same moment are all kept, and the last one completes the record
@@ -22,7 +22,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { attestationsRouter } from '../../src/routes/attestations.js';
 import {
   createAttestation, getAttestation, signAttestation, verifyAttestation, attestMessage, type AttestationRecord,
-} from '../../src/services/attestation.js';
+} from '../../src/services/attestation/attestation.js';
 
 const NODE = 'aimeat-test-001-attest-open';
 const NAMES = ['alice', 'bob', 'carol'] as const;

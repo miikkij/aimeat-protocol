@@ -12,7 +12,7 @@
  * @version-history
  *   2026-12-14 — aimeat_share_list direction incoming answers each share without the owner's note, as
  *     GET /v1/shares/incoming does: the list comes from listIncomingShares, which leaves the note out
- *     for a reader who is not the share's owner (services/group-shares.ts shareForReader; F-598250ef6e).
+ *     for a reader who is not the share's owner (services/sharing-groups/group-shares.ts shareForReader; F-598250ef6e).
  *   2026-11-13 — SECURITY: aimeat_group_list and aimeat_group_get ask services/sharing-groups/reach.ts, as
  *     GET /v1/groups and GET /v1/groups/:id do: the owner's groups only to an agent holding consent:groups,
  *     else its own (developer ruling 2026-11-13; structure programme 2026-11, unit 7).
@@ -31,9 +31,9 @@
  *     from shared annotations.ts for Connectors Directory compliance.
  *   v1.2.0 -- 2026-05-30 -- MCP audit Phase 1: tool descriptions sourced from canonical catalog via descriptionFor().
  *   v1.4.0 -- 2026-08-11 -- aimeat_share_create / _list / _revoke: the agent surface for key-space
- *     shares, calling the same services/group-shares.ts the REST routes call. Without them an agent
+ *     shares, calling the same services/sharing-groups/group-shares.ts the REST routes call. Without them an agent
  *     could assemble an audience over MCP and then have nothing to give it.
- *   v1.3.0 -- 2026-08-11 -- The three writes go through services/sharing-group-members.ts instead of
+ *   v1.3.0 -- 2026-08-11 -- The three writes go through services/sharing-groups/sharing-group-members.ts instead of
  *     storage: validation, the member's address, the record build and the change event are the same
  *     ones POST /v1/groups applies. These tools render the answer and nothing else.
  */
@@ -50,14 +50,14 @@ import {
     createSharingGroup,
     addSharingGroupMember,
     removeSharingGroupMember,
-} from '../services/sharing-group-members.js';
+} from '../services/sharing-groups/sharing-group-members.js';
 import {
     createShare,
     revokeShare,
     listOutgoingShares,
     listIncomingShares,
     type ReaderShare,
-} from '../services/group-shares.js';
+} from '../services/sharing-groups/group-shares.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { sharingGroupsFor, sharingGroupFor } from '../services/sharing-groups/reach.js';
@@ -167,7 +167,7 @@ export function registerSharingGroupTools(
             const ownerGhii = getOwnerGhii();
 
             // The ceiling, the shape limits, the member's stored address and the record build are
-            // services/sharing-group-members.ts, because POST /v1/groups decides them too. The
+            // services/sharing-groups/sharing-group-members.ts, because POST /v1/groups decides them too. The
             // service also emits the `groups` change event to the owner's open browser; the
             // notification below is the MCP session's own.
             const created = await createSharingGroup({ storage, config }, ownerGhii, { name, description, members, ...(default_permissions ? { default_permissions } : {}) });
@@ -208,7 +208,7 @@ export function registerSharingGroupTools(
             const ownerGhii = getOwnerGhii();
 
             // Ownership, the ceiling, the duplicate test, the member's stored address and the write
-            // are services/sharing-group-members.ts. The HTTP door decides them too, and a sharing
+            // are services/sharing-groups/sharing-group-members.ts. The HTTP door decides them too, and a sharing
             // group IS the boundary of who reads the owner's memory.
             const added = await addSharingGroupMember({ storage, config }, ownerGhii, group_id, {
                 identifier,
@@ -274,7 +274,7 @@ export function registerSharingGroupTools(
     // The group says WHO; a share says WHAT. Without these an agent could assemble an audience over
     // MCP and then have nothing to give it, which is the shape the whole feature was stuck in.
 
-    // A reader's share (direction incoming) carries no note: services/group-shares.ts shareForReader.
+    // A reader's share (direction incoming) carries no note: services/sharing-groups/group-shares.ts shareForReader.
     const shareJson = (s: ReaderShare) => ({
         id: s.id,
         group_id: s.groupId,

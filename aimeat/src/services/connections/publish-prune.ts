@@ -13,7 +13,7 @@
  *   An attempt still held or queued stays until it finishes. The quota windows are hours or days,
  *   far inside the 30-day minimum, so the sweep never lowers a count a gate reads.
  * @structure runPublishHistoryPrune(config, storage)
- * @usage registered as the `publish-history-prune` core handler (services/core-jobs.ts)
+ * @usage registered as the `publish-history-prune` core handler (services/core-jobs/core-jobs.ts)
  * @version-history
  *   2026-12-25 — An unconfirmed attempt is a finished one (security review portion 54), and so is a post
  *     the account's owner refused (security review, decisions of portions 53 and 54).

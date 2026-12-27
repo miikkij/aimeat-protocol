@@ -94,7 +94,7 @@ import {
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { packageLinksFor } from '../services/knowledge/package-links.js';
-import { presentKnowledgeManifest } from '../services/toll-morsels-names.js';
+import { presentKnowledgeManifest } from '../services/morsel/toll-morsels-names.js';
 import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
 import { importKnowledgePackage } from '../services/knowledge/package-import.js';
 import { toolError } from './tool-error.js';

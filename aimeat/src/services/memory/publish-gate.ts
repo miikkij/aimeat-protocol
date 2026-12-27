@@ -5,7 +5,7 @@
  * @description The publish gate for a memory write, as one set of functions every memory write path
  *   calls (plan doc-mvcn6c7e4e5q, V4): the single write (services/memory/write.ts), the batch write
  *   (services/memory/batch-write.ts, behind POST /v1/memory/bulk and POST /v1/memory/import) and the
- *   copy (POST /v1/memory/copy). The decision itself is services/publish-gate.ts; this file maps a
+ *   copy (POST /v1/memory/copy). The decision itself is services/publishing/publish-gate.ts; this file maps a
  *   memory writer onto it, keeps a record at the level it had, and files the request after the write.
  *
  *   ONE GATE, SEVERAL WRITE PATHS. A write that raises a record to public, by a caller the node asks
@@ -47,7 +47,7 @@ export interface MemoryPublishWriter {
 }
 
 /**
- * May this writer make a record public on its own (services/publish-gate.ts). Built from the facts
+ * May this writer make a record public on its own (services/publishing/publish-gate.ts). Built from the facts
  * every write path has, as callerFromAuth builds the caller object for a route.
  */
 export function memoryWriterAsk(ctx: PublishStoreCtx, writer: MemoryPublishWriter, opts: { quiet?: boolean } = {}): PublishAsk {

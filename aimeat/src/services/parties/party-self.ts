@@ -16,7 +16,7 @@
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { emitChange } from '../event-bus.js';
-import { auditDataAccess } from '../consent.js';
+import { auditDataAccess } from '../consent/consent.js';
 import { UNCHANGED } from '../record-cas.js';
 import { PARTY_TOKEN_TTL_SECONDS } from './contract.js';
 import { newPartyKey, newPartyKeyId } from './keys.js';

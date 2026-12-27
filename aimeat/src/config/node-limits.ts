@@ -86,7 +86,7 @@ export interface NodeLimitsConfig {
   reuseCatalogues: string[];
   /**
    * Days a removed app's own address (its per-app label) stays held for its owner before the daily
-   * core job held-label-release releases it for anyone (services/held-app-labels.ts).
+   * core job held-label-release releases it for anyone (services/subdomain/held-app-labels.ts).
    * AIMEAT_APP_HELD_LABEL_DAYS, default 90; 0 holds it until the operator releases it.
    */
   appHeldLabelDays: number;

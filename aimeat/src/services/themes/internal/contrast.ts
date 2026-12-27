@@ -14,7 +14,7 @@
  * @version-history
  *   v1.0.0 — 2026-09-24 — Initial (UI consolidation phase 4, Themes & Styles).
  */
-import { ratio } from '../../atelier-color.js';
+import { ratio } from '../../atelier/atelier-color.js';
 import { THEME_TOKENS } from '../tokens.js';
 import { resolveColour, toCss, type Rgba } from './values.js';
 import type { TokenMap } from './builtin.js';

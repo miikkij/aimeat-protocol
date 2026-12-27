@@ -10,8 +10,8 @@
  *
  *   POSITIVE EVIDENCE ONLY. A file moves only when a record in the organism's key space references
  *   it: the address `/v1/pub/<holder>/<key>` in any string of a value (an embedded image, a link, an
- *   attachment field; services/record-files.ts), or a name in the `files` map of an HTML page
- *   (services/html-page.ts). Published copies, drafts and history rows (`.version.N`) are all read.
+ *   attachment field; services/record/record-files.ts), or a name in the `files` map of an HTML page
+ *   (services/page/html-page.ts). Published copies, drafts and history rows (`.version.N`) are all read.
  *   A file of the person that no such record references is not touched, and goes with the account.
  *
  *   WHO COULD READ IT BEFORE READS IT AFTER, AND NOBODY ELSE. A file moves when the place could
@@ -62,7 +62,7 @@ import { relocateStorageFile } from '../../../storage/blob/file-store-wrap.js';
 import { logger } from '../../../utils/logger.js';
 import { decodeUriSegment } from '../../../utils/uri-decode.js';
 import { organismNamespace, isOrganismNamespace } from '../../place/own-namespace.js';
-import { bindFileToWorkspace } from '../../record-files.js';
+import { bindFileToWorkspace } from '../../record/record-files.js';
 import type { NodeWrite } from '../../content/risk-node-write.js';
 import { fileTarget } from '../../classification/labels.js';
 import { nodeTarget } from '../../file-store/file-store-resolver.js';
@@ -71,7 +71,7 @@ import { keepDecisions, rewriteRowOnVersion } from '../row-rewrite.js';
 type Deps = { storage: Storage; config: AimeatConfig };
 interface Who { name: string; ghii: string; identities: string[] }
 
-/** `/v1/pub/<holder>/<key>`, as services/record-files.ts reads it: the key ends at whitespace, a
+/** `/v1/pub/<holder>/<key>`, as services/record/record-files.ts reads it: the key ends at whitespace, a
  *  quote, a bracket, or the query or fragment of a versioned address. */
 const PUB_URL_RE = /\/v1\/pub\/([^/\s"'<>()[\]?#]+)\/([^\s"'<>()[\]?#]+)/g;
 

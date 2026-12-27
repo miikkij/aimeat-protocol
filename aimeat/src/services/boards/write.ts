@@ -110,11 +110,11 @@ import { keepsBoard, managesBoard, operatorActsOnBoard, type BoardSessionAuth } 
 import { boardOrganismAudience, organismBoardAdmits } from './read-access.js';
 import { knowsBoard } from './known-to.js';
 import { isOpenBoard } from './read-scope.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
 import { boardVisibilityDefault } from '../content-defaults.js';
-import { classifyContainerAfterWrite } from '../classify-on-write.js';
+import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { boardTarget } from '../classification/containers.js';
 import { audienceCapOf, audienceOfVisibility, capByOf, capRefusalOf } from '../classification/audience-cap.js';
 

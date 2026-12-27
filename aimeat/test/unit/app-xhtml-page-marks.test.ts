@@ -23,7 +23,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { subdomainMiddleware } from '../../src/middleware/subdomain.js';
 import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { registerReadRoutes } from '../../src/routes/apps/read.js';
-import { initDraftTokenKeys, generateDraftToken } from '../../src/services/draft-token.js';
+import { initDraftTokenKeys, generateDraftToken } from '../../src/services/app/draft-token.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
 import { mintProvenance } from '../../src/services/ai/provenance.js';
 import { appContentType, appPageContentType, isHtmlApp } from '../../src/utils/app-content-type.js';

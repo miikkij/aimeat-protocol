@@ -23,7 +23,7 @@
  *     (F-2d7eca441f).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-10-13 — The caller carries the session's scopes, which the fenced-space rule reads
- *     when a change writes the manifest (services/fenced-space.ts, ruled 2026-10-13).
+ *     when a change writes the manifest (services/place/fenced-space.ts, ruled 2026-10-13).
  *   v1.0.0 — 2026-09-25 — Initial: the member change doors (workspace actions for plain members).
  */
 import type { Router, Request, Response } from 'express';

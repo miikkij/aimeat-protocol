@@ -21,7 +21,7 @@ import { twoProviders, people, holdFirst, settledOrWaiting, until, now, NODE, ty
 import type { AimeatConfig } from '../../src/config.js';
 import { createWebhookDispatcher } from '../../src/services/webhook-dispatcher.js';
 import { agentWebhookRouter } from '../../src/routes/agent-webhook.js';
-import { resumeOutbox, OUTBOX_PREFIX, outboxOwner } from '../../src/services/outbox.js';
+import { resumeOutbox, OUTBOX_PREFIX, outboxOwner } from '../../src/services/webhook/outbox.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { WEBHOOK_TEST_EVENT } from '../../src/models/webhook-schemas.js';
 

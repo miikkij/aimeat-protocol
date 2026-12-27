@@ -2,7 +2,7 @@
  * @file test/unit/routing-fee.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description routingFee (services/morsel.ts), the 1-morsel fee of one route to another node: taken
+ * @description routingFee (services/morsel/morsel.ts), the 1-morsel fee of one route to another node: taken
  *   once, as the call goes out; nothing taken and no line written when the balance cannot cover it;
  *   a taken fee given back once, with a line of its own; an agent's fee taken from its owner; and no
  *   fee on a relaying hop. The endpoints that use it are tested end to end in
@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { routingFee, ROUTING_FEE_MORSELS } from '../../src/services/morsel.js';
+import { routingFee, ROUTING_FEE_MORSELS } from '../../src/services/morsel/morsel.js';
 
 const OWNER = 'rfowner';
 const PERSON = `${OWNER}@test-node`;

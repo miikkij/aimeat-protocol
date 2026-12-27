@@ -20,7 +20,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { createBusRelay, storedRegistryVersions } from '../../src/services/bus-relay.js';
+import { createBusRelay, storedRegistryVersions } from '../../src/services/process/bus-relay.js';
 import { refreshOpenings } from '../../src/services/internet-opening/opening-registry.js';
 import { refreshAppDomains } from '../../src/services/app-domains/registry.js';
 import { reportPeerIncident, type PeerIncident } from '../../src/services/peer/incidents.js';

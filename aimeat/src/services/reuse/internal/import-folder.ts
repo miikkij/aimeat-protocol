@@ -22,7 +22,7 @@
  *   v1.0.1 — 2026-12-25 — The terms are read again after the file arrived and before it is written.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
-import { pubEmbedUrl } from '../../doc-images.js';
+import { pubEmbedUrl } from '../../record/doc-images.js';
 import type { CallerContext } from '../../caller-context.js';
 import { kindOfBytes } from '../../dataproduct/source-url.js';
 import { fileIdOf, type FileEntry } from '../../folder-share/contract.js';

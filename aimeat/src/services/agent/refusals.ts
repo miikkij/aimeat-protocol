@@ -67,7 +67,7 @@
  *     updateRecord): the per-agent chain orders writes within one process only, and two node
  *     processes on one database each wrote the copy they had read (atomic-write round).
  *   2026-10-17 — initAgentRefusals takes a listener called once when a refusal opens (not declined, no
- *     other open refusal for the same words); services/permission-ask-notice.ts asks the person
+ *     other open refusal for the same words); services/permission/permission-ask-notice.ts asks the person
  *     (wish-puuttuva-lupa-ai-neuvoo-ihmist-yhdell-salli-painikkeella-eik).
  *   2026-10-15 — readOwnerAgentAccessOrMarker and agentAccessFields: a failed read of the notes is
  *     answered with `refusals: null` and `refusals_unreadable: true` on every agent row, on REST and
@@ -170,7 +170,7 @@ const erasing = new ErasureHolds();
 
 /**
  * Called once when a refusal opens: the agent was refused `words`, the owner has not declined them,
- * and no other open refusal of the agent already needs the same words. services/permission-ask-notice.ts
+ * and no other open refusal of the agent already needs the same words. services/permission/permission-ask-notice.ts
  * asks the person; a listener here keeps this file free of the bell and the email.
  */
 export type RefusalOpenedListener = (ownerGhii: string, agent: AgentRecord, words: string[], call: string) => void | Promise<void>;

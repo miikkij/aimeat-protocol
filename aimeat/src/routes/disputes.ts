@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Work dispute routes — opening disputes, counter-disputes, partial offers, and
  *   operator rulings, backed by a hash-chained tamper-evident audit log. Delivery settles the escrow;
- *   a resolution re-divides the toll delivery paid the provider (services/morsel.ts takeBackFromProvider).
+ *   a resolution re-divides the toll delivery paid the provider (services/morsel/morsel.ts takeBackFromProvider).
  *   The routes check the token, the permission word and the body; the moves are services/disputes/moves.ts
  *   and the operator's side is services/disputes/operator.ts, which the MCP tools call too.
  *

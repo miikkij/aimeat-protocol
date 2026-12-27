@@ -72,7 +72,7 @@
  *   v1.6.0 -- 2026-10-09 -- POST /v1/ws/ticket: a 60-second single-use ticket for one WebSocket
  *     endpoint (realtime, personal-tunnel, connect-tunnel), so a client stops putting its session
  *     token in the upgrade URL (secrets audit 2026-10-09, d3). The SSE ticket map moved to
- *     services/single-use-tickets.ts, which both tickets now use; the SSE behaviour is unchanged.
+ *     services/sign-in/single-use-tickets.ts, which both tickets now use; the SSE behaviour is unchanged.
  *   v1.5.2 -- 2026-09-26 -- The change listener runs as this node (runAsNode, utils/gaii.ts). A
  *     listener runs as whoever emitted the event, and in a process that serves more than one node
  *     that can be another node; now the stream matches the owner for the node that opened it. One
@@ -106,7 +106,7 @@ import { requireAuth } from '../auth/middleware.js';
 import { verifyJWT } from '../auth/jwt.js';
 import { callerOf } from '../middleware/caller.js';
 import { isSocketKind, issueSocketTicket, SOCKET_KINDS, SOCKET_TICKET_TTL_SECONDS } from '../auth/ws-upgrade.js';
-import { createSingleUseTicketStore } from '../services/single-use-tickets.js';
+import { createSingleUseTicketStore } from '../services/sign-in/single-use-tickets.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { onChangeEvent, offChangeEvent, onAppChangeEvent, offAppChangeEvent, WORKSPACE_DOMAIN_PREFIX } from '../services/event-bus.js';
@@ -121,7 +121,7 @@ import { cached } from '../services/cache.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { BUILD_ID } from './portal-spa.js';
 import { resolveIdentity, localAccountName, runAsNode } from '../utils/gaii.js';
-import { presence } from '../services/presence.js';
+import { presence } from '../services/contact/presence.js';
 import { allowedDomains, filterDomains } from '../auth/sse-domain-scopes.js';
 import { isOwnerInPerson, withCurrentScopes } from '../auth/effective-scopes.js';
 import { isOrganismMember, type AudienceAuth } from '../services/audience.js';

@@ -5,7 +5,7 @@
  * @description GET /v1/prompts/settings/sections and /sections/:id — the setting explanations the
  *   pages show behind a question mark, in parts, the HTTP half of aimeat_handbook_get
  *   { tier: "settings" | "settings/<term>" }. The connector's MCP tool and the CLI dispatch call
- *   these; the node's own MCP tool reads the same service (services/settings-explain.ts), so the
+ *   these; the node's own MCP tool reads the same service (services/node-docs/settings-explain.ts), so the
  *   interfaces cannot answer differently. Public, like the locale files the text comes from.
  * @structure registerSettingsPrompt(router, config)
  * @usage registerSettingsPrompt(router, config);   // BEFORE /v1/prompts/:tier
@@ -16,7 +16,7 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success, error } from '../middleware/envelope.js';
 import { sendPlainText } from '../middleware/plain-text.js';
-import { settingsExplainParts, settingsExplainPiece, settingsExplainPieceIds } from '../services/settings-explain.js';
+import { settingsExplainParts, settingsExplainPiece, settingsExplainPieceIds } from '../services/node-docs/settings-explain.js';
 
 export function registerSettingsPrompt(router: Router, config: AimeatConfig): void {
   router.get('/v1/prompts/settings/sections', (_req, res) => {

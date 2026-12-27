@@ -56,8 +56,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { pushLocaleOf, type PushService } from '../push.js';
-import { noticeTextIn } from './notice-text.js';
+import { pushLocaleOf, type PushService } from './push.js';
+import { noticeTextIn } from './internal/notice-text.js';
 import { NOTIF_PREFIX, notifLinkToUrl, pushSenderName } from '../notify.js';
 import { NOTIF_SETTINGS_KEY, normalizeSettings, quietJustEnded, updateNotificationSettings, appendMailLog, groupOfNotice, prefsFor, sourceOf, type NotificationSettings } from './settings.js';
 import { nodeContext } from '../node/context.js';

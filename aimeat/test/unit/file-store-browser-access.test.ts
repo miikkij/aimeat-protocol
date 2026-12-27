@@ -15,7 +15,7 @@ import type { AddressInfo } from 'node:net';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AzureSpec, S3Spec } from '../../src/storage/blob/blob-types.js';
 
-vi.mock('../../src/services/push.js', () => ({}));
+vi.mock('../../src/services/notifications/push.js', () => ({}));
 
 const { checkBrowserAccess, browserAccessView, corsRuleFor } = await import('../../src/services/file-store/internal/browser-access.js');
 

@@ -9,7 +9,7 @@
  *   closeMcpSessionsForGaii, so the test calls it as they do.
  *
  *   Two processes: each one is its own copy of the event bus and the session registry
- *   (vi.resetModules), and the two are joined by the real bus relay (services/bus-relay.ts) over an
+ *   (vi.resetModules), and the two are joined by the real bus relay (services/process/bus-relay.ts) over an
  *   in-memory wire that hands every message to every relay, its sender included, as PostgreSQL NOTIFY
  *   does. Process B holds the agent's session; the close is asked on process A.
  *   - the harness carries events: an account erased on A closes its session on B (round 15's event);
@@ -28,7 +28,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 type Bus = typeof import('../../src/services/event-bus.js');
 type Registry = typeof import('../../src/mcp/session-registry.js');
-type Relay = import('../../src/services/bus-relay.js').BusRelay;
+type Relay = import('../../src/services/process/bus-relay.js').BusRelay;
 
 interface Process { bus: Bus; registry: Registry; relay: Relay; closed: string[]; open(id: string, principal: string): void }
 
@@ -51,7 +51,7 @@ async function aProcess(id: string, h: ReturnType<typeof hub>): Promise<Process>
   vi.resetModules();
   const bus = await import('../../src/services/event-bus.js');
   const registry = await import('../../src/mcp/session-registry.js');
-  const { createBusRelay } = await import('../../src/services/bus-relay.js');
+  const { createBusRelay } = await import('../../src/services/process/bus-relay.js');
   const relay = createBusRelay({ wire: h.wire, nodeId: NODE, processId: id });
   h.relays.push(relay);
   cleanups.push(bus.addBusTransport(relay));

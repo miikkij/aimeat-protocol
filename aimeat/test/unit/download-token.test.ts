@@ -1,6 +1,6 @@
 /**
  * @file download-token.test.ts
- * @description Unit tests for the presigned download-token service (src/services/download-token.ts)
+ * @description Unit tests for the presigned download-token service (src/services/stored-files/download-token.ts)
  *   used by the MCP storage_download handle flow (F11). Covers sign/verify roundtrip, expiry,
  *   wrong token type, and garbage input.
  * @version-history
@@ -22,7 +22,7 @@ import {
     verifyDownloadToken,
     servesFileVersion,
     DownloadTokenError,
-} from '../../src/services/download-token.js';
+} from '../../src/services/stored-files/download-token.js';
 
 let privateKey: CryptoKey;
 

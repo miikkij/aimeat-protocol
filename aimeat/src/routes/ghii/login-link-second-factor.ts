@@ -16,7 +16,7 @@
  *   SDK's sign-in dialog opens on its code view. That view POSTs the code here.
  *
  *   POST /v1/ghii/magic-link/second-factor { totp_code? | backup_code? } reads the ticket and runs
- *   checkSecondFactor() (services/password-check.ts, the check the password sign-in runs: the TOTP
+ *   checkSecondFactor() (services/sign-in/password-check.ts, the check the password sign-in runs: the TOTP
  *   lock, replay protection, backup codes, the failed-attempt count). A refusal keeps the ticket for
  *   another try, except that five wrong codes, or the TOTP lock tripping, delete it. Success deletes
  *   the ticket before the session is written (single use), clears the cookie, opens the session the
@@ -24,7 +24,7 @@
  *
  *   EXTERNAL SIGN-IN. The OIDC callback (routes/oauth-login.ts) and the SAML ACS (routes/saml-login.ts)
  *   start the same step when a first sign-in matches an account with TOTP armed by its verified
- *   address (services/external-login.ts, outcome `second_factor`). Their ticket also carries the
+ *   address (services/sso/external-login.ts, outcome `second_factor`). Their ticket also carries the
  *   provider identity (`link`), and the SAML connection when there is one. A correct code saves the
  *   identity on the account, opens the session and, for SAML, adds the connection's organism
  *   membership. Until then nothing is linked, so the next external sign-in asks again.
@@ -57,10 +57,10 @@ import type { Router, Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
 import { refuseSignIn, signInRefusalOf } from '../../services/owner/session.js';
-import { establishForGhii, externalIdUpdate } from '../../services/external-login.js';
+import { establishForGhii, externalIdUpdate } from '../../services/sso/external-login.js';
 import { ensureSsoMembership } from '../../services/sso/membership.js';
-import { checkSecondFactor } from '../../services/password-check.js';
-import { credentialStateOf } from '../../services/two-step-setup.js';
+import { checkSecondFactor } from '../../services/sign-in/password-check.js';
+import { credentialStateOf } from '../../services/sign-in/two-step-setup.js';
 import { windowCounter } from '../../services/ephemeral-claims.js';
 import { success, error } from '../../middleware/envelope.js';
 import { keepErrorMessage } from '../../middleware/internal-error-text.js';
@@ -82,12 +82,12 @@ const codeTries = windowCounter('link-second-factor');
 
 /**
  * A provider identity that an external sign-in matched to this account by its verified address
- * (services/external-login.ts, outcome `second_factor`). It is saved on the account only after a
+ * (services/sso/external-login.ts, outcome `second_factor`). It is saved on the account only after a
  * correct code. `sso` names the SAML connection whose organism membership the sign-in also grants.
  */
 export interface TicketLink { providerId: string; sub: string; sso?: string }
 
-/** `credentials`: credentialStateOf() of the account when the ticket was made (services/two-step-setup.ts). */
+/** `credentials`: credentialStateOf() of the account when the ticket was made (services/sign-in/two-step-setup.ts). */
 interface TicketPayload { owner: string; back: string | null; credentials: string; link?: TicketLink }
 
 function parseLink(raw: unknown): TicketLink | undefined {

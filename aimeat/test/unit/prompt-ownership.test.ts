@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { promptSourceKind, promptDiffersFromDefault, PROMPT_SYNC_GROUPS, PROMPT_SYNC_IDS } from '../../src/services/prompts/ownership.js';
-import { PROMPT_SEEDS } from '../../src/services/prompt-defaults.js';
+import { PROMPT_SEEDS } from '../../src/services/prompt-defaults/prompt-defaults.js';
 
 describe('promptSourceKind', () => {
     it('calls a prompt in a synced group code-owned', () => {

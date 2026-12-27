@@ -27,7 +27,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { resolveOperatorFeeGhii } from '../services/marketplace-fee.js';
+import { resolveOperatorFeeGhii } from '../services/morsel/marketplace-fee.js';
 import { isValidGHII } from '../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { partReturned, type SaleReturn } from './beneficiary-book.js';

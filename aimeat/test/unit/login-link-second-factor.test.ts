@@ -28,10 +28,10 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import { issueLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
-import { setupTotp, totpConfigOf } from '../../src/services/totp.js';
+import { setupTotp, totpConfigOf } from '../../src/services/sign-in/totp.js';
 import { registerLoginLinkOpenRoute } from '../../src/routes/ghii/login-link-open.js';
 import { registerAttachEmailRoute } from '../../src/routes/ghii/attach-email.js';
-import { hashPassword } from '../../src/services/password.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const PASSWORD = 'LinkSecondFactor1234';
@@ -115,7 +115,7 @@ describe('an emailed sign-in link and two-step sign-in', () => {
 
   beforeAll(async () => {
     storage = new SqliteStorage(':memory:');
-    // A key, because a node without one no longer sets TOTP up (services/totp.ts, 2026-10-09).
+    // A key, because a node without one no longer sets TOTP up (services/sign-in/totp.ts, 2026-10-09).
     config = { ...loadConfig().config, nodeId: NODE_ID, totpEnabled: true, totpMaxFailedAttempts: 50, encryptionKey: '11'.repeat(32) };
     const kp = await generateKeyPair();
     await initNodeKeys(kp.publicKey, kp.privateKey);

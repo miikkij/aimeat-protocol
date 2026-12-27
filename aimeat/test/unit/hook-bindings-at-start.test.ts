@@ -27,8 +27,8 @@ import { join } from 'node:path';
 import { loadConfig } from '../../src/config.js';
 import { initializeConfig } from '../../src/server-bootstrap/config-init.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { readHookRuns } from '../../src/services/hook-log.js';
-import { HOOK_BINDINGS_SETTLED_KEY } from '../../src/services/hooks-overview.js';
+import { readHookRuns } from '../../src/services/hooks/internal/hook-log.js';
+import { HOOK_BINDINGS_SETTLED_KEY } from '../../src/services/hooks/hooks-overview.js';
 import type { ActionRecord } from '../../src/storage/types/commerce.js';
 
 const published: ActionRecord = {

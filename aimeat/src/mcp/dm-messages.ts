@@ -115,7 +115,7 @@ import { toolError } from './tool-error.js';
 import { resolveGroupTarget, soleParticipantNote } from '../services/message/alias.js';
 import { readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
 import { readAgentDmInboxForReader, dmRiskFor, DM_CONTENT_FIELDS } from '../services/agent/dm-risk.js';
-import { deleteOwnerMessage } from '../services/direct-message-delete.js';
+import { deleteOwnerMessage } from '../services/message/direct-message-delete.js';
 import { delegateReaderFor, readOwnerOverview, readOwnerThread, riskWarningField, MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reads.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { sendGroupMessage } from '../services/conversation/group.js';

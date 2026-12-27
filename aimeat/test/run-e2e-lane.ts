@@ -316,7 +316,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 /**
- * The node's daily jobs run at 00:00 UTC (src/services/job-seeding.ts): the daily allowance then adds
+ * The node's daily jobs run at 00:00 UTC (src/services/core-jobs/job-seeding.ts): the daily allowance then adds
  * its morsels to every person. A suite that asserts an exact balance and runs across that moment sees
  * the extra morsels: on 2026-12-06 e2e-concurrency ran at 00:00:01, the allowance paid for a third
  * escrow hold, and the run read it as a double-spend. No suite starts in the minute before or after

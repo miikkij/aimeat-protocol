@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { buildSecurityOverview } from '../../src/services/security-overview.js';
+import { buildSecurityOverview } from '../../src/services/security/security-overview.js';
 
 let storage: Storage;
 const account = (name: string, roles: string[], createdAt: string) => storage.createOwner({ name, displayName: name, publicKey: 'pk', roles, createdAt } as never);

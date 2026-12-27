@@ -49,7 +49,7 @@
  *     overwrites.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { PROMPT_SEEDS } from '../prompt-defaults.js';
+import { PROMPT_SEEDS } from '../prompt-defaults/prompt-defaults.js';
 import { promptSourceKind, type PromptSourceKind } from './ownership.js';
 import { isShippedDefaultText, SHIPPED_PROMPT_HASHES } from '../prompt-defaults/shipped-hashes.js';
 import type { Storage, SystemPromptRecord, SystemPromptVersionRecord } from '../../storage/interface.js';

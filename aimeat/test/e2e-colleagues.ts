@@ -1,7 +1,7 @@
 /**
  * @file e2e-colleagues.ts
  * @description E2E for the company-node setting "everyone on this server sees each other"
- *   (registration.members_see_each_other, AIMEAT_MEMBERS_SEE_EACH_OTHER, services/colleagues.ts).
+ *   (registration.members_see_each_other, AIMEAT_MEMBERS_SEE_EACH_OTHER, services/contact/colleagues.ts).
  *   Off by default: the address book holds only saved and messaged people, the member directory only
  *   the people who opted in, and a stranger's first message is a request. On: every other active person
  *   of the node is in the book as a colleague (REST for the owner and for an agent on contacts:read),

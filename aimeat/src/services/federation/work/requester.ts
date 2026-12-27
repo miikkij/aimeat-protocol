@@ -42,7 +42,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, SignedWorkStep, WorkRecord } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
-import { calculateWorkCost, holdEscrow, returnEscrow, routingFee, settlePayment } from '../../morsel.js';
+import { calculateWorkCost, holdEscrow, returnEscrow, routingFee, settlePayment } from '../../morsel/morsel.js';
 import { generateTrackingCode } from '../../../utils/tracking-code.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';

@@ -2,7 +2,7 @@
  * @file test/unit/setup-setting-outcomes.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What the setup routes report and decide for each node setting (services/setup-env.ts
+ * @description What the setup routes report and decide for each node setting (services/node/setup-env.ts
  *   setupSettingOutcomes, setupMessage, changedSetupSettings, lockedSetupSettings). QA audit F1-03:
  *   the answer said "Node setup complete" while the node id, node type, port and genesis URL were
  *   dropped or waited for a restart. The save and the restart are driven end to end in
@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F1-03).
  */
 import { describe, it, expect } from 'vitest';
-import { setupSettingOutcomes, setupMessage, changedSetupSettings, lockedSetupSettings } from '../../src/services/setup-env.js';
+import { setupSettingOutcomes, setupMessage, changedSetupSettings, lockedSetupSettings } from '../../src/services/node/setup-env.js';
 
 const running = { nodeId: 'aimeat-local-001-dev', port: 40050, nodeType: 'full' as const, genesisUrl: null };
 

@@ -67,7 +67,7 @@ export function renderDocSpace(ctx, ot) {
     addSection, removeSection, orgId, savePage, publish, popOut, showToast, wsId,
     commentsByKey, cKey, reloadComments, wsCanEdit, ws,
   } = ctx;
-  // An HTML page carries `html` beside its text (src/services/html-page.ts).
+  // An HTML page carries `html` beside its text (src/services/page/html-page.ts).
   const isHtml = (p) => !!p && typeof p.html === 'string';
   const openedOf = (id) => ws?.opened?.[`${ot.name}/${id}`];
   const secs = sectionsByType[ot.name] || [];

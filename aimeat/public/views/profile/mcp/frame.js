@@ -64,7 +64,7 @@ export function mayWord(agent) {
 /**
  * The place's own chat ("chat") and the basic agents every account starts with (tag crew.basic) call
  * MCP from the start: the node talking to itself, never an AI the person connected. The same rule as
- * the server's isOutsideMcpAgent (src/services/journey-state.ts, node-resident-agent.ts), which ticks
+ * the server's isOutsideMcpAgent (src/services/situation/journey-state.ts, node-resident-agent.ts), which ticks
  * Home's "Connect your AI", so the page and Home count the same AIs.
  */
 export function isNodeResident(a) {

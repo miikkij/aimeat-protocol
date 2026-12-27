@@ -203,7 +203,7 @@ import type { AimeatConfig } from '../config.js';
 import { mailIsOn } from '../config/smtp.js';
 import type { Storage } from '../storage/interface.js';
 import { sdkLibSource, configPrelude, headerPrelude, readSdkBundle } from './libs/sdk-serve.js';
-import { listEnabledProviderMeta } from '../services/oidc-providers.js';
+import { listEnabledProviderMeta } from '../services/sign-in/oidc-providers.js';
 import { buildLibsCatalogue } from '../data/library-packs.js';
 import { logger } from '../utils/logger.js';
 
@@ -338,7 +338,7 @@ export function libsRouter(config: AimeatConfig, _storage: Storage): Router {
       // A node bought from the store (site.purchase_plan): its buyer has no password and was promised
       // none, so the sign-in dialog opens on the emailed link (v28 #7).
       linkFirst: !!(config.siteLinks.purchasePlan ?? '').trim(),
-      // The operator's sign-in policy (services/sign-in-policy.ts): with password sign-in off the
+      // The operator's sign-in policy (services/sign-in/sign-in-policy.ts): with password sign-in off the
       // dialog shows no password form, with `operators` it shows it as the operators' way in; and
       // whether a sign-in may stop at the two-step enrolment step.
       passwordSignIn: config.passwordSignIn,

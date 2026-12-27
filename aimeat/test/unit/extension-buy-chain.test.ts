@@ -44,7 +44,7 @@ vi.mock('../../src/services/component/address.js', async (importOriginal) => {
         }),
     };
 });
-vi.mock('../../src/services/members-only.js', async (importOriginal) => ({
+vi.mock('../../src/services/extension-access/members-only.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), membersOnlyRefusalForCapability: async () => null,
 }));
 vi.mock('../../src/services/app-tools/manifest-read.js', async (importOriginal) => ({

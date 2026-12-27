@@ -21,7 +21,7 @@
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
  *   2026-12-26 — The silent bridge asks the owner of an app once after they ended its whole grant
- *     (`why: owner_revoked`, services/own-app-consent.ts; Jouni, 2026-12-26).
+ *     (`why: owner_revoked`, services/app/own-app-consent.ts; Jouni, 2026-12-26).
  *   2026-12-26 — The silent bridge answers only a page's own fetch: a picture address in a text another
  *     person wrote no longer changes the reader's grant (security review portions 81 and 82).
  *   2026-12-26 — An app only its owner opens is named by its file alone, with no icon and no description,
@@ -59,7 +59,7 @@
  *   2026-10-31 — GET /v1/app-grants/authorize carries the app's `lang` (en, fi, es) to the consent page (v27 P1).
  *   2026-10-31 — The owner's own portfolio origin gets its memory:read token, on the silent bridge and on refresh, only while the page served now was written by a writer with memory:read or allowed by the owner; otherwise consent_required with reason portfolio_read_waits and the request id, and 403 PORTFOLIO_READ_WAITS on refresh (services/portfolio-read-hold.ts; audit H-9, f-2026aug-h-9).
  *   2026-10-27 — A version another author's app published through its grant (`manifest.publishedByApp`) asks like one another account published: the silent bridge adds `published_by_app`, and `published_by_other` names that app (services/app-published-by-app.ts; secaudit2026oct26).
- *   2026-10-25 — The owner's own app asks the owner for the words the grant lacks when another account published the live version or the owner narrowed the grant by hand: the silent bridge answers consent_required (reason app_updated, `why`, `added`, `published_by`) and the request answers `published_by_other` so the consent page shows the screen (services/own-app-consent.ts; secaudit2026oct22, own-app-silent-ignores-publisher-and-owner-narrowing). The portfolio ceiling moved unchanged to services/app-grant-portfolio.ts (line limit).
+ *   2026-10-25 — The owner's own app asks the owner for the words the grant lacks when another account published the live version or the owner narrowed the grant by hand: the silent bridge answers consent_required (reason app_updated, `why`, `added`, `published_by`) and the request answers `published_by_other` so the consent page shows the screen (services/app/own-app-consent.ts; secaudit2026oct22, own-app-silent-ignores-publisher-and-owner-narrowing). The portfolio ceiling moved unchanged to services/app-grant-portfolio.ts (line limit).
  *   2026-10-25 — The silent bridge reads the refresh cookie by the node's config (`__Host-aimeat_rt` on https; secaudit2026oct22, refresh-cookie-unprefixed-first-match).
  *   2026-10-25 — A grant given to an earlier holder's app of the author's name counts as absent on the silent bridge, the code exchange and the refresh (services/app-grant-author.ts; secaudit2026oct22).
  *   v1.27.0 — 2026-10-25 — A redirect on the bare app host is the app's own path-form address, or the host's root in web_message mode, else 400 INVALID_REDIRECT_URI (secaudit2026oct22; Jouni, 2026-10-25).
@@ -189,11 +189,11 @@ import { appIsOwnerOnly } from '../services/app/access.js';
 import { servedDomain } from '../services/app-domains/registry.js';
 import { PORTFOLIO_GRANT_SCOPES, isPortfolioTarget, capPortfolioScopes } from '../services/app/grant-portfolio.js';
 import { portfolioReadHold } from '../services/portfolio/read-hold.js';
-import { ownAppConsentNeed } from '../services/own-app-consent.js';
+import { ownAppConsentNeed } from '../services/app/own-app-consent.js';
 import { byAnotherAuthorsApp } from '../services/app/published-by-app.js';
 import { accountOf } from '../services/app/members.js';
 import { apexOrigin, frameRedirect, bareAppHostRedirectOk } from '../services/app/frame-redirect.js';
-import { parseAppScopes } from '../services/protected-resource.js';
+import { parseAppScopes } from '../services/subdomain/protected-resource.js';
 import { beyondGrant, heldOwnerAdded, narrowToDeclared } from '../services/app/grant-scopes.js';
 import { appAllowanceWords, withAllowance } from '../services/app/scope-allowance-store.js';
 import { grantWrite, hashGrantToken, isDraftRefreshToken, newRefreshToken, type SavedGrant } from '../services/app/grant-upsert.js';
@@ -506,7 +506,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       appOrigin: rd.origin, scopes: withAllowance(requested, await appAllowanceWords(storage, app)), redirectUri, state, codeChallenge,
       codeChallengeMethod: method === 'plain' ? 'plain' : 'S256', responseMode, manage, originBound, unpublished,
       packageApp, prompt: String(req.query.prompt ?? '') === 'create' ? 'create' : String(req.query.prompt ?? '') === 'key' ? 'key' : '',
-      // Another account published the live version: the consent page asks the owner for new words (services/own-app-consent.ts).
+      // Another account published the live version: the consent page asks the owner for new words (services/app/own-app-consent.ts).
       // A version another author's app published through its grant names that app (services/app/published-by-app.ts).
       publishedByOther: typeof appRecord.manifest?.publishedBy === 'string' && accountOf(appRecord.manifest.publishedBy) !== accountOf(app.slice(0, slash))
         ? appRecord.manifest.publishedBy
@@ -770,7 +770,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       const added = existing ? beyondGrant(existing.scopes, wanted) : [];
       const ask = (more: Record<string, unknown>) => ({ stop: { ask: { ok: false, error: 'consent_required', app: grantTarget, app_name: grantName, scope: wanted.join(' '), ...more } } });
       // The owner's own app asks the owner after all for words the grant lacks when another account
-      // published the live version or the owner narrowed the grant by hand (services/own-app-consent.ts).
+      // published the live version or the owner narrowed the grant by hand (services/app/own-app-consent.ts).
       const ownNeed = isOwnApp ? await ownAppConsentNeed(storage, owner, grantTarget, existing, wanted) : null;
       if (ownNeed) {
         // An ended grant carries no `reason`, as another person's app without a grant: the app then reads

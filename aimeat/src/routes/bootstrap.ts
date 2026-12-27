@@ -115,19 +115,19 @@ import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
 import { acceptLanguageLists, DEFAULT_LOCALE, detectLocale, pickedLocale, toLocale } from '../i18n.js';
 import type { Storage } from '../storage/interface.js';
-import type { TunnelManager } from '../services/personal-tunnel.js';
+import type { TunnelManager } from '../services/personal-node/personal-tunnel.js';
 import type { SiteService } from '../services/site.js';
 import { injectCspNonce } from '../utils/csp-nonce.js';
 import { success } from '../middleware/envelope.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
-import { prefersMarkdown, sendMarkdown, htmlToMarkdown, buildLandingMarkdown } from '../services/markdown-negotiation.js';
+import { prefersMarkdown, sendMarkdown, htmlToMarkdown, buildLandingMarkdown } from '../services/node-docs/markdown-negotiation.js';
 import { buildSdkLibrariesList, buildLlmsPacksTable } from '../data/library-packs.js';
 import { buildLlmsHumanPages, buildLlmsOptionalPages, findPublicPage } from '../data/public-pages.js';
 import { injectStaticPageHead, injectTemplatePageHead } from '../utils/page-head.js';
 import { buildGettingStarted } from '../data/getting-started.js';
 import { nodeContext } from '../services/node/context.js';
 import { BOOTSTRAP_ENDPOINT_CATALOGUE } from '../data/bootstrap-endpoints.js';
-import { buildFirstSteps } from '../services/first-steps.js';
+import { buildFirstSteps } from '../services/node-docs/first-steps.js';
 import { apexOnly } from './agent-docs.js';
 import { mountSitemapRoutes } from './sitemaps.js';
 import { templateAddress, templateAlternates } from '../services/site/template-languages.js';
@@ -137,7 +137,7 @@ import { livePageMarkdown } from '../services/page/body-live.js';
 import { SurfaceLayoutService } from '../services/surface-layout/service.js';
 import { renderLayoutMarkdown } from '../services/surface-layout/markdown.js';
 import { logger } from '../utils/logger.js';
-import { coreDiscoveryFields } from '../services/core-discovery.js';
+import { coreDiscoveryFields } from '../services/node-docs/core-discovery.js';
 import { signedInOnly } from '../config/visibility.js';
 import { createT } from '../i18n.js';
 
@@ -386,7 +386,7 @@ export function bootstrapRouter(
       },
 
       // How to get in, first and in one order, from the function every public surface reads
-      // (services/first-steps.ts). The two sections below keep their detail; this is what an AI
+      // (services/node-docs/first-steps.ts). The two sections below keep their detail; this is what an AI
       // that reads only the top of the document needs.
       first_steps: buildFirstSteps(config),
 

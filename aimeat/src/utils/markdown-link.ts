@@ -12,7 +12,7 @@
  *   const words = replaceLinks(md, { open: '[' }, text => text);          // [text](address) → text
  *   const spans = linkSpans(md, { open: '![', noSpace: true, accept });   // the images of a document
  * @version-history
- *   v1.0.0 — 2026-12-26 — Extracted from services/doc-images.ts embedUrlSpans, for the places that read
+ *   v1.0.0 — 2026-12-26 — Extracted from services/record/doc-images.ts embedUrlSpans, for the places that read
  *     a link with a pattern of their own (security review portion 65).
  */
 

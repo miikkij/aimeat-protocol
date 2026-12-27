@@ -110,7 +110,7 @@
  *     kinds `extension-email-policy`, `crew-model` and `account-setting`. It names who answers (the
  *     owner, or the node's operators, who get the item and the notice with the account in the
  *     decision body) and says in plain words what is checked and why; the one who asked hears the
- *     answer either way through services/approval-standard.ts tellAsker, a person and an app in the
+ *     answer either way through services/permission/approval-standard.ts tellAsker, a person and an app in the
  *     bell as well as an agent on its inbox (secaudit2026oct22, the developer's approval standard).
  *   2026-10-25 — The kind `internet-opening`: an agent or an app asks to open one app to the internet
  *     on a closed node (services/internet-opening/opening-door.ts).
@@ -136,10 +136,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { addItem, closeItem, getItem } from '../open-items.js';
+import { addItem, closeItem, getItem } from '../goals/open-items.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
-import { approverGhiis, closeQuestion, tellAsker, type Approver, type ApprovalOutcome } from '../approval-standard.js';
+import { approverGhiis, closeQuestion, tellAsker, type Approver, type ApprovalOutcome } from '../permission/approval-standard.js';
 
 /** The ref a request's notices carry, so its decision closes them (services/notifications/answers.ts). */
 const questionRef = (id: string) => `publish-request:${id}`;
@@ -197,7 +197,7 @@ export function sameRequester(a: Pick<PublishRequester, 'principal' | 'app'>, b:
 }
 
 /**
- * A request that asks something other than making a thing public (services/approval-standard.ts):
+ * A request that asks something other than making a thing public (services/permission/approval-standard.ts):
  * who answers it, and what is checked and why, in plain English an AI passes on. The approver's
  * notice says it from `i18n` in the reader's language.
  */
@@ -711,14 +711,14 @@ export async function settlePublishRequest(
   }
 
   // The question's notices show the answer and lose their buttons, for whoever it went to
-  // (services/approval-standard.ts closeQuestion; the developer, 2026-10-25).
+  // (services/permission/approval-standard.ts closeQuestion; the developer, 2026-10-25).
   await closeQuestion(ctx, {
     recipients: await approverGhiis(ctx, ownerGhii, waitingFor(request)),
     ref: questionRef(request.id), outcome: outcomeOf(state), decidedBy: how.by,
     ...(request.approval?.change ? { change: request.approval.change } : {}),
   });
 
-  // The one who asked hears the answer, Allow and Don't allow alike (services/approval-standard.ts).
+  // The one who asked hears the answer, Allow and Don't allow alike (services/permission/approval-standard.ts).
   // A publish request asked by an app was told to the owner by the owner's own press, or by the
   // agent-decided notice below, so only its agent asker gets a message, as before.
   if (!how.askerGone && (request.approval || request.requested_by.kind === 'agent')) {

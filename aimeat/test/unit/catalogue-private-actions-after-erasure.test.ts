@@ -25,7 +25,7 @@ import { catalogueRouter } from '../../src/routes/catalogue.js';
 import { actionsRouter } from '../../src/routes/actions.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { onChangeEvent } from '../../src/services/event-bus.js';
-import { dropCachesForChange } from '../../src/services/cache-invalidation.js';
+import { dropCachesForChange } from '../../src/services/process/cache-invalidation.js';
 
 const NODE_ID = 'aimeat-catalogue-erasure-test';
 const ACTION = 'cortex-recipes-cook';

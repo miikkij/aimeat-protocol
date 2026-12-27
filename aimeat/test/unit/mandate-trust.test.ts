@@ -49,7 +49,7 @@ import { initNodeKeys } from '../../src/auth/jwt.js';
 import { ML_DSA_65, deriveNodeMlDsaKey, mlDsaSign } from '../../src/auth/node-pq-key.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../../src/services/caller-context.js';
-import { attestMessage, canonicalJson } from '../../src/services/attestation.js';
+import { attestMessage, canonicalJson } from '../../src/services/attestation/attestation.js';
 import { makeMandate, listMandates } from '../../src/services/mandate/manage.js';
 import { checkMandate } from '../../src/services/mandate/check.js';
 import { checkShownMandate, presentMandate } from '../../src/services/mandate/present.js';

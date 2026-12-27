@@ -37,7 +37,7 @@ import type { EmailService } from '../../src/services/email.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
-import { hashPassword, verifyPassword } from '../../src/services/password.js';
+import { hashPassword, verifyPassword } from '../../src/services/sign-in/password.js';
 import { registerRecoveryRoutes } from '../../src/routes/ghii/recovery.js';
 import { registerWebVerifyRoutes } from '../../src/routes/ghii/web-verify.js';
 import { registerAttachEmailRoute } from '../../src/routes/ghii/attach-email.js';

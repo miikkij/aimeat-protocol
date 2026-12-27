@@ -8,7 +8,7 @@
  *   storage/erased-account-records.ts). A record that names a person by `name@node` and keeps no
  *   account id (an operator's beneficiary approval, an accountant grant, an agreement's counterparty)
  *   then names the next person to register the name. The erasure removes such entries from now on
- *   (services/name-bound-grants-erasure.ts); this check covers the entries an older erasure left: an
+ *   (services/owner/internal/name-bound-grants-erasure.ts); this check covers the entries an older erasure left: an
  *   account registered after the record named it is a later holder of the name, not the person the
  *   record is about (secaudit2026oct26).
  * @structure heldSince(storage, ghii, at) · nameHeldSince(storage, name, at)

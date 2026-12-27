@@ -20,7 +20,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { readCallTiming } from '../call-timing.js';
+import { readCallTiming } from '../telemetry/call-timing.js';
 import { listAllEntitlements, listEntitlementsByProvider, type EntitlementUnit, type MeteredEntitlement } from '../metered/entitlements.js';
 import { heldSince } from '../metered/holder.js';
 import { paidLeft } from '../metered/meter.js';

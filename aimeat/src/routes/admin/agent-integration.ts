@@ -39,7 +39,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
-import { getKnownPlatforms } from '../../services/platform-detector.js';
+import { getKnownPlatforms } from '../../services/agent/platform-detector.js';
 import { emitChange } from '../../services/event-bus.js';
 import { notifySkillBundleUpdate } from '../../services/skill-bundle/notify.js';
 import { createWebhookDispatcher } from '../../services/webhook-dispatcher.js';

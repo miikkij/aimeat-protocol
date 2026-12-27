@@ -1,7 +1,7 @@
 /**
  * @file test/unit/delivery-crew-draft.test.ts
  * @description The node takes the notify tool out of an agent's live crew definition for a schedule it
- *   delivers itself (services/delivery-crew.ts), on real storage: the owner's unpublished draft stays,
+ *   delivers itself (services/crews/delivery-crew.ts), on real storage: the owner's unpublished draft stays,
  *   and a definition published at the same moment is not replaced by the one that was read before it.
  * @usage cd aimeat && AIMEAT_VITEST_NO_LOCK=1 node node_modules/vitest/vitest.mjs run test/unit/delivery-crew-draft.test.ts
  * @version-history
@@ -13,7 +13,7 @@ import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import { crewKeysFor, publishCrewDef, readCrewRevision, readCrewState, saveCrewDraft } from '../../src/services/crews/def-store.js';
-import { dropNotifyForDelivery } from '../../src/services/delivery-crew.js';
+import { dropNotifyForDelivery } from '../../src/services/crews/delivery-crew.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { standingAccount } from '../helpers/standing-account.js';
 

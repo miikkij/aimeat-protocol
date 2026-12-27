@@ -56,7 +56,7 @@
  *     memory:read-as-owner gets another identity's record only when its visibility admits a same-owner
  *     reader, and 404 otherwise (feature-list audit #42).
  *   v1.11.7 — 2026-10-12 — PUT refuses an app tool manifest or offers document carrying the old morsel
- *     price with 400 MORSEL_PRICE_REMOVED from 4.0.0 (services/legacy-pacing-write.ts).
+ *     price with 400 MORSEL_PRICE_REMOVED from 4.0.0 (services/morsel/legacy-pacing-write.ts).
  *   v1.11.6 — 2026-10-11 — PUT refuses an `agents.` key that carries an identity where the agent's
  *     name belongs: 400 AGENT_KEY_NOT_A_NAME (utils/agent-key-address.ts).
  *   v1.11.5 — 2026-10-11 — The `memory` change of a record only its owner reads goes to that owner's
@@ -74,7 +74,7 @@
  *     routes/memory/public-read.ts (max-file-lines), where its visibility gate now runs before the
  *     classification reader. GET /v1/memory/deleted lists only the bin keys the reader may see.
  *   v1.9.0 — 2026-09-29 — PUT schedules write-time classification of a changed value
- *     (services/classify-on-write.ts, TARGET-082 V3).
+ *     (services/classification/classify-on-write.ts, TARGET-082 V3).
  *   v1.8.0 — 2026-09-29 — Both reads show a value through presentMemory (the classification reader
  *     plus the credential mask, TARGET-082); a record the reader may not see answers as absent.
  *   v1.7.0 — 2026-09-26 — GET /v1/memory/:gaii/:key answers a Design Book part with 403
@@ -143,7 +143,7 @@ import { denyScope403 } from '../../auth/deny.js';
 import { riskForRead } from '../../services/content/risk-read.js';
 import { contentRiskTextOf } from '../../services/content/risk-intake.js';
 import { originListRefusal } from '../../utils/origin-list.js';
-import { namedAgentTarget } from '../../services/write-target.js';
+import { namedAgentTarget } from '../../services/record/write-target.js';
 
 /** How many times PUT /v1/memory/cors/:key reads the record again after another write of it. */
 const CORS_ATTEMPTS = 10;

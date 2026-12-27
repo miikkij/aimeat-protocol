@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The one write of a setting row. It is a file of its own because the hook rows are written
  *   through it too: in apply.ts it brought what follows a change of settings with it (the
- *   operator-services sweep, and through it the removal of an agent), so services/hooks.ts, and every
+ *   operator-services sweep, and through it the removal of an agent), so services/hooks/hooks.ts, and every
  *   file that runs a hook, imported all of that.
  *
  *   It checks nothing. The rules are the caller's: applyConfigChanges (./apply.ts) for a request, and

@@ -40,7 +40,7 @@ import { readAiFile, aiFileDeps, type AiFileSource } from './inputs.js';
 import { fileWordError, type AiReadViewer } from './read-viewer.js';
 import type { ContentReader } from '../classification/reader.js';
 import { requireAiCallTurnOnNode, type AiCallLimitConfig, type AiCallLimitMark } from '../account/limits.js';
-import { sniffImage } from '../openrouter.js';
+import { sniffImage } from './openrouter.js';
 import { isBase64Text, withoutWhitespace } from '../../utils/base64.js';
 
 /** At most this many files, and this many bytes in all: a few documents, inside one request. */

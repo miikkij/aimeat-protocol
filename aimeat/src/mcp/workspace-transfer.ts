@@ -38,7 +38,7 @@ import { emitChange } from '../services/event-bus.js';
 import { exportWorkspace } from '../services/workspace/operations/export.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { importWorkspace } from '../services/workspace/operations/import.js';
-import { ZipSecurityError } from '../services/safe-zip.js';
+import { ZipSecurityError } from '../services/compression/safe-zip.js';
 import { recordSecurityIncident } from '../services/security-incident.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';

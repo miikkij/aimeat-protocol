@@ -27,7 +27,7 @@
  *   the owner turns it off, the coordinator's model works wait for the one press even when it holds
  *   ai:use (coordinatorAsksFirst). On, the default, nothing changes.
  *
- *   THE ONE PRESS (services/approval-standard.ts). The work waits (`status: 'waiting'`, `spendAsk`, a
+ *   THE ONE PRESS (services/permission/approval-standard.ts). The work waits (`status: 'waiting'`, `spendAsk`, a
  *   reason the goal shows), and a request of kind `goal-model-spend` asks the owner in plain words. An
  *   agent holding ai:use may answer for the owner; the asking agent may not. Allow
  *   (apply-goal-model-spend.ts): the agent joins the goal's modelSpendAllowed and the work runs, as it

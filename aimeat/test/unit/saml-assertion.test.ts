@@ -1,7 +1,7 @@
 /**
  * @file saml-assertion.test.ts
  * @description Integration tests for SAML organisation sign-in (routes/saml-login.ts +
- *   services/saml-sp.ts + the shared mapping tree in services/external-login.ts). Drives the real
+ *   services/sso/saml-sp.ts + the shared mapping tree in services/sso/external-login.ts). Drives the real
  *   router against real in-memory SQLite storage with REAL signed SAML Responses from the fake
  *   IdP (test/helpers/fake-saml-idp.ts) — so the cryptographic refusals are exercised for real:
  *   unsigned, foreign-certificate, wrong-audience, expired, and unsolicited (IdP-initiated)

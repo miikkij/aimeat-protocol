@@ -1078,7 +1078,7 @@ await test('27b2. seeded aimeat-node-guide serves anonymously and its bytes hash
 // what aimeat.io served that day, and a node takes the corrections on its next start. The digest
 // that pinned aimeat-first-conversation to the aimeat.io text went on 2026-10-03, when its first
 // move became the profile interview and its model names began to come from
-// services/model-recommendation.ts; what it must say is checked instead.
+// services/ai/model-recommendation.ts; what it must say is checked instead.
 await test('27b2b. a fresh node carries the six conversation skills, and the first conversation starts at the profile', async () => {
     const idx = await (await rawFetch('/.well-known/agent-skills/index.json')).json() as any;
     const names = ['aimeat-first-conversation', 'aimeat-welcome-pages', 'aimeat-activating-a-person',

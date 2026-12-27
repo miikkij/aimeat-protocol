@@ -10,7 +10,7 @@
  *   Each reader falls back to today's level when the config carries no value (a hand-built config
  *   in a unit test), the same value the code default gives.
  *
- *   ORDER: a door computes the default BEFORE it asks the publish gate (services/publish-gate.ts),
+ *   ORDER: a door computes the default BEFORE it asks the publish gate (services/publishing/publish-gate.ts),
  *   so a default of public is a raise to public and asks the owner like an explicit public does.
  * @structure memoryVisibilityDefault · NODE_DEFAULT_LEVEL · fileVisibilityDefault · uploadVisibilityOf · isAppGrantRoles · boardVisibilityDefault ·
  *   organismVisibilityDefault · shareAccessDefault · datapackageVisibilityDefault · agentListingTags ·

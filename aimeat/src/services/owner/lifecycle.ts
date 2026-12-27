@@ -95,7 +95,7 @@ import { keepAnotherOperator, LastOperatorError } from '../operators.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { nodeContext } from '../node/context.js';
 import { closeHomeComputersOf } from '../home-link/registry.js';
-import { inSavepoint } from '../tolerant-step.js';
+import { inSavepoint } from '../record/tolerant-step.js';
 import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { emitAccountSessionsClose } from '../event-bus.js';
 import { forgetAllComputers } from '../backup-computers/ops.js';
@@ -264,7 +264,7 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
       // A member account the person's home closed, or an account a directory closed, closed again
       // here by this node's own side: the closing becomes this node's, so the home's 'reactivated'
       // notice (services/federation/member-account/notice.ts) and the directory's `active: true`
-      // (services/scim-users.ts, reactivateOwner onlyClosedBy) no longer lift it. The original
+      // (services/sso/scim-users.ts, reactivateOwner onlyClosedBy) no longer lift it. The original
       // disabledAt stays (change-prover, secaudit m14).
       await storage.updateOwner(name, { disabledBy: by });
     }

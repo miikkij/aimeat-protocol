@@ -40,7 +40,7 @@ import { logger } from '../../utils/logger.js';
 import { parseRecordedTime } from '../../utils/recorded-time.js';
 import { loggedErasures } from '../compliance/logged-erasures.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
-import { HELD_NAMES_INCIDENT_TYPE } from '../held-account-names.js';
+import { HELD_NAMES_INCIDENT_TYPE } from '../account-name/held-account-names.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident, securityIncidentsOfType, type IncidentEntry, type SecurityIncidentValue } from '../security-incident.js';
 import { eraseOwner } from './erasure.js';

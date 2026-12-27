@@ -22,7 +22,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
-import { createBusRelay, storedRegistryVersions } from '../../src/services/bus-relay.js';
+import { createBusRelay, storedRegistryVersions } from '../../src/services/process/bus-relay.js';
 import { registerIntroduceRoutes } from '../../src/routes/federation-peer/introduce.js';
 import { replaceStoredPeer } from '../../src/services/peer/registry.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';

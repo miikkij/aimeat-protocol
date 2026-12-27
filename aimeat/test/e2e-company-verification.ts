@@ -38,7 +38,7 @@
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { canonicalJson } from '../src/services/attestation.js';
+import { canonicalJson } from '../src/services/attestation/attestation.js';
 import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
 import { bootNode } from './helpers/boot-node.js';
 import { suitePort } from './helpers/free-port.js';

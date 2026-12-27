@@ -68,7 +68,7 @@
  */
 import { SCREEN_ONLY_MD } from '../../../data/screen-only.js';
 import { NEW_AGENT_MD } from './new-agent.js';
-import { MODEL_QUALITY_ADVICE } from '../../model-recommendation.js';
+import { MODEL_QUALITY_ADVICE } from '../../ai/model-recommendation.js';
 
 export const FULL_HANDBOOK = `# Working here with everything
 

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What a workspace share names: `*` (the workspace), `space:<name>` or `<space>/<id>` (a
- *   page). A space's name is free text in the manifest (services/manifest-schema.ts) and a page's id
+ *   page). A space's name is free text in the manifest (services/csm/manifest-schema.ts) and a page's id
  *   may hold a slash too, so only the manifest says where the name ends and the id begins, and one
  *   target can fit two spaces: with the spaces `a` and `a/b`, `a/b/r1` is the page `r1` of `a/b` and
  *   the page `b/r1` of `a`. The viewer joins `<space>/<id>` again and opens each of them

@@ -323,7 +323,7 @@ await test('9. version-aware seed: a stale system-seeded schema is upgraded, an 
     // setSchema/getSchema round trip of the $comment seed marker, not SQLite's.
     const { createStorage } = await import('../src/storage/storage-factory.js');
     const { ownNodeDb } = await import('./helpers/own-node-db.js');
-    const { seedManifestSchema, seededVersionOf, MANIFEST_SCHEMA_KEY, MANIFEST_WS_SCHEMA_KEY, MANIFEST_SEED_VERSION } = await import('../src/services/manifest-schema.js');
+    const { seedManifestSchema, seededVersionOf, MANIFEST_SCHEMA_KEY, MANIFEST_WS_SCHEMA_KEY, MANIFEST_SEED_VERSION } = await import('../src/services/csm/manifest-schema.js');
     const db = await ownNodeDb('backing-gate-seed', { memory: true });
     const storage = db.provider === 'postgres-kysely'
         ? await createStorage({ provider: 'postgres-kysely', dbUrl: db.dbUrl })

@@ -32,7 +32,7 @@ import { isGEAI, ownerGhiiOf } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { deactivatedSince } from '../account/deactivated.js';
-import { askerKind, type AskerKind } from '../approval-standard.js';
+import { askerKind, type AskerKind } from '../permission/approval-standard.js';
 import type { CallerContext } from '../caller-context.js';
 import { fileTarget } from '../classification/labels.js';
 import { systemReader } from '../classification/reader.js';

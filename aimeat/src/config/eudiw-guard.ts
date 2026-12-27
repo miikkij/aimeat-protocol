@@ -5,10 +5,10 @@
  * @description The check of the `eudiw.enabled` setting. Until 2026-11-19 this file was a boot
  *   refusal; what it required has been built, and the refusal is gone.
  *
- *   THE GAP IT GUARDED (2026-09-01 to 2026-11-19). `services/sd-jwt.ts` verified the ISSUER's
+ *   THE GAP IT GUARDED (2026-09-01 to 2026-11-19). `services/credentials/sd-jwt.ts` verified the ISSUER's
  *   signature on a presented credential and checked nothing else: no holder binding (no key-binding
  *   JWT, so nothing tied the presentation to the wallet the credential was issued to) and no nonce
- *   (the authorization request's challenge, generated in `services/eudiw.ts`, was never read back).
+ *   (the authorization request's challenge, generated in `services/credentials/eudiw.ts`, was never read back).
  *   A presented credential was therefore REPLAYABLE by anyone who had seen one, and what it bought
  *   was an identity verification. So `AIMEAT_EUDIW_ENABLED=true` refused to start the node, and the
  *   runtime setting refused `true`.
@@ -16,10 +16,10 @@
  *   WHY THE REFUSAL WENT. It named three conditions for its own deletion, and all three now hold:
  *     1. A Key Binding JWT (SD-JWT VC, draft-ietf-oauth-selective-disclosure-jwt §4.3) is required
  *        and verified against the credential's own `cnf.jwk`, with typ `kb+jwt`, an `iat` window and
- *        an `sd_hash` over the presented SD-JWT (`services/sd-jwt.ts`, requireKeyBinding).
+ *        an `sd_hash` over the presented SD-JWT (`services/credentials/sd-jwt.ts`, requireKeyBinding).
  *     2. The KB-JWT's `nonce` is compared with the nonce on this node's own verification round, the
  *        round is spent by an atomic delete, and the nonce is spent once more through
- *        `services/assertion-spend.ts` (`services/eudiw.ts` verifyPresentation, `routes/verification.ts`).
+ *        `services/request/assertion-spend.ts` (`services/credentials/eudiw.ts` verifyPresentation, `routes/verification.ts`).
  *     3. The KB-JWT's `aud` must equal `config.eudiwClientId`, the client id this node puts in its
  *        authorization request.
  *   The same change made every disclosure answer a digest in the issuer-signed payload, which the

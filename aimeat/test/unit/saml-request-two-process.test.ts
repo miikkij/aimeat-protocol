@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An SP-initiated SAML sign-in begun on one node process ends on another, over one
- *   database (services/saml-sp.ts: the request ids are in the node's short-lived store,
+ *   database (services/sso/saml-sp.ts: the request ids are in the node's short-lived store,
  *   services/ephemeral-claims.ts). Before 2026-12-20 the request id lived in the first process's
  *   memory, so the second refused the Response as unsolicited, and a deploy that moved traffic to a
  *   new process mid sign-in cut it (wish-node-prerequisites-for-a-deploy-of-aimeat-io-without-a-gap).

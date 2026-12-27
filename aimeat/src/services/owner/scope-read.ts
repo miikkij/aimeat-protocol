@@ -17,7 +17,7 @@
  *   owner's mailbox), and an agent holding memory:read-as-owner.
  *
  *   WHAT THE OTHERS SEE. Their own records, and other same-owner records whose visibility admits a
- *   same-owner reader without a lookup: `owner`, `members` and `public` (services/consent.ts
+ *   same-owner reader without a lookup: `owner`, `members` and `public` (services/consent/consent.ts
  *   checkConsentForRead rules 1 and 3, access-guard.ts for `members`). A private, group or workspace
  *   record of the owner or a sibling is left out. A consent or a key-space share the owner gave an
  *   agent is not consulted on this code path, because doing so costs storage reads per record on

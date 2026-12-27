@@ -29,7 +29,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { commerceFeePercent } from '../marketplace-fee.js';
+import { commerceFeePercent } from '../morsel/marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';
 import { listEntitlementsByApp, type MeteredEntitlement } from '../metered/entitlements.js';
 import type { OperatorAuth } from '../operator/override.js';

@@ -614,8 +614,8 @@ try {
 
     await test('14. A node starts with EUDIW switched on, and its wallet routes take requests', async () => {
         // Until 2026-11-19 src/config/eudiw-guard.ts refused this boot: the SD-JWT check had no
-        // holder binding and never read back its nonce. Those checks exist now (services/sd-jwt.ts,
-        // services/eudiw.ts; proved in test/unit/eudiw-presentation.test.ts), so the flag means what
+        // holder binding and never read back its nonce. Those checks exist now (services/credentials/sd-jwt.ts,
+        // services/credentials/eudiw.ts; proved in test/unit/eudiw-presentation.test.ts), so the flag means what
         // it says. The callback answers an unknown round as INVALID_STATE, not 503, and the request
         // route still wants the account holder.
         const eudiwNode = await spawnNode(SECOND_PORT, { AIMEAT_EUDIW_ENABLED: 'true' });

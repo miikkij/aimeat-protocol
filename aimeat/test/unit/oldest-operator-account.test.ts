@@ -13,7 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { oldestOperatorAccount } from '../../src/utils/operator-account.js';
-import { resolveOperatorFeeGhii } from '../../src/services/marketplace-fee.js';
+import { resolveOperatorFeeGhii } from '../../src/services/morsel/marketplace-fee.js';
 
 const first = { name: 'alice', createdAt: '2026-01-01T00:00:00.000Z', roles: ['owner', 'operator'] };
 const second = { name: 'bob', createdAt: '2026-03-01T00:00:00.000Z', roles: ['owner', 'operator'] };

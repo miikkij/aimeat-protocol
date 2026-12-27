@@ -29,7 +29,7 @@ import { presentMemories } from '../classification/present-memory.js';
 const TEMPLATE_PREFIX = 'living.template.';
 // A deployed living instance's config key: organism.{org}.w.{ws}.living.{docId}.latest (mirrors the
 // client's parseConfigKey in public/js/services/living.js). Organism and workspace ids hold no dot
-// (services/write-guards.ts KEY_RE), and `[^.]+` keeps the match linear (code scanning 1784).
+// (services/place/write-guards.ts KEY_RE), and `[^.]+` keeps the match linear (code scanning 1784).
 const CONFIG_KEY_RE = /^organism\.([^.]+)\.w\.([^.]+)\.living\.([^.]+)\.latest$/;
 
 export interface LivingDocsOverview {

@@ -17,7 +17,7 @@
  *   made public while the node was open, and switching the node back to open restores it. A level
  *   other than public passes through as it came.
  *
- *   ORDER. Every caller asks this BEFORE the publish gate (services/publish-gate.ts): a write lowered
+ *   ORDER. Every caller asks this BEFORE the publish gate (services/publishing/publish-gate.ts): a write lowered
  *   to the signed-in level is not a raise to public, so no publish request is filed for it. A node
  *   content default of public (services/content-defaults.ts) is computed first and lowered here too.
  *

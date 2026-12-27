@@ -2,7 +2,7 @@
  * @file test/unit/network-policy-domain-and-read.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Two rules of the federation network policy (src/services/network-policy.ts):
+ * @description Two rules of the federation network policy (src/services/federation/network-policy.ts):
  *   - a domain rule names a host, whatever port or final dot the peer's address has
  *     (security review portion 66, F-db88f50ee9);
  *   - a policy that could not be read is not "no policy stored": the open join admits nobody meanwhile and
@@ -29,7 +29,7 @@ import { deriveTierFlags } from '../../src/services/federation/tiers.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 import {
   coercePolicy, evaluateAutoAdmit, evaluatePromotion, NETWORK_POLICY_GAII, NETWORK_POLICY_KEY, type PromotionMetrics,
-} from '../../src/services/network-policy.js';
+} from '../../src/services/federation/network-policy.js';
 
 const admits = (rules: { domain_allow?: string[]; domain_block?: string[] }, node_url: string) =>
   evaluateAutoAdmit({ node_url }, coercePolicy({ auto_admit: rules })).allowed;

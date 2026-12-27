@@ -1,6 +1,6 @@
 /**
  * @file e2e-sign-in-policy.ts
- * @description The operator's sign-in policy (services/sign-in-policy.ts), end to end on a node of its
+ * @description The operator's sign-in policy (services/sign-in/sign-in-policy.ts), end to end on a node of its
  *   own (port 28455), because the suite changes auth.password_sign_in and auth.two_step_required on
  *   the running node and a shared server would carry the change into the next suite.
  *

@@ -215,7 +215,7 @@ export function initializeSchema(db: Database.Database): void {
   // The personal access token whose session approved this grant, or NULL; revoking that token
   // revokes the grant (0163; services/owner/pat-approvals.ts).
   safeAddColumn('app_grants', 'approvedByPat', 'TEXT');
-  // When the owner themselves ended the whole grant, or NULL (0202; services/own-app-consent.ts).
+  // When the owner themselves ended the whole grant, or NULL (0202; services/app/own-app-consent.ts).
   safeAddColumn('app_grants', 'endedByOwnerAt', 'TEXT');
   // The same for an MCP client's refresh token, when a token's session gave the consent (0163).
   safeAddColumn('oauth_refresh_tokens', 'approvedByPat', 'TEXT');

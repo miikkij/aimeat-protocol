@@ -1,6 +1,6 @@
 /**
  * @file openapi-body-guard.test.ts
- * @description The request-body check against openapi.yaml (services/openapi-body-contract.ts,
+ * @description The request-body check against openapi.yaml (services/node-docs/openapi-body-contract.ts,
  *   middleware/openapi-body-guard.ts). Observe mode is proven to change nothing a caller sees: the
  *   same route answers the same status and body with the guard mounted as without it, for a body
  *   that matches the contract and for one that does not, and the log line names the route, the field
@@ -19,7 +19,7 @@ import { describe, it, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import { buildBodyContract, loadBodyContract, routeKey, type BodyContract } from '../../src/services/openapi-body-contract.js';
+import { buildBodyContract, loadBodyContract, routeKey, type BodyContract } from '../../src/services/node-docs/openapi-body-contract.js';
 import { openapiBodyGuard, type OpenApiBodyGuardOptions } from '../../src/middleware/openapi-body-guard.js';
 import { logger } from '../../src/utils/logger.js';
 import ts from 'typescript';

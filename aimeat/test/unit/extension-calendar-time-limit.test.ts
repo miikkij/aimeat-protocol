@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildExtensionCalendar, CALENDAR_HOST_LIMITS } from '../../src/services/extension/internal/calendar.js';
-import { calendarLib } from '../../src/services/calendar-lib.js';
+import { calendarLib } from '../../src/services/calendar/calendar-lib.js';
 
 const HOUR = 3_600_000;
 const event = (extra: Record<string, unknown> = {}) => ({ id: 'e', title: 'Team', start: '2026-01-05T09:00:00', end: '2026-01-05T10:00:00', timeZone: 'Europe/Helsinki', ...extra });

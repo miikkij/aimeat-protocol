@@ -2,7 +2,7 @@
  * @file test/e2e-trail-recorded.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description E2E for the node's own record of what an agent did (services/place-trail.ts,
+ * @description E2E for the node's own record of what an agent did (services/activity/place-trail.ts,
  *   services/usage/trail-summary.ts):
  *   - the owner's trail narrowed to one agent holds only that agent's calls, each with its time;
  *   - the summary counts the agent's calls and its refusal, with the reason;

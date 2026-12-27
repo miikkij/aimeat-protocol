@@ -38,7 +38,7 @@ import type { AimeatConfig } from '../../config.js';
 import { isPackageListKey, isReservedServerKey } from '../../utils/reserved-keys.js';
 import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
 import { teamRecordWriteGate } from '../../services/team/gate-hold.js';
-import type { ManifestWrite } from '../../services/fenced-space.js';
+import type { ManifestWrite } from '../../services/place/fenced-space.js';
 import type { BatchPublishRequest } from '../../services/memory/batch-write.js';
 import { publishAskOf, type PublishAsk } from '../../services/publish-requests/ask.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -97,7 +97,7 @@ export function visibilityRefusal(visibility: unknown): string | null {
  * under `principal`, the identity the record lands under, as services/memory/write.ts asks it for
  * POST /v1/memory and the MCP write. Null for a key outside `organism.`.
  *
- * The session's scopes and `write` ride along for the fenced-space rule (services/fenced-space.ts):
+ * The session's scopes and `write` ride along for the fenced-space rule (services/place/fenced-space.ts):
  * a session that covers organism:direct writes a record space that names extensions directly, and
  * a write to a workspace's manifest record is compared by value when the caller of this helper
  * hands the value over, and read as the removal of every fence when it does not.

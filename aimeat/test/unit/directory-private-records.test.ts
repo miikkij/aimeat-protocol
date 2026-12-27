@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DirectoryService, registerDirectoryNotifier } from '../../src/services/directory.js';
+import { DirectoryService, registerDirectoryNotifier } from '../../src/services/catalogue/directory.js';
 import { createOrganismRecord, updateOrganismRecord } from '../../src/services/organism/lifecycle.js';
 import { archiveTarget, unarchiveTarget } from '../../src/services/archive.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

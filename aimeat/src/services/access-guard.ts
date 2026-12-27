@@ -77,8 +77,8 @@
  */
 import type { Storage, OrganismRecord, MemoryRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import { checkConsentForRead, auditDataAccess } from './consent.js';
-import { isKeyShared } from './group-shares.js';
+import { checkConsentForRead, auditDataAccess } from './consent/consent.js';
+import { isKeyShared } from './sharing-groups/group-shares.js';
 import { personOwnsPrincipal, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
 import { ecoMayReadKey } from './ecosystem/access.js';
 import { readWorkspaceMetaRecord } from './place/meta-read.js';

@@ -14,7 +14,7 @@
  *   camera's local time with no offset is not a UTC instant.
  *
  *   A failure in exifr is recorded in `errors.exif` and the picture still gets its format and its
- *   size from the IHDR chunk or from sniffImage (services/openrouter.ts).
+ *   size from the IHDR chunk or from sniffImage (services/ai/openrouter.ts).
  *
  *   exifr RUNS IN A WORKER under the time and memory limits of media-read-bounded.ts
  *   (content_class.media_read_seconds, content_class.media_read_memory_mb). Past a limit the picture
@@ -45,7 +45,7 @@
  *     neither gets no error. 349 of 1157 pictures on aimeat.io were WebP and all got "Unknown file format".
  *   v1.0.0 — 2026-10-20 — Initial.
  */
-import { sniffImage } from '../../openrouter.js';
+import { sniffImage } from '../../ai/openrouter.js';
 import { xmpIsBounded } from './xmp-shape.js';
 import { DEFAULT_MEDIA_READ_LIMITS, readExifrBounded, type MediaReadLimits } from './media-read-bounded.js';
 import { metaText as textOf } from './meta-text.js';

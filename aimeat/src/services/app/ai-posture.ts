@@ -55,7 +55,7 @@
  *     publish path can carry the check's result instead of each door restating its shape.
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 5.
  */
-import { parseAppScopes } from '../protected-resource.js';
+import { parseAppScopes } from '../subdomain/protected-resource.js';
 import { lintAppDecideUse } from './internal/decide-posture.js';
 import { isModelRef } from '../ai/policy.js';
 import type { AiCapability } from '../ai/types.js';

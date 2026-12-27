@@ -14,7 +14,7 @@
  *
  *   BOUND TO ONE INSTALL. It counts while the installed extension has the installer and the installation
  *   time the person was shown. A redeploy keeps both; a new install does not, so an extension that takes
- *   the name of another one starts with no permission (as ./consent.ts decides for mail and
+ *   the name of another one starts with no permission (as services/consent/consent.ts decides for mail and
  *   notifications).
  *
  *   THE PERSON GIVES AND WITHDRAWS IT, signed in themselves (Jouni, 2026-12-25). Not an app, an agent or

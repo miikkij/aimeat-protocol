@@ -29,7 +29,7 @@ import {
   MANIFEST_SCHEMA_KEY,
   MANIFEST_WS_SCHEMA_KEY,
   MANIFEST_SEED_VERSION,
-} from '../../src/services/manifest-schema.js';
+} from '../../src/services/csm/manifest-schema.js';
 
 /** What orgnode.example was called when it first booted, and what it is called now. */
 const OLD_NODE = 'system@aimeat-local-001-dev';

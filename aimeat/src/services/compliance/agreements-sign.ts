@@ -74,7 +74,7 @@ import { AgreementError, agreementAccess, operatorAccess, ownerGhiiOf, releasedA
 import { reviewFor } from './internal/agreements-counterparty.js';
 import { versionTag } from './internal/agreements-render.js';
 import { tellAgreement } from './internal/agreements-notify.js';
-import { jsonObjectIn } from '../llm-strip.js';
+import { jsonObjectIn } from '../ai/llm-strip.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Party = 'controller' | 'processor';

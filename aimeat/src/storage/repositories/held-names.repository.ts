@@ -157,7 +157,7 @@ export interface HeldAccountNameRepository {
    * access tokens. The caller passes what the name's entry holds, so a decision never acts on a kind
    * of row another decision already settled.
    *
-   * Applies no authorization: the caller is the operator's decision (services/held-account-names.ts).
+   * Applies no authorization: the caller is the operator's decision (services/account-name/held-account-names.ts).
    */
   resolveHeldAccountName(input: {
     name: string;

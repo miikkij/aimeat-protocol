@@ -115,7 +115,7 @@ export interface CapabilityRecord {
   webhookUrl: string | null;
   /**
    * The pacing amount in morsels per use, never a price. `morsels` was its name until 4.0.0: a write
-   * may still send it (services/toll-morsels-names.ts) and a row stored with it reads as toll_morsels
+   * may still send it (services/morsel/toll-morsels-names.ts) and a row stored with it reads as toll_morsels
    * (utils/toll-name.ts).
    */
   cost: { toll_morsels: number; perUnit?: string } | null;

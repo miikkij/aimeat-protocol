@@ -7,7 +7,7 @@
  *   THE INVESTIGATION BUNDLE (D5). One finding with everything it rests on, as one JSON document an
  *   investigator, an insurer or an authority can keep: the finding, its steps, and the timeline of
  *   its caller or network around it (the usage calls and the refusal log's lines). The node signs the
- *   SHA-256 of the bundle's canonical JSON with its Ed25519 and ML-DSA-65 keys (services/attestation.ts),
+ *   SHA-256 of the bundle's canonical JSON with its Ed25519 and ML-DSA-65 keys (services/attestation/attestation.ts),
  *   so anyone who holds the attestation id checks at GET /v1/attestations/:id that the bundle is the
  *   one the node made, unchanged. The making is written to the operator's log.
  *
@@ -24,7 +24,7 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
-import { canonicalJson, createNodeAttestation } from '../attestation.js';
+import { canonicalJson, createNodeAttestation } from '../attestation/attestation.js';
 import { getFinding, listFindings } from './findings-store.js';
 import { logLook, readTimeline, type WatchActor } from './investigate.js';
 import { readSteps } from './steps-store.js';

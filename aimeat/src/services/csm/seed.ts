@@ -12,7 +12,7 @@
  * @structure
  *   - seedCsmTemplates(storage, systemGaii): main entry that parses, validates, and registers each template
  *   - seedCsmDefinition(storage, def, systemGaii, opts): one CSM and its lock, through seedStamped;
- *     also what services/template-bundles.ts seeds its object CSMs with
+ *     also what services/csm/template-bundles.ts seeds its object CSMs with
  *   - uses parseCsm/validateCsm/csmToJsonSchema from csm-parser for parsing and schema generation
  *
  * @version-history
@@ -33,8 +33,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Storage } from '../../storage/interface.js';
 import { isDeepStrictEqual } from 'node:util';
-import { parseCsm, validateCsm, csmToJsonSchema, type CsmDefinition } from '../csm-parser.js';
-import { isSystemSeeded } from '../manifest-schema.js';
+import { parseCsm, validateCsm, csmToJsonSchema, type CsmDefinition } from './csm-parser.js';
+import { isSystemSeeded } from './manifest-schema.js';
 import { logger } from '../../utils/logger.js';
 import { seedStamped, type StampedSeedAction } from '../seed/stamped-seed.js';
 

@@ -38,7 +38,7 @@ import type { Storage, OrganismRecord, OrganismMembershipRecord, MemoryRecord } 
 import {
     spaceWriteRoleRefusal, standingMeets, WRITE_ROLE_HELD_KEY, type SpaceWriteRole,
 } from '../../src/services/place/write-role.js';
-import { fencedSpaceRefusal } from '../../src/services/fenced-space.js';
+import { fencedSpaceRefusal } from '../../src/services/place/fenced-space.js';
 import {
     holdMemberWrittenSpacesOnce, WRITE_ROLE_INCIDENT_TYPE, WRITE_ROLE_STEP_KEY,
 } from '../../src/services/workspace/operations/write-role-hold.js';

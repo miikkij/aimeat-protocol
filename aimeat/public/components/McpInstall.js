@@ -61,7 +61,7 @@ function fileUrl(file, serverName) {
 /**
  * The desktop app, offered beside the steps it makes unnecessary: it finds the AI tools on the
  * computer and attaches them with one click. The words and the fixed download addresses come from
- * the node (services/desktop-app-offer.ts); this only orders the downloads so the person's own
+ * the node (services/ai/internal/desktop-app-offer.ts); this only orders the downloads so the person's own
  * platform comes first, and draws that one as the primary action when the surface asks for one.
  */
 function AppOffer({ app, primary = false }) {

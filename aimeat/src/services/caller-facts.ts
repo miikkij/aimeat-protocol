@@ -97,7 +97,7 @@ export function credentialVia(auth: CredentialFacts): CallerVia {
  * A person: the owner's own session, an owner-level personal access token (and the JWT exchanged from
  * one), an app grant (the person's own screen), and a visitor from another node signed in as a person.
  * An AI: an agent token (every MCP session is one), a personal access token narrower than owner level
- * (it holds role agent, services/access-token.ts), an ecosystem app, an unattended run (role operator
+ * (it holds role agent, services/owner/access-token.ts), an ecosystem app, an unattended run (role operator
  * without owner). Anonymous: nobody signed in. A credential with no role this knows is read the
  * stricter way. The `via: 'pat'` mark is not read: an owner-level PAT is the person (Jouni,
  * 2026-11-04), as isOwnerInPerson answers for it.

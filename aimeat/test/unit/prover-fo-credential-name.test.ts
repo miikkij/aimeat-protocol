@@ -13,8 +13,8 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { GHIIRecord, Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { recordVerification } from '../../src/services/account/verification-history.js';
-import { recordVerifiedName } from '../../src/services/verified-name.js';
-import { createVcIssuerService, identityCheckOf } from '../../src/services/vc-issuer.js';
+import { recordVerifiedName } from '../../src/services/account-facts/verified-name.js';
+import { createVcIssuerService, identityCheckOf } from '../../src/services/credentials/vc-issuer.js';
 
 const GHII = 'carol@node-id';
 

@@ -28,7 +28,7 @@ import type { Storage } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { detectRiskRules } from '../../content/risk-rules.js';
 import type { RiskKind } from '../../content/risk-types.js';
-import { addItemOnce } from '../../open-items.js';
+import { addItemOnce } from '../../goals/open-items.js';
 import { emitChange } from '../../event-bus.js';
 import type { Locale } from '../../../i18n.js';
 import { sendLocalizedNotice, type NoticeText } from '../../notifications/localized-notice.js';

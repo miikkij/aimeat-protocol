@@ -15,7 +15,7 @@
  *   cover `messages:read` gets the payload unchanged. Any other identity gets an arrival notice: the
  *   delivery id, the time, and a sentence saying the message waits until the person allows reading.
  *   The refusal is noted for an agent (services/agent/refusals.ts), which asks the owner once with
- *   Allow and Don't allow (services/permission-ask-notice.ts withheldDmNotice). After Allow the next
+ *   Allow and Don't allow (services/permission/permission-ask-notice.ts withheldDmNotice). After Allow the next
  *   delivery is whole.
  *
  *   CURRENT PERMISSIONS. The tunnel keeps the token it verified at upgrade or attach, so the check
@@ -52,7 +52,7 @@ export const DM_READ_SCOPE = 'messages:read';
 
 /**
  * The `call` a withheld delivery is noted under on the agent's refusals. The agent's card shows it,
- * and services/permission-ask-notice.ts reads it to ask the owner in words about a message.
+ * and services/permission/permission-ask-notice.ts reads it to ask the owner in words about a message.
  */
 export const WITHHELD_DM_CALL = 'connector delivery of a direct message';
 

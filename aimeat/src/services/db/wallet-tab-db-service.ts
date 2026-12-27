@@ -22,7 +22,7 @@
  *     this call, so the pack chip never showed.
  *   v1.2.0 — 2026-09-26 — The escrow sum reads the person's own GHII beside their agents': a request
  *     made in person is filed under it.
- *   v1.1.0 — 2026-09-04 — `lifetime` through services/wallet-stats.ts, the same function GET /v1/wallet
+ *   v1.1.0 — 2026-09-04 — `lifetime` through services/wallet/wallet-stats.ts, the same function GET /v1/wallet
  *     uses: every row kind counted, plus in/out, ledger_sum, unrecorded and by_type.
  *   v1.0.0 — 2026-07-16 — Phase 4: fold the Wallet tab's 4 core reads into one composite.
  */
@@ -30,7 +30,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { listSessions, listOrders } from '../../commerce/session-service.js';
-import { lifetimeFromTypeSums } from '../wallet-stats.js';
+import { lifetimeFromTypeSums } from '../wallet/wallet-stats.js';
 import { walletStanding } from '../wallet/wallet-standing.js';
 import { readOwnerTransactionPage, walletTransactionView } from '../wallet/transactions.js';
 import { pacingPackOffer } from '../../commerce/pacing-pack.js';

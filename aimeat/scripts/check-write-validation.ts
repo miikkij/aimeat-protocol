@@ -58,7 +58,7 @@ import { EXEMPT_BODY_ROUTES } from '../src/data/openapi-body-modes.js';
  * counted as a schema here.
  */
 const COUNTED_AS_CONTRACT: readonly string[] = [];
-import { loadBodyContract, routeKey, type BodyContract } from '../src/services/openapi-body-contract.js';
+import { loadBodyContract, routeKey, type BodyContract } from '../src/services/node-docs/openapi-body-contract.js';
 
 const AIMEAT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE = path.join(AIMEAT, 'security', 'write-validation-baseline.json');

@@ -10,7 +10,7 @@
  *   `answered: { outcome, by, at, change? }`, and `actions` emptied. The bell and the Notifications
  *   page read it the same way (public/js/services/notifications.js answerTextOf). Two writers:
  *     - the flow that decided the question, by the question's `ref` (a notice written with
- *       notify({ ref })): services/approval-standard.ts closeQuestion, which the request store, the
+ *       notify({ ref })): services/permission/approval-standard.ts closeQuestion, which the request store, the
  *       secret approvals, the outside-app approvals and the permission ask call, so an answer given
  *       anywhere (the allow page, an agent over MCP, the Access page) closes the notice too;
  *     - the page that ran a button, for every other kind: POST /v1/notifications/:id/answered after

@@ -5,8 +5,8 @@
  * @description Every core scheduled job this node seeds, fired through the operator's trigger door,
  *   with the assertion made on what the handler DID rather than on the status it returned.
  *
- *   WHY THIS SUITE EXISTS. `src/services/core-jobs.ts` registers twenty-odd handlers and
- *   `src/services/job-seeding.ts` creates a row for each at boot, and the sweep triggers exactly one
+ *   WHY THIS SUITE EXISTS. `src/services/core-jobs/core-jobs.ts` registers twenty-odd handlers and
+ *   `src/services/core-jobs/job-seeding.ts` creates a row for each at boot, and the sweep triggers exactly one
  *   of them (e2e-living-pulse fires `core:living-pulse`). Everything else — the allowance, the two
  *   usage sweeps, the four retention prunes, the consent expiry, the nonce sweep, the design-book
  *   fade, the capability fold, the dispute clock and the two mailers — had never been executed by a

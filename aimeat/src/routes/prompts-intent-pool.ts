@@ -13,7 +13,7 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success } from '../middleware/envelope.js';
 import { sendPlainText } from '../middleware/plain-text.js';
-import { buildIntentPoolPrompt } from '../services/intent-pool-prompt.js';
+import { buildIntentPoolPrompt } from '../services/prompts/intent-pool-prompt.js';
 
 export function registerIntentPoolPrompt(router: Router, config: AimeatConfig): void {
   // GET /v1/prompts/intent-pool -- what a connected agent needs to know about its owner's intent

@@ -37,7 +37,7 @@
  *     reads no password. The visitor session is minted by services/federation/home-attestation.ts
  *     visitorSession, the one mint both ways share (decision 2026-12-13, P5).
  *   2026-11-19 — eraseOwner takes the config: the erasure removes each app as the owner's delete does.
- *   2026-11-02 — The sign-in policy (services/sign-in-policy.ts). POST /v1/ghii/login answers 403
+ *   2026-11-02 — The sign-in policy (services/sign-in/sign-in-policy.ts). POST /v1/ghii/login answers 403
  *     PASSWORD_SIGN_IN_OFF before the password is read when password sign-in is off (a federated
  *     sign-in also under `operators`), and after it for a non-operator under `operators`; a covered
  *     account with no TOTP gets 403 TWO_STEP_SETUP_REQUIRED and a setup token instead of a session.
@@ -62,7 +62,7 @@
  *   v1.12.1 — 2026-10-05 — Test mode's re-registration wipes the old account with eraseOwner, the one
  *     account deletion (secaudit 2026-10, C7).
  *   v1.12.0 — 2026-10-05 — Secaudit 2026-10, D1 and C1. The password and the second factor are
- *     services/password-check.ts, shared with attach-email and the home node's federation check. A
+ *     services/sign-in/password-check.ts, shared with attach-email and the home node's federation check. A
  *     federated sign-in signs its request to the home node (services/federation-auth-payload.ts),
  *     passes on the person's TOTP or backup code, refuses a redirect, reads the answer up to 64 kB,
  *     and says a lock (429) as a lock.
@@ -120,8 +120,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import { accountNameRefusal, accountNameTaken } from '../../services/account-name/account-name.js';
 import { issueJWT } from '../../auth/jwt.js';
-import { hashPassword } from '../../services/password.js';
-import { checkSignInPassword, checkSecondFactor } from '../../services/password-check.js';
+import { hashPassword } from '../../services/sign-in/password.js';
+import { checkSignInPassword, checkSecondFactor } from '../../services/sign-in/password-check.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
@@ -134,7 +134,7 @@ import { parseLoginIdentifier, readAccountName, remoteNameRefusal } from '../../
 import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
-import { passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal, twoStepCovers } from '../../services/sign-in-policy.js';
+import { passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal, twoStepCovers } from '../../services/sign-in/sign-in-policy.js';
 import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepSetupAnswer } from './login-two-step.js';
 import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
@@ -162,7 +162,7 @@ export function registerRegisterLoginRoutes(
             return;
         }
 
-        // Password sign-in policy (services/sign-in-policy.ts): with it off, or for operators only, an
+        // Password sign-in policy (services/sign-in/sign-in-policy.ts): with it off, or for operators only, an
         // account made here gets no password, except the account that becomes the first operator.
         if (password !== undefined && password !== null && config.passwordSignIn !== 'on') {
             const noPassword = newPasswordRefusal(config, await createdAccountIsOperator(storage));
@@ -443,7 +443,7 @@ export function registerRegisterLoginRoutes(
         const federatedNodeId = identifier.federatedNodeId;
         let loginName = identifier.localName;
 
-        // Password sign-in policy (services/sign-in-policy.ts), before any password is read: `off`
+        // Password sign-in policy (services/sign-in/sign-in-policy.ts), before any password is read: `off`
         // refuses every account. A visitor from another node holds no operator role here, so
         // `operators` refuses it too.
         const passwordOff = federatedNodeId ? passwordWayInRefusal(config, null) : passwordSignInRefusal(config);
@@ -512,7 +512,7 @@ export function registerRegisterLoginRoutes(
 
         const ghii = `${loginName}@${config.nodeId}`;
 
-        // The password, its lock and the hash upgrade: services/password-check.ts, the one check every
+        // The password, its lock and the hash upgrade: services/sign-in/password-check.ts, the one check every
         // route that takes a password calls. An unknown name and an account with no password are
         // refused there as a wrong password is, in the same words and the same time (Core AUTH-06).
         const found = await storage.getGHII(ghii);
@@ -548,14 +548,14 @@ export function registerRegisterLoginRoutes(
             return;
         }
 
-        // The second factor of an account with TOTP on (services/password-check.ts).
+        // The second factor of an account with TOTP on (services/sign-in/password-check.ts).
         const second = await checkSecondFactor(storage, config, ghiiRecord, { totp_code, backup_code });
         if (!second.ok) {
             res.status(second.status).json(error(config.nodeId, second.code, second.message));
             return;
         }
 
-        // Required two-step sign-in (services/sign-in-policy.ts): a covered account with no code app
+        // Required two-step sign-in (services/sign-in/sign-in-policy.ts): a covered account with no code app
         // gets no session, but a setup token to enrol with (login-two-step.ts). A deactivated account
         // and one whose home is another node get their own answer first, as completeOwnerLogin gives it.
         if (!twoStepArmed(ghiiRecord) && twoStepCovers(config, account)) {

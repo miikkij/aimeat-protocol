@@ -29,7 +29,7 @@ import type { Storage } from '../../storage/interface.js';
 import { randomBytes } from 'node:crypto';
 import { isNodeApexLabel, looksLikeNodeName } from './node-labels.js';
 import { autoLabelCandidates } from './site-origin.js';
-import { clearRedirectMarks, redirectsTo } from './app-redirects.js';
+import { clearRedirectMarks, redirectsTo } from './internal/app-redirects.js';
 
 /** Subdomains that can never be mapped (infrastructure / future use). */
 export const RESERVED_SUBDOMAINS = new Set([
@@ -77,7 +77,7 @@ export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig,
   // A disabled mapping now means this app has no address of its own, and the callers fall back
   // to the shared path form, which serves the same app.
   let forTarget = sites.filter(s => s.kind === 'app' && s.target === target);
-  // A label held since its app went away (services/held-app-labels.ts) is this target's own: the
+  // A label held since its app went away (services/subdomain/held-app-labels.ts) is this target's own: the
   // owner published the same app again, so it is no longer held.
   // An operator's redirect that leads to it leads to an app again (./app-redirects.ts).
   const back = forTarget.filter(s => s.heldSince);

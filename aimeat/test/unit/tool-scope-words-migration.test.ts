@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     migrateToolScopeWordsOnce, carriedForwardWords, TOOL_SCOPE_WORDS_SHIPPED_AT, TOOL_SCOPE_WORDS_KEY,
-} from '../../src/services/tool-scope-words-migration.js';
+} from '../../src/services/scope/tool-scope-words-migration.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { sameScopeList } from '../../src/storage/scope-list.js';
 

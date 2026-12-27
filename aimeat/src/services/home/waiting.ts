@@ -104,7 +104,7 @@ import { answersFor } from '../connections/waiting-posts.js';
 import { WAITING_POSTS_LINK } from '../connections/waiting-notices.js';
 import { pendingHumanInputs } from '../workflow/lifecycle.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../workflow/engine-human.js';
-import { openCount } from '../open-items.js';
+import { openCount } from '../goals/open-items.js';
 import { displayNamesOf } from '../app/member-roster.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { offeredPending } from '../operator-services/pending.js';

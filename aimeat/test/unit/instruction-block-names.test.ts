@@ -2,7 +2,7 @@
  * @file test/unit/instruction-block-names.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The instruction block a person pastes into their own AI (services/hello-mcp.ts
+ * @description The instruction block a person pastes into their own AI (services/node-docs/hello-mcp.ts
  *   buildInstructionBlocks) holds the organism's, the workspaces' and the spaces' names on one line
  *   each, whoever wrote them (security review portion 62, F-4a7606a0bb). The usage case: a block of
  *   ordinary names, up to the longest name a write accepts, is letter for letter what it was.
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 62).
  */
 import { describe, it, expect } from 'vitest';
-import { buildInstructionBlocks } from '../../src/services/hello-mcp.js';
+import { buildInstructionBlocks } from '../../src/services/node-docs/hello-mcp.js';
 import { INPUT_LIMITS } from '../../src/models/input-limits.js';
 import type { AimeatConfig } from '../../src/config.js';
 

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A party's key (plan doc-mvwxcas3dom3, D2.1): 32 random bytes in base64url, shown once
  *   at creation and stored as its SHA-256, compared in constant time. The pattern of
- *   services/calendar-feed.ts, which keeps a reader's feed key the same way.
+ *   services/calendar/calendar-feed.ts, which keeps a reader's feed key the same way.
  * @structure newPartyKey · hashPartyKey · partyKeyMatches · newPartyKeyId · newPartyUid
  * @usage const { key, hash } = newPartyKey();  …  if (partyKeyMatches(given, stored.hash)) …
  * @version-history

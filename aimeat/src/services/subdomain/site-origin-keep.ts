@@ -23,7 +23,7 @@
  *   the apex as before, and become ONE incident on the Security page with the decision named:
  *   PATCH /v1/admin/subdomains/{label} with origin 'publisher' (app origin only) or 'operator' (apex
  *   too), or aimeat_app_manage subdomain_set with origin. Each address is also an entry of the incident
- *   (services/incident-entries.ts) with 'app_only' (origin 'publisher') or 'keep' (left as it is, served
+ *   (services/incident/incident-entries.ts) with 'app_only' (origin 'publisher') or 'keep' (left as it is, served
  *   at both addresses): on the Security page with one press, with POST
  *   /v1/admin/security/incidents/:id/resolve { name: <label>, resolution }, or with the MCP tool
  *   aimeat_admin_incident_resolve and its CLI twin. An incident recorded before it carried entries
@@ -159,7 +159,7 @@ export async function classifySubdomainSiteOriginsOnce(
   }
 }
 
-/** One undecided address as an entry of the incident (services/incident-entries.ts). */
+/** One undecided address as an entry of the incident (services/incident/incident-entries.ts). */
 function entryOf(site: SubdomainSiteRecord): IncidentEntry {
   return {
     id: site.subdomain, kind: 'subdomain', where: site.subdomain, action: 'app_only', status: 'open',
@@ -264,7 +264,7 @@ export async function keepOperatorOwnAddressesOnce(storage: Storage, config: Aim
   }
 }
 
-/** The offered action of one entry (services/incident-entries.ts EntryActor): serve the address only at its app address. */
+/** The offered action of one entry (services/incident/incident-entries.ts EntryActor): serve the address only at its app address. */
 export async function serveAtAppAddressOnly(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {
   const r = await updateSubdomainSite(storage, config, entry.id, { origin: 'publisher' });
   if (!r.ok) return `the address "${entry.id}" was gone already`;

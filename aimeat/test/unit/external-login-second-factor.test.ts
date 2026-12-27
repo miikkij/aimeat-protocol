@@ -23,14 +23,14 @@ import http from 'node:http';
 import { TOTP, Secret } from 'otpauth';
 import { oauthLoginRouter } from '../../src/routes/oauth-login.js';
 import { registerLoginLinkSecondFactorRoute } from '../../src/routes/ghii/login-link-second-factor.js';
-import { mapGoogleClaims, type OidcProvider } from '../../src/services/oidc-providers.js';
-import type { OidcClient } from '../../src/services/oidc-client.js';
+import { mapGoogleClaims, type OidcProvider } from '../../src/services/sign-in/oidc-providers.js';
+import type { OidcClient } from '../../src/services/sign-in/oidc-client.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { setupTotp, totpConfigOf } from '../../src/services/totp.js';
+import { setupTotp, totpConfigOf } from '../../src/services/sign-in/totp.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const TICKET_COOKIE = 'aimeat_link_2fa';

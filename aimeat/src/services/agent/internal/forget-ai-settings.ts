@@ -43,7 +43,7 @@ import { LLM_DEFAULT_KEY, llmKeyFor } from '../../crews/menu.js';
 import { DECIDE_AGENTS_RECORD } from '../../decide/gate.js';
 import { PROVIDER_CHOICE_RECORD } from '../../decide/providers.js';
 import { emitChange } from '../../event-bus.js';
-import { updatePrivateRecord } from '../../private-record.js';
+import { updatePrivateRecord } from '../../record/private-record.js';
 import { deleteFrom, UNCHANGED } from '../../record-cas.js';
 import { agentKeyRecord } from '../ai-keys.js';
 import { clearStep, type ClearingScope, type RemovalStep } from '../clearing.js';

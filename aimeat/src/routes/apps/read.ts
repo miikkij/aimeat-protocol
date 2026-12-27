@@ -174,10 +174,10 @@ import { requireAuth, optionalAuth, requireScope } from '../../auth/middleware.j
 import { success, error } from '../../middleware/envelope.js';
 import { numberQuery, wholeQuery } from '../../middleware/single-query.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { captureAppScreenshot } from '../../services/screenshot-capture.js';
+import { captureAppScreenshot } from '../../services/headless/screenshot-capture.js';
 import { storeAppScreenshot, clearAppScreenshot, type AppScreenshotGate } from '../../services/app/screenshot-store.js';
 import { listAppVersionsView } from '../../services/app/versions.js';
-import { verifyDraftToken, DraftTokenError } from '../../services/draft-token.js';
+import { verifyDraftToken, DraftTokenError } from '../../services/app/draft-token.js';
 import { generateAppAccessToken, appAccessGranted } from '../../services/app/access-token.js';
 import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
 import { setStoredImageHeaders, attachmentDisposition } from '../../utils/file-download-headers.js';
@@ -200,7 +200,7 @@ import { appForksView, appLineageView } from '../../services/app/lineage.js';
 import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
 import { applyAppProtection, hasAnyProtection } from '../../utils/app-protect.js';
 import { currentAppRow } from '../../services/app/served-protection.js';
-import { prefersMarkdown } from '../../services/markdown-negotiation.js';
+import { prefersMarkdown } from '../../services/node-docs/markdown-negotiation.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
 import { serveAppAgentFace } from '../../services/agent/face.js';
 import { formatMdLang } from '../../services/app/format-md.js';
@@ -365,7 +365,7 @@ export function registerReadRoutes(
     // thing it does and an open one is a denial-of-service shape. It exists now because an agent has
     // no other way to see what it published: it has no browser and, hosted, no shell either, so
     // without this it ships blind and reports success on the strength of a 200.
-    // Throttled per owner in services/screenshot-capture.ts.
+    // Throttled per owner in services/headless/screenshot-capture.ts.
     router.post('/v1/apps/:owner/:filename/screenshot/capture', requireAuth(), requireScope('app:write'), async (req, res) => {
         const ownerParam = req.params.owner as string;
         const filename = req.params.filename as string;

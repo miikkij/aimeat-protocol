@@ -220,7 +220,7 @@ describe('drop a label on purpose and the build fails', () => {
 
   it('[llm-transport] a new importer of the raw transport that is not on the list', async () => {
     breakFile('src/routes/ai.ts', (src) =>
-      `import { complete } from '../services/openrouter.js';\n${src}\nexport const sneak = complete;\n`);
+      `import { complete } from '../services/ai/openrouter.js';\n${src}\nexport const sneak = complete;\n`);
     const { code, out } = await runGate();
     expect(code).toBe(1);
     expect(out).toContain('calls the raw provider transport instead of the chokepoint');
@@ -230,7 +230,7 @@ describe('drop a label on purpose and the build fails', () => {
     // Until 2026-09-28 only complete, chatCompletionRaw and speechRaw were on the list, so a new door
     // could make pictures and transcripts on the owner's key with nothing metering either.
     breakFile('src/routes/ai.ts', (src) =>
-      `import { generateImage } from '../services/openrouter.js';\n${src}\nexport const sneak = generateImage;\n`);
+      `import { generateImage } from '../services/ai/openrouter.js';\n${src}\nexport const sneak = generateImage;\n`);
     const { code, out } = await runGate();
     expect(code).toBe(1);
     expect(out).toContain('calls the raw provider transport instead of the chokepoint');

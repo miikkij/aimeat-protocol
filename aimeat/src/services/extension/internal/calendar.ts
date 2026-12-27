@@ -10,7 +10,7 @@
  *   daylight-saving change, and a tool that answers "what is in the calendar this week" had to
  *   read an index some open page had written, stale whenever nobody had the page open (measured
  *   by the aimeat-apps session building the calendar app, 2026-10-13). These calls run the same
- *   library code the browser runs (services/calendar-lib.ts), on the node.
+ *   library code the browser runs (services/calendar/calendar-lib.ts), on the node.
  *
  *   PURE COMPUTATION. Nothing here reads or writes storage or the network, so the calls need no
  *   capability in the manifest and exist on every code path that runs an extension. Each is one
@@ -30,7 +30,7 @@
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, brief 11).
  */
 import type { ExtensionCtx } from '../runtime.js';
-import { calendarLib, type CalendarLib } from '../../calendar-lib.js';
+import { calendarLib, type CalendarLib } from '../../calendar/calendar-lib.js';
 
 /**
  * The most one host call takes: event series, occurrences or busy intervals, characters of ICS text, and

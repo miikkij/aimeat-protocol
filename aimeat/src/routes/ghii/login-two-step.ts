@@ -2,7 +2,7 @@
  * @file src/routes/ghii/login-two-step.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Required two-step sign-in (services/sign-in-policy.ts): the enrolment a person makes
+ * @description Required two-step sign-in (services/sign-in/sign-in-policy.ts): the enrolment a person makes
  *   when the operator requires two-step sign-in and their account has no code app set up yet.
  *
  *   HOW IT STARTS. The password sign-in (POST /v1/ghii/login) and the emailed link
@@ -14,7 +14,7 @@
  *   sent to any server and not in a Referer header.
  *
  *   POST /v1/ghii/login/two-step/start { setup_token } makes a new TOTP secret with the profile's own
- *   setup (services/totp.ts setupTotp), keeps it encrypted in the ticket, and answers { secret,
+ *   setup (services/sign-in/totp.ts setupTotp), keeps it encrypted in the ticket, and answers { secret,
  *   otpauth_url, qr_data_url, expires_at }. A second start replaces the secret.
  *
  *   POST /v1/ghii/login/two-step/finish { setup_token, code } checks the code against that secret
@@ -43,12 +43,12 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { emitChange } from '../../services/event-bus.js';
 import { recordAccountEvent } from '../../services/account/events.js';
-import { setupTotp, generateBackupCodes, totpConfigOf, TotpEncryptionUnavailableError } from '../../services/totp.js';
-import { checkEnrolmentCode } from '../../services/password-check.js';
+import { setupTotp, generateBackupCodes, totpConfigOf, TotpEncryptionUnavailableError } from '../../services/sign-in/totp.js';
+import { checkEnrolmentCode } from '../../services/sign-in/password-check.js';
 import { twoStepArmed } from '../../services/passkeys.js';
-import { TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
+import { TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in/sign-in-policy.js';
 import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
-import { credentialStateOf, issueSetupToken, readSetupTicket, storePendingSecret, spendSetupTicket, SETUP_TOKEN_TTL_MS } from '../../services/two-step-setup.js';
+import { credentialStateOf, issueSetupToken, readSetupTicket, storePendingSecret, spendSetupTicket, SETUP_TOKEN_TTL_MS } from '../../services/sign-in/two-step-setup.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { SIGN_OUT_EVERYWHERE } from './sign-out-offer.js';
 import { TwoStepStartSchema, TwoStepFinishSchema, validateBody } from '../../models/schemas.js';

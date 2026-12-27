@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The stale check (plan doc-mvwxcas3dom3, D6.2): the core job `core:datapackage-freshness`
- *   (services/core-jobs.ts, hourly) reads every catalogued data package that has a promise or a producer
+ *   (services/core-jobs/core-jobs.ts, hourly) reads every catalogued data package that has a promise or a producer
  *   that runs on a schedule by nature, computes its freshness (./freshness-read.ts), and tells each owner
  *   once about the packages that turned stale.
  *

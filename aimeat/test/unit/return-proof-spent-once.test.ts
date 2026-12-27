@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A return proof is taken once, for an agent (POST /v1/agents/device-authorize) and for an
- *   ecosystem app (POST /v1/ecosystem-apps/hello), by services/device-return-proof.ts.
+ *   ecosystem app (POST /v1/ecosystem-apps/hello), by services/sign-in/device-return-proof.ts.
  *   - The proof is spent by its signature bytes: the same signature written in another base64 form does
  *     not count as a second return.
  *   - An ecosystem app's proof may name this node (`aimeat-eco-hello:v2`), and one that names another
@@ -30,7 +30,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { agentsRouter } from '../../src/routes/agents.js';
 import { ecosystemAppsRouter } from '../../src/routes/ecosystem-apps.js';
-import { returnProofMessageV2, returnProven } from '../../src/services/device-return-proof.js';
+import { returnProofMessageV2, returnProven } from '../../src/services/sign-in/device-return-proof.js';
 
 const NODE_ID = 'aimeat-return-once-test';
 const OWNER_GHII = `alice@${NODE_ID}`;

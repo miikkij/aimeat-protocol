@@ -384,7 +384,7 @@ const TOKEN_ID_PREFIX = 'jwt-signed:';
  * character carries four bits nobody reads, and verifyJWT accepts all sixteen spellings of one
  * signature. A key made from the string names one spelling of sixteen. The header and the claims
  * are signed exactly as written, so every copy that verifies has the same ones (secaudit 2026-09,
- * N4; the assertion spend keys the same way, services/assertion-spend.ts).
+ * N4; the assertion spend keys the same way, services/request/assertion-spend.ts).
  *
  * WHY NOT THE jti ALONE. Not every token carries one (an MCP OAuth access token, an app grant's
  * token, a personal access token's exchange), and an owner's web session keeps one jti across every

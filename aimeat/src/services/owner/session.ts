@@ -62,7 +62,7 @@
  *     visitor's page asks no refresh at boot (WP10e B15).
  *   2026-11-02 — A refresh of an account the required two-step policy covers, with no TOTP, passkey or
  *     identity provider link, ends the session and answers 403 TWO_STEP_SETUP_REQUIRED
- *     (services/sign-in-policy.ts; IT review).
+ *     (services/sign-in/sign-in-policy.ts; IT review).
  *   2026-10-27 — A refresh token issued for the `__Host-` cookie starts with HOST_REFRESH_TOKEN_PREFIX,
  *     and readRefreshCookie does not read such a token under the old name on https: this node never set
  *     it there, so a same-site app origin wrote it (secaudit2026oct26,
@@ -99,10 +99,10 @@ import { issueJWT } from '../../auth/jwt.js';
 import { refuseSignIn } from './sign-in-refusal.js';
 import { ownerRefuses, recordIssuedAt } from '../../auth/credential-age.js';
 import { recordAccountEvent } from '../account/events.js';
-import { issueFirstLoginKeyCredentials, owePendingKeyCredentials, type IssuedKeyCredentials } from '../key-credentials.js';
+import { issueFirstLoginKeyCredentials, owePendingKeyCredentials, type IssuedKeyCredentials } from './key-credentials.js';
 import { logger } from '../../utils/logger.js';
 import { isExternalPrincipal } from '../../utils/gaii.js';
-import { twoStepCovers, hasStrongWayIn, TWO_STEP_SETUP_REQUIRED } from '../sign-in-policy.js';
+import { twoStepCovers, hasStrongWayIn, TWO_STEP_SETUP_REQUIRED } from '../sign-in/sign-in-policy.js';
 import { endDevicesOfSessions } from '../notifications/sign-out-devices.js';
 import { inRowTurn, noteStoredRow } from '../config/stored-rows.js';
 import { cookieSecure } from '../../utils/cookies.js';
@@ -196,7 +196,7 @@ export function readRefreshCookie(req: Request, config: Pick<AimeatConfig, 'refr
   // a same-site app wrote there would hold a browser until revoked. The PAT browser session sets
   // itself again under the new name on the next request that sends the token
   // (auth/middleware.ts maybeSetPatBrowserSession). The prefix is PAT_PREFIX
-  // (services/access-token.ts, which imports this module).
+  // (services/owner/access-token.ts, which imports this module).
   if (secure && value?.startsWith('aimeat_pat_')) return null;
   // On https a token this node issued for the `__Host-` cookie is not read under the old name: this
   // node never set it there (HOST_REFRESH_TOKEN_PREFIX; secaudit2026oct26).
@@ -330,7 +330,7 @@ export interface EstablishedSession {
  *
  * A CODE KEY'S FIRST SIGN-IN IS DECIDED HERE, whichever way the person signed in (password, passkey,
  * an emailed link, an identity provider): the key, which the person who minted it also knows, stops
- * being the password when its invitation is still unaccepted (services/key-credentials.ts). It was
+ * being the password when its invitation is still unaccepted (services/owner/key-credentials.ts). It was
  * decided by the login count in the password route only, so a first sign-in by a link or a provider
  * left the key working (secaudit2026nov08 round 14). `keyCredentials: 'answer'` (the password and
  * passkey routes) puts the new details in the answer; otherwise they wait for this session's screen.
@@ -436,7 +436,7 @@ export interface RefreshRecoveryAsk { userAgent: string | undefined }
  *
  * With `policy` (the node's config), a session that holds by every other test is refused with
  * 'two-step-setup-required' when the required two-step policy covers its account and the account has
- * no TOTP, no passkey and no identity provider link (services/sign-in-policy.ts). Both callers pass
+ * no TOTP, no passkey and no identity provider link (services/sign-in/sign-in-policy.ts). Both callers pass
  * it, so the bridge mints no app grant from a session the refresh ends (secaudit2026nov02d round 13).
  *
  * `previous` is true when the token is the one just rotated away, inside the grace window.
@@ -457,7 +457,7 @@ export async function checkRefreshSession(
 }
 
 /**
- * Required two-step sign-in (services/sign-in-policy.ts): whether a session of a covered account with
+ * Required two-step sign-in (services/sign-in/sign-in-policy.ts): whether a session of a covered account with
  * no code app, no passkey and no identity provider link ends. Nothing is read while the policy is off.
  */
 async function twoStepEndsSession(

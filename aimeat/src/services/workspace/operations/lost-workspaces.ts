@@ -228,7 +228,7 @@ const registryOf = (v: unknown): { workspaces: WorkspaceRegistryEntry[] } =>
   ({ workspaces: ((v as { workspaces?: WorkspaceRegistryEntry[] } | undefined)?.workspaces) ?? [] });
 
 /**
- * The offered action of one entry (services/incident-entries.ts EntryActor): write the manifest the
+ * The offered action of one entry (services/incident/incident-entries.ts EntryActor): write the manifest the
  * records show, under the organism's own namespace, and register the workspace there. The evidence
  * is read again now, and a workspace that has a manifest by now is left alone.
  */

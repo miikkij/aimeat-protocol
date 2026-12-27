@@ -22,7 +22,7 @@ import {
   recordSecurityIncident, findSecurityIncident, deleteSecurityIncident, securityIncidentsOfType, securityOwner, type SecurityIncidentValue,
 } from '../../src/services/security-incident.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
-import { decideIncidentEntry } from '../../src/services/incident-entries.js';
+import { decideIncidentEntry } from '../../src/services/incident/incident-entries.js';
 import * as notices from '../../src/services/operator/notify-owner.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

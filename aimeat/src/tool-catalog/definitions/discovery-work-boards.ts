@@ -67,7 +67,7 @@
  *     state, q, limit and cursor) and actions "import" (csv) and "invite" (program, owners); the tool
  *     writes now (readOnlyHint false).
  *   2026-12-03 — aimeat_admin_security_overview names post_quantum: the node's keys, its TLS edge's hybrid
- *     key exchange and the pinned peers (services/security/crypto-posture.ts).
+ *     key exchange and the pinned peers (services/security/internal/crypto-posture.ts).
  *   2026-11-25 — The three aimeat_datapackage_* descriptions end with DATA_PACKAGE_KIND and
  *     aimeat_admin_knowledge's with KNOWLEDGE_PACKAGE_KIND (./package-kinds.ts).
  *   2026-11-21 — aimeat_admin_incident_resolve names the workspace_write_role incident and "enforce".
@@ -84,7 +84,7 @@
  *   2026-11-13 — aimeat_action_execute takes callback_url, as POST /v1/work/request does (unit 3b).
  *   2026-11-13 — aimeat_admin_knowledge takes author, as GET /v1/admin/knowledge does (unit 3b).
  *   2026-11-09 — aimeat_admin_hooks says five gates and six moments that are only told, as HOOK_NAMES
- *     in services/hooks.ts has them (it said four and seven).
+ *     in services/hooks/hooks.ts has them (it said four and seven).
  *   2026-11-08 — aimeat_admin_incident_resolve decides a lock of the erased lock holders incident
  *     ("pseudonymise" or "keep") (secaudit2026nov08 round 14b).
  *   2026-11-06 — aimeat_storage_download says that a mailbox attachment opens with messages:read-as-owner.

@@ -31,7 +31,7 @@
  *     canonical form or in the form it was written in (utils/memory-content.ts), so a backup taken on
  *     Postgres, where JSONB reorders object keys, keeps its provenance on restore (aiprov E4).
  *   1.1.0 2026-09-29 Rows that landed are scheduled for write-time classification
- *     (services/classify-on-write.ts, TARGET-082 V3).
+ *     (services/classification/classify-on-write.ts, TARGET-082 V3).
  *   1.0.0 2026-09-27 Share the existing batch storage and provenance services.
  */
 import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
@@ -44,8 +44,8 @@ import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-cont
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { tagsLeftOutWarning } from '../../utils/memory-tags.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { classifyAfterWrite } from '../classify-on-write.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { classifyAfterWrite } from '../classification/classify-on-write.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, type MemoryPublishFiled } from './publish-gate.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';

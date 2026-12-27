@@ -9,7 +9,7 @@
  *     (visibility.hide_unlisted_agents; services/known/agent.ts).
  *   2026-12-24 — A home computer is no relay hop.
  *   2026-12-23 — The relay claim covers the body that is sent and the hop count, direct and over other
- *     nodes (services/relay-claim.ts; security review portion 46).
+ *     nodes (services/federation/relay-claim.ts; security review portion 46).
  *   2026-12-23 — POST /v1/federation/route goes through at most this node's own federation.max_relay_hops
  *     nodes whatever the caller says, reads the caller's manifest before the fee, and stops when its
  *     caller is gone (services/federation/relay-route.ts). GET /v1/federation/resolve/:gaii names no peer
@@ -38,7 +38,7 @@
  *   v1.7.0 — 2026-10-05 — Requests to peer nodes go through peerFetch (utils/peer-fetch.ts): no redirect, a time limit, and the answer read under a ceiling (secaudit 2026-10, C6).
  *   v1.6.0 — 2026-10-05 — POST /v1/federation/cross-node/work goes only to a peer with routing on
  *     (gatePeer 'allowRouting'); a packages-only or contact peer is refused (secaudit 2026-10, PKG-8).
- *   v1.5.0 — 2026-09-26 — The routing fee is routingFee (services/morsel.ts) on both endpoints, taken
+ *   v1.5.0 — 2026-09-26 — The routing fee is routingFee (services/morsel/morsel.ts) on both endpoints, taken
  *     where the route begins as its first call goes out, after the address check. A balance that
  *     cannot cover it stops the route with 402 INSUFFICIENT_MORSELS before anything is sent. It goes
  *     back when the target or peer cannot be reached or responds with an error, and when no relay
@@ -53,7 +53,7 @@
  *     charged only on the node where the route began.
  *   v1.2.0 — 2026-09-16 — The multi-hop relay no longer forwards the caller's Authorization header to
  *     the peers it tries. The token is valid only on this node, so any relaying peer could replay it.
- *   v1.1.0 — 2026-09-03 — Every outbound relay carries a SIGNED relay claim (services/relay-claim.ts)
+ *   v1.1.0 — 2026-09-03 — Every outbound relay carries a SIGNED relay claim (services/federation/relay-claim.ts)
  *     so the receiving node can refuse a relay it does not want. Until now `allowRouting` was read
  *     only here, on the sender: Stage B measured that demoting peer B on node A did not stop B
  *     relaying into A. Both directions are enforced now and neither replaced the other — the check
@@ -74,12 +74,12 @@ import { peerFetch } from '../../utils/peer-fetch.js';
 import { addOwnHop, readRouteManifest, relayHopsLeft } from '../../services/federation/relay-route.js';
 import { agentAskerOf, agentHiddenFrom } from '../../services/known/agent.js';
 import { emitChange } from '../../services/event-bus.js';
-import { buildRelayClaim } from '../../services/relay-claim.js';
+import { buildRelayClaim } from '../../services/federation/relay-claim.js';
 import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
 import { createWorkItem } from '../../services/work/create-work-item.js';
 import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../../services/work/work-payload.js';
 import { workServerFields } from '../../services/work/work-server.js';
-import { presentWorkCost, routingFee } from '../../services/morsel.js';
+import { presentWorkCost, routingFee } from '../../services/morsel/morsel.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 
 /**
@@ -206,7 +206,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
         // routing fee below is taken from the same identity.
         const requesterGaii = req.relay ? req.relay.caller : resolveIdentity(req.auth!, config.nodeId);
 
-        // The 1-morsel routing fee (routingFee, services/morsel.ts), ONLY on the node where the route
+        // The 1-morsel routing fee (routingFee, services/morsel/morsel.ts), ONLY on the node where the route
         // began.
         //
         // A morsel paces a person, and the person who asked has their balance on the node they asked

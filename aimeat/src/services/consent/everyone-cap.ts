@@ -33,7 +33,7 @@
  */
 import type { ContentLabelTarget } from '../../storage/interface.js';
 import { consentMatchPattern } from '../../storage/pattern-utils.js';
-import { consentToEveryoneKeptOut } from '../consent.js';
+import { consentToEveryoneKeptOut } from './consent.js';
 import {
     audienceCapOf, audienceOfVisibility, LABEL_CAPS_AUDIENCE, type CapCtx, type CapOptions,
 } from '../classification/audience-cap.js';

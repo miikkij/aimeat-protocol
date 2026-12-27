@@ -14,7 +14,7 @@
  *   NOT A SECOND NAME FOR aimeat_admin_stats. That tool keeps its meaning and its callers; this one
  *   is the counters. Two tools, two questions, and the descriptions say which is which.
  *
- *   It calls services/stats-page.ts, the ONE implementation GET /v1/stats calls. Nothing here reads
+ *   It calls services/telemetry/stats-page.ts, the ONE implementation GET /v1/stats calls. Nothing here reads
  *   storage or the collector directly: building this payload twice is precisely how the older name
  *   came to mean three different things on three surfaces.
  *   IT HONOURS THE SAME SWITCH as the route. `statsEnabled: false` means an operator turned these
@@ -50,7 +50,7 @@ import { getStats } from '../services/stats.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
-import { buildStatsSnapshot } from '../services/stats-page.js';
+import { buildStatsSnapshot } from '../services/telemetry/stats-page.js';
 import { buildUsagePage } from '../services/usage/page.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readUsageSummary } from '../services/usage/usage-summary.js';

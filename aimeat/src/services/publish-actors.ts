@@ -2,7 +2,7 @@
  * @file src/services/publish-actors.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The principals the node's publish gate (services/publish-gate.ts) is asked about when
+ * @description The principals the node's publish gate (services/publishing/publish-gate.ts) is asked about when
  *   content is made public from inside an extension or a workflow, where there is no request whose
  *   caller object a route could ask.
  *

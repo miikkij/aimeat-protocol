@@ -15,7 +15,7 @@
  *
  *   AN INCIDENT WITH NAMES TO DECIDE. The move to the full identity and the start step for the
  *   cortexes and ecosystem apps of deleted accounts open one incident for what they could not place
- *   (services/held-account-names.ts): each held name with its counts and the hook bindings that name
+ *   (services/account-name/held-account-names.ts): each held name with its counts and the hook bindings that name
  *   its actions. Such an incident closes when every name is decided, so it cannot be resolved or
  *   deleted while a name is still open (CONFLICT).
  * @structure recordSecurityIncident(storage, config, input) · recordRequiredIncident(storage, config, input) ·
@@ -69,7 +69,7 @@
  *     names, so the page can say it plainly in the reader's language; `detail` stays as it was (Jouni,
  *     2026-10-27, on the subdomain incident).
  *   v1.6.0 -- 2026-10-25 -- An incident can name records the operator acts on one by one (`entries`:
- *     clear or delete, or keep; services/incident-entries.ts). An open entry does not stop a resolve
+ *     clear or delete, or keep; services/incident/incident-entries.ts). An open entry does not stop a resolve
  *     or a delete (secaudit2026oct22).
  *   v1.5.0 -- 2026-10-18 -- An incident can offer default audience caps (`caps`), one decision each
  *     (classification/default-caps.ts, plan doc-mvdipuyqraas, L5.1). Resolving or deleting it is
@@ -184,7 +184,7 @@ export interface SecurityIncidentInput {
   setting?: IncidentSetting;
   /** Default audience caps offered to the operator, one decision each (classification/default-caps.ts). */
   caps?: IncidentCapOffer[];
-  /** Records the operator may act on one by one (services/incident-entries.ts). */
+  /** Records the operator may act on one by one (services/incident/incident-entries.ts). */
   entries?: IncidentEntry[];
   /** The values the Security page's own sentence for this type names (`incidents.detail.<type>`), so the page says it in the reader's language. */
   params?: Record<string, string>;
@@ -195,7 +195,7 @@ export interface SecurityIncidentInput {
 }
 
 /**
- * One record an incident names that the operator may act on (services/incident-entries.ts): the
+ * One record an incident names that the operator may act on (services/incident/incident-entries.ts): the
  * offered `action` ('clear' sets the named field back, 'delete' removes the record, 'app_only' serves a
  * subdomain address only at its app address) or 'keep'. Unlike
  * a held name or an offered cap, an open entry does not stop the incident from being resolved or

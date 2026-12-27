@@ -82,13 +82,13 @@ copy('docs', 'dist/docs', { recursive: true });
 // src/routes/admin/extensions.ts.
 copy('../docs/msm-examples', 'dist/docs/msm-examples', { recursive: true });
 copy('../docs/extensions', 'dist/docs/extensions', { recursive: true });
-// The public record contracts GET /v1/specs/:name serves (src/services/contract-docs.ts), one by
+// The public record contracts GET /v1/specs/:name serves (src/services/node-docs/contract-docs.ts), one by
 // one: the rest of docs/specs is design notes, not something a node publishes.
 for (const name of ['signals-contract.md', 'visibility-contract.md', 'tracked-response-contract.md', 'package-sale.md', 'datamap.md']) {
   copy(`../docs/specs/${name}`, `dist/docs/specs/${name}`);
 }
 // The API contract, for the same reason: it sits at the repo root, and GET /v1/spec, GET /openapi.json
-// and the /v1/docs index read it (src/services/openapi-file.ts). Without it every packaged node
+// and the /v1/docs index read it (src/services/node-docs/openapi-file.ts). Without it every packaged node
 // answered /v1/spec with 404 while its Link header advertised that address.
 copy('../openapi.yaml', 'dist/openapi.yaml');
 copy(

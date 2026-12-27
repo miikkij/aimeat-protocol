@@ -100,7 +100,7 @@ import { crewSeedAuthored, type CrewCaller } from '../../services/crews/ops.js';
 import { offerEnrolment } from '../../services/agent/enrolment-offer.js';
 import { findConnector, setWanted, clearWanted, type ConnectorView } from '../../services/connector/registry.js';
 import { emitChange } from '../../services/event-bus.js';
-import { executeHooks } from '../../services/hooks.js';
+import { executeHooks } from '../../services/hooks/hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { giveFirstRun } from '../../services/agent/first-run.js';
@@ -115,7 +115,7 @@ import { logger } from '../../utils/logger.js';
 import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
-import { applyPlaceDefault, undoPlaceDefault } from '../../services/place-agent-scopes.js';
+import { applyPlaceDefault, undoPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { mayLoosenStart } from '../../services/agent/task-rules.js';
 import { startCallerOf } from '../agent-tasks/helpers.js';
@@ -354,7 +354,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     // memory:write alone could not read its own definition and never ran. Proposing adds them too,
     // so the owner sees them on the proposal; this is the same list again.
     // The owner approves the agent here, so on a store place it gets the place's default now, and the
-    // credential enrolment mints copies the record (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+    // credential enrolment mints copies the record (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
     const scopes = await applyPlaceDefault(storage, config, gaii, await proposalScopesFor({ config, storage }, owner, proposal.scopes));
     // The run mode the connected connector can run, decided again now: the proposal may be older
     // than the connector, and an approved `resident` agent on a spawning connector sits active and

@@ -94,7 +94,7 @@ function keyPath(agent: string, owner: string): string {
 
 /**
  * The agent's private key from its last approval, kept beside its token at 0600, so a reconnect can
- * prove it is the agent coming back (services/device-return-proof.ts). Not a `.token`, so
+ * prove it is the agent coming back (services/sign-in/device-return-proof.ts). Not a `.token`, so
  * listAllTokens never reads it as a credential.
  */
 export async function storeAgentKey(agent: string, owner: string, privateKey: string): Promise<void> {

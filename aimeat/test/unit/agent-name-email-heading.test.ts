@@ -17,7 +17,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { sendPermissionAsk } from '../../src/services/permission-ask-notice.js';
+import { sendPermissionAsk } from '../../src/services/permission/permission-ask-notice.js';
 import { setActiveEmailService } from '../../src/services/email.js';
 
 const NODE = 'aimeat-test-001';

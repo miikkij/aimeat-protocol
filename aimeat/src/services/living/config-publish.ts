@@ -37,7 +37,7 @@
  */
 import { canonicalJson } from '../../utils/memory-content.js';
 
-// Organism and workspace ids hold no dot (services/write-guards.ts KEY_RE), so each segment is
+// Organism and workspace ids hold no dot (services/place/write-guards.ts KEY_RE), so each segment is
 // `[^.]+`: two lazy `.+?` around `.w.` backtracked polynomially on a crafted key (code scanning 1784).
 const LIVING_LATEST_RE = /^organism\.([^.]+)\.w\.([^.]+)\.living\.([^.]+)\.latest$/;
 

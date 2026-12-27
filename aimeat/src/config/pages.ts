@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The setting of the HTML pages of workspaces: the one host their frame is served from
- *   (routes/page-host.ts, services/html-page.ts). Its own file because config.ts and config-types.ts
+ *   (routes/page-host.ts, services/page/html-page.ts). Its own file because config.ts and config-types.ts
  *   are at the line ceiling.
  * @structure PagesConfig · pagesDefaults()
  * @usage
@@ -28,7 +28,7 @@ export interface PagesConfig {
 /**
  * Explicit only. Empty is the safe value on every node until the host is provisioned. A scheme, a
  * path or a port written into the setting is dropped: the frame's origin takes the scheme and port
- * of the node's own address (services/html-page.ts pageOriginOf).
+ * of the node's own address (services/page/html-page.ts pageOriginOf).
  */
 export function pagesDefaults(): PagesConfig {
   return {

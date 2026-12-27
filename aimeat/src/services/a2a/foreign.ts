@@ -55,7 +55,7 @@
  *     A2A_LOCAL_IDENTITY before anything is pinned or written, so a stranger cannot file work under
  *     a local principal's identity (secaudit2026oct22, self-asserted-gaii-settled-as-local-consumer).
  *   v1.2.0 — 2026-09-24 — The spend is keyed on the assertion's sub, aud and jti rather than its raw
- *     bytes (services/assertion-spend.ts), so an empty jti is refused with the other missing claims.
+ *     bytes (services/request/assertion-spend.ts), so an empty jti is refused with the other missing claims.
  *   v1.1.0 — 2026-09-01 — The assertion is actually spent. v1.0.0's header claimed a spent `jti`
  *     and the code never recorded one, so every assertion on the payment road was replayable for
  *     its whole life. Found in review.
@@ -66,7 +66,7 @@ import { compactVerify, importJWK, decodeProtectedHeader } from 'jose';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { readCardJws, verifyCardJws } from '../agent/card.js';
-import { spendAssertion } from '../assertion-spend.js';
+import { spendAssertion } from '../request/assertion-spend.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';

@@ -13,8 +13,8 @@
  */
 import type { AimeatConfig, HookName } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { executeHooks } from '../services/hooks.js';
-import type { HookContext } from '../services/hooks.js';
+import { executeHooks } from '../services/hooks/hooks.js';
+import type { HookContext } from '../services/hooks/hooks.js';
 import { logger } from './logger.js';
 
 /**

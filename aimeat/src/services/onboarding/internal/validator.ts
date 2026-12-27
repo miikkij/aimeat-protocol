@@ -29,7 +29,7 @@ import type { OnboardingStepId } from '../../../models/agent-onboarding-schemas.
 import { STEP_SCHEMAS } from '../../../models/agent-onboarding-schemas.js';
 import { OffersDocSchema, type Offer } from '../../../models/offer-schemas.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
-import { bufferedTelemetryCount } from '../../telemetry-buffer.js';
+import { bufferedTelemetryCount } from '../../activity/telemetry-buffer.js';
 import { readAvatar } from '../../agent/avatar.js';
 import { AVATAR_KEY } from '../../known/agent-records.js';
 

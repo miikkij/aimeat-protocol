@@ -17,7 +17,7 @@ import { kycFixture, storeList, NODE, type KycFixture } from '../helpers/kyc-fix
 import * as cards from '../../src/services/kyc/cards.js';
 import { acceptLink, createLink, describeLink } from '../../src/services/kyc/identify.js';
 import { recordVerification } from '../../src/services/account/verification-history.js';
-import { namesAgree, recordVerifiedName } from '../../src/services/verified-name.js';
+import { namesAgree, recordVerifiedName } from '../../src/services/account-facts/verified-name.js';
 import { appendVersion } from '../../src/services/kyc/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 

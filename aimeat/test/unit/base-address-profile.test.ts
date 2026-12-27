@@ -29,7 +29,7 @@ import { securityPostureWarnings } from '../../src/config/posture.js';
 import { loadConfig } from '../../src/config.js';
 import { hostOfBaseUrl, hostScope, isThisMachineUrl } from '../../src/utils/blocked-ip.js';
 import { isLoopbackBaseUrl } from '../../src/utils/test-money-guard.js';
-import { buildSecurityOverview } from '../../src/services/security-overview.js';
+import { buildSecurityOverview } from '../../src/services/security/security-overview.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config-types.js';

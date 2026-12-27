@@ -23,7 +23,7 @@
  *
  *   WHO IS HELD. An AI agent (a GAII) that is not the person in person. A person's own act, an app
  *   grant, an ecosystem app and a call an app's extension action makes (caller.extension; the app's
- *   own rules decide those, services/fenced-space.ts) are not held here.
+ *   own rules decide those, services/place/fenced-space.ts) are not held here.
  *
  *   HOW IT WAITS. services/place/held-approval.ts: the first ask files a pending approval in the
  *   organism (action `agent-policy:<act>`) and is refused with AGENT_APPROVAL_REQUIRED and where it is
@@ -57,7 +57,7 @@ import type { AimeatConfig } from '../../config.js';
 import {
     shouldGate, gatePolicyFromManifest, stricterAutonomy, agentRulesFromManifest, DEFAULT_ALWAYS_GATE,
     type GatePolicy, type Autonomy, type Risk,
-} from '../gate-policy.js';
+} from './gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
 import { readWorkspaceMetaRecord } from './meta-read.js';
 import { isOwnerInPerson, parseGAII, localAccountOf } from '../../utils/gaii.js';
@@ -71,7 +71,7 @@ export type AgentAct = 'write' | 'publish' | 'structure' | 'delete' | 'send' | '
 
 /**
  * Each act's risk (what the autonomy level compares) and the names an always-ask list may hold it
- * by: its own name and the always-gate classes it falls in (services/gate-policy.ts
+ * by: its own name and the always-gate classes it falls in (services/place/gate-policy.ts
  * DEFAULT_ALWAYS_GATE), so an organism's list `destructive` holds a delete as `delete` does.
  */
 export const AGENT_ACTS: Record<AgentAct, { risk: Risk; names: readonly string[] }> = {

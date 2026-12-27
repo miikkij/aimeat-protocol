@@ -5,7 +5,7 @@
  * @description The operator's CORS page over MCP: one read that says which browser origins this
  *   instance answers and who keeps a list of their own, and one write that sets or clears a
  *   person's or an agent's list. Both tools check the operator role at call time and call the ONE
- *   implementation in services/cors-overview.ts; neither reads storage here.
+ *   implementation in services/node-admin/cors-overview.ts; neither reads storage here.
  * @structure registerAdminCorsTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminCorsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
@@ -24,7 +24,7 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
-import { buildCorsOverview, setCorsList } from '../services/cors-overview.js';
+import { buildCorsOverview, setCorsList } from '../services/node-admin/cors-overview.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });

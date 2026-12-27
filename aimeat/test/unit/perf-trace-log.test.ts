@@ -15,7 +15,7 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: (...a: unknown[]) => info(...a), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { perfTraceMiddleware } from '../../src/services/perf-trace.js';
+import { perfTraceMiddleware } from '../../src/services/telemetry/perf-trace.js';
 
 describe('perfTraceMiddleware log line', () => {
   it('logs the path without the query string', () => {

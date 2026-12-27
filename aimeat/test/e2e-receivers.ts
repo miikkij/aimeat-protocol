@@ -284,7 +284,7 @@ await test('Target: a document space → 422 DOCUMENT_SPACE at create, and a spa
 });
 
 // A record space that names extensions takes a write that is not the person's in person only through
-// the app's own tool (services/fenced-space.ts), and a program writing through a webhook is not a person.
+// the app's own tool (services/place/fenced-space.ts), and a program writing through a webhook is not a person.
 await test('Fence: a record space that names extensions refuses a webhook, at create and on a send after the fence is set', async () => {
     const { key } = await make({ name: 'minutes', target: { organism_id: orgId, ws: WS, space: 'alerts' } });
     const mkey = `organism.${orgId}.w.${WS}.meta.manifest`;

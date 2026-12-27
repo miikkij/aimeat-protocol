@@ -52,7 +52,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import type { CompletionOptions } from '../openrouter.js';
+import type { CompletionOptions } from '../ai/openrouter.js';
 import { completeForOwner, prepareAiCall, AiCompletionError, type CompleteForOwnerResult } from '../ai/completion.js';
 import { getEncryptionKey } from '../encryption.js';
 import { hasOwnAiKey } from '../own-key-coverage.js';

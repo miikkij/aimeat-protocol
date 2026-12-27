@@ -23,7 +23,7 @@ let routes: MailMintRoute[] = [];
 
 const ROUTES = `
 import { sendMail } from '../services/mail-gate.js';
-import { twoStepCovers } from '../services/sign-in-policy.js';
+import { twoStepCovers } from '../services/sign-in/sign-in-policy.js';
 import { issueJWT } from '../auth/jwt.js';
 declare const router: { post: (...a: unknown[]) => void };
 declare function rateLimit(o: unknown): unknown;
@@ -72,7 +72,7 @@ beforeAll(() => {
   };
   const files = [
     put('src/services/mail-gate.ts', 'export async function sendMail(): Promise<void> { return; }\n'),
-    put('src/services/sign-in-policy.ts', 'export function twoStepCovers(): boolean { return false; }\n'),
+    put('src/services/sign-in/sign-in-policy.ts', 'export function twoStepCovers(): boolean { return false; }\n'),
     put('src/auth/jwt.ts', 'export async function issueJWT(): Promise<string> { return "t"; }\n'),
     put('src/routes/planted.ts', ROUTES),
   ];

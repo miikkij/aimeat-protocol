@@ -73,7 +73,7 @@ async function settleStored({ config, storage, peers }: Deps, nodeId: string, st
  * Bring this process's peer list to storage (peer-reload.ts), and take away what it stored of a peer that
  * another process of the node removed: until the list was read again, this one went on accepting the peer.
  * A peer whose copies could not be taken away stays owed, and the error reaches the relay, which reads the
- * list again later (services/bus-relay.ts).
+ * list again later (services/process/bus-relay.ts).
  */
 export async function refreshPeers(deps: Deps): Promise<void> {
   const before = [...deps.peers.keys()];

@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { grantDailyAllowance, runDailyAllowance, allowanceDayCode } from '../../src/services/daily-allowance.js';
+import { grantDailyAllowance, runDailyAllowance, allowanceDayCode } from '../../src/services/morsel/daily-allowance.js';
 
 const NODE = 'unit-allowance-001';
 const config = { nodeId: NODE, dailyAllowance: 50, dailyAllowanceCap: 500 } as unknown as AimeatConfig;

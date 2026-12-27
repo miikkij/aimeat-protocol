@@ -138,7 +138,7 @@ export function withinStatedRange(field: { type: string; range?: string }, value
 /**
  * Whether `value` may be WRITTEN as the row's setting on a running node: the row's own check, and the
  * stated range where it is a limit. Asked by the Config page and aimeat_admin_config_set
- * (services/config/apply.ts), the Consul watch and import (services/consul-config.ts) and
+ * (services/config/apply.ts), the Consul watch and import (services/config/consul-config.ts) and
  * `aimeat config import` (security review portion 45, coherence C4). The start asks `validate` alone.
  */
 export function acceptsWrite(

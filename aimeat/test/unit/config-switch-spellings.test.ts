@@ -15,7 +15,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { CONFIG_FIELDS, parseConfigValue, readConfigField } from '../../src/services/config/schema.js';
 import { settleSettingIncidentsAtStart } from '../../src/services/config/setting-incidents.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
-import { applyConsulValues } from '../../src/services/consul-config.js';
+import { applyConsulValues } from '../../src/services/config/consul-config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { validateEnv } from '../../src/utils/env-validator.js';

@@ -91,7 +91,7 @@ import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
 import { findPackageCopy } from '../../services/knowledge/package-copy.js';
-import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
+import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
@@ -103,7 +103,7 @@ import { readStoredRecord } from '../../services/memory/record-read.js';
 import { KNOWLEDGE_CONTENT_TYPES } from '../../schemas/knowledge-package.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
 import { writePackageRecords } from '../../services/knowledge/package-write.js';
-import { checkAudienceWrite } from '../../services/audience-write.js';
+import { checkAudienceWrite } from '../../services/publishing/audience-write.js';
 import {
   KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, KNOWLEDGE_ENTRY_LEVELS,
   packageAudienceOf, entryRecordVisibility, knowledgeAudienceAllows,
@@ -113,7 +113,7 @@ import { memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sh
 import { groupKnownTo } from '../../services/sharing-groups/reach.js';
 import { knowledgePublishAsk, fileKnowledgeAsk } from '../../services/knowledge/publish-ask.js';
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
-import { isRaiseToPublic } from '../../services/publish-gate.js';
+import { isRaiseToPublic } from '../../services/publishing/publish-gate.js';
 import { callerOf } from '../../middleware/caller.js';
 import { reviewLimitRefusal } from '../../services/knowledge/review-reach.js';
 import { knowledgeCapRefusal } from '../../services/publish-requests/cap-recheck.js';
@@ -161,7 +161,7 @@ export function registerSharingRoutes(
     }
     const { record: existing, ownerGaii } = found;
 
-    // The audience, checked before anything is written (services/audience-write.ts): an organism the
+    // The audience, checked before anything is written (services/publishing/audience-write.ts): an organism the
     // writer is not in is 400 NOT_ORGANISM_MEMBER. `public` is the catalogue, so it and
     // catalog_listed must not disagree.
     if (audience !== undefined) {
@@ -243,7 +243,7 @@ export function registerSharingRoutes(
     const { record: existing, ownerGaii } = found;
 
     // members and organism:<id> are audience.ts levels; an organism the writer is not in is refused
-    // before anything is written (services/audience-write.ts).
+    // before anything is written (services/publishing/audience-write.ts).
     if (between) {
       const checked = await checkAudienceWrite(storage, visibility, req.auth, KNOWLEDGE_ENTRY_LEVELS);
       if (!checked.ok) { res.status(checked.status).json(error(config.nodeId, checked.code, checked.message)); return; }

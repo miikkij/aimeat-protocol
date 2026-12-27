@@ -72,7 +72,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord } from '../../storage/interface.js';
-import { settlePayment } from '../morsel.js';
+import { settlePayment } from '../morsel/morsel.js';
 import { createTaskFromWork, keepTaskWithItsWork } from './internal/task-bridge.js';
 import { knownWork, workNotFound } from './known-to.js';
 import { isWorkPayload, WORK_METADATA_MAX_BYTES, WORK_OUTPUT_NOT_OBJECT } from './work-payload.js';
@@ -81,7 +81,7 @@ import { fireHook } from '../../utils/fire-hook.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { provenanceForWrite } from '../ai/provenance.js';
-import { refreshTrustScore } from '../trust.js';
+import { refreshTrustScore } from '../trust/trust.js';
 import { creditDelivery, deliveryRoom, tellRequesterHome } from '../federation/work/provider.js';
 import { keepRoom, withSettlementRoom } from '../settlement-ceiling.js';
 

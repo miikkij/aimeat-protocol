@@ -96,7 +96,7 @@ import type {
     PackageComponentType,
 } from '../../../storage/interface.js';
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
-import { checkAudienceWrite, writerAuthOf } from '../../audience-write.js';
+import { checkAudienceWrite, writerAuthOf } from '../../publishing/audience-write.js';
 import { emitChange } from '../../event-bus.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../../account/late-write.js';
 import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
@@ -150,7 +150,7 @@ export type PackageVisibility = (typeof VALID_VISIBILITIES)[number] | `organism:
 /**
  * Why this author may not give a package this visibility, or null. A value that is none of the four
  * is 400 INVALID_INPUT; an organism the author is not an active member of is 400 NOT_ORGANISM_MEMBER
- * (services/audience-write.ts). Asked before anything is written.
+ * (services/publishing/audience-write.ts). Asked before anything is written.
  */
 export async function packageVisibilityRefusal(
     storage: Storage, value: unknown, owner: string,

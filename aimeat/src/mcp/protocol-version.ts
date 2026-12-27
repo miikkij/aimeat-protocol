@@ -20,7 +20,7 @@
  *   its 2026-07-28 constant. So the literal is written once, here; test/unit/mcp-protocol-version.test.ts
  *   binds it to what server/discover answers and the 2025 half to what initialize negotiates, so an
  *   SDK upgrade that moves either fails on the day of the upgrade; and the register binds the ledger
- *   to the literal. The same arrangement as AGUI_PROTOCOL (services/agui-run.ts).
+ *   to the literal. The same arrangement as AGUI_PROTOCOL (services/task/agui-run.ts).
  * @structure
  *   - MCP_PROTOCOL_VERSION — the highest revision, which both server cards state
  *   - MCP_SERVED_REVISIONS — every revision served, highest first, listed on both cards

@@ -212,7 +212,7 @@ import { setStoredFileHeaders } from '../utils/file-download-headers.js';
 import { INLINE_MAX_BYTES, isInlineableMime, extractKey, requestedFilename } from './storage-files-request.js';
 import { storageChunkedUploadRouter } from './storage-files-chunked.js';
 import { setAcceptRanges, serveStoredFile, needsBytesForType, storedFileEtag, versionedAddress, type StoredFileReader } from '../utils/http-range.js';
-import { directReadUrl } from './upload-storage.js'; import { directUploadFields } from '../services/direct-upload-answer.js';
+import { directReadUrl } from './upload-storage.js'; import { directUploadFields } from '../services/stored-files/direct-upload-answer.js';
 import type { Storage, StorageFileRecord } from '../storage/interface.js';
 import { requireAuth, requireExternalPrincipal, requireScope, optionalAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
@@ -234,14 +234,14 @@ import {
 } from '../services/stored-files/write.js';
 import { storageProvenanceFromBody, uploadProvenanceBlock } from './storage-provenance-input.js';
 import { loadServedProvenance, setProvenanceHeaders, provenanceItemBlock, type ServedProvenance } from '../services/ai/provenance-marks.js';
-import { generateDownloadToken } from '../services/download-token.js';
+import { generateDownloadToken } from '../services/stored-files/download-token.js';
 import { storageDownloadRouter } from './storage-files-download.js';
 import { odpsRedirectFor } from '../services/datapackage/odps-read.js';
 import { packageFileVerdict } from '../services/datapackage/file-read.js';
 import { contractReadOfFile } from '../services/datapackage/contract-read.js';
 import { storedFileShownTo } from '../services/datapackage/source-labels.js';
 import { withdrawnMessage } from '../services/datapackage/withdraw.js';
-import { pubEmbedUrl, pubEmbedMarkdown } from '../services/doc-images.js';
+import { pubEmbedUrl, pubEmbedMarkdown } from '../services/record/doc-images.js';
 import { FOREIGN_HANDLE_TTL_SECONDS, OWN_HANDLE_TTL_SECONDS } from '../services/file-refs.js';
 // Named apart from this file's own byte `readerFor` below: this one is the classification reader.
 import { readerFor as contentReaderFor } from '../services/classification/reader.js';

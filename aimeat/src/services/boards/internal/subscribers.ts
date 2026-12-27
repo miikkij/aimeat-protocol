@@ -58,7 +58,7 @@ import type { AimeatConfig } from '../../../config.js';
 import { homeOfMemberAccount, forwardToHome } from '../../federation/member-account/forward-home.js';
 import { deactivatedSince } from '../../account/deactivated.js';
 import { accountLimiter } from '../../account/limits.js';
-import { SlotPool } from '../../slot-pool.js';
+import { SlotPool } from '../../process/slot-pool.js';
 import type { BoardSessionAuth } from '../keeper.js';
 import { postForReader } from '../posts-page.js';
 import { closedBoardScopeRefusal, isOpenBoard } from '../read-scope.js';

@@ -83,7 +83,7 @@ import {
   sendToContact, type AddContactInput,
 } from '../services/contacts.js';
 import { identityKind } from '../services/local-identity.js';
-import { contactTogether } from '../services/contacts-together.js';
+import { contactTogether } from '../services/contact/contacts-together.js';
 import { createContactInvitation, cancelContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';
 import { invitePublic } from '../services/invitations.js';
 import { mintContactHandle, resolveContactHandle } from '../services/contact/handles.js';

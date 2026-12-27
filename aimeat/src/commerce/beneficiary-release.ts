@@ -93,7 +93,7 @@ export async function readApproval(storage: Storage, ghii: string): Promise<Bene
 
 /**
  * Remove the approval of an erased account. It attests to that person only, and the name is released
- * for reuse (services/name-bound-grants-erasure.ts). Answers whether one was there.
+ * for reuse (services/owner/internal/name-bound-grants-erasure.ts). Answers whether one was there.
  */
 export async function deleteApprovalOf(storage: Storage, ghii: string): Promise<boolean> {
   return storage.deleteMemory(NS_BENEFICIARY_APPROVAL, approvalKey(ghii), 'account-erasure');

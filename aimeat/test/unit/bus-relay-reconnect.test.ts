@@ -14,8 +14,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { startNodeBusRelay } from '../../src/server-bootstrap/bus-relay-start.js';
-import { stopBusRelays } from '../../src/services/bus-relay.js';
-import { createMaintenanceCache } from '../../src/services/maintenance-cache.js';
+import { stopBusRelays } from '../../src/services/process/bus-relay.js';
+import { createMaintenanceCache } from '../../src/services/node/maintenance-cache.js';
 import type { BusWire, BusWireHandlers } from '../../src/storage/bus-wire.js';
 import type { FederationPeerRecord, MaintenanceState, Storage } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';

@@ -86,7 +86,7 @@ import { readEntitlementForCall, type MeteredEntitlement } from '../../metered/e
 import { meteredRefusalText } from '../../extension-access/metered-response.js';
 import { takeDesignations } from '../../../commerce/beneficiary-designation.js';
 import { logger } from '../../../utils/logger.js';
-import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../../members-only.js';
+import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../../extension-access/members-only.js';
 import { appToolBindingFor } from '../../app-tools/metered-invoke.js';
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../../app/transfer/custody-gate.js';
 import { resolveExtensionForCall } from '../../component/versions.js';
@@ -327,7 +327,7 @@ export async function buyForExtension(args: {
       return { statusCode: 403, code: 'EXTENSION_CAPABILITY_NOT_YOURS',
         message: `Tool "${tool}" on app "${appRef}" would run your own extension "${sellerTarget.extRef}", and another account published it. Call your extension directly. Nothing was charged.` };
     }
-    // Who the app serves, before anything is charged (services/members-only.ts). The buying
+    // Who the app serves, before anything is charged (services/extension-access/members-only.ts). The buying
     // extension acts for its owner, so the owner's membership is what is asked.
     if (await membersOnlyRefusalForCapability(storage, cap.id, buyer)) {
       return { statusCode: 403, code: 'MEMBERS_ONLY', message: MEMBERS_ONLY_MESSAGE };

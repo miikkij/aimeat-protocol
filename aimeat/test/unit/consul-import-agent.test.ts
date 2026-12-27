@@ -29,7 +29,7 @@ import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { adminConfigRouter } from '../../src/routes/admin/config.js';
-import type { ConsulConfigService } from '../../src/services/consul-config.js';
+import type { ConsulConfigService } from '../../src/services/config/consul-config.js';
 
 const NODE_ID = 'aimeat-consul-import-test';
 const OP = 'consulop';

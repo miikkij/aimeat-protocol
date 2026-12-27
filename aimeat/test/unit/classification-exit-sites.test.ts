@@ -27,10 +27,10 @@ import type { ContentLabelTarget, MemoryRecord } from '../../src/storage/interfa
 import { readerFor, readerForAgent, type ContentReader, type EgressDestination } from '../../src/services/classification/reader.js';
 import { memoryTarget, fileTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { getRun, listRuns, runKey, WITHHELD_CLASSIFIED } from '../../src/services/workflow/store.js';
-import { buildOfferEvalCtx } from '../../src/services/offer-prereqs.js';
+import { buildOfferEvalCtx } from '../../src/services/workflow/offer-prereqs.js';
 import { makeExtensionFiles } from '../../src/services/extension/internal/files.js';
 import { runOwnPublish } from '../../src/services/connections/publish-run.js';
-import { createTrackedResponse, getTrackedResponse } from '../../src/services/tracked-response.js';
+import { createTrackedResponse, getTrackedResponse } from '../../src/services/message/tracked-response.js';
 import { dispatchDataPackageStep } from '../../src/services/workflow/internal/engine-steps.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import { logger } from '../../src/utils/logger.js';

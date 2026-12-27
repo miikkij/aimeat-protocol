@@ -42,7 +42,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord, PendingApprovalRecord, JoinRequestRecord } from '../../storage/interface.js';
-import { expireOverdueApprovals, isOverdue } from '../gate-expiry.js';
+import { expireOverdueApprovals, isOverdue } from '../workspace/gate-expiry.js';
 import { createOrganismGate } from '../workspace/operations/gate.js';
 import { agentBarred, organismsAdmitting } from '../place/agent-access.js';
 import { roleSatisfies } from '../place/record-helpers.js';

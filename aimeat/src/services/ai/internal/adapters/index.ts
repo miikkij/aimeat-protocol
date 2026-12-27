@@ -77,7 +77,7 @@ export function adapterFor(type: AiAdapterType): AiAdapter {
 
 /**
  * Whether a type's own chat API is OpenAI chat completions, so the proxy and the voice stream can
- * pass its bytes on unchanged (services/openrouter.ts chatCompletionRaw). Anthropic is the one that
+ * pass its bytes on unchanged (services/ai/openrouter.ts chatCompletionRaw). Anthropic is the one that
  * is not; openAiChat() answers for it.
  */
 export function speaksOpenAiChat(type: AiAdapterType): boolean {

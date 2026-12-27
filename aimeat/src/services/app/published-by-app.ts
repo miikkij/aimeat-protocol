@@ -11,7 +11,7 @@
  *   The developer's decision (2026-10-27): the version names the granting app as its publisher beside
  *   the owner (`manifest.publishedByApp`), the owner gets a notice that this app made or changed an app
  *   for them, and on the owner's next silent sign-in to that app the words the version adds are asked
- *   once with one press (services/own-app-consent.ts). A version the owner or the owner's own agent
+ *   once with one press (services/app/own-app-consent.ts). A version the owner or the owner's own agent
  *   published, and one the owner's own app published through its own grant, sign in as before.
  * @structure publishingAppOf(auth) · publishingAppOfVerifiedToken(token) · byAnotherAuthorsApp(app, ownerName) ·
  *   tellOwnerAppPublishedByApp(...)

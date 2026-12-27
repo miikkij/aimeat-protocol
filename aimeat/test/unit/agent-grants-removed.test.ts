@@ -32,7 +32,7 @@ import { createGoalRecord, readGoal, updateGoal, type GoalAccess } from '../../s
 import { WORKFLOW_CONSENT_PREFIX } from '../../src/services/workflow/team-consent.js';
 import { readMscRoles, updateMscRoles } from '../../src/services/app/msc-roles/records.js';
 import { listMcpGrants, putMcpGrant } from '../../src/services/mcp-client/grants.js';
-import { applyPlaceDefault, placeAgentScopes, undoPlaceDefault } from '../../src/services/place-agent-scopes.js';
+import { applyPlaceDefault, placeAgentScopes, undoPlaceDefault } from '../../src/services/agent/place-agent-scopes.js';
 import { CONNECTORS_KEY } from '../../src/services/connector/registry.js';
 import { changeStopState, loadStopState } from '../../src/services/agent/stop-state.js';
 import { NO_STOPS, bindStopState } from '../../src/services/agent/stop-rules.js';

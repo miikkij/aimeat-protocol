@@ -26,7 +26,7 @@
  *   v1.0.0 — 2026-11-07 — Initial (CSM draft from a sample; Jouni, 2026-11-07).
  */
 import { stringify as stringifyYaml } from 'yaml';
-import type { CsmFieldDef } from '../csm-parser.js';
+import type { CsmFieldDef } from './csm-parser.js';
 
 /** How deep nested objects and arrays are followed. */
 export const MAX_DEPTH = 8;

@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { DirectoryService } from '../../src/services/directory.js';
+import { DirectoryService } from '../../src/services/catalogue/directory.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';

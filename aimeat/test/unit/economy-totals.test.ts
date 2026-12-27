@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { morselsInCirculation } from '../../src/services/morsel.js';
+import { morselsInCirculation } from '../../src/services/morsel/morsel.js';
 
 const NODE = 'economy-node';
 

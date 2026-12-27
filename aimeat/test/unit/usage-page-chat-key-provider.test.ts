@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const asked: Array<{ key: string | undefined; which: string }> = [];
-vi.mock('../../src/services/openrouter-key.js', () => ({
+vi.mock('../../src/services/ai/openrouter-key.js', () => ({
   readKeySpend: async (_config: unknown, key: string | undefined, which: string) => {
     asked.push({ key, which });
     return { ok: true, which, usage_usd: 1 };

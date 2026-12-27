@@ -66,7 +66,7 @@
  *     an agent's tasks with the task word and agent:write (services/agents/remove-task.ts,
  *     wish-the-owner-s-ai-can-remove-an-agent-end-its-task-and-delete-a).
  *   v2.5.1 — 2026-11-02 — The floor's note names exchange:invoke, which is not on it. A store place's default for an
- *     agent leaves every floor word out (services/place-agent-scopes.ts).
+ *     agent leaves every floor word out (services/agent/place-agent-scopes.ts).
  *   v2.5.0 — 2026-10-28 — `*` never reaches the floor and `wildcardReady` is gone: the node no longer
  *     narrows an agent holding `*` by itself, so there is no failed narrowing to fall back on. An
  *     agent keeps the permissions its owner gave it, and its tasks are decided on them (Jouni

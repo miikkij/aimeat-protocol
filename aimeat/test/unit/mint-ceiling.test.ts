@@ -14,8 +14,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { mintMorsels } from '../../src/services/morsel.js';
-import { addedToday } from '../../src/services/mint-ceiling.js';
+import { mintMorsels } from '../../src/services/morsel/morsel.js';
+import { addedToday } from '../../src/services/morsel/mint-ceiling.js';
 
 const NODE = 'unit-mint-001';
 const config = { nodeId: NODE, maxOperatorMintPerDay: 10_000 } as unknown as AimeatConfig;

@@ -10,7 +10,7 @@
  *     push of a peer's own people.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { PresenceTracker } from '../../src/services/presence.js';
+import { PresenceTracker } from '../../src/services/contact/presence.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';

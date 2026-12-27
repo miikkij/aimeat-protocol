@@ -1,14 +1,14 @@
 /**
  * @file test/unit/screenshot-browser-env.test.ts
  * @description The environment the node's headless browser starts with
- *   (services/screenshot-capture.ts, browserLaunchEnv). The production unit file preloads jemalloc
+ *   (services/headless/screenshot-capture.ts, browserLaunchEnv). The production unit file preloads jemalloc
  *   into the node process, a child inherits it, and Chromium dies before it opens a page: 21 apps
  *   on aimeat.io had no thumbnail on 2026-09-19 because of it.
  * @version-history
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { browserLaunchEnv } from '../../src/services/screenshot-capture.js';
+import { browserLaunchEnv } from '../../src/services/headless/screenshot-capture.js';
 
 describe('browserLaunchEnv', () => {
   it('drops what deploy/aimeat.service sets for the node process only', () => {

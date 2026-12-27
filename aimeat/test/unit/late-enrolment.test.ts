@@ -27,7 +27,7 @@ import { initNodeKeys } from '../../src/auth/jwt.js';
 import { agentsV2Router } from '../../src/routes/agents-v2.js';
 import { moveOwnerAgentsToKey } from '../../src/services/operator/owner-connector.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { revokePatAndChildren } from '../../src/services/access-token.js';
+import { revokePatAndChildren } from '../../src/services/owner/access-token.js';
 import { hashToken } from '../../src/services/owner/session.js';
 import { nodeContext, provideNodeService } from '../../src/services/node/context.js';
 

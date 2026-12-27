@@ -62,7 +62,7 @@ export async function agentGone(storage: Storage | null, verified: VerifiedToken
   // A personal access token is the fourth credential family and names no agent record. A scoped PAT
   // is minted with a sandboxed GAII of its own (`apptester-<id>#owner@node`, routes/access-tokens.ts)
   // and the token exchanged from it carries `via: 'pat'`; the PAT row is what revokes it, and
-  // services/access-token.ts resolvePat asks the account question for it.
+  // services/owner/access-token.ts resolvePat asks the account question for it.
   if (verified.via === 'pat') return false;
   if (parseGaiiLoose(verified.sub).agent === '') return false;
   const agent = await memoGetAgent(storage, verified.sub);

@@ -52,7 +52,7 @@
  *   2026-11-02 — The sign-in policy: a change that weakens auth.two_step_required or
  *     auth.password_sign_in is refused to an AI credential with PERSON_REQUIRED, and
  *     auth.password_sign_in=off with 409 OPERATOR_LOCKOUT while no operator account has a passkey or an
- *     identity provider link (services/sign-in-policy.ts; IT review). Both before anything is applied.
+ *     identity provider link (services/sign-in/sign-in-policy.ts; IT review). Both before anything is applied.
  *     A request that leaves auth.two_step_required above off with totp.enabled false, whichever of the
  *     two it moves, is refused with 409 TWO_STEP_NEEDS_TOTP.
  *   2026-10-31 — The classification switch check asks every change of classification.mode in the
@@ -74,7 +74,7 @@ import { emitChange } from '../event-bus.js';
 import { CLASSIFICATION_MODE_PATH, recordSwitchChange, type SwitchCaller } from '../classification-run/switch.js';
 import { offerDefaultCapsWhenSwitchedOn } from '../classification/default-caps.js';
 import { credentialSettingRefusal, OPERATOR_SERVICES_PATH } from '../operator-services/config-write.js';
-import { TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, passwordOffLockoutRefusal, twoStepWithoutTotpRefusal } from '../sign-in-policy.js';
+import { TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, passwordOffLockoutRefusal, twoStepWithoutTotpRefusal } from '../sign-in/sign-in-policy.js';
 
 export interface ConfigViewDeps {
     config: AimeatConfig; storage: Storage; provenance?: ConfigProvenance;
@@ -313,7 +313,7 @@ async function requestRefusal(
     const credential = credentialSettingRefusal(config, caller, { changes });
     if (credential) return { ok: false, ...credential, refusedPaths: [OPERATOR_SERVICES_PATH], message: `${credential.message} Nothing in this request was applied.` };
 
-    // The sign-in policy's cross-checks (services/sign-in-policy.ts): two-step sign-in required needs
+    // The sign-in policy's cross-checks (services/sign-in/sign-in-policy.ts): two-step sign-in required needs
     // TOTP on, and password sign-in off is refused while no operator account has another way in, on the
     // values the whole request leaves. Nothing in the request is applied when either refuses.
     const policyAt: Record<string, unknown> = {

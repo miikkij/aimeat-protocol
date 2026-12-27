@@ -40,7 +40,7 @@
  *     or one of an unsafe shape); the caller is read from req.auth when a line is written (QA audit
  *     E1-05, F5-09, E3-07).
  *   v1.1.0 — 2026-10-12 — The context carries setHeader, so a service that accepts a deprecated form
- *     names it on this response (services/deprecation.ts, Core 2026-11 HTTP-07).
+ *     names it on this response (services/telemetry/deprecation.ts, Core 2026-11 HTTP-07).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { Request, Response, NextFunction } from 'express';

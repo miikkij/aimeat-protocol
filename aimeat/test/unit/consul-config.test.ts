@@ -22,7 +22,7 @@
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
-import { createConsulConfigService } from '../../src/services/consul-config.js';
+import { createConsulConfigService } from '../../src/services/config/consul-config.js';
 
 interface Recorded { method: string; url: string; token: string | undefined; body: string }
 

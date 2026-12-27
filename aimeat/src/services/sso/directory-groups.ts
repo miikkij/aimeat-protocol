@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The groups an organisation's directory pushes through an SSO connection's SCIM
- *   endpoint (services/sso/scim-groups.ts writes them; services/organism/groups.ts and
+ *   endpoint (services/sso/internal/scim-groups.ts writes them; services/organism/groups.ts and
  *   groups-directory.ts read them for the organism the connection is bound to).
  *
  *   STORAGE. One memory record per connection under the node's own principal (`system@<node>`), key

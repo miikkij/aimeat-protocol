@@ -24,7 +24,7 @@
  *   of another node holds no membership here and is refused a space that is not `member`.
  *
  *   WHERE IT RUNS. Memory-backed spaces: spaceWriteRoleRefusal(), which fencedSpaceRefusal
- *   (services/fenced-space.ts) asks after the fence on every write-mode operation it is asked for, so
+ *   (services/place/fenced-space.ts) asks after the fence on every write-mode operation it is asked for, so
  *   every code path that asks the fence (checkOrganismNamespaceAccess with a real key, the publish and
  *   reopen routes, the workspace operations, the bulk delete, the archive, the extension capability,
  *   intake) asks this too. Row-backed spaces: the row service's gate (services/workspace-rows/row-service.ts)
@@ -147,7 +147,7 @@ export async function isHeldSpace(storage: Storage, nodeId: string, organismId: 
     return Array.isArray(spaces) && spaces.some(s => s && s.id === id);
 }
 
-/** What a write-mode operation touches: the shapes fencedSpaceRefusal takes (services/fenced-space.ts FenceTarget). */
+/** What a write-mode operation touches: the shapes fencedSpaceRefusal takes (services/place/fenced-space.ts FenceTarget). */
 export type WriteRoleTarget = { key: string } | { keys: readonly string[] } | { subtree: string };
 
 /** The namespaces of `namespaces` a target meets. `root` is `organism.<org>.w.<ws>`. */

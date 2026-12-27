@@ -2,7 +2,7 @@
  * @file test/unit/auth-audit-own-file.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The refusal log writes to and renames a refusal log only (services/auth-audit.ts). Its
+ * @description The refusal log writes to and renames a refusal log only (services/security/auth-audit.ts). Its
  *   path is a setting, so it can name any file of the host:
  *   - a file that holds something else gets no line and is not renamed, whatever the size limit;
  *   - a full log does not take the place of another file at `<path>.1`;
@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { authLogStatus, configureAuthAuditForTest, readRecentAuthFailures, recordAuthFailure } from '../../src/services/auth-audit.js';
+import { authLogStatus, configureAuthAuditForTest, readRecentAuthFailures, recordAuthFailure } from '../../src/services/security/auth-audit.js';
 
 let dir: string;
 let file: string;

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The one-time grant that goes with the REST scope gates of 4.0.0
- *   (services/rest-scope-gates-migration.ts).
+ *   (services/scope/rest-scope-gates-migration.ts).
  *
  *   - An existing agent that reads the owner's installs (GET /v1/instances, which asked nothing before)
  *     keeps reading them on 4.0.0 after the grant, and is refused there without it.
@@ -40,7 +40,7 @@ import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { instancesRouter } from '../../src/routes/instances.js';
-import { migrateRestScopeGatesOnce, REST_SCOPE_GATES_KEY } from '../../src/services/rest-scope-gates-migration.js';
+import { migrateRestScopeGatesOnce, REST_SCOPE_GATES_KEY } from '../../src/services/scope/rest-scope-gates-migration.js';
 
 const NODE_ID = 'aimeat-rest-scope-migration';
 const OWNER = 'migrationowner';

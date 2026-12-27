@@ -70,16 +70,16 @@ beforeAll(async () => {
   const jwt = await import('../../src/auth/jwt.js');
   await jwt.initNodeKeys(pub.toString('base64'), seed.toString('base64'));
   const { privateKey, publicKey } = jwt.getNodeCryptoKeys();
-  (await import('../../src/services/download-token.js')).initDownloadTokenKeys(privateKey, publicKey);
+  (await import('../../src/services/stored-files/download-token.js')).initDownloadTokenKeys(privateKey, publicKey);
   (await import('../../src/services/upload/token.js')).initUploadTokenKeys(privateKey, publicKey);
   (await import('../../src/services/share/token.js')).initShareTokenKeys(privateKey, publicKey);
-  (await import('../../src/services/draft-token.js')).initDraftTokenKeys(privateKey, publicKey);
+  (await import('../../src/services/app/draft-token.js')).initDraftTokenKeys(privateKey, publicKey);
   (await import('../../src/services/operator/confirm.js')).initConfirmTokenKeys(privateKey, publicKey);
   (await import('../../src/services/parties/token.js')).initPartyTokenKeys(privateKey, publicKey);
   (await import('../../src/services/page/frame-token.js')).initPageFrameTokenKeys(privateKey, publicKey);
   (await import('../../src/services/design-book/preview-token.js')).initDesignBookPreviewTokenKeys(privateKey, publicKey);
   // Imported here for the cold start: these two pull in much of the node.
-  await import('../../src/services/external-login.js');
+  await import('../../src/services/sso/external-login.js');
   await import('../../src/services/app/access-token.js');
 
   // The short-lived rows as the storage held them (the upload address).
@@ -135,7 +135,7 @@ describe('share links and signed addresses still open', () => {
   });
 
   it('a download address', async () => {
-    const { verifyDownloadToken } = await import('../../src/services/download-token.js');
+    const { verifyDownloadToken } = await import('../../src/services/stored-files/download-token.js');
     expect(await verifyDownloadToken(T.downloadToken)).toMatchObject({ sub: GHII, key: 'files/report.pdf', version: '2026-11-04T00:00:00.000Z', filename: 'report.pdf' });
   });
 
@@ -148,7 +148,7 @@ describe('share links and signed addresses still open', () => {
 
 describe('the short purpose tokens still verify', () => {
   it('a draft preview and a frame grant', async () => {
-    const draft = await import('../../src/services/draft-token.js');
+    const draft = await import('../../src/services/app/draft-token.js');
     expect(await draft.verifyDraftToken(T.draftPreview)).toEqual({ sub: OWNER, filename: 'notes.html' });
     expect(await draft.verifyFrameToken(T.frameGrant)).toEqual({ sub: OWNER, filename: 'notes.html', origin: 'https://notes.apps.example' });
   });
@@ -179,7 +179,7 @@ describe('the short purpose tokens still verify', () => {
   });
 
   it('a pending sign-up of an external login', async () => {
-    const { verifyPendingToken } = await import('../../src/services/external-login.js');
+    const { verifyPendingToken } = await import('../../src/services/sso/external-login.js');
     expect(await verifyPendingToken(T.pendingSignup)).toMatchObject({ provider: 'google', providerSub: 'g-legacy', email: 'alice@example.com', mode: 'new' });
   });
 });
@@ -196,7 +196,7 @@ describe('stored secrets sealed at 0c741df55 still open', () => {
   });
 
   it('a two-step sign-in secret, on a node with both keys and on one with the TOTP key only', async () => {
-    const totp = await import('../../src/services/totp.js');
+    const totp = await import('../../src/services/sign-in/totp.js');
     const base = { totpIssuer: 'AIMEAT', totpPeriod: 30, totpWindow: 1, totpBackupCodeCount: 2 };
     const both = totp.totpConfigOf({ ...base, ...{ totpSecretEncryptionKey: TOTP_KEY_HEX, encryptionKey: DATA_KEY_HEX } });
     const totpOnly = totp.totpConfigOf({ ...base, totpSecretEncryptionKey: TOTP_KEY_HEX, encryptionKey: null });

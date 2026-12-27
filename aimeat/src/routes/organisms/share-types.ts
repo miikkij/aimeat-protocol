@@ -23,7 +23,7 @@ import type { ContentRisk } from '../../services/content/risk-types.js';
  *  of the workspace's own organism (plan doc-mvcn6c7e4e5q V3.4). */
 export type ShareAccess = 'open' | 'password' | 'account' | 'organism';
 /** `icsKeyHash`: the SHA-256 of the feed key that opens the ICS rendering of a shared records space
- *  to a calendar program, which cannot sign in or send a share token (services/calendar-feed.ts). */
+ *  to a calendar program, which cannot sign in or send a share token (services/calendar/calendar-feed.ts). */
 /** `until`: when a target stops being shared, keyed `*` (the workspace), `space:<name>` or
  *  `<space>/<id>`, as an ISO date (services/workspace/share.ts isDocPublicAt). */
 export type ShareMeta = {
@@ -38,7 +38,7 @@ export type ResolvedShare = {
 };
 /** `aiProvenanceId`: the provenance record the published row carries, which the route serves as the
  *  item's `ai_provenance` block (and never as this field). `kind`, `namespace` and `html` are set on an
- *  HTML page (services/html-page.ts): the route turns them into the page's frame address. */
+ *  HTML page (services/page/html-page.ts): the route turns them into the page's frame address. */
 export type PublicDoc = {
   type: string; id: string; title: string; markdown: string; aiProvenanceId?: string | null;
   kind?: 'html'; namespace?: string; html?: string;

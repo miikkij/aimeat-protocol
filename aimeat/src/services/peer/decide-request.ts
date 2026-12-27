@@ -34,7 +34,7 @@ import { emitChange } from '../event-bus.js';
 import { deriveTierFlags, coerceTier, isHomePeer, staysPrivate } from '../federation/tiers.js';
 import { removePeer } from '../federation/peer-remove.js';
 import { selfNodeIdMessage } from '../federation/peer-gate.js';
-import { peeringRequestExpired, expiredRequestMessage } from '../peering-request-expiry.js';
+import { peeringRequestExpired, expiredRequestMessage } from './peering-request-expiry.js';
 import { decidePeerReplacement } from './replace-ask.js';
 import { removalOf } from './origin.js';
 import { LIVENESS_RECOVERABLE, replaceStoredPeer } from './registry.js';

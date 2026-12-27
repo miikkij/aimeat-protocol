@@ -26,7 +26,7 @@
  *   routes/organisms/workspace-ops.ts (engagements, activity), routes/organisms/workspace-access.ts
  *   (grant), services/agent/profile-write.ts (tags), services/agent/task-rules.ts (task start),
  *   public/js/services/agents.js adoptContractTask (the adopt-contract task the People panel queues),
- *   services/kpi-rollup.ts and services/manifest-schema.ts (objectives, KPIs, servesObjective).
+ *   services/structure/internal/kpi-rollup.ts and services/csm/manifest-schema.ts (objectives, KPIs, servesObjective).
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
@@ -69,7 +69,7 @@
  *     aimeat-html-page); a contract's document output stays Markdown unless it says html.
  *   v1.1.1 — 2026-10-14 — Section 3: a replacement manifest that changes the list of a space an app
  *     closed to agents is refused unless the person sends it in person or the session holds
- *     organism:direct (services/fenced-space.ts fenceChangeRefusal).
+ *     organism:direct (services/place/fenced-space.ts fenceChangeRefusal).
  *   v1.1.0 — 2026-10-12 — Section 10: the node does not send workspace.record to an agent whose
  *     engagements in the workspace are all retired (services/connect-tunnel-push.ts).
  *   v1.0.0 — 2026-10-11 — From docs/agent-workspace-contracts.md, corrected against the code.

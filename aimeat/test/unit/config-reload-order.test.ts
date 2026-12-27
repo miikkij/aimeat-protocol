@@ -17,12 +17,12 @@ import { join } from 'node:path';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createStoredConfigReload, type StoredConfigReload } from '../../src/services/config/reload.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
-import { setHookActions } from '../../src/services/hooks-overview.js';
+import { setHookActions } from '../../src/services/hooks/hooks-overview.js';
 import { setHookWhenMissing, whenMissingOf } from '../../src/services/hooks/when-missing.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { createBusRelay } from '../../src/services/bus-relay.js';
+import { createBusRelay } from '../../src/services/process/bus-relay.js';
 import { ownNodeDb } from '../helpers/own-node-db.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

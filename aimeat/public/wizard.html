@@ -587,7 +587,7 @@ body {
     </div>
 
     <!-- Shown when GET /v1/setup/status says setupCodeRequired: a node others can reach asks for the
-         one-time code its start log printed (services/setup-code.ts), to save the settings and to
+         one-time code its start log printed (services/node/setup-code.ts), to save the settings and to
          create the first account. A restart the setup asks for keeps the same code. -->
     <div class="wiz-card hidden" id="setupCodeCard">
       <div class="field">
@@ -1504,7 +1504,7 @@ function applyRunningDefaults(s) {
     toggleGenesis();
   }
   applyLocks(s.lockedSettings || {});
-  // A node others can reach asks for the one-time code from its start log (services/setup-code.ts).
+  // A node others can reach asks for the one-time code from its start log (services/node/setup-code.ts).
   if (s.setupCodeRequired === true) {
     setupCodeRequired = true;
     document.getElementById('setupCodeCard').classList.remove('hidden');
@@ -1563,7 +1563,7 @@ function showSetupCodeError(msg) {
   setError('setupCode', 'setupCodeError', msg);
 }
 
-// Step 2: the server name as the server takes it (services/setup-env.ts), and the setup code.
+// Step 2: the server name as the server takes it (services/node/setup-env.ts), and the setup code.
 function validateServerStep() {
   clearErrors();
   var valid = true;

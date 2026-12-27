@@ -22,7 +22,7 @@ vi.mock('../../src/services/notebook/ai.js', async (load) => ({
     return { content: answers.length > 1 ? answers.shift()! : answers[0]!, model: 'stub' };
   },
 }));
-const { fillRecord } = await import('../../src/services/tracked-classify.js');
+const { fillRecord } = await import('../../src/services/message/tracked-classify.js');
 
 const SCHEMA = {
   type: 'object', required: ['id', 'title', 'status'], additionalProperties: false,

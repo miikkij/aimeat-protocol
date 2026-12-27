@@ -13,13 +13,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import { oauthLoginRouter } from '../../src/routes/oauth-login.js';
-import { mapGoogleClaims, type OidcProvider } from '../../src/services/oidc-providers.js';
+import { mapGoogleClaims, type OidcProvider } from '../../src/services/sign-in/oidc-providers.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { retireAccountName } from '../../src/services/account-name/account-name.js';
-import type { OidcClient } from '../../src/services/oidc-client.js';
+import type { OidcClient } from '../../src/services/sign-in/oidc-client.js';
 
 let claims: Record<string, unknown> = {};
 let n = 0;

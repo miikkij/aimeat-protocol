@@ -40,7 +40,7 @@ import {
     boardVisibilityRefusal, publicBoardCeiling, fileBoardAsk,
     type BoardWriteCaller, type BoardWriteDeps, type BoardWriteRefusal,
 } from './write.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { publishAskOf } from '../publish-requests/ask.js';
 import type { DoorAsk, PublishGateInput } from '../publish-requests/door.js';
 import { audienceCapOf, audienceOfVisibility, capByOf, capRefusalOf } from '../classification/audience-cap.js';

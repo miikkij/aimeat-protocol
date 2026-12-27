@@ -31,10 +31,10 @@ import { getInterfaceVersion } from '../app/tool-interfaces.js';
 import { findBackingCapability } from '../component/address.js';
 import { appNameContext } from '../component/app-name-context.js';
 import { appToolBindingRefusal } from '../capabilities/invoke.js';
-import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../members-only.js';
+import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../extension-access/members-only.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { mintInternalPass } from '../extension-access/internal-pass.js';
-import { recordCallDuration } from '../call-timing.js';
+import { recordCallDuration } from '../telemetry/call-timing.js';
 import { recordAccountEvent, recordFirstUse } from '../account/events.js';
 import { takeDesignations } from '../../commerce/beneficiary-designation.js';
 
@@ -96,7 +96,7 @@ export async function invokeMeteredAppTool(deps: Deps, args: AppToolRef & {
   const appRef = `${ownerName}/${filename}`;
   const coordExt = `apptool:${appRef}`;
   const label = `${filename}/${toolName}`;
-  // Who the app serves, before anything is charged (services/members-only.ts).
+  // Who the app serves, before anything is charged (services/extension-access/members-only.ts).
   if (await membersOnlyRefusalForCapability(storage, tool.action_id, args.callerGaii, ownerName, appNameContext(deps, appRef, null))) {
     return { kind: 'refused', status: 403, code: 'MEMBERS_ONLY', message: MEMBERS_ONLY_MESSAGE };
   }

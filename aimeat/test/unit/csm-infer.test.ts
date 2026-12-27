@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { inferCsmFromSample, inferField, MAX_DEPTH } from '../../src/services/csm/infer.js';
-import { parseCsm, validateCsm, csmToJsonSchema } from '../../src/services/csm-parser.js';
+import { parseCsm, validateCsm, csmToJsonSchema } from '../../src/services/csm/csm-parser.js';
 
 const SAMPLE = {
     device: 'ruuvi-01',

@@ -19,7 +19,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
-import { jsonIn } from '../../llm-strip.js';
+import { jsonIn } from '../../ai/llm-strip.js';
 import { writeMemoryRecord } from '../../memory/write.js';
 import { aiRecordReplaceRefusal } from '../../ai/use-reach.js';
 import { jobWriter } from '../starter.js';

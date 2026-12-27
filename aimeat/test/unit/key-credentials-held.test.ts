@@ -2,7 +2,7 @@
  * @file test/unit/key-credentials-held.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/key-credentials.ts: the first sign-in's credentials mail of a code-key
+ * @description services/owner/key-credentials.ts: the first sign-in's credentials mail of a code-key
  *   account is an owner mail. An address proven before the first sign-in gets nothing (ruling 1 of
  *   2026-11-08); an address nobody proved gets nothing then, the password waits sealed and the login
  *   answer says so, and the mail goes once the address is verified (sendHeldKeyCredentials). A password
@@ -20,7 +20,7 @@
  */
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { issueFirstLoginKeyCredentials, sendHeldKeyCredentials, NS_HELD, heldKey } from '../../src/services/key-credentials.js';
+import { issueFirstLoginKeyCredentials, sendHeldKeyCredentials, NS_HELD, heldKey } from '../../src/services/owner/key-credentials.js';
 import { provideNodeService } from '../../src/services/node/context.js';
 import type { EmailService } from '../../src/services/email.js';
 

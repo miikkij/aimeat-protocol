@@ -20,7 +20,7 @@ import type { MemoryRecord } from '../../src/storage/interface.js';
 
 const prompts: string[] = [];
 let answer = 'derived';
-vi.mock('../../src/services/librarian.js', () => ({ librarianSearch: async () => ({ hits: [] }) }));
+vi.mock('../../src/services/discovery/librarian.js', () => ({ librarianSearch: async () => ({ hits: [] }) }));
 vi.mock('../../src/services/ai/completion.js', () => ({
   AiCompletionError: class AiCompletionError extends Error { code = 'X'; },
   completeForOwner: async (_s: unknown, _c: unknown, _o: unknown, req: { prompt: string }) => {

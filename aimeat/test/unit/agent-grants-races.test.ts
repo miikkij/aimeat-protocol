@@ -32,7 +32,7 @@ import { logger } from '../../src/utils/logger.js';
 import { clearRemovedAgentGrantsOnce } from '../../src/services/agent/clear-removed-agent-grants-once.js';
 import { agentRefusalsKey, flushAgentRefusals, initAgentRefusals, noteAgentRefusal } from '../../src/services/agent/refusals.js';
 import { removeAgent } from '../../src/services/agents/remove-agent.js';
-import { resolvePat } from '../../src/services/access-token.js';
+import { resolvePat } from '../../src/services/owner/access-token.js';
 import { hashToken } from '../../src/services/owner/session.js';
 import { createCompany } from '../../src/services/company/company-service.js';
 import { allowCompanyPageWriter, companyPageWriteRefusal } from '../../src/services/company/company-page-key.js';

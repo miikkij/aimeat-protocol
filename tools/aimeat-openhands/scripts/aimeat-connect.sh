@@ -85,7 +85,7 @@ scopes_json() {
 
 # The agent's private key from its last approval, kept beside the token at 0600. A reconnect signs
 # its device request with it, so the owner sees this agent coming back rather than a new device
-# taking it over (aimeat/src/services/device-return-proof.ts). Signing needs openssl 3 with Ed25519;
+# taking it over (aimeat/src/services/sign-in/device-return-proof.ts). Signing needs openssl 3 with Ed25519;
 # without it, or without a key, the request goes without proof and the owner sees the takeover
 # screen, as before. No stored token is ever sent with the device request: the node refuses a dead one.
 KEY_FILE="${AIMEAT_KEY_FILE:-$(dirname "$SECRETS_FILE")/${AGENT_NAME}@${OWNER}.key}"

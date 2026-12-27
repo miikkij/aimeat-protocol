@@ -68,7 +68,7 @@ import { SECRET_KEYS_FIELD } from '../../extension/secrets.js';
 import { cortexComponentsOf } from '../compose/package-component-collisions.js';
 import { memoryComponentEntries } from './package-memory-component.js';
 import { skillComponentName, skillOrganismRequestOf } from './package-skill-component.js';
-import { appScopesOf } from '../../protected-resource.js';
+import { appScopesOf } from '../../subdomain/protected-resource.js';
 import { beyondGrant } from '../../app/grant-scopes.js';
 import { capabilitiesOfRecord, declaredHostsOf } from '../../extension/capability-declaration.js';
 import { hostFieldsOf, type NetworkHostField } from '../../extension/network-hosts.js';

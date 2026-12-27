@@ -29,7 +29,7 @@ import { DEFAULT_KNOWN_SOURCES } from '../../config/usage-watch.js';
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { truncateIp } from '../../utils/ip-precision.js';
-import { readRecentAuthFailures } from '../auth-audit.js';
+import { readRecentAuthFailures } from '../security/auth-audit.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
 import { readUsageCalls } from '../usage/calls-read.js';

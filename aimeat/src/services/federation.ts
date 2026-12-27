@@ -164,7 +164,7 @@ export interface PeerInfo {
      *  See src/middleware/relay-gate.ts. */
     relayClaimAt?: string | null;
     /** This peer's own answer to `federation.relay_claim`; null follows the node's. Read by the
-     *  relay gate for an unclaimed relay naming this peer (services/relay-claim-policy.ts). */
+     *  relay gate for an unclaimed relay naming this peer (services/federation/relay-claim-policy.ts). */
     relayClaim?: 'optional' | 'required' | null;
     /** When a relayed request from this peer last arrived with a verified claim, and when one last
      *  arrived without a claim naming it. Each written at most every ten minutes. */

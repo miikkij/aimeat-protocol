@@ -21,7 +21,7 @@
  *   maintained HERE since: this file is the source, and the seeder carries a correction to every
  *   node on its next start unless somebody edited that node's copy by hand. The experience-centre
  *   link is aimeat.io's own and stays: it is a public address and works from any node. The Claude
- *   and ChatGPT model names are read from services/model-recommendation.ts (since 2026-10-03).
+ *   and ChatGPT model names are read from services/ai/model-recommendation.ts (since 2026-10-03).
  *
  *   ON A NODE THAT ALREADY HAS THEM (aimeat.io). A copy published by hand carries no seed
  *   fingerprint. The seeder ADOPTS such a copy when it is identical to the text here, and from
@@ -67,7 +67,7 @@
  *   v1.4.0 — 2026-10-03 — aimeat-first-conversation: the first move is the profile interview and the
  *     business card made from it (stage 1 of aimeat-guided-journey), not a welcome page in the first
  *     reply; the page names are links (the Connect page and the AI keys page), and the model names
- *     come from services/model-recommendation.ts. The text no longer equals what aimeat.io served on
+ *     come from services/ai/model-recommendation.ts. The text no longer equals what aimeat.io served on
  *     2026-09-18, and e2e-skills 27b2b checks its content instead of that digest. aimeat-welcome-pages:
  *     `served`, and the profile card's contents (Jouni, 2026-10-03).
  *   v1.3.0 — 2026-10-02 — aimeat-paying-for-the-ai: an own key thinks with the node's default model
@@ -90,7 +90,7 @@
  *     every claim in these six skills with the code.
  *   v1.0.0 — 2026-09-18 — Initial: six skills moved in from aimeat.io.
  */
-import { MODEL_RECOMMENDATION as M } from '../services/model-recommendation.js';
+import { MODEL_RECOMMENDATION as M } from '../services/ai/model-recommendation.js';
 
 /**
  * The shape of BuiltinSkill in builtin-skills.ts, written out here. Importing the type from there

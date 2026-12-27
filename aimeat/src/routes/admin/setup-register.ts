@@ -8,7 +8,7 @@
  *
  *   THE SETUP CODE. Every other route that makes the first operator (POST /v1/setup/init, the
  *   registration routes, an identity provider's first sign-in, the self-heal) asks for the one-time
- *   code the start log prints while the node has no operator (services/setup-code.ts). This route
+ *   code the start log prints while the node has no operator (services/node/setup-code.ts). This route
  *   asked only for the admin password, so on a node others can reach, whoever held that password
  *   before the operator existed took the role without the code (IT adoption review, 2026-11-01;
  *   Jouni, 2026-11-02). It now asks for the code the same way, through createAccountRows: not
@@ -41,14 +41,14 @@ import type { Storage } from '../../storage/interface.js';
 import { error } from '../../middleware/envelope.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { validateOwnerName } from '../../utils/gaii.js';
-import { hashPassword } from '../../services/password.js';
+import { hashPassword } from '../../services/sign-in/password.js';
 import { emitChange } from '../../services/event-bus.js';
 import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { logger } from '../../utils/logger.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { adminSetupSecretDir, removeAdminSetupSecretFile } from '../../services/node-admin/setup-secret.js';
 import { createAccountRows, recordAccountCreated, OperatorExistsError, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
-import { requestFromThisMachine } from '../../services/setup-code.js';
+import { requestFromThisMachine } from '../../services/node/setup-code.js';
 
 export interface SetupRegisterDeps {
     config: AimeatConfig;

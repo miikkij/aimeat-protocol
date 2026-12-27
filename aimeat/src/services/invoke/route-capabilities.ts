@@ -17,7 +17,7 @@
  *   (sign-in, token and setup routes, explicitly public routes that take no session), a route only an
  *   outside credential or a federation peer's signature reaches, a route whose body is not JSON, a
  *   route that answers a stream or only a binary file, the MCP endpoint and `/v1/invoke` itself. The
- *   contract is read once per process, as the body contract is (services/openapi-body-contract.ts).
+ *   contract is read once per process, as the body contract is (services/node-docs/openapi-body-contract.ts).
  *
  *   THE ID. `route:<METHOD> <path template>`, for example `route:DELETE /v1/admin/email/templates/{id}`.
  *   A tool id starts with `aimeat_`, so the two never collide. A lookup takes the Express spelling of
@@ -29,13 +29,13 @@
  * @version-history
  *   2026-12-24 — The recovery routes, the mailed sign-in link and the registration's mailed code are left
  *     out, as the comment on EXCLUDED_PREFIXES said they were (security review portion 53, u009).
- *   2026-12-21 — openapi.yaml is read with openApiDocument() (services/openapi-file.ts): one YAML
+ *   2026-12-21 — openapi.yaml is read with openApiDocument() (services/node-docs/openapi-file.ts): one YAML
  *     parse per version of the file, its JSON kept on disk. A node start parsed it here and again in
  *     the body contract, and every contract read parsed the 5 MB file once more.
  *   v1.0.0 — 2026-11-14 — Initial: REST routes reachable through aimeat_discover and aimeat_invoke.
  */
-import { findOpenApiFile, openApiDocument } from '../openapi-file.js';
-import { routeKey } from '../openapi-body-contract.js';
+import { findOpenApiFile, openApiDocument } from '../node-docs/openapi-file.js';
+import { routeKey } from '../node-docs/openapi-body-contract.js';
 import { logger } from '../../utils/logger.js';
 
 /** One input field, in the shape the tool catalog uses (tool-catalog/definitions/types.ts ToolInputField). */

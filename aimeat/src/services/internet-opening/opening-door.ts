@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What the REST routes and the MCP tools do with a caller, once: build the actor from the
  *   caller object, and send an agent's or an app's opening through the owner first. Opening an app to
- *   the internet is making something public, so the node's publish gate (services/publish-gate.ts)
+ *   the internet is making something public, so the node's publish gate (services/publishing/publish-gate.ts)
  *   decides whether an agent or an app may do it on its own; when it may not, the opening becomes a
  *   request the owner approves (kind 'internet-opening', publish-requests/internal/apply-internet-opening.ts),
  *   and after the owner's approval it goes the way the owner's own opening would.

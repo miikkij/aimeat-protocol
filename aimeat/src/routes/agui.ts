@@ -44,7 +44,7 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { error } from '../middleware/envelope.js';
 import { buildGAII } from '../utils/gaii.js';
 import { createTask, readV2Task } from '../services/agent/v2-tasks-ops.js';
-import { streamTaskAsAgui } from '../services/agui-run.js';
+import { streamTaskAsAgui } from '../services/task/agui-run.js';
 import { credentialHoldsFor, bearerOf } from '../auth/stream-credential.js';
 import type { Principal } from '../services/agent/v2-messaging-ops.js';
 import { logger } from '../utils/logger.js';

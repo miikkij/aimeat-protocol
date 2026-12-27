@@ -31,7 +31,7 @@ vi.mock('../../src/utils/logger.js', () => ({
     logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 vi.mock('../../src/services/stats.js', () => ({ getStats: () => null }));
-vi.mock('../../src/services/prometheus.js', () => ({ getPromMetrics: () => null }));
+vi.mock('../../src/services/telemetry/prometheus.js', () => ({ getPromMetrics: () => null }));
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -68,12 +68,12 @@ beforeAll(async () => {
     mw.initSessionAuth(store, { nodeId: NODE } as AimeatConfig);
 
     const { privateKey, publicKey } = jwt.getNodeCryptoKeys();
-    const download = await import('../../src/services/download-token.js');
+    const download = await import('../../src/services/stored-files/download-token.js');
     const share = await import('../../src/services/share/token.js');
-    const draft = await import('../../src/services/draft-token.js');
+    const draft = await import('../../src/services/app/draft-token.js');
     const confirm = await import('../../src/services/operator/confirm.js');
     const appAccess = await import('../../src/services/app/access-token.js');
-    const external = await import('../../src/services/external-login.js');
+    const external = await import('../../src/services/sso/external-login.js');
     download.initDownloadTokenKeys(privateKey, publicKey);
     share.initShareTokenKeys(privateKey, publicKey);
     draft.initDraftTokenKeys(privateKey, publicKey);
@@ -93,7 +93,7 @@ beforeAll(async () => {
     // As services/upload/token.ts signs one (its mint returns only a handle).
     kinds.push(['upload', await new SignJWT({ typ: 'upload', utype: 'storage', meta: {}, maxBytes: 1, contentType: 'text/plain' })
         .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT' }).setJti('u-1').setSubject(ghii).setIssuedAt().setExpirationTime('1h').sign(privateKey)]);
-    // As services/vc-issuer.ts signs one: a 365-day credential under the header type vc+ld+jwt.
+    // As services/credentials/vc-issuer.ts signs one: a 365-day credential under the header type vc+ld+jwt.
     kinds.push(['verifiable credential', await new SignJWT({ vc: { type: ['VerifiableCredential'], credentialSubject: { id: ghii } } })
         .setProtectedHeader({ alg: 'EdDSA', typ: 'vc+ld+jwt', kid: `did:aimeat:${NODE}#key-1` })
         .setIssuer(`did:aimeat:${NODE}`).setSubject(`did:aimeat:${ghii}`).setIssuedAt().setExpirationTime('365d').sign(privateKey)]);

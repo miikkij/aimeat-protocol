@@ -256,7 +256,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/routes/package-reader.ts': {
     'readPointer(deps, ownerGhii, opts.name)': 'Hands the pointer straight to trustedAudienceOf, which decides on the record once the audience rule is in force; the visitor read takes trusted.visibility.',
   },
-  'src/services/anonymous-principal-records.ts': {
+  'src/services/incident/anonymous-principal-records.ts': {
     "'/latest.json'": 'Finds the anonymous account\'s packages by their pointer key for the operator\'s list of what that account holds; it shows the file\'s tier and decides no access.',
   },
 };

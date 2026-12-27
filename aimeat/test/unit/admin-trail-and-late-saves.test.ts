@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startAdminNode, type AdminNode } from './admin-node-harness.js';
-import { setHookBinding } from '../../src/services/hooks-overview.js';
+import { setHookBinding } from '../../src/services/hooks/hooks-overview.js';
 import { applyWatchedConsulValues } from '../../src/services/config/consul-watch.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
 import { ConfigProvenance } from '../../src/services/config/provenance.js';

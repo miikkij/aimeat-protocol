@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { sealedKeysFromEnv, isSealed, sealRefusal, sealedView, hasSealedKeys } from '../../src/services/config/sealing.js';
-import { applyConsulValues } from '../../src/services/consul-config.js';
+import { applyConsulValues } from '../../src/services/config/consul-config.js';
 import { classifyValues } from '../../src/cli/config-import.js';
 import type { AimeatConfig } from '../../src/config-types.js';
 

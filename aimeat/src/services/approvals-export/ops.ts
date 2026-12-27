@@ -56,7 +56,7 @@ import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope
 import { complianceRefusal } from '../compliance/access.js';
 import { organismForManager } from '../organism-read/manager.js';
 import { archivePrefix } from '../workspace/operations/decision-archive.js';
-import { generateDownloadToken } from '../download-token.js';
+import { generateDownloadToken } from '../stored-files/download-token.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
 import { siemEmit } from '../node-admin/siem-export.js';

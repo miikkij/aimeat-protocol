@@ -23,7 +23,7 @@ import { logger } from '../../utils/logger.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
 import { federationBaseUrl } from '../../utils/home-route.js';
-import { generateDownloadToken } from '../download-token.js';
+import { generateDownloadToken } from '../stored-files/download-token.js';
 import { sameAccount, isSentVersion, FILE_CHANGED_REASON } from '../attachment-duplication.js';
 import { systemReader } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';

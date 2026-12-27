@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The values an MCP server reads from storage when it is built: the owner's
- *   proactive guidance (services/proactive-mode.ts), the node that answers support here
+ *   proactive guidance (services/mcp/proactive-mode.ts), the node that answers support here
  *   (resolveSupportRoute in services/message/alias.ts, over the stored peer rows) and the owner's
  *   context index (services/context/index-line.ts). All go into the instructions.
  *
@@ -34,7 +34,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
-import { proactiveGuidance } from '../proactive-mode.js';
+import { proactiveGuidance } from './proactive-mode.js';
 import { resolveSupportRoute } from '../message/alias.js';
 import { contextIndexLine } from '../context/index-line.js';
 import { teamIndexLine } from '../team/index-line.js';

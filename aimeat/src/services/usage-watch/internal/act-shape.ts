@@ -15,7 +15,7 @@
  *   v1.1.0 — 2026-12-23 — isRouteWord, for the erasure of a name (change-prover, security review portion 49).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 49, F-b14fb0a40f).
  */
-import { openApiDocument } from '../../openapi-file.js';
+import { openApiDocument } from '../../node-docs/openapi-file.js';
 import { logger } from '../../../utils/logger.js';
 
 interface Pattern { segments: string[]; literals: number; text: string; methods: Set<string> }

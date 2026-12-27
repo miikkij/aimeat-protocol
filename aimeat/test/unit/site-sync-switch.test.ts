@@ -2,7 +2,7 @@
  * @file test/unit/site-sync-switch.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The portal sync of a mirror node (src/services/site-sync.ts) reads `site.lb_enabled` at each
+ * @description The portal sync of a mirror node (src/services/site/site-sync.ts) reads `site.lb_enabled` at each
  *   round (security review portion U8, F-1effbe60ec). Turned off between two rounds, the second one asks the
  *   origin nothing and writes nothing, so a page the operator saves here from then on stays. A round that is
  *   waiting for the origin's answer reads the switch again before it writes. Before the change the job went
@@ -20,7 +20,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { SiteService } from '../../src/services/site.js';
 import { storeTemplateOp } from '../../src/services/site/template-ops.js';
-import { getSiteSyncState, startSiteSyncJob, triggerSiteSync } from '../../src/services/site-sync.js';
+import { getSiteSyncState, startSiteSyncJob, triggerSiteSync } from '../../src/services/site/site-sync.js';
 
 const ROUND_MS = 30 * 60_000;
 const page = (text: string): string => `<!DOCTYPE html><html><head><title>${text}</title></head><body>${text}</body></html>`;

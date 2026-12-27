@@ -86,7 +86,7 @@ version. The other removals have no constant:
 | Constant | File |
 |---|---|
 | `OWNER_KEY_LOGIN_REMOVED_IN`, `WS_QUERY_TOKEN_REMOVED_IN` | `aimeat/src/config/security.ts` |
-| `RELAY_CLAIM_OPTIONAL_REMOVED_IN` | `aimeat/src/services/relay-claim-policy.ts` |
+| `RELAY_CLAIM_OPTIONAL_REMOVED_IN` | `aimeat/src/services/federation/relay-claim-policy.ts` |
 | `MORSEL_PRICE_FIELDS_REMOVED_IN` | `aimeat/src/config/pacing.ts` |
 | `AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN` | `aimeat/src/config-ai-models.ts` |
 
@@ -99,13 +99,13 @@ These are not removals, but each takes effect from 4.0.0.
 | **A consent made without a reach** | it is `local`: the recipient reads on this node, and nothing is replicated because of it | it is `federation`. `local` is accepted already, and `private` and `dmz` are stored and answered as `local` (with the Deprecation headers; they are accepted through 4.x) | `DEFAULT_CONSENT_REACH` (`aimeat/src/utils/consent-reach.ts`) |
 | **A plain-http peer address on a public node** | refused with 400 `PEER_HTTPS_REQUIRED`; a local node keeps plain http | taken, with the Deprecation headers | none; `peerUrlRefusal` (`aimeat/src/services/peer/url-policy.ts`) |
 | **`AIMEAT_AI_PROVENANCE=false` on a public node** | has no effect; the start-up check says it was refused. A local node keeps the switch | switches recording off, and the start-up check says it stops working in 4.0.0 | `aiProvenanceFromEnv` (`aimeat/src/config/ai-label.ts`) |
-| **Discovery** (`/.well-known/aimeat`, `GET /` `this_node`) | states `protocol_version` (the Core edition, `2026-12` on a current node) and the Core profiles the node claims | leaves both out | `coreDiscoveryFields` (`aimeat/src/services/core-discovery.ts`) |
+| **Discovery** (`/.well-known/aimeat`, `GET /` `this_node`) | states `protocol_version` (the Core edition, `2026-12` on a current node) and the Core profiles the node claims | leaves both out | `coreDiscoveryFields` (`aimeat/src/services/node-docs/core-discovery.ts`) |
 | **The REST routes that asked no scope word** (70 of them: organism membership and invitations, task creation for another agent and the v2 task roster, schedules, extension actions and instances, cortex reads, knowledge package writes, installs, appeals, checkout completion and a few more; `x-aimeat-scope` in `openapi.yaml` names each one's word) | an agent, an app or an ecosystem app without the word is refused with 403 `SCOPE_DENIED`. The owner in person needs no word, and an agent acting on its own record (its own tasks, offers and reports) needs none either | the call is allowed, answers with the Deprecation headers, and is counted per word in `GET /v1/stats` (`deprecated_use_by_type`, `rest_scope_missing:<word>`). The same holds for their MCP twins (`aimeat_workspace_list`, `aimeat_organism_invitations`, `aimeat_organism_invitation_respond`, `aimeat_skill_list`, `aimeat_package_instances`, `aimeat_v2_task_list`, `aimeat_v2_task_get`), and for `ext:invoke` on `aimeat_app_tool_invoke`, which runs the app tool's extension action and asks `exchange:write` on every release | none; the refusal is `requireRestScope` (`aimeat/src/auth/rest-scope-gate.ts`) |
 | **The owner's agent list** (`GET /v1/agents`, `GET /v1/agents/v2/basic-agents`, `GET /v1/agents/v2/migrate`, and the MCP tools `aimeat_agents_list` and `aimeat_agent_basics_get`) | an agent, an app or an ecosystem app without `agent:read` is refused with 403 `SCOPE_DENIED` | allowed with the Deprecation headers and counted under `rest_scope_missing:agent:read` | none; the same `requireRestScope` |
 
 **Existing agents and apps keep their access by themselves.** On its first start as 4.0.x, the node
 gives every agent and approved ecosystem app that existed before that start each word the 4.0.0 gates
-check and it does not hold (`aimeat/src/services/rest-scope-keep-working-migration.ts`, once per
+check and it does not hold (`aimeat/src/services/app/rest-scope-keep-working-migration.ts`, once per
 node). What an agent could do on 3.x it can still do on 4.0.x, with its next token, and nobody goes
 through the agents by hand. The node removes nothing, and leaves an agent or app holding `*` (or a
 covering wildcard such as `task:*`) as it is. Anonymous mode's shared agent is the one exception: its

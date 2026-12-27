@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { consentMatchPattern } from '../../src/storage/pattern-utils.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { checkConsentForRead } from '../../src/services/consent.js';
+import { checkConsentForRead } from '../../src/services/consent/consent.js';
 import { isEligibleForReplication } from '../../src/services/memory/replication.js';
 
 describe('consentMatchPattern', () => {

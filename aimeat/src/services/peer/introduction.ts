@@ -5,7 +5,7 @@
  * @description The checks and the bounds of POST /v1/federation/peer/introduce, which takes no sign-in.
  *
  *   THE BODY. Every field is checked for its kind and its length before anything is read, used or stored.
- *   A node id is what the setup accepts (services/setup-env.ts), so no id with an `@` or a `#` becomes a
+ *   A node id is what the setup accepts (services/node/setup-env.ts), so no id with an `@` or a `#` becomes a
  *   peer that a person's identity could be confused with. A note over its length is cut, as before; every
  *   other wrong field is 400 INVALID_INPUT, the code an introduction with a missing field has had.
  *
@@ -28,7 +28,7 @@ import { INPUT_LIMITS, documentText } from '../../models/input-limits.js';
 import type { Storage } from '../../storage/interface.js';
 import { countWithinDay } from '../federation/network/open-join-count.js';
 import { OPEN_JOINS_PER_DAY } from '../federation/network/admission.js';
-import { NODE_ID_RE } from '../setup-env.js';
+import { NODE_ID_RE } from '../node/setup-env.js';
 import { NS_PEER_ORIGIN } from './origin.js';
 
 /** The longest introduction note stored, the bound the outbound peering request has (PeeringRequestSchema). */

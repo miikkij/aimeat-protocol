@@ -114,7 +114,7 @@ export interface Sellable {
   /**
    * True when this line's revenue split names its payees per call (a dynamic split on an ext-call):
    * the checkout books no shares, and the seller's net is split when the paid call runs, by the
-   * payees its result names (services/ext-pay-token.ts; Comicland v3 A-6).
+   * payees its result names (services/extension-access/ext-pay-token.ts; Comicland v3 A-6).
    */
   sharesAtUse?: boolean;
   /**

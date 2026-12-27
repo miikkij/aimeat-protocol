@@ -62,7 +62,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { normalizeObjectTypes, WorkspaceMetaError, backfillManifestEnvelope } from './meta.js';
 import { validateMemoryWrite } from '../schema-validator.js';
-import { classifyContainerAfterWrite } from '../classify-on-write.js';
+import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { workspaceTarget } from '../classification/containers.js';
 import { updateRecord } from '../record-cas.js';
 import { AccountGoneError, accountsNow } from '../account/late-write.js';

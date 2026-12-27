@@ -31,7 +31,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { spMetadataXml } from '../../services/saml-sp.js';
+import { spMetadataXml } from '../../services/sso/saml-sp.js';
 import {
   createSsoConnection, updateSsoConnectionAdmin,
   deleteSsoConnectionAdmin, mintScimToken, setIdpMetadata, type SsoAdminRefusal,

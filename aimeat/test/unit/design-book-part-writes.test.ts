@@ -13,7 +13,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/services/screenshot-capture.js', async (original) => ({
+vi.mock('../../src/services/headless/screenshot-capture.js', async (original) => ({
   ...await original<object>(),
   // What the browser measures on a page where everything is in order.
   withHeadlessContext: async () => ({

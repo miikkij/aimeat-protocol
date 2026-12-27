@@ -79,7 +79,7 @@ import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { UNCHANGED, CAS_ATTEMPTS } from '../record-cas.js';
-import { inSavepoint } from '../tolerant-step.js';
+import { inSavepoint } from '../record/tolerant-step.js';
 import { emitChange } from '../event-bus.js';
 import { nextPaidPeriod, testPaymentsCount } from '../../commerce/test-payment.js';
 

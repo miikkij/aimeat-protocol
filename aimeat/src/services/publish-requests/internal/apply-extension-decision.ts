@@ -12,7 +12,7 @@
  *   NOT RUN, AND SETTLED OUTDATED WITH THE REASON: a request that does not name an action, a press by
  *   anyone but the account holder in person, an extension or an action that is gone, an action whose
  *   code changed since the request (the request binds a digest of it), and a run the paywall or the
- *   script refuses. The one who asked hears the answer either way (services/approval-standard.ts).
+ *   script refuses. The one who asked hears the answer either way (services/permission/approval-standard.ts).
  *
  *   ctx.email sends through the node's mail service, as on every call path (invoke.ts).
  * @structure applyExtensionDecision

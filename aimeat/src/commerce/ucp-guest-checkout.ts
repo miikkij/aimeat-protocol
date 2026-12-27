@@ -98,7 +98,7 @@ import { takeLock } from '../services/ephemeral-claims.js';
 import { takeBackBooked } from './sale-refund-books.js';
 import { endOrderTasks } from './order-refund.js';
 import { percentFee } from './money.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
+import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { createFulfillmentTask } from './fulfillment.js';
 import { localAccountOf } from '../utils/gaii.js';
 import { safeFetch } from '../utils/url-validator.js';

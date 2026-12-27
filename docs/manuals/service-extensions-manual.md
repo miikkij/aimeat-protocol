@@ -155,7 +155,7 @@ feature depends on them and asking a person to find the Extensions page first wo
 feature does not exist for the people it was written for.
 
 The list is `BUILTIN_EXTENSIONS` in `src/data/builtin-extensions/index.ts`, and
-`services/builtin-extension-seeder.ts` runs at boot. It is source in that directory rather than
+`services/extension/builtin-extension-seeder.ts` runs at boot. It is source in that directory rather than
 files on disk because `tsc` emits TypeScript and copies nothing: a `.js` sitting beside a `.ts`
 would be there in development and missing from `dist`.
 

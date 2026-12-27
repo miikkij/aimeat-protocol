@@ -215,7 +215,7 @@ export const RIGHTS: Right[] = [
     gone: (_, c) => ({ status: 'revoked', ciphertext: null, e2eKeys: null, depositTokenHash: null, codeHash: null, codeSalt: null, revokedAt: c.at, updatedAt: c.at }),
   },
   {
-    // Used counts too: a code key that was used is no password any more (services/key-credentials.ts). When the
+    // Used counts too: a code key that was used is no password any more (services/owner/key-credentials.ts). When the
     // restore takes away the account that used it, that person may use it again.
     tables: ['Invitation', 'invitations'], key: ['id'], ...by('invitedBy'), born: 'createdAt', anyAccount: true,
     over: (r, stands) => ['cancelled', 'expired'].includes(text(r.status)) || (text(r.acceptedBy) !== '' && stands(text(r.acceptedBy))),

@@ -67,14 +67,14 @@ The repo's standing default is to prefer a memory record over a new table. There
 
 ## The mechanics (shared scaffolding)
 The reusable pieces are generic, keyed on the contract `type`:
-- **Registry** (`src/services/track-registry.ts`): a process-local set of watched keys, rebuilt at boot from the live contracts; O(1) "is this key watched?" before any heavier evaluation. Updated on contract create/cancel/fulfil.
+- **Registry** (`src/services/message/track-registry.ts`): a process-local set of watched keys, rebuilt at boot from the live contracts; O(1) "is this key watched?" before any heavier evaluation. Updated on contract create/cancel/fulfil.
 - **Write hook:** `emitMemoryWritten(ownerGaii, key)` (`src/services/event-bus.ts`) called from the central write paths (the generic memory-write route, the workspace publish path); a subscriber checks the registry and evaluates matching contracts.
 - **Reconciler:** a periodic sweep over the contract namespace that retriggers anything in `error`, or whose condition is already met but never fired (missed event), or stuck past a TTL. This is what makes the pattern durable rather than fire-and-pray.
 
 ## Reference implementation
 **Tracked Response:** an inbox message owed a federated reply once a linked follow-up completes. See `docs/specs/tracked-response-contract.md` (the contract shape + rules) and:
-- `src/services/tracked-response.ts`: evaluator + fire (auto/approve) + reconciler
-- `src/services/track-registry.ts`: the generic registry
+- `src/services/message/tracked-response.ts`: evaluator + fire (auto/approve) + reconciler
+- `src/services/message/track-registry.ts`: the generic registry
 - `src/routes/tracked-responses.ts`: create / list / cancel / evaluate
 
 ## Adding a new contract type (checklist)

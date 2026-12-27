@@ -25,9 +25,9 @@ vi.mock('../../src/utils/version.js', async (importOriginal) => ({
 }));
 
 import { getStats, initStats } from '../../src/services/stats.js';
-import { normalizeCapabilityCost, normalizeKnowledgeSharing, presentKnowledgeManifest } from '../../src/services/toll-morsels-names.js';
+import { normalizeCapabilityCost, normalizeKnowledgeSharing, presentKnowledgeManifest } from '../../src/services/morsel/toll-morsels-names.js';
 import { tollNameOnRead } from '../../src/utils/toll-name.js';
-import { legacyPacingWriteRefusal } from '../../src/services/legacy-pacing-write.js';
+import { legacyPacingWriteRefusal } from '../../src/services/morsel/legacy-pacing-write.js';
 import { validateManifest } from '../../src/services/knowledge/manifest-validator.js';
 import { createCapability, updateCapability } from '../../src/services/capabilities/record.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

@@ -11,7 +11,7 @@
  *   A team with nothing new this week and nothing open or waiting gets no notice: a report that says
  *   nothing teaches its reader to skip it.
  * @structure weekOf · teamWeekRecords · runTeamWeeklyReports
- * @usage registered as the core job team-weekly (services/core-jobs.ts), Fridays at 14:05.
+ * @usage registered as the core job team-weekly (services/core-jobs/core-jobs.ts), Fridays at 14:05.
  * @version-history
  *   v1.4.2 — 2026-12-26 — The teams are found by their stored record, not by the organism's type.
  *   v1.4.1 — 2026-12-26 — A decision that an AI of the lead does not get is counted and not named: the lead's AI

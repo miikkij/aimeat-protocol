@@ -702,7 +702,7 @@ For data in the extension namespace, agents must go through extension
 actions (since only the extension can write there). For owner namespace
 data, agents can write directly. An agent's write lands in the agent's
 own namespace unless it passes `owner_scope: true` and the owner granted
-it `memory:write-as-owner` (`src/services/write-target.ts`); a cortex
+it `memory:write-as-owner` (`src/services/record/write-target.ts`); a cortex
 that should also see records in the agents' namespaces reads with
 `AIMEAT.data.get(key, { ownerScope: true })`.
 

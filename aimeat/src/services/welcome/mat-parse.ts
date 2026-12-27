@@ -43,7 +43,7 @@
  *   v1.0.0 — 2026-08-07 — Initial (remake phase 2).
  */
 import { escapeHtml } from '../../utils/html-escape.js';
-import { fencedBlocks } from '../llm-strip.js';
+import { fencedBlocks } from '../ai/llm-strip.js';
 import { metaTags, metaContentOf, titleText, type MetaAttributes } from '../../utils/html-tag-scan.js';
 import { stripTags, withoutComments, withoutElement } from '../../utils/html-blocks.js';
 
@@ -93,7 +93,7 @@ export type WelcomeMatParse =
         meta: WelcomeMatMeta;
         /**
          * The interview's answers from the private profile block, as the AI wrote them (not yet
-         * cleaned: services/journey-state.ts does that). Null when the page carries no readable
+         * cleaned: services/situation/journey-state.ts does that). Null when the page carries no readable
          * block. The block itself is never in `html`.
          */
         profile: Record<string, unknown> | null;

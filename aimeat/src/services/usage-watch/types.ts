@@ -7,7 +7,7 @@
  *   found (WatchFinding).
  *
  *   ONE SHAPE FOR EVERY SOURCE. The watch reads the usage stream (services/usage/usage-buffer.ts),
- *   the refusal log (services/auth-audit.ts), the answers the node gave (middleware/usage-watch-recorder.ts)
+ *   the refusal log (services/security/auth-audit.ts), the answers the node gave (middleware/usage-watch-recorder.ts)
  *   and the signals a few services send (services/usage-watch/signal.ts). Each is turned into a
  *   WatchEvent with the fields the brief asks of every act (B3): who did it, for whom, what, to what,
  *   with what result, when and through which entry point, plus the network it came from.

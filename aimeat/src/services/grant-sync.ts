@@ -33,7 +33,7 @@ import { getOffering, resolveOfferingPricing } from './exchange/market.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
 import { grantIsUnder, sourceIsApp } from './metered/grant-sources.js';
-import { inSavepoint } from './tolerant-step.js';
+import { inSavepoint } from './record/tolerant-step.js';
 
 export interface GrantSyncResult {
   /** Offering ids newly carried. */

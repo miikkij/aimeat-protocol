@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An operator's redirect whose app is deleted, and a label an operator chose whose
- *   publisher is erased (services/subdomain/app-redirects.ts, services/held-app-labels.ts; Jouni,
+ *   publisher is erased (services/subdomain/internal/app-redirects.ts, services/subdomain/held-app-labels.ts; Jouni,
  *   2026-12-22), on real storage:
  *   - the redirect stays as the operator set it, carries when the app went, and each operator gets one
  *     notice; the app's label is released neither by age nor by the owner's limit while it leads there;
@@ -19,10 +19,10 @@ import type { Storage, SubdomainSiteRecord } from '../../src/storage/interface.j
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
-import { addressedLabel } from '../../src/services/subdomain/app-redirects.js';
+import { addressedLabel } from '../../src/services/subdomain/internal/app-redirects.js';
 import { apexServesSite } from '../../src/services/subdomain/site-origin.js';
 import { createSubdomainSite, deleteSubdomainSite, updateSubdomainSite } from '../../src/services/subdomain/sites.js';
-import { holdAppLabels, holdAppLabelsOfErasedAccount, sweepHeldAppLabels } from '../../src/services/held-app-labels.js';
+import { holdAppLabels, holdAppLabelsOfErasedAccount, sweepHeldAppLabels } from '../../src/services/subdomain/held-app-labels.js';
 import { deleteOwnedApp } from '../../src/services/app/lifecycle.js';
 import { moveAppFor } from '../../src/services/app/move-ops.js';
 

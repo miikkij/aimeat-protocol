@@ -17,7 +17,7 @@
  *     written as UTC wall time and read as local time, so on a machine east of UTC a prune with a short
  *     cutoff deleted rows queued a moment before (fails on postgres-kysely system-extras.ts v1.1.0).
  *   2026-10-16 — The depth counts only pending rows on both providers: a sent row and a failed row are
- *     not waiting to go, and the throttle in services/sync-health.ts reads the depth as the backlog. The
+ *     not waiting to go, and the throttle in services/federation-sync/internal/sync-health.ts reads the depth as the backlog. The
  *     test asserted every row (decision 2026-10-16; it fails on system-extras.ts as of 2b41d0c03).
  *   2026-10-16 — Initial (QA audit P1-02).
  */

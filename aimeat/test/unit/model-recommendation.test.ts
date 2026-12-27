@@ -7,7 +7,7 @@
  *   v1.0.0 — 2026-09-18 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { MODEL_RECOMMENDATION, MODEL_REVIEW_MAX_AGE_DAYS, modelReviewAgeDays } from '../../src/services/model-recommendation.js';
+import { MODEL_RECOMMENDATION, MODEL_REVIEW_MAX_AGE_DAYS, modelReviewAgeDays } from '../../src/services/ai/model-recommendation.js';
 import { buildAiToolSetup } from '../../src/services/ai/tool-setup.js';
 
 const config = { baseUrl: 'https://node.example', nodeId: 'node-example' } as never;

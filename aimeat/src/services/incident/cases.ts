@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One decision on one case of an incident runs its action once (security review portion 45,
- *   F-e19c5d2fbd). A case is an entry (services/incident-entries.ts), a held name
- *   (services/held-account-names.ts) or an offered cap (services/classification/default-caps.ts).
+ *   F-e19c5d2fbd). A case is an entry (services/incident/incident-entries.ts), a held name
+ *   (services/account-name/held-account-names.ts) or an offered cap (services/classification/default-caps.ts).
  *
  *   THE ORDER. claimCase marks the case as being decided, on the version of the incident that was
  *   read; the caller runs the action; finishCase writes the result on the incident as it is then, or

@@ -16,8 +16,8 @@
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
  *   v3.2.0 -- 2026-12-22 -- A redirect whose app was deleted says so, since when, and what the operator can
- *     do (services/subdomain/app-redirects.ts).
- *   v3.1.0 -- 2026-10-25 -- A held address (its app was removed; services/held-app-labels.ts) carries the
+ *     do (services/subdomain/internal/app-redirects.ts).
+ *   v3.1.0 -- 2026-10-25 -- A held address (its app was removed; services/subdomain/held-app-labels.ts) carries the
  *     mark "held" and a line that says since when and for whom, a "held" filter, and Release in place
  *     of Delete, whose dialog says what releasing lets another owner's app read
  *     (secaudit2026oct22, app-label-recycled-after-delete).
@@ -183,9 +183,9 @@ export default function SubdomainsAdminTab() {
     // where one person publishes everything, that column was the same 45 characters on every row.
     const mappedBy = ownerOf(s.createdBy);
     const foreign = s.kind === 'app' && mappedBy && targetOwnerOf(s.target) !== mappedBy;
-    // A held address: its app was removed, and it waits for its owner (services/held-app-labels.ts).
+    // A held address: its app was removed, and it waits for its owner (services/subdomain/held-app-labels.ts).
     const held = s.kind === 'app' && !!s.heldSince;
-    // A redirect whose app was deleted stays, and leads to nothing (services/subdomain/app-redirects.ts).
+    // A redirect whose app was deleted stays, and leads to nothing (services/subdomain/internal/app-redirects.ts).
     const empty = s.kind === 'redirect' && !!s.heldSince;
     const tag = held ? S('markHeld') : empty ? S('markRedirectEmpty') : s.kind === 'redirect' ? S('markRedirect') : null;
     const note = held ? S('heldSub', { date: day(s.heldSince) }) : empty ? S('redirectEmptySub', { date: day(s.heldSince) })

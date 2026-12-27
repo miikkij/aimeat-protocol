@@ -5,7 +5,7 @@
  * @description First-run node setup routes — serves the setup wizard, reports whether the node still
  *   needs an initial owner, and creates the first owner account (keypair, hashed password, owner JWT)
  *   before any owners exist; guarded by an optional setup-IP allowlist and, on a node whose base URL
- *   is not loopback, by the one-time setup code the start log prints (services/setup-code.ts).
+ *   is not loopback, by the one-time setup code the start log prints (services/node/setup-code.ts).
  *
  * @structure
  *   - resolvePublicFile: locate a public/ asset from both src/ and dist/ layouts
@@ -25,7 +25,7 @@
  *     the person's and not the app agent's, and the account has its first feed row. Its token belongs
  *     to a session, so ending the sessions ends it (security review portion 45, F-c8ab87e0bc,
  *     F-703ca6199d, C3). The setup code is asked of another site's page (F-08237601af).
- *   2026-12-16 -- A settings save and a first account exclude each other (services/setup-code.ts
+ *   2026-12-16 -- A settings save and a first account exclude each other (services/node/setup-code.ts
  *     beginRestart, beginFirstAccount): an init whose password was being hashed when the settings were
  *     saved is refused 409 SETTINGS_NOT_APPLIED instead of writing the account on the old node id,
  *     and a settings save while an account is being written is refused 409 SETUP_BUSY.
@@ -48,7 +48,7 @@
  *   v1.8.0 -- 2026-10-18 -- The first account's app agent is tagged `unlisted` when visibility.agent_listed_default is off (plan doc-mvcn6c7e4e5q, V5.8).
  *   v1.7.2 -- 2026-10-16 -- ALREADY_CONFIGURED no longer clears the setup code: while the node has no
  *     operator the self-heal paths still need it (Jouni, 2026-10-16).
- *   v1.7.1 -- 2026-10-16 -- The code refusal is setupCodeRefusal (services/setup-code.ts), the one the
+ *   v1.7.1 -- 2026-10-16 -- The code refusal is setupCodeRefusal (services/node/setup-code.ts), the one the
  *     registration routes answer for the first account too (Jouni, 2026-10-16).
  *   v1.7.0 -- 2026-10-16 -- On a node whose base URL is not loopback, POST /v1/setup/init takes
  *     `setupCode`, the one-time code the start log prints while the node has no owner, and refuses
@@ -65,7 +65,7 @@
  *     (QA audit F1-03).
  *   2026-10-16 — Caught errors are logged with errorFields(err), so the line carries the message and the stack instead of {} (QA audit E1-04).
  *   v1.5.0 -- 2026-10-09 -- The node settings (nodeId, nodeType, genesisUrl, locale) are checked by
- *     services/setup-env.ts before anything is created, and .env is written through its one writer
+ *     services/node/setup-env.ts before anything is created, and .env is written through its one writer
  *     at mode 0600. A line break in any of them used to add a variable to .env (secrets audit
  *     2026-10-09, S1).
  *   v1.4.0 -- 2026-09-08 -- The `anonymous` system owner does not count as an owner: in anonymous
@@ -87,7 +87,7 @@ import { issueJWT, generateSessionId } from '../auth/jwt.js';
 import { createAccountRows, recordAccountCreated, OperatorExistsError, SetupCodeRefusedError } from '../services/owner/provisioning.js';
 import { success, error } from '../middleware/envelope.js';
 import { validateOwnerName, buildGAII } from '../utils/gaii.js';
-import { hashPassword } from '../services/password.js';
+import { hashPassword } from '../services/sign-in/password.js';
 import { validatePasswordStrength } from '../utils/password-validation.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
@@ -95,12 +95,12 @@ import { writePrivateFile } from '../utils/private-file.js';
 import {
     parseSetupNodeSettings, buildSetupEnv, setupSettingOutcomes, setupMessage, changedSetupSettings,
     lockedSetupSettings, SETUP_SETTING_LABEL,
-} from '../services/setup-env.js';
+} from '../services/node/setup-env.js';
 import { envFileAtStart } from '../config/env-file-at-start.js';
 import { validateBody } from '../models/schemas.js';
 import { SetupSettingsBody } from '../models/write-body-schemas.js';
 import { canRestart, requestRestart } from '../services/node/lifecycle.js';
-import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../services/setup-code.js';
+import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../services/node/setup-code.js';
 import { agentListingTags } from '../services/content-defaults.js';
 import { newAgentClearance } from '../services/agent/clearance.js';
 import { holdNameFree } from '../services/agents/free-name.js';
@@ -140,7 +140,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
         return false;
     };
 
-    // The one-time setup code of a node others can reach (services/setup-code.ts). The start log
+    // The one-time setup code of a node others can reach (services/node/setup-code.ts). The start log
     // (index-start.ts) issues it through the same gate.
     const codeGate = setupCodeGateFor(config);
 
@@ -156,7 +156,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             // setupCodeRequired tells the wizard to ask for the code the start log printed. It is
             // this request's answer: from outside the machine a loopback node asks for it too.
             // lockedSettings: the settings the wizard shows but cannot change, each with the reason
-            // (services/setup-env.ts lockedSetupSettings).
+            // (services/node/setup-env.ts lockedSetupSettings).
             res.json(success(config.nodeId, {
                 needsSetup,
                 setupCodeRequired: needsSetup && setupCodeRequired(config, fromNodeMachine(req)),
@@ -233,7 +233,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 return;
             }
             // From here on no first account starts in this process, and none is being written now
-            // (services/setup-code.ts beginRestart): one written meanwhile would keep the old node id.
+            // (services/node/setup-code.ts beginRestart): one written meanwhile would keep the old node id.
             if (!codeGate.beginRestart()) {
                 res.status(409).json(error(config.nodeId, 'SETUP_BUSY', 'An account is being created on this server right now. Wait a moment, then try again.'));
                 return;
@@ -275,7 +275,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             }
 
             // On a node others can reach, the one-time code from the start log, before anything else
-            // is read (services/setup-code.ts; Jouni, 2026-10-16).
+            // is read (services/node/setup-code.ts; Jouni, 2026-10-16).
             const fromLoopback = fromNodeMachine(req);
             const codeRefusal = setupCodeRefusal(config, req.body?.setupCode, fromLoopback);
             if (codeRefusal) {
@@ -430,7 +430,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 capabilities: [],
                 publicKey: agentKeyPair.publicKey,
                 trustScore: 50,
-                // The balance is the person's; an agent row always holds 0 (services/morsel.ts).
+                // The balance is the person's; an agent row always holds 0 (services/morsel/morsel.ts).
                 morselBalance: 0,
                 // As routes/ghii/web-verify.ts gives the app agent of every other account.
                 defaultScopes: [...config.defaultAgentScopes],

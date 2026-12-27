@@ -8,7 +8,7 @@
  *   WHY. QA audit S3-03 (2026-10-16) made GET /v1/pub/:gaii/{key} ask storage:read of a signed-in
  *   caller that is not the account holder in person, for a file that is not public. The check is
  *   written inline in routes/storage-files.ts, and the 4.0.x keep-working step
- *   (services/rest-scope-keep-working-migration.ts) took its words only from requireRestScope gates
+ *   (services/app/rest-scope-keep-working-migration.ts) took its words only from requireRestScope gates
  *   and MCP tools, so no app kept storage:read. An app whose aimeat-scopes names other words and not
  *   storage:read got 403 SCOPE_DENIED on every workspace image, with nothing to say so. Found on
  *   an organisation node on 2026-10-20 (one app, 55 refusals in a day).
@@ -40,7 +40,7 @@ import { logger } from '../../utils/logger.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { keepWorkingAppsOnce, type KeptApp } from './scope-allowance.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
-import { tellAppOwners } from '../rest-scope-keep-working-migration.js';
+import { tellAppOwners } from './rest-scope-keep-working-migration.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const APP_STORAGE_READ_KEEP_KEY = 'migrations.rest-scope-gates-4-0-x.app-allowance-storage-read';

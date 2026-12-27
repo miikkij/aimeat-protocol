@@ -56,7 +56,7 @@
  *     the fenced-space rule, although every other code path does since the permission
  *     organism:direct (ruled 2026-10-13). A submission holds no session, so a form an agent defined
  *     on that word would take no message.
- *   v1.7.0 — 2026-10-13 — The fenced-space rule (services/fenced-space.ts): an agent, an ecosystem
+ *   v1.7.0 — 2026-10-13 — The fenced-space rule (services/place/fenced-space.ts): an agent, an ecosystem
  *     app or a visitor defining a form onto a record space that names extensions is refused 403
  *     ACCESS_DENIED, and a submission to a stored form whose owner identity is not a person's is
  *     refused the same way before anything is written. A form writes as whoever defined it, so it
@@ -100,7 +100,7 @@ import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { SchemaPatternUndecided, schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
 import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader } from '../../services/place/meta-read.js';
-import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/fenced-space.js';
+import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/place/fenced-space.js';
 import { callerOf } from '../../middleware/caller.js';
 import { takeDailySlot, releaseDailySlot, forgetDailyCount, INTAKE_DEFAULTS } from '../../services/intake/daily-count.js';
 import { parseThreadConfig, THREAD_RECORD_FIELDS, SIGNAL_RECORD_FIELDS, type IntakeThreadConfig } from '../../services/intake/thread.js';
@@ -261,7 +261,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
     }
     // A form's records are written as the identity that defines it, with no session present. A
     // record space that names extensions takes a record from a caller that is not a person only
-    // through one of them (services/fenced-space.ts), so a form defined by an agent onto such a
+    // through one of them (services/place/fenced-space.ts), so a form defined by an agent onto such a
     // space would be a write path past the app's own tool: the definition is refused. A person and
     // a hosted app define one as before.
     // The session's scopes are NOT handed over, on purpose: the permission organism:direct is a
@@ -434,7 +434,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       const undeclared = (await readPublishSpace(storage, org, ws, cfg.namespace, { audience: 'public' })).refusal;
       if (undeclared) { res.status(undeclared.status).json(error(config.nodeId, undeclared.code, undeclared.message, undeclared.status, undeclared.details)); return; }
       // The record is written as the identity the form stores, so the fenced-space rule is asked
-      // for THAT identity (services/fenced-space.ts): a form stored under an agent's identity,
+      // for THAT identity (services/place/fenced-space.ts): a form stored under an agent's identity,
       // from before the definition refused it, writes nothing into a space that names extensions.
       // A form a person defined returns from the rule before the manifest is read.
       const fenced = await fencedFormRefusal({ storage, config }, publisher, undefined, org, ws, cfg.namespace);

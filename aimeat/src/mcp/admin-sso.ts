@@ -51,7 +51,7 @@ import {
 } from '../services/owner/lifecycle.js';
 import { closeOwnerByOperator } from '../services/owner/operator-close.js';
 import { clearProfileContent, readProfileContent } from '../services/owner/operator-profile.js';
-import { resetTotpByOperator } from '../services/totp-recovery.js';
+import { resetTotpByOperator } from '../services/sign-in/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { erasedChatNote } from '../services/chat/threads.js';
 import { emitChange } from '../services/event-bus.js';

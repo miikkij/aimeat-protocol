@@ -124,7 +124,7 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { getPaymentHandler, PaymentError } from '../../commerce/payment-handlers.js';
 import { sellerKey } from '../../commerce/stripe-handler.js';
 import { percentFee } from '../../commerce/money.js';
-import { commerceFeePercent } from '../marketplace-fee.js';
+import { commerceFeePercent } from '../morsel/marketplace-fee.js';
 import { settleSessionlessSale } from '../../commerce/session-service.js';
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../../commerce/stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';

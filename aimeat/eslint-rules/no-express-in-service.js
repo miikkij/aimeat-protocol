@@ -48,17 +48,17 @@ const EXEMPT = new Set([
   // Renders an HTML face for a request; genuinely HTTP-shaped output, not a capability.
   'src/services/agent/face.ts',
   // Reads Accept headers to decide a representation. Content negotiation IS the request.
-  'src/services/markdown-negotiation.ts',
+  'src/services/node-docs/markdown-negotiation.ts',
   // Per-request timing spans, attached to the request object by design.
-  'src/services/perf-trace.ts',
+  'src/services/telemetry/perf-trace.ts',
   // RFC 9728 protected-resource metadata: a response shape defined by the spec.
-  'src/services/protected-resource.ts',
+  'src/services/subdomain/protected-resource.ts',
   // Mints and clears the owner session cookie, which only exists over HTTP.
   'src/services/owner/session.ts',
   // The external-login pending-signup cookie machinery (BR-04): the capability IS carrying a
   // verified identity across an HTTP redirect in an httpOnly cookie, shared by the OIDC and SAML
   // doors — the same class as owner-session above, and its second caller is another HTTP door.
-  'src/services/external-login.ts',
+  'src/services/sso/external-login.ts',
   // Reads the caller off the request to decide a provenance mark. Should take the caller instead.
   'src/services/ai/provenance-marks.ts',
   // Reads the caller off the request to decide accountant access. Should take the caller instead.

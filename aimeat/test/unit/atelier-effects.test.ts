@@ -1,8 +1,8 @@
 /**
  * @file test/unit/atelier-effects.test.ts
  * @description The effects registry (src/data/atelier-effects.ts), the CSS filter transforms
- *   (src/services/atelier-color.ts) and the matrix branch that proves the colour and overlay
- *   effects (AK-FX in src/services/atelier-contrast.ts): every entry is measurable, every
+ *   (src/services/atelier/atelier-color.ts) and the matrix branch that proves the colour and overlay
+ *   effects (AK-FX in src/services/atelier/atelier-contrast.ts): every entry is measurable, every
  *   default sits inside its bounds, the hosts are real components, living motion exists only
  *   where a post pass does and backdrop only on a filter-function engine; the transforms are
  *   the Filter Effects matrices (identity at rest, gray untouched by a hue turn); the colour
@@ -21,8 +21,8 @@ import {
 } from '../../src/data/atelier-effects.js';
 import { LOOKS } from '../../src/data/atelier-looks.js';
 import { UI_COMPONENTS } from '../../src/services/app-ui/registry.js';
-import { hueRotateSrgb, saturateSrgb, duotoneSrgb, lum } from '../../src/services/atelier-color.js';
-import { runMatrix, loadAtelierSheets } from '../../src/services/atelier-contrast.js';
+import { hueRotateSrgb, saturateSrgb, duotoneSrgb, lum } from '../../src/services/atelier/atelier-color.js';
+import { runMatrix, loadAtelierSheets } from '../../src/services/atelier/atelier-contrast.js';
 import { validateEffectSpec, validatePostChain, validateAmbientSpec, AppUiError } from '../../src/services/app-ui/validate.js';
 
 describe('atelier-effects — the registry', () => {

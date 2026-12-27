@@ -84,7 +84,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { riskReaderOfContent } from '../content/risk-read.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { listWorkspaces } from './workspace-list.js';
-import { isRecordsSource, evaluateRecordsKpi, type RecordsKpiSource } from '../kpi-rollup.js';
+import { isRecordsSource, evaluateRecordsKpi, type RecordsKpiSource } from './internal/kpi-rollup.js';
 import { readOrganismMetaValue } from '../place/record-helpers.js';
 import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';

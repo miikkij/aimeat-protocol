@@ -147,7 +147,7 @@ import { createHash } from 'node:crypto';
 import { GhiiWebRegistrationSchema, validateBody } from '../../models/schemas.js';
 import { promoteContactsForVerifiedEmail } from '../../services/contacts.js';
 import { applyAppInvitesForVerifiedEmail } from '../../services/app/member-invites.js';
-import { sendHeldKeyCredentials, keyCredentialsPending, notePreSignInAgentKey } from '../../services/key-credentials.js';
+import { sendHeldKeyCredentials, keyCredentialsPending, notePreSignInAgentKey } from '../../services/owner/key-credentials.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
@@ -156,13 +156,13 @@ import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { endAgentCredentials } from '../../services/agent/credential-cut.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
-import { checkSecondFactor } from '../../services/password-check.js';
-import { recoveryAddressIs, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
-import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { checkSecondFactor } from '../../services/sign-in/password-check.js';
+import { recoveryAddressIs, EMAIL_CHANGED_MESSAGE } from '../../services/owner/recovery-address.js';
+import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { checkEmailCode } from '../../services/email/code-check.js';
 import { startRegistrationAddress } from '../../services/email/verification-start.js';
 import { twoStepArmed } from '../../services/passkeys.js';
-import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
+import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in/sign-in-policy.js';
 import { evenAnswer } from '../../utils/even-answer.js';
 import { signInHomeOf } from '../../services/owner/session.js';
 import { refuseSignInAtHome } from '../../middleware/refusals.js';
@@ -230,7 +230,7 @@ async function appAgentWithFreshKey(
     const keys = await generateKeyPair();
     const existing = (await storage.getAgentsByOwner(ownerName)).find(a => a.name === 'app');
     // The person's own proof approves the app agent, so on a store place it gets the place's default here,
-    // once (services/place-agent-scopes.ts; codebase analysis 2026-11-03, decision 8b of 2026-11-05).
+    // once (services/agent/place-agent-scopes.ts; codebase analysis 2026-11-03, decision 8b of 2026-11-05).
     if (existing) {
         const listed = Array.isArray(existing.defaultScopes) ? existing.defaultScopes : null;
         const given = await applyPlaceDefault(storage, config, existing.gaii, listed ?? [...config.defaultAgentScopes]);
@@ -611,7 +611,7 @@ export function registerWebVerifyRoutes(
         // A code key's first sign-in credentials that waited for a proven address go now (never throws).
         await sendHeldKeyCredentials(storage, config, ghii, record.createdAt);
 
-        // REQUIRED TWO-STEP SIGN-IN (services/sign-in-policy.ts): the address is proven above, as for
+        // REQUIRED TWO-STEP SIGN-IN (services/sign-in/sign-in-policy.ts): the address is proven above, as for
         // every account, but an account the policy covers that has no TOTP gets no agent key from the
         // code alone. The answer says so, and the person's password sign-in then leads to the enrolment
         // (login-two-step.ts). Refusing before the address was proven would have left a person who
@@ -635,7 +635,7 @@ export function registerWebVerifyRoutes(
         // Create an agent if not exists, then issue JWT
         const { agent, privateKey: agentPrivKey, publicKey: agentPubKey } = await appAgentWithFreshKey(storage, config, record.ownerName, now);
         // Before a code key's first sign-in, whoever knew the code may be the one proving this address:
-        // the key is recorded, and the first sign-in ends it (services/key-credentials.ts).
+        // the key is recorded, and the first sign-in ends it (services/owner/key-credentials.ts).
         if (keyFirstSignInPending) await notePreSignInAgentKey(storage, ghii, agent.gaii, agentPubKey);
 
         // Issue JWT
@@ -741,7 +741,7 @@ export function registerWebVerifyRoutes(
         // ends its code step after five wrong codes in the same way (login-link-second-factor.ts).
         // Without it a mailbox holder could guess the code for the link's fifteen minutes (F-d09e526393).
         //
-        // REQUIRED TWO-STEP SIGN-IN (services/sign-in-policy.ts), as on the link's browser endpoint: an
+        // REQUIRED TWO-STEP SIGN-IN (services/sign-in/sign-in-policy.ts), as on the link's browser endpoint: an
         // account the policy covers that has no TOTP armed gets no agent key from the link. The link is
         // left unspent, so it still opens the enrolment step at GET /v1/ghii/magic-link/open (coherence C4).
         const codes = { totp_code: req.query.totp_code, backup_code: req.query.backup_code };

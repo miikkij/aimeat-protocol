@@ -17,14 +17,14 @@
  *   v1.5.0 — 2026-12-23 — A hook change, maintenance mode on and off, the version compaction and the feed
  *     backfill write the operator's usage line (security review portion 45, F-337154b7e4).
  *   v1.4.0 — 2026-11-19 — PUT on a hook takes `when_missing` ('pass' | 'refuse') for a blocking hook,
- *     with or without `actions` (services/hooks-overview.ts setHookBinding).
+ *     with or without `actions` (services/hooks/hooks-overview.ts setHookBinding).
  *   v1.3.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.2.1 — 2026-09-26 — PUT on a hook binds only actions already published here (security audit
  *     A8-3); a binding refused because the actions could not be read answers 500, not 400.
- *   v1.2.0 — 2026-09-12 — The hook doors call services/hooks-overview.ts: GET answers the whole page
+ *   v1.2.0 — 2026-09-12 — The hook doors call services/hooks/hooks-overview.ts: GET answers the whole page
  *     in one read (which moments decide, what is bound and whether it still works, what could be
  *     bound, every call made), and PUT/DELETE share one write. The third copy of the eleven hook
- *     names, which lived inline here, is gone: HOOK_NAMES in services/hooks.ts is the list.
+ *     names, which lived inline here, is gone: HOOK_NAMES in services/hooks/hooks.ts is the list.
  *   v1.1.0 — 2026-07-16 — compact-workspace-versions: operator-triggered one-shot sweep applying the
  *     workspace version-retention window to existing `.version.N` bloat (P2).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
@@ -35,8 +35,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { listHooks } from '../../services/hooks.js';
-import { buildHooksOverview, setHookBinding } from '../../services/hooks-overview.js';
+import { listHooks } from '../../services/hooks/hooks.js';
+import { buildHooksOverview, setHookBinding } from '../../services/hooks/hooks-overview.js';
 import { emitChange } from '../../services/event-bus.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { operatorTrail } from './operator-trail.js';

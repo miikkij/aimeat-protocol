@@ -9,7 +9,7 @@
  *   The doors exist because hooks were reachable by clicking and no other way, and a capability
  *   reachable only by clicking is not finished. Setting a node up through an agent had no path to
  *   them at all. Both tools check the operator role at call time and call the ONE implementation in
- *   services/hooks-overview.ts; neither reads storage here.
+ *   services/hooks/hooks-overview.ts; neither reads storage here.
  * @structure registerAdminHooksTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminHooksTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
@@ -32,7 +32,7 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
-import { buildHooksOverview, setHookBinding } from '../services/hooks-overview.js';
+import { buildHooksOverview, setHookBinding } from '../services/hooks/hooks-overview.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });

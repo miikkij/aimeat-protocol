@@ -12,7 +12,7 @@
  * @usage if (COOKIE_AUTHED_PATHS.has(routePathKey(req.path))) …
  * @version-history
  *   v1.0.0 — 2026-12-14 — Initial: the one comparison the path lists in cors.ts, app-origin-sign-in.ts,
- *     content-access-gate.ts, auth/middleware.ts and services/openapi-body-contract.ts use.
+ *     content-access-gate.ts, auth/middleware.ts and services/node-docs/openapi-body-contract.ts use.
  *   v1.0.1 — 2026-12-24 — The path is read in one pass (stripTrailingSlashes): a long run of slashes in it
  *     cost quadratic time.
  */

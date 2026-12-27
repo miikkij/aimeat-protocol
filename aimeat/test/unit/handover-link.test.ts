@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The handover link the fleet's control service asks for inside a place's container
- *   (services/handover-link.ts, `aimeat handover-link`): it signs the one person in, once, and lands
+ *   (services/sign-in/handover-link.ts, `aimeat handover-link`): it signs the one person in, once, and lands
  *   on their Home; it needs the account named, and it never issues a link for an account
  *   whose login link is off or that is deactivated.
  * @version-history
@@ -15,7 +15,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import { redeemLoginLink } from '../../src/services/login-link.js';
-import { issueHandoverLink } from '../../src/services/handover-link.js';
+import { issueHandoverLink } from '../../src/services/sign-in/handover-link.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 

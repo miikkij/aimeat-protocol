@@ -2,7 +2,7 @@
  * @file test/unit/totp-at-rest.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The TOTP secret is never stored in plain text (services/totp.ts). Secrets audit
+ * @description The TOTP secret is never stored in plain text (services/sign-in/totp.ts). Secrets audit
  *   2026-10-09, auth S4: with AIMEAT_TOTP_ENCRYPTION_KEY unset the base32 secret was stored as it
  *   is, although the node's general key (AIMEAT_ENCRYPTION_KEY) was there to encrypt it.
  *
@@ -24,7 +24,7 @@ import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import {
   setupTotp, validateTotpCode, totpConfigOf, sealPlaintextTotpSecrets, TotpEncryptionUnavailableError,
-} from '../../src/services/totp.js';
+} from '../../src/services/sign-in/totp.js';
 import { encrypt } from '../../src/services/encryption.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

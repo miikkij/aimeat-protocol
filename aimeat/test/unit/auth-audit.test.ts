@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import {
   configureAuthAuditForTest, recordAuthFailure, credentialDigest,
   type AuthFailureContext,
-} from '../../src/services/auth-audit.js';
+} from '../../src/services/security/auth-audit.js';
 
 let dir = '';
 let file = '';

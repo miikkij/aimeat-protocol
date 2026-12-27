@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The REST surface for open items — the one list of what the owner is going to do here.
- *   A thin HTTP layer over services/open-items.ts.
+ *   A thin HTTP layer over services/goals/open-items.ts.
  *
  *   Owner-only on purpose, and that is not a restriction on the AI: the list is one memory record,
  *   so a connected agent reads it with `aimeat_memory_read` + `owner_scope` and writes it with
@@ -38,7 +38,7 @@ import {
     ITEM_KINDS, CLOSES_CHECKS, MAX_ITEMS, MAX_DETAIL, OpenItemsConflict,
     showItems, openCount, addItem, patchItem, closeItem, getItem, itemStats,
     type ItemKind, type ClosesCheck, type ItemPatch, type ItemStatus, type FlippedBy,
-} from '../services/open-items.js';
+} from '../services/goals/open-items.js';
 import { readerFor } from '../services/classification/reader.js';
 
 const MAX_TITLE = 200;
@@ -60,7 +60,7 @@ export function openItemsRouter(config: AimeatConfig, storage: Storage): Router 
 
     /**
      * Tell the owner's open pages that the list changed. The record is owner-visible
-     * (services/open-items.ts writes it so), so the event goes to that owner's streams only. The write
+     * (services/goals/open-items.ts writes it so), so the event goes to that owner's streams only. The write
      * sets the level over whatever the key held, so the read cache drops as for any change
      * (services/event-bus.ts emitRecordChangePriorUnknown).
      */

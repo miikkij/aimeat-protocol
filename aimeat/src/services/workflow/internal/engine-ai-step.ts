@@ -107,7 +107,7 @@ import { doerOwnerOf } from './team-doer.js';
 import { systemReader } from '../../classification/reader.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { callIdOf } from '../run-cost.js';
-import { jsonIn } from '../../llm-strip.js';
+import { jsonIn } from '../../ai/llm-strip.js';
 
 /**
  * Run a prompt on the owner's own model and land the answer in their namespace.

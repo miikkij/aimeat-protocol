@@ -92,7 +92,7 @@
  *     the 800-line ceiling again. It sits beside SocialLoginConfig on purpose and is not the same
  *     thing: those decide who may sign IN here, these decide which application this node presents
  *     when a person connects their own account THERE.
- *   v1.4.0 — 2026-08-22 — proactiveGuidanceEnabled (services/proactive-mode.ts).
+ *   v1.4.0 — 2026-08-22 — proactiveGuidanceEnabled (services/mcp/proactive-mode.ts).
  *   v1.3.0 — 2026-08-21 — SocialLoginConfig mixed in (config-types-social-login.ts): the Google,
  *     Casdoor and Entra sign-in blocks moved verbatim when the Entra tenant allowlist took this
  *     file over the 800-line ceiling again.
@@ -274,7 +274,7 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
   testMode: boolean;
   anonymousMode: boolean;
   /** Diagnostics: when true, storage calls are timed+counted per request that opts in with ?trace=1
-   *  (env AIMEAT_PERF_TRACE=true). Off by default; safe-off posture flag. See services/perf-trace.ts. */
+   *  (env AIMEAT_PERF_TRACE=true). Off by default; safe-off posture flag. See services/telemetry/perf-trace.ts. */
   perfTrace: boolean;
   /** Security posture: `local` (localhost-flexible) or `public` (hardened). Sets safe DEFAULTS for
    *  the egress + AI-allowlist knobs below; any explicit AIMEAT_* var overrides. Resolved from

@@ -74,9 +74,9 @@
  *     above. The branch decision moved unchanged to ai-tool-branch.ts (max-file-lines).
  *   v1.7.0 — 2026-09-29 — `mcp.install.app` on Claude Code, Cursor and VS Code: the desktop app,
  *     which attaches those three in one click with no terminal and no file. The offer and its
- *     fixed download addresses live in services/desktop-app-offer.ts.
+ *     fixed download addresses live in services/ai/internal/desktop-app-offer.ts.
  *   v1.6.1 — 2026-09-18 — The model names in the three setup notes come from
- *     services/model-recommendation.ts, which also carries the "verified" date below.
+ *     services/ai/model-recommendation.ts, which also carries the "verified" date below.
  *   v1.6.0 — 2026-09-18 — A name two apps share (Gemini, Microsoft Copilot) raises ONE question,
  *     `which-variant`, and the person's answer decides: the Gemini app goes to B, Gemini CLI to A.
  *     Neither name was known before, so such a person lost one attempt down the MCP road before
@@ -112,9 +112,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import { stripTrailingSlashes } from '../../utils/url-validator.js';
-import { MODEL_RECOMMENDATION as MODEL } from '../model-recommendation.js';
+import { MODEL_RECOMMENDATION as MODEL } from './model-recommendation.js';
 import { MCP_INSTALL_SCRIPT_OS, mcpConfigFile, mcpInstallLink, mcpInstallScript, type McpInstallClientId } from '../mcp/install.js';
-import { desktopAppOffer, type DesktopAppOffer } from '../desktop-app-offer.js';
+import { desktopAppOffer, type DesktopAppOffer } from './internal/desktop-app-offer.js';
 import { TOOL_SETUP_ES } from './internal/tool-setup.es.js';
 
 export interface AiToolParam {
@@ -151,7 +151,7 @@ export interface AiToolInstall {
      * client that has a one-line command and no install link (Claude Code). Absent for the rest.
      */
     scripts?: { os: 'windows' | 'mac'; label: string; url: string; filename: string; note: string }[];
-    /** The desktop app, which attaches this tool in one click (services/desktop-app-offer.ts). */
+    /** The desktop app, which attaches this tool in one click (services/ai/internal/desktop-app-offer.ts). */
     app?: DesktopAppOffer;
 }
 

@@ -38,7 +38,7 @@ import { recordSections } from '../../src/services/owner-export/internal/erased-
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { deactivateOwner, reactivateOwner } from '../../src/services/owner/lifecycle.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { hasIdentityProviderLink, hasStrongWayIn } from '../../src/services/sign-in-policy.js';
+import { hasIdentityProviderLink, hasStrongWayIn } from '../../src/services/sign-in/sign-in-policy.js';
 
 const V = 'aimeat-account-visited';
 let w: MoveWorld;

@@ -72,7 +72,7 @@ import type { AimeatConfig } from '../../config.js';
 import { localAccountName, ownerGhiiOf, currentNodeId } from '../../utils/gaii.js';
 import { callerFromAuth } from '../caller-context.js';
 import { logger } from '../../utils/logger.js';
-import { auditDataAccess } from '../consent.js';
+import { auditDataAccess } from '../consent/consent.js';
 import { descriptorKey, PACKAGE_NAME_RE, bare, type Descriptor } from '../datapackage/contract.js';
 import { trustedPackageOf } from '../datapackage/audience-record.js';
 import { edmName } from '../datapackage/odata.js';

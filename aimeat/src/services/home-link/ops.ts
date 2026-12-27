@@ -52,7 +52,7 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 
 export const HOME_COMPUTER_NOTICE = 'home_computer_joined';
 const WALLET_PAGE = '/v1/profile#dataWallet';
-/** A node id as a federation reads one (services/setup-env.ts). */
+/** A node id as a federation reads one (services/node/setup-env.ts). */
 const NODE_ID_RE = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
 
 /** The account behind the caller, or the refusal: a visitor, an app and nobody have no home computers. */

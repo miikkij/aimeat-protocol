@@ -10,7 +10,7 @@
  *   default) is deleted, whoever it belongs to. 0 keeps every line. The capability's own counters
  *   (calls, errors, average time) are on its record and stay as they are.
  * @structure runCapabilityLogPrune(config, storage)
- * @usage registered as the `capability-log-prune` core handler (services/core-jobs.ts)
+ * @usage registered as the `capability-log-prune` core handler (services/core-jobs/core-jobs.ts)
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33, F-c9e676a2bc).
  */

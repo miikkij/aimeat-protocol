@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.9.0 (commit 612d2e2ac) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 2018636ff) on 2026-12-27. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -136,7 +136,7 @@ The steps:
 - The JSON account export and the memory export have no MCP tool; the ZIP account export (`aimeat_account_export`), organism exports and data package exports do.
 - Moving to another AIMEAT node is an export there and an import here, by hand; an organism import does not restore membership or the board.
 - The node's own backup restores into AIMEAT; the format another system reads is the database itself.
-- Records already replicated to federation peers are retracted by request. After a node restart a retraction can be missed until the peer's own lifetime for such copies ends (168 hours after the copy last arrived there; `aimeat/src/services/memory/replication.ts`, `aimeat/src/services/federation/replica-life.ts`, `aimeat/src/services/cache-cleanup.ts`). A peer under another operator decides whether it deletes, and a closed node sends no retraction.
+- Records already replicated to federation peers are retracted by request. After a node restart a retraction can be missed until the peer's own lifetime for such copies ends (168 hours after the copy last arrived there; `aimeat/src/services/memory/replication.ts`, `aimeat/src/services/federation/replica-life.ts`, `aimeat/src/services/federation-sync/cache-cleanup.ts`). A peer under another operator decides whether it deletes, and a closed node sends no retraction.
 - Backups keep erased and deleted data until they expire; the node cannot reach them.
 - The organism export over MCP is size-capped; large organisms need the REST or UI download.
 

@@ -9,7 +9,7 @@
  *   IN THE AGENT'S OWN LIST, NOT AT THE DOOR. A token is the ceiling of what its holder may do and the
  *   agent record narrows it (auth/effective-scopes.ts): a door never widens a permission. So a word
  *   given here is written into each agent's `defaultScopes`, as the store place's default is
- *   (services/place-agent-scopes.ts), and the agent's live connector is told to fetch a fresh token.
+ *   (services/agent/place-agent-scopes.ts), and the agent's live connector is told to fetch a fresh token.
  *   Every door then sees an ordinary held word, and nothing else in the node changes.
  *
  *   GIVEN ONCE, TAKEN BACK BY THE SETTING. `given` remembers, per agent, the words this setting put on

@@ -10,7 +10,7 @@
  * @usage announceScopes(updated.gaii);
  * @version-history
  *   2026-11-05 — widenAndAnnounce is removed: a token mint adds no word, and the store place's default is given
- *     and announced by services/place-agent-scopes.ts (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
+ *     and announced by services/agent/place-agent-scopes.ts (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   v1.1.0 — 2026-11-02 — widenAndAnnounce: a store place's default, announced when it adds a word.

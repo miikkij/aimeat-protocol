@@ -46,7 +46,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { isOperatorCaller, operatorOverride } from '../operator/override.js';
-import { generateDownloadToken, verifyDownloadToken } from '../download-token.js';
+import { generateDownloadToken, verifyDownloadToken } from '../stored-files/download-token.js';
 import { UNCHANGED } from '../record-cas.js';
 import { EXPORT_PARTS, DEFAULT_PARTS, PART_WHAT, exportPrincipals, measureExport, partsOf, type ExportPartId } from './parts.js';
 import { changeExportJob, claimExportJob, dequeue, enqueue, placeInTurn, readExportJob, readQueue, slotOfJobId, JOB_ID_PATTERN, type ExportJob } from './job-store.js';

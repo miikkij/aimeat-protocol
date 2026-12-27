@@ -42,7 +42,7 @@
  *   published, so they give such a forger nothing to start from, and they keep verifying.
  *
  *   WHAT IS NOT HERE. Tokens that someone outside the node verifies with the node's published key keep
- *   the node key: a verifiable credential (services/vc-issuer.ts), the dataspace identity token
+ *   the node key: a verifiable credential (services/credentials/vc-issuer.ts), the dataspace identity token
  *   (services/dataspace/identity.ts) and its published JWK (routes/dsp/index.ts), and the signed agent
  *   card (routes/agents-v2/card.ts). A derived key would not verify there. Federation messages are
  *   signed with the node key through auth/keypair.ts, for the same reason.

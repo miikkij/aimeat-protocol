@@ -50,7 +50,7 @@ import { ZipArchive } from 'archiver';
 import yauzl from 'yauzl';
 import YAML from 'yaml';
 import type { PackageRecord, PackageComponentType } from '../../../storage/interface.js';
-import { isUnsafeName, isSymlinkEntry } from '../../safe-zip.js';
+import { isUnsafeName, isSymlinkEntry } from '../../compression/safe-zip.js';
 import { openEntryStream } from '../../compression/inflate-step.js';
 import { yamlErrorText } from '../../extension/manifest.js';
 import { expectsOf, hasExpects, type PackageExpects } from './package-expects.js';

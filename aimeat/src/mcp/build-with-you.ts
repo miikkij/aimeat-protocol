@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: MIT
  * @description The node MCP surface for "build it with you": aimeat_build_request_submit,
  *   aimeat_build_request_status and aimeat_trail_list. Each calls the function the REST route calls
- *   (services/builder/with-you.ts, services/place-trail.ts), so who may do what exists once. Nothing is
+ *   (services/builder/with-you.ts, services/activity/place-trail.ts), so who may do what exists once. Nothing is
  *   decided in this file.
  * @structure registerBuildWithYouTools(mcp, storage, config, caller)
  * @usage registerBuildWithYouTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
  *   v1.2.0 — 2026-12-05 — aimeat_trail_list with `export` starts, reads or cancels the approvals
  *     package of the account or of an organism (services/approvals-export/ops.ts).
- *   v1.1.0 — 2026-11-26 — aimeat_trail_list takes actor, app and summary (services/place-trail.ts).
+ *   v1.1.0 — 2026-11-26 — aimeat_trail_list takes actor, app and summary (services/activity/place-trail.ts).
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi").
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -24,7 +24,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { withCaughtError } from './tool-fault.js';
 import { BuildError, readOp, submitOp } from '../services/builder/with-you.js';
-import { readOwnTrail, TrailError } from '../services/place-trail.js';
+import { readOwnTrail, TrailError } from '../services/activity/place-trail.js';
 import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget } from '../services/approvals-export/ops.js';
 
 export function registerBuildWithYouTools(mcp: McpServer, storage: Storage, config: AimeatConfig, caller: () => CallerContext): void {

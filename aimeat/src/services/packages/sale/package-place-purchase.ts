@@ -95,7 +95,7 @@ import { testRailRefusal } from '../../../commerce/seller-money-mode.js';
 import { settleSessionlessSale } from '../../../commerce/session-service.js';
 import { AccountGoneError } from '../../account/late-write.js';
 import { isMoneyCurrency, percentFee } from '../../../commerce/money.js';
-import { commerceFeePercent } from '../../marketplace-fee.js';
+import { commerceFeePercent } from '../../morsel/marketplace-fee.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { priceSale, carryOutSale, readOfferAsSeller, saleTitle, type Deps } from './package-sale-checkout.js';

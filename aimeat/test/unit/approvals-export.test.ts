@@ -15,7 +15,7 @@
  *     row is stored once, a full record continues in the next part, and an old month is dropped;
  *   - the two sources the E2E suite does not write (reviews of AI decisions, answers to workflow
  *     questions): their rows for one account and for the whole node, which reads no list of accounts;
- *   - a node statement (services/attestation.ts createNodeAttestation): it verifies, and it does not
+ *   - a node statement (services/attestation/attestation.ts createNodeAttestation): it verifies, and it does not
  *     verify with its payload altered, with its seal taken from another node, or without its seal.
  * @usage cd aimeat && pnpm exec vitest run test/unit/approvals-export.test.ts
  * @version-history
@@ -34,7 +34,7 @@ import { collectApprovalRows } from '../../src/services/approvals-export/interna
 import {
   BYTES_PER_RECORD, ROWS_PER_RECORD, archivePrefix, archiveTrimmedDecisions, dropExpiredArchive, readDecisionArchive,
 } from '../../src/services/workspace/operations/decision-archive.js';
-import { createNodeAttestation, verifyAttestation, type AttestationRecord } from '../../src/services/attestation.js';
+import { createNodeAttestation, verifyAttestation, type AttestationRecord } from '../../src/services/attestation/attestation.js';
 
 const row = (at: string, ref: string, over: Partial<ApprovalRow> = {}): ApprovalRow => ({
   at, source: 'organism-approvals', verdict: 'approved', kind: 'data-egress', decided_by: 'alice@node', decided_by_kind: 'person',

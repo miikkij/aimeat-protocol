@@ -187,7 +187,7 @@ const DELEGATES: Record<string, string> = {
     'src/mcp/agent-capabilities.ts': "services/agent/profile-write.ts, which emits 'agent-capabilities'",
     'src/mcp/agent-management.ts': "services/agent/profile-write.ts, which emits 'agents'",
     'src/mcp/appdev-pitfalls.ts': "services/memory/write.ts and services/appdev/kb.ts, both emitting 'memory'",
-    'src/mcp/appdev-proofs.ts': "services/contribution-proofs.ts, which writes through "
+    'src/mcp/appdev-proofs.ts': "services/component/contribution-proofs.ts, which writes through "
         + "services/memory/write.ts and emits 'memory' there. No REST twin exists for this one: the "
         + 'proof is attached from the appdev tool surface only.',
     'src/mcp/apps.ts': "services/app/publish.ts and services/app/lifecycle.ts, both emitting 'apps'",
@@ -212,7 +212,7 @@ const DELEGATES: Record<string, string> = {
     'src/mcp/extensions.ts': "services/extension/lifecycle.ts, which emits 'extensions'",
     'src/mcp/knowledge.ts': "services/knowledge/package-entry.ts, which emits 'knowledge'",
     'src/mcp/organisms-name-invites.ts': "services/invitations.ts, which emits 'organisms' and 'notifications'",
-    'src/mcp/sharing-groups.ts': "services/sharing-group-members.ts, which emits 'groups'",
+    'src/mcp/sharing-groups.ts': "services/sharing-groups/sharing-group-members.ts, which emits 'groups'",
 
     'src/mcp/workspace-create.ts': 'writeRecord() from mcp/workspaces.ts, which emits organisms',
     'src/mcp/apps-fork.ts': 'emits apps itself',
@@ -224,10 +224,10 @@ const DELEGATES: Record<string, string> = {
     'src/mcp/agent-messages.ts': "services/agent/message-send.ts, which emits 'agent-messages' scoped to the owner",
     'src/mcp/agent-tasks.ts': "services/agent/task-write.ts (create, event, plan and todo) and "
         + "services/agent/task-fanout.ts (completion and failure), both emitting 'agent-tasks' scoped to the owner",
-    'src/mcp/agent-telemetry.ts': "services/telemetry-buffer.ts ('agents') and usage-metering.ts ('agent-usage')",
+    'src/mcp/agent-telemetry.ts': "services/activity/telemetry-buffer.ts ('agents') and usage-metering.ts ('agent-usage')",
     'src/mcp/core.ts': "services/work/lifecycle.ts ('work' on accept and deliver), routes/work.ts "
         + "createWorkItem ('work'), services/memory/write.ts ('memory') and services/boards/post.ts ('boards')",
-    'src/mcp/core-admin.ts': "services/morsel.ts mintMorsels, which emits 'config' and 'wallet'",
+    'src/mcp/core-admin.ts': "services/morsel/morsel.ts mintMorsels, which emits 'config' and 'wallet'",
     'src/mcp/core-storage.ts': "services/stored-files/write.ts, which emits 'files' and 'memory'",
     'src/mcp/classification.ts': "services/classification/labels.ts, whose setLabel and reviewLabel "
         + "emit 'classification' on every label row they store, and services/classification/policy-admin.ts, "

@@ -1,6 +1,6 @@
 /**
  * @file sign-in-policy.test.ts
- * @description The operator's sign-in policy (services/sign-in-policy.ts) where the E2E suite
+ * @description The operator's sign-in policy (services/sign-in/sign-in-policy.ts) where the E2E suite
  *   (test/e2e-sign-in-policy.ts) cannot reach: the setup token's expiry, which needs time to move;
  *   the emailed sign-in link, which needs the plain link the mail would carry; and the rules
  *   themselves, value by value.
@@ -31,15 +31,15 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import { issueLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
-import { setupTotp, totpConfigOf } from '../../src/services/totp.js';
+import { setupTotp, totpConfigOf } from '../../src/services/sign-in/totp.js';
 import { registerLoginLinkOpenRoute } from '../../src/routes/ghii/login-link-open.js';
 import { registerLoginTwoStepRoutes } from '../../src/routes/ghii/login-two-step.js';
-import { issueSetupToken, readSetupTicket, spendSetupTicket, SETUP_TOKEN_TYPE } from '../../src/services/two-step-setup.js';
+import { issueSetupToken, readSetupTicket, spendSetupTicket, SETUP_TOKEN_TYPE } from '../../src/services/sign-in/two-step-setup.js';
 import {
   passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal,
   twoStepCovers, hasIdentityProviderLink, TWO_STEP_REQUIRED_PATH,
   TOTP_ENABLED_PATH, twoStepWithoutTotpRefusal, twoStepWithoutTotpWarning,
-} from '../../src/services/sign-in-policy.js';
+} from '../../src/services/sign-in/sign-in-policy.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 

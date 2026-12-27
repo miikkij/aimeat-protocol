@@ -42,7 +42,7 @@ const PORT = process.env.E2E_APP_SCOPE_ALLOWANCE_PORT ?? '28478';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 const SYSTEM = `system@${NODE_ID}`;
-/** The step's records (services/rest-scope-keep-working-migration.ts), written out so this suite runs
+/** The step's records (services/app/rest-scope-keep-working-migration.ts), written out so this suite runs
  *  on code without the step and fails there on its assertions. */
 const STEP_KEYS = ['migrations.rest-scope-gates-4-0-x.keep-working', 'migrations.rest-scope-gates-4-0-x.app-allowance'];
 /** With the record beside each while the step is unfinished (services/once-only-step.ts ruleSinceKey). */

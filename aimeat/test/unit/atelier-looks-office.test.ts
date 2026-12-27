@@ -17,7 +17,7 @@ import { BINDER_COLOURS } from '../../src/data/atelier-structures-office.js';
 import { LOOKS } from '../../src/services/app-ui/registry.js';
 import { validateUiLayout } from '../../src/services/app-ui/validate.js';
 import { unservedFirstFamily } from '../../src/services/app-ui/signature-tokens.js';
-import { ratio, runMatrix } from '../../src/services/atelier-contrast.js';
+import { ratio, runMatrix } from '../../src/services/atelier/atelier-contrast.js';
 import { deriveBrandTokens } from '../../src/services/design-book/internal/kit-brand.js';
 import { kitPreviewHtml, kitSnippet, validateKitBody } from '../../src/services/design-book/kit.js';
 import { DesignBookError } from '../../src/services/design-book/internal/errors.js';

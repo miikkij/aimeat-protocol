@@ -21,9 +21,9 @@ import { ALL_CONFIG_MAP, CONFIG_FIELDS } from '../../src/services/config/schema.
 import { ConfigProvenance, bindConfigProvenance } from '../../src/services/config/provenance.js';
 import { isSecretField } from '../../src/services/config/sealing.js';
 import { settingsOutOfRange } from '../../src/services/config/out-of-range.js';
-import { applyConsulValues } from '../../src/services/consul-config.js';
+import { applyConsulValues } from '../../src/services/config/consul-config.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
-import { buildSecurityOverview } from '../../src/services/security-overview.js';
+import { buildSecurityOverview } from '../../src/services/security/security-overview.js';
 
 function node(): { config: AimeatConfig; provenance: ConfigProvenance } {
   const config = structuredClone(loadConfig({ checkSettings: false }).config);

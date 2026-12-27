@@ -15,7 +15,7 @@
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { loadBodyContract, firstIssue } from '../../src/services/openapi-body-contract.js';
+import { loadBodyContract, firstIssue } from '../../src/services/node-docs/openapi-body-contract.js';
 import { AgentTaskEventSchema } from '../../src/models/agent-task-schemas.js';
 
 const contract = loadBodyContract();
@@ -77,7 +77,7 @@ const PROOF = { signature: 'sig', audience: 'node-b', sent_at: '2026-11-14T06:21
 
 describe('POST /v1/federation/catalogue-sync', () => {
     const v = validatorFor('POST', '/v1/federation/catalogue-sync');
-    // The body services/catalogue-sync.ts sends: since_timestamp is the sender's lastSyncAt, null
+    // The body services/federation-sync/catalogue-sync.ts sends: since_timestamp is the sender's lastSyncAt, null
     // until the first sync to that peer has succeeded.
     const actions = [{
         id: 'a1', provider_gaii: 'bot#alice@node-a', display_name: 'Summarise', description: 'd', category: 'text',

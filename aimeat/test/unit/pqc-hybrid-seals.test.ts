@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Hybrid Ed25519 + ML-DSA-65 signatures on the two kinds of proof that must still prove
  *   something in ten years: the docsign seal (services/docsign/statement.ts) and the identity
- *   credential (services/vc-issuer.ts).
+ *   credential (services/credentials/vc-issuer.ts).
  *
  *   WHAT THIS PINS (decision of 2026-12-03, "A post-quantum signature is Ed25519 and ML-DSA-65 side
  *   by side, both must verify").
@@ -22,7 +22,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaJws, mlDsaSign } from '../../src/auth/node-pq-key.js';
 import { canonicalJson, sealStatement, verifySeal, type SealedStatement } from '../../src/services/docsign/statement.js';
 import { verifyRecordSignatures } from '../../src/services/docsign/internal/verify-signatures.js';
-import { createVcIssuerService } from '../../src/services/vc-issuer.js';
+import { createVcIssuerService } from '../../src/services/credentials/vc-issuer.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 

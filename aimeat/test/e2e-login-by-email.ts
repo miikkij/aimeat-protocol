@@ -29,7 +29,7 @@ const inviteeEmail = `lbe${stamp}@example.test`;
 const INVITE_CODE = 'SuperSecret99';
 const PASSWORD = 'Sekretissimo9';
 /** The durable password the node issues on a code account's FIRST sign-in (the bootstrap code is
- *  rotated away then, by design — see services/key-credentials.ts). Everything after phase 0 uses it. */
+ *  rotated away then, by design — see services/owner/key-credentials.ts). Everything after phase 0 uses it. */
 let livePassword = INVITE_CODE;
 
 const login = (username: string, password: string) =>

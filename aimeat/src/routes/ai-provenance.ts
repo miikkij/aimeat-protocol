@@ -101,7 +101,7 @@ import { callerOf } from '../middleware/caller.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { servedDisclosure } from '../services/ai/provenance-marks.js';
 import { publiclyResolvableWithShares, provenanceByHash } from '../services/share/provenance.js';
-import { prefersHtmlPage } from '../services/markdown-negotiation.js';
+import { prefersHtmlPage } from '../services/node-docs/markdown-negotiation.js';
 import { provenancePage, provenanceNotFoundPage } from '../services/ai/provenance-page.js';
 import { detectLocale } from '../i18n.js';
 import { embedProvenance, EmbedError } from '../services/provenance-embed/index.js';

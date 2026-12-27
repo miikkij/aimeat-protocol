@@ -1,7 +1,7 @@
 /**
  * @file e2e-anonymous-records-incident.ts
  * @description The start step that names what the shared anonymous agent wrote outside its namespace
- *   (services/anonymous-principal-records.ts), proven across three real boots of one database.
+ *   (services/incident/anonymous-principal-records.ts), proven across three real boots of one database.
  *
  *   WHY IT OWNS ITS SERVER. The step runs when the node starts and records that it ran, so the only
  *   honest test is a node that is stopped, given the data, and started again. It follows the runner's
@@ -36,7 +36,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { ownerSignIn, registerOwner, OWNER_PASSWORD } from './helpers/owner-login.js';
-import { ANONYMOUS_PRINCIPAL_RECORDS_KEY } from '../src/services/anonymous-principal-records.js';
+import { ANONYMOUS_PRINCIPAL_RECORDS_KEY } from '../src/services/incident/anonymous-principal-records.js';
 import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_ANON_RECORDS_PORT ?? '28458';
@@ -195,7 +195,7 @@ async function stepIncidents(token: string): Promise<any[]> {
         assert(n === 1, `expected the one incident after a second start, found ${n}`);
     });
 
-    // The operator acts on each record from the incident (services/incident-entries.ts).
+    // The operator acts on each record from the incident (services/incident/incident-entries.ts).
     const decide = (id: string, name: string, resolution: string, bearer = token) => json(`/v1/admin/security/incidents/${encodeURIComponent(id)}/resolve`, {
         method: 'POST', headers: { Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ name, resolution }),
     });

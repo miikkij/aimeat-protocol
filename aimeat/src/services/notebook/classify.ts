@@ -35,7 +35,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { stripCodeblock } from '../llm-strip.js';
+import { stripCodeblock } from '../ai/llm-strip.js';
 import { collectWorkspaceSummary } from '../structure/overview.js';
 import { organismsAdmitting } from '../place/agent-access.js';
 import type { ContentReader } from '../classification/reader.js';

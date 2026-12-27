@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-10-16 — Initial (HTML pages in workspaces).
  */
 import type { AimeatConfig } from '../../config.js';
-import { pageOriginOf } from '../html-page.js';
+import { pageOriginOf } from './html-page.js';
 import { generatePageFrameToken, type PageFrameClaims } from './frame-token.js';
 
 /** The frame address of one page, or null when this node has no page host. Ends in `/`, so the page's relative file names resolve under it. */

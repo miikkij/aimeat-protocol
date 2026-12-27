@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A hook binding saved on one process of a node reaches the node's other processes, in
  *   both directions: bound, and cleared again. Two running configs share one store, and the second
- *   reads it as services/bus-relay.ts makes it do on the first one's `config` event. A save that fails
+ *   reads it as services/process/bus-relay.ts makes it do on the first one's `config` event. A save that fails
  *   changes neither process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/hook-binding-other-process.test.ts
  * @version-history
@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createStoredConfigReload, type StoredConfigReload } from '../../src/services/config/reload.js';
-import { setHookActions } from '../../src/services/hooks-overview.js';
+import { setHookActions } from '../../src/services/hooks/hooks-overview.js';
 import { setHookWhenMissing, whenMissingOf } from '../../src/services/hooks/when-missing.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';

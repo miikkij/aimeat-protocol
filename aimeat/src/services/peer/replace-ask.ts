@@ -10,7 +10,7 @@
  *   take the id of an established peer that was offline for a moment, with its people's contacts.
  *   A plain invite stays the operator's way to bring back a rebuilt node under a new key, so the
  *   replacement is not refused: it waits as a pending peering request, the invite unused, and the
- *   operators are asked in plain words with Allow and Don't allow (services/approval-standard.ts).
+ *   operators are asked in plain words with Allow and Don't allow (services/permission/approval-standard.ts).
  *
  *   ALLOW uses the invite, removes the held peer and admits the presenting node at the invite's tier,
  *   as an invite admission does at once. DON'T ALLOW leaves the held peer and the invite as they were.
@@ -42,7 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { notify } from '../notify.js';
-import { approverGhiis, closeQuestion } from '../approval-standard.js';
+import { approverGhiis, closeQuestion } from '../permission/approval-standard.js';
 import { LINK_INVITE_GAII, allowLinkInviteAtKey, consumeLinkInviteAtKey, type LinkInviteRecord } from '../link-invites.js';
 import { deriveTierFlags, coerceTier, isHomePeer, staysPrivate } from '../federation/tiers.js';
 import { removePeer } from '../federation/peer-remove.js';

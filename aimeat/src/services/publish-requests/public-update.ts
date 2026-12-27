@@ -276,7 +276,7 @@ export async function holdFileUpdate(
 }
 
 /**
- * The scheduled sweep (the gate-expiry job, services/core-jobs.ts): a grouped request past its expiry
+ * The scheduled sweep (the gate-expiry job, services/core-jobs/core-jobs.ts): a grouped request past its expiry
  * is settled expired, which removes its held content and tells the one who asked, and a held file
  * whose request is gone or decided is removed (public-update-content.ts).
  */

@@ -68,7 +68,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { encrypt, getEncryptionKey } from '../encryption.js';
-import { updatePrivateRecord } from '../private-record.js';
+import { updatePrivateRecord } from '../record/private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { parseGAII, isValidAgentName } from '../../utils/gaii.js';
@@ -180,7 +180,7 @@ export async function writeAgentKey(
     }
   }
 
-  // Merged into the record as stored, on its version (services/private-record.ts), so a key and an
+  // Merged into the record as stored, on its version (services/record/private-record.ts), so a key and an
   // environment name set at the same moment both persist. A record left with neither is emptied on
   // its version and then removed, unless another write gave it one of the two meanwhile.
   let hadKey = false;
@@ -348,7 +348,7 @@ export async function writeAgentCap(storage: Storage, ownerGhii: string, agent: 
   if (dailyUsd !== null && (typeof dailyUsd !== 'number' || !Number.isFinite(dailyUsd) || dailyUsd < 0 || dailyUsd > 10_000)) {
     throw new AgentAiKeyError('INVALID_BODY', 400, 'daily_usd is a number from 0 to 10000, or null for no cap of its own.');
   }
-  // Merged into the owner's AI settings as stored, on the record's version (services/private-record.ts):
+  // Merged into the owner's AI settings as stored, on the record's version (services/record/private-record.ts):
   // the budget, the model routing and every other agent's cap are fields of the same record.
   await updatePrivateRecord(storage, ownerGhii, SETTINGS_RECORD, (cur) => {
     const prefs = { ...(cur ?? {}) };

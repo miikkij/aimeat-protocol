@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A lost event between two processes of one node no longer keeps a removed federation
- *   peer or a closed internet opening in force (services/bus-relay.ts RegistryVersions, resync;
+ *   peer or a closed internet opening in force (services/process/bus-relay.ts RegistryVersions, resync;
  *   secaudit2026nov08 round 14, registry-reload/no-resync-after-lost-notify). An in-memory wire joins
  *   process A and process B; its send fails once, as a NOTIFY through a broken pool does, so B never
  *   hears A's change. With the registry marks B finds the moved mark at its next resync and reads the
@@ -13,7 +13,7 @@
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08 round 14).
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { createBusRelay, storedRegistryVersions, type BusRelay, type RegistryVersions } from '../../src/services/bus-relay.js';
+import { createBusRelay, storedRegistryVersions, type BusRelay, type RegistryVersions } from '../../src/services/process/bus-relay.js';
 import { addBusTransport, emitChange } from '../../src/services/event-bus.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 

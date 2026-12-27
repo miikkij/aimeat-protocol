@@ -62,7 +62,7 @@ import { getPaymentHandler, listPaymentHandlers, LEGACY_MORSEL_HANDLER_ID, Retur
 import { chargePacing, pacingReceipt, type PacingCharge } from '../services/metered/settlement.js';
 import { insufficientMorselsMessage } from './pacing-pack.js';
 import { CommerceError } from './errors.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
+import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { checkoutSpendRefusal } from './app-checkout-reach.js';
 import { percentFee } from './money.js';
 import { logger } from '../utils/logger.js';

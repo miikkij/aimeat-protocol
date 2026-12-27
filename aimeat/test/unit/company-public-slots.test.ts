@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import { freeStarts, slotRefusal, parseStart, addDays } from '../../src/services/company-public/internal/slots.js';
 import { parseFactsInput, buildFactsValue, factsOfValue, factsAsText, CompanyPublicError, type CompanyFacts } from '../../src/services/company-public/facts.js';
 import { mergeSettings, DEFAULT_SETTINGS, bookingInfoOf } from '../../src/services/company-public/settings.js';
-import { calendarLib } from '../../src/services/calendar-lib.js';
+import { calendarLib } from '../../src/services/calendar/calendar-lib.js';
 import type { CompanyRecord } from '../../src/models/company-schemas.js';
 
 const company = { id: 'c1', slug: 'alice-salon', name: 'Alice Salon', ownerGhii: 'alice@test-node' } as CompanyRecord;

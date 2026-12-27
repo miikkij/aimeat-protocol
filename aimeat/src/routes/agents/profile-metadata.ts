@@ -5,7 +5,7 @@
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-25 — GET /v1/agents/:gaii answers last_seen null when the agent's owner hides their presence
- *     from the caller (services/presence.ts hiddenAgents).
+ *     from the caller (services/contact/presence.ts hiddenAgents).
  *   2026-12-25 — PATCH task-start-floor hands the caller to setAgentTaskStartFloor, which admits another of
  *     the owner's agents too (security review, item E1.5).
  *   2026-12-21 — GET /v1/agents/:name/engagements answers the agent itself for its own rows, with no
@@ -120,8 +120,8 @@ import { callerOf } from '../../middleware/caller.js';
 import { readOwnerAgentAccessOrMarker } from '../../services/agent/refusals.js';
 import { agentProfileNow } from '../../services/agent/profile-read.js';
 import { emitChange } from '../../services/event-bus.js';
-import { presence, presenceViewer } from '../../services/presence.js';
-import { markAgentSeen } from '../../services/telemetry-buffer.js';
+import { presence, presenceViewer } from '../../services/contact/presence.js';
+import { markAgentSeen } from '../../services/activity/telemetry-buffer.js';
 import { listByAgent as listEngagementsByAgent } from '../../services/workspace/engagements.js';
 import {
   setAgentTags, setAgentMode, setAgentConsoleUrl, setAgentRunMode, setAgentRuntimeSource, setAgentDescription,
@@ -227,7 +227,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
   // decision-4-0-0-siivouksen-23-avointa-p-t-st-suositusten-mukaan, item 11, which reverses the
   // earlier decision that an agent listing its owner's fleet is ordinary and needs no word. The word
   // is in defaultAgentScopes, and every agent and ecosystem app that existed was given it once
-  // (services/rest-scope-gates-migration.ts migrateAgentReadGrantOnce).
+  // (services/scope/rest-scope-gates-migration.ts migrateAgentReadGrantOnce).
   router.get('/v1/agents', requireAuth(), requireRestScope('agent:read'), async (req, res) => {
     // An APP principal also needs task:read here, and only an app principal does: the same
     // conditional refusal, on the same word, as GET /v1/agents/:name/tasks (agent-tasks/create-read.ts).

@@ -28,7 +28,7 @@ import { initSessionAuth } from '../../src/auth/middleware.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';
 import { deriveTierFlags } from '../../src/services/federation/tiers.js';
 import { audienceProof, federationPeerProofPin } from '../../src/services/signed-node-request.js';
-import { noteRelay } from '../../src/services/relay-claim-policy.js';
+import { noteRelay } from '../../src/services/federation/relay-claim-policy.js';
 import { completeJoin } from '../../src/services/federation/join.js';
 import { askPeerReplacement, decidePeerReplacement } from '../../src/services/peer/replace-ask.js';
 import { mintLinkInvite, peekInviteNetwork } from '../../src/services/link-invites.js';

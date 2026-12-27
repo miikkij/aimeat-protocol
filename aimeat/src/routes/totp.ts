@@ -19,16 +19,16 @@
  *   2026-12-03 — TOTP_NOT_SETUP names the Access and security page; it named "Profile → Security",
  *     a page that no longer exists.
  *   2026-10-25 —DELETE /v1/ghii/totp and POST /v1/ghii/totp/backup-codes check the code with the
- *     sign-in's TOTP lock (services/password-check.ts checkTotpManagementCode): a wrong code counts
+ *     sign-in's TOTP lock (services/sign-in/password-check.ts checkTotpManagementCode): a wrong code counts
  *     toward it and the lock answers 429 TOTP_LOCKED. They checked it with no count, so a held session
  *     could guess codes without limit (secaudit2026oct22, totp-code-check-without-lock-or-replay).
  *   v1.4.0 — 2026-10-09 — POST /v1/ghii/totp/setup answers 503 ENCRYPTION_NOT_CONFIGURED, storing
  *     nothing, on a node with no key to encrypt the secret with; it stored it in plain text (secrets
  *     audit 2026-10-09, S4).
- *   v1.3.1 — 2026-10-05 — The TOTP settings come from services/totp.ts totpConfigOf(), shared with the
- *     sign-in check (services/password-check.ts).
+ *   v1.3.1 — 2026-10-05 — The TOTP settings come from services/sign-in/totp.ts totpConfigOf(), shared with the
+ *     sign-in check (services/sign-in/password-check.ts).
  *   v1.3.0 — 2026-09-04 — Arming and removing the factor land on the person's own feed as account
- *     events. The operator reset that answers a lost phone lives in services/totp-recovery.ts,
+ *     events. The operator reset that answers a lost phone lives in services/sign-in/totp-recovery.ts,
  *     behind DELETE /v1/admin/owners/:name/totp.
  *   v1.2.0 — 2026-09-04 — Turning the factor off actually destroys the secret on BOTH backends. The
  *     disable route cleared with `undefined`, which postgres-kysely drops from the UPDATE, so on the
@@ -50,12 +50,12 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { recordAccountEvent } from '../services/account/events.js';
-import { eraseTotp } from '../services/totp-recovery.js';
+import { eraseTotp } from '../services/sign-in/totp-recovery.js';
 import {
   setupTotp, validateTotpCode, generateBackupCodes, totpConfigOf, TotpEncryptionUnavailableError,
-} from '../services/totp.js';
-import { checkTotpManagementCode } from '../services/password-check.js';
-import type { TotpConfig } from '../services/totp.js';
+} from '../services/sign-in/totp.js';
+import { checkTotpManagementCode } from '../services/sign-in/password-check.js';
+import type { TotpConfig } from '../services/sign-in/totp.js';
 import { SIGN_OUT_EVERYWHERE, signOutEverywhereAction } from './ghii/sign-out-offer.js';
 
 export function totpRouter(config: AimeatConfig, storage: Storage): Router {
@@ -182,7 +182,7 @@ export function totpRouter(config: AimeatConfig, storage: Storage): Router {
     const { code, backup_code } = req.body ?? {};
 
     // A code from the app or one backup code, with the sign-in's TOTP lock: a wrong one counts
-    // toward it (services/password-check.ts; secaudit2026oct22, totp-code-check-without-lock-or-replay).
+    // toward it (services/sign-in/password-check.ts; secaudit2026oct22, totp-code-check-without-lock-or-replay).
     const proof = await checkTotpManagementCode(storage, config, ghiiRecord, { code, backup_code },
       'A valid TOTP code or backup code is required to disable TOTP.');
     if (!proof.ok) {
@@ -190,7 +190,7 @@ export function totpRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    // What "gone" means is defined once, in services/totp-recovery.ts, because the operator's
+    // What "gone" means is defined once, in services/sign-in/totp-recovery.ts, because the operator's
     // no-code reset removes the same factor and a door that erased less would leave an account
     // somebody else can re-arm. It used to clear with `undefined` here, which postgres-kysely drops
     // from the UPDATE, so the secret survived a removal on the production backend.

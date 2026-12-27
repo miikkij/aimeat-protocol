@@ -46,7 +46,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
-import { DIRECT_WRITE_SCOPE } from '../fenced-space.js';
+import { DIRECT_WRITE_SCOPE } from '../place/fenced-space.js';
 import { companyFactsWriteRefusal, isCompanyFactsKey } from '../company/company-facts-key.js';
 import { functionListNote, listedRights } from './step-authority.js';
 import { saverAuthority } from './trigger-authority.js';

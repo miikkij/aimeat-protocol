@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What this process knows of the stored setting rows it runs with, and the order in which
- *   it saves one and reads them all. A save (services/config/apply.ts, services/hooks/stored-row.ts)
+ *   it saves one and reads them all. A save (services/config/apply.ts, services/hooks/internal/stored-row.ts)
  *   stores the row and then lets the running config take it, and a reload (services/config/reload.ts)
  *   reads the rows another process changed and applies them. The two never overlap: a reload that read
  *   the rows before a save and applied them after it took the older value back into use, and a save
@@ -15,7 +15,7 @@
  *   taken at its first reload.
  *
  *   EVERY WRITER TAKES A TURN: applyConfigChanges, with its check of what an AI may change and the checks its
- *   caller makes on the settings in use, resetConfigValue, the hook rows (services/hooks/stored-row.ts,
+ *   caller makes on the settings in use, resetConfigValue, the hook rows (services/hooks/internal/stored-row.ts,
  *   hooks-overview.ts), the pass that encrypts a row (at-rest-rows.ts) and the date of the old refresh cookie
  *   (services/owner/session.ts). `aimeat config import` runs in a process of its own and has no reload.
  * @structure inRowTurn(config, fn) · noteStoredRow(config, path, raw) · seenRows(config)

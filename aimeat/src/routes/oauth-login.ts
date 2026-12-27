@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Social login (sign-in) via external OIDC providers — Google, Casdoor, and Microsoft
  *   Entra ID. A single generic, config-gated sign-in path for HUMAN owners that reuses the shared
- *   OIDC relying-party client (src/services/oidc-client.ts) via the provider registry
- *   (src/services/oidc-providers.ts). For every configured provider the SAME three routes are
+ *   OIDC relying-party client (src/services/sign-in/oidc-client.ts) via the provider registry
+ *   (src/services/sign-in/oidc-providers.ts). For every configured provider the SAME three routes are
  *   registered — authorize → callback → finalize — differing only by the provider's URL segment,
  *   nonce type, claim mapping, and optional tenant gate. The ACCOUNT-MAPPING TREE (returning user →
  *   verified-email link → one-time username choice via the pending cookie) lives in
- *   src/services/external-login.ts, shared with the SAML organisation sign-in (BR-04).
+ *   src/services/sso/external-login.ts, shared with the SAML organisation sign-in (BR-04).
  * @structure oauthLoginRouter(config, storage, providers[]) registers, per provider `<id>`:
  *   GET /v1/ghii/login/<id> (authorize) + GET /v1/ghii/login/<id>/callback (exchange → map via
  *   mapExternalIdentity OR stash pending + redirect) + POST /v1/ghii/login/<id>/finalize
@@ -43,7 +43,7 @@
  *   v3.1.0 — 2026-09-24 — safeRedirectPath comes from utils/same-origin-path.ts, its one home, where
  *     it also refuses a backslash and a control character in the post-login address.
  *   v3.0.0 — 2026-08-23 — Pure extraction (BR-04): the mapping tree, pending-cookie machinery and
- *     finalize body moved to services/external-login.ts, shared with SAML. Behaviour-preserving
+ *     finalize body moved to services/sso/external-login.ts, shared with SAML. Behaviour-preserving
  *     for every OIDC provider. GET /v1/auth/providers additionally lists the LISTED SAML
  *     connections when SSO is enabled, and both callback and finalize answer ACCOUNT_DISABLED for
  *     a deactivated account.
@@ -60,14 +60,14 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { OidcProvider } from '../services/oidc-providers.js';
+import type { OidcProvider } from '../services/sign-in/oidc-providers.js';
 import { success, error } from '../middleware/envelope.js';
 import { signInRefusalOf } from '../services/owner/session.js';
 import {
   mapExternalIdentity, finalizeExternalSignup, establishForGhii,
   signPendingToken, readPendingSignup, setPendingCookie,
   normalizeUsername,
-} from '../services/external-login.js';
+} from '../services/sso/external-login.js';
 import { startLinkSecondFactor } from './ghii/login-link-second-factor.js';
 import { bindLoginRound, endLoginRound, loginRoundHeldBy } from '../middleware/login-round-binding.js';
 import { rateLimit } from '../middleware/rate-limit.js';
@@ -171,7 +171,7 @@ export function oauthLoginRouter(
         const emailVerified = mapped.emailVerified && !!mapped.email
           && (!p.emailLinkFence || p.emailLinkFence(mapped.email, mapped));
 
-        // The shared account-mapping tree (services/external-login.ts).
+        // The shared account-mapping tree (services/sso/external-login.ts).
         const result = await mapExternalIdentity(storage, config, {
           providerId: p.id,
           sub: mapped.sub,

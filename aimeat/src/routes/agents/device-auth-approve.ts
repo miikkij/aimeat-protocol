@@ -48,7 +48,7 @@
  *     adds the full default (secaudit2026nov02d round 13,
  *     place-agent-scopes/agent-approved-sibling-widened-at-first-mint).
  *   v1.4.0 — 2026-11-02 — On a store place an agent the owner approves in person gets the place's tools by
- *     default (services/place-agent-scopes.ts; Jouni 2.11 07.42); an agent approver still grants only
+ *     default (services/agent/place-agent-scopes.ts; Jouni 2.11 07.42); an agent approver still grants only
  *     what it holds.
  *   v1.3.0 — 2026-10-27 — A new agent under a name whose earlier agent left schedules or saved workflows
  *     tells the owner it takes them over (secaudit2026oct26, deleted-agent-authority-revived-by-same-name-agent).
@@ -67,7 +67,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, DeviceAuthorizationRecord } from '../../storage/interface.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { buildGAII } from '../../utils/gaii.js';
-import { executeHooks } from '../../services/hooks.js';
+import { executeHooks } from '../../services/hooks/hooks.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { issueJWT, generateSessionId } from '../../auth/jwt.js';
@@ -76,7 +76,7 @@ import { nodeContext } from '../../services/node/context.js';
 import { emitToolListChanged } from '../../services/resource-events.js';
 import { createDefaultSteps } from '../../models/agent-onboarding-schemas.js';
 import { createOnboardingTestTask } from '../../services/onboarding/test-task.js';
-import { detectPlatform } from '../../services/platform-detector.js';
+import { detectPlatform } from '../../services/agent/platform-detector.js';
 import { scopeIsCovered, SCOPES_OUTSIDE_WILDCARD, exceedsCeiling } from '../../utils/scope-coverage.js';
 import { recordAgentScopeRequest } from '../../services/agent/refusals.js';
 import { agentListingTags } from '../../services/content-defaults.js';
@@ -86,7 +86,7 @@ import { endAgentCredentials, newAgentKey } from '../../services/agent/credentia
 import { sealDeviceCredentials } from '../../services/agent/outbound-secrets.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
-import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
 import { managedScopeCeiling } from '../../services/sso/ema/scopes.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
@@ -135,7 +135,7 @@ export async function approveDeviceAuth(
   approverAgentScopes?: readonly string[],
   /**
    * An existing agent only. `takeover`: the request did not prove it is the agent coming back
-   * (services/device-return-proof.ts), so the approval records an account event. `endOtherSessions`:
+   * (services/sign-in/device-return-proof.ts), so the approval records an account event. `endOtherSessions`:
    * the owner chose to sign the agent's other sessions out, as a key rotation does, before the new
    * credential is issued.
    */
@@ -211,7 +211,7 @@ export async function approveDeviceAuth(
    * out for anyone.
    */
   // On a store place an agent the owner approves in person has the place's tools by default
-  // (services/place-agent-scopes.ts; Jouni 2.11 07.42). An agent approver grants only what it holds:
+  // (services/agent/place-agent-scopes.ts; Jouni 2.11 07.42). An agent approver grants only what it holds:
   // the place's words its own scopes cover, here, and the agent is marked as having had its default,
   // so its first token mint adds nothing beyond that bound (secaudit2026nov02d round 13).
   // Once per agent, so a re-approval does not undo what the owner took away since.

@@ -377,7 +377,7 @@ export interface FederationPeerRecord {
    *  turns `required` (3.20.0), and goes with the node-wide `optional` in 4.0.0. */
   relayClaim?: 'optional' | 'required' | null;
   /** When a relayed request from this peer last arrived with a claim this node verified. Written
-   *  at most every ten minutes (services/relay-claim-policy.ts). */
+   *  at most every ten minutes (services/federation/relay-claim-policy.ts). */
   lastClaimedRelayAt?: string | null;
   /** When a relayed request last arrived WITHOUT a claim, naming this peer. That name is typed by
    *  the sender, so this says a peer has not updated rather than proving it. At most every ten

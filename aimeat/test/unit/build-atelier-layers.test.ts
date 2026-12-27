@@ -18,7 +18,7 @@
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { MODEL_QUALITY_ADVICE } from '../../src/services/model-recommendation.js';
+import { MODEL_QUALITY_ADVICE } from '../../src/services/ai/model-recommendation.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';
 import { ATELIER_PARTS, atelierPiece, splitAtelierSpec, HARD_PART_CHARS } from '../../src/services/builder/atelier-layers.js';

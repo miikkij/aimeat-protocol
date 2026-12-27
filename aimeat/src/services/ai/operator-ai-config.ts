@@ -24,7 +24,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { mintConfirmToken, verifyConfirmToken, stateDigest, ConfirmTokenError } from '../operator/confirm.js';
 import { logger } from '../../utils/logger.js';
-import { resolveMcpWriteTarget } from '../write-target.js';
+import { resolveMcpWriteTarget } from '../record/write-target.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { recommendedModelsOf } from './policy-store.js';
@@ -92,7 +92,7 @@ export async function operatorAiConfig(
     const { storage, config } = deps;
     const { agentGaii } = caller;
     // This writes into the OWNER's namespace, and the platform decides that move in one place:
-    // services/write-target.ts. `openrouter.settings` is one of the keys the server itself reads and
+    // services/record/write-target.ts. `openrouter.settings` is one of the keys the server itself reads and
     // trusts (the URL a decrypted AI key is sent to lives in it), so writing it on the owner's behalf
     // costs the separate memory:write-reserved grant that sits outside every wildcard.
     // The owner in person writes their own record, as on POST /v1/ai/settings: the agent's checks

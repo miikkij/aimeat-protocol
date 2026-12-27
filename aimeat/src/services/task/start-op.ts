@@ -61,7 +61,7 @@ import { taskManageRefusal, MANAGE_TASK_SCOPES } from './internal/manage-rule.js
 import { siblingActRefusal } from '../agent/sibling-act.js';
 import { recordAgentAct } from '../agent/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
-import { recordTaskStarted } from '../activity-recorder.js';
+import { recordTaskStarted } from '../activity/activity-recorder.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { logger } from '../../utils/logger.js';

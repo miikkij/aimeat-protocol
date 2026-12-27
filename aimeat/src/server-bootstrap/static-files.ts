@@ -89,7 +89,7 @@
  *     nonce-based CSP blocked all its inline scripts and a direct hit on /spa.html booted to a
  *     blank page; now it behaves like the /, /v1/portal, /v1/admin SPA routes.
  *   v1.8.0 -- 2026-07-14 -- Serve /auth.md (workos.com/auth.md convention): agent-registration
- *     instructions for this node, built from config (services/auth-md.ts), text/markdown,
+ *     instructions for this node, built from config (services/node-docs/auth-md.ts), text/markdown,
  *     registered before express.static like robots.txt.
  *   v1.7.0 -- 2026-07-14 -- Serve /robots.txt with the Content Signals Policy directive
  *     (contentsignals.org), operator-overridable via AIMEAT_CONTENT_SIGNAL ('off' removes it).
@@ -115,12 +115,12 @@ import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
 import { serveSpa } from '../routes/portal.js';
 import { isCurrentAssetTag, BUILD_ID, PROCESS_BUILD_ID, resolvePublicFile } from '../routes/portal-spa.js';
-import { buildAuthMd } from '../services/auth-md.js';
+import { buildAuthMd } from '../services/node-docs/auth-md.js';
 import { resolveAssetDir } from './asset-dirs.js';
 import { localePartsHandler } from './locale-parts.js';
 import { appOriginServiceWorker, appOriginOfflineWorker } from '../utils/app-sw-source.js';
 import { appFrameHostScript, appFrameCoreScript } from '../utils/app-frame-assets.js';
-import { pageOriginOf } from '../services/html-page.js';
+import { pageOriginOf } from '../services/page/html-page.js';
 import { lacksImportMaps } from '../utils/old-webkit.js';
 import { stylesheetBundle } from '../utils/stylesheet-bundle.js';
 import { loadModuleBundles } from '../utils/module-bundle.js';

@@ -15,7 +15,7 @@
  *   refused, whoever appends it; a space that drops its oldest rows goes on when it gives up as much.
  *
  *   ONE ROW PER PERSON. A space that declares `onePerUser` names each person's row from the person,
- *   with a keyed hash (the node's pseudonym key, classification/pseudonymise.ts), so the unique index
+ *   with a keyed hash (the node's pseudonym key, classification/internal/pseudonymise.ts), so the unique index
  *   keeps one row per person under any race, and the row id tells a reader nothing about whose it is.
  *   `keep` higher or lower compares the new row's rank with the stored one and keeps the better.
  *

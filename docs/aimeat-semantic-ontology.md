@@ -201,7 +201,7 @@ AIMEAT does not restrict which ontologies can be used. The `@context` field acce
 
 ## 4. CSM Semantic Integration
 
-Community Service Manifests (CSMs) have an optional `semantic` block in their `service` definition (`CsmDefinition` in `aimeat/src/services/csm-parser.ts`):
+Community Service Manifests (CSMs) have an optional `semantic` block in their `service` definition (`CsmDefinition` in `aimeat/src/services/csm/csm-parser.ts`):
 
 ```typescript
 export interface CsmDefinition {
@@ -280,7 +280,7 @@ Some endpoints generate semantic annotations at response time even when the reco
 | `GET /v1/federation/genesis-peers` | `schema:ItemList` | `routes/federation-genesis.ts` |
 | `GET /v1/organisms/:id/reputation` | `schema:Rating` | `routes/federation-genesis.ts` |
 | `GET /v1/agents/:gaii` (`trust`) | `schema:Rating` | `routes/agents/profile-metadata.ts` |
-| `GET /v1/catalogue/directory` | `schema:Person` | `buildDirectorySemantic` in `services/directory.ts` |
+| `GET /v1/catalogue/directory` | `schema:Person` | `buildDirectorySemantic` in `services/catalogue/directory.ts` |
 
 ## 6. Usage Guidelines
 
@@ -363,9 +363,9 @@ The `passthrough()` on `SemanticAnnotationSchema` (`models/schemas.ts`) ensures 
 | `aimeat/src/storage/types/commerce.ts` | `ActionRecord`, `BoardRecord`, `BoardPostRecord` | Records with `semantic?: SemanticAnnotation` |
 | `aimeat/src/storage/types/organisms-federation.ts` | `OrganismRecord` | `semantic?: Record<string, unknown>` |
 | `aimeat/src/models/schemas.ts` | `SemanticAnnotationSchema` | Zod validation with the prefix check |
-| `aimeat/src/services/csm-parser.ts` | `CsmDefinition`, `validateCsm` | CSM `semantic` field, its parsing and its prefix check |
-| `aimeat/src/services/directory.ts` | `buildDirectorySemantic` | `schema:Person` on directory entries |
-| `aimeat/src/services/profile-schemas.ts` | `seedProfileSchemas` | Profile schema seeding (no semantic context yet) |
+| `aimeat/src/services/csm/csm-parser.ts` | `CsmDefinition`, `validateCsm` | CSM `semantic` field, its parsing and its prefix check |
+| `aimeat/src/services/catalogue/directory.ts` | `buildDirectorySemantic` | `schema:Person` on directory entries |
+| `aimeat/src/services/schema-lock/profile-schemas.ts` | `seedProfileSchemas` | Profile schema seeding (no semantic context yet) |
 | `aimeat/src/routes/schemas.ts` | `PUT /v1/memory/:key/schema`, `GET /v1/schemas` | `semantic_context` on write and read; `has_semantic` in the listing |
 | `aimeat/src/routes/actions.ts` | action routes | Action semantic passthrough |
 | `aimeat/src/routes/catalogue.ts` | catalogue routes | Catalogue semantic in responses |

@@ -49,11 +49,11 @@ import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { authRouter } from '../../src/routes/auth.js';
 import { authenticateUpgrade } from '../../src/auth/ws-upgrade.js';
 import { audienceRefusal, deliveryRefusal } from '../../src/services/signed-node-request.js';
-import { parsePeerRelayClaim } from '../../src/services/relay-claim-policy.js';
+import { parsePeerRelayClaim } from '../../src/services/federation/relay-claim-policy.js';
 import { relayGate } from '../../src/middleware/relay-gate.js';
 import { openrouterRouter } from '../../src/routes/openrouter.js';
 import { aiRouter } from '../../src/routes/ai.js';
-import { turnEntryFor } from '../../src/services/turn-credentials.js';
+import { turnEntryFor } from '../../src/services/realtime/turn-credentials.js';
 import { saveWorkflow } from '../../src/services/workflow/store.js';
 import { CONFIG_FIELDS } from '../../src/services/config/schema.js';
 

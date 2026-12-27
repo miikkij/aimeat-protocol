@@ -12,7 +12,7 @@
  *   workspace's creator or an organism admin for a workspace. A person in person changes it freely. An
  *   agent's change is itself held by the policy as a change of structure, and a change that loosens it
  *   (a higher level, an act taken off the list) always waits for a person: an AI does not widen its own
- *   room (services/gate-policy.ts loosensPolicy).
+ *   room (services/place/gate-policy.ts loosensPolicy).
  * @structure AgentPolicyInput · parseAgentPolicyInput · applyAgentPolicyInput · agentPolicyChangeHold ·
  *   setOrganismAgentPolicy
  * @usage
@@ -30,7 +30,7 @@
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { gatePolicyFromManifest, loosensPolicy, AGENT_RULE_MAX_CHARS, AGENT_RULES_MAX } from '../gate-policy.js';
+import { gatePolicyFromManifest, loosensPolicy, AGENT_RULE_MAX_CHARS, AGENT_RULES_MAX } from './gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
 import { agentActHold, actOfKey, decideAgentAct, readAgentPolicy, AGENT_ACTS, type AgentActCaller } from './agent-policy.js';
 import { lockReachesUnder } from '../schema-lock/reach.js';

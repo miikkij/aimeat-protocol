@@ -2,7 +2,7 @@
  * @file src/routes/settings-proactive.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The switch for proactive guidance (services/proactive-mode.ts).
+ * @description The switch for proactive guidance (services/mcp/proactive-mode.ts).
  *
  *   GET /v1/settings/proactive — whether this account's AIs are equipped to offer things.
  *   PUT /v1/settings/proactive — change it.
@@ -38,7 +38,7 @@ import { deny403 } from '../auth/deny.js';
 import { callerOf } from '../middleware/caller.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireOwnerSession } from './home/welcome-mat.js';
-import { readProactiveMode, servesProactiveRead, writeProactiveMode, type ProactiveMode } from '../services/proactive-mode.js';
+import { readProactiveMode, servesProactiveRead, writeProactiveMode, type ProactiveMode } from '../services/mcp/proactive-mode.js';
 
 /** One shape for both verbs, so a client never has to handle two. */
 function payload(mode: ProactiveMode) {

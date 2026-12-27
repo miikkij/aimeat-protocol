@@ -198,7 +198,7 @@ if (!moneyEnabled) {
   });
 
   // WHAT THE TOKEN IS BOUND TO. Single use was proved; the binding was not. consumeExtPayToken
-  // (services/ext-pay-token.ts) checks buyerOwner, ext and action, and this suite only ever spent the
+  // (services/extension-access/ext-pay-token.ts) checks buyerOwner, ext and action, and this suite only ever spent the
   // moneycall token on moneycall, as its own buyer. Delete that comparison and one 0.50 EUR checkout
   // settles any priced action of any extension, for anybody — with every test in this file green,
   // because none of them ever offers a token anywhere else.

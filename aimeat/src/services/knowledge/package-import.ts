@@ -47,7 +47,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, KnowledgeManifest } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { checkAudienceWrite } from '../audience-write.js';
+import { checkAudienceWrite } from '../publishing/audience-write.js';
 import {
   KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, packageAudienceOf, manifestRecordVisibility, entryRecordVisibility,
 } from './audience.js';
@@ -58,7 +58,7 @@ import { provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai/pro
 import { parseDeclaredProvenanceInput } from '../ai/provenance-input.js';
 import { RECORD_SHORT_TEXT } from '../../tool-catalog/ai-provenance-schema.js';
 import { logger } from '../../utils/logger.js';
-import { normalizeKnowledgeSharing } from '../toll-morsels-names.js';
+import { normalizeKnowledgeSharing } from '../morsel/toll-morsels-names.js';
 import { knowledgePublishAsk, fileKnowledgeAsk } from './publish-ask.js';
 import { closedNodeLevel, closedNodeWarnings } from '../closed-node-level.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
@@ -226,7 +226,7 @@ export async function importKnowledgePackage(
   }
 
   // An audience that names an organism is refused before anything is written when the writer is
-  // not in it: the package's own, and each entry's (services/audience-write.ts, plan V3.6).
+  // not in it: the package's own, and each entry's (services/publishing/audience-write.ts, plan V3.6).
   const named = [
     ...(manifest.sharing.audience !== undefined && !manifest.sharing.catalog_listed ? [manifest.sharing.audience] : []),
     ...manifest.entries.map(e => e.visibility).filter(v => v.startsWith('organism:')),

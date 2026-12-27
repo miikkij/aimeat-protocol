@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initNodeKeys, getNodeCryptoKeys } from '../../src/auth/jwt.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { initDraftTokenKeys, generateDraftToken } from '../../src/services/draft-token.js';
+import { initDraftTokenKeys, generateDraftToken } from '../../src/services/app/draft-token.js';
 import { decodeJwt } from 'jose';
 import {
     generateAppAccessToken, appAccessGranted, generatePageAccessToken, grantExpiresAt,

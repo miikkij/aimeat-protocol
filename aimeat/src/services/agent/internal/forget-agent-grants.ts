@@ -68,7 +68,7 @@ import { takeRemovedAgentOutOfGroups } from '../../conversation/group-manage.js'
 import { forgetAgentInGoals } from '../../goals/goals-agent-removed.js';
 import { forgetLivingSpender } from '../../living/pulse-spend.js';
 import { removeMcpGrantsOfGrantee } from '../../mcp-client/grants.js';
-import { forgetPlaceDefault } from '../../place-agent-scopes.js';
+import { forgetPlaceDefault } from '../place-agent-scopes.js';
 import { settleRequestsForRemovedAgent } from '../../publish-requests/store.js';
 import { forgetAgentStepConsents } from '../../workflow/team-consent.js';
 import { forgetAgentEngagements } from '../../workspace/engagements.js';

@@ -42,7 +42,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { updatePrivateRecord } from '../private-record.js';
+import { updatePrivateRecord } from '../record/private-record.js';
 import { mayOpenApp } from '../app/access.js';
 import { accountAppReader, hiddenFromReader } from '../app/read-gate.js';
 import {

@@ -5,7 +5,7 @@
  * @description Which push devices an account holds and which of them receive: the shape and the number
  *   of registrations, one endpoint for one account, and the two reasons a stored device receives
  *   nothing (the account is deactivated, or the agent that registered it is gone or may no longer
- *   manage push). services/push.ts sends to what receivingDevices() answers.
+ *   manage push). services/notifications/push.ts sends to what receivingDevices() answers.
  * @structure
  *   - MAX_PUSH_DEVICES, MAX_PUSH_ENDPOINT_CHARS, MAX_PUSH_KEY_CHARS
  *   - pushSubscriptionProblem(endpoint, keys): why a registration is refused, or null

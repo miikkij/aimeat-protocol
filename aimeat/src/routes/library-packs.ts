@@ -66,7 +66,7 @@ import { renderGuide, guideParts } from '../data/library-packs/guide.js';
 import { logger } from '../utils/logger.js';
 
 /** The public memory prefix the proof ledger lives under — packProofsKey() in
- *  services/contribution-proofs.ts builds the same string on the write side. */
+ *  services/component/contribution-proofs.ts builds the same string on the write side. */
 const PACK_PROOFS_PREFIX = 'libpack.proofs.';
 
 /** Known index categories a community pack may declare via labels.domain / tags. */
@@ -166,7 +166,7 @@ function communityPackDetail(ext: CortexExtensionRecord, baseUrl: string, nodeSh
  *  `libpack.proofs.{packId}` records of these packs (attached via aimeat_appdev_proof_attach).
  *
  *  The ledger belongs to the pack's owner: attachContributionProof writes it under that owner's
- *  GHII and refuses anybody else (services/contribution-proofs.ts:137). This read has to ask the
+ *  GHII and refuses anybody else (services/component/contribution-proofs.ts:137). This read has to ask the
  *  same question, because `libpack.proofs.*` is an ordinary public memory prefix any owner may
  *  write. Two things decide a record here, and neither is the value: the KEY names the pack, and
  *  the WRITER must be that pack's owner. Keying off `value.packId` let a stranger's record claim

@@ -72,16 +72,16 @@ async function main(): Promise<void> {
   const jwt = await import('../../../src/auth/jwt.js');
   await jwt.initNodeKeys(nodeKey.publicKey, nodeKey.privateKey);
   const { privateKey, publicKey } = jwt.getNodeCryptoKeys();
-  const download = await import('../../../src/services/download-token.js');
+  const download = await import('../../../src/services/stored-files/download-token.js');
   const upload = await import('../../../src/services/upload/token.js');
   const share = await import('../../../src/services/share/token.js');
-  const draft = await import('../../../src/services/draft-token.js');
+  const draft = await import('../../../src/services/app/draft-token.js');
   const confirm = await import('../../../src/services/operator/confirm.js');
   const party = await import('../../../src/services/parties/token.js');
   const pageFrame = await import('../../../src/services/page/frame-token.js');
   const preview = await import('../../../src/services/design-book/preview-token.js');
   const appAccess = await import('../../../src/services/app/access-token.js');
-  const external = await import('../../../src/services/external-login.js');
+  const external = await import('../../../src/services/sso/external-login.js');
   download.initDownloadTokenKeys(privateKey, publicKey);
   upload.initUploadTokenKeys(privateKey, publicKey);
   share.initShareTokenKeys(privateKey, publicKey);
@@ -140,7 +140,7 @@ async function main(): Promise<void> {
 
   // Random credentials kept as hashes: a personal access token and a refresh token.
   const { hashToken } = await import('../../../src/services/owner/session.js');
-  const { PAT_PREFIX } = await import('../../../src/services/access-token.js');
+  const { PAT_PREFIX } = await import('../../../src/services/owner/access-token.js');
   const pat = `${PAT_PREFIX}legacyfixture0000000000000000000000`;
   out.hashed = { pat, patHash: hashToken(pat), refresh: 'rt-legacy-fixture', refreshHash: hashToken('rt-legacy-fixture') };
 
@@ -148,7 +148,7 @@ async function main(): Promise<void> {
   const enc = await import('../../../src/services/encryption.js');
   const dataKey = Buffer.from(DATA_KEY_HEX, 'hex');
   const totpKey = Buffer.from(TOTP_KEY_HEX, 'hex');
-  const totp = await import('../../../src/services/totp.js');
+  const totp = await import('../../../src/services/sign-in/totp.js');
   const totpBoth = totp.totpConfigOf({ totpIssuer: 'AIMEAT', totpPeriod: 30, totpWindow: 1, totpBackupCodeCount: 2, totpSecretEncryptionKey: TOTP_KEY_HEX, encryptionKey: DATA_KEY_HEX });
   const totpOnly = totp.totpConfigOf({ totpIssuer: 'AIMEAT', totpPeriod: 30, totpWindow: 1, totpBackupCodeCount: 2, totpSecretEncryptionKey: TOTP_KEY_HEX, encryptionKey: null });
   const setupBoth = await totp.setupTotp(OWNER, totpBoth);

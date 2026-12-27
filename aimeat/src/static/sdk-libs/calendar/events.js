@@ -22,7 +22,7 @@
 import * as rruleModule from 'rrule';
 // The package is an ES module to the bundler and CommonJS to Node, which finds no named export in
 // it: the class is on the namespace in one and on its default in the other. Read from either, so
-// the node itself can import this file (services/calendar-feed.ts) as core.js says it can.
+// the node itself can import this file (services/calendar/calendar-feed.ts) as core.js says it can.
 const RRule = rruleModule.RRule ?? /** @type {any} */ (rruleModule).default.RRule;
 import { local, settle, wallAt, fromInstant, iso, wallMs, wallString, rangeMs } from './time.js';
 import { nearStart, untilTest, gapTest } from './near.js';

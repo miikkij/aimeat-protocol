@@ -139,7 +139,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../email.js';
-import { SlotPool, SlotAbortedError } from '../slot-pool.js';
+import { SlotPool, SlotAbortedError } from '../process/slot-pool.js';
 import { AiCompletionError } from '../ai/completion.js';
 import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { BudgetHeldError, inBudgetTurn, WORK_ENDED } from '../ai/budget-hold.js';

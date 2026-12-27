@@ -14,7 +14,7 @@
  *     - giveBack() makes the invitation pending again after a refusal or an error in the same request.
  *     - A process that ends between the two leaves a claim. After CLAIM_MS it is nobody's: the next
  *       accept takes it over, the preview reads the invitation as open, and the node's cleaning job
- *       returns it to pending (services/core-jobs.ts runInvitationExpiryJob). So a crash costs the
+ *       returns it to pending (services/core-jobs/core-jobs.ts runInvitationExpiryJob). So a crash costs the
  *       person a few minutes, never the invitation.
  * @structure CLAIM_MS · isLiveClaim(inv) · isAbandonedClaim(inv) · claimedBefore() · withdrawInvitation ·
  *   InvitationUse (take, finish, giveBack)

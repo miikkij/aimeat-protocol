@@ -14,7 +14,7 @@
  *   `sharing.morsel_price` and a capability's `cost.morsels`. The name is `toll_morsels`; the old name
  *   is still accepted with the Deprecation headers and counted, and MORSEL_PRICE_NAMES_REMOVED_IN
  *   refuses it (ruling decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll;
- *   services/toll-morsels-names.ts).
+ *   services/morsel/toll-morsels-names.ts).
  * @structure MORSEL_PRICE_FIELDS_REMOVED_IN · MORSEL_PRICE_NAMES_REMOVED_IN
  * @usage message: `price.morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: ...`
  * @version-history

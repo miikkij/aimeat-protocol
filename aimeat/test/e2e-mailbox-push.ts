@@ -21,7 +21,7 @@
  *   VAPID Authorization, and -- for the branches that matter -- what the node did NEXT with the
  *   subscription after the receiver answered 201, 410 or 500.
  *
- *   THE ONE ENDPOINT THAT IS NOT REAL. `services/mailbox-notification.ts` accepts only the five
+ *   THE ONE ENDPOINT THAT IS NOT REAL. `services/personal-node/mailbox-notification.ts` accepts only the five
  *   real push services (fcm, mozilla, windows, apple), so a personal-node subscription cannot point
  *   at this suite's receiver. It points at `e2e-nowhere.fcm.googleapis.com` instead: allowed by the
  *   `endsWith('.' + domain)` half of the allow-list, and a name that resolves nowhere, on or off
@@ -131,7 +131,7 @@ async function registerOwner(username: string): Promise<string> {
 /**
  * A real browser subscription: an uncompressed P-256 public point and sixteen random bytes, both
  * base64url. web-push derives the content encryption key from these, so a placeholder string is
- * rejected before a byte is sent and no branch of services/push.ts is reached.
+ * rejected before a byte is sent and no branch of services/notifications/push.ts is reached.
  */
 function browserKeys(): { p256dh: string; auth: string } {
     const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -392,7 +392,7 @@ async function run(): Promise<void> {
         assert(held.every(n => n.held === true), `both must still carry the held mark: ${short(held)}`);
     });
 
-    // ── Phase 2 ── services/push.ts and routes/push.ts, on owner A.
+    // ── Phase 2 ── services/notifications/push.ts and routes/push.ts, on owner A.
     console.log('\nPhase 2 — the owner web-push routes');
 
     await test('POST /v1/push/subscribe registers two devices, and the list shows both', async () => {
@@ -432,7 +432,7 @@ async function run(): Promise<void> {
         const gone = await rx!.waitForHit(gonePath);
         for (const [label, hit] of [['ok device', ok], ['gone device', gone]] as const) {
             assert(hit.method === 'POST', `${label}: method ${hit.method}`);
-            assert(hit.ttl === '86400', `${label}: services/push.ts asks for TTL 86400, got ${hit.ttl}`);
+            assert(hit.ttl === '86400', `${label}: services/notifications/push.ts asks for TTL 86400, got ${hit.ttl}`);
             // aes128gcm is RFC 8291, which is what web-push 3.x emits. Named exactly, so that a
             // library change back to the draft `aesgcm` encoding is a failure rather than a shrug.
             assert(hit.contentEncoding === 'aes128gcm',
@@ -470,7 +470,7 @@ async function run(): Promise<void> {
         assert(r.status === 404, `expected 404 for an owner with no subscription, got ${r.status}: ${short(r.body)}`);
     });
 
-    // ── Phase 3 ── services/mailbox-notification.ts, on owner A's personal node.
+    // ── Phase 3 ── services/personal-node/mailbox-notification.ts, on owner A's personal node.
     console.log('\nPhase 3 — the mailbox notification service');
 
     await test('the personal node is anchored, and its preferences start as the node defaults', async () => {

@@ -17,8 +17,8 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerAuth } from '../../src/services/caller-context.js';
 import { readOp, submitOp } from '../../src/services/builder/with-you.js';
-import { readOwnTrail } from '../../src/services/place-trail.js';
-import { turnEntryFor } from '../../src/services/turn-credentials.js';
+import { readOwnTrail } from '../../src/services/activity/place-trail.js';
+import { turnEntryFor } from '../../src/services/realtime/turn-credentials.js';
 
 const NODE = 'unit-anon-caller';
 const storage = new SqliteStorage(':memory:') as unknown as Storage;

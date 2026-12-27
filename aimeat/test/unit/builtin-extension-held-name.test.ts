@@ -2,7 +2,7 @@
  * @file test/unit/builtin-extension-held-name.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The built-in extension seeder (services/builtin-extension-seeder.ts) does not adopt a
+ * @description The built-in extension seeder (services/extension/builtin-extension-seeder.ts) does not adopt a
  *   record another account holds under a name the node ships. Such a record (an account installed
  *   under a name a later release ships) is left as it is, the shipped code is not written into it,
  *   and the operator is told with one security incident, as the bundled cortex seeder does
@@ -23,7 +23,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 });
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
-const { seedBuiltinExtensions } = await import('../../src/services/builtin-extension-seeder.js');
+const { seedBuiltinExtensions } = await import('../../src/services/extension/builtin-extension-seeder.js');
 const { BUILTIN_EXTENSIONS } = await import('../../src/data/builtin-extensions/index.js');
 const { SECURITY_INCIDENT_PREFIX } = await import('../../src/services/security-incident.js');
 const { loadConfig } = await import('../../src/config.js');

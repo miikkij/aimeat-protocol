@@ -31,7 +31,7 @@ import { parseDeclaredIntakeForms } from '../../src/services/app/intake-forms.js
 import { gameFrameFindings } from '../../src/services/app/internal/game-frame.js';
 import { handRolledFindings } from '../../src/services/app/hand-rolled.js';
 import { fingerprint } from '../../src/services/app/similarity.js';
-import { parseAppScopes } from '../../src/services/protected-resource.js';
+import { parseAppScopes } from '../../src/services/subdomain/protected-resource.js';
 import { parseAiPosture } from '../../src/services/app/ai-posture.js';
 import { lintAppHtmlForMobile } from '../../src/utils/app-mobile-lint.js';
 import { declaredLevel } from '../../src/services/app/internal/build-level-meta.js';

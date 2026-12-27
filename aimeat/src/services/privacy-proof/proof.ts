@@ -7,7 +7,7 @@
  *   read here; REST (routes/privacy-proof.ts) and the MCP tool aimeat_privacy_proof call these.
  *
  *   THE SIGNATURE IS THE NODE'S, AND THE RECORD IS AN ATTESTATION. makeProof hands the payload to
- *   createNodeAttestation (services/attestation.ts, kind `privacy-proof`): Ed25519 and ML-DSA-65
+ *   createNodeAttestation (services/attestation/attestation.ts, kind `privacy-proof`): Ed25519 and ML-DSA-65
  *   with the node's own keys, no new signing method. The record is public to whoever holds its id,
  *   at GET /v1/attestations/:id, which answers a browser with the page /v1/attestation-open and a
  *   program with the record and `verified`.
@@ -34,7 +34,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { createNodeAttestation, getAttestation, verifyAttestation } from '../attestation.js';
+import { createNodeAttestation, getAttestation, verifyAttestation } from '../attestation/attestation.js';
 import { CommerceError } from '../../commerce/errors.js';
 import { serviceRecords } from '../service-records.js';
 import { ownerFacts, PrivacyProofError, type PrivacyFacts } from './facts.js';

@@ -7,7 +7,7 @@
  *   only ever unsustainable for a human. Human review is the diagonal; this tool is the floor
  *   under it (TARGET-074).
  *
- *   THE ARITHMETIC LIVES IN src/services/atelier-contrast.ts NOW (extracted 2026-08-28 so the
+ *   THE ARITHMETIC LIVES IN src/services/atelier/atelier-contrast.ts NOW (extracted 2026-08-28 so the
  *   validator can prove a signature's colour override with the same matrix) — this file keeps
  *   the two jobs that belong beside the build: the DRIFT GATE (looks.css on disk must be exactly
  *   what the registry emits, or the matrix would be proving a stylesheet nobody ships) and the
@@ -16,11 +16,11 @@
  *   Exits non-zero on any failure, so it gates CI and the pre-commit hook.
  * @version-history
  *   v2.0.0 — 2026-08-28 — The maths, the parsers and the checks moved whole to
- *     src/services/atelier-contrast.ts (pure extraction); this file is the drift gate + report.
+ *     src/services/atelier/atelier-contrast.ts (pure extraction); this file is the drift gate + report.
  *   v1.0.0 — 2026-08-27 — Initial: the 70-combination matrix (TARGET-074 phase 1, slice 2).
  */
 import { readFileSync } from 'node:fs';
-import { loadAtelierSheets, runMatrix } from '../src/services/atelier-contrast.js';
+import { loadAtelierSheets, runMatrix } from '../src/services/atelier/atelier-contrast.js';
 
 // THE DRIFT GATE: the look stylesheet is generated from src/data/atelier-looks.ts, and the file
 // on disk must be exactly what the registry emits — otherwise the matrix would be proving a

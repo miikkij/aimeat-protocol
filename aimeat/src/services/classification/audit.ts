@@ -21,7 +21,7 @@
  *      count. The queue merges on that address as events arrive, so the queue stays small too, and
  *      storage adds the count to a row that an earlier flush already wrote.
  *   3. Rows older than the operator's retention are pruned by the core job that prunes the consent
- *      audit (services/core-jobs.ts). The retention is a number of days, or null to keep everything.
+ *      audit (services/core-jobs/core-jobs.ts). The retention is a number of days, or null to keep everything.
  *
  *   A reader of the log gets the stored rows and the not-yet-flushed ones together
  *   (listClassificationAuditMerged), so an event is visible at once rather than after the flush.

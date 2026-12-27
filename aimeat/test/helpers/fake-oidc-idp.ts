@@ -5,10 +5,10 @@
  * @description A real OpenID Connect provider over HTTPS for a node a suite starts itself, so the
  *   node's sign-in with Casdoor or Microsoft Entra runs its own code against the network: the
  *   discovery document, the token exchange, the ID token's signature and nonce
- *   (services/oidc-client.ts, openid-client).
+ *   (services/sign-in/oidc-client.ts, openid-client).
  *
  *   WHY HTTPS AND A PROXY. openid-client refuses an issuer over plain HTTP, and the Entra issuer is
- *   fixed to https://login.microsoftonline.com/<tenant>/v2.0 (services/oidc-providers.ts
+ *   fixed to https://login.microsoftonline.com/<tenant>/v2.0 (services/sign-in/oidc-providers.ts
  *   entraIssuerUrl). So the provider serves TLS with a certificate for `localhost` and for
  *   `login.microsoftonline.com`, signed by a CA made here; the node trusts that CA through
  *   NODE_EXTRA_CA_CERTS, and reaches login.microsoftonline.com through the HTTP CONNECT proxy this

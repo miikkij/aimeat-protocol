@@ -19,7 +19,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { organismKeysCarried } from '../group-shares-classification.js';
+import { organismKeysCarried } from '../classification/group-shares-classification.js';
 import { withoutHiddenToolManifests, type ManifestReader } from '../app/tools-manifest-reach.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
 

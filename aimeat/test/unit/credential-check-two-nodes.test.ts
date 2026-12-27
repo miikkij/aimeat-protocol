@@ -22,7 +22,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 vi.mock('../../src/services/stats.js', () => ({ getStats: () => null }));
-vi.mock('../../src/services/prometheus.js', () => ({ getPromMetrics: () => null }));
+vi.mock('../../src/services/telemetry/prometheus.js', () => ({ getPromMetrics: () => null }));
 vi.mock('../../src/utils/logger.js', async (importOriginal) => {
     const real = await importOriginal<Record<string, unknown>>();
     const quiet: unknown = new Proxy({}, { get: () => () => quiet });

@@ -224,7 +224,7 @@ export async function reportStrayAgentFacesOnce(
 }
 
 /**
- * The offered action of one entry of the incident (services/incident-entries.ts EntryActor). Looks
+ * The offered action of one entry of the incident (services/incident/incident-entries.ts EntryActor). Looks
  * again at that app's key, so it acts on today's facts, and moves each copy that is still stray to
  * its account's bin. Returns what it did, in one line.
  */

@@ -71,7 +71,7 @@
  *     those doors.
  *   v1.12.1 — 2026-09-26 — bareOwnerOf takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.13.0 — 2026-10-13 — updateWorkspaceMeta takes the session (`caller`) and compares the manifest
- *     before and after with fenceChangeRefusal (services/fenced-space.ts) before it writes anything:
+ *     before and after with fenceChangeRefusal (services/place/fenced-space.ts) before it writes anything:
  *     a change to the list of extensions of a space an app closed to agents, the removal of that
  *     object type, or a change of its namespace or backing is accepted from the account holder in
  *     person or from a session that covers `organism:direct`, and answers ACCESS_DENIED (403) to
@@ -129,7 +129,7 @@ import {
   isRowBackedSpace, findWorkspaceRegistration, pickWorkspaceMetaCopy, readWorkspaceMetaRecord, workspaceRegistrations,
   type WorkspaceManifest, type WorkspaceRegistryEntry,
 } from '../place/meta-read.js';
-import { fenceChangeRefusal, type FenceCaller } from '../fenced-space.js';
+import { fenceChangeRefusal, type FenceCaller } from '../place/fenced-space.js';
 import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../place/agent-policy-set.js';
 import { valueDigest } from '../place/manifest-change.js';
 import { isNodeReservedPart } from '../place/record-key.js';
@@ -144,7 +144,7 @@ export class WorkspaceMetaError extends Error {
   constructor(
     public code: 'WS_NOT_FOUND' | 'NOT_CREATOR' | 'NOTHING_TO_UPDATE' | 'INVALID_MANIFEST' | 'INVALID_APPS' | 'INVALID_RULE'
       // A change to the extensions of a space an app closed to agents, from a caller that may not
-      // make it (services/fenced-space.ts fenceChangeRefusal). The HTTP status is 403.
+      // make it (services/place/fenced-space.ts fenceChangeRefusal). The HTTP status is 403.
       | 'ACCESS_DENIED'
       // The manifest is at another version than the caller's expected_version. The HTTP status is 409.
       | 'VERSION_CONFLICT'
@@ -466,7 +466,7 @@ export interface UpdateWorkspaceOpts {
    * The session that asks: its identity, its roles and its scope words, as the token carries them.
    * Required, so no code path reaches the manifest write without it: a change to the list of
    * extensions of a space an app closed to agents is accepted only from the account holder in
-   * person or from a session that covers `organism:direct` (services/fenced-space.ts).
+   * person or from a session that covers `organism:direct` (services/place/fenced-space.ts).
    */
   caller: FenceCaller;
   name?: string;
@@ -557,7 +557,7 @@ export async function updateWorkspaceMeta(
   if (opts.expectedVersion !== undefined && expectedVersion === undefined) throw new WorkspaceMetaError('INVALID_MANIFEST', 'expected_version is the integer version of the manifest you read.');
   if (expectedVersion !== undefined && (manRec?.version ?? 0) !== expectedVersion) throw manifestVersionConflict(expectedVersion, manRec?.version ?? 0);
 
-  // THE LIST OF A FENCED SPACE IS PROTECTED (services/fenced-space.ts, ruled by the developer on
+  // THE LIST OF A FENCED SPACE IS PROTECTED (services/place/fenced-space.ts, ruled by the developer on
   // 2026-10-13). A full replacement that changes the `extensions` of a memory-backed space that
   // names some, removes that object type, or moves its namespace or backing is accepted from the
   // account holder in person or from a session that covers `organism:direct`, and from nobody

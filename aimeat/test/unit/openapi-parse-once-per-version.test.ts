@@ -34,14 +34,14 @@ function tmp(): string {
 
 describe('a node start reads openapi.yaml', () => {
   it('parses the YAML at most once, and not at all in the next process when the copy is kept', async () => {
-    const files = await import('../../src/services/openapi-file.js') as { defaultOpenApiCacheDir?: () => string | null };
+    const files = await import('../../src/services/node-docs/openapi-file.js') as { defaultOpenApiCacheDir?: () => string | null };
     // A fresh start: no copy of this version on disk yet.
     const cacheDir = files.defaultOpenApiCacheDir?.();
     if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
 
     vi.resetModules();
     parseCalls.n = 0;
-    const contract = await import('../../src/services/openapi-body-contract.js');
+    const contract = await import('../../src/services/node-docs/openapi-body-contract.js');
     const caps = await import('../../src/services/invoke/route-capabilities.js');
     expect(contract.sharedBodyContract()).not.toBeNull();
     expect(caps.listRouteCapabilities().length).toBeGreaterThan(100);
@@ -50,7 +50,7 @@ describe('a node start reads openapi.yaml', () => {
     // The next process: a fresh module registry, the same file, the copy on disk.
     vi.resetModules();
     parseCalls.n = 0;
-    const contract2 = await import('../../src/services/openapi-body-contract.js');
+    const contract2 = await import('../../src/services/node-docs/openapi-body-contract.js');
     const caps2 = await import('../../src/services/invoke/route-capabilities.js');
     const c2 = contract2.sharedBodyContract();
     expect(c2).not.toBeNull();
@@ -61,7 +61,7 @@ describe('a node start reads openapi.yaml', () => {
   }, 60_000);
 
   it('gives every reader the document a YAML parse of the file gives', async () => {
-    const { findOpenApiFile, openApiDocument } = await import('../../src/services/openapi-file.js');
+    const { findOpenApiFile, openApiDocument } = await import('../../src/services/node-docs/openapi-file.js');
     const real = await vi.importActual<typeof import('yaml')>('yaml');
     const path = findOpenApiFile()!;
     expect(openApiDocument(path)).toEqual(real.parse(readFileSync(path, 'utf-8')));
@@ -71,7 +71,7 @@ describe('a node start reads openapi.yaml', () => {
 describe('the JSON copy on disk', () => {
   it('is named by the content, so a changed file is parsed again, and only the newest copy stays', async () => {
     vi.resetModules();
-    const { openApiJson, openApiDocument } = await import('../../src/services/openapi-file.js');
+    const { openApiJson, openApiDocument } = await import('../../src/services/node-docs/openapi-file.js');
     const dir = tmp();
     const cacheDir = join(dir, 'cache');
     const file = join(dir, 'openapi.yaml');
@@ -92,7 +92,7 @@ describe('the JSON copy on disk', () => {
 
     // A fresh process with the second version: read from the copy, no parse.
     vi.resetModules();
-    const again = await import('../../src/services/openapi-file.js');
+    const again = await import('../../src/services/node-docs/openapi-file.js');
     parseCalls.n = 0;
     expect(again.openApiJson(file, cacheDir)).toBe(JSON.stringify({ openapi: '3.1.0', paths: { '/b': { post: {} } } }));
     expect(parseCalls.n).toBe(0);
@@ -101,7 +101,7 @@ describe('the JSON copy on disk', () => {
 
   it('is skipped where it cannot be written, and the answer stands', async () => {
     vi.resetModules();
-    const { openApiDocument } = await import('../../src/services/openapi-file.js');
+    const { openApiDocument } = await import('../../src/services/node-docs/openapi-file.js');
     const dir = tmp();
     const file = join(dir, 'openapi.yaml');
     writeFileSync(file, 'openapi: 3.1.0\n');
@@ -113,7 +113,7 @@ describe('the JSON copy on disk', () => {
 
   it('is never made from a file that is not valid YAML', async () => {
     vi.resetModules();
-    const { openApiDocument } = await import('../../src/services/openapi-file.js');
+    const { openApiDocument } = await import('../../src/services/node-docs/openapi-file.js');
     const dir = tmp();
     const cacheDir = join(dir, 'cache');
     const file = join(dir, 'openapi.yaml');

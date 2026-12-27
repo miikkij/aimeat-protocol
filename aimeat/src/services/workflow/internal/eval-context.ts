@@ -69,7 +69,7 @@ import { admitJudgeCall, noteJudgeCost, hasPaidRepetition } from './cost-guards.
 import { treeJudgeAnswered, rootOf } from './tree-ledger.js';
 import { buildTeamEvalCtx } from './team-data.js';
 import { runReader, hiddenStepInputError } from './run-reader.js';
-import { jsonObjectIn } from '../../llm-strip.js';
+import { jsonObjectIn } from '../../ai/llm-strip.js';
 import { heldRecords } from '../../content/risk-titles.js';
 import { AiInputHeldError } from '../../ai/inputs.js';
 

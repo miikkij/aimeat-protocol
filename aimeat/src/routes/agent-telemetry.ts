@@ -37,7 +37,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth } from '../auth/middleware.js';
-import { listTelemetryBuffered } from '../services/telemetry-buffer.js';
+import { listTelemetryBuffered } from '../services/activity/telemetry-buffer.js';
 import { appendAgentTelemetry } from '../services/agent/telemetry-append.js';
 import { isOwnerInPerson } from '../utils/gaii.js';
 import { agentFromPath } from './agents/agent-path.js';

@@ -31,12 +31,12 @@
  *     verifies, required once pinned (PQ_SIGNATURE_REQUIRED, PQ_SIGNATURE_INVALID; services/agent/internal/pq-assertion.ts).
  *   2026-11-05 — The minted scopes are the record's and nothing is added: a store place's default is given at
  *     approval and when the plan is set (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
- *   v1.4.0 — 2026-11-02 — The minted scopes carry a store place's default for agents (services/place-agent-scopes.ts).
+ *   v1.4.0 — 2026-11-02 — The minted scopes carry a store place's default for agents (services/agent/place-agent-scopes.ts).
  *   v1.3.0 — 2026-10-31 — The per-IP limit is the setting agentTokenRateLimitMax (default 600), not a fixed 60.
  *   v1.2.0 — 2026-10-11 — The two refusals of the key carry `details.reason: 'key_not_pinned'`. A
  *     connector whose agent had moved away could not tell them from a passing failure and minted
  *     again every 30 seconds for as long as it ran.
- *   v1.1.0 — 2026-09-01 — The single-use spend moved to services/assertion-spend.ts, unchanged in
+ *   v1.1.0 — 2026-09-01 — The single-use spend moved to services/request/assertion-spend.ts, unchanged in
  *     behaviour. It was the only implementation, the A2A door needed the same one, and a second
  *     copy of a hash-and-namespace is how two doors come to disagree about what has been spent.
  *   v1.0.0 — 2026-08-31 — Initial (Agent v2, V1).
@@ -48,7 +48,7 @@ import type { Storage } from '../../storage/interface.js';
 import { error } from '../../middleware/envelope.js';
 import { isValidGAII } from '../../utils/gaii.js';
 import { verifyCardJws, base64KeyToJwkX } from '../../services/agent/card.js';
-import { spendAssertion } from '../../services/assertion-spend.js';
+import { spendAssertion } from '../../services/request/assertion-spend.js';
 import { agentKeySignIn } from '../../services/agent/key-sign-in.js';
 import { issueJWT, generateSessionId, AccountDisabledError } from '../../auth/jwt.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -191,7 +191,7 @@ export function registerAgentV2TokenRoute(router: Router, config: AimeatConfig, 
     // Roles are NAMED, never inherited: `['agent']` and nothing else, whatever the owner's own roles
     // are. Scopes are what the OWNER granted this agent, never what the assertion asked for. On a store
     // place the record holds the place's default already, given at approval or when the plan was set
-    // (services/place-agent-scopes.ts; decision 8b of 2026-11-05): this mint copies it and adds nothing.
+    // (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05): this mint copies it and adds nothing.
     const scopes = agent.defaultScopes ?? [];
     let token: string;
     try {

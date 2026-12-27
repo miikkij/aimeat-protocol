@@ -1,6 +1,6 @@
 # Template: approval checklist before production
 
-> Checked against AIMEAT node 4.9.0 (commit 5cc2011f7) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 2018636ff) on 2026-12-27. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -34,7 +34,7 @@ IT and information security go through this list once before the node takes prod
 | B1 | Single sign-on works with your IdP, and only your tenants or connections are admitted | [Organisation node sign-in](../../organisation-node-sign-in.md); `AIMEAT_ENTRA_ALLOWED_TENANTS` or `aimeat_admin_sso_list` | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, test sign-in from an outside tenant refused* |
 | B2 | Registration mode is set deliberately (`open` is the default) | `AIMEAT_REGISTRATION_MODE` | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, value* |
 | B3 | Deprovisioning works: a leaver in the IdP loses access | SCIM (`aimeat_admin_sso_scim_token`) or the manual procedure; [04 Identity and access](../04-identity-access.md) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, test account* |
-| B4 | Every operator account has a second factor; the list of operators is approved | TOTP or passkey per account; `AIMEAT_TWO_STEP_REQUIRED=operators` makes the node enforce it (`aimeat/src/services/sign-in-policy.ts`, [09 Hardening guide](../09-hardening-guide.md#2-identity-and-sign-in)) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, operator list* |
+| B4 | Every operator account has a second factor; the list of operators is approved | TOTP or passkey per account; `AIMEAT_TWO_STEP_REQUIRED=operators` makes the node enforce it (`aimeat/src/services/sign-in/sign-in-policy.ts`, [09 Hardening guide](../09-hardening-guide.md#2-identity-and-sign-in)) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, operator list* |
 | B5 | The first-operator setup is closed | `/v1/admin/setup/register` answers 410 once an operator exists unless `AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR` is true (`aimeat/.env.example`) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, response* |
 | B6 | A rule for which permissions agents may hold, and a review interval | `AIMEAT_MAX_AGENT_SCOPES`, `AIMEAT_DEFAULT_AGENT_SCOPES`; `aimeat_admin_agents`; [13 Apps, agents and endpoints](../13-apps-agents-endpoints.md) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, rule* |
 | B7 | A rule for the connector on workstations: who may install it, on which devices | [Connector forward tunnel](../../connector-forward-tunnel.md); [risk assessment](risk-assessment.md), C5 | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, rule* |

@@ -155,7 +155,7 @@ receiver:
   `RELAY_CLAIM_MISMATCH` (a claim from an older node names neither and is taken as before). A peer's
   answer (`aimeat_admin_federation_relay_claim_set`, `PUT /v1/federation/peers/{nodeId}/relay-claim`)
   takes `required` or `node` only; `optional` is refused, and a peer row that still holds it from 3.x
-  has no effect (`aimeat/src/services/relay-claim-policy.ts`).
+  has no effect (`aimeat/src/services/federation/relay-claim-policy.ts`).
 
 ## How much one peer may send
 

@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { securityPostureWarnings } from '../../src/config/posture.js';
 import { testSwitchesOnPublicNode } from '../../src/utils/test-switches.js';
-import { buildSecurityOverview } from '../../src/services/security-overview.js';
+import { buildSecurityOverview } from '../../src/services/security/security-overview.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';

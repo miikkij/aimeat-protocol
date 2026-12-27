@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description services/home/ideas.ts parseHomeIdeas against what an operator can save, and the
- *   seeded documents (services/prompt-defaults/home-ideas.ts) against each other: every language
+ *   seeded documents (services/prompt-defaults/internal/home-ideas.ts) against each other: every language
  *   parses with no problem and has the same ids, groups and kinds, and the same ideas have an app.
  * @version-history
  *   v1.1.0 — 2026-11-23 — The apps are named by kind in each language; the seed names no app ready.
@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { parseHomeIdeas } from '../../src/services/home/ideas.js';
-import { HOME_IDEAS_SEEDS } from '../../src/services/prompt-defaults/home-ideas.js';
+import { HOME_IDEAS_SEEDS } from '../../src/services/prompt-defaults/internal/home-ideas.js';
 
 const seed = HOME_IDEAS_SEEDS[0];
 const docs: Record<string, string> = { en: seed.content, ...(seed.locales ?? {}) };

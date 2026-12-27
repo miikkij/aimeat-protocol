@@ -5,7 +5,7 @@
  * @description Schema-lock validation service — compiles JSON Schemas (Ajv, cached) and
  *   validates memory writes against the applicable lock. Also validates schemas themselves
  *   before they are registered (validateSchemaItself). Since v1.2.0 every memory write is
- *   also checked against the workspace manifest's write guards (services/write-guards.ts)
+ *   also checked against the workspace manifest's write guards (services/place/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
  *   2026-12-26 — The validator that lists every violation is called in one place, after the size of the value
@@ -77,7 +77,7 @@ import type { ValidateFunction } from 'ajv';
 import type { Storage } from '../storage/interface.js';
 import { getStats } from './stats.js';
 import { logger } from '../utils/logger.js';
-import { registerInputFormats } from './input-formats.js';
+import { registerInputFormats } from './schema-lock/input-formats.js';
 import type { AudienceAuth } from './audience.js';
 import { csmLockHiddenFromWriter } from './csm/readers.js';
 import { accountOfNamespace } from './schema-lock/account.js';
@@ -551,13 +551,13 @@ export async function validateMemoryWrite(
   memoryKey: string,
   value: unknown,
   storage: Storage,
-  writeCtx?: import('./write-guards.js').WriteGuardCtx,
+  writeCtx?: import('./place/write-guards.js').WriteGuardCtx,
   writer?: AudienceAuth | null,
   namespace?: string,
 ): Promise<ValidationResult> {
   // Write guards run first: a conflicting write in a guarded namespace is refused before any
   // schema work, whatever surface it came through (REST memory write, MCP, publish).
-  const { checkWriteGuard } = await import('./write-guards.js');
+  const { checkWriteGuard } = await import('./place/write-guards.js');
   const guard = await checkWriteGuard(memoryKey, value, storage, writeCtx);
   if (!guard.valid) return guard;
 

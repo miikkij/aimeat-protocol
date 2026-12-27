@@ -229,7 +229,7 @@ function CapOffers({ i, onDecideCap }) {
 /** An incident whose offered limits are decided one by one. */
 const capsOf = (i) => (Array.isArray(i.caps) ? i.caps : []);
 
-/** An incident that names records to act on (services/incident-entries.ts), decided one by one. */
+/** An incident that names records to act on (services/incident/incident-entries.ts), decided one by one. */
 const entriesOf = (i) => (Array.isArray(i.entries) ? i.entries : []);
 
 /** An app target `<owner>/<file>` as the two values a sentence names, or nothing for any other value. */

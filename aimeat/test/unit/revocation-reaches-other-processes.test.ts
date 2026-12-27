@@ -6,7 +6,7 @@
  *   at once (auth/jwt.ts, F-11e7b25b3c). A process caches "not revoked" for 60 seconds; the revoking
  *   process now tells the others on the event bus (channel tunnelControl, op 'token'), and each files
  *   the answer in its cache. The event is played here as another process's (emitRemote), the way
- *   services/bus-relay.ts delivers it.
+ *   services/process/bus-relay.ts delivers it.
  *   - Red before the fix: the cached "not revoked" answer stood for 60 seconds after the event.
  *   - The use kept: a token nobody revoked keeps working, and the revoking process's own answer is
  *     revoked at once, as before.

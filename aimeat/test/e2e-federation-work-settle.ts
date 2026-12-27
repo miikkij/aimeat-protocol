@@ -50,7 +50,7 @@ const B_ID = `aimeat-wsb-${stamp}`;
 const NET = `ws-${stamp}`.slice(0, 40);
 const ACTION = 'summarise-across';
 const TOLL = 10;
-const TOTAL = 11; // the toll and the network fee (services/morsel.ts calculateWorkCost)
+const TOTAL = 11; // the toll and the network fee (services/morsel/morsel.ts calculateWorkCost)
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const flags = { shareCatalogue: true, replicateMemory: false, allowRouting: true, allowMessaging: true, allowBroadcast: false, allowSettlement: true, allowFederatedAuth: false };

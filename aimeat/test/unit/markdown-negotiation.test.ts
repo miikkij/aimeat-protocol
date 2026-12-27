@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { Response } from 'express';
-import { sendMarkdown, decodeEntities } from '../../src/services/markdown-negotiation.js';
+import { sendMarkdown, decodeEntities } from '../../src/services/node-docs/markdown-negotiation.js';
 
 // Secaudit 2026-10, C8: each entity is decoded once.
 describe('decodeEntities', () => {

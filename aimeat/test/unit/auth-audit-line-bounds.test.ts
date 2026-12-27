@@ -1,6 +1,6 @@
 /**
  * @file auth-audit-line-bounds.test.ts
- * @description One line of the refusal log (src/services/auth-audit.ts) has a bounded length whatever
+ * @description One line of the refusal log (src/services/security/auth-audit.ts) has a bounded length whatever
  *   the request's headers hold, and the credential's kind is one of a fixed list, so no text of the
  *   Authorization header is written (security review portion 66, F-c28c89e920). The ordinary lines keep
  *   their host, their kind and their digest.
@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   configureAuthAuditForTest, recordAuthFailure, credentialDigest, onAuthFailureRecorded, type AuthFailureContext, type RefusalLineFields,
-} from '../../src/services/auth-audit.js';
+} from '../../src/services/security/auth-audit.js';
 
 let dir = '';
 let file = '';

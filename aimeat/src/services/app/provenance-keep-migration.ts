@@ -26,7 +26,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { PROVENANCE_WRITE_SCOPE } from '../ai/provenance-rights.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
-import { tellAppOwners } from '../rest-scope-keep-working-migration.js';
+import { tellAppOwners } from './rest-scope-keep-working-migration.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { keepWorkingAppsOnce, type KeptApp } from './scope-allowance.js';
 import { PROVENANCE_DECLARE_RULE } from './scope-needs.js';

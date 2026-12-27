@@ -36,7 +36,7 @@
  *   v1.2.0 — 2026-07-16 — Add GET /v1/wallet/overview: the Wallet tab's 4 core reads (wallet + transactions
  *     + commerce sessions + orders) folded into one composite (WalletTabService, Phase 4). Owner-gated;
  *     EE PSP stays separate; individual endpoints stay for interactive refresh.
- *   v1.3.0 — 2026-09-04 — `lifetime` comes from services/wallet-stats.ts, which reads every row kind
+ *   v1.3.0 — 2026-09-04 — `lifetime` comes from services/wallet/wallet-stats.ts, which reads every row kind
  *     (the route had summed four of eleven and said "earned 0" over +190) and adds in/out, ledger_sum,
  *     unrecorded (balance − rows: what the daily pace credited without a row) and by_type.
  *   v1.4.0 — 2026-09-08 — The three `@context` blocks read DEFAULT_CONTEXT (utils/onto-context.ts)
@@ -57,11 +57,11 @@ import { success, error } from '../middleware/envelope.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
 import { walletStanding } from '../services/wallet/wallet-standing.js';
 import { listNumber, readOwnerTransactionPage, readOwnerTransactions, walletTransactionView } from '../services/wallet/transactions.js';
-import { grantDailyAllowance } from '../services/daily-allowance.js';
+import { grantDailyAllowance } from '../services/morsel/daily-allowance.js';
 import { MorselRequestSchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
 import { createWalletTabService } from '../services/db/wallet-tab-db-service.js';
-import { lifetimeFromTypeSums } from '../services/wallet-stats.js';
+import { lifetimeFromTypeSums } from '../services/wallet/wallet-stats.js';
 import { resolvePacingToll } from '../services/extension-access/pacing.js';
 import { pacingPackOffer } from '../commerce/pacing-pack.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
@@ -194,7 +194,7 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
     // balance reached the cap (feature-list audit 135).
     const { credited, already, rest } = await grantDailyAllowance(storage, config, ghiiRecord.ghii, grantAmount);
     if (already) {
-      // A smaller request leaves the rest of the day's amount to the daily job (services/daily-allowance.ts).
+      // A smaller request leaves the rest of the day's amount to the daily job (services/morsel/daily-allowance.ts).
       res.status(409).json(error(config.nodeId, 'ALREADY_GRANTED_TODAY', rest
         ? `You already asked today. ${rest} of today's ${config.dailyAllowance} morsels are still open: the node adds them by itself when its daily run comes before midnight UTC. The next day's morsels come tomorrow.`
         : 'Today\'s morsels were already added to your balance. The next ones come tomorrow.'));

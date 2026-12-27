@@ -137,19 +137,19 @@ import type { Storage } from '../../storage/interface.js';
 import { emitRecordChange } from '../event-bus.js';
 import { emitResourceListChanged } from '../resource-events.js';
 import { logger } from '../../utils/logger.js';
-import { checkDeleteGuard, getNamespacePolicy, parseWorkspaceRecordKey } from '../write-guards.js';
+import { checkDeleteGuard, getNamespacePolicy, parseWorkspaceRecordKey } from '../place/write-guards.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isMarketKey, isServiceOwnedKey, isOwnerRemovableServiceKey, isReservedServerKey, serverWrittenKeyRefusal, appMayWriteKey, isPackageListKey, reservedKeyRefusalText, PACKAGE_LIST_REMOVAL } from '../../utils/reserved-keys.js';
 import { isGEAI, isOwnerInPerson, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { settleRequestsForBinnedRecord } from '../publish-requests/store.js';
 import { scopeIsCovered, WRITE_AS_OWNER_SCOPE, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
 import { isSecretRecordKey, secretRecordBinRefusal } from '../secret/records.js';
-import { legacyPacingWriteRefusal, type LegacyPacingWriteRefusal } from '../legacy-pacing-write.js';
+import { legacyPacingWriteRefusal, type LegacyPacingWriteRefusal } from '../morsel/legacy-pacing-write.js';
 import { decisionToolRefusal, type DecisionToolRefusal } from '../app-tools/decision-binding.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { memoryRemoved, memoryRestored } from './removal-hooks.js';
 import { memoryCapRefusal, memoryWriterAsk } from './publish-gate.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { closedNodeLevel } from '../closed-node-level.js';
 import type { MemoryRecord } from '../../storage/interface.js';
@@ -209,7 +209,7 @@ export interface MemoryBinRequest {
    */
   ownerScope?: boolean;
   /**
-   * The one namespace to look in: an agent the owner in person named (services/write-target.ts
+   * The one namespace to look in: an agent the owner in person named (services/record/write-target.ts
    * namedAgentTarget decides who may name it). No other principal's record answers for it.
    */
   onlyIn?: string;
@@ -262,7 +262,7 @@ function ownerIdentityBehind(deps: MemoryBinDeps, req: MemoryBinRequest): string
 
 /**
  * Whether these scopes let the caller remove or put back THIS key under the owner's own identity.
- * The two words are the write's (services/write-target.ts resolveMcpWriteTarget), so an agent
+ * The two words are the write's (services/record/write-target.ts resolveMcpWriteTarget), so an agent
  * removes under its owner exactly what it may write there: `memory:write-as-owner`, and
  * `memory:write-reserved` as well for a key the server reads and trusts. An EXCHANGE listing, need or bid
  * is removed without the second word: deleting the record is how it leaves the public list
@@ -413,7 +413,7 @@ async function binRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, act: 'dele
   }
   const operatorOverride = !!req.ownerOverride && (req.roles ?? []).includes('operator');
   if (!operatorOverride) {
-    // The session's scopes ride along for the fenced-space rule (services/fenced-space.ts): a session
+    // The session's scopes ride along for the fenced-space rule (services/place/fenced-space.ts): a session
     // that covers organism:direct removes and puts back a record of a space that names extensions.
     // No value is handed over, so a workspace's manifest record that declares a fence is neither
     // removed nor put back by a caller that may not change one.

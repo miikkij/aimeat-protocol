@@ -62,7 +62,7 @@ import { eraseSubscriptionsOf } from '../../ecosystem/events.js';
 import { forgetEarlierHomeLog } from '../../identity/person-store.js';
 import { endInvitationsSentBy } from '../../invitation/erasure.js';
 import { forgetFullDaysOf } from '../../signals/full-days.js';
-import { forgetPersonZone } from '../../person-zone.js';
+import { forgetPersonZone } from '../../account-facts/person-zone.js';
 import { APP_SOURCES_BASE } from '../../../models/app-source-schemas.js';
 import { forgetPersonInIncidents } from '../../incident/erasure.js';
 import { forgetNoticesTo } from '../../operator/notify-owner.js';
@@ -145,7 +145,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    The streams whose day this process knows to be full are named by the GHII too: kept, they refused
   //    the first hits of the next holder's stream (signals/full-days.ts).
   forgetFullDaysOf(ghii);
-  //    The clock the person's browser sent is kept by the account name (services/person-zone.ts).
+  //    The clock the person's browser sent is kept by the account name (services/account-facts/person-zone.ts).
   forgetPersonZone(name);
   for (const base of ['signals.visibility.month', APP_SOURCES_BASE, 'signals.behaviour.app', 'signals.errors.app']) {
     const line = await sweepLine();

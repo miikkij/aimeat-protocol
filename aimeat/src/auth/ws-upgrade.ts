@@ -42,7 +42,7 @@ import { STATUS_CODES, type IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { verifyJWT, type VerifiedToken } from './jwt.js';
 import { credentialRevoked } from './middleware.js';
-import { createSingleUseTicketStore } from '../services/single-use-tickets.js';
+import { createSingleUseTicketStore } from '../services/sign-in/single-use-tickets.js';
 import { WS_QUERY_TOKEN_REMOVED_IN } from '../config/security.js';
 import { sessionConfig } from './node-auth.js';
 import { isMcpBoundToken, MCP_TOKEN_ON_REST_MESSAGE } from './mcp-token-on-rest.js';

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A tunnel decision made on one process reaches the sockets the node's other processes
  *   hold. A connector's socket lives on whichever process took its upgrade, and since 2026-11-04 a
- *   delivery for its agent reaches that process from any other (services/bus-relay.ts). The decisions
+ *   delivery for its agent reaches that process from any other (services/process/bus-relay.ts). The decisions
  *   that stop or change what the socket may receive were process-local: an agent deleted, moved or
  *   rekeyed, an account deactivated and a token revoked detached the socket only on the process that
  *   served the request, and an agent stop or a permission change was told only there. So on a node

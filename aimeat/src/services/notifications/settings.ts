@@ -38,7 +38,7 @@
  *     `agent_narrowed`: the email when the node narrows an agent that held all permissions
  *     (services/scope-auto-narrow.ts).
  *   v1.2.0 — 2026-10-17 — EmailPrefs.agentAsks (on unless switched off) and the mail log kind
- *     `agent_ask`: the email when an agent asks to be allowed something (services/permission-ask-notice.ts).
+ *     `agent_ask`: the email when an agent asks to be allowed something (services/permission/permission-ask-notice.ts).
  *   v1.1.0 — 2026-09-13 — Three ways a real record could be replaced with an older or a default one
  *     (docs/pitfalls.md §84). readNotificationSettingsStrict throws on a failed read and is what the
  *     settings and senders doors now read; updateNotificationSettings replaces
@@ -73,7 +73,7 @@ export interface QuietHours { start: string; end: string; tz: string; breakthrou
 export interface EmailPrefs {
   workflowEnd: boolean;
   nudge?: boolean;
-  /** One of the person's agents asks to be allowed something it was refused (services/permission-ask-notice.ts). On unless switched off. */
+  /** One of the person's agents asks to be allowed something it was refused (services/permission/permission-ask-notice.ts). On unless switched off. */
   agentAsks: boolean;
   /** A lead of the person's team asks them to bring a matter to it (services/team/start-message.ts). On unless switched off. */
   teamStart: boolean;

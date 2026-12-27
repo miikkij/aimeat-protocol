@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Checks a request's JSON body against the schema openapi.yaml declares for its route
- *   (services/openapi-body-contract.ts). The node setting security.request_body_check (option `mode`,
+ *   (services/node-docs/openapi-body-contract.ts). The node setting security.request_body_check (option `mode`,
  *   asked on every request, so an operator's change applies without a restart) decides which mode a
  *   route is in: in enforce mode (the default) every route with a JSON body schema is enforced except
  *   the exempt routes of data/openapi-body-modes.ts; in observe mode every route is observed.
@@ -72,7 +72,7 @@ import { EXEMPT_BODY_ROUTES, type BodyCheckMode } from '../data/openapi-body-mod
 import {
     firstIssue, routeKey, sharedBodyContract,
     type BodyContract, type BodyIssue,
-} from '../services/openapi-body-contract.js';
+} from '../services/node-docs/openapi-body-contract.js';
 
 /** Log lines a minute before the rest of the minute is only counted. */
 const LOG_LINES_PER_MINUTE = 1000;

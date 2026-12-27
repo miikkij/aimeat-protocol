@@ -97,7 +97,7 @@ async function assertCapped(key: string): Promise<{ limit: number; remaining: nu
 
 /**
  * The only OpenRouter endpoints the recording proxy forwards: the ones the node calls through its
- * OpenRouter base URL (services/openrouter.ts: the chat call, the cost lookup, the model list).
+ * OpenRouter base URL (services/ai/openrouter.ts: the chat call, the cost lookup, the model list).
  */
 const FORWARDED = ['/api/v1/chat/completions', '/api/v1/generation', '/api/v1/models'] as const;
 

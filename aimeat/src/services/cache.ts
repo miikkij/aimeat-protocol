@@ -63,7 +63,7 @@ export const MEMORY_ANY_LEVEL_TAG = 'domain:memory:any-level';
 /**
  * The tag of an entry computed only from memory records under `packages/`, of any level across owners
  * (the knowledge package scans). A memory change drops it when it names no keys or names one under
- * `packages/` (ChangeEvent.keys, services/cache-invalidation.ts), so a write elsewhere no longer makes
+ * `packages/` (ChangeEvent.keys, services/process/cache-invalidation.ts), so a write elsewhere no longer makes
  * the next library read scan every package on the node again (decision 7 of 2026-12-13).
  */
 export const MEMORY_PACKAGES_TAG = 'domain:memory:packages';

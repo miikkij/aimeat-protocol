@@ -40,7 +40,7 @@
  *     sweep before the answer (services/operator-services/sweep.ts); `deps.closeMcpSessions` reaches it.
  *     A refused value is answered with the row's `refusalFor` when it has one.
  *   2026-11-05 — Setting site.purchase_plan gives the store place's default to every agent that has not had it, before
- *     the answer (services/place-agent-scopes.ts; codebase analysis 2026-11-03, decision 8b of 2026-11-05).
+ *     the answer (services/agent/place-agent-scopes.ts; codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   2026-11-04 — `deps.caller` and the tighten-only check before anything is written; resetConfigValue,
  *     which DELETE /v1/admin/config/:path calls instead of storage; storeConfigValue, the one writer of
  *     a setting row (codebase analysis 2026-11-03, item B4).
@@ -68,10 +68,10 @@ import { isSecretField } from './sealing.js';
 import { storeConfigValue } from './store-value.js';
 import { acceptsWrite, rangeKindOf, numericRangeOf, asList } from './schema-validators.js';
 import { syncRateLimitTiers } from './rate-limit-sync.js';
-import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
+import { placeDefaultAfterSettings } from '../agent/place-agent-scopes.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
 import { standingAfterSettings } from '../ai-standing/node-switch.js';
-import { twoStepWriteOrder, twoStepWriteRefusal } from '../sign-in-policy.js';
+import { twoStepWriteOrder, twoStepWriteRefusal } from '../sign-in/sign-in-policy.js';
 import { inRowTurn, noteStoredRow } from './stored-rows.js';
 import { logger, setLogLevel } from '../../utils/logger.js';
 
@@ -209,7 +209,7 @@ export async function applyConfigChanges(
     // A saved rate limit reaches the running limiters now, not at the next restart; so does the log level.
     if (applied.length > 0) { syncRateLimitTiers(config); setLogLevel(config.logLevel); }
     // A purchase plan set now makes this a store place: every agent that has not had the place's default
-    // gets it in this request, before the answer (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+    // gets it in this request, before the answer (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
     await placeDefaultAfterSettings(storage, config, applied.filter(a => !a.applies).map(a => a.path));
     // An operator service switched off, removed or narrowed takes its agents with it, in this request
     // (services/operator-services/sweep.ts). It logs its own failure, and the next start runs it again.

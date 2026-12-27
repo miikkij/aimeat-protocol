@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import type { HelpParticipantRecord } from '../../../storage/types/help.js';
-import { sharedOrganisms } from '../../contacts-together.js';
+import { sharedOrganisms } from '../../contact/contacts-together.js';
 import { runExtensionActionAsSystem } from '../../extension/system-run.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';

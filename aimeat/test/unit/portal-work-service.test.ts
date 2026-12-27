@@ -5,7 +5,7 @@
  * @description The portal's work service (public/js/services/work.js) sends the bodies the work routes
  *   read (src/routes/work.ts, WorkRatingSchema and WorkDeliverySchema in src/models/schemas.ts). The
  *   rate route takes rating 'positive' or 'negative', and the Work tab's rate dialog gives one to five
- *   stars: four and five are positive, as services/trust.ts counts a stored score of 4 or more. The
+ *   stars: four and five are positive, as services/trust/trust.ts counts a stored score of 4 or more. The
  *   deliver route reads output, a JSON object; the portal sends the delivery dialog's text as
  *   { text }, an empty text included.
  * @usage cd aimeat && pnpm exec vitest run test/unit/portal-work-service.test.ts

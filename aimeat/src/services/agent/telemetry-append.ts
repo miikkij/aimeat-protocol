@@ -25,7 +25,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, TelemetryEvent, AgentRecord } from '../../storage/interface.js';
-import { pushTelemetry, recordTelemetryActivity } from '../telemetry-buffer.js';
+import { pushTelemetry, recordTelemetryActivity } from '../activity/telemetry-buffer.js';
 import { recordTelemetryUsage } from '../usage/metering.js';
 
 export interface TelemetryInput {

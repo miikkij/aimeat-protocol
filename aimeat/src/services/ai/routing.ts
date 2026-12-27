@@ -36,7 +36,7 @@
  *   v1.0.1 — 2026-09-28 — Comments: what the model catalogue (V4) now prices and orders.
  */
 import type { Storage } from '../../storage/interface.js';
-import { updatePrivateRecord } from '../private-record.js';
+import { updatePrivateRecord } from '../record/private-record.js';
 import { emitChange } from '../event-bus.js';
 import {
   assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,

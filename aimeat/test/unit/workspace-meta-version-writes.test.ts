@@ -169,7 +169,7 @@ describe('the version-history prune and a version number set by a direct write (
   });
 
   // The next publish took N from that key and pruned every real snapshot below N - window, alice's
-  // included. Fixed in services/write-guards.ts (the number a direct write may take) and
+  // included. Fixed in services/place/write-guards.ts (the number a direct write may take) and
   // services/workspace/versions.ts (the prune keeps the newest numbers that exist).
   it('the next publish keeps the history the publish path wrote', async () => {
     await writeMemoryRecord({ storage, config }, { principal: `bob@${NODE}`, targetGaii: `bob@${NODE}`, scopes: [], roles: ['owner'] },

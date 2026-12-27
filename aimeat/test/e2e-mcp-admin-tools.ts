@@ -67,7 +67,7 @@ import { makeAgent, openSession, callTool, toolNames, type McpSession, type McpA
 import { ON_CLI, onSurface, refusedWith } from './helpers/surface.js';
 import { buildIdpMetadataXml, FAKE_IDP } from './helpers/fake-saml-idp.js';
 import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
-import { HOOK_NAMES } from '../src/services/hooks.js';
+import { HOOK_NAMES } from '../src/services/hooks/hooks.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';

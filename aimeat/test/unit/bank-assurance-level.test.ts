@@ -19,7 +19,7 @@ import { loadConfig } from '../../src/config.js';
 import { verificationRouter } from '../../src/routes/verification.js';
 import { CONFIG_FIELDS } from '../../src/services/config/schema.js';
 import { readVerificationHistory } from '../../src/services/account/verification-history.js';
-import { createVcIssuerService } from '../../src/services/vc-issuer.js';
+import { createVcIssuerService } from '../../src/services/credentials/vc-issuer.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 

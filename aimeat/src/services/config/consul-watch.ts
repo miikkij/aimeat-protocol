@@ -21,7 +21,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { applyConsulValues } from '../consul-config.js';
+import { applyConsulValues } from './consul-config.js';
 import { MUTABLE_CONFIG_MAP, parseConfigValue } from './schema.js';
 import { openStoredSetting } from './at-rest.js';
 import type { ConfigProvenance } from './provenance.js';

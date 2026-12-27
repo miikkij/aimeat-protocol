@@ -28,7 +28,7 @@ import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { listPublishRequestsFor, readPublishRequestFor } from '../../src/services/publish-requests/decide.js';
 import { putRequest, readPublishRequest } from '../../src/services/publish-requests/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { isKeyShared, validateSharePattern } from '../../src/services/group-shares.js';
+import { isKeyShared, validateSharePattern } from '../../src/services/sharing-groups/group-shares.js';
 import { authorizeRead } from '../../src/services/access-guard.js';
 import { evaluateSignal, globToRegExp } from '../../src/services/workflow/signal-eval.js';
 import { heldTaskWarnings } from '../../src/services/agent/proposals.js';

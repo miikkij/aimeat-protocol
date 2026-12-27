@@ -366,7 +366,7 @@
     "POST /v1/goals/:id/works": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "POST /v1/goals/:id/works/:workId/actions/:action": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "POST /v1/goals/:id/works/:workId/answer": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
-    "POST /v1/groups": "CHECKED IN THE SERVICE — createSharingGroup parses SharingGroupCreateSchema (services/sharing-group-members.ts), shared with aimeat_group_create; its refusal does not yet carry the per-field details. [triaged 2026-10-27]",
+    "POST /v1/groups": "CHECKED IN THE SERVICE — createSharingGroup parses SharingGroupCreateSchema (services/sharing-groups/sharing-group-members.ts), shared with aimeat_group_create; its refusal does not yet carry the per-field details. [triaged 2026-10-27]",
     "POST /v1/groups/:id/members": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "POST /v1/groups/:id/shares": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "POST /v1/home/ai-client": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",

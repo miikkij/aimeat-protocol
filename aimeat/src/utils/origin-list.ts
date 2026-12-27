@@ -5,7 +5,7 @@
  * @description Which values an `allowed_origins` list takes: null (inherit the node's default) or an
  *   array of http(s) URLs and '*'. The account's own list (PUT /v1/ghii/cors), an agent's list
  *   (PUT /v1/agents/:name/cors), a memory record's list (PUT /v1/memory/cors/:key) and the operator's
- *   writes (services/cors-overview.ts) ask the same rule.
+ *   writes (services/node-admin/cors-overview.ts) ask the same rule.
  *
  *   A list is stored outside the memory quota and read when a request with an Origin is answered, so it
  *   has a largest number of entries and a largest entry. A list stored before the limits stays in use,

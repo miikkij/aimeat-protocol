@@ -34,7 +34,7 @@ import { MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue, serializeFieldValue 
 import { acceptsWrite } from '../services/config/schema-validators.js';
 import { isSealed } from '../services/config/sealing.js';
 import { storeConfigValue } from '../services/config/store-value.js';
-import { createConsulConfigService } from '../services/consul-config.js';
+import { createConsulConfigService } from '../services/config/consul-config.js';
 import { createStorage } from '../storage/storage-factory.js';
 import type { AimeatConfig } from '../config.js';
 import { logger } from '../utils/logger.js';

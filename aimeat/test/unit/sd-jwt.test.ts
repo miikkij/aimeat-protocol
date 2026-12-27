@@ -8,9 +8,9 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import * as jose from 'jose';
-import { createSdJwtVerifier } from '../../src/services/sd-jwt.js';
+import { createSdJwtVerifier } from '../../src/services/credentials/sd-jwt.js';
 import { generateTestKeyPair, createTestSdJwt, type TestKeyPair } from '../helpers/test-sd-jwt.js';
-import type { SdJwtVerifier } from '../../src/services/sd-jwt.js';
+import type { SdJwtVerifier } from '../../src/services/credentials/sd-jwt.js';
 
 let verifier: SdJwtVerifier;
 let eddsaKeyPair: TestKeyPair;

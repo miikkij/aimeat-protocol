@@ -5,7 +5,7 @@
  * @description The readers of a workspace key that have no route of their own to test through read a
  *   record whose id holds a dot under its whole id, as the workspace index does
  *   (services/place/record-key.ts; secaudit2026oct31w2 round 10b, dotted record ids): the KPI
- *   roll-up (services/kpi-rollup.ts), the section index's "does this page still exist"
+ *   roll-up (services/structure/internal/kpi-rollup.ts), the section index's "does this page still exist"
  *   (services/workspace/operations/change-core.ts existingDocIds), the version history compaction
  *   (services/workspace/versions.ts compactWorkspaceVersions) and the connector's record wake
  *   (services/connect-tunnel/push.ts onMemoryWrite). The helpers themselves are tested first. The E2E
@@ -20,7 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import { WebSocket } from 'ws';
 import type { MemoryRecord } from '../../src/storage/interface.js';
-import { evaluateRecordsKpi } from '../../src/services/kpi-rollup.js';
+import { evaluateRecordsKpi } from '../../src/services/structure/internal/kpi-rollup.js';
 import { existingDocIds, type ChangeDeps } from '../../src/services/workspace/operations/change-core.js';
 import { compactWorkspaceVersions } from '../../src/services/workspace/versions.js';
 import { onMemoryWrite, type RecordPushContext, type PushConn } from '../../src/services/connect-tunnel/push.js';

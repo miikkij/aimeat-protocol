@@ -93,7 +93,7 @@ import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../
 import { localAccountName, isForeignPrincipal } from '../../utils/gaii.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
+import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { callerOf } from '../../middleware/caller.js';
 import { packageLinksFor } from '../../services/knowledge/package-links.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';

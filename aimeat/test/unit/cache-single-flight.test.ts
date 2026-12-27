@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The read cache (services/cache.ts) and which entries a change drops
- *   (services/cache-invalidation.ts), codebase analysis 2026-11-03, item C4.
+ *   (services/process/cache-invalidation.ts), codebase analysis 2026-11-03, item C4.
  *
  *   - Single flight: concurrent misses of one key compute once and all get its answer; a failed run
  *     fails its own caller only and the others compute for themselves; a run invalidated while it
@@ -17,7 +17,7 @@
  */
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { cached, clearCache, invalidateTag, MEMORY_ANY_LEVEL_TAG } from '../../src/services/cache.js';
-import { dropCachesForChange } from '../../src/services/cache-invalidation.js';
+import { dropCachesForChange } from '../../src/services/process/cache-invalidation.js';
 import { emitRecordChange, emitRecordChangePriorUnknown, emitChange, onChangeEvent, offChangeEvent, type ChangeEvent } from '../../src/services/event-bus.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 

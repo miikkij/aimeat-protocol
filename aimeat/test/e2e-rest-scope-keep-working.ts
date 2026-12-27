@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An agent that worked on a 3.x node keeps working when that node's database is started
- *   by a current node (services/rest-scope-keep-working-migration.ts; ruling decision-4-0-x-olemassa-
+ *   by a current node (services/app/rest-scope-keep-working-migration.ts; ruling decision-4-0-x-olemassa-
  *   olevat-agentit-saavat-rest-porttien-uudet-san). Proven across three real boots of one database.
  *
  *   WHY IT OWNS ITS SERVER. The step runs at start and records that it ran, so the test needs a
@@ -48,7 +48,7 @@ const PORT = process.env.E2E_REST_SCOPE_KEEP_WORKING_PORT ?? '28477';
 const BASE = `http://localhost:${PORT}`;
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 const SYSTEM = `system@${NODE_ID}`;
-/** Where the node records that the step ran (services/rest-scope-keep-working-migration.ts). Written
+/** Where the node records that the step ran (services/app/rest-scope-keep-working-migration.ts). Written
  *  out rather than imported, so the suite runs on code without the step and fails there on the
  *  assertions, and a rename there fails 2f here rather than passing hollow. */
 const REST_SCOPE_KEEP_WORKING_KEY = 'migrations.rest-scope-gates-4-0-x.keep-working';

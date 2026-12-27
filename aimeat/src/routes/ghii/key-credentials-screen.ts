@@ -9,7 +9,7 @@
  *   who minted the key knows it. The password and passkey sign-ins answer with the new details in
  *   their JSON. An emailed sign-in link and an identity provider answer with a redirect, so their first
  *   sign-in replaces the key with a password nobody holds and sends the browser to the front page's
- *   screen (`/?auth_step=key_credentials`), which asks here (services/key-credentials.ts
+ *   screen (`/?auth_step=key_credentials`), which asks here (services/owner/key-credentials.ts
  *   owePendingKeyCredentials, takeOwedKeyCredentials). Only the session that completed that sign-in
  *   gets the answer, and only once. The details are shown, never mailed (the developer's ruling 1 of
  *   2026-11-08; secaudit2026nov08 round 14).
@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { takeOwedKeyCredentials } from '../../services/key-credentials.js';
+import { takeOwedKeyCredentials } from '../../services/owner/key-credentials.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 

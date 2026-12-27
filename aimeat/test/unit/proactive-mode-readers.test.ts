@@ -1,7 +1,7 @@
 /**
  * @file test/unit/proactive-mode-readers.test.ts
  * @description Which kinds of caller GET /v1/settings/proactive serves at all
- *   (services/proactive-mode.ts servesProactiveRead). The route asks for memory:read first, as the
+ *   (services/mcp/proactive-mode.ts servesProactiveRead). The route asks for memory:read first, as the
  *   memory read of the setting's own key does; this is the part a scope cannot decide: a session
  *   from another node and an ecosystem app are never served, whatever words they hold, because the
  *   memory read gives neither of them the owner's own records either (routes/memory/key.ts).
@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Storage } from '../../src/storage/interface.js';
 import { callerFromAuth, type CallerAuth } from '../../src/services/caller-context.js';
-import { servesProactiveRead } from '../../src/services/proactive-mode.js';
+import { servesProactiveRead } from '../../src/services/mcp/proactive-mode.js';
 
 const NODE = 'node-1';
 const NO_STORAGE = {} as Storage;

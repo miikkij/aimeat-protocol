@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The schedules that account erasures before 2026-10-25 left are named once on the
  *   Security page, one entry per schedule, nothing deleted, and the operator deletes or keeps each
- *   one from the incident (services/erasure-leftover-schedules.ts, services/incident-entries.ts).
+ *   one from the incident (services/incident/erasure-leftover-schedules.ts, services/incident/incident-entries.ts).
  *
  *   WHY. An erasure deleted only the jobs the person made; a job one of their agents made kept the
  *   account as its ownerScope, was listed to the next holder of the name and fired as that holder's
@@ -31,7 +31,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 });
 
 import { createStorage } from '../../src/storage/storage-factory.js';
-import { reportErasureLeftoverSchedulesOnce, ERASURE_LEFTOVER_INCIDENT_TYPE, ERASURE_LEFTOVER_SCHEDULES_KEY } from '../../src/services/erasure-leftover-schedules.js';
+import { reportErasureLeftoverSchedulesOnce, ERASURE_LEFTOVER_INCIDENT_TYPE, ERASURE_LEFTOVER_SCHEDULES_KEY } from '../../src/services/incident/erasure-leftover-schedules.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 import { listSecurityIncidents, type SecurityIncidentValue } from '../../src/services/security-incident.js';
 import type { ScheduledJobRecord, Storage } from '../../src/storage/interface.js';

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The daily sweep of held app addresses beside an app that comes back
- *   (services/held-app-labels.ts, services/subdomain/names.ts; security review portion 60). The sweep
+ *   (services/subdomain/held-app-labels.ts, services/subdomain/names.ts; security review portion 60). The sweep
  *   reads the labels, and deletes those held too long or over the owner's limit later. An owner who
  *   publishes the same app again between the two takes the held mark off, and the address must stay the
  *   app's: a deleted label is free for the next app of any owner, on the same browser origin. On SQLite
@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, holdFirst, NODE } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { sweepHeldAppLabels, holdAppLabels } from '../../src/services/held-app-labels.js';
+import { sweepHeldAppLabels, holdAppLabels } from '../../src/services/subdomain/held-app-labels.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
 import type { Storage } from '../../src/storage/interface.js';
 

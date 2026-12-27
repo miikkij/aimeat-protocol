@@ -223,7 +223,7 @@ The atomic primitive is an **action** (`actions.ts`, a callable unit of work). I
 - **Offerings** (`models/offer-schemas.ts`): the billable, discoverable face of a service (a `callable` with a pacing amount in morsels and an optional money price, workflow signals). The marketplace surface.
 - **Work queue** (`work.ts`, `disputes.ts`): escrow with settlement on delivery and a dispute state machine. Live, with little traffic.
 - **Agent tasks and engagements**: fleet assignment (above), **not** paced in morsels.
-- **Trust** (`services/trust.ts`): an automatically computed 0 to 100 reputation that gates paid actions.
+- **Trust** (`services/trust/trust.ts`): an automatically computed 0 to 100 reputation that gates paid actions.
 - **Ledger and metering** (`ledger.ts`): real-currency (**USD**) accounting of actual LLM spend, fed by agent telemetry. A separate *meter*, not a second currency (see "Economy: Meters, Not Currencies" above). Budgets and CSV billing export, behind the optional payment interface.
 
 ### Skills and Capabilities (Platform)
@@ -413,7 +413,7 @@ summary, memory counts, catalogue scans). `services/cache.ts` is a small process
 tag-based invalidation that those hot paths opt into with one call. A node runs one Express process
 or several on one PostgreSQL database, as a standby or as more active processes ([IT adoption page 18](../it-adoption/18-scope-and-deployment-patterns.md#several-node-processes-on-one-database),
 ruled 2026-11-04). Each process keeps its own `Map`, and stays coherent because every process's
-`emitChange` reaches every process over the event bus (`services/bus-relay.ts`, PostgreSQL
+`emitChange` reaches every process over the event bus (`services/process/bus-relay.ts`, PostgreSQL
 `LISTEN`/`NOTIFY`) and drops the tagged entries there too; a process that starts begins with an empty
 cache. **Do not** add Redis, memcached or lru-cache. New module-level state or timers are counted by
 `pnpm check:process-local`, which asks each new one what breaks with a second process.

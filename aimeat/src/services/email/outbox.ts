@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One mail through the node's own transport (SMTP or Microsoft Graph), with its retries kept in the stored
- *   outbox (services/outbox.ts) so a restart inside the retry window resumes them. The schedule
+ *   outbox (services/webhook/outbox.ts) so a restart inside the retry window resumes them. The schedule
  *   (1 s, 3 s, 9 s) and the counters (email_sent, email_retried, email_failed) are the ones
  *   services/email.ts had in withRetry. The log lines name the mail's type, never its subject or an address.
  *
@@ -34,7 +34,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { getStats } from '../stats.js';
 import { encryptBound, decryptBound, getEncryptionKey } from '../encryption.js';
-import { deliverWithRetries, registerOutboxHandler } from '../outbox.js';
+import { deliverWithRetries, registerOutboxHandler } from '../webhook/outbox.js';
 import { noteMailFailure, noteMailSent } from './transport-health.js';
 
 const RETRY_DELAYS = [1_000, 3_000, 9_000]; // exponential backoff: 1s, 3s, 9s

@@ -55,7 +55,7 @@
  *   2026-11-04 — The stop releases this process's lease just before it closes the event bus, so another
  *     process takes over what it held at once (services/process-lease.ts; codebase analysis 2026-11-03,
  *     item HA 2.5).
- *   2026-11-04 — The stop closes the event bus between the node's processes last (services/bus-relay.ts
+ *   2026-11-04 — The stop closes the event bus between the node's processes last (services/process/bus-relay.ts
  *     stopBusRelays; codebase analysis 2026-11-03, HA stage 2, e2-bus).
  *   2026-11-04 — The listening server is handed to services/request-injector.ts, which gives it the
  *     node's requests to itself in process (codebase analysis 2026-11-03, item D-j).
@@ -64,7 +64,7 @@
  *     buffers, and exit 0; a 25 s last resort and a second signal exit 1 (codebase analysis
  *     2026-11-03, HA stage 1).
  *   2026-11-02 — At start, AIMEAT_PASSWORD_SIGN_IN=off with no operator account that has a passkey or an
- *     identity provider link logs a SECURITY warning; the node still starts (services/sign-in-policy.ts).
+ *     identity provider link logs a SECURITY warning; the node still starts (services/sign-in/sign-in-policy.ts).
  *     So does AIMEAT_TWO_STEP_REQUIRED other than off with AIMEAT_TOTP_ENABLED=false.
  *   2026-10-27 — secaudit2026oct26 (services/realtime-upgrade-guards.ts): the realtime socket takes no
  *     frame larger than its size check can pass (1009), the personal tunnel has the connect tunnel's
@@ -83,7 +83,7 @@
  *   2026-10-16 — The setup code is issued while the node has no OPERATOR, not only no owner, because the
  *     no-operator self-heal grants the role too; the line says where to use it in each case (Jouni, 2026-10-16).
  *   2026-10-16 — A node whose base URL is not loopback and that has no owner issues the one-time setup
- *     code (services/setup-code.ts) and prints it in the start banner at warn level, with where to
+ *     code (services/node/setup-code.ts) and prints it in the start banner at warn level, with where to
  *     enter it; POST /v1/setup/init refuses without it (Jouni, 2026-10-16).
  *   2026-10-16 — The settings loadConfig() set aside reach createServer, which records them on the
  *     Security page (Jouni, decision 2026-10-16).
@@ -111,7 +111,7 @@
  *   v1.8.0 — 2026-10-12 — The connect tunnel upgrade reads X-AIMEAT-Features, what the connector's
  *     crew runtime honours beyond its tools, and hands it to the tunnel manager.
  *   v1.7.0 — 2026-10-09 — One boot warning when the deprecated static TURN pair is set: it names
- *     AIMEAT_TURN_SECRET as the replacement (services/turn-credentials.ts).
+ *     AIMEAT_TURN_SECRET as the replacement (services/realtime/turn-credentials.ts).
  *   v1.6.1 — 2026-10-05 — The anonymous chat connection limit counts with services/rate-buckets.ts
  *     in place of a hand copy that never pruned its map (secaudit 2026-10, C5).
  *   v1.6.0 — 2026-10-02 — The connect tunnel upgrade reads X-AIMEAT-Run-Modes, the run modes the
@@ -143,12 +143,12 @@ import type { AimeatConfig } from './config-types.js';
 import { logger } from './utils/logger.js';
 import { isThisMachineUrl } from './utils/blocked-ip.js';
 import { runAsNode, localAccountName, resolveIdentity } from './utils/gaii.js';
-import { turnDeprecationWarning } from './services/turn-credentials.js';
+import { turnDeprecationWarning } from './services/realtime/turn-credentials.js';
 import { adminSetupSecretDir, syncAdminSetupSecretFile } from './services/node-admin/setup-secret.js';
-import { setupCodeGateFor, setupCodeRequired } from './services/setup-code.js';
+import { setupCodeGateFor, setupCodeRequired } from './services/node/setup-code.js';
 import { signedInOnly } from './config/visibility.js';
 import { nodeModeConflicts } from './config/node-mode.js';
-import { passwordOffLockoutWarning, twoStepWithoutTotpWarning } from './services/sign-in-policy.js';
+import { passwordOffLockoutWarning, twoStepWithoutTotpWarning } from './services/sign-in/sign-in-policy.js';
 import { trackRequests, drainServer } from './server-bootstrap/drain.js';
 import { noteListeningServer } from './services/request/injector.js';
 import { runAfterListen } from './server-bootstrap/after-listen.js';
@@ -226,7 +226,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
   }
   // A node that has no operator: every path that would make an account its operator (the first-owner
   // setup, the first registration, the no-operator self-heal at registration or sign-in) asks for this
-  // one-time code, which only the start log carries (services/setup-code.ts; Jouni, 2026-10-16). It is
+  // one-time code, which only the start log carries (services/node/setup-code.ts; Jouni, 2026-10-16). It is
   // issued on a loopback node too, because a request from outside that machine is asked for it as well
   // (secaudit2026oct22; Jouni, 2026-10-23). Printed at warn level, so a node started with
   // AIMEAT_LOG_LEVEL=warn shows it.
@@ -304,7 +304,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
 
     // Security warnings
     if (config.totpEnabled && !config.encryptionKey && !config.totpSecretEncryptionKey && !config.encryptionKey1) {
-      // A secret is never stored in plain text since 2026-10-09 (services/totp.ts): without a key
+      // A secret is never stored in plain text since 2026-10-09 (services/sign-in/totp.ts): without a key
       // the setup endpoint refuses instead.
       logger.warn('SECURITY: TOTP is enabled but neither AIMEAT_ENCRYPTION_KEY nor AIMEAT_TOTP_ENCRYPTION_KEY is set, so nobody can set up two-step sign-in.');
     }
@@ -330,7 +330,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     // A setting that takes away what the node's mode promises (config/node-mode.ts). Warned, and the node starts.
     for (const conflict of nodeModeConflicts(config)) logger.warn(`NODE MODE: ${conflict}`);
     // Password sign-in off with no operator who can sign in another way: warned, and the node starts
-    // (services/sign-in-policy.ts). It reads the store, so it is asked here, not in the sync check above.
+    // (services/sign-in/sign-in-policy.ts). It reads the store, so it is asked here, not in the sync check above.
     void passwordOffLockoutWarning(storage, config)
       .then(w => { if (w) logger.warn(`SECURITY: ${w}`); })
       .catch(err => logger.warn('the password sign-in lockout check did not run', { error: String(err) }));
@@ -772,7 +772,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     await releaseProcessLease();
     // Last before the exit: the events of the stop went to the other processes; then the listening
     // connection closes.
-    const { stopBusRelays } = await import('./services/bus-relay.js');
+    const { stopBusRelays } = await import('./services/process/bus-relay.js');
     await stopBusRelays();
     logger.info('Server closed');
     if (then === 'restart') {

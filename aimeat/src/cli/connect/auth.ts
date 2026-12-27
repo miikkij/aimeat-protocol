@@ -25,7 +25,7 @@
  * @version-history v2.0.0 -- 2026-05-29 -- Write per-agent config alongside token + token table; mark first agent as primary so multi-agent serve has a sensible default.
  * @version-history v2.1.0 -- 2026-09-30 -- `--scopes a,b,c`: the permissions the agent asks for go into the device authorization request.
  * @version-history v2.1.1 -- 2026-10-14 -- Print the approval address with the user code (approvalUrl); the bare verification_uri opened the consent page on "Missing code parameter".
- * @version-history v2.3.0 -- 2026-10-25 -- The agent's private key of each approval is kept beside its token, and a reconnect signs the device-authorize request with it (`proof`), so the owner sees the agent coming back rather than a new device taking it over (services/device-return-proof.ts; secaudit2026oct22, lead 2150).
+ * @version-history v2.3.0 -- 2026-10-25 -- The agent's private key of each approval is kept beside its token, and a reconnect signs the device-authorize request with it (`proof`), so the owner sees the agent coming back rather than a new device taking it over (services/sign-in/device-return-proof.ts; secaudit2026oct22, lead 2150).
  * @version-history v2.3.1 -- 2026-10-26 -- A stored token the node answers 401 is not sent with the device-authorize request: the node refuses a dead bearer, so a reconnect after the token expired (the path aimeat-crewai names for an expired token) failed with "Authorization request failed" before the owner saw anything (secaudit2026oct22, lead 2150 follow-up).
  * @version-history v2.3.2 -- 2026-10-27 -- The return proof is the v2 text, which names the node's id (read from GET /.well-known/aimeat), so a proof made for one node verifies on no other one; without the id the request goes without proof (secaudit2026oct26, device-return-proof:return-proof-unbound-to-node-and-request).
  * @version-history v2.2.0 -- 2026-10-25 -- The per-agent config is written with saveConnectedAgentConfig: connecting records the runner and wake command it keeps as trusted (command-trust.ts; secaudit2026oct22, lead 4763).
@@ -39,7 +39,7 @@ import { AimeatClient } from './api-client.js';
 import { authEvents, type AuthFailure } from './auth-events.js';
 import { storeToken, getToken, listAllTokens, storeAgentKey, getAgentKey, isPathSegmentName } from './keychain.js';
 import { sign } from '../../auth/keypair.js';
-import { returnProofMessageV2 } from '../../services/device-return-proof.js';
+import { returnProofMessageV2 } from '../../services/sign-in/device-return-proof.js';
 import { saveConfig, saveConnectedAgentConfig, loadPerAgentConfig, heldNodeUrl, sameOrigin } from './config.js';
 import { downloadSkillBundle, readSkillBundleGuide } from './skill-bundle.js';
 import { buildAgentOnboardingInstruction } from './onboarding-prompt.js';
@@ -360,7 +360,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
 
   // An agent this machine connected before proves it is coming back with the key its last approval
   // gave it, so the owner sees a return rather than a new device taking it over
-  // (services/device-return-proof.ts). No key here: the request goes without proof, as before.
+  // (services/sign-in/device-return-proof.ts). No key here: the request goes without proof, as before.
   // The proof names the node it goes to (v2), so a proof made for this node verifies on no other one
   // (secaudit2026oct26).
   const heldKey = heldHere ? heldKeyAny : null;

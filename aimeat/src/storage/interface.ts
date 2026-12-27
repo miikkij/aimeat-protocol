@@ -73,7 +73,7 @@
  *   v1.6.0 — 2026-09-19 — AiDecisionRepository joins the Storage composite (TARGET-080, AIMEAT.decide).
  *   v1.5.0 — 2026-09-09 — MarketplaceRepository and AgentTelemetryRepository leave the composite:
  *     every method in them had no caller (the marketplace never got a writer; telemetry moved to the
- *     in-process ring in services/telemetry-buffer.ts). Tables stay.
+ *     in-process ring in services/activity/telemetry-buffer.ts). Tables stay.
  *   v1.4.0 — 2026-09-06 — SecretRepository joins the Storage composite: a credential the owner
  *     stores must be readable by nobody, including its owner, which a namespace whose contract is
  *     "the owner can read this back" cannot express.
@@ -346,7 +346,7 @@ export interface Storage extends
    * The line the event bus of this node's processes talk over (./bus-wire.ts), a new one per call.
    * PostgreSQL only: NOTIFY to send, a LISTEN connection of its own to receive. A provider with one
    * process per database (SQLite, memory) has none, and the bus stays in its process
-   * (services/bus-relay.ts).
+   * (services/process/bus-relay.ts).
    */
   busWire?(): BusWire;
 }

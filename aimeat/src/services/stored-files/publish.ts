@@ -6,7 +6,7 @@
  *   visibility change that makes a file public, by a caller the node asks the owner about, stores the
  *   file at the level it had (a new one: private) and files a request of kind 'file', which
  *   services/publish-requests/internal/apply-file.ts applies on approval. The decision is
- *   services/publish-gate.ts; this file maps a stored file onto it.
+ *   services/publishing/publish-gate.ts; this file maps a stored file onto it.
  *
  *   TWO SHAPES OF CALLER. A route or an MCP tool hands its caller object and the gate asks now. A
  *   presigned upload asks at the mint, where the caller is known, and carries the requester in the
@@ -35,7 +35,7 @@
  */
 import type { StorageFileRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { publicUpdateAsker } from '../publish-requests/public-update.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';

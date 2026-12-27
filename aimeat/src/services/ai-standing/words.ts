@@ -16,7 +16,7 @@
  *   NEVER GIVEN THIS WAY. The operator's own words (permission-ask.ts OPERATOR_WORDS: nothing to give
  *   on an account that does not run the node), account security, writing the server-trusted records,
  *   and the two words that change agents' permissions: an AI that may widen permissions on its own is
- *   the autonomy escalation services/gate-policy.ts keeps on its floor.
+ *   the autonomy escalation services/place/gate-policy.ts keeps on its floor.
  *
  *   THE NODE DECIDES THE CEILING. config.standingEnabled switches the setting off for everyone;
  *   config.standingMoney and config.standingDelete let owners give the money and the delete words

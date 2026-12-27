@@ -29,7 +29,7 @@ import { parseLegalInput } from './legal.js';
 import { accountOf } from './members.js';
 import { readAppRoadmap } from './roadmap.js';
 import { parseStatementFacts } from './internal/accessibility-statement.js';
-import { parseAppScopes } from '../protected-resource.js';
+import { parseAppScopes } from '../subdomain/protected-resource.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { stampFor } from '../data-map/data-map-check.js';
 import type { DataMap } from '../data-map/data-map-types.js';

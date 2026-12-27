@@ -34,7 +34,7 @@
 import type { Storage, DirectMessageRecord, AgentRecord } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { conversationIdFor, messagePreview } from '../../utils/messaging.js';
-import { listTrackedResponses } from '../tracked-response.js';
+import { listTrackedResponses } from '../message/tracked-response.js';
 import { MessagingDbService, type OwnerConversation } from './messaging-db-service.js';
 import { logger } from '../../utils/logger.js';
 import { agentRecordView, type AgentRecordView } from '../agent/record-view.js';

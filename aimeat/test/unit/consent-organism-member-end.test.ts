@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { checkConsentForRead } from '../../src/services/consent.js';
+import { checkConsentForRead } from '../../src/services/consent/consent.js';
 import { grantConsent, ensureConsentGranted } from '../../src/services/consent/write.js';
 import {
   stampOrganismConsentsOnce, ORGANISM_CONSENT_STAMP_STEP_KEY, ORGANISM_CONSENT_GIVER_UNKNOWN_TYPE,

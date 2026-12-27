@@ -92,7 +92,7 @@
  *     shared shapes moved to label-core.ts and the address and batch read to label-rows.ts
  *     unchanged (the 800-line limit), re-exported here.
  *   v1.8.2 — 2026-10-13 — The organism namespace rule is asked with the actor's scopes, which the
- *     fenced-space rule reads (services/fenced-space.ts; a session that covers organism:direct
+ *     fenced-space rule reads (services/place/fenced-space.ts; a session that covers organism:direct
  *     writes a record space that names extensions directly, ruled 2026-10-13).
  *   v1.8.1 — 2026-10-05 — The account holder in person is asked with isOwnerInPerson (utils/gaii.ts;
  *     secaudit 2026-10, C4).
@@ -287,7 +287,7 @@ async function assertMayLabel(deps: ClassificationDeps, actor: LabelActor, targe
     return;
   }
   // The credential's words ride along: the fenced-space rule reads them for a write-mode check on a
-  // record of a space that names extensions (services/fenced-space.ts).
+  // record of a space that names extensions (services/place/fenced-space.ts).
   const caller = { principal: accessId, owner: actor.ownerName, roles, scopes: actor.scopes };
   if ((!ws || mode === 'write') && await checkOrganismNamespaceAccess({ storage: deps.storage, config }, caller, key, mode)) {
     throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);

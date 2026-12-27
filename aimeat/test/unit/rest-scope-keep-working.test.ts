@@ -56,10 +56,10 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { instancesRouter } from '../../src/routes/instances.js';
 import { requiredScopesForTool } from '../../src/tool-catalog/scopes.js';
-import { REST_SCOPE_NEW_WORDS, AGENT_READ_WORDS } from '../../src/services/rest-scope-gates-migration.js';
+import { REST_SCOPE_NEW_WORDS, AGENT_READ_WORDS } from '../../src/services/scope/rest-scope-gates-migration.js';
 import {
     REST_SCOPE_KEEP_WORKING_KEY, REST_SCOPE_KEEP_WORKING_WORDS, wordsToKeepWorking, migrateRestScopeKeepWorkingOnce,
-} from '../../src/services/rest-scope-keep-working-migration.js';
+} from '../../src/services/app/rest-scope-keep-working-migration.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 

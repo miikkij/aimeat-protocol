@@ -32,7 +32,7 @@ import {
   type PresenceMode,
   type ManualStatus,
   type Visibility,
-} from '../services/presence.js';
+} from '../services/contact/presence.js';
 
 const MODES = new Set<PresenceMode>(['auto', 'manual']);
 const MANUAL_STATUSES = new Set<ManualStatus>(['available', 'busy', 'away', 'invisible']);

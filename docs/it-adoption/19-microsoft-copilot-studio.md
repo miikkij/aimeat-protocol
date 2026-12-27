@@ -1,6 +1,6 @@
 # 19 Microsoft Copilot Studio as an MCP client
 
-> Checked against AIMEAT node 4.9.0 (commit d793b8af2) on 2026-12-25. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 2018636ff) on 2026-12-27. Maintained with the code: see the README for how.
 
 How an organisation connects a Microsoft Copilot Studio agent to its node over MCP, so that each person who talks to the agent signs in to the node with their own account and the agent works in that person's name. Written from the first adoption on an organisation node on 2026-12-18. The node side is read from the code; the Microsoft side is what was observed that day, with Microsoft's documentation under [Sources](#sources). Microsoft changes its products without notice, so treat the Microsoft-side steps as observations with a date.
 
@@ -41,7 +41,7 @@ The first three items hold on a node built from commit 2c5e2493c or later, and C
 
 | What | How the node answers | Source |
 |---|---|---|
-| A 401 that names the metadata | An MCP address called without a token, by GET or by POST, answers 401 with `WWW-Authenticate: Bearer resource_metadata="<node>/.well-known/oauth-protected-resource<address>"` | `aimeat/src/mcp/unauthenticated-answer.ts`, `aimeat/src/services/protected-resource.ts` (`mcpPathOf`) |
+| A 401 that names the metadata | An MCP address called without a token, by GET or by POST, answers 401 with `WWW-Authenticate: Bearer resource_metadata="<node>/.well-known/oauth-protected-resource<address>"` | `aimeat/src/mcp/unauthenticated-answer.ts`, `aimeat/src/services/subdomain/protected-resource.ts` (`mcpPathOf`) |
 | Protected-resource metadata per address (RFC 9728) | `/v1/mcp`, `/mcp` and each `/v2/mcp/<role>` have their own document at that address, and its `resource` is the address itself. Before commit 2c5e2493c only `/v1/mcp` had one: the 401 of `/v2/mcp/primitives` named the `/v1/mcp` document and its own address answered 404, and Copilot Studio refused to add the server ("Can't create MCP server. Try again.") | `aimeat/src/mcp/oauth-metadata.ts`, `aimeat/test/e2e-oauth-resource-metadata.ts` |
 | Authorization-server metadata (RFC 8414) | `/.well-known/oauth-authorization-server` lists the issuer, the authorization, token and registration endpoints, `client_id_metadata_document_supported: true`, `code_challenge_methods_supported: ["S256"]`, and `none` among `token_endpoint_auth_methods_supported` | `aimeat/src/mcp/oauth-metadata.ts` |
 | Answers that are not cached | Every answer of `POST /v1/mcp/token` (every grant), `POST /v1/mcp/register` (it can carry a client secret) and `POST /v1/mcp/authorize-consent` (it carries an authorization code) has `Cache-Control: no-store` and `Pragma: no-cache` (RFC 6749 §5.1) | `aimeat/src/mcp/oauth.ts`, `aimeat/src/mcp/oauth-register.ts`, `aimeat/src/mcp/oauth-jwt-bearer.ts`, `aimeat/test/e2e-oauth-resource-metadata.ts` |

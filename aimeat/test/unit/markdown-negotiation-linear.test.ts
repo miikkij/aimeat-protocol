@@ -2,7 +2,7 @@
  * @file test/unit/markdown-negotiation-linear.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description htmlToMarkdown (services/markdown-negotiation.ts) converts a hostile page in linear
+ * @description htmlToMarkdown (services/node-docs/markdown-negotiation.ts) converts a hostile page in linear
  *   time and still converts the node's own pages as it did.
  *
  *   It also converts an app's whole page for an agent that asks for markdown when the app has no
@@ -26,7 +26,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeEntities, htmlToMarkdown } from '../../src/services/markdown-negotiation.js';
+import { decodeEntities, htmlToMarkdown } from '../../src/services/node-docs/markdown-negotiation.js';
 import { replaceElements, stripTags } from '../../src/utils/html-blocks.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 

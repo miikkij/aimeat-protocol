@@ -27,7 +27,7 @@
  *   2026-11-08 — POST /v1/ghii/key-credentials (ghii/key-credentials-screen.ts): a code key's first
  *     sign-in by a link or a provider shows its new sign-in details (secaudit2026nov08 round 14).
  *   2026-11-02 — POST /v1/ghii/login/two-step/start and /finish (ghii/login-two-step.ts): the enrolment of
- *     a required two-step sign-in (services/sign-in-policy.ts).
+ *     a required two-step sign-in (services/sign-in/sign-in-policy.ts).
  *   2026-10-25 — GET and PUT /v1/ghii/me/secret-host-ask (ghii/secret-host-ask.ts; secaudit2026oct22).
  *   v1.3.0 — 2026-09-09 — The registration limiter keys by IP only; a bearer token no longer buys
  *     its own bucket on the public sign-up door.

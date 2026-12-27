@@ -32,7 +32,7 @@
  *   - monthsOwed(target, newestStored) — the months a run still has to write, oldest first
  *   - runComplianceMonthlyReport(config, storage, now) — the handler
  *   - saveComplianceSnapshot(config, storage, opts) — keep the report as it stands right now
- * @usage registered as the core handler `compliance-report-monthly` in services/core-jobs.ts
+ * @usage registered as the core handler `compliance-report-monthly` in services/core-jobs/core-jobs.ts
  * @version-history
  *   2026-12-25 — A report is stored by storeBuiltReport, which builds it again when an account ended while it
  *     was built. How long it is kept: stored-reports.ts (security review, item 52.3; Jouni, 2026-12-24).

@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description An account erasure takes the sign-in records the node keeps under names of its own, one
  *   per address (services/owner/erasure.ts, step sign_in_records): the sealed first password and the
- *   agent keys of a code key (services/key-credentials.ts), and the count and the lock of wrong
- *   passwords and wrong codes (services/password-check.ts). None of them stays, also not in the bin,
+ *   agent keys of a code key (services/owner/key-credentials.ts), and the count and the lock of wrong
+ *   passwords and wrong codes (services/sign-in/password-check.ts). None of them stays, also not in the bin,
  *   and the next account of the released name starts with no wrong password counted.
  *   What stays: every such record of another account.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/erasure-sign-in-records.test.ts
@@ -14,9 +14,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { checkPassword, checkSecondFactor } from '../../src/services/password-check.js';
-import { heldKey, notePreSignInAgentKey, NS_HELD } from '../../src/services/key-credentials.js';
-import { hashPassword } from '../../src/services/password.js';
+import { checkPassword, checkSecondFactor } from '../../src/services/sign-in/password-check.js';
+import { heldKey, notePreSignInAgentKey, NS_HELD } from '../../src/services/owner/key-credentials.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

@@ -5,7 +5,7 @@
  * @description The account's email address as one line under the identity in a person's head: the
  *   home's nameplate and the Settings overview. A person who has accounts on more than one node can
  *   see which address this one uses, and so where its sign-in links and reset codes go: the reset
- *   mails only a confirmed address (services/recovery-address.ts). An address not confirmed yet, or
+ *   mails only a confirmed address (services/owner/recovery-address.ts). An address not confirmed yet, or
  *   none, says so and links to the Email settings, where it is confirmed.
  *
  *   The record is GET /v1/ghii/me (notification_email, email_verified_at). It is read again only when

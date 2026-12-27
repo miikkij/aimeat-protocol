@@ -92,7 +92,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { AccountGoneError, accountsNow, type AccountsNow } from '../account/late-write.js';
-import { normalizeCapabilityCost } from '../toll-morsels-names.js';
+import { normalizeCapabilityCost } from '../morsel/toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
 import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from './reach.js';
 import { capabilityUnknownTo } from './capability-for.js';

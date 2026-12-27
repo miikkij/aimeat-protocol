@@ -27,7 +27,7 @@ import {
   isBrowserBuildMissing, installCommand, installPinnedBrowser, reportBrowserFault, clearBrowserFault,
   BROWSER_INCIDENT_TYPE, IPV4_ONLY_IMPORT, type InstallRun,
 } from '../../src/services/headless/browser-install.js';
-import { ensureHeadlessBrowser, type LaunchOutcome } from '../../src/services/screenshot-capture.js';
+import { ensureHeadlessBrowser, type LaunchOutcome } from '../../src/services/headless/screenshot-capture.js';
 
 const config = { nodeId: 'node-test', baseUrl: 'http://node.test' } as never;
 /** The line production logged on 2026-10-12. */

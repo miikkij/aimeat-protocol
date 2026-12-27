@@ -76,7 +76,7 @@
  *     coherence C4 and remark 15).
  *   v1.5.0 -- 2026-11-08 -- An agent of a deactivated account gets no webhook; reactivation resumes
  *     delivery (secaudit2026nov08 round 14, older item O2).
- *   v1.4.0 -- 2026-11-04 -- The retries are kept in the stored outbox (services/outbox.ts), so a restart
+ *   v1.4.0 -- 2026-11-04 -- The retries are kept in the stored outbox (services/webhook/outbox.ts), so a restart
  *     resumes them and a second process does not send them twice; schedule, log lines and delivery log
  *     unchanged (codebase analysis 2026-11-03, HA stage 1 item 1.5).
  *   2026-10-16 — Caught errors are logged with errorFields(err), so the line carries the message and the stack instead of {} (QA audit E1-04).
@@ -95,7 +95,7 @@ import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
 import { type WebhookEventType, buildWebhookEnvelope } from '../models/webhook-schemas.js';
 import { isStopped, isWakeWebhookEvent } from './agent/stop-rules.js';
-import { deliverWithRetries, registerOutboxHandler } from './outbox.js';
+import { deliverWithRetries, registerOutboxHandler } from './webhook/outbox.js';
 import { openWebhookSecret, WEBHOOK_SECRET_UNREADABLE } from './agent/outbound-secrets.js';
 import { deactivatedSince } from './account/deactivated.js';
 import { recordWebhookSuccess, recordWebhookFailure, logWebhookDelivery } from './webhook/delivery-books.js';
@@ -236,7 +236,7 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     const body = JSON.stringify(envelope);
 
     // Fire with retry (async, does not block the caller's response). The retries are kept in the
-    // stored outbox (services/outbox.ts), so a restart inside the 2.5-minute window resumes them.
+    // stored outbox (services/webhook/outbox.ts), so a restart inside the 2.5-minute window resumes them.
     void deliverWithRetries<WebhookDelivery>(storage, config.nodeId, 'webhook', {
       agentGaii, agentMadeAt: agent.createdAt, event, data, body, deliveryId: randomUUID(),
     }).catch((err: unknown) => {

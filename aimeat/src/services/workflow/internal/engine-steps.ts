@@ -110,7 +110,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskScope } from '../../../storage/interface.js';
 import type { createWebhookDispatcher } from '../../webhook-dispatcher.js';
-import type { PushService } from '../../push.js';
+import type { PushService } from '../../notifications/push.js';
 import type { EmailService } from '../../email.js';
 import { buildGAII, localAccountName } from '../../../utils/gaii.js';
 import { notify } from '../../notify.js';

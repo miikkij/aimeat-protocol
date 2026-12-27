@@ -45,7 +45,7 @@ focus rests on a question mark or a help word; a touch screen opens the dialog i
 person needs is in the dialog or on the page, and the tooltip only previews it.
 
 **The same words reach an AI.** Every `explain.*` term, the concepts first, is served by
-`aimeat_handbook_get { tier: "settings" }` and `"settings/<term>"` (`src/services/settings-explain.ts`),
+`aimeat_handbook_get { tier: "settings" }` and `"settings/<term>"` (`src/services/node-docs/settings-explain.ts`),
 in English, Finnish and Spanish. Write the explanation once, in the locale, and never a second copy in
 a page, a skill or a handbook.
 

@@ -34,7 +34,7 @@ import { restoreFromFile } from '../../src/services/node-backup/restore.js';
 import { parseEnvFile } from '../../src/services/node-backup/internal/settings.js';
 import { decrypt, encrypt, getEncryptionKey } from '../../src/services/encryption.js';
 import { openPushSecret, openWebhookSecret, sealPushSecret, sealWebhookSecret } from '../../src/services/agent/outbound-secrets.js';
-import { totpConfigOf, validateTotpCode } from '../../src/services/totp.js';
+import { totpConfigOf, validateTotpCode } from '../../src/services/sign-in/totp.js';
 import { logger } from '../../src/utils/logger.js';
 
 requirePostgresWhenAsked('node-backup-replaced-data-key');

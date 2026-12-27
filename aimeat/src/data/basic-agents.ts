@@ -51,7 +51,7 @@
  *   v2.5.1 — 2026-11-15 — The concierge's description and readme say "the first point of contact", not "the front door".
  *   v2.5.0 — 2026-10-12 — Both basic agents hold agent:read: they route work to the owner's other agents,
  *     and the agent list asks the word from 4.0.0. A basic agent created before this gets it once from
- *     services/rest-scope-gates-migration.ts migrateAgentReadGrantOnce.
+ *     services/scope/rest-scope-gates-migration.ts migrateAgentReadGrantOnce.
  *   v2.4.0 — 2026-10-02 — Both basic agents hold ai:use, so their crews can think through the node's
  *     /v1/llm with their own token and the owner's own key pays before the node's. An agent created
  *     before this keeps its scopes until the owner grants the word (Development note doc-muqrcqbt1fzx).

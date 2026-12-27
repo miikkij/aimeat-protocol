@@ -24,7 +24,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.mock('../../src/services/members-only.js', async (importOriginal) => ({
+vi.mock('../../src/services/extension-access/members-only.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   // The extension gates alice's shop app: the party below is registered to it.
   resolveGatedAppRef: async () => 'alice/shop.html',

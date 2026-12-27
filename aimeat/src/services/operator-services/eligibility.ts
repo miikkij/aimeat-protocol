@@ -11,7 +11,7 @@
  *     - an entry exists whose `id` is the requested agent name and whose `credential_agent` is the
  *       caller's agent name, and it is enabled and its words pass the node now;
  *     - every requested word is one of the entry's words;
- *     - the named account is an active local person (services/colleagues.ts isActiveLocalPerson);
+ *     - the named account is an active local person (services/contact/colleagues.ts isActiveLocalPerson);
  *     - the account is in the entry's PRESENT audience ("all", or its list of accounts);
  *     - the operator has not switched the service off for that account (`operator_off` on the line);
  *     - the service's ledger does not say `removed` for that person, unless the entry is required now:
@@ -47,7 +47,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerKind } from '../caller-context.js';
 import { askOperator, type OperatorAnswer } from '../operator/principal.js';
-import { isActiveLocalPerson } from '../colleagues.js';
+import { isActiveLocalPerson } from '../contact/colleagues.js';
 import { buildGAII, parseGaiiLoose } from '../../utils/gaii.js';
 import { OPERATOR_SERVICE_PROVISION_SCOPE } from '../../utils/scope-coverage.js';
 import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from './entries.js';

@@ -3,7 +3,7 @@
  * @description The profiles the node claims and the evidence it publishes say the same thing.
  *   Core §0.3 lets a node claim a profile while a requirement of it is open only when discovery and
  *   the evidence file both list that requirement. Discovery's list is CORE_OPEN_REQUIREMENTS
- *   (src/services/core-discovery.ts); the evidence file's is its numbered list of gaps less the items
+ *   (src/services/node-docs/core-discovery.ts); the evidence file's is its numbered list of gaps less the items
  *   it names as closed. Until 2026-10-16 the node claimed every profile from a constant while the
  *   evidence file, written against 3.26.1, still counted 31 gaps.
  * @usage pnpm exec vitest run test/unit/core-open-requirements.test.ts
@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CORE_OPEN_REQUIREMENTS, coreDiscoveryFields } from '../../src/services/core-discovery.js';
+import { CORE_OPEN_REQUIREMENTS, coreDiscoveryFields } from '../../src/services/node-docs/core-discovery.js';
 
 const EVIDENCE = readFileSync(join(process.cwd(), '..', 'docs', 'AIMEAT-Core-2026-12-evidence.md'), 'utf8');
 

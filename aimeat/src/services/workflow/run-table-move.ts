@@ -313,7 +313,7 @@ export async function forgetRunMoveCasesOf(storage: Storage, config: AimeatConfi
 }
 
 /**
- * The offered action of one entry of the incident (services/incident-entries.ts EntryActor): the key
+ * The offered action of one entry of the incident (services/incident/incident-entries.ts EntryActor): the key
  * goes to its holder's bin. Returns what it did, in one line.
  */
 export async function deleteLeftRunRecord(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {

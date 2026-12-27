@@ -6,11 +6,11 @@
         "count": 1,
         "why": "A shared workspace link's own password, not an account's: there is no account to lock, and the unlock route limits attempts to 10 per 15 minutes per address."
       },
-      "src/services/password-check.ts": {
+      "src/services/sign-in/password-check.ts": {
         "count": 1,
         "why": "The one check: checkPassword applies the account lock and the attempt count around it."
       },
-      "src/services/password.ts": {
+      "src/services/sign-in/password.ts": {
         "count": 1,
         "why": "The definition of verifyPassword."
       }
@@ -83,7 +83,7 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/consul-config.ts": {
+      "src/services/config/consul-config.ts": {
         "count": 2,
         "why": "UNREVIEWED"
       },
@@ -91,11 +91,11 @@
         "count": 2,
         "why": "UNREVIEWED"
       },
-      "src/services/prompt-defaults/platform.ts": {
+      "src/services/prompt-defaults/internal/platform.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/site-sync.ts": {
+      "src/services/site/site-sync.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
@@ -145,7 +145,7 @@
         "count": 1,
         "why": "C4: asks whether the session is the account holder in person. Moves to isOwnerInPerson."
       },
-      "src/services/group-shares.ts": {
+      "src/services/sharing-groups/group-shares.ts": {
         "count": 1,
         "why": "C4: asks whether the session is the account holder in person. Moves to isOwnerInPerson."
       },
@@ -229,11 +229,11 @@
         "count": 1,
         "why": "(owner || operator) without agent: also admits the node's own operator-only caller, which isOwnerInPerson refuses."
       },
-      "src/services/external-login.ts": {
+      "src/services/sso/external-login.ts": {
         "count": 1,
         "why": "Reads the stored account record's roles to mint a sign-in token, not a session's."
       },
-      "src/services/group-shares.ts": {
+      "src/services/sharing-groups/group-shares.ts": {
         "count": 1,
         "why": "(owner || operator) without agent: also admits the node's own operator-only caller, which isOwnerInPerson refuses."
       },
@@ -335,7 +335,7 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/group-shares.ts": {
+      "src/services/sharing-groups/group-shares.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
@@ -405,7 +405,7 @@
         "count": 2,
         "why": "UNREVIEWED"
       },
-      "src/services/cors-overview.ts": {
+      "src/services/node-admin/cors-overview.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
@@ -619,7 +619,7 @@
         "count": 1,
         "why": "The one writer, storeConfigValue, behind the checks of applyConfigChanges and of `aimeat config import`; moved from apply.ts unchanged."
       },
-      "src/services/hooks/stored-row.ts": {
+      "src/services/hooks/internal/stored-row.ts": {
         "count": 1,
         "why": "writeHookRow removes the hooks.<name> row of a cleared hook, which is not a Config row, so no setting rule applies. Moved from hooks-overview.ts setHookActions, reached from PUT and DELETE /v1/admin/hooks/:hookName (requireOperator) and the MCP admin hooks tool (operator test), and from the start-up migrations of the stored bindings."
       },
@@ -800,7 +800,7 @@
         "count": 1,
         "why": "The request object to an EUDI wallet, signed with the signing credential's own key and certificate chain."
       },
-      "src/services/sd-jwt.ts": {
+      "src/services/credentials/sd-jwt.ts": {
         "count": 2,
         "why": "Verifies two outside JWTs, neither signed by this node: the issuer's SD-JWT with that issuer's key, and the holder's Key Binding JWT with the key the credential names in cnf.jwk (EU wallet holder binding, 2026-11-19)."
       },
@@ -808,7 +808,7 @@
         "count": 1,
         "why": "Verifies an identity assertion (ID-JAG) signed by the identity provider an SSO connection names, with a public key from that connection's JWKS address; the node signs nothing here."
       },
-      "src/services/vc-issuer.ts": {
+      "src/services/credentials/vc-issuer.ts": {
         "count": 2,
         "why": "A verifiable credential: holders and verifiers outside the node check it against the node's DID key, so it is signed and verified with the node key."
       }

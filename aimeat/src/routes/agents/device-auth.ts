@@ -46,7 +46,7 @@
  *   2026-11-13 — VALID_MODES comes from models/agent-onboarding-schemas.ts (structure programme 2026-11, unit 4).
  *   2026-11-04 — user_instructions names the approval address and says the person signs in only in their browser.
  *   2026-11-01 — An approval on POST /v1/agents/verify writes the trail line with event agent.approved
- *     (services/place-trail.ts), which the store's fleet service keys its first-build gift on.
+ *     (services/activity/place-trail.ts), which the store's fleet service keys its first-build gift on.
  *   2026-11-01 -- keep_your_key adds that a client keeps node_id and this node's address with the key
  *     and sends a proof only to that address, because a server at another address can report any node
  *     id (secaudit2026oct31w2 round 11, device-return-proof.ts:return-proof-binds-only-public-node-id).
@@ -60,7 +60,7 @@
  *   2026-10-27 — A return proof may name this node (v2) and is taken once: a proof sent again, or made
  *     for another node, leaves the request unproven (secaudit2026oct26, return-proof-unbound-to-node-and-request).
  *   2026-10-25 — A request that names an existing agent may carry `proof` (a signature by the agent's
- *     current key; services/device-return-proof.ts): a verified one marks the request a proven return
+ *     current key; services/sign-in/device-return-proof.ts): a verified one marks the request a proven return
  *     (answered as return_proof, and as return_proven on GET /v1/agents/verify/info). POST
  *     /v1/agents/verify approves an unproven one as a takeover, which records an account event, and
  *     takes `end_other_sessions` to sign the agent's other sessions out (secaudit2026oct22,
@@ -186,8 +186,8 @@ import { VALID_MODES } from '../../models/agent-onboarding-schemas.js';
 import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
 import { openDeviceCredentials } from '../../services/agent/outbound-secrets.js';
-import { proofVerifies, spendReturnProof, markReturnProven, returnProven } from '../../services/device-return-proof.js';
-import { recordTrailEvent } from '../../services/place-trail.js';
+import { proofVerifies, spendReturnProof, markReturnProven, returnProven } from '../../services/sign-in/device-return-proof.js';
+import { recordTrailEvent } from '../../services/activity/place-trail.js';
 import { callerOf } from '../../middleware/caller.js';
 import { operatorServiceDecision, SERVICE_AGENT_NOTE } from '../../services/operator-services/eligibility.js';
 import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
@@ -431,7 +431,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       }
     }
     // An existing agent coming back proves it with a signature by its current key; the owner then
-    // sees a return, and otherwise a new device taking the agent over (services/device-return-proof.ts).
+    // sees a return, and otherwise a new device taking the agent over (services/sign-in/device-return-proof.ts).
     // The proof names this node (v2) or no node (v1), and is taken once (secaudit2026oct26). The mark
     // is written BEFORE the request: the pending list and the consent card read it from the moment the
     // row exists, and a mark written after it left an interval in which a proven return read as a
@@ -708,7 +708,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
               auth: 'Authorization: Bearer <your token from above>',
             },
             // An agent that reconnects later proves it is the same agent with this key; without the
-            // proof the owner is shown a new device taking the agent over (services/device-return-proof.ts).
+            // proof the owner is shown a new device taking the agent over (services/sign-in/device-return-proof.ts).
             keep_your_key: {
               action: 'Store privateKey with your token, privately. When you connect again later as this same agent '
                 + '(POST /v1/agents/device-authorize with the same agent_name), add "proof": { "signed_at": <ISO time now>, '
@@ -865,7 +865,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
 
     // An existing agent's request that did not prove it is the agent coming back is a new device
     // taking the agent over: the approval records an account event, and the owner may sign the
-    // agent's other sessions out with it (`end_other_sessions`; services/device-return-proof.ts).
+    // agent's other sessions out with it (`end_other_sessions`; services/sign-in/device-return-proof.ts).
     const existingAgent = await storage.getAgent(buildGAII(request.agentName, request.ownerName, config.nodeId));
     const takeover = !!existingAgent
       && !(await returnProven(storage, `${request.ownerName}@${config.nodeId}`, request.userCode, existingAgent.gaii));
@@ -895,7 +895,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       return;
     }
 
-    // The trail line, with the event the store's fleet service keys on (services/place-trail.ts). The
+    // The trail line, with the event the store's fleet service keys on (services/activity/place-trail.ts). The
     // owner's token arrived in the body, where the trail middleware does not look, so it is written here.
     recordTrailEvent({ actor: `${ownerPayload.owner}@${config.nodeId}`, code: 'POST /v1/agents/verify', target: result.gaii, event: 'agent.approved' });
     res.locals.trailRecorded = true;

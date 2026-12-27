@@ -108,7 +108,7 @@ whichever that is.
 
 The node key (Ed25519) is the node's identity. It signs every federation message, and the tokens that
 parties outside the node verify with the node's published key: a verifiable credential
-(`aimeat/src/services/vc-issuer.ts`), the dataspace identity token (`aimeat/src/services/dataspace/identity.ts`)
+(`aimeat/src/services/credentials/vc-issuer.ts`), the dataspace identity token (`aimeat/src/services/dataspace/identity.ts`)
 and the signed agent card (`aimeat/src/routes/agents-v2/card.ts`).
 
 The node's requests to its peers also carry a second signature, with an ML-DSA-65 key

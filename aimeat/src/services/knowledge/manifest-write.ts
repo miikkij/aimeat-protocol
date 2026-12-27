@@ -28,7 +28,7 @@
  *
  *   WHO IT IS SHARED WITH. A manifest names its audience in `sharing.audience` and on each entry
  *   line, and `organism:<id>` there hands the package to that organism's members under its name. The
- *   import refuses an organism the writer is not in (services/audience-write.ts); a manifest written
+ *   import refuses an organism the writer is not in (services/publishing/audience-write.ts); a manifest written
  *   as plain memory is refused the same way by knowledgeManifestAudienceRefusal. An organism the stored
  *   manifest already named is not asked again, so a member who left can still edit their own package
  *   (secaudit2026nov26 F5).
@@ -54,7 +54,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AudienceAuth } from '../audience.js';
-import { checkAudienceWrite } from '../audience-write.js';
+import { checkAudienceWrite } from '../publishing/audience-write.js';
 import { KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, KNOWLEDGE_ENTRY_LEVELS, packageAudienceOf } from './audience.js';
 import { validateManifest } from './manifest-validator.js';
 import { reviewLimitRefusal, type ManifestRecordLevel } from './review-reach.js';
@@ -135,7 +135,7 @@ export function manifestOrganismAudiences(value: unknown): { pkg: string[]; entr
 
 /**
  * The refusal for a knowledge package manifest that names an organism its writer is not an active
- * member of (services/audience-write.ts, the import's check), or null. `writer` is the writer as
+ * member of (services/publishing/audience-write.ts, the import's check), or null. `writer` is the writer as
  * services/audience.ts reads it (an agent is also asked whether the organism admits it). An organism
  * the stored manifest already named is not asked again.
  */

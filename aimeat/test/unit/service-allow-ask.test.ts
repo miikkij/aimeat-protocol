@@ -19,7 +19,7 @@
 import { describe, it, expect } from 'vitest';
 import { isOneClickWord, serviceAsk } from '../../src/services/permission-ask.js';
 import { ProvenanceScopeError } from '../../src/services/ai/provenance.js';
-import { resolveMcpWriteTarget, resolveWriteTarget } from '../../src/services/write-target.js';
+import { resolveMcpWriteTarget, resolveWriteTarget } from '../../src/services/record/write-target.js';
 import { scopeDeniedWords } from '../../src/mcp/tool-usage-wrap.js';
 import type { AimeatConfig } from '../../src/config.js';
 

@@ -69,7 +69,7 @@
  *     out (reported from an organisation node on 4.3.0; the reset side is ghii/recovery.ts).
  *   2026-11-04 — createEmailService gets storage, so the code mail's retries go through the stored outbox (codebase analysis 2026-11-03, HA 1.5).
  *   2026-11-02 — Accepting with a new account and a password answers 403 PASSWORD_SIGN_IN_OFF when the
- *     password sign-in policy refuses a new password (services/sign-in-policy.ts; IT review); the
+ *     password sign-in policy refuses a new password (services/sign-in/sign-in-policy.ts; IT review); the
  *     invitation stays unspent.
  *   2026-10-31 — Both routes take the invitation's id as well as its token (invitationFor): the
  *     in-app notice links by id, and an id opens the invitation only for the invited person signed
@@ -122,10 +122,10 @@ import { usageLimitOptions } from '../config/usage-limits.js';
 import { accountNameRefusal, accountNameTaken } from '../services/account-name/account-name.js';
 import { emitChange } from '../services/event-bus.js';
 import { organismLink } from '../services/notifications/links.js';
-import { hashPassword } from '../services/password.js';
+import { hashPassword } from '../services/sign-in/password.js';
 import { validatePasswordStrength } from '../utils/password-validation.js';
 import { provisionOwner, ProvisionEmailTakenError, RegistrationClosedError, registrationRefusal, createdAccountIsOperator } from '../services/owner/provisioning.js';
-import { newPasswordRefusal } from '../services/sign-in-policy.js';
+import { newPasswordRefusal } from '../services/sign-in/sign-in-policy.js';
 import { establishOwnerSession } from '../services/owner/session.js';
 import { hashInviteToken, resolveInvitationReturnTarget } from '../services/invitations.js';
 import { inviterStanding, sentByEmail, standingRefusal } from '../services/invitation/standing.js';
@@ -144,7 +144,7 @@ import { settleEndDayOnJoin } from '../services/team/end-day.js';
 import { sendInvitationCode, checkInvitationCode } from '../services/invitation/code.js';
 import { homeOfMemberAccount } from '../services/federation/member-account/lookup.js';
 import { markExternal, isExternalAccount } from '../services/account/external.js';
-import { googleSignInOffered } from '../services/oidc-providers.js';
+import { googleSignInOffered } from '../services/sign-in/oidc-providers.js';
 import { readInvitedName, remoteNameRefusal } from '../utils/login-identifier.js';
 
 /**
@@ -504,7 +504,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       const byCode = code !== undefined && code !== null && code !== '';
       if (!byCode && (!password || typeof password !== 'string')) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'code or password is required')); return; }
       if (!byCode) {
-        // The password sign-in policy (services/sign-in-policy.ts): with it off, or for operators only,
+        // The password sign-in policy (services/sign-in/sign-in-policy.ts): with it off, or for operators only,
         // the account this form makes gets no password. The invite is NOT consumed.
         if (config.passwordSignIn !== 'on') {
           const noPassword = newPasswordRefusal(config, await createdAccountIsOperator(storage));

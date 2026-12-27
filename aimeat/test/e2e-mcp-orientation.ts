@@ -712,7 +712,7 @@ async function main() {
             assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND' && /ai\.temperature/.test(r.body.error?.message ?? ''), `REST: ${r.status}`);
         });
 
-        // Where things are on the node's own pages (services/places.ts, public/data/places.json, the
+        // Where things are on the node's own pages (services/node-docs/places.ts, public/data/places.json, the
         // index the menu find reads): an AI asked "where is X" answers with the link.
         await test('17n. tier "places" gives every Settings page and its sections with links, and "places/admin" the admin pages; MCP equals REST', async () => {
             const start = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'places' } }, 470)).body);

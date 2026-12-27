@@ -26,7 +26,7 @@ import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { agentsRouter } from '../../src/routes/agents.js';
-import { returnProofMessageV2, returnProven } from '../../src/services/device-return-proof.js';
+import { returnProofMessageV2, returnProven } from '../../src/services/sign-in/device-return-proof.js';
 
 const NODE_ID = 'aimeat-return-order-test';
 const OWNER = 'retowner';

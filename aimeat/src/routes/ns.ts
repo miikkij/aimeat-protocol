@@ -30,8 +30,8 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { CORE_CLASSES, CORE_RELATIONS, DEFAULT_CONTEXT, buildCoreOntology, AIMEAT_NS } from '../utils/onto-context.js';
 import { findTerm } from '../data/glossary.js';
-import { sendMarkdown } from '../services/markdown-negotiation.js';
-import { credentialsContextDocument } from '../services/vc-context.js';
+import { sendMarkdown } from '../services/node-docs/markdown-negotiation.js';
+import { credentialsContextDocument } from '../services/credentials/vc-context.js';
 
 /** The glossary definition for a term, or undefined when it has none. */
 function definitionOf(term: string): string | undefined {
@@ -116,7 +116,7 @@ export function nsRouter(config: AimeatConfig): Router {
   });
 
   // GET /ns/credentials/v1 — the JSON-LD context the identity credential names
-  // (https://aimeat.io/ns/credentials/v1, services/vc-context.ts). At this path on every node, so
+  // (https://aimeat.io/ns/credentials/v1, services/credentials/vc-context.ts). At this path on every node, so
   // aimeat.io answers the canonical address and any node answers its own copy.
   router.get('/ns/credentials/v1', (_req, res) => {
     res.set('Access-Control-Allow-Origin', '*');

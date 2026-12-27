@@ -213,7 +213,7 @@ export async function updateSubdomainSite(
     }
     const bad = await checkTarget(storage, config, kind, target);
     if (bad) return bad;
-    // The mark says when the app of the earlier target went (../held-app-labels.ts, ./app-redirects.ts).
+    // The mark says when the app of the earlier target went (./held-app-labels.ts, ./app-redirects.ts).
     if (target !== existing.target || kind !== existing.kind) updates.heldSince = null;
     if (updates.origin === undefined) {
       const origin = await originAfter(storage, existing, kind);

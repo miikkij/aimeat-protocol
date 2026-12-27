@@ -196,7 +196,7 @@ export async function reviewDecision(
   // is recorded either way, and a list that would not update must not undo it. The list says who
   // closed it: the person, or the AI acting for them.
   try {
-    const { closeItemsForDecision } = await import('../../open-items.js');
+    const { closeItemsForDecision } = await import('../../goals/open-items.js');
     if (await closeItemsForDecision(storage, gaii, id, reviewer.inPerson ? 'person' : 'ai')) emitChange('open-items', gaii);
   } catch (err) {
     logger.warn('[decide] the review was recorded and its open item could not be closed', {

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The node's one AES-256-GCM implementation. Every value the node encrypts goes through
  *   gcmSeal and comes back through gcmOpen: the stored secrets (services/encryption.ts), the
- *   two-step sign-in secrets (services/totp.ts), the node key in the database
+ *   two-step sign-in secrets (services/sign-in/totp.ts), the node key in the database
  *   (storage/node-key-at-rest.ts) and in its file (auth/node-keys.ts), and the short-lived claim rows
  *   (services/ephemeral-claims.ts).
  *

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The federation peers a process keeps in memory, read from storage: at boot
  *   (server-bootstrap/service-init.ts) and again when another process of the node changed them
- *   (services/bus-relay.ts). Every inbound peer check reads the in-memory map, so an operator's
+ *   (services/process/bus-relay.ts). Every inbound peer check reads the in-memory map, so an operator's
  *   emergency de-peering made on one process reached the others only at their next restart, and they
  *   went on accepting the removed peer's signed requests (codebase analysis 2026-11-03, HA 2b).
  *

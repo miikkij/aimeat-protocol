@@ -12,7 +12,7 @@
  *
  *   WHO CALLS IT. Every function that deletes a schedule of one of HELD_KINDS outside the erasure of the
  *   account: the owner's or an agent's delete (write.ts), the operator's (routes/admin/scheduler.ts) and
- *   the leftover schedules an older erasure left (services/erasure-leftover-schedules.ts). The erasure
+ *   the leftover schedules an older erasure left (services/incident/erasure-leftover-schedules.ts). The erasure
  *   itself drops the hold in its step `scheduled_jobs`, where a failure is reported; the person's
  *   requests go in its step `service_records`.
  * @structure

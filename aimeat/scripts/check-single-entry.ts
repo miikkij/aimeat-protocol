@@ -109,7 +109,7 @@ interface Rule {
 export const RULES: Rule[] = [
   {
     id: 'password-verify',
-    label: 'An account password is checked only by checkPassword (services/password-check.ts), which applies the account lock (C1)',
+    label: 'An account password is checked only by checkPassword (services/sign-in/password-check.ts), which applies the account lock (C1)',
     pattern: /\bverifyPassword\(/,
   },
   {
@@ -221,7 +221,7 @@ export const RULES: Rule[] = [
     // counts only on an object whose name does not say push (pushService, push, webpush).
     pattern: /\.(sendVerificationCode|sendMagicLink|sendInvite|sendKeyInvite|sendKeyCredentials|sendRaw|sendWithAttachments)\(|(^|[^\w$])(?![\w$]*push)[\w$]+[!?]?\.sendNotification\(|\)[!?]?\.sendNotification\(/i,
     // email.ts defines the methods; push.ts is the web-push service, whose own method is sendNotification.
-    skipDirs: ['src/services/mail-gate.ts', 'src/services/email.ts', 'src/services/push.ts'],
+    skipDirs: ['src/services/mail-gate.ts', 'src/services/email.ts', 'src/services/notifications/push.ts'],
   },
   {
     id: 'request-caller-built',
@@ -256,10 +256,10 @@ export const RULES: Rule[] = [
   },
   {
     id: 'scope-widen-at-mint',
-    label: 'An agent\'s scopes are decided when it is approved and kept on its record; a token mint copies them and adds nothing. The store place\'s default (services/place-agent-scopes.ts) is given only at a door that approves an agent and by the step for the existing agents, each listed with why in the baseline, so no mint can widen (codebase analysis 2026-11-03, B7; decision 8b of 2026-11-05; round 13 had four commits on this default alone)',
+    label: 'An agent\'s scopes are decided when it is approved and kept on its record; a token mint copies them and adds nothing. The store place\'s default (services/agent/place-agent-scopes.ts) is given only at a door that approves an agent and by the step for the existing agents, each listed with why in the baseline, so no mint can widen (codebase analysis 2026-11-03, B7; decision 8b of 2026-11-05; round 13 had four commits on this default alone)',
     pattern: /\b(widenForPlace|widenAndAnnounce|applyPlaceDefault|givePlaceDefaultToEveryAgent|placeDefaultAfterSettings)\(/,
     // The default's own module.
-    skipDirs: ['src/services/place-agent-scopes.ts'],
+    skipDirs: ['src/services/agent/place-agent-scopes.ts'],
   },
   {
     id: 'token-mint',
@@ -318,7 +318,7 @@ export const RULES: Rule[] = [
   },
   {
     id: 'child-env',
-    label: 'A program the node starts inherits the environment the systemd unit gives node itself (LD_PRELOAD for jemalloc, MALLOC_CONF, NODE_OPTIONS) unless the launch names its own `env`; with them the headless browser died on every launch under the unit and worked from a shell, so a shell is no stand-in for the unit (deploy/aimeat.service; docs/pitfalls.md §12). Each file listed here says what environment its child gets; browserLaunchEnv() (services/screenshot-capture.ts) is the one that drops the three',
+    label: 'A program the node starts inherits the environment the systemd unit gives node itself (LD_PRELOAD for jemalloc, MALLOC_CONF, NODE_OPTIONS) unless the launch names its own `env`; with them the headless browser died on every launch under the unit and worked from a shell, so a shell is no stand-in for the unit (deploy/aimeat.service; docs/pitfalls.md §12). Each file listed here says what environment its child gets; browserLaunchEnv() (services/headless/screenshot-capture.ts) is the one that drops the three',
     pattern: /(^|[^.\w$])(spawn|spawnSync|execFile|execFileSync|fork|execSync)\(/,
     // src/cli is the connector: a process of its own on the person's machine, not under the unit.
     // src/data holds app code shipped as data, which runs in a browser or an extension sandbox.

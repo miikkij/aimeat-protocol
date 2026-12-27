@@ -27,7 +27,7 @@ import {
 import { derivedProcessors } from '../../src/services/compliance/derived.js';
 import { nodeOpenRouterKey } from '../../src/services/ai/node-openrouter-key.js';
 import { nodeAiProviders, NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';
-import { aiRegionNotice } from '../../src/services/privacy-ai-region.js';
+import { aiRegionNotice } from '../../src/services/ai/privacy-ai-region.js';
 import { isOpenRouterApiUrl } from '../../src/services/ai/types.js';
 
 const cfg = (over: Record<string, unknown> = {}): AimeatConfig => ({

@@ -81,7 +81,7 @@ import type { Storage, DeviceAuthorizationRecord, AgentRecord } from '../../stor
 import { approveDeviceAuth } from './device-auth-approve.js';
 import { buildGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { recordOperatorAction } from '../../services/operator/access-audit.js';
-import { recordTrailEvent } from '../../services/place-trail.js';
+import { recordTrailEvent } from '../../services/activity/place-trail.js';
 import { removeAgent } from '../../services/agents/remove-agent.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { ACCOUNT_NOTE, type ProvisionDecision } from '../../services/operator-services/eligibility.js';

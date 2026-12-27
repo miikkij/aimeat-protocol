@@ -70,7 +70,7 @@ export const LINK_FIRST = EMAIL_LOGIN && !!(window.__AIMEAT_AUTH_CFG__ && window
 // an account is made, with a link to the privacy notice's section about it (G1).
 export const USAGE_WATCH = !!(window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.usageWatch);
 
-// Who may sign in with a password on this node (auth.password_sign_in, services/sign-in-policy.ts):
+// Who may sign in with a password on this node (auth.password_sign_in, services/sign-in/sign-in-policy.ts):
 // 'on' (everyone), 'operators' (the operators' way in) or 'off' (nobody). The dialog shows no password
 // form when 'off', shows it under a line naming the operators when 'operators', and offers no
 // register tab unless 'on', because the node refuses a new password then.

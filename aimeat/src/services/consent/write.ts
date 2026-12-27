@@ -46,7 +46,7 @@
  *     through (services/consent/everyone-cap.ts; decision of 2026-12-14). A named reader is not asked.
  *   2026-12-13 — grantConsent and ensureConsentGranted stamp a consent to an organism with whether its
  *     giver is an active member (`givenAsMember`), so a consent given as a member ends with the
- *     membership (services/consent/organism-member.ts; decision 9 of 2026-12-13).
+ *     membership (services/consent/internal/organism-member.ts; decision 9 of 2026-12-13).
  *   2026-12-13 — The ceiling of CONSENT_QUOTA counts the consents in force, not every row ever made
  *     (security review M3, decision 3).
  *   2026-12-13 — consentGranted: the trail row, the directory and live refresh and the feed event after
@@ -79,12 +79,12 @@
  *     named share of one data package (services/parties/shares.ts normalizePartyShare checks the party,
  *     the package, the version, the expiry and party:manage before any write, and files it under the
  *     owner's GHII with the reach local and the metadata the node writes; plan doc-mvwxcas3dom3, D3.1).
- *   2026-10-20 — A consent whose recipient is `*` asks the publish gate (services/publish-gate.ts),
+ *   2026-10-20 — A consent whose recipient is `*` asks the publish gate (services/publishing/publish-gate.ts),
  *     the same question a raise to public asks: a scoped agent without publish:public files a
  *     request for the owner and nothing is opened. The only gate was consent:manage, which every
  *     wildcard scope carries, so the same world-readable state had two doors with two permission
  *     words (secaudit 2026-10, grantConsent:wildcard-recipient-skips-publish-gate).
- *   2026-10-20 — The member-directory refresh is notifyDirectoryChange() (services/directory.ts),
+ *   2026-10-20 — The member-directory refresh is notifyDirectoryChange() (services/catalogue/directory.ts),
  *     not the optional onDirectoryChange only the REST route passed: a federation consent revoked
  *     through aimeat_consent_revoke left the person listed (secaudit 2026-10,
  *     consent-write:revoke-directory-refresh-optional).
@@ -106,7 +106,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
-import { auditDataAccess, recipientMeansEveryone } from '../consent.js';
+import { auditDataAccess, recipientMeansEveryone } from './consent.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
@@ -117,9 +117,9 @@ import { PERSON_PERMISSION_PURPOSE } from '../extension/person-space-key.js';
 import {
     CONSENT_REACH_ALIAS_REMOVED_IN, CONSENT_REACH_INPUTS, consentReachOf, DEFAULT_CONSENT_REACH, isConsentReachAlias,
 } from '../../utils/consent-reach.js';
-import { noteDeprecatedUse, removedFrom } from '../deprecation.js';
+import { noteDeprecatedUse, removedFrom } from '../telemetry/deprecation.js';
 import { COLLECTION_METHOD_KEY } from '../mydata-receipt.js';
-import { notifyDirectoryChange } from '../directory.js';
+import { notifyDirectoryChange } from '../catalogue/directory.js';
 import { callerFromAuth } from '../caller-context.js';
 import { fileAsk, publishAskOf, publishRequestedBody } from '../publish-requests/ask.js';
 import { isNamedShare, normalizePartyShare, normalizeVisitorShare, packageOfPattern, sharesEnded } from '../parties/shares.js';
@@ -127,7 +127,7 @@ import { consentWsRole, WS_ROLE_KEY } from '../place/roles.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
 import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../place/own-namespace.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';
-import { givenAsMemberStamp } from './organism-member.js';
+import { givenAsMemberStamp } from './internal/organism-member.js';
 import { everyoneConsentCapRefusal } from './everyone-cap.js';
 import { knowsConsent } from './known-to.js';
 
@@ -305,7 +305,7 @@ export interface ConsentWriteDeps {
     storage: Storage;
     config: AimeatConfig;
     /**
-     * No longer read. The member-directory refresh is notifyDirectoryChange() (services/directory.ts),
+     * No longer read. The member-directory refresh is notifyDirectoryChange() (services/catalogue/directory.ts),
      * which runs whoever made the change: the REST route passed this callback and the MCP tool and the
      * expiry job did not, so a person who withdrew through their AI stayed listed. Still accepted so
      * the callers that pass it compile; remove the argument when each of them is next touched.
@@ -346,7 +346,7 @@ function gate(caller: ConsentCaller): ConsentRefusal | null {
 
 /**
  * Everyone-readable is everyone-readable whichever door opens it, so a consent whose recipient is
- * `*` asks the publish gate that a raise to public asks (services/publish-gate.ts). The owner in
+ * `*` asks the publish gate that a raise to public asks (services/publishing/publish-gate.ts). The owner in
  * person passes, an agent or app holding publish:public passes, and anything else files a request
  * for the owner and grants nothing. Null when the consent may go ahead.
  *
@@ -508,7 +508,7 @@ export async function grantConsent(
         // members list shows it, and a non-member's access lasts while the giver is a member.
         ...(wsRole.fileUnder ? { grantedBy: localAccountName(caller.ownerGaii) } : {}),
         // An organism consent records whether its giver was a member, so it ends with that membership
-        // (services/consent/organism-member.ts; decision 9 of 2026-12-13).
+        // (services/consent/internal/organism-member.ts; decision 9 of 2026-12-13).
         ...(await givenAsMemberStamp(storage, fileUnder, input.recipient)),
     };
     const metadata = input.metadata || Object.keys(stamped).length ? stamped : undefined;

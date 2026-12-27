@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A server whose browser starts only without its own sandbox goes on taking pictures and
  *   running benches, and its operator gets one incident about it, however many renders follow
- *   (services/headless/sandbox-notice.ts through services/screenshot-capture.ts). playwright-core is
+ *   (services/headless/internal/sandbox-notice.ts through services/headless/screenshot-capture.ts). playwright-core is
  *   replaced by a launcher that starts, or refuses to start, a browser with its sandbox.
  * @usage cd aimeat && pnpm exec vitest run test/unit/headless-browser-sandbox.test.ts
  * @version-history
@@ -15,7 +15,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { deleteSecurityIncident, listSecurityIncidents, resolveSecurityIncident } from '../../src/services/security-incident.js';
-import { ensureHeadlessBrowser, withHeadlessContext } from '../../src/services/screenshot-capture.js';
+import { ensureHeadlessBrowser, withHeadlessContext } from '../../src/services/headless/screenshot-capture.js';
 
 const NO_SANDBOX = 'browserType.launch: No usable sandbox!';
 /** What the machine of this test can do: start a browser with its sandbox, without it, or not at all. */

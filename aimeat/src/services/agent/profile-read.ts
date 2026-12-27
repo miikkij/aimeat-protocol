@@ -15,7 +15,7 @@
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, B4).
  */
 import type { Storage } from '../../storage/interface.js';
-import { calculateTrustScore } from '../trust.js';
+import { calculateTrustScore } from '../trust/trust.js';
 import { readAvatar } from './avatar.js';
 
 type Agent = NonNullable<Awaited<ReturnType<Storage['getAgent']>>>;

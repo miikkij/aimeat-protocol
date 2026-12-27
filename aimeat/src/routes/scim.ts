@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The SCIM 2.0 door (BR-04): /v1/scim/v2/:id, where an organisation's directory
  *   pushes its people in and out, and its groups (/Groups). SCIMMY + scimmy-routers carry the
- *   protocol; the resource handlers live in services/scim-users.ts and services/sso/scim-groups.ts; THIS
+ *   protocol; the resource handlers live in services/sso/scim-users.ts and services/sso/internal/scim-groups.ts; THIS
  *   file is the authorization boundary.
  *
  *   requireScimConnection() is a credential family of its own and deliberately never touches
@@ -25,7 +25,7 @@
  *   v1.2.1 — 2026-12-06 — The agent list is imported from routes/scim/scim-agents.ts, where it moved.
  *   v1.2.0 — 2026-12-05 — Mounts the read-only agent list and its discovery entries
  *     (routes/scim-agents.ts), off unless sso.scim_agent_list is on.
- *   v1.1.0 — 2026-12-05 — The same gate serves the Group resource (/Groups), declared in services/sso/scim-groups.ts;
+ *   v1.1.0 — 2026-12-05 — The same gate serves the Group resource (/Groups), declared in services/sso/internal/scim-groups.ts;
  *     the Entra PATCH shim runs on group patches as on user patches.
  *   v1.0.0 — 2026-08-24 — Initial (BR-04 phase 3).
  */
@@ -36,7 +36,7 @@ import SCIMMYRouters from 'scimmy-routers';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, SsoConnectionRecord } from '../storage/interface.js';
 import { error } from '../middleware/envelope.js';
-import { declareScimResources, normalizeEntraPatchBody, type ScimContext } from '../services/scim-users.js';
+import { declareScimResources, normalizeEntraPatchBody, type ScimContext } from '../services/sso/scim-users.js';
 import { logger } from '../utils/logger.js';
 import { scimAgentList, scimAgentDiscovery } from './scim/scim-agents.js';
 

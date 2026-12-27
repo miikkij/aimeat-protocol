@@ -42,7 +42,7 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { issueJWT } from '../auth/jwt.js';
 import { buildGAII } from '../utils/gaii.js';
 import { hashToken } from '../services/owner/session.js';
-import { resolvePat, patParentOf, revokePatAndChildren } from '../services/access-token.js';
+import { resolvePat, patParentOf, revokePatAndChildren } from '../services/owner/access-token.js';
 import { patApprovalHooks } from './agents/pat-approval-hooks.js';
 import { createAccessTabService } from '../services/db/access-tab-db-service.js';
 import { ACCOUNT_SECURITY_SCOPE, exceedsCeiling } from '../utils/scope-coverage.js';
@@ -205,7 +205,7 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
   // DELETE /v1/access/tokens/:id — revoke a token
   router.delete('/v1/access/tokens/:id', requireAuth(), requireRole('owner'), async (req, res) => {
     const id = req.params.id as string;
-    // The tokens a session on this one made are revoked with it (services/access-token.ts), and what
+    // The tokens a session on this one made are revoked with it (services/owner/access-token.ts), and what
     // those sessions approved ends: an agent, an app grant, an ecosystem app (services/owner/pat-approvals.ts).
     const ok = await revokePatAndChildren(storage, id, req.auth!.owner, patApprovalHooks);
     if (!ok) {

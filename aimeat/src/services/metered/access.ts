@@ -98,7 +98,7 @@ import {
   settleMeteredCharge, chargePacing, resolvePacingToll,
   type SettlementResult, type BeneficiaryAccrual,
 } from './settlement.js';
-import { commerceFeePercent } from '../marketplace-fee.js';
+import { commerceFeePercent } from '../morsel/marketplace-fee.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
 import { isPartyRef } from '../parties/contract.js';
 import type { AppGrantRecord, UsageActorKind, UsageOutcome, UsageSurface } from '../../storage/interface.js';

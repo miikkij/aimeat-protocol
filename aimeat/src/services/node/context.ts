@@ -49,7 +49,7 @@ export interface NodeContext {
   readonly tunnel: ConnectTunnelManager | null;
   /**
    * Closes a principal's open MCP sessions. A service cannot import the MCP layer, so a credential cut
-   * made in a service (services/key-credentials.ts) closes them through this, as a route closes them
+   * made in a service (services/owner/key-credentials.ts) closes them through this, as a route closes them
    * through routes/agents/pat-approval-hooks.ts.
    */
   readonly mcpSessions: McpSessionCloser | null;

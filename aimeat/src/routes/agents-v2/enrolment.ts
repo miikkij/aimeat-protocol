@@ -69,7 +69,7 @@
  *     approval (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
- *   v1.4.0 — 2026-11-02 — The enrolled credential carries a store place's default for agents (services/place-agent-scopes.ts).
+ *   v1.4.0 — 2026-11-02 — The enrolled credential carries a store place's default for agents (services/agent/place-agent-scopes.ts).
  *   v1.3.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): agent:write on POST /v1/agents/v2/enrol. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.2.0 — 2026-10-10 — A move grant: an agent that holds a key gets a new one from the connector
  *     the owner moved it to. Its sessions end before the new key is pinned, and the old connector's
@@ -358,7 +358,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       // Named, not inherited. The requesting daemon's own roles and scopes are irrelevant here: what
       // this agent may do is what the owner's template said, stored on its record. On a store place the
       // record holds the place's default already, given when the agent was approved
-      // (services/place-agent-scopes.ts; decision 8b of 2026-11-05), so this token, the one a new agent's
+      // (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05), so this token, the one a new agent's
       // connector attaches with, carries the words (crew77, 2.11) without adding any.
       const scopes = item.record.defaultScopes ?? [];
       let token: string;

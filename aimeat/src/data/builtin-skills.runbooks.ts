@@ -88,7 +88,7 @@
  *     aimeat_agent_profile, agent.avatar, the owner's PUT/DELETE .../avatar).
  *   2026-10-18 — manage-my-agents: the node narrows an agent holding all permissions by itself after two
  *     weeks of record, instead of holding its tasks, and the owner hears of every new refusal in the
- *     bell and by email (services/scope-auto-narrow.ts, services/permission-ask-notice.ts).
+ *     bell and by email (services/scope-auto-narrow.ts, services/permission/permission-ask-notice.ts).
  *   2026-10-18 — manage-my-agents: a change with no level gets the node's starting level, and a new agent may start unlisted (plan doc-mvcn6c7e4e5q, V5).
  *   2026-10-18 — manage-my-agents: a stored file made public, and a bulk write or an import, wait for
  *     the owner the same way (publish_requests per record; plan doc-mvcn6c7e4e5q, V4).

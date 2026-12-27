@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { injectSiteHead, injectPageHead } from '../../src/utils/page-head.js';
-import { buildLandingMarkdown } from '../../src/services/markdown-negotiation.js';
+import { buildLandingMarkdown } from '../../src/services/node-docs/markdown-negotiation.js';
 import { findPublicPage } from '../../src/data/public-pages.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { PublicPage } from '../../src/data/public-pages.js';

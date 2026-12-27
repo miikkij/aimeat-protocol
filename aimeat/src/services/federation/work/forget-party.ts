@@ -27,7 +27,7 @@
  *   item is named back in the confirmation and asked about again. A code of another server's item changes
  *   nothing. The answer does not say that the code exists here.
  * @structure runForgetAsks(deps) · receiveForget(deps, fromNode, step) · forgetStanding(storage)
- * @usage await runForgetAsks({ storage, config });   // the federation outbox job (services/core-jobs.ts)
+ * @usage await runForgetAsks({ storage, config });   // the federation outbox job (services/core-jobs/core-jobs.ts)
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (Jouni, 2026-12-24).
  */

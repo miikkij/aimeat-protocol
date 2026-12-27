@@ -9,7 +9,7 @@
  *   withdrew the federation consent or erased the account stayed publicly readable on every peer that
  *   had received it, because the sending side sent nothing and the receiving side was never told
  *   (secaudit 2026-10, replica retention). The receiving node's TTL now expires such a copy within
- *   168 h (services/cache-cleanup.ts); this route is how it goes at once.
+ *   168 h (services/federation-sync/cache-cleanup.ts); this route is how it goes at once.
  *
  *   THE SIGNATURE DECIDES WHICH COPIES ARE REACHABLE. The replica key is built from the node id whose
  *   key verified the message, never from a body field, and a row is removed only when it carries a

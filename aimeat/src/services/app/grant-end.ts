@@ -8,7 +8,7 @@
  *   name, a deactivated account, an app that no longer exists) did not.
  *
  *   `by: 'owner'` is the owner's own revoke of the whole grant, and only that: it is written on the
- *   grant, and the owner's own app then asks before it is signed in again (services/own-app-consent.ts).
+ *   grant, and the owner's own app then asks before it is signed in again (services/app/own-app-consent.ts).
  * @structure endAppGrant(storage, grant, by?)
  * @usage await endAppGrant(storage, grant);
  * @version-history

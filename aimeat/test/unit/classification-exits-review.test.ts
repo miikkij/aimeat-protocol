@@ -36,7 +36,7 @@ import { readerFor, systemReader } from '../../src/services/classification/reade
 import { resetClassificationAudit } from '../../src/services/classification/audit.js';
 import { collectWorkspace } from '../../src/services/workspace/operations/export.js';
 import { leaveMemoriesToPeer, WITHHELD_REASON } from '../../src/services/classification-exits.js';
-import { safeUnzip, BACKUP_ZIP_LIMITS } from '../../src/services/safe-zip.js';
+import { safeUnzip, BACKUP_ZIP_LIMITS } from '../../src/services/compression/safe-zip.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { registerOwnerExportRoute } from '../../src/routes/owners/export.js';
 import { findingsOf } from '../../scripts/check-classification-reach.js';

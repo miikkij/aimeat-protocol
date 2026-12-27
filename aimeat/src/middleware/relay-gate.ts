@@ -47,8 +47,8 @@ import { error } from './envelope.js';
 import { logger } from '../utils/logger.js';
 import {
   RELAY_HEADERS, claimsToBeRelayed, hasRelayClaim, verifyRelayClaim,
-} from '../services/relay-claim.js';
-import { noteRelay } from '../services/relay-claim-policy.js';
+} from '../services/federation/relay-claim.js';
+import { noteRelay } from '../services/federation/relay-claim-policy.js';
 import { pqPeerRefusal } from '../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../auth/pq-request.js';
 
@@ -105,7 +105,7 @@ export function relayGate(
       const fromNode = (Array.isArray(from) ? from[0] : from) ?? '';
       // The name is unauthenticated, so it decides nothing. It tells the operator who still has to
       // update: in the log, and on the peer it names (at most every ten minutes, see
-      // services/relay-claim-policy.ts).
+      // services/federation/relay-claim-policy.ts).
       const named = [...peers.values()].find(p => p.nodeId === fromNode);
       if (named) noteRelay(storage, named, false);
       logger.warn('relay: refused a relayed request that carried no claim', {

@@ -112,7 +112,7 @@ import {
   type ProposalDecision, type ProposalNotice, decideProposal, listProposalsForOwner, proposalView, proposalViews, proposeChange,
 } from '../services/exchange/proposals.js';
 import { logger } from '../utils/logger.js';
-import { notifyGrantIssued, notifyGrantsRevoked } from '../services/membership-notify.js';
+import { notifyGrantIssued, notifyGrantsRevoked } from '../services/app/membership-notify.js';
 import { registerExchangeAgentWorkRoutes } from './exchange-agent-work.js';
 import { appRefCtxFor, normalizeAppRefInput, refOwnerFilename } from '../services/app/app-ref-inputs.js';
 

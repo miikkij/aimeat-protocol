@@ -19,7 +19,7 @@
  *   without that word reads its own records and the records at visibility owner, members or public
  *   (owner-scope-read.ts), the same as its own memory read.
  *
- *   THE ONE PRESS (the approval standard, services/approval-standard.ts). When such an agent named a
+ *   THE ONE PRESS (the approval standard, services/permission/approval-standard.ts). When such an agent named a
  *   private record, the work does not start: it waits (`status: 'waiting'`, `readAsk`, a reason the
  *   goal shows), and a request of kind `goal-model-read` asks the owner, in plain words, whether the
  *   model may read those records for that work. An agent holding memory:read-as-owner may answer for

@@ -67,7 +67,7 @@ export async function sharedKnowledgeManifests(storage: Storage, nodeId: string)
         }
         return out;
         // Manifests of every level are read, all under packages/, so a memory change drops this when it
-        // names a key there or names no keys (services/cache-invalidation.ts; decision 7 of 2026-12-13).
+        // names a key there or names no keys (services/process/cache-invalidation.ts; decision 7 of 2026-12-13).
     }, [MEMORY_PACKAGES_TAG, 'domain:catalogue']);
 }
 

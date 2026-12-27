@@ -76,7 +76,7 @@ project's README, in the agent's instructions, and inline in the cortex.
 **Where an agent's write lands.** A memory write by an agent goes to the
 agent's own namespace (its GAII), not the person's, unless the write asks
 for the owner's namespace with `owner_scope: true` and the person granted
-that agent `memory:write-as-owner` (`src/services/write-target.ts`). The
+that agent `memory:write-as-owner` (`src/services/record/write-target.ts`). The
 cortex below reads with `ownerScope: true`, which covers the person's own
 namespace and every one of their agents' namespaces, so it finds the
 findings either way.

@@ -120,7 +120,7 @@ await test('2c2. agent activity names the tool calls the node served the agent, 
     const r = await callTool(mgrMcp, 'aimeat_agent_activity', { days: 7, granularity: 'daily' });
     // Real numbers after known activity (Rule 2b, stub scan round 2 B25). The node's own record is
     // written as it serves: the telemetry report in 2a is a call it served this agent. stats and history
-    // are the agent's reported counters, flushed to storage every 60 s (services/telemetry-buffer.ts),
+    // are the agent's reported counters, flushed to storage every 60 s (services/activity/telemetry-buffer.ts),
     // so a run this short cannot read them back; that half stays unasserted here.
     const served = r.data.recorded_by_node?.summary;
     const reportRow = (served?.top ?? []).find((t: any) => String(t.code).includes('aimeat_agent_telemetry_report'));

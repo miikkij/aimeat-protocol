@@ -22,7 +22,7 @@
  *   address (`https://code.claude.com/docs/...`) is not a path into this repository and is not read.
  *
  *   WHAT IS SERVED. GET /v1/specs/{name} serves the public record contracts named in
- *   services/contract-docs.ts, and GET /docs/specs/{name} redirects there (commit b286f62ba). A
+ *   services/node-docs/contract-docs.ts, and GET /docs/specs/{name} redirects there (commit b286f62ba). A
  *   path to one of those is allowed, written either way. A GitHub address is allowed while the file
  *   it names exists in the repository: it then opens for anyone, and the check stops it the day the
  *   file goes.
@@ -42,7 +42,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { PUBLIC_CONTRACTS } from '../src/services/contract-docs.js';
+import { PUBLIC_CONTRACTS } from '../src/services/node-docs/contract-docs.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const REPO = join(here, '..', '..');

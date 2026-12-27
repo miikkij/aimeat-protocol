@@ -2,7 +2,7 @@
  * @file test/unit/trust.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Unit tests for services/trust.ts: the score's components, its caps, and which work
+ * @description Unit tests for services/trust/trust.ts: the score's components, its caps, and which work
  *   states and dispute verdicts it counts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/trust.test.ts
  * @version-history
@@ -13,7 +13,7 @@
  *     refreshTrustScore stores it (feature-list audit #144).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { calculateTrustScore, refreshTrustScore } from '../../src/services/trust.js';
+import { calculateTrustScore, refreshTrustScore } from '../../src/services/trust/trust.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 function mockStorage(overrides: Partial<Storage> = {}): Storage {

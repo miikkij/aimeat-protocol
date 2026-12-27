@@ -10,7 +10,7 @@
  *   The reasons, in the order they are asked:
  *     - own_account:     the sender and the recipient are one account;
  *     - accepted_agent:  the recipient accepted an agent of the sender's account (same-account.ts);
- *     - colleague:       both are people of a node whose members see each other (services/colleagues.ts);
+ *     - colleague:       both are people of a node whose members see each other (services/contact/colleagues.ts);
  *     - closed_organism: both are members of an organism nobody joins on their own (shared-organism.ts).
  *   The last two need a local membership, so they answer no for a sender on another node.
  *
@@ -33,7 +33,7 @@ import type { ContactConsentRecord, Storage } from '../../storage/interface.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { holdOn } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
-import { areColleagues } from '../colleagues.js';
+import { areColleagues } from './colleagues.js';
 import { acceptedSameAccount } from './same-account.js';
 import { shareClosedOrganism } from './internal/shared-organism.js';
 

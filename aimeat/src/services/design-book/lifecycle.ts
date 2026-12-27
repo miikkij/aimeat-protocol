@@ -22,7 +22,7 @@
  * @structure seedDesignBook() · runDesignBookAgingJob() · AGING_AFTER_DAYS
  * @usage
  *   await seedDesignBook(storage, config);                    // server-bootstrap/service-init.ts
- *   scheduler.registerCoreHandler('designbook-aging', ...);   // services/core-jobs.ts
+ *   scheduler.registerCoreHandler('designbook-aging', ...);   // services/core-jobs/core-jobs.ts
  * @version-history
  *   v1.8.2 — 2026-12-26 — The aging round ages only a part that is still published when it writes, and
  *     corrects the stored visibility of a part benched before the bench gave the right one (security

@@ -85,7 +85,7 @@ import { docsignMaxBytes } from '../../config/docsign.js';
 import { validatePdf, ValidationInputError, type SignatureReport } from './validate.js';
 import { PdfChanges } from './pdf-changes.js';
 import { caveat, type StatementCaveat } from './statement.js';
-import { readVerifiedName } from '../verified-name.js';
+import { readVerifiedName } from '../account-facts/verified-name.js';
 import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
 import { fileTarget } from '../classification/labels.js';
 import {
@@ -94,7 +94,7 @@ import {
 } from './records.js';
 import { ACCOUNT_GONE, isSameAccount, assertSameAccount } from './internal/account-mark.js';
 
-// CJS-ESM interop for qrcode, as services/totp.ts does.
+// CJS-ESM interop for qrcode, as services/sign-in/totp.ts does.
 const QRCode = createRequire(import.meta.url)('qrcode') as { toDataURL: (text: string, opts?: Record<string, unknown>) => Promise<string> };
 
 const SESSION_TTL_MS = 15 * 60_000;
@@ -569,7 +569,7 @@ export type WalletNameBasis = 'verified' | 'display-name';
 
 /**
  * Does the certificate name the person behind the account. With a name an identity verification
- * proved (services/verified-name.ts) the certificate is compared with that name, and the editable
+ * proved (services/account-facts/verified-name.ts) the certificate is compared with that name, and the editable
  * display name does not count; without one it is compared with the display name, and the seal then
  * carries the caveat NAME_NOT_VERIFIED (secaudit2026oct22, lead 3924; developer decision 2026-10-25).
  */

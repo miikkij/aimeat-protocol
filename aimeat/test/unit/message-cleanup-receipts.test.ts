@@ -22,7 +22,7 @@ import { twoProviders, now, NODE, type TestStorage } from './erasure-test-kit.js
 import { loadConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { blockContact, MAX_BLOCKED_CONTACTS } from '../../src/services/contact/block.js';
-import { deleteOwnerMessage } from '../../src/services/direct-message-delete.js';
+import { deleteOwnerMessage } from '../../src/services/message/direct-message-delete.js';
 import { broadcastSummary } from '../../src/services/message/broadcast.js';
 import { sendReadReceipts, type DeliveryCtx } from '../../src/services/message/delivery.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';

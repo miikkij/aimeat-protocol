@@ -62,7 +62,7 @@
  *   v1.12.0 — 2026-11-08 — DELETE /v1/ecosystem-apps/:app answers `receivers_kept` (the receivers the
  *     app made, which keep working) and tells the owner (secaudit2026nov08 round 14, maker-lifecycle-not-surfaced).
  *   v1.11.0 — 2026-10-27 — A hello for an app already connected may carry `proof`, a signature by the
- *     pinned key (services/device-return-proof.ts), and GET /pending says on a same-key reconnect
+ *     pinned key (services/sign-in/device-return-proof.ts), and GET /pending says on a same-key reconnect
  *     whether it was proven (`key_proven`), so the owner sees a request that only names the app's
  *     public key (secaudit2026oct26, token-pickup-without-pinned-key-proof).
  *   v1.10.0 — 2026-10-25 — GET /pending says whether a request reconnects an app the owner already
@@ -131,7 +131,7 @@ import { registerEcoCapabilityApprovalRoutes } from './ecosystem-apps-capability
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemories } from '../services/classification/present-memory.js';
 import { organismsSeenBy } from '../services/organism/operations/privacy.js';
-import { ecoHelloProofVerifies, markReturnProven, returnProven, spendReturnProof } from '../services/device-return-proof.js';
+import { ecoHelloProofVerifies, markReturnProven, returnProven, spendReturnProof } from '../services/sign-in/device-return-proof.js';
 import { reconnectView } from './ecosystem-apps-reconnect.js';
 import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-scopes.js';
 import { approvableDataAreas } from '../services/ecosystem/access.js';

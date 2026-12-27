@@ -12,7 +12,7 @@
  *   A decision run ages with its decisions (run-store.ts ageRuns): it is deleted after the same days, and
  *   the content its decided items carried goes a day after it ended.
  * @structure runDecisionPrune(config, storage)
- * @usage registered as the `ai-decision-prune` core handler (services/core-jobs.ts)
+ * @usage registered as the `ai-decision-prune` core handler (services/core-jobs/core-jobs.ts)
  * @version-history
  *   v1.1.0 — 2026-12-23 — The decision runs too (security review portion 42, F-5a0049dbd4).
  *   v1.0.0 — 2026-09-19 — Initial.

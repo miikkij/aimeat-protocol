@@ -46,7 +46,7 @@
  *     (decision 2026-10-16).
  *   v1.2.0 — 2026-10-12 — The two 4.0.0 removals are version gates (Core 2026-11 FED-09, FED-10,
  *     HTTP-08): from UNPROVEN_FORMAT_REMOVED_IN the audience is required whatever the environment
- *     says, and from RELAY_CLAIM_OPTIONAL_REMOVED_IN (moved here from services/relay-claim-policy.ts,
+ *     says, and from RELAY_CLAIM_OPTIONAL_REMOVED_IN (moved here from services/federation/relay-claim-policy.ts,
  *     which re-exports it) `optional` reads as `required`. versionAtLeast comes from utils/version.ts.
  *   v1.1.0 — 2026-10-10 — federationAudienceRequired moved here from config.ts, with its default
  *     following the version (AUDIENCE_REQUIRED_BY_DEFAULT_IN 3.27.0) and the end of the unproven

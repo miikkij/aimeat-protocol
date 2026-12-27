@@ -25,7 +25,7 @@ import { federationSyncRouter } from '../../src/routes/federation-sync.js';
 import { ecosystemAppsRouter } from '../../src/routes/ecosystem-apps.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
-import { deleteOwnerMessage } from '../../src/services/direct-message-delete.js';
+import { deleteOwnerMessage } from '../../src/services/message/direct-message-delete.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { createGroupConversation } from '../../src/services/conversation/group.js';
 import { refreshSupportParticipants, SUPPORT_ADDRESS } from '../../src/services/message/alias.js';

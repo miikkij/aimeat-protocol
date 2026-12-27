@@ -162,12 +162,12 @@
  *     decision 2026-10-26; services/capability-visibility-words.ts).
  *   2026-10-25 -- reportErasureLeftoverSchedulesOnce, last: the schedules older account erasures left are
  *     named on the Security page, nothing changed (secaudit2026oct22; developer decision 2026-10-25;
- *     services/erasure-leftover-schedules.ts).
+ *     services/incident/erasure-leftover-schedules.ts).
  *   2026-10-25 -- reportAnonymousPrincipalRecordsOnce, last: what the shared anonymous agent wrote outside
  *     its namespace is named on the Security page, nothing changed (secaudit2026oct22; developer ruling
- *     2026-10-25; services/anonymous-principal-records.ts).
+ *     2026-10-25; services/incident/anonymous-principal-records.ts).
  *   2026-10-27 -- reindexCredentialSearchTextOnce, after the share reindex: the stored credential records
- *     get a search text without their value (secaudit2026oct26; services/credential-search-reindex.ts).
+ *     get a search text without their value (secaudit2026oct26; services/credentials/credential-search-reindex.ts).
  *   2026-10-25 -- reindexShareSearchTextOnce, last: the stored workspace share records get a search text
  *     without the password hash (secaudit2026oct22; services/share-search-reindex.ts).
  *   v1.2.6 -- 2026-10-25 -- classifySubdomainSiteOriginsOnce, last: the subdomain rows from before
@@ -200,9 +200,9 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { moveRowLabelsBeforeServing } from '../services/classification/row-address-move.js';
-import { migrateToolScopeWordsOnce } from '../services/tool-scope-words-migration.js';
-import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../services/rest-scope-gates-migration.js';
-import { migrateRestScopeKeepWorkingOnce } from '../services/rest-scope-keep-working-migration.js';
+import { migrateToolScopeWordsOnce } from '../services/scope/tool-scope-words-migration.js';
+import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../services/scope/rest-scope-gates-migration.js';
+import { migrateRestScopeKeepWorkingOnce } from '../services/app/rest-scope-keep-working-migration.js';
 import { keepStorageReadForAppsOnce } from '../services/app/storage-read-keep-migration.js';
 import { keepOnDoneForAppsOnce } from '../services/app/on-done-keep-migration.js';
 import { keepDatapackageReadForAppsOnce } from '../services/app/datapackage-read-keep-migration.js';
@@ -231,12 +231,12 @@ import { moveEcosystemSubscriptionsByOwnerOnce } from '../services/ecosystem/sub
 import { keepTaskContentForAppGrantsOnce } from '../services/account/event-task-keep.js';
 import { disableMalformedExtensionRefsOnce } from '../services/capabilities/extension-ref.js';import { classifySubdomainSiteOriginsOnce, addSubdomainIncidentEntriesOnce, keepOperatorOwnAddressesOnce } from '../services/subdomain/site-origin-keep.js';
 import { SHARE_SEARCH_REINDEX_KEY, reindexShareSearchTextOnce } from '../services/share/search-reindex.js';
-import { CREDENTIAL_SEARCH_REINDEX_KEY, reindexCredentialSearchTextOnce } from '../services/credential-search-reindex.js';
+import { CREDENTIAL_SEARCH_REINDEX_KEY, reindexCredentialSearchTextOnce } from '../services/credentials/credential-search-reindex.js';
 import { rekeyIdentityHashesOnce } from '../services/account/identity-proof.js';
-import { reportAnonymousPrincipalRecordsOnce } from '../services/anonymous-principal-records.js';
+import { reportAnonymousPrincipalRecordsOnce } from '../services/incident/anonymous-principal-records.js';
 import { reportStrayAgentFacesOnce } from '../services/app/stray-agent-faces.js';
 import { assignAppIdsOnce } from '../services/app-space/id-migration.js';
-import { reportErasureLeftoverSchedulesOnce } from '../services/erasure-leftover-schedules.js';
+import { reportErasureLeftoverSchedulesOnce } from '../services/incident/erasure-leftover-schedules.js';
 import { reportLostWorkspacesOnce } from '../services/workspace/operations/lost-workspaces.js';
 import { ERASED_LOCK_HOLDERS_KEY, moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
 import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
@@ -248,7 +248,7 @@ import { settleUnknownCapabilityVisibilityOnce } from '../services/capabilities/
 import { markPlatformFeeWritersOnce } from '../commerce/platform-fee-writers.js';
 import { OLDER_ERASURES_KEY, settleCommerceOfOlderErasuresOnce } from '../commerce/commerce-erasure.js';
 import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant-grant-ask.js';
-import { givePlaceDefaultToEveryAgent } from '../services/place-agent-scopes.js';
+import { givePlaceDefaultToEveryAgent } from '../services/agent/place-agent-scopes.js';
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
 import { syncStandingAccounts } from '../services/ai-standing/node-switch.js';
 import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-members.js';
@@ -351,7 +351,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // scheduled run meets the new rule first.
   await keepUnattendedActsForOnce(storage, config)
     .catch(err => logger.error('Failed to record when unattended runs began to read as the agent that started them; the next boot tries again', { error: String(err) }));
-  // The MCP tool scope words of 2026-10-06 (services/tool-scope-words-migration.ts), once per node:
+  // The MCP tool scope words of 2026-10-06 (services/scope/tool-scope-words-migration.ts), once per node:
   // an agent approved before them keeps its workspace read tools and its send-as-owner tool.
   // Taken before the chain starts, so the third step below hands its words only to principals that
   // existed before this start, never to one made while the steps still run.
@@ -359,7 +359,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // Awaited, so the kept apps hold storage:read and ext:invoke before the first request (P2, P3).
   await migrateToolScopeWordsOnce(storage, config.nodeId)
     .catch(err => logger.error('Failed to move existing agents onto the 2026-10-06 tool scopes; the next boot tries again', { error: String(err) }))
-    // The REST scope gates of 4.0.0 (services/rest-scope-gates-migration.ts), once per node: the one new
+    // The REST scope gates of 4.0.0 (services/scope/rest-scope-gates-migration.ts), once per node: the one new
     // word goes to every agent and approved ecosystem app that could reach its routes. Chained after
     // the line above because both rewrite an agent's whole scope list.
     .then(() => migrateRestScopeGatesOnce(storage, config.nodeId, { existedBefore: scopeStepsBegan }))
@@ -438,14 +438,14 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // again, so the index holds no word of it (services/share/search-reindex.ts). Awaited, so no search
   // meets the old index first.
   await closing.run({ key: SHARE_SEARCH_REINDEX_KEY, what: 'rebuild the search text of the workspace share records', run: () => reindexShareSearchTextOnce(storage, config) });
-  // The same for the credential records, whose whole value was in the search text (services/credential-search-reindex.ts).
+  // The same for the credential records, whose whole value was in the search text (services/credentials/credential-search-reindex.ts).
   await closing.run({ key: CREDENTIAL_SEARCH_REINDEX_KEY, what: 'rebuild the search text of the credential records', run: () => reindexCredentialSearchTextOnce(storage, config) });
   // The hash of a person's identity code or credential was a plain sha256; a national identity code is
   // guessed from one in seconds, so each is stored keyed now (services/account/identity-proof.ts).
   await rekeyIdentityHashesOnce(storage, config)
     .catch(err => logger.error('Failed to key the stored hashes of the identity checks; the next boot tries again', { error: String(err) }));
   // What the shared anonymous agent wrote outside its namespace before its token was refused there is
-  // named on the Security page, one entry per record, nothing changed (services/anonymous-principal-records.ts).
+  // named on the Security page, one entry per record, nothing changed (services/incident/anonymous-principal-records.ts).
   await reportAnonymousPrincipalRecordsOnce(storage, config)
     .catch(err => logger.error('Failed to look for the records the shared anonymous agent wrote; the next boot tries again', { error: String(err) }));
   // The copies of an app's agent face that the aimeat-agentface library wrote into the memory of
@@ -458,7 +458,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   await assignAppIdsOnce(storage, config)
     .catch(err => logger.error('Failed to give the apps their stable ids; the next boot tries again', { error: String(err) }));
   // The schedules account erasures before 2026-10-25 left are named on the Security page, one entry
-  // per schedule, nothing changed (services/erasure-leftover-schedules.ts).
+  // per schedule, nothing changed (services/incident/erasure-leftover-schedules.ts).
   await reportErasureLeftoverSchedulesOnce(storage, config)
     .catch(err => logger.error('Failed to look for the schedules older account erasures left; the next boot tries again', { error: String(err) }));
   // The workspaces account erasures before 2026-12-05 left without a manifest are named on the
@@ -551,7 +551,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   await retagPackageSkillsOnce(storage, config)
     .catch(err => logger.error('Failed to put the install ids into the older package skills; the next boot tries again', { error: String(err) }));
   // On a store place (site.purchase_plan set) every agent that has not had the place's default gets it
-  // now, once per agent, so a token mint only copies the record (services/place-agent-scopes.ts; codebase
+  // now, once per agent, so a token mint only copies the record (services/agent/place-agent-scopes.ts; codebase
   // analysis 2026-11-03, decision 8b of 2026-11-05). Last, so no step above sees a list it widened;
   // awaited, so no agent's first token after the update meets a record without the words. Off a store
   // place it reads nothing.

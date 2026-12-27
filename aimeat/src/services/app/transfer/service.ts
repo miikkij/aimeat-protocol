@@ -67,7 +67,7 @@ import { isAppId } from '../../../utils/app-id.js';
 import { logger } from '../../../utils/logger.js';
 import { accountsNow, AccountGoneError } from '../../account/late-write.js';
 import { accountMark, isSameAccount } from '../../account/mark.js';
-import { inSavepoint } from '../../tolerant-step.js';
+import { inSavepoint } from '../../record/tolerant-step.js';
 import { activeOperators, chooseCustodyAccount } from '../../operators.js';
 import { recordAppAudit } from '../audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';

@@ -54,7 +54,7 @@
  *   v1.7.0 — 2026-10-14 — "What an app tool is": the permission organism:direct lets one agent
  *     write a closed space directly, the list of a closed space is changed only by the person in
  *     person or by such an agent, and an app names its extension on an existing workspace's space
- *     through POST …/workspace/spaces/{space}/extensions (services/fenced-space.ts v1.1.0,
+ *     through POST …/workspace/spaces/{space}/extensions (services/place/fenced-space.ts v1.1.0,
  *     services/workspace-space-extensions.ts).
  *   v1.6.0 — 2026-10-13 — "What an app tool is": a record space that names extensions takes an
  *     agent's write only through one of them (services/organism-namespace-access.ts), and what the
@@ -72,7 +72,7 @@
  *   v1.3.0 — 2026-10-13 — "What an app cannot give": the runtime has a browser tool now, within the
  *     hostnames a definition names (crewaimeat 57b2cf0).
  *   v1.2.0 — 2026-10-13 — A calendar goes out as an ICS feed of a shared records space
- *     (services/calendar-feed.ts, routes/organisms/workspace-ops.ts): the table and the example.
+ *     (services/calendar/calendar-feed.ts, routes/organisms/workspace-ops.ts): the table and the example.
  *   v1.1.0 — 2026-10-13 — A row still wakes no agent by itself, and a workflow now starts on it: the
  *     `workspace.rows` event, the `event_*` variables a run carries, and `coalesce`. The table, question
  *     4 and the email example said "a new row wakes nobody" and named the clock as the only way.

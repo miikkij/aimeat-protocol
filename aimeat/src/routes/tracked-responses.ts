@@ -42,8 +42,8 @@ import {
   createTrackedResponse, getTrackedResponse, listTrackedResponses, cancelTrackedResponse,
   markReplied, evaluateOwnerTrackedResponses, evaluateTrackedKey, TRACKED_RESPONSE_SPEC,
   TrackedResponseRefused, type TrackedResponseState, type CreateTrackedResponseInput,
-} from '../services/tracked-response.js';
-import { triageMessage, fillRecord } from '../services/tracked-classify.js';
+} from '../services/message/tracked-response.js';
+import { triageMessage, fillRecord } from '../services/message/tracked-classify.js';
 import { canReadWorkspace } from '../services/place/access.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemory } from '../services/classification/present-memory.js';

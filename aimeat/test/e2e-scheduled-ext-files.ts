@@ -651,7 +651,7 @@ await test('23b. KEPT: the owner of a refused agent is asked with one press, and
   const got = await json(`/v1/schedules/${invokerScheduleId}`, { headers: auth(owner.token) });
   const said: string = got.body.data.schedule.lastRunError ?? '';
   assert(said.includes(`/v1/allow?agent=${invoker.name}&need=ext%3Ainvoke`), `the run log carries the one-press address: ${said}`);
-  // …and the bell holds the question with its Allow button (services/permission-ask-notice.ts).
+  // …and the bell holds the question with its Allow button (services/permission/permission-ask-notice.ts).
   let ask: any;
   for (let i = 0; i < 50 && !ask; i++) {
     const n = await json('/v1/notifications', { headers: auth(owner.token) });

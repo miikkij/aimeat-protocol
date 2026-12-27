@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Image generation as an AI SDK image model, over the node's own transport
- *   (services/openrouter.ts generateImage).
+ *   (services/ai/openrouter.ts generateImage).
  *
  *   WHY NOT THE OPENROUTER PACKAGE'S IMAGE MODEL. Measured on @openrouter/ai-sdk-provider 3.1.0: it
  *   posts to `{baseURL}/images` where the node has always posted to `/images/generations`, it drops
@@ -25,7 +25,7 @@
  */
 import type { ImageModelV4, ImageModelV4File } from '@ai-sdk/provider';
 import type { AiTarget } from '../../types.js';
-import { generateImage } from '../../../openrouter.js';
+import { generateImage } from '../../openrouter.js';
 
 /** Filed under `providerMetadata.aimeat.images[0]` for the one image a call makes. */
 export interface AimeatImageMetadata {

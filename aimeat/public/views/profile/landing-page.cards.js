@@ -562,7 +562,7 @@ export function ProfileCard({ tier, stats, session, onEditProfile, switchTab }) 
   `;
 }
 
-/* "Your next steps": the person's path from GET /v1/home/state `journey` (services/journey-state.ts),
+/* "Your next steps": the person's path from GET /v1/home/state `journey` (services/situation/journey-state.ts),
  * the next open stage first and the open ones after it, the same steps the home, the help page and
  * the chat's starters show (views/home/journey-steps.js). The card waits for the journey, so a step
  * never shows and then leaves; with the path walked only the open items stay. A step that lives

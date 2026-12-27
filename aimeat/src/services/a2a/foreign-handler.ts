@@ -95,7 +95,7 @@ import { getPaymentHandler } from '../../commerce/payment-handlers.js';
 import { PossiblePaymentError, recordPossiblePayment } from '../../commerce/possible-payment.js';
 import { X402_HANDLER_ID, decodeXPayment } from '../../commerce/x402-facilitator.js';
 import { settleSessionlessSale } from '../../commerce/session-service.js';
-import { commerceFeePercent } from '../marketplace-fee.js';
+import { commerceFeePercent } from '../morsel/marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';

@@ -17,7 +17,7 @@
  *   Ruled by the developer on 2026-10-13 (part 2 of the permission `organism:direct`): a hosted app
  *   names its own extension on a space of a workspace it built earlier, because the list of a space
  *   that names extensions is otherwise changed only by the account holder in person or by an agent
- *   holding the permission (services/fenced-space.ts).
+ *   holding the permission (services/place/fenced-space.ts).
  *
  *   The workspace is `?ws=`, and the space is in the path, matching the row, document and
  *   member-change routes on this same router. A file of its own because routes/organisms/

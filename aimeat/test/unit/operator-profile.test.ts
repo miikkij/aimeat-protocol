@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { adminFeaturesRouter } from '../../src/routes/admin/features.js';
 import { setActiveEmailService } from '../../src/services/email.js';
-import { registerDirectoryNotifier } from '../../src/services/directory.js';
+import { registerDirectoryNotifier } from '../../src/services/catalogue/directory.js';
 import { clearProfileContent } from '../../src/services/owner/operator-profile.js';
 import { startAdminNode, type AdminNode } from './admin-node-harness.js';
 

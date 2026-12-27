@@ -8,7 +8,7 @@
  *   WHY IT HAS TO BE HTTPS. `web-push` builds its request with `https.request` unconditionally
  *   (node_modules/web-push/src/web-push-lib.js), so a plain HTTP sink is answered with an EPROTO
  *   handshake error and the node's own code never sees a status at all. The three branches worth
- *   proving in services/push.ts are chosen BY STATUS -- 404/410 prunes that one endpoint, anything
+ *   proving in services/notifications/push.ts are chosen BY STATUS -- 404/410 prunes that one endpoint, anything
  *   else warns and keeps it -- so the receiver has to speak TLS or the test proves nothing.
  *
  *   WHY THE CERTIFICATE IS BUILT HERE. There is no certificate in this repository and no
@@ -177,7 +177,7 @@ export function selfSignedLoopbackCert(): { key: string; cert: string } {
  *
  * The status is decided by the path so that one receiver can stand in for three push services at
  * once: a healthy device, a registration the service says is gone, and one that is failing for
- * some other reason. That is the whole of what services/push.ts branches on.
+ * some other reason. That is the whole of what services/notifications/push.ts branches on.
  */
 export function startFakePushReceiver(opts: FakePushOptions = {}): Promise<FakePushReceiver> {
     const hits: PushHit[] = [];

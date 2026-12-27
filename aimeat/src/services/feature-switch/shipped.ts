@@ -20,7 +20,7 @@
  * @version-history
  *   2026-12-27 — Moved here from services/extension/shipped.ts, unchanged.
  *   v1.0.0 — 2026-12-26 — Initial: heldByNode() and BUILTIN_EXTENSION_OWNER moved here from
- *     services/builtin-extension-seeder.ts, and extensionOff() (security review portion U8, F-869a10c7e8).
+ *     services/extension/builtin-extension-seeder.ts, and extensionOff() (security review portion U8, F-869a10c7e8).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord, Storage } from '../../storage/interface.js';

@@ -21,7 +21,7 @@ import { addContact } from '../../src/services/contacts.js';
 import { blockContact } from '../../src/services/contact/block.js';
 import { classifyMember } from '../../src/services/conversation/group-manage.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
-import { presence } from '../../src/services/presence.js';
+import { presence } from '../../src/services/contact/presence.js';
 import { presenceRouter } from '../../src/routes/presence.js';
 
 const NODE = 'unit-node';

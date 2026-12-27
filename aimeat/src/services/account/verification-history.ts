@@ -12,7 +12,7 @@
  *   AN OPERATOR'S CORRECTION ENDS WHAT WAS BEFORE IT. An operator lowers an account when its verification
  *   was wrong. The entries before that stay as history, and none of them is the person's identity any
  *   more: latestStrongVerification answers null until the person verifies again, and the verified name
- *   goes (services/verified-name.ts). Until 2026-12-23 the older bank entry still went to a firm.
+ *   goes (services/account-facts/verified-name.ts). Until 2026-12-23 the older bank entry still went to a firm.
  *
  *   DISCLOSURES. When a person gives their verification to an organism (the KYC identify link), the
  *   gift is kept here too, so the person sees whom they gave it to. Withdrawing it later does not
@@ -37,7 +37,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { serviceRecords } from '../service-records.js';
-import { endVerifiedName } from '../verified-name.js';
+import { endVerifiedName } from '../account-facts/verified-name.js';
 
 const MAX = 200;
 const KEY = 'list';

@@ -121,7 +121,7 @@ export const PRIVATE_READ_WORD = 'memory:read-as-owner';
 export const RESERVED_AGENT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   app: 'the agent the node makes for a person\'s apps and rekeys at each identity verification (routes/ghii/web-verify.ts, routes/setup.ts)',
   chat: 'the agent of the node\'s own chat, whose token the node mints itself (services/chat/agent-name.ts CHAT_AGENT_NAME)',
-  shared: 'the shared anonymous agent (services/anonymous-principal-records.ts)',
+  shared: 'the shared anonymous agent (services/incident/anonymous-principal-records.ts)',
   concierge: 'a basic agent the node offers every account (data/basic-agents.ts)',
   'workflow-manager': 'a basic agent the node offers every account (data/basic-agents.ts)',
   'workflow-inspector': 'the workflow engine\'s own reader (services/workflow/internal/engine-inspector.ts)',

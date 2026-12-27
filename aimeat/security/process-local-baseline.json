@@ -238,7 +238,7 @@
       "count": 1,
       "reason": "When this process last ended expired secret shares, so a list does not run the sweep more than once a minute. A second process sweeps on its own clock; the sweep is one conditional UPDATE that ends each share once, so two sweeps end nothing twice."
     },
-    "src/services/openapi-body-contract.ts :: let :: shared": {
+    "src/services/node-docs/openapi-body-contract.ts :: let :: shared": {
       "count": 1,
       "reason": "openapi.yaml read once per process; every process reads the same file."
     },
@@ -330,19 +330,19 @@
       "count": 1,
       "reason": "The timer that writes this process's own buffered audit rows within 1 s; no other process reads it."
     },
-    "src/services/outbox.ts :: map :: handlers": {
+    "src/services/webhook/outbox.ts :: map :: handlers": {
       "count": 1,
       "reason": "Every process registers the same send handlers at boot; a second process has its own identical copy."
     },
-    "src/services/outbox.ts :: set :: inFlight": {
+    "src/services/webhook/outbox.ts :: set :: inFlight": {
       "count": 1,
       "reason": "This process's own attempts; other processes see the claim on the stored entry, not this set."
     },
-    "src/services/outbox.ts :: let :: stopping": {
+    "src/services/webhook/outbox.ts :: let :: stopping": {
       "count": 1,
       "reason": "This process is stopping; another process takes over through the stored claims."
     },
-    "src/services/outbox.ts :: let :: known": {
+    "src/services/webhook/outbox.ts :: let :: known": {
       "count": 1,
       "reason": "What this process releases at its own stop."
     },
@@ -382,7 +382,7 @@
       "count": 1,
       "reason": "The node's ML-DSA-65 key, derived in initNodeKeys from the node key (auth/node-pq-key.ts). Every process derives the same key from the same node key, so nothing breaks with a second process."
     },
-    "src/services/security/crypto-posture.ts :: map :: probes": {
+    "src/services/security/internal/crypto-posture.ts :: map :: probes": {
       "count": 1,
       "reason": "The last hour's answer to whether the node's own public address accepts the hybrid key exchange, by host. A second process probes the address once more; nothing else breaks."
     },
@@ -742,11 +742,11 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/api-index.ts :: let :: cached": {
+    "src/services/node-docs/api-index.ts :: let :: cached": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/openapi-file.ts :: map :: jsonCache": {
+    "src/services/node-docs/openapi-file.ts :: map :: jsonCache": {
       "count": 1,
       "reason": "Nothing breaks with a second process: a cache of openapi.yaml on this host's disk, keyed on the file's path, size and modification time, so each process parses the same file once and answers the same JSON (security review portion 20, F-b27fc4ad26); a second process reads the JSON copy kept by the YAML's hash."
     },
@@ -766,19 +766,19 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/atelier-contrast.ts :: let :: sheetsCache": {
+    "src/services/atelier/atelier-contrast.ts :: let :: sheetsCache": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/auth-audit.ts :: let :: filePath": {
+    "src/services/security/auth-audit.ts :: let :: filePath": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/auth-audit.ts :: let :: maxBytes": {
+    "src/services/security/auth-audit.ts :: let :: maxBytes": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/auth-audit.ts :: let :: warned": {
+    "src/services/security/auth-audit.ts :: let :: warned": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -810,15 +810,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/bus-relay.ts :: set :: running": {
+    "src/services/process/bus-relay.ts :: set :: running": {
       "count": 1,
       "reason": "The relays this process started, so its stop closes their listening connections. Each process has its own connection by design; nothing is shared through it."
     },
-    "src/services/bus-relay.ts :: interval :: startBusRelay": {
+    "src/services/process/bus-relay.ts :: interval :: startBusRelay": {
       "count": 1,
       "reason": "Each process compares the stored registry marks with the ones it read and reads a registry again whose mark moved; the marks are in storage, so every process finds a change whose event it missed."
     },
-    "src/services/cache-cleanup.ts :: interval :: startCacheCleanupJob": {
+    "src/services/federation-sync/cache-cleanup.ts :: interval :: startCacheCleanupJob": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -842,23 +842,23 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/calendar-lib.ts :: let :: lib": {
+    "src/services/calendar/calendar-lib.ts :: let :: lib": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/call-timing.ts :: interval :: recordCallDuration": {
+    "src/services/telemetry/call-timing.ts :: interval :: recordCallDuration": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/call-timing.ts :: let :: timer": {
+    "src/services/telemetry/call-timing.ts :: let :: timer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/call-timing.ts :: map :: pending": {
+    "src/services/telemetry/call-timing.ts :: map :: pending": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/catalogue-sync.ts :: map :: peerSyncStates": {
+    "src/services/federation-sync/catalogue-sync.ts :: map :: peerSyncStates": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -962,35 +962,35 @@
       "count": 1,
       "reason": "The stored patterns this process already logged as refused by the safety check, so each is logged once per process. A second process logs each once more; nothing breaks."
     },
-    "src/services/classify-on-write.ts :: let :: classifier": {
+    "src/services/classification/classify-on-write.ts :: let :: classifier": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/classify-on-write.ts :: let :: dropped": {
+    "src/services/classification/classify-on-write.ts :: let :: dropped": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/classify-on-write.ts :: let :: overflowFlush": {
+    "src/services/classification/classify-on-write.ts :: let :: overflowFlush": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/classify-on-write.ts :: let :: passedOver": {
+    "src/services/classification/classify-on-write.ts :: let :: passedOver": {
       "count": 1,
       "reason": "Each process counts the containers its own full list passed over, for its own log line; the containers are classified later by the backfill, in whichever process runs it."
     },
-    "src/services/classify-on-write.ts :: let :: saidUnset": {
+    "src/services/classification/classify-on-write.ts :: let :: saidUnset": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/classify-on-write.ts :: let :: worker": {
+    "src/services/classification/classify-on-write.ts :: let :: worker": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/classify-on-write.ts :: let :: writeQueue": {
+    "src/services/classification/classify-on-write.ts :: let :: writeQueue": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/classify-on-write.ts :: map :: pendingByOwner": {
+    "src/services/classification/classify-on-write.ts :: map :: pendingByOwner": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1054,11 +1054,11 @@
       "count": 1,
       "reason": "The entries of this process's own flush that are not stored yet, so a reader in this process sees them while they are written. A second process reads an entry once it is stored, as it does for the queue."
     },
-    "src/services/consent.ts :: interval :: startConsentExpiryJob": {
+    "src/services/consent/consent.ts :: interval :: startConsentExpiryJob": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consul-config.ts :: interval :: startWatching": {
+    "src/services/config/consul-config.ts :: interval :: startWatching": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1206,7 +1206,7 @@
       "count": 1,
       "reason": "Sends the subscribed records again every third day, before the peer's copies run out, when the sync interval is longer than that. A second process sends the same versions once more, which the peer takes as one (2026-12-24)."
     },
-    "src/services/sync-scheduler.ts :: interval :: startSyncScheduler": {
+    "src/services/federation-sync/sync-scheduler.ts :: interval :: startSyncScheduler": {
       "count": 1,
       "reason": "Renews the copies this node's records have at its peers, when the scheduled round is too far apart for that. A second process sends the same versions once more, which the peer takes as one (2026-12-24)."
     },
@@ -1230,7 +1230,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/deprecation.ts :: map :: lastNoticeDay": {
+    "src/services/telemetry/deprecation.ts :: map :: lastNoticeDay": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1258,15 +1258,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/device-return-proof.ts :: map :: spentHere": {
+    "src/services/sign-in/device-return-proof.ts :: map :: spentHere": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/directory.ts :: let :: directoryNotifier": {
+    "src/services/catalogue/directory.ts :: let :: directoryNotifier": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/directory.ts :: let :: nodeDirectoryService": {
+    "src/services/catalogue/directory.ts :: let :: nodeDirectoryService": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1314,19 +1314,19 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/download-token.ts :: let :: _privateKey": {
+    "src/services/stored-files/download-token.ts :: let :: _privateKey": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/download-token.ts :: let :: _publicKey": {
+    "src/services/stored-files/download-token.ts :: let :: _publicKey": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/draft-token.ts :: let :: _privateKey": {
+    "src/services/app/draft-token.ts :: let :: _privateKey": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/draft-token.ts :: let :: _publicKey": {
+    "src/services/app/draft-token.ts :: let :: _publicKey": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1352,7 +1352,7 @@
     },
     "src/services/event-bus.ts :: set :: transports": {
       "count": 1,
-      "reason": "The transports this process hands its events to (services/bus-relay.ts). Each process adds its own at boot; this is what carries events to the other processes."
+      "reason": "The transports this process hands its events to (services/process/bus-relay.ts). Each process adds its own at boot; this is what carries events to the other processes."
     },
     "src/services/exchange/projection.ts :: map :: lastReconcile": {
       "count": 1,
@@ -1390,7 +1390,7 @@
       "count": 1,
       "reason": "How many locks this process holds in byAccount, for the bound of that cache. A second process counts its own; nothing breaks (2026-12-26)."
     },
-    "src/services/feature-map.ts :: let :: pagesCache": {
+    "src/services/node-docs/feature-map.ts :: let :: pagesCache": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1478,7 +1478,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/hook-log.ts :: let :: chain": {
+    "src/services/hooks/internal/hook-log.ts :: let :: chain": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1500,23 +1500,23 @@
     },
     "src/services/app-domains/registry.ts :: let :: byApp": {
       "count": 1,
-      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
+      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/process/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
     },
     "src/services/app-domains/registry.ts :: let :: byHost": {
       "count": 1,
-      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
+      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/process/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
     },
     "src/services/app-domains/registry.ts :: let :: unserved": {
       "count": 1,
-      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
+      "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/process/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
     },
     "src/services/internet-opening/opening-registry.ts :: let :: openApps": {
       "count": 1,
-      "reason": "A copy of the stored openings in each process, read again when another process changes one (its `internet-openings` event over services/bus-relay.ts, PostgreSQL)."
+      "reason": "A copy of the stored openings in each process, read again when another process changes one (its `internet-openings` event over services/process/bus-relay.ts, PostgreSQL)."
     },
     "src/services/internet-opening/opening-registry.ts :: let :: openForms": {
       "count": 1,
-      "reason": "A copy of the stored openings in each process, read again when another process changes one (its `internet-openings` event over services/bus-relay.ts, PostgreSQL)."
+      "reason": "A copy of the stored openings in each process, read again when another process changes one (its `internet-openings` event over services/process/bus-relay.ts, PostgreSQL)."
     },
     "src/services/isolation/script-obfuscator.ts :: let :: keptChars": {
       "count": 1,
@@ -1530,7 +1530,7 @@
       "count": 1,
       "reason": "The jobs this process runs; a second process starts its own for the same script and serves its own result."
     },
-    "src/services/marketplace-fee.ts :: map :: operatorCache": {
+    "src/services/morsel/marketplace-fee.ts :: map :: operatorCache": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1638,7 +1638,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/openrouter-key.ts :: map :: cache": {
+    "src/services/ai/openrouter-key.ts :: map :: cache": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1706,15 +1706,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/person-zone.ts :: map :: zones": {
+    "src/services/account-facts/person-zone.ts :: map :: zones": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/personal-tunnel.ts :: interval :: startHeartbeatMonitor": {
+    "src/services/personal-node/personal-tunnel.ts :: interval :: startHeartbeatMonitor": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/place-trail.ts :: let :: toolInfo": {
+    "src/services/activity/place-trail.ts :: let :: toolInfo": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1726,11 +1726,11 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/presence.ts :: interval :: init": {
+    "src/services/contact/presence.ts :: interval :: init": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/prometheus.ts :: let :: _promMetrics": {
+    "src/services/telemetry/prometheus.ts :: let :: _promMetrics": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1758,7 +1758,7 @@
       "count": 1,
       "reason": "This process's own Express app and listening server per port: a request the node makes to itself goes to the process that makes it, which a second process changes nothing in."
     },
-    "src/services/saml-sp.ts :: map :: instanceCache": {
+    "src/services/sso/saml-sp.ts :: map :: instanceCache": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1774,7 +1774,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/scim-users.ts :: let :: declared": {
+    "src/services/sso/scim-users.ts :: let :: declared": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1870,23 +1870,23 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/screenshot-capture.ts :: interval :: startScreenshotAutoCapture": {
+    "src/services/headless/screenshot-capture.ts :: interval :: startScreenshotAutoCapture": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/screenshot-capture.ts :: let :: offUntil": {
+    "src/services/headless/screenshot-capture.ts :: let :: offUntil": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/screenshot-capture.ts :: let :: running": {
+    "src/services/headless/screenshot-capture.ts :: let :: running": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/screenshot-capture.ts :: let :: timer": {
+    "src/services/headless/screenshot-capture.ts :: let :: timer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/screenshot-capture.ts :: map :: onDemandHistory": {
+    "src/services/headless/screenshot-capture.ts :: map :: onDemandHistory": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1894,7 +1894,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/settings-explain.ts :: set :: TERM_SET": {
+    "src/services/node-docs/settings-explain.ts :: set :: TERM_SET": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1918,7 +1918,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/site-sync.ts :: interval :: startSiteSyncJob": {
+    "src/services/site/site-sync.ts :: interval :: startSiteSyncJob": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1938,35 +1938,35 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/sync-health.ts :: let :: activeSyncCount": {
+    "src/services/federation-sync/internal/sync-health.ts :: let :: activeSyncCount": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/sync-health.ts :: let :: isThrottled": {
+    "src/services/federation-sync/internal/sync-health.ts :: let :: isThrottled": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/sync-health.ts :: let :: throttleReason": {
+    "src/services/federation-sync/internal/sync-health.ts :: let :: throttleReason": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/sync-health.ts :: map :: peerOutcomes": {
+    "src/services/federation-sync/internal/sync-health.ts :: map :: peerOutcomes": {
       "count": 1,
       "reason": "What this process saw of its own last sends to each peer. A second process finds out for itself: it asks a failing peer at most five times before it holds it back too, and the queue rows and their attempts are in storage."
     },
-    "src/services/sync-scheduler.ts :: let :: batchedPeerIds": {
+    "src/services/federation-sync/sync-scheduler.ts :: let :: batchedPeerIds": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/sync-scheduler.ts :: let :: batchTimer": {
+    "src/services/federation-sync/sync-scheduler.ts :: let :: batchTimer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/sync-scheduler.ts :: map :: drains": {
+    "src/services/federation-sync/sync-scheduler.ts :: map :: drains": {
       "count": 1,
       "reason": "The drain of the replication queue that runs in this process, so a second call waits for it instead of sending the same rows. Two processes that drain the same queue send one version twice, which the peer takes as one (2026-12-23)."
     },
-    "src/services/sync-scheduler.ts :: map :: memoryDrainTimers": {
+    "src/services/federation-sync/sync-scheduler.ts :: map :: memoryDrainTimers": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1978,39 +1978,39 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: interval :: initTelemetryBuffer": {
+    "src/services/activity/telemetry-buffer.ts :: interval :: initTelemetryBuffer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: let :: activityDeltas": {
+    "src/services/activity/telemetry-buffer.ts :: let :: activityDeltas": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: let :: flushing": {
+    "src/services/activity/telemetry-buffer.ts :: let :: flushing": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: let :: flushTimer": {
+    "src/services/activity/telemetry-buffer.ts :: let :: flushTimer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: let :: keptBytes": {
+    "src/services/activity/telemetry-buffer.ts :: let :: keptBytes": {
       "count": 1,
       "reason": "The size of this process's own rings; a second process has its own events and its own limit."
     },
-    "src/services/telemetry-buffer.ts :: let :: lastSeen": {
+    "src/services/activity/telemetry-buffer.ts :: let :: lastSeen": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: let :: statsDeltas": {
+    "src/services/activity/telemetry-buffer.ts :: let :: statsDeltas": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: let :: storageRef": {
+    "src/services/activity/telemetry-buffer.ts :: let :: storageRef": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/telemetry-buffer.ts :: map :: ring": {
+    "src/services/activity/telemetry-buffer.ts :: map :: ring": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2050,15 +2050,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/track-registry.ts :: map :: watched": {
+    "src/services/message/track-registry.ts :: map :: watched": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/tracked-response.ts :: interval :: startTrackedResponseReconciler": {
+    "src/services/message/tracked-response.ts :: interval :: startTrackedResponseReconciler": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/tracked-response.ts :: set :: inFlight": {
+    "src/services/message/tracked-response.ts :: set :: inFlight": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2214,11 +2214,11 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/web-bot-auth.ts :: let :: privateKeyBytes": {
+    "src/services/request/web-bot-auth.ts :: let :: privateKeyBytes": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/web-bot-auth.ts :: let :: statePromise": {
+    "src/services/request/web-bot-auth.ts :: let :: statePromise": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2406,9 +2406,9 @@
       "count": 1,
       "reason": "The picture fetch running now per address, so misses at the same moment in this process wait for one fetch (security review portion 29, F-3dd10b9487). A second process runs its own fetch of the same picture."
     },
-    "src/services/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
-    "src/services/auth-audit.ts :: let :: faultWarned": { "count": 1, "reason": "The path and fault this process warned of, so a wrong refusal log path is one line in its log; a second process says it once in its own (2026-12-23)." },
-    "src/services/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
+    "src/services/security/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
+    "src/services/security/auth-audit.ts :: let :: faultWarned": { "count": 1, "reason": "The path and fault this process warned of, so a wrong refusal log path is one line in its log; a second process says it once in its own (2026-12-23)." },
+    "src/services/security/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
     "src/services/usage-watch/internal/act-shape.ts :: let :: patterns": { "count": 1, "reason": "The path patterns of the API contract, read once from the file in the package; every process reads the same file (2026-12-23)." },
     "src/services/usage-watch/internal/model-assist.ts :: let :: saidUntil": { "count": 1, "reason": "The hour this process has logged as full, so its log says it once; a second process logs its own (2026-12-23)." },
     "src/services/usage-watch/steps.ts :: let :: taking": { "count": 1, "reason": "The order this process takes its own findings' steps in, so a burst does not use up its own attempts. A second process writes beside it, and the record's version decides every write (2026-12-23)." },

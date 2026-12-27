@@ -22,7 +22,7 @@
  *   nothing about the payload.
  *
  *   THE SIGN STRING NAMES ITS FIELDS. It is built by a function with the field order written out,
- *   never by walking a parsed object: services/network-policy.ts does the latter and survives only
+ *   never by walking a parsed object: services/federation/network-policy.ts does the latter and survives only
  *   because JSON.parse happens to preserve wire order. A signature whose input depends on how a
  *   parser felt is a signature that fails for the wrong reason one day.
  * @structure AttestationDescriptor · AttestationDoc · buildDescriptor · attestationSignString ·

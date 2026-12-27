@@ -19,7 +19,7 @@
  *        operator's list of approved programs (agents.approved_clients; invalid_grant with reason
  *        CLIENT_NOT_APPROVED), and a limit per client.
  *     4. The assertion is validated (services/sso/ema/internal/assertion.ts; a limit per issuer inside it).
- *     5. The assertion's `jti` is spent, in one storage statement (services/assertion-spend.ts), so
+ *     5. The assertion's `jti` is spent, in one storage statement (services/request/assertion-spend.ts), so
  *        of two requests carrying one assertion exactly one goes on. Spent before the account is
  *        read: a valid assertion that fails a later step is used up as well.
  *     6. The subject is an account of the assertion's connection, and the account is not
@@ -71,9 +71,9 @@ import { buildGAII, isValidAgentName } from '../../../utils/gaii.js';
 import { mcpResourceOf } from '../../../utils/mcp-resource.js';
 import { logger } from '../../../utils/logger.js';
 import { fireHook } from '../../../utils/fire-hook.js';
-import { executeHooks } from '../../hooks.js';
+import { executeHooks } from '../../hooks/hooks.js';
 import { rateBuckets } from '../../rate-buckets.js';
-import { spendAssertionIdentity } from '../../assertion-spend.js';
+import { spendAssertionIdentity } from '../../request/assertion-spend.js';
 import { recordAccountEvent } from '../../account/events.js';
 import { notify } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
@@ -158,7 +158,7 @@ function groupsOf(claims: IdJagClaims, claim: string): string[] {
 
 /**
  * The account the assertion's subject is, among the accounts of this connection only: the same keys
- * organisation sign-in and provisioning write (routes/saml-login.ts, services/scim-users.ts). A
+ * organisation sign-in and provisioning write (routes/saml-login.ts, services/sso/scim-users.ts). A
  * SAML NameID in `sub_id` is read only when its issuer is this connection's own SAML identity
  * provider (the draft, 9.5); then `sub` is tried as the NameID, the directory's id and its user name.
  */

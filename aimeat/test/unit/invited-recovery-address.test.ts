@@ -2,7 +2,7 @@
  * @file test/unit/invited-recovery-address.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/recovery-address.ts invitedRecoveryAddress and accountsInvitedAt: which
+ * @description services/owner/recovery-address.ts invitedRecoveryAddress and accountsInvitedAt: which
  *   unproven address an account made from an invitation may recover through. The designed use: the
  *   account an accepted invitation made gets its invited address. The refusals: no invitation, an
  *   invitation another account accepted, one accepted before this account existed (a name taken
@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-11-12 — Initial (reported from an organisation node on 4.3.0).
  */
 import { describe, it, expect } from 'vitest';
-import { invitedRecoveryAddress, accountsInvitedAt } from '../../src/services/recovery-address.js';
+import { invitedRecoveryAddress, accountsInvitedAt } from '../../src/services/owner/recovery-address.js';
 import { emailHashOf } from '../../src/services/owner/provisioning.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 import type { InvitationRecord } from '../../src/storage/repositories/invitation.repository.js';

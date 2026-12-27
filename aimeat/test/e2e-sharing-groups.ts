@@ -236,7 +236,7 @@ await test('17. Deleted group is gone', async () => {
 });
 
 // ─── Phase 4: The shared write path ───
-// These pin what services/sharing-group-members.ts decides for BOTH doors. aimeat_group_create and
+// These pin what services/sharing-groups/sharing-group-members.ts decides for BOTH doors. aimeat_group_create and
 // aimeat_group_add_member call the same function, and before they did, neither the bare-name
 // resolution nor the shape limits applied on the agent surface: a member added by an agent was
 // stored as `bob`, matched no membership test, and read nothing while reporting success.

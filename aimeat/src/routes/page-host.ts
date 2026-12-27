@@ -8,7 +8,7 @@
  *   file; it builds no page of its own.
  *
  *   WHY IT CANNOT BE AN ATTACK. Two locks, each enough on its own for what it guards.
- *     1. The CSP `sandbox` directive (services/html-page.ts pageFrameCsp): the page runs in an opaque
+ *     1. The CSP `sandbox` directive (services/page/html-page.ts pageFrameCsp): the page runs in an opaque
  *        origin, so it has no cookie, no storage and no session, reads nothing of the node or of
  *        another page, and nothing it sends leaves (connect-src, form-action and frame-src 'none';
  *        images and media only from its own files). It cannot see who opens it.
@@ -18,7 +18,7 @@
  *   It is served ONLY into a frame (`Sec-Fetch-Dest: iframe`); a top-level open goes to the page's
  *   viewer, so the page never fills a tab of its own and never shows under its own address with
  *   nothing around it. Only the node's own pages and this node's apps (`*.<appHost>`, not a custom
- *   app domain) may frame it (frame-ancestors; services/html-page.ts pageAppAncestor says why an app may).
+ *   app domain) may frame it (frame-ancestors; services/page/html-page.ts pageAppAncestor says why an app may).
  *
  *   THE HOLDER. The viewer frames `/p/<token>/`, a fixed document of this host
  *   (src/static/page-frame-holder.html), and the holder frames `index.html`, the page. A frame
@@ -59,7 +59,7 @@ import { loadServedProvenance, setProvenanceHeaders } from '../services/ai/prove
 import { applyServeMarks } from '../services/app/serve-marks.js';
 import {
     isHtmlPageValue, pageHostPolicies, pageFileNameOk, isServablePageFileType, PAGE_PERMISSIONS_POLICY,
-} from '../services/html-page.js';
+} from '../services/page/html-page.js';
 import { withPageFrameShim, pageFrameHolderHtml, pageFrameHolderScript } from '../utils/app-frame-assets.js';
 import { localAccountName } from '../utils/gaii.js';
 import { decodeUriSegment } from '../utils/uri-decode.js';
@@ -164,7 +164,7 @@ async function passesClassification(
 
 export function pageHostRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
-    // Framed by the node's own page or by an app of this node (services/html-page.ts pageAppAncestor
+    // Framed by the node's own page or by an app of this node (services/page/html-page.ts pageAppAncestor
     // says why an app may). An unparseable baseUrl has no apex to name, and leaves the page host inert.
     const { page: csp, holder: holderCsp } = pageHostPolicies(config);
 

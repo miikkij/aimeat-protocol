@@ -21,7 +21,7 @@
  *   2026-12-23 -- DELETE /v1/admin/owners/:name says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-23 -- GET /v1/admin/setup is in the language of the request (en, fi, es; admin/setup-html-words.ts).
  *   2026-12-23 -- The morsels moved today leave out the rows that divide an earlier hold, which counted one
- *     hold twice (services/wallet-stats.ts DIVIDING_TYPES; security review portion 43, F-b28ee41945).
+ *     hold twice (services/wallet/wallet-stats.ts DIVIDING_TYPES; security review portion 43, F-b28ee41945).
  *   2026-12-23 -- The dashboard's money sums leave test payments out, and answer refunds and test payments
  *     as numbers of their own (commerce/money-totals.ts; security review portion 43, F-52cac75f0b).
  *   2026-12-22 -- The mint history lists a pacing pack taken back after its refund (`pacing_pack_refund`)
@@ -104,8 +104,8 @@ import { FEDERATION_PROVIDER } from '../services/federation/member-account/looku
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { TransactionTypeSum } from '../storage/repositories/wallet.repository.js';
-import { morselsInCirculation } from '../services/morsel.js';
-import { DIVIDING_TYPES } from '../services/wallet-stats.js';
+import { morselsInCirculation } from '../services/morsel/morsel.js';
+import { DIVIDING_TYPES } from '../services/wallet/wallet-stats.js';
 import { nodeActivity } from '../services/node-admin/activity.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
@@ -115,13 +115,13 @@ import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../servic
 import { resolveIdentity } from '../utils/gaii.js';
 // admin-dashboard.ts SSR removed — admin UI is now a SPA at /v1/admin
 import type { ConfigProvenance } from '../services/config/provenance.js';
-import type { ConsulConfigService } from '../services/consul-config.js';
+import type { ConsulConfigService } from '../services/config/consul-config.js';
 import { emitChange } from '../services/event-bus.js';
 import { reactivateOwnerByOperator } from '../services/owner/lifecycle.js';
 import { closeOwnerByOperator } from '../services/owner/operator-close.js';
 import { stoppedClosings } from '../services/account/contracts-stopped.js';
 import { validateBody } from '../models/schemas.js';
-import { resetTotpByOperator } from '../services/totp-recovery.js';
+import { resetTotpByOperator } from '../services/sign-in/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { erasedChatNote } from '../services/chat/threads.js';
 import { readFileSync } from 'node:fs';

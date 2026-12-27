@@ -20,7 +20,7 @@
  *   v1.2.0 — 2026-12-03 — CORE_PROTOCOL_VERSION is 2026-12 (the Post-quantum profile), and
  *     CORE_PROTOCOL_VERSIONS_ACCEPTED lists 2026-11 (DISC-02). Parsing is unchanged.
  *   v1.1.0 — 2026-10-12 — CORE_PROTOCOL_VERSION, the edition this node states in discovery from node
- *     4.0.0 (services/core-discovery.ts, Core 2026-11 DISC-01). security/protocol-versions.json row
+ *     4.0.0 (services/node-docs/core-discovery.ts, Core 2026-11 DISC-01). security/protocol-versions.json row
  *     `aimeat-core` holds it to the openapi.yaml `x-aimeat-protocol`. Parsing is unchanged.
  *   v1.0.0 — 2026-10-11 — Federation compared protocol versions as strings, so "5.0" and "2026-11"
  *     sorted below "v1" and an auto-admit or promotion gate would refuse a newer node (docs audit

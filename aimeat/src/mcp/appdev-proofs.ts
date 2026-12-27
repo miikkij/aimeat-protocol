@@ -12,7 +12,7 @@
  *   (model, testSet, date) rejected.
  *
  *   The tool declares its name, parameters and text answer. The capability itself lives in
- *   services/contribution-proofs.ts, which every other surface can call.
+ *   services/component/contribution-proofs.ts, which every other surface can call.
  * @structure registerAppdevProofTools()
  * @usage registerAppdevProofTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
@@ -21,7 +21,7 @@
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-05 — The caller is the session's CallerContext (services/caller-context.ts) instead of an object built here (secaudit 2026-10, C9).
  *   2026-10-05 — The input schemas are the catalog's: zodShapeFor(name) (secaudit 2026-10, M3).
- *   v1.1.0 -- 2026-08-11 -- The attach moved to services/contribution-proofs.ts and the record now
+ *   v1.1.0 -- 2026-08-11 -- The attach moved to services/component/contribution-proofs.ts and the record now
  *     goes through services/memory-write.ts. Writing it straight to storage meant a public,
  *     append-only ledger with no archive guard, no value-size or key ceiling, no byte quota and no
  *     overage charge, and no live update, on a tool meant to be called after every run.
@@ -33,7 +33,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { attachContributionProof } from '../services/contribution-proofs.js';
+import { attachContributionProof } from '../services/component/contribution-proofs.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 

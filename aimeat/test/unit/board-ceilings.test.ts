@@ -16,7 +16,7 @@
  *     while there is one; a post its readers have hidden is not on the page.
  * @usage cd aimeat && pnpm exec vitest run test/unit/board-ceilings.test.ts
  * @version-history
- *   v1.0.0 — 2026-12-22 — Initial (F-80bfd9c132, F-1236f8fbfc, F-f84abc7e2e, services/site-tags.ts).
+ *   v1.0.0 — 2026-12-22 — Initial (F-80bfd9c132, F-1236f8fbfc, F-f84abc7e2e, services/site/site-tags.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
@@ -27,7 +27,7 @@ import { setBoardVisibility } from '../../src/services/boards/visibility.js';
 import { MAX_CALLBACKS_PER_ACCOUNT, subscribeToBoard } from '../../src/services/boards/subscriptions.js';
 import { createBoardReply } from '../../src/services/boards/post.js';
 import { THREAD_DEPTH_MAX } from '../../src/services/boards/posts-page.js';
-import { resolveBoardTag } from '../../src/services/site-tags.js';
+import { resolveBoardTag } from '../../src/services/site/site-tags.js';
 
 const N = 'node.test';
 const ALICE = `alice@${N}`;

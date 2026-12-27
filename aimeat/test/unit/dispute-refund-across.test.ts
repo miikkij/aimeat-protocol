@@ -53,7 +53,7 @@ import { peerRegistry } from '../../src/services/peer/registry.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { acceptFaultAcross, resolveAcross } from '../../src/services/federation/work/dispute.js';
 import { runWorkOutbox } from '../../src/services/federation/work/outbox.js';
-import { runDisputeTimeoutJob } from '../../src/services/core-jobs.js';
+import { runDisputeTimeoutJob } from '../../src/services/core-jobs/core-jobs.js';
 import { resolveDisputeOnce } from '../../src/services/disputes/audit.js';
 
 const DAY = 86_400_000;
@@ -155,7 +155,7 @@ describe('who gets the morsels', () => {
   it('a requester written with a bare name is a person of the other server: the local account of that name gets nothing', async () => {
     const { tc } = await item(0, 'open', 'alice');
     const { work } = await at(prov, tc);
-    const { takeBackFromProvider } = await import('../../src/services/morsel.js');
+    const { takeBackFromProvider } = await import('../../src/services/morsel/morsel.js');
     expect(await prov.transaction(() => takeBackFromProvider(prov, work, { toRequester: 4 }))).toBe(true);
     expect(await balance(prov, `alice@${PROV}`)).toBe(7);
     expect(await balance(prov, BOB)).toBe(46);

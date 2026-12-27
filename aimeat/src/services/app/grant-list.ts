@@ -24,7 +24,7 @@
 import type { Storage, AppGrantRecord } from '../../storage/interface.js';
 import { heldOwnerAdded } from './grant-scopes.js';
 import { authorAccountOf, grantGivenToEarlierAuthor } from './grant-author.js';
-import { endedByOwner } from '../own-app-consent.js';
+import { endedByOwner } from './own-app-consent.js';
 
 /** One live app grant, in the shape GET /v1/app-grants answers. */
 export interface AppGrantListEntry {
@@ -65,7 +65,7 @@ export async function listActiveAppGrants(
   for (const g of all) {
     if (!g.revoked && !(await grantGivenToEarlierAuthor(storage, g, authors))) grants.push(g);
   }
-  // The consent page reads this to ask before it signs the owner in again (services/own-app-consent.ts,
+  // The consent page reads this to ask before it signs the owner in again (services/app/own-app-consent.ts,
   // public/views/app-grant-auto.js). Another person's app asks without it: it holds no grant.
   const ownEnded = new Set(all.filter(g => g.endedByOwnerAt && authorAccountOf(g.app) === ownerName).map(g => g.app));
   const ended_by_owner = [...ownEnded].flatMap(app => {

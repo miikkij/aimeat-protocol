@@ -18,12 +18,12 @@
  *   THE SIGN-IN POLICY. Two operator settings decide which sign-ins a person may use at all:
  *   twoStepRequired (auth.two_step_required) and passwordSignIn (auth.password_sign_in). Both default
  *   to what a node did before they existed, so nothing changes until the operator sets them. The
- *   rules that read them are in services/sign-in-policy.ts.
+ *   rules that read them are in services/sign-in/sign-in-policy.ts.
  *
  *   THE LOCKOUT IS OFF UNLESS THE OPERATOR TURNS IT ON (signInLockout, auth.sign_in_lockout; Jouni,
  *   2026-11-02 08.02). A lock lets anyone who knows a username keep its owner out; the per-address
  *   tarpit and the login rate limit bound guessing without doing that. Wrong second-factor codes make the
- *   next code wait also with it off, after twenty in a row (services/password-check.ts; Jouni, 2026-12-25).
+ *   next code wait also with it off, after twenty in a row (services/sign-in/password-check.ts; Jouni, 2026-12-25).
  *
  * @structure AccountSecurityConfig · TwoStepRequired · PasswordSignIn · SignInLockout ·
  *   TWO_STEP_REQUIRED_VALUES · PASSWORD_SIGN_IN_VALUES · SIGN_IN_LOCKOUT_VALUES · BAND_COLOR_RE · BAND_IMAGE_RE ·
@@ -98,12 +98,12 @@ export interface AccountSecurityConfig {
   /** Origins a passkey ceremony may come from. baseUrl always counts; this adds to it. */
   passkeyExtraOrigins: string[];
 
-  // The sign-in policy (services/sign-in-policy.ts). Read on every sign-in, so a change applies at once.
+  // The sign-in policy (services/sign-in/sign-in-policy.ts). Read on every sign-in, so a change applies at once.
   /** off: as before · operators: an operator account needs two-step sign-in · everyone: every account does. */
   twoStepRequired: TwoStepRequired;
   /** on: as before · operators: only an operator account signs in with a password · off: no account does. */
   passwordSignIn: PasswordSignIn;
-  /** off (default): no lockout · on: wrong passwords and wrong codes lock the account (services/password-check.ts). */
+  /** off (default): no lockout · on: wrong passwords and wrong codes lock the account (services/sign-in/password-check.ts). */
   signInLockout: SignInLockout;
 
   // What the sign-in dialog says on its sign-in side (sdk-libs/auth/modal.js), per language. Empty

@@ -57,7 +57,7 @@
  *     somebody else (secaudit2026oct26). `senderReadsOwnerMailbox` keeps an agent with
  *     messages:read-as-owner answering in its owner's threads.
  *   v1.11.0 — 2026-10-26 — On a node with members see each other on, a first message from another person
- *     of the node is accepted, not a request (areColleagues, services/colleagues.ts). A block still wins:
+ *     of the node is accepted, not a request (areColleagues, services/contact/colleagues.ts). A block still wins:
  *     the gate only decides when there is no row or the row is pending.
  *   v1.10.0 — 2026-10-22 — Each attachment of this node records the version that was sent (the held
  *     file's createdAt, DirectMessageAttachment.version), read from the same metadata the holder

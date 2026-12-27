@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 /**
- * Haversine formula (same as in src/services/directory.ts)
+ * Haversine formula (same as in src/services/catalogue/directory.ts)
  * Replicated here for isolated unit testing since haversineKm is not exported.
  */
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

@@ -14,7 +14,7 @@ import { twoProviders } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { EmailService } from '../../src/services/email.js';
 import type { MailboxItemRecord } from '../../src/storage/interface.js';
-import { MailboxNotificationService } from '../../src/services/mailbox-notification.js';
+import { MailboxNotificationService } from '../../src/services/personal-node/mailbox-notification.js';
 
 const { storageOf } = twoProviders(['sqlite']);
 const NODE_ID = 'aimeat-prover-unit';

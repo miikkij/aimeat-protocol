@@ -44,7 +44,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, OrganismRecord, GHIIRecord } from '../../../storage/interface.js';
 import { accountNameRefusal, accountNameTaken } from '../../account-name/account-name.js';
 import { provisionOwner, emailHashOf, registrationRefusal, ProvisionEmailTakenError, RegistrationClosedError } from '../../owner/provisioning.js';
-import { deriveUniqueUsername } from '../../external-login.js';
+import { deriveUniqueUsername } from '../../sso/external-login.js';
 import { addOrganismMember, InvitationError } from '../../invitations.js';
 import { createEmailInvitation } from '../../invitation/email.js';
 import { sendWelcomeLink } from '../../login-link.js';

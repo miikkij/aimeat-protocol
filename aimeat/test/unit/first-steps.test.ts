@@ -10,8 +10,8 @@
  *   v1.0.0 — 2026-09-18 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { buildFirstSteps, firstStepsMarkdown } from '../../src/services/first-steps.js';
-import { buildLandingMarkdown } from '../../src/services/markdown-negotiation.js';
+import { buildFirstSteps, firstStepsMarkdown } from '../../src/services/node-docs/first-steps.js';
+import { buildLandingMarkdown } from '../../src/services/node-docs/markdown-negotiation.js';
 
 const config = (over: Record<string, unknown> = {}) => ({
     baseUrl: 'https://node.example/', nodeId: 'node-1', anonymousMode: false, agentJwtTtlSeconds: 90 * 86400, ...over,

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The published apps half of the 4.0.x keep-working step (services/app/scope-allowance.ts,
- *   services/rest-scope-keep-working-migration.ts), and the take-back from anonymous mode's shared agent.
+ *   services/app/rest-scope-keep-working-migration.ts), and the take-back from anonymous mode's shared agent.
  *
  *   - An app published before the step whose code calls /v1/ext/... and declares nothing gets an
  *     allowance of ext:invoke; its live grants get the word; its change log and its owner's feed say so.
@@ -30,8 +30,8 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { migrateRestScopeKeepWorkingOnce, APP_SCOPE_KEEP_WORKING_KEY, REST_SCOPE_KEEP_WORKING_KEY } from '../../src/services/rest-scope-keep-working-migration.js';
-import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../../src/services/rest-scope-gates-migration.js';
+import { migrateRestScopeKeepWorkingOnce, APP_SCOPE_KEEP_WORKING_KEY, REST_SCOPE_KEEP_WORKING_KEY } from '../../src/services/app/rest-scope-keep-working-migration.js';
+import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../../src/services/scope/rest-scope-gates-migration.js';
 import { readAppScopeAllowance, readScopeAllowanceFor, removeScopeAllowanceFor } from '../../src/services/app/scope-allowance.js';
 import { APP_SCOPE_ALLOWANCE_SPEC, writeAppScopeAllowance } from '../../src/services/app/scope-allowance-store.js';
 import { narrowToDeclared } from '../../src/services/app/grant-scopes.js';

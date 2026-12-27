@@ -50,7 +50,7 @@ export function instanceFromKey(root: string, namespaces: string[], asked: strin
 /**
  * The record id and role in what follows `<root>.<namespace>.` in a key: `<id>.latest`, `<id>.draft`,
  * or a bare `<id>` (the published copy, as records were written before roles). The role is read from
- * the END, as services/write-guards.ts parseWorkspaceRecordKey reads it, so an id that holds a dot is
+ * the END, as services/place/write-guards.ts parseWorkspaceRecordKey reads it, so an id that holds a dot is
  * one record under its whole id. A `.version.N` history row gives null, and so does a bare rest with a
  * dot in it, which no reading can tell apart from an id and a role.
  */
@@ -97,7 +97,7 @@ export function spaceRowAt(key: string, nsPrefix: string, prefixes: readonly str
 
 /**
  * The declared space of a key that was split with the last part before its role as the id
- * (services/write-guards.ts parseWorkspaceRecordKey): `parsed` itself when it is declared, else the
+ * (services/place/write-guards.ts parseWorkspaceRecordKey): `parsed` itself when it is declared, else the
  * longest declared namespace it continues, because an id with a dot puts its first parts into
  * `parsed` (`logs.e1` for the record `e1.2` of `logs`). Null when no declared space holds it.
  */

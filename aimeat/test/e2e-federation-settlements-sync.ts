@@ -106,11 +106,11 @@ import type { RouteHop } from '../src/types/route-manifest.js';
 import type { PeerInfo } from '../src/services/federation.js';
 import {
     syncCatalogueToPeer, syncCatalogueToAllPeers, enqueueCatalogueSync, getPeerSyncState,
-} from '../src/services/catalogue-sync.js';
+} from '../src/services/federation-sync/catalogue-sync.js';
 import {
     replicateMemoryToPeer, replicateMemoryToAllPeers, enqueueMemoryReplication, isEligibleForReplication,
 } from '../src/services/memory/replication.js';
-import { drainSyncQueue, startSyncScheduler, notifyCatalogueChange } from '../src/services/sync-scheduler.js';
+import { drainSyncQueue, startSyncScheduler, notifyCatalogueChange } from '../src/services/federation-sync/sync-scheduler.js';
 import {
     bootNode, setupOperator, addPeer, startFakePeer, modes, seen, auth, sleep,
     type NodeState,

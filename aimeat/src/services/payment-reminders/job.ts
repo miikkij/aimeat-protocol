@@ -2,7 +2,7 @@
  * @file src/services/payment-reminders/job.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The core job `core:payment-reminders` (services/core-jobs.ts, daily): finds the
+ * @description The core job `core:payment-reminders` (services/core-jobs/core-jobs.ts, daily): finds the
  *   owners who have an unpaid invoice past its due date (storage.listOwnersWithInvoicesPastDue, in
  *   pages, so every owner is served whatever the others have), and brings each owner's reminder record
  *   up to date (./reminders.ts ensureReminders). That makes the proposal an overdue invoice is due, tells

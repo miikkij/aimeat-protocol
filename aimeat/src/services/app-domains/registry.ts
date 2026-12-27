@@ -14,7 +14,7 @@
  *   servedDomainsOf · anyServedDomains · setServedDomainsForTest
  * @usage const served = servedDomain('calendar.example.com'); // { owner, filename, label, primary, ... } | null
  * @version-history
- *   2026-12-23 — refreshAppDomains answers whether the read worked (services/bus-relay.ts; F-177500586e).
+ *   2026-12-23 — refreshAppDomains answers whether the read worked (services/process/bus-relay.ts; F-177500586e).
  *   v1.1.0 — 2026-12-22 — The label is the app's label now; an unproven name is not answered 404, wherever
  *     it leads (Jouni, 2026-12-22); overlapping reads end in the order they started; every page of the
  *     table is read (security review portion 30, F-c2f9235fd1, F-c6a89c8cb3, F-6ed2af6168, F-2067368c8b).
@@ -120,7 +120,7 @@ async function labelsNow(storage: Storage, served: AppDomainRecord[]): Promise<M
  * Read the table again. Never throws: on a failure the previous map stays. Reads may overlap, and one
  * that started earlier and ends later is dropped: every change is followed by a read that starts after
  * it, so the latest started read is the one that has seen every change (F-6ed2af6168). Answers false
- * when the read failed, so the bus reads again (services/bus-relay.ts, F-177500586e).
+ * when the read failed, so the bus reads again (services/process/bus-relay.ts, F-177500586e).
  */
 export async function refreshAppDomains(ctx: { storage: Storage; config: AimeatConfig }): Promise<boolean> {
   const turn = ++started;

@@ -18,17 +18,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { seedProfileSchemas } from '../../src/services/profile-schemas.js';
+import { seedProfileSchemas } from '../../src/services/schema-lock/profile-schemas.js';
 import { seedCsmTemplates } from '../../src/services/csm/seed.js';
-import { seedTemplateBundles, loadBundle } from '../../src/services/template-bundles.js';
-import { seedCoreScheduledJobs } from '../../src/services/job-seeding.js';
+import { seedTemplateBundles, loadBundle } from '../../src/services/csm/template-bundles.js';
+import { seedCoreScheduledJobs } from '../../src/services/core-jobs/job-seeding.js';
 import { loadConfig } from '../../src/config.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { seedFingerprint, seedStampKey, SEED_STAMP_OWNER } from '../../src/services/seed/stamped-seed.js';
 import { setupAnonymousIdentity } from '../../src/server-bootstrap/anonymous-identity.js';
 import { ANONYMOUS_SCOPES } from '../../src/auth/anonymous-scopes.js';
-import { parseCsm } from '../../src/services/csm-parser.js';
+import { parseCsm } from '../../src/services/csm/csm-parser.js';
 
 requirePostgresWhenAsked('existing-install-seeds');
 

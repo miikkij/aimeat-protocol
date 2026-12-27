@@ -21,7 +21,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { bootstrapRouter } from '../../src/routes/bootstrap.js';
-import type { TunnelManager } from '../../src/services/personal-tunnel.js';
+import type { TunnelManager } from '../../src/services/personal-node/personal-tunnel.js';
 import { clearCache } from '../../src/services/cache.js';
 
 const NODE_ID = 'aimeat-test-health-cost';

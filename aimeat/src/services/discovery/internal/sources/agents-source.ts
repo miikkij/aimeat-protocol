@@ -14,7 +14,7 @@
  * @usage registry.register(createAgentsSource(storage, config));
  * @version-history
  *   v1.0.1 — 2026-12-25 — An agent whose owner hides their presence from the caller is dated by its
- *     creation, not by its last activity (services/presence.ts hiddenAgents).
+ *     creation, not by its last activity (services/contact/presence.ts hiddenAgents).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import type { AimeatConfig } from '../../../../config.js';
@@ -24,7 +24,7 @@ import { normalizeTags } from '../../normalize.js';
 import { listedAgents, listListedAgents } from '../../../catalogue/catalogue-read.js';
 import { loadOwnerAgents } from '../../../db/owner-identity.js';
 import { isAnchor } from '../../../agent/anchor.js';
-import { presence } from '../../../presence.js';
+import { presence } from '../../../contact/presence.js';
 import { pickByPurpose, type PurposeText } from '../../purpose-match.js';
 
 export const AGENTS_SOURCE_ID = 'agents';

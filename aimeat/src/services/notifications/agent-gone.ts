@@ -9,9 +9,9 @@
  *   WHY. Removing an agent left its open permission question in the bell with Allow and Don't allow
  *   (found on aimeat.io on 2026-11-29). A notice cannot be removed one at a time, and Clear all takes
  *   the person's other notices with it. Four kinds of notice carry such a button: the permission ask
- *   and the unread-message ask (services/permission-ask-notice.ts), the task that waits for the
+ *   and the unread-message ask (services/permission/permission-ask-notice.ts), the task that waits for the
  *   person's OK (services/task/start-notice.ts) and the mail-reading permission per agent
- *   (services/mail-read-consent.ts). The address names the agent by its NAME, so a new agent given
+ *   (services/connections/mail-read-consent.ts). The address names the agent by its NAME, so a new agent given
  *   the same name later would have received what an old button gave: the buttons are taken away, not
  *   only made harmless by the agent being gone.
  *

@@ -70,7 +70,7 @@ describe.each(names)('a banned peer whose memory copy could not be deleted at on
     // This process has not read its list again, so it still stores what the peer sends.
     await storeCopy();
     failing = fails;
-    // The relay reads again after a read that failed (services/bus-relay.ts), and at the next change after one that did not.
+    // The relay reads again after a read that failed (services/process/bus-relay.ts), and at the next change after one that did not.
     for (let i = 0; i < 3; i++) await refreshPeers({ config, storage: flaky, peers: here }).catch(() => {});
     expect({ failing, listed: here.has(peerId) }).toEqual({ failing: false, listed: false });
     expect((await copies()).map(m => `${m.visibility} ${m.key.split(':')[0]}`)).toEqual([]);

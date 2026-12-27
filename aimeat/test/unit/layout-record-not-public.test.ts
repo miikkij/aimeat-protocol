@@ -24,7 +24,7 @@ import { siteRouter } from '../../src/routes/site.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
 import { onceOnlyStepState } from '../../src/services/once-only-step.js';
 import { SITE_OWNER_GAII, SiteService } from '../../src/services/site.js';
-import { triggerSiteSync } from '../../src/services/site-sync.js';
+import { triggerSiteSync } from '../../src/services/site/site-sync.js';
 import { CLOSED_LAYOUT_RECORDS_KEY, closeLayoutRecordsOnce } from '../../src/services/surface-layout/close-records-once.js';
 import { freeformKey, layoutKey } from '../../src/services/surface-layout/keys.js';
 import { SurfaceLayoutService, type LayoutSubmission } from '../../src/services/surface-layout/service.js';

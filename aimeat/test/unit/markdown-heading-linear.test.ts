@@ -2,7 +2,7 @@
  * @file test/unit/markdown-heading-linear.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The first heading of a text as its name, in a search hit (services/librarian.ts), in the
+ * @description The first heading of a text as its name, in a search hit (services/discovery/librarian.ts), in the
  *   structure overview (services/structure/overview.ts) and as a section's name in the approval inbox
  *   (services/organism/operations/approval-context.ts): reading it costs time in proportion to the line, and it is
  *   the heading the pattern before it gave.
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 63, F-8e0cbc9f81).
  */
 import { describe, expect, it } from 'vitest';
-import { titleOf } from '../../src/services/librarian.js';
+import { titleOf } from '../../src/services/discovery/librarian.js';
 import { entryTitle } from '../../src/services/structure/overview.js';
 import { sectionChange } from '../../src/services/organism/operations/approval-context.js';
 import { cpuMs } from '../helpers/thread-cpu.js';

@@ -103,7 +103,7 @@
  *     of the manifest through the memory write, and the newest copy of the creator's is the one that
  *     counts.
  *   2026-10-13 — A write into a record space that names extensions is refused to a caller that is
- *     not a person unless it arrives through one of them (services/fenced-space.ts, ruled by the
+ *     not a person unless it arrives through one of them (services/place/fenced-space.ts, ruled by the
  *     developer on 2026-10-13). The caller carries `extension`, which only the workspace capability
  *     of an extension action sets; a refusal may carry `details`. An agent wrote records into an
  *     app's spaces with the plain write tools, past the checks of the app's own tool.
@@ -127,13 +127,13 @@ import { consentMatchPattern } from '../../storage/pattern-utils.js';
 import { findWorkspaceRegistration } from './meta-read.js';
 import { agentAccessOf, agentBarred, agentBarredMessage, attachedAsParticipant, participantRefusalMessage } from './agent-access.js';
 import { isOwnerInPerson, parseGaiiLoose } from '../../utils/gaii.js';
-import { fencedSpaceRefusal, type ManifestWrite } from '../fenced-space.js';
+import { fencedSpaceRefusal, type ManifestWrite } from './fenced-space.js';
 import { wsRoleOf, wsRoleInForce } from './roles.js';
 import { workspaceHolder } from './own-namespace.js';
 import { knownOrganism } from './known-to.js';
 import type { CallerContext } from '../caller-context.js';
 import { readWorkspaceMetaRecord } from './meta-read.js';
-import { gatePolicyFromManifest, loosensPolicy } from '../gate-policy.js';
+import { gatePolicyFromManifest, loosensPolicy } from './gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
 import { actOfKey, agentActHold, type AgentAct } from './agent-policy.js';
 import { readDraftBinding } from './draft-binding.js';
@@ -152,7 +152,7 @@ export interface OrganismAccessCaller {
      * `installer/name` of the extension whose action makes this call, lower-cased. Set only by the
      * workspace capability of an extension action (services/extension/internal/workspace.ts), never from a
      * request: it is what lets a caller that is not a person write a record space that names the
-     * extension (services/fenced-space.ts).
+     * extension (services/place/fenced-space.ts).
      */
     extension?: string;
     /**
@@ -208,7 +208,7 @@ export async function placeStopRefusal(
  *
  * `write` matters for one key, a workspace's manifest record: a code path that writes it says what
  * it stores, so the fenced-space rule can compare the manifest before and after. Without it a
- * write-mode check on that key is read as the removal of every fence (services/fenced-space.ts).
+ * write-mode check on that key is read as the removal of every fence (services/place/fenced-space.ts).
  */
 export async function checkOrganismNamespaceAccess(
     deps: { storage: Storage; config: AimeatConfig },
@@ -400,7 +400,7 @@ export async function checkOrganismNamespaceAccess(
     }
 
     // A record space that names extensions takes the write of a caller that is not a person only
-    // through one of them (services/fenced-space.ts), and then the space's writeRole holds for the
+    // through one of them (services/place/fenced-space.ts), and then the space's writeRole holds for the
     // caller's person (services/place/write-role.ts, asked by the same call). Asked last, so every refusal above is still
     // the one a caller hears first, and with the real key: the space is matched by its namespace
     // prefix. The account holder in person returns from it before the manifest is read, and so does

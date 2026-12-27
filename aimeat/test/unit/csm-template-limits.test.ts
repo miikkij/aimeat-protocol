@@ -19,7 +19,7 @@ import { parse as parseYaml } from 'yaml';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { seedCsmTemplates } from '../../src/services/csm/seed.js';
-import { CSM_FIELD_KEYS, csmToJsonSchema, parseCsm, validateCsm } from '../../src/services/csm-parser.js';
+import { CSM_FIELD_KEYS, csmToJsonSchema, parseCsm, validateCsm } from '../../src/services/csm/csm-parser.js';
 import { validateValueAgainstSchema } from '../../src/services/schema-validator.js';
 import { sameJson } from '../helpers/same-json.js';
 

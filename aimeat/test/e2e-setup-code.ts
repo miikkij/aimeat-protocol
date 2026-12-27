@@ -2,7 +2,7 @@
  * @file test/e2e-setup-code.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The one-time setup code of the first-owner setup (src/services/setup-code.ts), on two
+ * @description The one-time setup code of the first-owner setup (src/services/node/setup-code.ts), on two
  *   nodes of its own started as `aimeat start` starts them.
  *
  *   WHY. Until 2026-10-16 POST /v1/setup/init created the first owner, with the operator role, for
@@ -73,7 +73,7 @@ import { tokenRoles } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { createStorage } from '../src/storage/storage-factory.js';
-import { hashPassword } from '../src/services/password.js';
+import { hashPassword } from '../src/services/sign-in/password.js';
 
 const PUBLIC_PORT = 28533;
 const LOOPBACK_PORT = 28534;

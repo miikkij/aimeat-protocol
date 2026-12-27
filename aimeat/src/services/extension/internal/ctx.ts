@@ -188,7 +188,7 @@ import { logger } from '../../../utils/logger.js';
 import { recordMemoryTouch } from '../../data-map/write-tally-buffer.js';
 import { presentMemories, presentMemory, classificationWarningOf } from '../../classification/present-memory.js';
 import { readerForCaller, systemReader } from '../../classification/reader.js';
-import { shareCarriesKey } from '../../group-shares-classification.js';
+import { shareCarriesKey } from '../../classification/group-shares-classification.js';
 import { capabilityNotDeclared, type ExtensionCapabilitySet } from '../capability-declaration.js';
 import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';

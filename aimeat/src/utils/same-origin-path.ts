@@ -13,7 +13,7 @@
  *   did not have the second half at all.
  *
  *   A leaf module, so the notification services can ask it without importing the sign-in tree it
- *   used to live in (services/external-login.ts).
+ *   used to live in (services/sso/external-login.ts).
  *
  *   DOT SEGMENTS. A path built from a caller's value (`/v1/ext/${encodeURIComponent(name)}/…`) keeps
  *   `.` and `..`, because encodeURIComponent leaves the dot alone, and every URL parser (a browser's
@@ -37,7 +37,7 @@
  *     address keeps the page's `#` part, and a marker appended after it was part of the fragment,
  *     so location.search never saw it: a first sign-in from a link ending in `#/` looped back to
  *     the sign-in dialog instead of asking for a username.
- *   v1.0.0 — 2026-09-24 — Moved out of services/external-login.ts and hardened: a backslash or a
+ *   v1.0.0 — 2026-09-24 — Moved out of services/sso/external-login.ts and hardened: a backslash or a
  *     control character anywhere refuses the address, and a caller names its own fallback.
  */
 

@@ -55,7 +55,7 @@
  *     (auth/injected-request.ts), which replaces the loopback fetch with the pass for the three tools
  *     (codebase analysis 2026-11-03, item D-j).
  *   2026-10-27 — fromNodeMachine also asks no forwarding header and a Host that names this machine, the
- *     rule services/setup-code.ts requestFromThisMachine held, so every setup-code route asks one
+ *     rule services/node/setup-code.ts requestFromThisMachine held, so every setup-code route asks one
  *     function (secaudit2026oct26, loopback-socket-behind-local-proxy).
  *   2026-10-27 — SELF_REQUEST_HEADER and fromNodeMachine(req): a request the node makes to itself for a
  *     principal is not the node's own machine for the setup code's loopback waiver (secaudit2026oct26).
@@ -131,7 +131,7 @@ function loopbackHost(host: string | undefined): boolean {
  * True when the request comes from a person on the node's own machine: it came in on a loopback
  * socket, it is not a request the node made to itself for someone else, no forwarder handed it on,
  * and its Host header names this machine. The setup code's loopback waiver asks this
- * (services/setup-code.ts). A request the connector tunnel replays onto loopback for a remote agent
+ * (services/node/setup-code.ts). A request the connector tunnel replays onto loopback for a remote agent
  * arrives on a loopback socket too (secaudit2026oct26,
  * setup-code/loopback-waiver-honours-connect-tunnel-self-fetch), and so does every outside request a
  * tunnel client or reverse proxy on the same machine hands on (secaudit2026oct26,

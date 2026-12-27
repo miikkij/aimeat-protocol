@@ -209,7 +209,7 @@ function fresher(a: { version: number; updatedAt: string }, b: { version: number
  */
 export function scrubIdentities(value: unknown, who: Departing, pseudonym: string): unknown {
   const full = new Set([...who.identities, `ghii:${who.ghii}`]);
-  // The address of a file the person embedded (`/v1/pub/<holder>/<key>`, services/doc-images.ts)
+  // The address of a file the person embedded (`/v1/pub/<holder>/<key>`, services/record/doc-images.ts)
   // names the holder inside the text. The file is the person's and goes with the account, so the
   // address is left pointing at nobody: the next holder of the name cannot put a file behind it.
   const addresses = [...who.identities, who.name].flatMap(id => [`/v1/pub/${encodeURIComponent(id)}/`, `/v1/pub/${id}/`]);

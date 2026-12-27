@@ -62,7 +62,7 @@
  *     something stops, who answers support, and the owner's proactive guidance. Reordered, not
  *     rewritten: CORE is the short form of what DETAIL says, and DETAIL is the old text.
  *   v1.1.0 — 2026-08-22 — Optional proactive guidance appended when the owner keeps that setting on
- *     (services/proactive-mode.ts). Appended rather than woven in: the base text is what every
+ *     (services/mcp/proactive-mode.ts). Appended rather than woven in: the base text is what every
  *     agent needs, the guidance is a choice this account made, and a reader can see which is which.
  *   v1.0.0 — 2026-08-09 — Initial: the handshake carried no instructions field, so every agent met
  *     the surface cold. Positive framing per docs/coding-guidelines/prompt-writing.md.

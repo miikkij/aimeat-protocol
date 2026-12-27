@@ -38,7 +38,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { requestContext } from '../../utils/request-context.js';
 import { onUsageRecorded } from '../usage/usage-buffer.js';
-import { onAuthFailureRecorded } from '../auth-audit.js';
+import { onAuthFailureRecorded } from '../security/auth-audit.js';
 import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput, type WatchContext } from './internal/events.js';
 import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-store.js';
 import { exportFinding, watchExportFailures } from './internal/export.js';

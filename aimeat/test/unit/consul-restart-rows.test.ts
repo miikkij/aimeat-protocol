@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-10-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { applyConsulValues } from '../../src/services/consul-config.js';
+import { applyConsulValues } from '../../src/services/config/consul-config.js';
 import type { AimeatConfig } from '../../src/config-types.js';
 
 /** usage.buffer_ms applies at the next start; usage.hot_days at once. */

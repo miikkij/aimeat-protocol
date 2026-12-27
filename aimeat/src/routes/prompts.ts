@@ -31,7 +31,7 @@
  *   v1.13.0 -- 2026-10-02 -- Mounts the setting explanations in parts (prompts-settings.ts).
  *   v1.12.0 -- 2026-10-01 -- Mounts the feature map in parts (prompts-features.ts).
  *   v1.11.0 -- 2026-09-18 -- Mounts the layered build specification (prompts-build-app-layers.ts).
- *     GET /v1/ai-tools carries `model_recommendation` (services/model-recommendation.ts).
+ *     GET /v1/ai-tools carries `model_recommendation` (services/ai/model-recommendation.ts).
  *   v1.0.0 -- 2026-03-01 -- Initial tiered prompts (0, 1, 2, anonymous)
  *   v1.1.0 -- 2026-05-21 -- Extend tier1 response with directives, task queue, and agent endpoints
  *   v1.2.0 -- 2026-05-22 -- Add GET /v1/prompts/tier1/:module for modular prompt system
@@ -67,14 +67,14 @@ import { substituteVariables, resolvePromptContent } from '../services/prompts/v
 import { parseGaiiLoose } from '../utils/gaii.js';
 import { handbookForRole } from '../services/handbooks/index.js';
 import { isV2Role, V2_ROLES } from '../tool-catalog/surfaces.js';
-import { DRAFT_OFFER_PROMPT } from '../services/draft-offer-prompt.js';
-import { OFFERINGS_HANDBOOK } from '../services/offerings-handbook.js';
+import { DRAFT_OFFER_PROMPT } from '../services/prompts/draft-offer-prompt.js';
+import { OFFERINGS_HANDBOOK } from '../services/handbooks/offerings-handbook.js';
 import { retiredBuildAppText } from '../services/builder/classic-retired.js';
 import { PLAYBOOKS } from '../services/home/playbooks.js';
 import { buildExtensionPrompt } from '../services/builder/extension-prompt.js';
 import { registerBuildCortexPrompt } from './prompts-cortex.js';
 import { buildAppdevFlowPrompt } from '../services/appdev/flow-prompt.js';
-import { HELLO_MCP_KEY, buildHelloMcpPrompt, buildOrganismSetupPrompt } from '../services/hello-mcp.js';
+import { HELLO_MCP_KEY, buildHelloMcpPrompt, buildOrganismSetupPrompt } from '../services/node-docs/hello-mcp.js';
 import { registerIntentPoolPrompt } from './prompts-intent-pool.js';
 import { registerHomeIdeasPrompt } from './prompts-home-ideas.js';
 import { registerOpenItemsPrompt } from './prompts-open-items.js';
@@ -89,7 +89,7 @@ import { registerBuildAppAgentPrompt } from './prompts-build-app-agent.js';
 import { buildAgentConnectPrompt, buildAgentConnectSteps } from '../services/agent/connect-prompt.js';
 import { buildAgentOnboardPrompt } from '../services/agent/onboard-prompt.js';
 import { buildAiToolSetup } from '../services/ai/tool-setup.js';
-import { MODEL_RECOMMENDATION } from '../services/model-recommendation.js';
+import { MODEL_RECOMMENDATION } from '../services/ai/model-recommendation.js';
 import { logger } from '../utils/logger.js';
 import { registerAgentHandbook } from './prompts-agent-handbook.js';
 import { readHandbookModule } from '../services/prompts/handbook-module.js';

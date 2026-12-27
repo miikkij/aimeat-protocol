@@ -16,7 +16,7 @@
  *   2026-12-26 — The organism-details resource answers a missing or hidden organism with NOT_FOUND and the next step.
  *   2026-12-25 — commentPrefix is imported from services/place/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-25 — aimeat_organism_members gives each agent `mcp_connected`, and its mcp_last_seen only as
- *     its owner shows their presence to the caller (services/presence.ts hiddenAgents).
+ *     its owner shows their presence to the caller (services/contact/presence.ts hiddenAgents).
  *   2026-12-25 — aimeat_organism_list states who runs each organism (others-text-writers.ts).
  *   2026-12-25 — The organism resource answers a private organism the caller has no relation to as a
  *     missing one (services/place/known-to.ts; consumer accounts phase 1, row 7).
@@ -85,7 +85,7 @@
  *   2026-10-13 — aimeat_organism_archive hands the session's scopes to the fenced-space rule: a
  *     session that covers organism:direct archives and brings back a record of a space that names
  *     extensions (ruled by the developer on 2026-10-13).
- *   2026-10-13 — aimeat_organism_archive asks the fenced-space rule (services/fenced-space.ts) for a
+ *   2026-10-13 — aimeat_organism_archive asks the fenced-space rule (services/place/fenced-space.ts) for a
  *     record or a space before it archives or brings back: a record space that names extensions
  *     takes that from an agent only through one of them (ruled by the developer on 2026-10-13).
  *   2026-10-08 — aimeat_workspace_comment asks a declaration's provenance:write of the session's scopes
@@ -170,8 +170,8 @@ import { provenanceForWrite } from '../services/ai/provenance.js';
 import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../services/organism/lifecycle.js';
 import { canSeeMembers, rosterAgentsFor, writesPastAppRules, accountabilityRows, type RosterCaller } from '../services/organism/operations/privacy.js';
 import { emitChange } from '../services/event-bus.js';
-import { presence } from '../services/presence.js';
-import { ZipSecurityError } from '../services/safe-zip.js';
+import { presence } from '../services/contact/presence.js';
+import { ZipSecurityError } from '../services/compression/safe-zip.js';
 import { recordSecurityIncident } from '../services/security-incident.js';
 import { organismOwners } from '../services/place/owners.js';
 import { readerForAgent } from '../services/classification/reader.js';

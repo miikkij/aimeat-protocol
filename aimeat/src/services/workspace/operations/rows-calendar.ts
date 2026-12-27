@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A workspace ROW space as a calendar feed: the rows of one row space written as RFC
- *   5545 by the same writer the records feed uses (services/calendar-feed.ts). A row is an event when
+ *   5545 by the same writer the records feed uses (services/calendar/calendar-feed.ts). A row is an event when
  *   its body carries the event fields of the served library aimeat-calendar (id, title, start, end,
  *   timeZone and the rest); only those fields are read from a row, so a field that sits beside them
  *   never enters the feed. A booking is such a row (services/company-public/booking.ts), which is how
@@ -28,7 +28,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, WorkspaceRowRecord } from '../../../storage/interface.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { rowTarget } from '../../classification/labels.js';
-import { recordsToIcs, MAX_FEED_EVENTS, type IcsFeed } from '../../calendar-feed.js';
+import { recordsToIcs, MAX_FEED_EVENTS, type IcsFeed } from '../../calendar/calendar-feed.js';
 import { readWorkspaceManifest } from '../meta.js';
 import { isRowBackedSpace } from '../../place/meta-read.js';
 import { isDocPublicAt } from '../share.js';

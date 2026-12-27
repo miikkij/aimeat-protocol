@@ -25,7 +25,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import { invokeExtensionAction } from '../../src/services/extension/invoke.js';
 import { runExtensionActionAsSystem } from '../../src/services/extension/system-run.js';
 import { writeExtensionRecord } from '../../src/services/extension/lifecycle.js';
-import { seedBuiltinExtensions } from '../../src/services/builtin-extension-seeder.js';
+import { seedBuiltinExtensions } from '../../src/services/extension/builtin-extension-seeder.js';
 import { BUILTIN_EXTENSIONS } from '../../src/data/builtin-extensions/index.js';
 import { Scheduler } from '../../src/services/scheduler.js';
 import { installCortex, activateCortex, deactivateCortex } from '../../src/services/cortex/lifecycle.js';

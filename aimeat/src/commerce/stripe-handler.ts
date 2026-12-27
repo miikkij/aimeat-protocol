@@ -89,7 +89,7 @@ import { logger } from '../utils/logger.js';
 import { redactKeyShaped } from '../utils/redact-credentials.js';
 import { MONEY_CURRENCIES, microsToStripeMinor, stripeMinorToMicros } from './money.js';
 import { AccountGoneError, accountsNow, type AccountsNow } from '../services/account/late-write.js';
-import { recordAdult } from '../services/adult-assurance.js';
+import { recordAdult } from '../services/account-facts/adult-assurance.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 
 type EncryptionConfig = { encryptionKey: string | null; totpSecretEncryptionKey: string | null };

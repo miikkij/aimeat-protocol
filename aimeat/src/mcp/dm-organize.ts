@@ -25,7 +25,7 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { localAccountName } from '../utils/gaii.js';
-import { ownerMailbox } from '../services/direct-message-delete.js';
+import { ownerMailbox } from '../services/message/direct-message-delete.js';
 import { InboxOrganizePatchSchema } from '../models/inbox-organize-schemas.js';
 import { archiveConversations, organizeView, readInboxOrganizeStrict, updateInboxOrganize } from '../services/inbox-organize/record.js';
 import { logger } from '../utils/logger.js';

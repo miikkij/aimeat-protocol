@@ -12,7 +12,7 @@
  *   test/unit/rest-scope-keep-working.test.ts reads that list from these calls. The gate also takes the
  *   options `orScope` and `unlessSelf`.
  *
- *   The grants that keep the existing callers working are services/rest-scope-gates-migration.ts (the
+ *   The grants that keep the existing callers working are services/scope/rest-scope-gates-migration.ts (the
  *   two words that did not exist before) and, on a node's first start as 4.0.x, services/rest-scope-
  *   keep-working-migration.ts (every word these gates check, to every principal that existed before).
  *
@@ -29,7 +29,7 @@
  *   2026-12-25 — The gate always refuses a caller without the word; the version question is gone.
  *   v1.0.2 — 2026-10-31 — Comment only: why the 401 reads the `anonymous` flag and not
  *     isAnonymousPrincipal() (secaudit 2026-10-31 inv-01, not a defect).
- *   v1.0.1 — 2026-10-13 — Header only: names the third grant step (services/rest-scope-keep-working-migration.ts).
+ *   v1.0.1 — 2026-10-13 — Header only: names the third grant step (services/app/rest-scope-keep-working-migration.ts).
  *   v1.0.0 — 2026-10-12 — Initial (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  */
 import type { Request, Response, NextFunction } from 'express';

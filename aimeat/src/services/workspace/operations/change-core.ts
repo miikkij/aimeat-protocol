@@ -62,7 +62,7 @@
  *     (secaudit2026oct31w2 round 10b, dotted record ids).
  *   v1.1.0 — 2026-10-13 — ChangeCaller carries the session's scopes, and applySpaces takes the
  *     caller and compares the manifest before and after with fenceChangeRefusal
- *     (services/fenced-space.ts) before it locks a schema or writes: every code path that writes a
+ *     (services/place/fenced-space.ts) before it locks a schema or writes: every code path that writes a
  *     manifest makes that comparison since the list of a fenced space became protected (ruled by the
  *     developer on 2026-10-13).
  *   2026-09-28 — An agent listed by an organism that admits only listed agents is a member's agent here, not an attached participant.
@@ -82,7 +82,7 @@ import { storeSpaceLocks } from '../internal/space-locks.js';
 import { lockRoom, organismLockRefusal } from '../../place/lock-room.js';
 import { lockBytes, lockRowKey } from '../../../storage/schema-lock-size.js';
 import { attachedAsParticipant } from '../../place/agent-access.js';
-import { fenceChangeRefusal } from '../../fenced-space.js';
+import { fenceChangeRefusal } from '../../place/fenced-space.js';
 import { workspaceHolder } from '../../place/own-namespace.js';
 import { agentPolicyChangeHold } from '../../place/agent-policy-set.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
@@ -91,7 +91,7 @@ import { schemaPatternRefusal } from '../../../utils/schema-pattern.js';
 /**
  * Who is asking, in the terms the rules decide on. `principal` is the full identity (GHII or GAII).
  * `scopes` are the session's scope words: the fenced-space rule reads them when a change writes the
- * manifest (services/fenced-space.ts). A caller built without them is read as holding none.
+ * manifest (services/place/fenced-space.ts). A caller built without them is read as holding none.
  */
 export interface ChangeCaller { principal: string; owner: string; roles: string[]; scopes?: readonly string[] }
 

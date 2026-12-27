@@ -20,11 +20,11 @@ const step = (name: string) => vi.fn(async () => {
 });
 
 vi.mock('../../src/services/schedule/extension-keep.js', () => ({ keepAppExtensionSchedulesOnce: step('schedules') }));
-vi.mock('../../src/services/tool-scope-words-migration.js', () => ({ migrateToolScopeWordsOnce: step('toolWords') }));
-vi.mock('../../src/services/rest-scope-gates-migration.js', () => ({
+vi.mock('../../src/services/scope/tool-scope-words-migration.js', () => ({ migrateToolScopeWordsOnce: step('toolWords') }));
+vi.mock('../../src/services/scope/rest-scope-gates-migration.js', () => ({
     migrateRestScopeGatesOnce: step('restGates'), migrateAgentReadGrantOnce: step('agentRead'),
 }));
-vi.mock('../../src/services/rest-scope-keep-working-migration.js', () => ({ migrateRestScopeKeepWorkingOnce: step('keepWorking') }));
+vi.mock('../../src/services/app/rest-scope-keep-working-migration.js', () => ({ migrateRestScopeKeepWorkingOnce: step('keepWorking') }));
 vi.mock('../../src/services/app/datapackage-read-keep-migration.js', () => ({ keepDatapackageReadForAppsOnce: step('datapackageRead') }));
 vi.mock('../../src/services/app/storage-read-keep-migration.js', () => ({ keepStorageReadForAppsOnce: step('storageRead') }));
 vi.mock('../../src/services/app/on-done-keep-migration.js', () => ({ keepOnDoneForAppsOnce: step('onDone') }));

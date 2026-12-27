@@ -21,7 +21,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { stripCodeblock } from '../llm-strip.js';
+import { stripCodeblock } from '../ai/llm-strip.js';
 import { NotebookAiError, resolveOwnerModel, completeOwner } from '../notebook/ai.js';
 import { LIVING_AUTHOR_SYSTEM, LIVING_AUTHOR_TEMPLATE } from './author-prompt.js';
 import { aiCallerFromCredential, type AiCallerContext } from '../ai/caller-context.js';

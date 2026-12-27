@@ -10,7 +10,7 @@ import {
     applyDailyAllowance,
     calculateEscrow,
     mintMorsels,
-} from '../../src/services/morsel.js';
+} from '../../src/services/morsel/morsel.js';
 
 // ── Helpers ─────────────────────────────────────────────────────────
 

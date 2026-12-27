@@ -15,14 +15,14 @@
  *   them: mid-task, after a failure, twice in a conversation, after a no.
  *
  *   EXPORTED AS TEXT AND AS A SEED. The constant is the fallback a node serves when its prompt row
- *   is missing; the seed is what an operator edits. services/proactive-mode.ts reads the row first
+ *   is missing; the seed is what an operator edits. services/mcp/proactive-mode.ts reads the row first
  *   and falls back here, so there is one text with two homes rather than two texts.
  * @structure PROACTIVE_GUIDANCE_ID · PROACTIVE_GUIDANCE_TEXT · PROACTIVE_SEEDS
- * @usage Imported by prompt-defaults.ts (seed) and services/proactive-mode.ts (fallback text).
+ * @usage Imported by prompt-defaults.ts (seed) and services/mcp/proactive-mode.ts (fallback text).
  * @version-history
  *   v1.0.0 — 2026-08-22 — Initial: repertoire, timing, form, and the off switch.
  */
-import type { PromptSeedEntry } from '../prompt-defaults.js';
+import type { PromptSeedEntry } from './prompt-defaults.js';
 
 export const PROACTIVE_GUIDANCE_ID = 'proactive-guidance';
 

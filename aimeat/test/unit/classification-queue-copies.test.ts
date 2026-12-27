@@ -13,8 +13,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import {
   classifyAfterWrite, classifyContainerAfterWrite, flushWriteClassification, setWriteClassifier,
-} from '../../src/services/classify-on-write.js';
-import { runClassificationQueueJob } from '../../src/services/classification-queue-job.js';
+} from '../../src/services/classification/classify-on-write.js';
+import { runClassificationQueueJob } from '../../src/services/core-jobs/internal/classification-queue-job.js';
 import { enqueue, readQueue } from '../../src/services/classification-run/classifier.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { organismTarget } from '../../src/services/classification/containers.js';

@@ -56,9 +56,9 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, SiteChangeLogEntry } from '../storage/interface.js';
-import { getSiteSyncState } from './site-sync.js';
+import { getSiteSyncState } from './site/site-sync.js';
 import { substituteVariables, resolvePromptContent } from './prompts/variables.js';
-import { extractTags, findUnresolvableTags, resolveTags, type TagDeps } from './site-tags.js';
+import { extractTags, findUnresolvableTags, resolveTags, type TagDeps } from './site/site-tags.js';
 import { isReservedSurfaceKey } from './surface-layout/keys.js';
 import { documentLanguage, pickTemplateVersion, type TemplateReader, type TemplateVersions } from './site/template-languages.js';
 import { logger } from '../utils/logger.js';
@@ -345,7 +345,7 @@ export class SiteService {
     }
 
     /**
-     * A copy's side of the origin sync (services/site-sync.ts): store the language versions the
+     * A copy's side of the origin sync (services/site/site-sync.ts): store the language versions the
      * origin changed, and drop the ones it no longer has. `existing` is the origin's whole list; an
      * origin that sends none (an older node) leaves this copy's versions as they are.
      */

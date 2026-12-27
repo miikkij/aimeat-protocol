@@ -44,7 +44,7 @@
  *     object with every way in is the new endpoints.sign_in: a change inside v1 is additive.
  *   v1.11.0 — 2026-10-12 — /.well-known/aimeat states protocol_version "2026-11" and the claimed
  *     profiles from node 4.0.0, and the accepted payment bindings and the MCP endpoint in every release
- *     (services/core-discovery.ts, Core 2026-11 DISC-01, DISC-05). endpoints.auth names each current
+ *     (services/node-docs/core-discovery.ts, Core 2026-11 DISC-01, DISC-05). endpoints.auth names each current
  *     way to get a token instead of /v1/auth/token alone, whose owner branch 4.0.0 removes.
  *   v1.10.0 — 2026-10-11 — The UCP 2026-04-08 profile lists only the payment handlers that settle
  *     money; the morsel ledger is no longer advertised as a payment handler (ruling D4).
@@ -85,10 +85,10 @@ import { getSoftwareVersion } from '../utils/version.js';
 import { MCP_PROTOCOL_VERSION, MCP_SERVED_REVISIONS } from '../mcp/protocol-version.js';
 import { moneyPaymentHandlers } from '../commerce/protocol-money.js';
 import { businessProfile } from '../services/ucp/business-profile.js';
-import { coreDiscoveryFields } from '../services/core-discovery.js';
+import { coreDiscoveryFields } from '../services/node-docs/core-discovery.js';
 import {
   getWebBotAuthState, signatureDirectoryBody, signDirectoryResponse, SIGNATURES_DIRECTORY_MEDIA_TYPE,
-} from '../services/web-bot-auth.js';
+} from '../services/request/web-bot-auth.js';
 import { aiCatalogRouter } from './ard-manifest.js';
 import { mcpServerCard, SERVER_CARD_MEDIA_TYPE } from '../mcp/server-card.js';
 import { deriveNodeMlDsaKey } from '../auth/node-pq-key.js';
@@ -161,7 +161,7 @@ export function wellknownRouter(config: AimeatConfig, storage: Storage): Router 
       protocol: 'aimeat',
       version: 'v1',
       software_version: descriptor.software_version,
-      // protocol_version, profiles and payment_bindings (services/core-discovery.ts).
+      // protocol_version, profiles and payment_bindings (services/node-docs/core-discovery.ts).
       ...coreDiscoveryFields(config),
       public_key: nodeKey?.publicKey ?? null,
       // Every signing key of the node, each naming its algorithm: the Ed25519 key above and the

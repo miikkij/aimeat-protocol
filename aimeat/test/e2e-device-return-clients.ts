@@ -7,7 +7,7 @@
  *
  *   A device-authorization request that names an existing agent is shown to the owner as a takeover
  *   unless it carries `proof`, a signature by the key the agent's last approval gave it
- *   (services/device-return-proof.ts). `aimeat connect add` keeps that key and signs its reconnect
+ *   (services/sign-in/device-return-proof.ts). `aimeat connect add` keeps that key and signs its reconnect
  *   (e2e-agent-reapproval Phase 6). The OpenHands bundle's tools/aimeat-openhands/scripts/aimeat-connect.sh
  *   and the Dify bridge's aimeat/tools/dify-bridge/src/connect-onboard.ts did not, so every reconnect
  *   the owner set up themselves showed the takeover warning. Each script is run here twice against

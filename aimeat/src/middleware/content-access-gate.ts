@@ -140,7 +140,7 @@ import { isNodeAccount } from '../services/audience.js';
 import { mirroredPages } from '../data/public-pages.js';
 import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
 import { localAccountName } from '../utils/gaii.js';
-import { prefersHtmlPage } from '../services/markdown-negotiation.js';
+import { prefersHtmlPage } from '../services/node-docs/markdown-negotiation.js';
 import { fileOpenRedirect } from './file-open-redirect.js';
 import { routePathKey } from './route-path-key.js';
 import { appAccessGranted } from '../services/app/access-token.js';

@@ -367,7 +367,7 @@ export const packagesTools = [
         visibility: agentEverywhere,
         annotations: { title: 'List Installed Packages', readOnlyHint: true },
         // The word GET /v1/instances asks (auth/rest-scope-gate.ts). New on 2026-10-12, and
-        // given once to every existing agent (services/rest-scope-gates-migration.ts).
+        // given once to every existing agent (services/scope/rest-scope-gates-migration.ts).
         scope: 'packages:read',
         surfaces: ['appdev', 'agent'],
         input: {

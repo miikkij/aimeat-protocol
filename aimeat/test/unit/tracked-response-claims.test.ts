@@ -2,7 +2,7 @@
  * @file test/unit/tracked-response-claims.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A reply contract (services/tracked-response.ts) acts on its record as it is stored now:
+ * @description A reply contract (services/message/tracked-response.ts) acts on its record as it is stored now:
  *   its reply goes once, whoever evaluates it at the same moment, and never after a cancel that was
  *   stored before the send. One automatic reply per message that arrived is outside the send limit; the
  *   others count. The safety-net round gives every account its turn, and a new contract answers to the
@@ -22,7 +22,7 @@ import type { DirectMessageRecord } from '../../src/storage/interface.js';
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../../src/services/message/send.js', () => ({ sendDirectMessage: send }));
-type Contracts = typeof import('../../src/services/tracked-response.js');
+type Contracts = typeof import('../../src/services/message/tracked-response.js');
 let one: Contracts;
 /** The module loaded a second time: another process of the node, with a memory of its own. */
 let two: Contracts;
@@ -33,9 +33,9 @@ const config: AimeatConfig = { ...loadConfig({}).config, nodeId: NODE, aiProvena
 
 beforeAll(async () => {
   setThisNodeId(NODE);
-  one = await import('../../src/services/tracked-response.js');
+  one = await import('../../src/services/message/tracked-response.js');
   vi.resetModules();
-  two = await import('../../src/services/tracked-response.js');
+  two = await import('../../src/services/message/tracked-response.js');
 }, 120_000);
 beforeEach(() => { send.mockReset().mockImplementation(async () => ({ ok: true, message: { id: `sent-${randomUUID()}`, status: 'delivered' } })); });
 const putBack: Array<() => void> = [];

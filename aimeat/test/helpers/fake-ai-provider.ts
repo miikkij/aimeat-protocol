@@ -5,7 +5,7 @@
  * @description An OpenAI-compatible provider on loopback that a node under test can be pointed at,
  *   and that a suite can script per request.
  *
- *   WHY IT EXISTS. Every AI path in this node ends at one HTTP transport (services/openrouter.ts),
+ *   WHY IT EXISTS. Every AI path in this node ends at one HTTP transport (services/ai/openrouter.ts),
  *   and every suite that reaches that transport stops at the gate in front of it, because CI has no
  *   provider key and no model. So the refusals are proven and the answers are not: the streamed
  *   frame forwarding, the moderation retry, the multipart transcription form, the model-list name

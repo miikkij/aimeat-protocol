@@ -34,7 +34,7 @@
  *     RAW_TEXT_ELEMENTS is one list (security review portion 77, F-beee2ca2a7, F-106a1581b3).
  *   v1.4.0 — 2026-12-23 — withoutElement, for the welcome mat's check of a pasted page; stripTags is now
  *     also the refinery's and the replies reader's (security review portion 42, F-b495286978).
- *   v1.3.0 — 2026-12-17 — replaceElements and stripTags, for services/markdown-negotiation.ts
+ *   v1.3.0 — 2026-12-17 — replaceElements and stripTags, for services/node-docs/markdown-negotiation.ts
  *     htmlToMarkdown, which converts an app's whole page for an agent and whose patterns were
  *     quadratic on a page of unclosed tags (security review portion 24, check:page-scan-patterns).
  *   v1.2.0 — 2026-12-16 — withoutComments moved here from services/app/format-md.ts, for the operator's

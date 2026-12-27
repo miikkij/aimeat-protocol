@@ -52,7 +52,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord, MemoryRecord, OwnerRecord } from '../../storage/interface.js';
-import { calculateTrustScore } from '../trust.js';
+import { calculateTrustScore } from '../trust/trust.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { storedAndPendingConsentAudit } from '../consent/audit-buffer.js';
 import { presentMemories } from '../classification/present-memory.js';

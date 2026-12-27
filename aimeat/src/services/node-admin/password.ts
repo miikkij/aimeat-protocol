@@ -40,7 +40,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import { getStats } from '../stats.js';
-import { getPromMetrics } from '../prometheus.js';
+import { getPromMetrics } from '../telemetry/prometheus.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { ipRateKey } from '../../middleware/rate-limit.js';
 import type { EphemeralCount } from '../../storage/repositories/ephemeral-claim.repository.js';

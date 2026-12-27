@@ -7,7 +7,7 @@
  *   set to, plus the one action the page has that a chat could not do before (resolve an incident,
  *   or decide one case of it: a name the move to the full identity held, or a default audience cap
  *   the start offered). Both tools check the operator role at call time and call the ONE
- *   implementation in services/security-overview.ts, services/security-incident.ts and
+ *   implementation in services/security/security-overview.ts, services/security-incident.ts and
  *   services/incident-decisions.ts; neither reads storage here.
  * @structure registerAdminSecurityTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminSecurityTools(mcp, storage, config, () => agentGaii, scopes);
@@ -49,7 +49,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
-import { buildSecurityOverview } from '../services/security-overview.js';
+import { buildSecurityOverview } from '../services/security/security-overview.js';
 import { resolveSecurityIncident } from '../services/security-incident.js';
 import { decideIncidentCase } from '../services/incident-decisions.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';

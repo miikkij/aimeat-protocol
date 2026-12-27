@@ -2,7 +2,7 @@
  * @file test/unit/presence-agent-choice.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An agent's presence follows its owner's choice (services/presence.ts), on real SQLite
+ * @description An agent's presence follows its owner's choice (services/contact/presence.ts), on real SQLite
  *   storage: getVisible and hiddenAgents per choice and per viewer, an account that never chose, the
  *   number of reads for a long list, a read that fails, and two surfaces that ask hiddenAgents and that
  *   test/e2e-agent-presence-choice.ts does not read: the discovery source and an app's instances.
@@ -13,7 +13,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { PRESENCE_CONFIG_KEY, PresenceTracker, presence, presenceViewer } from '../../src/services/presence.js';
+import { PRESENCE_CONFIG_KEY, PresenceTracker, presence, presenceViewer } from '../../src/services/contact/presence.js';
 import { createAgentsSource } from '../../src/services/discovery/internal/sources/agents-source.js';
 import { appAgentInstances } from '../../src/services/app/agent-deploy.js';
 import type { AimeatConfig } from '../../src/config.js';

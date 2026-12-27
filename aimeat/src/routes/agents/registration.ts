@@ -22,7 +22,7 @@
  *   v1.11.0 — 2026-10-27 — POST /v1/agents tells the owner when the new agent takes over schedules or
  *     saved workflows an earlier agent of the same name made (secaudit2026oct26).
  *   v1.10.0 — 2026-10-25 — The pending listing says of an existing agent's request whether it proved it is
- *     coming back (`return_proven`; services/device-return-proof.ts; secaudit2026oct22).
+ *     coming back (`return_proven`; services/sign-in/device-return-proof.ts; secaudit2026oct22).
  *   v1.9.0 — 2026-10-18 — A new agent gets the node's classification.agent_clearance_default as its clearance (plan doc-mvdipuyqraas, L2.1).
  *   v1.8.0 — 2026-10-18 — A registered agent is tagged `unlisted` when visibility.agent_listed_default is off (plan doc-mvcn6c7e4e5q, V5.8).
  *   v1.7.0 — 2026-10-14 — POST /v1/agents/connect is removed with the connectivity-key mint that fed
@@ -59,19 +59,19 @@ import { generateKeyPair } from '../../auth/keypair.js';
 import { requireAuth, requireRole, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { validateAgentName, buildGAII } from '../../utils/gaii.js';
-import { executeHooks } from '../../services/hooks.js';
+import { executeHooks } from '../../services/hooks/hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { AgentRegistrationSchema, validateBody } from '../../models/schemas.js';
 import { emitChange } from '../../services/event-bus.js';
 import { createDefaultSteps } from '../../models/agent-onboarding-schemas.js';
 import { createOnboardingTestTask } from '../../services/onboarding/test-task.js';
-import { detectPlatform } from '../../services/platform-detector.js';
+import { detectPlatform } from '../../services/agent/platform-detector.js';
 import { exceedsCeiling } from '../../utils/scope-coverage.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
-import { returnProven } from '../../services/device-return-proof.js';
+import { returnProven } from '../../services/sign-in/device-return-proof.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
-import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { logger } from '../../utils/logger.js';
 import { offeredPending } from '../../services/operator-services/pending.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
@@ -160,7 +160,7 @@ export function registerRegistrationRoutes(
     const keyPair = await generateKeyPair();
     const now = new Date().toISOString();
     // The owner approves this agent here, so on a store place it gets the place's default now and its
-    // token mints copy the record (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+    // token mints copy the record (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
     const grantedScopes = await applyPlaceDefault(storage, config, gaii, requestedScopes);
 
     const agent = await account.write(() => storage.createAgent({
@@ -298,7 +298,7 @@ export function registerRegistrationRoutes(
     const existing = await Promise.all(pending.map(r =>
       storage.getAgent(buildGAII(r.agentName, req.auth!.owner, config.nodeId))));
     // An existing agent's request: proved it is coming back, or a new device is taking it over
-    // (services/device-return-proof.ts). The card warns about a takeover and offers the sign-out.
+    // (services/sign-in/device-return-proof.ts). The card warns about a takeover and offers the sign-out.
     const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
     const proven = await Promise.all(pending.map((r, i) =>
       existing[i] ? returnProven(storage, ownerGhii, r.userCode, existing[i]!.gaii) : Promise.resolve(false)));

@@ -18,7 +18,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44: F-3068854bdf, F-a84057a08d).
  */
-import { namesAgree } from '../../verified-name.js';
+import { namesAgree } from '../../account-facts/verified-name.js';
 import type { CustomerVersion, Identity, IdentityInput } from '../contract.js';
 
 type NameCheck = NonNullable<Identity['nameCheck']>;

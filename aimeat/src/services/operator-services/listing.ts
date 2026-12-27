@@ -45,7 +45,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { askOperator, OPERATOR_AGENT_REFUSAL, type OperatorCaller } from '../operator/principal.js';
-import { nodeColleagues } from '../colleagues.js';
+import { nodeColleagues } from '../contact/colleagues.js';
 import { parseGaiiLoose, localAccountOf, isForeignPrincipal } from '../../utils/gaii.js';
 import { OPERATOR_ADMIN_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE } from '../../utils/scope-coverage.js';
 import { entriesNow, entryById, inAudience, isRequired, privateReadGranted, type ServiceEntryNow } from './entries.js';

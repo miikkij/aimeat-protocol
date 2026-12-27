@@ -19,7 +19,7 @@
  *     the listed agents and the public boards only (security review portion 63, F-3d9ecfd8c4, F-42266da722).
  *   2026-12-25 — POST /v1/catalogue refuses price_morsels without asking the node's version.
  *   2026-12-25 — GET /v1/catalogue/agents answers last_seen null for an agent whose owner hides their
- *     presence from the caller, and the catalogue hash leaves that time out (services/presence.ts).
+ *     presence from the caller, and the catalogue hash leaves that time out (services/contact/presence.ts).
  *   2026-12-24 — A text parameter given twice (`search`, the library's `tags`, the directory's place and
  *     interests) answers 400 INVALID_INPUT and names it; it answered 500 (singleQuery; Jouni, 2026-12-24).
  *   2026-12-23 — A copy of an action of a peer in its de-peering grace is listed as that peer's, not as
@@ -83,8 +83,8 @@ import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
 import { cached, TTL, MEMORY_PACKAGES_TAG } from '../services/cache.js';
-import type { DirectoryService } from '../services/directory.js';
-import { presence, presenceViewer } from '../services/presence.js';
+import type { DirectoryService } from '../services/catalogue/directory.js';
+import { presence, presenceViewer } from '../services/contact/presence.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
@@ -385,7 +385,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
         // (routes/catalogue-library.ts publicKnowledgeRows; secaudit2026nov26 F6), and a key whose first
         // copy of any visibility is not that public row lists nothing (decision 2 of 2026-12-13). That
         // read takes records of every level under packages/, so a memory change there, or one that
-        // names no keys, drops the cached list (services/cache-invalidation.ts).
+        // names no keys, drops the cached list (services/process/cache-invalidation.ts).
         return publicKnowledgeRowsOnNode(storage, config.nodeId, items);
       },
       [MEMORY_PACKAGES_TAG, 'domain:catalogue'],

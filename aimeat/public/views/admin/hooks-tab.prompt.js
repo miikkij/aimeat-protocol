@@ -9,7 +9,7 @@
  *   here, while the page around it follows the reader's language.
  * @structure buildHooksPrompt({ url })
  * @version-history
- *   v1.0.1 — 2026-11-09 — Five gates, as services/hooks.ts has them (it said four).
+ *   v1.0.1 — 2026-11-09 — Five gates, as services/hooks/hooks.ts has them (it said four).
  *   v1.0.0 — 2026-09-12 — Initial (the Hooks page in the poster face).
  */
 

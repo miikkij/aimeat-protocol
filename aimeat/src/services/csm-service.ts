@@ -63,7 +63,7 @@ import type { Storage, CsmRecord, CsmVersionRecord } from '../storage/interface.
 import { invalidateSchemaLockCache } from '../storage/schema-lock-cache.js';
 import type { CallerContext } from './caller-context.js';
 import { accountsNow } from './account/late-write.js';
-import { parseCsm, validateCsm, csmToJsonSchema, type CsmDefinition } from './csm-parser.js';
+import { parseCsm, validateCsm, csmToJsonSchema, type CsmDefinition } from './csm/csm-parser.js';
 import { inferCsmFromSample } from './csm/infer.js';
 import { parseAudience, formatAudience, isOrganismMember } from './audience.js';
 import { isRegisteringAccount, csmMayReadAs, csmLockHiddenFrom } from './csm/readers.js';

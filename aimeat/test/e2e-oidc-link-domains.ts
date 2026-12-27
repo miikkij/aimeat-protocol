@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The link domains of Casdoor and Microsoft Entra sign-in (auth.casdoor_link_domains,
- *   auth.entra_link_domains; services/oidc-providers.ts makeCasdoorLinkFence, makeEntraLinkFence,
+ *   auth.entra_link_domains; services/sign-in/oidc-providers.ts makeCasdoorLinkFence, makeEntraLinkFence,
  *   routes/oauth-login.ts): an address from the provider links the sign-in to an existing account of
  *   that address only inside the provider's link domains. e2e-oauth-login.ts holds the routes with no
  *   provider configured, and test/unit/oauth-login.test.ts the fences on their own; nothing signed in

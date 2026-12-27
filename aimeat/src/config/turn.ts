@@ -16,7 +16,7 @@
  * @version-history
  *   2026-12-25 — TURN_STATIC_PAIR_REMOVED_IN is gone: nothing compares the version for the static pair.
  *   v1.1.0 — 2026-10-12 — TURN_STATIC_PAIR_REMOVED_IN (4.0.0): from it the static pair is not served
- *     whatever is set (services/turn-credentials.ts turnEntryFor; Core 2026-11 HTTP-08).
+ *     whatever is set (services/realtime/turn-credentials.ts turnEntryFor; Core 2026-11 HTTP-08).
  *   v1.0.1 — 2026-10-10 — Comments: the static pair is removed in 4.0.0 (secaudit 2026-10-10 I2/I12/I13/I23).
  *   v1.0.0 — 2026-10-09 — Initial: turnServer, turnUsername and turnCredential moved from config.ts
  *     unchanged; turnSecret (AIMEAT_TURN_SECRET) and turnTtlSeconds (AIMEAT_TURN_TTL_SECONDS) added.
@@ -38,7 +38,7 @@ export interface TurnConfig {
   /**
    * The coturn `static-auth-secret` (coturn runs with `use-auth-secret`). Never sent to a client:
    * each client receives a username carrying an expiry and an HMAC of that username under this
-   * secret (services/turn-credentials.ts). Null: clients receive the relay's URL without a credential.
+   * secret (services/realtime/turn-credentials.ts). Null: clients receive the relay's URL without a credential.
    */
   turnSecret: string | null;
   /** Lifetime of a derived TURN credential in seconds, 60 to 86400. */

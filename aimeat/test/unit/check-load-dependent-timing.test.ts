@@ -82,7 +82,7 @@ describe('check:load-dependent-timing, rule zip-entry-inflate', () => {
   ].join('\n');
 
   it('finds the yauzl read safe-zip.ts had before 2026-12-14', () => {
-    expect(found(old, 'src/services/safe-zip.ts')).toEqual(['3 zip-entry-inflate']);
+    expect(found(old, 'src/services/compression/safe-zip.ts')).toEqual(['3 zip-entry-inflate']);
   });
 
   it('stays quiet in inflate-step.ts, the one module that reads an entry, and in a file without yauzl', () => {
@@ -93,7 +93,7 @@ describe('check:load-dependent-timing, rule zip-entry-inflate', () => {
   it('stays quiet for the fixed text, which reads through openEntryStream', () => {
     const fixed = old.replace("import yauzl from 'yauzl';", "import yauzl from 'yauzl';\nimport { openEntryStream } from './compression/inflate-step.js';")
       .replace('zipfile.openReadStream(entry,', 'openEntryStream(zipfile, entry,');
-    expect(found(fixed, 'src/services/safe-zip.ts')).toEqual([]);
+    expect(found(fixed, 'src/services/compression/safe-zip.ts')).toEqual([]);
   });
 });
 

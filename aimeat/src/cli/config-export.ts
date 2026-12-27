@@ -9,13 +9,13 @@
  *   - runConfigExport: dispatches on format (env/ini/json/consul)
  *   - exportToEnv/exportToIni/exportToJson: render config to the respective text format
  *   - exportToConsul: pushes mutable (non-immutable) config values into Consul KV, secret rows only
- *     with --include-secrets (services/consul-export.ts)
+ *     with --include-secrets (services/config/consul-export.ts)
  *
  * @version-history
  *   2026-12-23 — The env and ini formats write each value as the text the start reads back
  *     (settingFileText): a list without the `list` mark was a JSON array the start split at its commas
  *     (security review portion 50, C1).
- *   v1.1.0 — 2026-10-09 — The Consul export uses services/consul-export.ts, the route's plan: sealed
+ *   v1.1.0 — 2026-10-09 — The Consul export uses services/config/consul-export.ts, the route's plan: sealed
  *     paths and secret rows stay out, the secrets only with --include-secrets (secrets audit
  *     2026-10-09, S3). The env, ini and json formats are unchanged: they are the host's own backup.
  *   (2026-08-28) Reads a row's value through readConfigField, so the site-link rows
@@ -32,8 +32,8 @@ import ini from 'ini';
 import { CONFIG_FIELDS, settingFileText, readConfigField } from '../services/config/schema.js';
 import { envFileText } from '../services/config/loader.js';
 import type { AimeatConfig } from '../config.js';
-import { createConsulConfigService } from '../services/consul-config.js';
-import { planConsulExport } from '../services/consul-export.js';
+import { createConsulConfigService } from '../services/config/consul-config.js';
+import { planConsulExport } from '../services/config/consul-export.js';
 
 type ExportFormat = 'env' | 'ini' | 'json' | 'consul';
 

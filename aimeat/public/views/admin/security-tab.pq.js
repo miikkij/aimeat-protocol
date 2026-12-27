@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The admin Security page's post-quantum section: whether this node is protected against
- *   a quantum computer, read from the overview's `post_quantum` block (services/security/crypto-posture.ts),
+ *   a quantum computer, read from the overview's `post_quantum` block (services/security/internal/crypto-posture.ts),
  *   the same answer an operator's AI gets from aimeat_admin_security_overview. Four readings in words:
  *   the node's TLS edge (does its public address accept the post-quantum key exchange), the node's
  *   signing keys, the node's own tokens, and the peers pinned to a post-quantum key. A reading that

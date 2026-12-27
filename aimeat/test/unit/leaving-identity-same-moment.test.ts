@@ -18,7 +18,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, settledOrWaiting, now, NODE, type People, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { settlePayment, takeBackFromProvider } from '../../src/services/morsel.js';
+import { settlePayment, takeBackFromProvider } from '../../src/services/morsel/morsel.js';
 import { resolveDisputeOnce, type DisputeClosing } from '../../src/services/disputes/audit.js';
 import type { ClassificationAuditRow, WorkRecord } from '../../src/storage/interface.js';
 

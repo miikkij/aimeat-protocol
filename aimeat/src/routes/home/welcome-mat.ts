@@ -15,7 +15,7 @@
  *        property of the client app and not of the model;
  *     4. writes the funnel markers;
  *     5. writes the interview's answers, when the page carries the private profile block, into the
- *        person's `journey.state` (services/journey-state.ts mergeJourneyProfile). The parser has
+ *        person's `journey.state` (services/situation/journey-state.ts mergeJourneyProfile). The parser has
  *        already taken the block out of the page, so the answers are never published.
  *
  *   A rejected paste is a 400 that NAMES what was missing and says how many attempts have been
@@ -61,7 +61,7 @@ import {
     ONBOARDING_KEYS, recordOnboardingEvent, recordWelcomeMatPasted, recordAiModelDetected,
 } from '../../services/onboarding/funnel.js';
 import { readHomeState } from '../../services/home/state.js';
-import { mergeJourneyProfile, type ProfileField } from '../../services/journey-state.js';
+import { mergeJourneyProfile, type ProfileField } from '../../services/situation/journey-state.js';
 import { mergePortfolioConfig } from '../../services/portfolio/config.js';
 import { allowOwnersOwnPage } from '../../services/portfolio/read-hold.js';
 import {

@@ -26,7 +26,7 @@
  *   words it asks of them. An agent or a token calling its owner's own extension is not asked for the
  *   read word, so it is not given one there. A principal made before the day the node began to record REST
  *   calls can have called an extension with no record of it: it is taken to have called those of its own
- *   account, as services/rest-scope-keep-working-migration.ts takes every principal from before its
+ *   account, as services/app/rest-scope-keep-working-migration.ts takes every principal from before its
  *   gates. Anonymous mode's shared agent gets nothing.
  *
  *   AI FUNCTIONS whose body is an extension action (services/ai-functions/caller-words-keep.ts). A stored
@@ -61,7 +61,7 @@ import { keepWorkingAppsOnce, type KeptApp } from '../app/scope-allowance.js';
 import { EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE, type ScopeNeed } from '../app/scope-needs.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
-import { keptAccounts, tellAppOwners, tellOwners, type KeptPrincipal } from '../rest-scope-keep-working-migration.js';
+import { keptAccounts, tellAppOwners, tellOwners, type KeptPrincipal } from '../app/rest-scope-keep-working-migration.js';
 import { updateRecord } from '../record-cas.js';
 import { changeScopeList, type ScopeListTarget } from '../scope/list-swap.js';
 import { recordSecurityIncident } from '../security-incident.js';

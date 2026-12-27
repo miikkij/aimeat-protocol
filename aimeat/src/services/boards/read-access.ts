@@ -52,7 +52,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { boardPostTarget } from '../classification/containers.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { keepsBoard } from './keeper.js';
-import { checkConsentForRead, auditDataAccess } from '../consent.js';
+import { checkConsentForRead, auditDataAccess } from '../consent/consent.js';
 import { parseAudience, audienceAllows, type Audience, type AudienceAuth } from '../audience.js';
 
 /** The organism audience a board's visibility names (`organism:<id>`), or null for every other level. */

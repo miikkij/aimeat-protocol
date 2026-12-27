@@ -34,7 +34,7 @@ export interface EcosystemAppRepository {
   setEcosystemAppScopesIf(geai: string, expected: readonly string[], next: string[]): Promise<boolean>;
   /**
    * The capability approvals written only if the stored list still equals `expected`
-   * (services/eco-capability-approvals.ts). False when the list changed or the app is gone.
+   * (services/ecosystem/eco-capability-approvals.ts). False when the list changed or the app is gone.
    */
   swapEcosystemAppCapabilityApprovals(geai: string, expected: EcoCapabilityApproval[], next: EcoCapabilityApproval[]): Promise<boolean>;
   deleteEcosystemApp(geai: string): Promise<boolean>;

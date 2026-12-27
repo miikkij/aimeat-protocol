@@ -59,7 +59,7 @@ import { WorkspaceRowError } from '../../services/workspace-rows/row-space.js';
 import { exportOrganism } from '../../services/organism/operations/export.js';
 import { importOrganism, previewOrganismImport } from '../../services/organism/operations/import.js';
 import { parseTransferOptions } from '../../services/team/transfer.js';
-import { ZipSecurityError } from '../../services/safe-zip.js';
+import { ZipSecurityError } from '../../services/compression/safe-zip.js';
 import { recordSecurityIncident } from '../../services/security-incident.js';
 import type { ImportCaller } from '../../services/workspace/operations/import-gates.js';
 import type { OrganismHelpers } from './shared.js';

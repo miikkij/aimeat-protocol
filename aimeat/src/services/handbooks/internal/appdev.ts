@@ -72,7 +72,7 @@
  *     now on the appdev surface.
  *   2026-11-21 — The aimeat-ai example names prefer.* only and says what local.<capability>=yes does:
  *     it turned the owner's cloud provider off for builders who copied it.
- *   2026-11-20 — An extension's `config.app` is named `owner/name`, without `.html` (services/members-only.ts resolves it).
+ *   2026-11-20 — An extension's `config.app` is named `owner/name`, without `.html` (services/extension-access/members-only.ts resolves it).
  *   2026-11-20 — FINISH names the publish answer's `ai_path` line and the sections ai-path and app-tools.
  *   2026-11-19 — The research-first flow names one guide, the Atelier specification, its part
  *     `platform` and section `from-classic`; the Classic spec, skill and tiers are gone from it.
@@ -150,7 +150,7 @@
  *   v1.1.0 -- 2026-06-09 -- Add the Organism workspaces & agent-contracts section (points to
  *     docs/agent-workspace-contracts.md) so workspace-processing agents are built to the convention.
  */
-import { MODEL_QUALITY_ADVICE } from '../../model-recommendation.js';
+import { MODEL_QUALITY_ADVICE } from '../../ai/model-recommendation.js';
 import { ATELIER_SIZE_MATRIX, OWED_BY_LEVEL } from '../../app/publish-finish.js';
 import { DISPLAY_NAME_GUIDANCE } from '../../app/new-app-name.js';
 

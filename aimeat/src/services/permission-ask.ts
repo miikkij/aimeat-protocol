@@ -46,7 +46,7 @@
  *   v1.2.0 — 2026-11-03 — allowAddressFor: the address for a refusal a service writes (the content
  *     service's permission words).
  *   v1.1.0 — 2026-10-18 — OPERATOR_WORDS, the words the refusal notice for the agent's page leaves out
- *     on an account that does not run the node (services/permission-ask-notice.ts).
+ *     on an account that does not run the node (services/permission/permission-ask-notice.ts).
  *   v1.0.0 — 2026-10-17 — Initial (wish-puuttuva-lupa-ai-neuvoo-ihmist-yhdell-salli-painikkeella-eik).
  */
 import type { Storage } from '../storage/interface.js';

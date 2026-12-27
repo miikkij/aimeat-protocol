@@ -141,7 +141,7 @@ export interface AiCapabilityConfig extends DecideConfig {
   /**
    * Whether this server is a demonstration server: the privacy page's AI paragraph then says that the
    * model and its provider can change, and that a server of one's own can use any provider or the EU
-   * region (services/privacy-ai-region.ts). AIMEAT_AI_PRIVACY_DEMO_NOTICE, default false.
+   * region (services/ai/privacy-ai-region.ts). AIMEAT_AI_PRIVACY_DEMO_NOTICE, default false.
    */
   aiPrivacyDemoNotice: boolean;
   /**
@@ -284,7 +284,7 @@ export interface AiCapabilityConfig extends DecideConfig {
   aiJobMaxHeldPromptBytes: number;
   /**
    * How many jobs one owner may have QUEUED. Not a fairness knob — fairness is the round-robin
-   * ordering in services/slot-pool.ts — but an abuse brake that sits high and is only expected to
+   * ordering in services/process/slot-pool.ts — but an abuse brake that sits high and is only expected to
    * fire when something is looping. The message says so.
    */
   aiJobMaxQueuedPerOwner: number;

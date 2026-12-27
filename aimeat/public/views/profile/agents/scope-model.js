@@ -124,7 +124,7 @@
 
 /**
  * Scopes that `*` deliberately does NOT carry, mirroring the server: hasWriteReserved() in
- * src/services/write-target.ts tests the EXACT string, while every other scope check honours
+ * src/services/record/write-target.ts tests the EXACT string, while every other scope check honours
  * the wildcard. "Full access" is one click, and nobody clicking it is deciding that an agent may
  * point their decrypted AI key at a URL of its choosing — so that one costs its own tick.
  */
@@ -295,7 +295,7 @@ export const SCOPE_DOMAINS = [
   // ask for it per call, so granting it changes nothing on its own.
   // write-reserved: ALSO the keys the server itself trusts (openrouter.* / ai-usage.* /
   // profile.*). For an agent that administers the account. Not in '*' on purpose — see
-  // WRITE_RESERVED_SCOPE in src/services/write-target.ts. It is a MODIFIER on write-as-owner:
+  // WRITE_RESERVED_SCOPE in src/services/record/write-target.ts. It is a MODIFIER on write-as-owner:
   // on its own it lifts a block on writes the agent is not making.
   // purge — delete shared workspace records for good (2026-10-02). `delete` can be undone for a grace
   //   window and `purge` cannot, so they are two ticks; an agent holding `purge` has every task wait.
@@ -369,7 +369,7 @@ export const SCOPE_DOMAINS = [
   // organism:direct — write a record space directly that an app closed to agents, and change which
   //                 extensions such a space names. A space whose manifest object type names
   //                 extensions takes an agent's write only through one of them
-  //                 (src/services/fenced-space.ts); this word lets the agent past that, on the
+  //                 (src/services/place/fenced-space.ts); this word lets the agent past that, on the
   //                 owner's own tick. An ORDINARY word: inside the wildcard, so "Full access" carries
   //                 it, and in neither preset below (ruled by Jouni, 2026-10-13).
   { key: 'organism',  permissions: ['read', 'write', 'invite', 'rows', 'direct'] },
@@ -386,7 +386,7 @@ export const SCOPE_DOMAINS = [
   // lets an owner see it and take it away.
   // packages:read — see the packages installed for the owner (GET /v1/instances and its two reads,
   //   aimeat_package_instances). New on 2026-10-12 with the REST scope gates of 4.0.0; every agent that
-  //   existed then was given it once (services/rest-scope-gates-migration.ts).
+  //   existed then was given it once (services/scope/rest-scope-gates-migration.ts).
   // packages:publish — publish the owner's own packages: create one, publish a new version, withdraw a
   //   version, and change its description, visibility and status. Split out of packages:write on
   //   2026-12-05, which still covers it (utils/scope-coverage.ts): publishing changes nothing in the
@@ -454,7 +454,7 @@ export const SCOPE_DOMAINS = [
   // agent:read — see the owner's agents: the list (GET /v1/agents, aimeat_agents_list), the basic
   //   agents preview and which agents cannot sign in. Asked from 4.0.0 (auth/rest-scope-gate.ts); in
   //   the node's default agent scopes, and every agent that existed on 2026-10-12 was given it once
-  //   (services/rest-scope-gates-migration.ts). Ruling decision-4-0-0-siivouksen-23-avointa-p-t-st-
+  //   (services/scope/rest-scope-gates-migration.ts). Ruling decision-4-0-0-siivouksen-23-avointa-p-t-st-
   //   suositusten-mukaan, item 11.
   // agent:delete — end another of the owner's agents for good. Its own word rather than part of
   //   agent:write, because reconfiguring a sibling and ending it are different sizes of act, and

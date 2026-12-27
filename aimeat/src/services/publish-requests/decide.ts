@@ -115,7 +115,7 @@ export async function listPublishRequestsFor(ctx: PublishStoreCtx, viewer: Publi
 /**
  * The account a request is read in. The caller's own, unless `account` names another one and the
  * caller is an operator caller: an operator answers the operators' questions of every account from
- * their own session (services/approval-standard.ts). Null when the caller may not look there.
+ * their own session (services/permission/approval-standard.ts). Null when the caller may not look there.
  */
 async function accountFor(ctx: PublishStoreCtx, viewer: PublishViewer, account: unknown): Promise<{ ghii: string; foreign: boolean } | null> {
   const own = accountGhii(viewer.caller.owner, ctx.config.nodeId);

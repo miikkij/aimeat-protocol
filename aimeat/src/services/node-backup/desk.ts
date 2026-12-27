@@ -31,7 +31,7 @@ import { logger } from '../../utils/logger.js';
 import { getSoftwareVersion } from '../../utils/version.js';
 import { emitChange } from '../event-bus.js';
 import { canRestart, requestRestart } from '../node/lifecycle.js';
-import { SetupCodeGate } from '../setup-code.js';
+import { SetupCodeGate } from '../node/setup-code.js';
 import { BackupFileError, backupFileAnswer, backupKeyFor, readBackupHeader } from './container.js';
 import { createBackup, type BackupPhase } from './create.js';
 import { waitingFiles } from './files.js';

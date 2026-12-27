@@ -10,7 +10,7 @@
  *   nothing until its operator decides. `.env.example` names the recommended value of each, and
  *   `aimeat init` writes those for a new node (cli/init-wizard/steps-core.ts).
  *
- *   A default is computed BEFORE the publish gate (services/publish-gate.ts) is asked, so a default
+ *   A default is computed BEFORE the publish gate (services/publishing/publish-gate.ts) is asked, so a default
  *   of public for an agent's write without publish:public is a raise to public and asks the owner,
  *   exactly as an explicit public does.
  *

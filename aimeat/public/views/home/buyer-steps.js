@@ -6,7 +6,7 @@
  *   doing-words, each ticked from the account's real state in whatever order the person does them
  *   (decision-a-bought-place-s-home-has-one-getting-started-path-ticked-fr, 2026-12-02).
  *
- *   The states come from the journey the server derives (services/journey-state.ts): connect = an
+ *   The states come from the journey the server derives (services/situation/journey-state.ts): connect = an
  *   AI of theirs has reached this node; apps = they have an app; agents = an agent they made has
  *   finished work; share = another person is in a shared place of theirs. Nothing is ticked that has
  *   not happened. The connect step carries the connect buttons the welcome had, and the agent step

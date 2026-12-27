@@ -23,7 +23,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { readWorkspaceMetaRecord, findWorkspaceRegistration } from '../../place/meta-read.js';
-import { PAGE_STALE_DAYS } from '../../html-page.js';
+import { PAGE_STALE_DAYS } from '../../page/html-page.js';
 import { logger } from '../../../utils/logger.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
 

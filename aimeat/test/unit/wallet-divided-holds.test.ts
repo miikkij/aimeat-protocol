@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The lines that divide an earlier hold are not counted a second time in the lifetime sums
  *   (security review portion 43, F-b28ee41945). The rows come from the real hold, settlement and refund
- *   (services/morsel.ts), so the sums are compared with what the balances did: a hold of 11 whose fee is
+ *   (services/morsel/morsel.ts), so the sums are compared with what the balances did: a hold of 11 whose fee is
  *   burned is 11 out, not 12, and nothing is left unrecorded. The two readers of the sums agree, the rows
  *   themselves stay, and the kinds that are debits of their own still count.
  * @usage cd aimeat && pnpm exec vitest run test/unit/wallet-divided-holds.test.ts
@@ -16,8 +16,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, WalletTransaction, WorkRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { holdEscrow, settlePayment, takeBackFromProvider } from '../../src/services/morsel.js';
-import { lifetimeFromTypeSums, lifetimeOf } from '../../src/services/wallet-stats.js';
+import { holdEscrow, settlePayment, takeBackFromProvider } from '../../src/services/morsel/morsel.js';
+import { lifetimeFromTypeSums, lifetimeOf } from '../../src/services/wallet/wallet-stats.js';
 
 const NODE = 'aimeat-unit-divided';
 const ALICE = `alice@${NODE}`; const BOB = `bob@${NODE}`;

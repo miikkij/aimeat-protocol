@@ -26,7 +26,7 @@
  *   discovery answers only while the list is on.
  *
  *   THE CONNECTION'S OWN PEOPLE. As the User resource shows a connection only the accounts it
- *   manages (OwnerRecord.managedBy, services/scim-users.ts), this list shows only the agents of those
+ *   manages (OwnerRecord.managedBy, services/sso/scim-users.ts), this list shows only the agents of those
  *   accounts: one organisation's directory never reads another's agents on a shared node. The list
  *   stays the operator's to switch on.
  * @structure AGENT_SCHEMA_ID · scimAgentId · agentResourceType · agentSchema · readScimAgents ·
@@ -44,7 +44,7 @@
  */
 import SCIMMY from 'scimmy';
 import type { AgentRecord, OwnerRecord } from '../../storage/types/identity.js';
-import { managedOwnerRecords, type ScimContext } from '../scim-users.js';
+import { managedOwnerRecords, type ScimContext } from './scim-users.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 
@@ -227,7 +227,7 @@ export async function scimAgentExample(ctx: Omit<ScimContext, 'conn'>, connectio
 
 /**
  * The accounts this connection manages (OwnerRecord.managedBy), by name: the same fence the user
- * list keeps (services/scim-users.ts), so a connection's directory reads only its own people's agents.
+ * list keeps (services/sso/scim-users.ts), so a connection's directory reads only its own people's agents.
  */
 async function managedOwners(storage: ScimContext['storage'], connectionId: string): Promise<Map<string, OwnerRecord>> {
   return new Map((await managedOwnerRecords(storage, connectionId)).map(o => [o.name, o] as const));

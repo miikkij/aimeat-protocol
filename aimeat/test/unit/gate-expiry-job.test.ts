@@ -14,8 +14,8 @@ import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PendingApprovalRecord } from '../../src/storage/interface.js';
 import type { Scheduler } from '../../src/services/scheduler.js';
-import { seedCoreScheduledJobs } from '../../src/services/job-seeding.js';
-import { registerCoreHandlers } from '../../src/services/core-jobs.js';
+import { seedCoreScheduledJobs } from '../../src/services/core-jobs/job-seeding.js';
+import { registerCoreHandlers } from '../../src/services/core-jobs/core-jobs.js';
 
 const plainNode = { consentEnabled: false, personalNodesEnabled: false, emailEnabled: false, nodeId: 'test-node' } as unknown as AimeatConfig;
 

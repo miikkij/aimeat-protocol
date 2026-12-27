@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { startAdminNode, type AdminNode, type Answer } from './admin-node-harness.js';
 import { ecosystemAppsRouter } from '../../src/routes/ecosystem-apps.js';
-import { ecosystemCallRefusal, findEcoCapabilityApproval } from '../../src/services/eco-capability-approvals.js';
+import { ecosystemCallRefusal, findEcoCapabilityApproval } from '../../src/services/ecosystem/eco-capability-approvals.js';
 import { processAutomationAdvisories, outboxPrefix } from '../../src/services/ecosystem/automation-advisories.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
 import { createCapability } from '../../src/services/capabilities/record.js';

@@ -28,10 +28,10 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PendingApprovalRecord } from '../../../storage/interface.js';
 import { resolveIdentity, isOwnerInPerson } from '../../../utils/gaii.js';
 import { emitChange } from '../../event-bus.js';
-import { shouldGate, gatePolicyFromManifest, approverRoleFor, stricterAutonomy, DEFAULT_ALWAYS_GATE, type GatePolicy, type Risk } from '../../gate-policy.js';
+import { shouldGate, gatePolicyFromManifest, approverRoleFor, stricterAutonomy, DEFAULT_ALWAYS_GATE, type GatePolicy, type Risk } from '../../place/gate-policy.js';
 import { mergeOrganismWorkspacePolicy, nodeAgentPolicy, isAgentPolicyAction } from '../../place/agent-policy.js';
 import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
-import { expireOverdueApprovals } from '../../gate-expiry.js';
+import { expireOverdueApprovals } from '../../workspace/gate-expiry.js';
 import { canReadWorkspace } from '../../place/access.js';
 import { isMemberChangeAction, visibleApprovals } from '../../workspace/operations/suggestions.js';
 import { isTeamGateAction } from '../../team/action-gate.js';
@@ -137,7 +137,7 @@ export async function requestApprovalOp(deps: Deps, auth: ApprovalAuth, id: stri
     const decision = shouldGate({ action, risk: riskVal, rule, policy, selfDeclaredRisk });
     // The same rule for `approverRole`, the field beside `risk`: a caller not in person does not
     // choose a laxer approver than the default, except where a manifest flow gate it names says so
-    // (services/gate-policy.ts approverRoleFor; structure programme 2026-11, unit 7).
+    // (services/place/gate-policy.ts approverRoleFor; structure programme 2026-11, unit 7).
     const approverRoleVal = approverRoleFor({ declared: approverRole, selfDeclared: selfDeclaredRisk, flowGateId, manifests });
 
     const actor = resolveIdentity(auth, config.nodeId);

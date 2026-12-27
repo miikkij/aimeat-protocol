@@ -50,7 +50,7 @@
  *   v1.5.0 — 2026-10-16 — An HTML page is refused (NOT_A_MARKDOWN_PAGE): its text is written from its HTML.
  *   v1.4.0 — 2026-10-13 — The caller carries the session's scopes, and the organism namespace rule
  *     is asked with them: a session that covers organism:direct edits a document of a space that
- *     names extensions directly (services/fenced-space.ts, ruled by the developer on 2026-10-13).
+ *     names extensions directly (services/place/fenced-space.ts, ruled by the developer on 2026-10-13).
  *   v1.3.0 — 2026-10-08 — The edit's record comes from provenanceForDocEdit
  *     (services/workspace-doc-provenance.ts): an edit that mixes a person's text with a model's is
  *     `assisted`, derived from the previous record, where an agent's one-line append had labelled a
@@ -80,7 +80,7 @@ import { isRecordArchived } from '../../archive.js';
 import { memoryCeilings } from '../../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../../quota/room.js';
 import { validateMemoryWrite } from '../../schema-validator.js';
-import { isHtmlPageValue } from '../../html-page.js';
+import { isHtmlPageValue } from '../../page/html-page.js';
 import { findWorkspaceRecord, writeWorkspaceRecord } from '../write.js';
 import { storeHeldProvenance } from '../../ai/provenance.js';
 import { provenanceForDocEdit } from '../internal/doc-provenance.js';
@@ -130,7 +130,7 @@ export interface DocEditCaller {
     roles: string[];
     /** The session's scope words. The fenced-space rule reads them through the organism namespace
      *  rule: a session that covers organism:direct edits a document of a space that names
-     *  extensions directly (services/fenced-space.ts). Absent reads as not holding the word. */
+     *  extensions directly (services/place/fenced-space.ts). Absent reads as not holding the word. */
     scopes?: readonly string[];
 }
 
@@ -335,7 +335,7 @@ async function editKnownDocument(
                 `"${target.id}" is not stored as a document object, so it has no markdown to edit. Rewrite it with aimeat_workspace_write as { title, markdown }.`);
         }
         const doc = value as Record<string, unknown>;
-        // An HTML page's text is written from its HTML (services/html-page.ts); editing the text
+        // An HTML page's text is written from its HTML (services/page/html-page.ts); editing the text
         // would change what search reads and nothing a reader sees, so the page is rewritten instead.
         if (isHtmlPageValue(doc)) {
             throw new WorkspaceDocError('NOT_A_MARKDOWN_PAGE', 422,

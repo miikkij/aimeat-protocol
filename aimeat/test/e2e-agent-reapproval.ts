@@ -30,7 +30,7 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 import { sign, generateKeyPair } from '../src/auth/keypair.js';
-import { returnProofMessage } from '../src/services/device-return-proof.js';
+import { returnProofMessage } from '../src/services/sign-in/device-return-proof.js';
 import { runCli } from './helpers/connect-cli.js';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -30,7 +30,7 @@ import { resolveDownload } from '../../src/services/owner-export/ops.js';
 import { EXPORT_MARKER, ensureExportFolder, exportDiskUse } from '../../src/services/owner-export/folders.js';
 import { exportRoots } from '../../src/services/owner-export/export-roots.js';
 import { claimExportJob, readExportJob, type ExportJob } from '../../src/services/owner-export/job-store.js';
-import { generateDownloadToken, initDownloadTokenKeys } from '../../src/services/download-token.js';
+import { generateDownloadToken, initDownloadTokenKeys } from '../../src/services/stored-files/download-token.js';
 import { emitAccountErased } from '../../src/services/event-bus.js';
 
 /** Folders the node's user may not read, with everything under them. */

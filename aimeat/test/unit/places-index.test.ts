@@ -2,7 +2,7 @@
  * @file test/unit/places-index.test.ts
  * @description The index of places (public/data/places.json) against the menus it describes, and the
  *   menu find's matching (public/js/menu-find.js). The index is a second copy of the menus' order and
- *   names, read by the menu find and by an AI (services/places.ts); these tests make a menu change
+ *   names, read by the menu find and by an AI (services/node-docs/places.ts); these tests make a menu change
  *   that forgets the index fail, and a section anchor that was renamed fail, instead of a search that
  *   quietly stops finding a place.
  * @version-history
@@ -17,7 +17,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error a browser module under public/ with no declaration file
 import { findInMenu, foldText, cutLabel, listAll } from '../../public/js/menu-find.js';
-import { placesPiece, placesPieceIds, placesParts } from '../../src/services/places.js';
+import { placesPiece, placesPieceIds, placesParts } from '../../src/services/node-docs/places.js';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');

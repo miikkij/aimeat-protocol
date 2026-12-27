@@ -30,7 +30,7 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
  * not a connector's transport. The node's shared anonymous agent is refused too, whichever credential
  * carries it: every visitor holds that one identity, so a tunnel for it would give one visitor the
  * deliveries and the backlog addressed to all of them. The shared webhook was closed for the same reason
- * (services/anonymous-principal-records.ts).
+ * (services/incident/anonymous-principal-records.ts).
  */
 export function tunnelHolderRefusal(payload: VerifiedToken): string | null {
   if (!payload.roles?.includes('agent') && !payload.roles?.includes('ecosystem')) {

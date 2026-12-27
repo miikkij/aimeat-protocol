@@ -25,7 +25,7 @@ import { buildDiscoveryRegistry, runDiscovery, type DiscoveryEntry, type Discove
 import { purposeQuery, rankByPurpose } from '../../src/services/discovery/purpose-match.js';
 import { searchNodeCapabilities } from '../../src/services/node/capabilities.js';
 import { createCapability, updateCapability, deleteCapability } from '../../src/services/capabilities/record.js';
-import { skillsBySituation } from '../../src/services/skills-by-situation.js';
+import { skillsBySituation } from '../../src/services/skill/skills-by-situation.js';
 import { recordPublicActivity } from '../../src/services/public-activity.js';
 
 const NODE = 'aimeat-local-001-dev';

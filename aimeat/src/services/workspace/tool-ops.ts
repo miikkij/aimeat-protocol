@@ -102,7 +102,7 @@
  *     the index answer 500 to every member (secaudit2026oct31w2 round 10, f-2026-10-23-dotted-id-breaks-index).
  *   2026-10-30 — A document's embedded images are bound by the writer's principal, as linked files are.
  *   2026-10-30 — writeWorkspaceOp binds every file a landed value links with /v1/pub, and the writer
- *     controls, to the workspace (services/record-files.ts; Jouni, 2026-10-30).
+ *     controls, to the workspace (services/record/record-files.ts; Jouni, 2026-10-30).
  *   2026-10-24 — publishWorkspaceOp, and publishRecordsBatchOp with draft ids in a workspace, ask the
  *     organism rule's write test with the draft's key, so a viewer or a member with no grant does not
  *     publish another member's draft (secaudit2026oct22, publish-draft-without-workspace-write-role).
@@ -111,7 +111,7 @@
  *   2026-10-18 — publishWorkspaceOp and publishRecordsBatchOp take a space by its name as well as its
  *     namespace (resolveSpaceNamespace), as the write op does, before the role check and the fence.
  *   2026-10-16 — An HTML page (a document value with `html`) is checked and given its text before the
- *     schema reads it (services/html-page.ts normalizeHtmlPageValue); the index marks a page `kind:
+ *     schema reads it (services/page/html-page.ts normalizeHtmlPageValue); the index marks a page `kind:
  *     'html'`, the day it was last opened and whether it went `stale` (services/workspace-opened.ts).
  *     deleteRecordsBatchOp moved to ./workspace-records-delete-op.ts (max-file-lines), re-exported.
  *   2026-10-16 — The per-item organism rule in writeWorkspaceDraftsOp carries the caller's extension
@@ -123,7 +123,7 @@
  *   v1.11.1 — 2026-10-13 — The organism namespace rule is asked with the caller's scopes, which the
  *     fenced-space rule reads (a session that covers organism:direct writes directly; ruled 2026-10-13).
  *   v1.11.0 — 2026-10-13 — The draft write, the publish, the batch publish (direct values and draft
- *     ids) and the batch delete ask the fenced-space rule (services/fenced-space.ts) with each
+ *     ids) and the batch delete ask the fenced-space rule (services/place/fenced-space.ts) with each
  *     record's real key before anything is validated or written: a record space that names
  *     extensions takes an agent's write only through one of them (ruled by the developer on
  *     2026-10-13, after an agent wrote records into an app's spaces past the app's own tool). The
@@ -216,8 +216,8 @@ import { warningFieldSnake } from '../classification-exits.js';
 import { readStoredSections } from './operations/sections.js';
 import { emitChange, emitWorkspaceChange } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
-import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../doc-images.js';
-import { scopeRecordFilesToWorkspace } from '../record-files.js';
+import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../record/doc-images.js';
+import { scopeRecordFilesToWorkspace } from '../record/record-files.js';
 import { normalizeWriteItems, resolveWriteItem, resolveSpaceNamespace, type ResolvedWriteItem } from './write-items.js';
 import { workflowSpaceRefusal } from './operations/workflow-space.js';
 import { findWorkspaceRecord, writeWorkspaceRecord } from './write.js';
@@ -230,7 +230,7 @@ import { memoryContentBytes, documentContentBytes } from '../../utils/memory-con
 import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';
 import { barredByPermission } from '../../utils/request-context.js';
-import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
+import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../page/html-page.js';
 import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
 import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
 import { heldRecords } from '../content/risk-titles.js';
@@ -647,7 +647,7 @@ export async function writeWorkspaceDraftsOp(
         resolved.push(item);
     }
     // A record space that names extensions takes the draft of a caller that is not a person only
-    // through one of them (services/fenced-space.ts). Asked here with each item's real key, because
+    // through one of them (services/place/fenced-space.ts). Asked here with each item's real key, because
     // the access check above reads a stand-in key that lies in no space; one fenced item refuses the
     // whole batch, before any item is validated or written.
     const fenced = await fencedOpRefusal(deps, caller, organismId, ws,
@@ -757,7 +757,7 @@ export async function writeWorkspaceDraftsOp(
         }
         // The draft landed, so its embedded files may now be opened to the workspace's members.
         if (item.isDoc) await scopeDocImagesToWorkspace(storage, config, v, caller, `${organismId}/${ws}`);
-        // And every file the value links that the writer controls (services/record-files.ts).
+        // And every file the value links that the writer controls (services/record/record-files.ts).
         await scopeRecordFilesToWorkspace(storage, v, caller, `${organismId}/${ws}`);
         // Filing under a section changes the space's section index, which is the workspace's own
         // record: the member change door writes it into the copy that counts, or files it as a
@@ -819,7 +819,7 @@ export async function publishWorkspaceOp(
         return refuse(403, 'ACCESS_DENIED', 'Admin/creator role required to publish in a meta.* namespace');
     }
     // A record space that names extensions takes the publish of a caller that is not a person only
-    // through one of them (services/fenced-space.ts): publishing a draft is what makes it the
+    // through one of them (services/place/fenced-space.ts): publishing a draft is what makes it the
     // record, and this operation asks no access rule with the record's key.
     const fenced = await fencedOpRefusal(deps, caller, organismId, ws, { key: `${wsRoot(organismId, ws)}.${namespace}.${id}.latest` });
     if (fenced) return fenced;

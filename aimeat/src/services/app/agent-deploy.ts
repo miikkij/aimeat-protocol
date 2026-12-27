@@ -26,7 +26,7 @@
  *     made, and finds the name a proposal gives instead (security review U8).
  *   2026-12-25 — An instance's offer answers `price: null` without asking the node's version.
  *   2026-12-25 — appAgentInstances answers last_seen null and online false for an instance whose owner
- *     hides their presence from the caller (services/presence.ts hiddenAgents).
+ *     hides their presence from the caller (services/contact/presence.ts hiddenAgents).
  *   2026-12-24 — A start asked by an agent that is itself stopped answers 409 AGENT_STOPPED (security
  *     review, item 50.5c).
  *   2026-12-16 — appAgentInstances lists at most 500 deployed instances (APP_AGENT_INSTANCES_MAX) and
@@ -76,7 +76,7 @@ import type { Storage, AgentRecord, AgentTaskRecord, AgentTaskScope, AppRecord }
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { nodeContext } from '../node/context.js';
-import { presence } from '../presence.js';
+import { presence } from '../contact/presence.js';
 import { deployedAgentName, proposedAgentName, ownProposedAgentName, crewDefHash } from '../../models/crew-def-schemas.js';
 import { normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { buildGAII, validateAgentName, localAccountName } from '../../utils/gaii.js';

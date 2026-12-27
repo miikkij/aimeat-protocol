@@ -26,6 +26,9 @@
  * @usage
  *   cd aimeat && pnpm check:services-flat
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The baseline of src/services/ falls from 250 to 65: the other files moved
+ *     into folders. What stays is the foundation, which check:deps holds away from the area folders,
+ *     and files whose move would make two folders import each other.
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, item D-h).
  *   v1.1.0 — 2026-11-13 — Three counts, each with its own baseline: src/services/, src/routes/ and
  *     src/config-*.ts (structure programme 2026-11, unit 5).
@@ -57,7 +60,7 @@ export const PLACES: readonly Place[] = [
     label: 'src/services/',
     dir: 'src/services',
     matches: isSource,
-    baseline: 250,
+    baseline: 65,
     instead: 'a domain folder, src/services/<domain>/ (for example ai/, compliance/, workflow/ or classification/, or a new folder for a new domain)',
   },
   {

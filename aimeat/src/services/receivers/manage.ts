@@ -79,7 +79,7 @@ import { receiversModeOf } from './internal/policy.js';
 import { applyPending, isApproved, pendingView, splitChange } from './internal/pending-change.js';
 import { readWorkspaceManifest } from '../workspace/meta.js';
 import { isRowBackedSpace, type WorkspaceManifest } from '../place/meta-read.js';
-import { fencesOf } from '../fenced-space.js';
+import { fencesOf } from '../place/fenced-space.js';
 
 export interface ReceiverDeps { storage: Storage; config: AimeatConfig }
 

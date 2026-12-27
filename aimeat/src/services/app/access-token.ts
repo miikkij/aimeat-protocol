@@ -22,7 +22,7 @@
  *   only: the origin moves it into a host-only cookie and redirects to the address without it
  *   (routes/origin-grant-cookie.ts), so the address a person copies carries no grant.
  *
- *   Modelled on services/draft-token.ts, which answers the same question for an unpublished draft.
+ *   Modelled on services/app/draft-token.ts, which answers the same question for an unpublished draft.
  *   This one reads the node keypair at call time through getNodeCryptoKeys() instead of keeping its
  *   own copy, so no boot-sequence wiring is needed for it to work.
  * @structure

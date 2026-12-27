@@ -2,7 +2,7 @@
  * @file test/unit/presence-writes-and-resend.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/presence.ts on real SQLite storage: two changes of one person's presence choice
+ * @description services/contact/presence.ts on real SQLite storage: two changes of one person's presence choice
  *   saved at the same moment, or by two processes, both stay; the choice the tracker keeps never goes back
  *   to an older one; and a change that a peer did not answer for is sent to that peer again, the change to
  *   "unknown" included, also after the peer was out of reach. A peer that answered hears nothing twice.
@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { PRESENCE_CONFIG_KEY, PresenceTracker, type PresenceUpdate } from '../../src/services/presence.js';
+import { PRESENCE_CONFIG_KEY, PresenceTracker, type PresenceUpdate } from '../../src/services/contact/presence.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { Storage } from '../../src/storage/interface.js';

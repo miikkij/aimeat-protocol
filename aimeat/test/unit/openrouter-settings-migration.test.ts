@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The one-time clearing of the free router a key-only save wrote as the owner's chat
- *   model (services/openrouter-settings-migration.ts): positive evidence only, once per node, and a
+ *   model (services/ai/openrouter-settings-migration.ts): positive evidence only, once per node, and a
  *   chosen free router stays.
  * @version-history
  *   v1.0.0 — 2026-10-02 — Initial.
@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { migrateImplicitFreeModelOnce, IMPLICIT_FREE_MODEL_KEY } from '../../src/services/openrouter-settings-migration.js';
+import { migrateImplicitFreeModelOnce, IMPLICIT_FREE_MODEL_KEY } from '../../src/services/ai/openrouter-settings-migration.js';
 
 const NODE = 'node-test';
 

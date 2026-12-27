@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The two tickets that carry a half-finished sign-in to its next step end when the
- *   account's credentials change (services/two-step-setup.ts credentialStateOf):
+ *   account's credentials change (services/sign-in/two-step-setup.ts credentialStateOf):
  *   - the setup token of a required two-step enrolment (routes/ghii/login-two-step.ts), after the
  *     password is replaced, between the sign-in and start and between start and finish;
  *   - the second-factor ticket of an emailed link (routes/ghii/login-link-second-factor.ts), after the
@@ -30,9 +30,9 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import { provisionOwner, emailHashOf } from '../../src/services/owner/provisioning.js';
-import { hashPassword, isLegacyHash } from '../../src/services/password.js';
-import { setupTotp, totpConfigOf } from '../../src/services/totp.js';
-import { issueSetupToken, readSetupTicket, spendSetupTicket, storePendingSecret } from '../../src/services/two-step-setup.js';
+import { hashPassword, isLegacyHash } from '../../src/services/sign-in/password.js';
+import { setupTotp, totpConfigOf } from '../../src/services/sign-in/totp.js';
+import { issueSetupToken, readSetupTicket, spendSetupTicket, storePendingSecret } from '../../src/services/sign-in/two-step-setup.js';
 import { issueLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
 import { registerLoginLinkOpenRoute } from '../../src/routes/ghii/login-link-open.js';
 import { registerLoginTwoStepRoutes } from '../../src/routes/ghii/login-two-step.js';

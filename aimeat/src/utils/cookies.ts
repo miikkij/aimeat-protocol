@@ -7,9 +7,9 @@
  *   name in a Cookie header. No Express type: a request is read through the two fields asked.
  *
  *   Moved here with no change in what any caller answers (coherence R3, R4): cookieSecure from
- *   middleware/oauth-round-cookie.ts, services/owner/session.ts, services/external-login.ts and
+ *   middleware/oauth-round-cookie.ts, services/owner/session.ts, services/sso/external-login.ts and
  *   routes/ghii/login-link-second-factor.ts; cookieValue from middleware/oauth-round-cookie.ts,
- *   routes/origin-grant-cookie.ts and services/external-login.ts. The readers that answer differently
+ *   routes/origin-grant-cookie.ts and services/sso/external-login.ts. The readers that answer differently
  *   (every value of a name in services/owner/session.ts, the undecoded value in
  *   routes/origin-owner-cookie.ts, the decode without a fallback in routes/admin.ts and
  *   routes/ghii/login-link-second-factor.ts) keep their own.

@@ -13,8 +13,8 @@
  *   2026-12-26 — deleteOwner takes the account's GHII, for an account without a profile (security review portion 59).
  *   2026-12-23 — countOpenOwnersByManager(prefix): how many open accounts each manager has (security review portion 46).
  *   2026-12-15 — listOwnersManagedBy(connectionId, page): a keyset page of one SSO connection's managed accounts.
- *   2026-11-02 — listOperatorNames({ limit }): the active operator accounts without the whole table (services/sign-in-policy.ts).
- *   2026-10-26 — listDisabledOwnerNames({ limit }): the disabled accounts without the whole table (services/colleagues.ts).
+ *   2026-11-02 — listOperatorNames({ limit }): the active operator accounts without the whole table (services/sign-in/sign-in-policy.ts).
+ *   2026-10-26 — listDisabledOwnerNames({ limit }): the disabled accounts without the whole table (services/contact/colleagues.ts).
  *   2026-10-16 — operatorAccountState({ claim: true }): the read inside a transaction is the single claim to
  *     the first operator (an advisory lock on PostgreSQL) (Jouni, 2026-10-16).
  *   2026-10-16 — operatorAccountState: whether any account and any operator exist, as two EXISTS
@@ -31,14 +31,14 @@ export interface OwnerRepository {
   countOwners(): Promise<number>;
   /**
    * The names of the accounts an operator disabled (disabledAt set), at most `opts.limit`, oldest
-   * first. One filtered query, so a reader that must leave disabled people out (services/colleagues.ts)
+   * first. One filtered query, so a reader that must leave disabled people out (services/contact/colleagues.ts)
    * does not read the whole owner table to find the few.
    */
   listDisabledOwnerNames(opts: { limit: number }): Promise<string[]>;
   /**
    * The names of the active accounts that hold the operator role (not disabled), at most
    * `opts.limit`, by name. One filtered query, for the sign-in policy's lockout guard
-   * (services/sign-in-policy.ts), which asks whether any operator can sign in without a password.
+   * (services/sign-in/sign-in-policy.ts), which asks whether any operator can sign in without a password.
    */
   listOperatorNames(opts: { limit: number }): Promise<string[]>;
   /**

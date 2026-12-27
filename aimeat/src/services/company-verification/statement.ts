@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The company statement: what this node checked about a company, signed by the node
- *   (services/attestation.ts createNodeAttestation, kind `company-statement`) and verifiable by
+ *   (services/attestation/attestation.ts createNodeAttestation, kind `company-statement`) and verifiable by
  *   anyone who holds its id at GET /v1/attestations/:id. The company's owner asks for it and hands
  *   the address to a counterparty.
  *
@@ -35,7 +35,7 @@ import type { CompanyRecord } from '../../models/company-schemas.js';
 import type { CompanyVerification, DisclosedSignatory } from '../../models/company-verification-schemas.js';
 import { isErasedPartyPseudonym } from '../../storage/erased-party.js';
 import { CompanyError, requireOwnCompany } from '../company/company-service.js';
-import { createNodeAttestation, canonicalJson } from '../attestation.js';
+import { createNodeAttestation, canonicalJson } from '../attestation/attestation.js';
 import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
 import { currentChecks, signingRule, type CheckWire } from './view.js';
 

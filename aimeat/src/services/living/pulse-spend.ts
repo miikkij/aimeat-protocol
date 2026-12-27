@@ -17,7 +17,7 @@
  *   grant is recorded as `eco:<app>#<owner>@<node>`, data-map/tally-writer.ts). The owner's own latest
  *   save, a config with no tally row, and a writer holding ai:use spend as before.
  *
- *   THE ONE PRESS (services/approval-standard.ts). The pulse does not call the model for the config
+ *   THE ONE PRESS (services/permission/approval-standard.ts). The pulse does not call the model for the config
  *   (the ledger says `derive-waiting`, the config's status carries `ai_spend_request`), and a request
  *   of kind `living-ai-spend` asks the owner in plain words; an agent of the owner holding ai:use may
  *   answer. Allow (publish-requests/internal/apply-living-ai-spend.ts): that writer may spend for this config,

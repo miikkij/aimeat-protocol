@@ -22,7 +22,7 @@
  *     already carries;
  *   - a row older than the account that holds its name now (or of an account with no GHII) is HELD:
  *     left exactly as it is, and recorded with its counts under HELD_NAMES_RECORD_KEY for the
- *     operator (services/held-account-names.ts opens the incident at start);
+ *     operator (services/account-name/held-account-names.ts opens the incident at start);
  *   - a ledger value no account holds and nothing ties to a person stays, and is recorded too.
  *
  *   A PSEUDONYM IS NEVER A NAME. A value that starts with ERASED_PARTY_PREFIX has no `@` and no `#`,
@@ -60,7 +60,7 @@ import { LOCAL_ACTION, bare, payerWhenWritten, writeHeldNamesRecord } from './re
 export const FULL_IDENTITY_RECORD = 'migration:0086_full_identity_on_evidence.sql';
 
 /**
- * The ledger line types whose counterparty is a node, never a person: relay_fee (services/morsel.ts)
+ * The ledger line types whose counterparty is a node, never a person: relay_fee (services/morsel/morsel.ts)
  * and federation_settlement (routes/federation-settlements.ts).
  */
 const NODE_LINE_TYPES = `('relay_fee', 'federation_settlement')`;

@@ -26,7 +26,7 @@ vi.mock('yaml', async (orig) => {
 
 import YAML from 'yaml';
 import { agentConventionsRouter } from '../../src/routes/agent-conventions.js';
-import { findOpenApiFile } from '../../src/services/openapi-file.js';
+import { findOpenApiFile } from '../../src/services/node-docs/openapi-file.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 const servers: Server[] = [];

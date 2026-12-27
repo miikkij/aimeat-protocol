@@ -31,7 +31,7 @@
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4: packages).
  */
 import type { CallerContext } from '../../caller-context.js';
-import { isRaiseToPublic } from '../../publish-gate.js';
+import { isRaiseToPublic } from '../../publishing/publish-gate.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../../closed-node-level.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../../publish-requests/store.js';

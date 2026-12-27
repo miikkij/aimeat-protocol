@@ -35,7 +35,7 @@
  *   WHO SENDS NO RELAY CLAIM. The node refuses a relayed request without a signed claim, so an
  *   operator needs to know which peers still relay without one. Each roster row
  *   carries the peer's own setting and when it last relayed with and without one, and
- *   `relay_claims` sorts the peers by it (services/relay-claim-policy.ts).
+ *   `relay_claims` sorts the peers by it (services/federation/relay-claim-policy.ts).
  * @structure
  *   - FederationOverview and its parts
  *   - compareVersions(a, b) / versionsBehind(a, b) — the semver-ish comparison, exported for tests
@@ -77,11 +77,11 @@ import { getActiveBook, buildNodeCard } from './book.js';
 import { cleanNodes } from './internal/book-card.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
 import { logger } from '../../utils/logger.js';
-import { peerRelayClaimView, relayClaimSummary, type PeerRelayClaimView, type RelayClaimSummary } from '../relay-claim-policy.js';
+import { peerRelayClaimView, relayClaimSummary, type PeerRelayClaimView, type RelayClaimSummary } from './relay-claim-policy.js';
 import { describePeerOrigins, type PeerOriginView } from '../peer/origin-view.js';
 import { pendingRegistrationView } from '../peer/origin.js';
 import { peeringRequestView } from '../peer/decide-request.js';
-import { sweepExpiredPeeringRequests } from '../peering-request-expiry.js';
+import { sweepExpiredPeeringRequests } from '../peer/peering-request-expiry.js';
 import { listWorkSettlements } from './work/settlement.js';
 import { forgetStanding } from './work/forget-party.js';
 import { openMemberAccountsByHome } from './member-account/internal/close-by-home.js';

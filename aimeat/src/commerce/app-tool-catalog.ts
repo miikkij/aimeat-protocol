@@ -84,7 +84,7 @@ import { cached, TTL } from '../services/cache.js';
 import { AppToolsDocSchema, appIdFromToolsKey, isToolForSale, isToolOffered, toolMoneyPrices, toolTollMorsels, type AppTool } from '../models/app-tool-schemas.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { chargePacing, resolvePacingToll, type PacingCharge } from '../services/metered/settlement.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
+import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { noteMemberUse } from '../services/federation/member-act/money.js';
 import { recordUsageCall } from '../services/usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';

@@ -40,17 +40,17 @@
  *   2026-12-13 -- tier "tours" and "tours/<id>": the guided tours of this node's own pages, with the
  *     link that starts each one (services/handbooks/page-tours.ts).
  *   v1.12.0 -- 2026-10-14 -- tier "places" and "places/admin": where things are on this node's own
- *     pages, with links (services/places.ts), for "where do I find X".
+ *     pages, with links (services/node-docs/places.ts), for "where do I find X".
  *   v1.11.0 -- 2026-10-11 -- tier "build-app/agent/<name>": the build instructions' section about
  *     one of the caller's own agents, for an app that shows that agent's work.
  *   v1.10.1 -- 2026-10-03 -- The `tier` description says "settings" also holds the system's words in
  *     plain language ("settings/concept.<id>"), the same meaning on every page and tool.
  *   v1.10.0 -- 2026-10-02 -- tier "settings" and "settings/<term>": the setting explanations the pages
- *     show behind a question mark, in English, Finnish and Spanish (services/settings-explain.ts).
+ *     show behind a question mark, in English, Finnish and Spanish (services/node-docs/settings-explain.ts).
  *   v1.9.0 -- 2026-10-01 -- tier "features" and "features/<id>": what this node can do, in parts
- *     (services/feature-map.ts), for an AI that knows the need and looks for the one thing to offer.
+ *     (services/node-docs/feature-map.ts), for an AI that knows the need and looks for the one thing to offer.
  *   v1.8.0 -- 2026-10-01 -- The handbook ends, while the owner's path is not walked, with where they
- *     stand on it and the guided-journey skill to load (services/journey-state.ts).
+ *     stand on it and the guided-journey skill to load (services/situation/journey-state.ts).
  *   2026-09-27 — Agent-facing texts use industry terms: door, surface and the house became endpoint, tool, interface, page or this server (docs/coding-guidelines/shell-and-git.md).
  *   v1.7.1 -- 2026-09-26 -- The caller's account name comes from localAccountName (utils/gaii.ts),
  *     which keeps a visitor from another node whole (secaudit 2026-09, F-1).
@@ -76,7 +76,7 @@
  *     "Prompt not found", because the specification is code-built and this tool read managed
  *     prompts only.
  *   v1.5.0 -- 2026-08-22 -- The surface handbook carries the proactive guidance while the owner
- *     keeps that setting on (services/proactive-mode.ts). Tier prompts are left alone on purpose:
+ *     keeps that setting on (services/mcp/proactive-mode.ts). Tier prompts are left alone on purpose:
  *     that response reports a managed prompt's own content, and appending to it would misreport it.
  */
 
@@ -88,13 +88,13 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { handbookForRole } from '../services/handbooks/index.js';
-import { proactiveGuidance } from '../services/proactive-mode.js';
+import { proactiveGuidance } from '../services/mcp/proactive-mode.js';
 import { contextIndexLine } from '../services/context/index-line.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
 import { teamIndexLine } from '../services/team/index-line.js';
 import { learnedRulesLine } from '../services/learned-rules/index-line.js';
-import { skillsBySituation } from '../services/skills-by-situation.js';
-import { journeyHandbookFor } from '../services/journey-state.js';
+import { skillsBySituation } from '../services/skill/skills-by-situation.js';
+import { journeyHandbookFor } from '../services/situation/journey-state.js';
 import { welcomeHandbookFor } from '../services/home/welcome.js';
 import { substituteVariables } from '../services/prompts/variables.js';
 import { handbookFill } from '../services/prompts/handbook-fill.js';
@@ -109,9 +109,9 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { toolError } from './tool-error.js';
 import { parseGaiiLoose, localAccountName } from '../utils/gaii.js';
 import { V2_ROLES, toolsForSurface, type SurfaceRole } from '../tool-catalog/surfaces.js';
-import { featureMapPiece, featureMapPieceIds } from '../services/feature-map.js';
-import { settingsExplainPiece, settingsExplainPieceIds } from '../services/settings-explain.js';
-import { placesPiece, placesPieceIds } from '../services/places.js';
+import { featureMapPiece, featureMapPieceIds } from '../services/node-docs/feature-map.js';
+import { settingsExplainPiece, settingsExplainPieceIds } from '../services/node-docs/settings-explain.js';
+import { placesPiece, placesPieceIds } from '../services/node-docs/places.js';
 import { pageTourPiece, pageTourPieceIds } from '../services/handbooks/page-tours.js';
 import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
 import { readHandbookModule } from '../services/prompts/handbook-module.js';
@@ -248,7 +248,7 @@ export function registerPromptsTools(
                 if (piece) return { content: [{ type: 'text' as const, text: piece.text }] };
                 return toolError('NOT_FOUND', `The Atelier build specification has no part "${id}". It has: ${atelierPieceIds().join(', ')}. Ask for "build-app-atelier" to read the first part, which lists the others.`);
             }
-            // What this node can do, in parts (services/feature-map.ts): read after the need is
+            // What this node can do, in parts (services/node-docs/feature-map.ts): read after the need is
             // known, to offer the one thing that fits.
             if (tierKey === 'features' || tierKey.startsWith('features/')) {
                 const id = tierKey.slice('features/'.length) || 'start';
@@ -256,7 +256,7 @@ export function registerPromptsTools(
                 if (piece) return { content: [{ type: 'text' as const, text: piece.text }] };
                 return toolError('NOT_FOUND', `The feature map has no part "${id}". It has: ${featureMapPieceIds().join(', ')}. Ask for "features" to read the list of areas.`);
             }
-            // Where things are on this node's own pages, with links (services/places.ts): read when
+            // Where things are on this node's own pages, with links (services/node-docs/places.ts): read when
             // the person asks where to find something in Settings & Controls or on the admin pages.
             if (tierKey === 'places' || tierKey.startsWith('places/')) {
                 const id = tierKey.slice('places/'.length) || 'start';
@@ -273,7 +273,7 @@ export function registerPromptsTools(
                 return toolError('NOT_FOUND', `The guided tours have no part "${id}". They have: ${pageTourPieceIds().map(p => p === 'start' ? 'tours' : 'tours/' + p).join(', ')}.`);
             }
             // The setting explanations the pages show behind a question mark, in parts
-            // (services/settings-explain.ts): read when the person asks what a setting means.
+            // (services/node-docs/settings-explain.ts): read when the person asks what a setting means.
             if (tierKey === 'settings' || tierKey.startsWith('settings/')) {
                 const id = tierKey.slice('settings/'.length) || 'start';
                 const piece = settingsExplainPiece(id);

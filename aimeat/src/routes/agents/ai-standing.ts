@@ -12,7 +12,7 @@
  *
  *   WHO CHANGES. The account holder in person, and nothing acting in their name. An agent that could
  *   change this would give itself and every sibling the words it lacks, which is the autonomy
- *   escalation services/gate-policy.ts keeps on its floor; requireOwnerPrincipal() keeps out apps,
+ *   escalation services/place/gate-policy.ts keeps on its floor; requireOwnerPrincipal() keeps out apps,
  *   visitors and ordinary agents, and callerOf().inPerson an agent holding account:security.
  *
  *   WHAT A CHANGE DOES. The words are written into each agent's own permission list and taken off the

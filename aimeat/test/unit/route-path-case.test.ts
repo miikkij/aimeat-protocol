@@ -12,7 +12,7 @@ import type { Request, Response } from 'express';
 import { describe, expect, it } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import { loadBodyContract, buildBodyContract } from '../../src/services/openapi-body-contract.js';
+import { loadBodyContract, buildBodyContract } from '../../src/services/node-docs/openapi-body-contract.js';
 import { openapiBodyGuard } from '../../src/middleware/openapi-body-guard.js';
 import type { BodyCheckMode } from '../../src/data/openapi-body-modes.js';
 import { corsMiddleware } from '../../src/middleware/cors.js';

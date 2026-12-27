@@ -138,7 +138,7 @@ import {
 import {
   carriesList, countsListItemZero, displayRefusal, listItemMarkupRefusal, listResetRefusal, resetsListItem, summaryCounterRefusal,
 } from './internal/component-lists.js';
-import { escapeHtml } from '../site-tags.js';
+import { escapeHtml } from '../site/site-tags.js';
 
 export const COMPONENT_LIMITS = { html: 12_000, css: 12_000, use: 600, why: 400, whyMin: 20 } as const;
 

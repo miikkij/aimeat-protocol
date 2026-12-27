@@ -374,7 +374,7 @@ await test('ifVersion on a document: a write that loses the swap opens none of i
     const embed = `# Second\n\n![x](/v1/storage/${key})`;
 
     // B writes in person: the file is B's, and an image opens only for a writer who controls it (an
-    // agent opens only its own; services/record-files.ts). So a still-private file after the lost swap
+    // agent opens only its own; services/record/record-files.ts). So a still-private file after the lost swap
     // is the swap's refusal holding, not the writer lacking the right.
     const first = await invoke(EXT, 'docv', B.token, { id: 'd-cas', markdown: '# First', ifVersion: 0 });
     assert(first.status === 200 && first.body.data?.version === 1, `first ${first.status}: ${JSON.stringify(first.body?.error ?? first.body?.data)}`);

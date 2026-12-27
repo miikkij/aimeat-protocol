@@ -59,7 +59,7 @@
 
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { isMemoryBackedSpace, workspaceMetaReader } from '../place/meta-read.js';
-import { parseWorkspaceRecordKey } from '../write-guards.js';
+import { parseWorkspaceRecordKey } from '../place/write-guards.js';
 import { declaredNamespaceOf } from '../place/record-key.js';
 
 /** One tool call may carry this many items. Past this the caller should split the migration. */

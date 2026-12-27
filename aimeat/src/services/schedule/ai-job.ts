@@ -83,7 +83,7 @@ import { organismVisibilityRefusal } from '../place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 
-/** A workspace's manifest record, whose write rule compares the value it stores (services/fenced-space.ts). */
+/** A workspace's manifest record, whose write rule compares the value it stores (services/place/fenced-space.ts). */
 const MANIFEST_KEY = /^organism\.[^.]+\.w\.[^.]+\.meta\.manifest$/;
 
 /**

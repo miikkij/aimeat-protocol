@@ -15,7 +15,7 @@
  *
  *   WHY IT SHIPS WITH THE NODE. A document is written by an AI and opened by a person who never
  *   installed anything; if the hooks arrive only after somebody finds the Extensions page, the
- *   feature does not exist for the people it was built for. services/builtin-extension-seeder.ts
+ *   feature does not exist for the people it was built for. services/extension/builtin-extension-seeder.ts
  *   installs it at boot and updates it when the shipped version is newer, and never touches the
  *   config an owner set.
  * @structure

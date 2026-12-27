@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The free times of a bookable service, computed from the company's opening hours and
- *   the times already booked, with the node's calendar library (services/calendar-lib.ts, the code the
+ *   the times already booked, with the node's calendar library (services/calendar/calendar-lib.ts, the code the
  *   browser library aimeat-calendar runs). Nothing here reads storage: the caller hands in the facts,
  *   the booking limits and the busy intervals, so a unit test states every case.
  *
@@ -19,7 +19,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
-import { calendarLib, type CalendarLib } from '../../calendar-lib.js';
+import { calendarLib, type CalendarLib } from '../../calendar/calendar-lib.js';
 import { logger } from '../../../utils/logger.js';
 import { WEEKDAYS, type CompanyFacts, type Weekday } from '../facts.js';
 

@@ -12,7 +12,7 @@
  *
  *   PROVEN means two things agree. The flag (emailVerifiedAt) says a code or link was confirmed, and
  *   the hash (emailHash) says which address it confirmed; the address the account names now must be
- *   that one, as services/recovery-address.ts provenRecoveryAddress compares them for the reset. Every
+ *   that one, as services/owner/recovery-address.ts provenRecoveryAddress compares them for the reset. Every
  *   path that sets the flag writes the hash in the same update (routes/ghii/web-verify.ts,
  *   routes/ghii/recovery.ts, services/owner/provisioning.ts), so a record with the flag and no hash
  *   is not written today; it is read on the flag alone, as before.

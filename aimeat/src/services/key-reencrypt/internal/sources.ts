@@ -62,7 +62,7 @@ import { credentialContext as ownerStoreContext, OWNER_STORE_PREFIX } from '../.
 import { secretContext as eventTargetContext, EVENT_TARGETS_KEY } from '../../node-admin/event-targets/store.js';
 import { securityOwner } from '../../security-incident.js';
 import { contextOf as mailContext } from '../../email/outbox.js';
-import { HELD_KEY_PREFIX, NS_HELD, heldContext } from '../../key-credentials.js';
+import { HELD_KEY_PREFIX, NS_HELD, heldContext } from '../../owner/key-credentials.js';
 import { contextOf as settingContext, SEALED_SETTING_PREFIX } from '../../config/at-rest.js';
 import { extensionConfigSecrets, sharedBindingName, sharedBindingOwner } from '../../owner/secrets.js';
 import { nodeKeyRowSealedWith, nodeKeySecretsNow, openNodePrivateKey } from '../../../storage/node-key-at-rest.js';
@@ -323,7 +323,7 @@ export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/services/file-store/owner-file-store.ts': 'personal file stores',
   'src/services/node-admin/event-targets/store.ts': 'event targets',
   'src/services/email/outbox.ts': 'mail waiting to be sent',
-  'src/services/key-credentials.ts': 'sign-in details waiting for a verified address',
+  'src/services/owner/key-credentials.ts': 'sign-in details waiting for a verified address',
   'src/services/connections/credential.ts': 'connected accounts, connected account apps',
   'src/services/mcp-client/credential.ts': 'MCP server credentials, personal MCP sign-ins',
   'src/services/mcp-client/transport-secrets.ts': 'MCP server headers and environment',
@@ -331,7 +331,7 @@ export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/services/company/company-einvoice-account.ts': 'company e-invoice operator keys',
   'src/services/owner/secrets.ts': 'secrets vault',
   'src/services/secret-shares/service.ts': 'secret shares',
-  'src/services/totp.ts': 'two-step sign-in secrets',
+  'src/services/sign-in/totp.ts': 'two-step sign-in secrets',
   'src/services/agent/outbound-secrets.ts': 'agent webhook secrets, agent delivery target tokens, agent delivery target credentials',
   'src/services/config/at-rest.ts': 'secret Config settings',
   'src/services/extension/secrets.ts': 'extension settings, extension instance settings',

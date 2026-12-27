@@ -7,7 +7,7 @@
  *   operator's AI writes the report about what people asked.
  *
  *   SHOWN ONLY WHERE IT WORKS. The frontmatter's `metadata.requires_config: helpEnabled` keeps it out of
- *   the handbook's skill list (services/skills-by-situation.ts) and makes aimeat_skill_get answer that
+ *   the handbook's skill list (services/skill/skills-by-situation.ts) and makes aimeat_skill_get answer that
  *   the feature is off, on a node whose operator switched the feature off.
  *
  *   WHY A SKILL AND NOT ONLY TOOL DESCRIPTIONS. The tools say what each call does; this says when to

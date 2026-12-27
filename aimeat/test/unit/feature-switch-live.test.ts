@@ -37,7 +37,7 @@ import { createStoredConfigReload } from '../../src/services/config/reload.js';
 import { buildConfigView } from '../../src/services/config/admin-view.js';
 import { ConfigProvenance } from '../../src/services/config/provenance.js';
 import { MUTABLE_CONFIG_MAP } from '../../src/services/config/schema.js';
-import { applyConsulValues } from '../../src/services/consul-config.js';
+import { applyConsulValues } from '../../src/services/config/consul-config.js';
 import { loadConfig } from '../../src/config.js';
 
 const NODE = 'aimeat-switch-003';

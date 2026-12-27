@@ -27,10 +27,10 @@ import { statsRouter } from '../../src/routes/stats.js';
 import { mountHealthRoute } from '../../src/routes/health.js';
 import { StatsCollector } from '../../src/services/stats.js';
 import { clearCache } from '../../src/services/cache.js';
-import { aiRegionNotice } from '../../src/services/privacy-ai-region.js';
+import { aiRegionNotice } from '../../src/services/ai/privacy-ai-region.js';
 import { checkAdminPasswordOnNode, resetAdminPasswordMisses } from '../../src/services/node-admin/password.js';
 import * as operatorHome from '../../src/services/operators.js';
-import { hashPassword } from '../../src/services/password.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT } from '../../src/auth/jwt.js';
 

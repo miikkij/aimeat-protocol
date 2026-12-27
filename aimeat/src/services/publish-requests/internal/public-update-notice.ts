@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { addItem, patchItem } from '../../open-items.js';
+import { addItem, patchItem } from '../../goals/open-items.js';
 import { notify, type NotifAction, type NotifText } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
 import { listOwnerNotificationRecords } from '../../notifications/sweeps.js';

@@ -17,7 +17,7 @@
  *   WHAT THE LIST NAMES. A client shows every listed skill's name and description to its model, and
  *   Claude Code shows at most 100 per server. The library of one account on aimeat.io held 321
  *   skills on 2026-11-29, 210 of them bound to one app each, with 158 000 characters of
- *   descriptions. So the list holds what the handbook lists (services/skills-by-situation.ts
+ *   descriptions. So the list holds what the handbook lists (services/skill/skills-by-situation.ts
  *   entryPointSkills): the entry points of the node library, of the owner's own registry and of
  *   their workspaces' skills; 98 skills there, 41 000 characters. Before them come the skills the
  *   owner linked to this agent, because a link is the person's own choice of what the agent uses,
@@ -39,7 +39,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { listSkillLibrary, resolveSkillRef, SkillAccessError } from '../skills.js';
-import { entryPointSkills } from '../skills-by-situation.js';
+import { entryPointSkills } from './skills-by-situation.js';
 import { parseSkillRef, formatSkillRef, type SkillRef } from './refs.js';
 import type { SkillAccessor, SkillSummary } from './types.js';
 import { getAgentSkillLinks } from './agent-links.js';

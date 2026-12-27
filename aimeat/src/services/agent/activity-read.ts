@@ -19,14 +19,14 @@
  *   2026-12-16 — The gate and the agent read are agentToActOn (./agent-to-act-on.ts); same answers
  *     (security review portion 20, coherence remark 1).
  *   v1.1.0 — 2026-11-26 — `recorded`: the node's own record of the agent's calls over 24 hours
- *     (summarizeTrail, services/place-trail.ts), beside the counters the agent reports itself.
+ *     (summarizeTrail, services/activity/place-trail.ts), beside the counters the agent reports itself.
  *   v1.0.0 — 2026-11-13 — Moved from routes/agent-activity.ts and mcp/agent-capabilities.ts, which each
  *     held the reads (structure programme 2026-11, unit 2b).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { type mayActOnAgent, ownerGhiiOf } from '../../utils/gaii.js';
-import { summarizeTrail } from '../place-trail.js';
+import { summarizeTrail } from '../activity/place-trail.js';
 import { agentToActOn } from './agent-to-act-on.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
@@ -43,7 +43,7 @@ export async function agentActivityFor(
     if (!target.ok) return target;
     const { agent } = target;
     const history = await deps.storage.getActivityHistory(agentGaii, window);
-    // What the node itself served this agent in the last 24 hours (services/place-trail.ts), beside
+    // What the node itself served this agent in the last 24 hours (services/activity/place-trail.ts), beside
     // the counters above, which come from what the agent reported (aimeat_agent_telemetry_report).
     const day = await summarizeTrail(deps.storage, { ownerGhii: ownerGhiiOf(agentGaii), actorGaii: agentGaii });
     const recorded: RecordedByNode = {

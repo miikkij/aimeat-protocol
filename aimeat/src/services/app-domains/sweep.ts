@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The round the node makes over apps' own addresses every ten minutes (core job
- *   `app-domains-sweep`, services/job-seeding.ts): the DNS checks that are due, and the lifecycle
+ *   `app-domains-sweep`, services/core-jobs/job-seeding.ts): the DNS checks that are due, and the lifecycle
  *   decided 2026-11-15.
  *   - A failing address (its DNS stopped pointing here) is suspended FAIL_SUSPEND_DAYS after it started
  *     failing and removed FAIL_REMOVE_DAYS after; its owner is told each time.

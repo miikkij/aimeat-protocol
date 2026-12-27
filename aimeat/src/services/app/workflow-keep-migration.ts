@@ -28,7 +28,7 @@ import { logger } from '../../utils/logger.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { keepWorkingAppsOnce, type KeptApp } from './scope-allowance.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
-import { tellAppOwners } from '../rest-scope-keep-working-migration.js';
+import { tellAppOwners } from './rest-scope-keep-working-migration.js';
 import { WORKFLOW_RECORDS_RULE } from './scope-needs.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */

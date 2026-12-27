@@ -62,7 +62,7 @@ import { prepareAiCall, getTodayUsage, AiCompletionError, planFor, type AiCallPl
 import {
   httpStatusField, providerFailureOf, providerReason, providerReasonFromText, providerStatusError, retryAfterHeader,
 } from './errors.js';
-import { chatCompletionRaw, speechRaw, generationCost, listModels } from '../openrouter.js';
+import { chatCompletionRaw, speechRaw, generationCost, listModels } from './openrouter.js';
 import { openAiChat, speaksOpenAiChat } from './gateway.js';
 import { runHeldCall, type AttemptMoney, type HeldCall } from './call-run.js';
 import { outputCapOf } from './node-key-hold.js';

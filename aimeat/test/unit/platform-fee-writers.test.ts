@@ -22,7 +22,7 @@ import { markPlatformFeeWritersOnce, PLATFORM_FEE_INCIDENT_TYPE } from '../../sr
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 import { listAllMemoryPages } from '../../src/storage/memory-pages.js';
-import { resetOperatorFeeCache } from '../../src/services/marketplace-fee.js';
+import { resetOperatorFeeCache } from '../../src/services/morsel/marketplace-fee.js';
 
 const NODE = 'fee-writers-node';
 const config = { nodeId: NODE, baseUrl: 'https://node.test' } as unknown as AimeatConfig;

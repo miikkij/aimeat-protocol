@@ -20,7 +20,7 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';
-import { createTrackedResponse, reconcileTrackedResponses, getTrackedResponse } from '../../src/services/tracked-response.js';
+import { createTrackedResponse, reconcileTrackedResponses, getTrackedResponse } from '../../src/services/message/tracked-response.js';
 import { sendDirectMessage, type SendMessageResult } from '../../src/services/message/send.js';
 import type { DirectMessageRecord } from '../../src/storage/interface.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';

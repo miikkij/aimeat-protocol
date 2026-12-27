@@ -64,7 +64,7 @@
  *   v1.2.0 — 2026-08-15 — Two organism-ownership tools: the operator's read of who holds an
  *     organism, and the break-glass that installs an owner on one whose creator account is
  *     unreachable. Both call services/organism-ownership.ts, the same function the HTTP door calls.
- *   v1.1.0 — 2026-08-11 — aimeat_admin_mint calls services/morsel.ts mintMorsels, the same function
+ *   v1.1.0 — 2026-08-11 — aimeat_admin_mint calls services/morsel/morsel.ts mintMorsels, the same function
  *     POST /v1/admin/mint calls. The two copies computed the daily cap, credited the balance and
  *     wrote the ledger row separately, and had already drifted apart on what they told the live
  *     wallet stream. (August 2026 audit step 8.)
@@ -81,7 +81,7 @@ import { provenanceOf } from '../services/config/provenance.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { toolError } from './tool-error.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { mintMorsels, morselsInCirculation } from '../services/morsel.js';
+import { mintMorsels, morselsInCirculation } from '../services/morsel/morsel.js';
 import { nodeActivity } from '../services/node-admin/activity.js';
 import { repairOrganismOwnership } from '../services/organism/ownership.js';
 import { organismOwnershipView } from '../services/node-admin/organism-ownership-view.js';
@@ -286,7 +286,7 @@ export function registerCoreAdminTools(
         },
         async ({ gaii, amount }) => {
             if (!(await isOperator())) return notOperator;
-            // ONE implementation (services/morsel.ts mintMorsels). This tool carried its own copy of
+            // ONE implementation (services/morsel/morsel.ts mintMorsels). This tool carried its own copy of
             // the cap arithmetic, the credit and the ledger row, which is a second answer to "how
             // much has been minted today" sitting next to the HTTP one.
             const minted = await mintMorsels({ storage, config }, agentGaii, gaii, amount);

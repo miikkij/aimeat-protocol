@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A memory-backed record space of a workspace whose manifest object type names
  *   extensions (`objectTypes[].extensions`, as installer/name) takes the write of a caller that is
- *   not a person only through one of those extensions (services/fenced-space.ts). Ruled by the
+ *   not a person only through one of those extensions (services/place/fenced-space.ts). Ruled by the
  *   developer on 2026-10-13: "sovelluksen tietuetila ottaa agentin kirjoituksen vain sovelluksen
  *   oman laajennuksen kautta".
  *
@@ -130,7 +130,7 @@ const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
  */
 const AGENT_SCOPES = ['memory:read', 'memory:write', 'memory:delete', 'memory:purge', 'storage:read', 'storage:write',
     'organism:read', 'organism:write', 'ext:invoke', 'catalogue:read', 'agent:read'];
-/** The permission that lets an agent write a fenced space directly (services/fenced-space.ts). */
+/** The permission that lets an agent write a fenced space directly (services/place/fenced-space.ts). */
 const DIRECT = 'organism:direct';
 
 /** An owner account on the test node, signed in. */
@@ -191,7 +191,7 @@ const WS = 'fenced';
 const NS = 'app.decisions';       // fenced: names EXT
 const NS_OPEN = 'shared.notes';   // names no extension
 const NS_BROKEN = 'app.broken';   // fenced: its one entry is not installer/name
-/** The sentence every refusal of the rule carries (services/fenced-space.ts). */
+/** The sentence every refusal of the rule carries (services/place/fenced-space.ts). */
 const RULE = "only through the app's own tool";
 
 const SCRIPTS = {

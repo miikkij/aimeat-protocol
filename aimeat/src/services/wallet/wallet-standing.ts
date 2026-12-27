@@ -15,7 +15,7 @@
  *   the broad domain tags drop it.
  *
  *   `available` IS THE BALANCE. The escrow leaves the balance when it is taken (holdEscrow in
- *   services/morsel.ts debits it), so `in_escrow` is beside the balance and not inside it. Every
+ *   services/morsel/morsel.ts debits it), so `in_escrow` is beside the balance and not inside it. Every
  *   surface subtracted it a second time: an account with 100 that put 30 in escrow read a balance of 70
  *   and 40 available, and was told so by an AI, while the node let it use 70.
  * @structure WalletStanding · walletStanding(storage, ownerName)
@@ -26,7 +26,7 @@
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, phase B, B3).
  */
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
-import { calculateEscrowMany } from '../morsel.js';
+import { calculateEscrowMany } from '../morsel/morsel.js';
 import { cached, TTL } from '../cache.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 

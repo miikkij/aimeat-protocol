@@ -6,7 +6,7 @@
  *   holds (services/connect-tunnel/cross-process.ts; secaudit2026nov08 round 14,
  *   connect-tunnel-revocation.ts:revoke-process-local-while-bus-delivers-cross-process). The manager
  *   here is process B: it holds the agent's socket, and the decision arrives as an event of another
- *   process (emitRemote), the way services/bus-relay.ts tells it. Covered: agent rekeyed, deleted and
+ *   process (emitRemote), the way services/process/bus-relay.ts tells it. Covered: agent rekeyed, deleted and
  *   moved, account deactivated, token revoked (by its id), agent stopped and started, a permission
  *   change. After a revocation, a delivery for the agent that arrives from the other process is not
  *   pushed. The manager's own decisions go out on the channel and are not applied twice here; a

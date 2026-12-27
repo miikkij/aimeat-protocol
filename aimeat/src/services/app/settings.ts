@@ -68,7 +68,7 @@ import { announceAppBecamePublic } from './announce.js';
 import { closeLayoutWithApp } from '../app-ui/closed-record.js';
 import { closeMapWithApp } from '../data-map/data-map-store.js';
 import { appDataMapId } from './app-ref.js';
-import { classifyContainerAfterWrite } from '../classify-on-write.js';
+import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { appTarget } from '../classification/containers.js';
 
 /** How an app presents itself: a rung that stops at `presentation` may write these. */

@@ -44,7 +44,7 @@ import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
 import { emitChange } from '../../event-bus.js';
 import { watchSignal } from '../../usage-watch/watch.js';
-import { disputedAmount, takeBackFromProvider } from '../../morsel.js';
+import { disputedAmount, takeBackFromProvider } from '../../morsel/morsel.js';
 import { ACTIVE_DISPUTE, appendAuditEntry, canonicalJson, resolveDisputeOnce } from '../../disputes/audit.js';
 import { escalateDispute, refusalOf, writeCounter, writeOffer, writeRedelivery, writeRejection, type StatementResult } from '../../disputes/statements.js';
 import { tellProvider } from '../../disputes/notices.js';

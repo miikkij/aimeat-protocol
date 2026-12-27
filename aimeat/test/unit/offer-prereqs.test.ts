@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { evaluatePrereqs, offerHasPrereqs, type OfferDepResolver } from '../../src/services/offer-prereqs.js';
+import { evaluatePrereqs, offerHasPrereqs, type OfferDepResolver } from '../../src/services/workflow/offer-prereqs.js';
 import { globToRegExp, type SignalEvalCtx, type MemoryValue } from '../../src/services/workflow/signal-eval.js';
 import type { Offer } from '../../src/models/offer-schemas.js';
 

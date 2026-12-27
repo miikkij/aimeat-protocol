@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The sync to the peers slows down when it must and starts again when the cause is gone
- *   (services/sync-health.ts, services/sync-scheduler.ts, services/memory/replication.ts; security
+ *   (services/federation-sync/internal/sync-health.ts, services/federation-sync/sync-scheduler.ts, services/memory/replication.ts; security
  *   review portion 46):
  *   1. A long queue is pruned and drained by the scheduled round, and the ordinary sync follows.
  *   2. A peer that fails is held back alone: the others get their rows, and it gets its own when it is back.
@@ -41,10 +41,10 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { drainSyncQueue, startSyncScheduler } from '../../src/services/sync-scheduler.js';
-import { computePeerPriorities, getSyncHealthMetrics } from '../../src/services/sync-health.js';
+import { drainSyncQueue, startSyncScheduler } from '../../src/services/federation-sync/sync-scheduler.js';
+import { computePeerPriorities, getSyncHealthMetrics } from '../../src/services/federation-sync/internal/sync-health.js';
 import { enqueueMemoryReplication, replicateMemoryToAllPeers } from '../../src/services/memory/replication.js';
-import { getPeerSyncState } from '../../src/services/catalogue-sync.js';
+import { getPeerSyncState } from '../../src/services/federation-sync/catalogue-sync.js';
 
 const NODE = 'aimeat-throttle-self';
 const ALICE = `alice@${NODE}`;

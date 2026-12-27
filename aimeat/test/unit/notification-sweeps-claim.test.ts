@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, GHIIRecord } from '../../src/storage/interface.js';
-import type { PushService } from '../../src/services/push.js';
+import type { PushService } from '../../src/services/notifications/push.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { sweepNotificationDigests, sweepHeldPushes } from '../../src/services/notifications/sweeps.js';

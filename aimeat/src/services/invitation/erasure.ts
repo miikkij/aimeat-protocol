@@ -9,7 +9,7 @@
  *   is deleted with the address it was sent to, and a waiting named invitation is deleted, because the
  *   waiting row is the invitation. The people a named invitation was for are told, as when an admin
  *   withdraws one. A provisioned-code key is not here: its account exists already, and the organism's
- *   owners hold the key (services/key-credentials.ts).
+ *   owners hold the key (services/owner/key-credentials.ts).
  *
  *   The accept asks the same thing on its own (services/invitation/standing.ts), so an invitation this
  *   step missed does not open either.

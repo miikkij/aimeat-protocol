@@ -35,7 +35,7 @@
  *     (ed25519PublicKeyProblem); keys already stored stay as they are (audit 2026-11 L056).
  *   2026-11-04 — A heartbeat tells the `federation` change only for a known peer whose signature and
  *     single use passed: an unknown sender or a refused one changed nothing, and with the event bus
- *     between processes (services/bus-relay.ts) every such event makes each process read the peers
+ *     between processes (services/process/bus-relay.ts) every such event makes each process read the peers
  *     again (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  *   2026-11-04 — The single use of a signed heartbeat or presence message is spent in the node's storage (signedMessageRefusalOnNode), so another process refuses a replay too (codebase analysis 2026-11-03, HA stage 2).
  *   v1.14.0 — 2026-10-31 — A peer's settlement ceiling: settlement_ceiling on GET /peers, on PUT
@@ -99,11 +99,11 @@ import { verify, ed25519PublicKeyProblem } from '../../auth/keypair.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../../services/signed-node-request.js';
 import { emitChange } from '../../services/event-bus.js';
 import { performKeyExchange } from '../../services/federation/helpers.js';
-import { presence, presenceSignString, type PresenceUpdate } from '../../services/presence.js';
+import { presence, presenceSignString, type PresenceUpdate } from '../../services/contact/presence.js';
 import { deriveTierFlags, coerceTier, clampFlagsToTier, isHomePeer } from '../../services/federation/tiers.js';
 import { gatePeer, selfNodeIdMessage } from '../../services/federation/peer-gate.js';
-import { readPolicyOrNull, evaluatePromotion } from '../../services/network-policy.js';
-import { parsePeerRelayClaim, setPeerRelayClaim, peerRelayClaimView } from '../../services/relay-claim-policy.js';
+import { readPolicyOrNull, evaluatePromotion } from '../../services/federation/network-policy.js';
+import { parsePeerRelayClaim, setPeerRelayClaim, peerRelayClaimView } from '../../services/federation/relay-claim-policy.js';
 import {
     parseSettlementCeiling, peerSettlementCeiling, setPeerSettlementCeiling, writePeerSettlementCeiling, type SettlementCeilingSetting,
 } from '../../services/settlement-ceiling.js';
@@ -112,7 +112,7 @@ import { describePeerOrigins } from '../../services/peer/origin-view.js';
 import { pendingRegistrationView } from '../../services/peer/origin.js';
 import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { forgetPublic } from '../../utils/public-origin.js';
-import { sweepExpiredPeeringRequests } from '../../services/peering-request-expiry.js';
+import { sweepExpiredPeeringRequests } from '../../services/peer/peering-request-expiry.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
 import { noteSupportUpstreamChoice } from '../../services/federation/support-upstream.js';
@@ -682,7 +682,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
 
     // PUT /v1/federation/peers/:nodeId/relay-claim — keep one peer on its own answer to
     // federation.relay_claim (operator only). The door aimeat_admin_federation_relay_claim_set calls,
-    // so an operator's AI can do it too; services/relay-claim-policy.ts does the work for both.
+    // so an operator's AI can do it too; services/federation/relay-claim-policy.ts does the work for both.
     router.put('/v1/federation/peers/:nodeId/relay-claim', requireAuth(), requireOperator(storage), async (req, res) => {
         const out = await setPeerRelayClaim(storage, peers, req.params.nodeId as string, req.body?.relay_claim);
         if (!out.ok) {

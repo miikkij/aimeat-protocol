@@ -21,7 +21,7 @@
  * @usage import { archiveTarget, unarchiveTarget, isKeyArchived } from '../services/archive.js';
  * @version-history
  *   2026-12-26 — An organism archived or brought back refreshes the people and organism directory
- *     (services/directory.ts; security review portion 63, F-b578c66600).
+ *     (services/catalogue/directory.ts; security review portion 63, F-b578c66600).
  *   2026-12-25 — ownersUnder names every principal, also when another writer changes a row between two
  *     pages (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — archivedRecords: which records are archived, whoever holds the copies, for every write of
@@ -36,7 +36,7 @@
  *     limits organism-archive-op.ts asks before the flip (secaudit2026nov08 round 14).
  *   v1.2.0 — 2026-10-13 — archiveRecordsBatchOp takes one more refusal for the keys it would archive
  *     and asks it before the first record is archived. The extension sandbox passes the fenced-space
- *     rule (services/fenced-space.ts): a record space that names extensions takes an agent's archive
+ *     rule (services/place/fenced-space.ts): a record space that names extensions takes an agent's archive
  *     only through one of them.
  *   v1.1.0 — 2026-10-09 — archiveRoleOf, which the archive route now asks, and archiveRecordsBatchOp,
  *     which ctx.workspace.archiveRecords runs: an extension keeps a space bounded by archiving what
@@ -48,7 +48,7 @@ import type { AimeatConfig } from '../config.js';
 import { archiveWithinCeiling } from './memory/ceilings.js';
 import { isSameOwner } from '../utils/gaii.js';
 import { CAS_ATTEMPTS } from './record-cas.js';
-import { notifyDirectoryChange } from './directory.js';
+import { notifyDirectoryChange } from './catalogue/directory.js';
 
 /** What level a target sits at. The level fixes the key prefix archived and the `archivedRoot` stamp. */
 export type ArchiveLevel = 'organism' | 'workspace' | 'space' | 'record';
@@ -309,7 +309,7 @@ export async function archiveRecordsBatchOp(
   /**
    * One more refusal for the record keys this call would archive, asked after every check below
    * and before the first record is archived. The extension sandbox passes the fenced-space rule
-   * here (services/fenced-space.ts), which needs the session's roles this function does not take.
+   * here (services/place/fenced-space.ts), which needs the session's roles this function does not take.
    */
   refusalForKeys?: (keys: string[]) => Promise<{ status: number; code: string; message: string } | null>,
 ): Promise<ArchiveBatchResult> {

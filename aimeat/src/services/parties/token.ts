@@ -7,7 +7,7 @@
  *   for programs that send `Authorization: Bearer` (DuckDB, pandas, an ETL job).
  *
  *   A PURPOSE TOKEN, NEVER A SESSION. It is signed with the node keys like services/share/token.ts and
- *   services/download-token.ts and carries `typ: 'party'`, which auth/jwt.ts verifyJWT refuses as a
+ *   services/stored-files/download-token.ts and carries `typ: 'party'`, which auth/jwt.ts verifyJWT refuses as a
  *   session (PURPOSE_CLAIMS). It is sent as `aimeat_party_<jwt>`: the prefix lets the global auth
  *   middleware recognise it without a signature check, leave req.auth unset, and answer 401 on every
  *   endpoint that does not take a party (auth/middleware.ts, PARTY_TOKEN_ROUTES in ./verify.ts).

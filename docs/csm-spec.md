@@ -6,7 +6,7 @@
 
 ## Current parser limits
 
-The [parser](../aimeat/src/services/csm-parser.ts) is the implementation authority.
+The [parser](../aimeat/src/services/csm/csm-parser.ts) is the implementation authority.
 A field limit can be written two ways, and both reach the compiled schema:
 the short `min` and `max`, which the parser maps to the keyword the field's
 type needs, or that JSON Schema keyword itself (`minLength`, `maxLength`,

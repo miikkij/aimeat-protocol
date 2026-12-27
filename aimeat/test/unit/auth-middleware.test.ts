@@ -61,7 +61,7 @@ function token(overrides: Partial<VerifiedToken> = {}): VerifiedToken {
 vi.mock('../../src/services/stats.js', () => ({
     getStats: () => null,
 }));
-vi.mock('../../src/services/prometheus.js', () => ({
+vi.mock('../../src/services/telemetry/prometheus.js', () => ({
     getPromMetrics: () => null,
 }));
 vi.mock('../../src/utils/logger.js', () => ({

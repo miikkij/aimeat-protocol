@@ -2,7 +2,7 @@
  * @file test/unit/outbox.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The stored outbox (services/outbox.ts) for webhook and mail retries. A delivery whose
+ * @description The stored outbox (services/webhook/outbox.ts) for webhook and mail retries. A delivery whose
  *   first attempt fails is kept in storage; a restart inside the retry window resumes it and it is
  *   delivered once; two processes sweeping at once send it once; a claim a live process holds is not
  *   taken; a delivery that succeeds the first time writes nothing; a stored mail is ciphertext only
@@ -17,7 +17,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import {
     deliverWithRetries, registerOutboxHandler, resumeOutbox, releaseOutbox, resetOutboxForTests, outboxOwner, OUTBOX_PREFIX,
-} from '../../src/services/outbox.js';
+} from '../../src/services/webhook/outbox.js';
 import { createMailSender, type MailPayload } from '../../src/services/email/outbox.js';
 
 const NODE = 'outbox-test-node';

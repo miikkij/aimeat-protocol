@@ -59,7 +59,7 @@ export interface RequestContext {
   /**
    * Set a header on this request's HTTP response, while it has not been sent. Lets a service that
    * accepts a deprecated form say so on the response without taking the Express response
-   * (services/deprecation.ts). Absent outside an HTTP request.
+   * (services/telemetry/deprecation.ts). Absent outside an HTTP request.
    */
   setHeader?: (name: string, value: string) => void;
   /** The request's life and its memo. Absent outside an HTTP request. */

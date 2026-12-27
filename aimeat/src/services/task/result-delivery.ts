@@ -47,7 +47,7 @@
  *     "**…**" and "*…" (c9's crew67 round); the email keeps the Markdown.
  *   v1.0.1 — 2026-11-02 — The heading's date in English is en-GB when the person set no region.
  *   v1.0.0 — 2026-11-02 — Initial. The agent's notify tool is taken out when a schedule asks for
- *     delivery (services/delivery-crew.ts).
+ *     delivery (services/crews/delivery-crew.ts).
  */
 import type { Storage, AgentTaskRecord, AgentTaskScope, MemoryRecord, ScheduledJobRecord } from '../../storage/interface.js';
 import { systemReader } from '../classification/reader.js';

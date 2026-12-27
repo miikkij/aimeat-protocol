@@ -21,9 +21,9 @@ apply to these runtime assets. Validate the compiled schema when changing a bund
 ## What's seeded at startup
 
 - The **manifest-format schema** (`organism.*.meta.manifest`, wildcard prefix) — every manifest
-  write is validated against it (`services/manifest-schema.ts`).
+  write is validated against it (`services/csm/manifest-schema.ts`).
 - Each bundle's object CSMs are registered **globally** (idempotent), so their compiled schemas are
-  fetchable through the existing CSM API (`services/template-bundles.ts`):
+  fetchable through the existing CSM API (`services/csm/template-bundles.ts`):
   - `GET /v1/csm/project-goal` → the CSM + `json_schema_key`
   - `GET /v1/memory/csm.project-goal/schema` → the compiled JSON Schema
 

@@ -21,7 +21,7 @@
  *   v1.0.0 — 2026-08-23 — Initial, with the contact tier.
  */
 import { describe, it, expect } from 'vitest';
-import { syncCatalogueToPeer } from '../../src/services/catalogue-sync.js';
+import { syncCatalogueToPeer } from '../../src/services/federation-sync/catalogue-sync.js';
 import { deriveTierFlags } from '../../src/services/federation/tiers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { AimeatConfig } from '../../src/config.js';

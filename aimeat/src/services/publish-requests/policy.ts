@@ -72,7 +72,7 @@ export function publishDecisionRefusal(
 }
 
 /**
- * Who may answer a request that makes nothing public (its `approval`, services/approval-standard.ts).
+ * Who may answer a request that makes nothing public (its `approval`, services/permission/approval-standard.ts).
  * The operators' question: an operator caller (the operator in person, or the operator's agent
  * holding operator:admin), never the one who asked. The owner's question: the owner in person; an
  * agent of the owner that did not ask it, which approves only while it holds `approve_scope` (an

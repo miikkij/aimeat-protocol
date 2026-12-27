@@ -267,7 +267,7 @@ const ACCOUNT_ERASED = 'counterparty-account-erased';
 /**
  * The account erasure of `ghii`: every agreement that names it as the counterparty's account keeps
  * the party (the operator's legal record) without the account, with a history line. The name is
- * released for reuse, and the next holder is not the counterparty (services/name-bound-grants-erasure.ts).
+ * released for reuse, and the next holder is not the counterparty (services/owner/internal/name-bound-grants-erasure.ts).
  * Every place that gives a right by the account name lets go of it: the agreement's own field, the terms
  * a sent version keeps, and Annex I of a version that is not signed yet, whose account signs for the
  * party (security review portion 52, F-f738d526f4). Annex I of a signed version stays as it was signed.

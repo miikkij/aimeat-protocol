@@ -58,7 +58,7 @@ import type { DeclaredProvenance } from '../ai/provenance.js';
 import { PITFALL_PACKAGE_ID } from '../appdev/kb.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { ownerScopeView } from '../owner/scope-read.js';
-import { hasWriteAsOwner } from '../write-target.js';
+import { hasWriteAsOwner } from '../record/write-target.js';
 import { serviceAsk } from '../permission-ask.js';
 import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountOf, ownerGhiiOf, isGEAI } from '../../utils/gaii.js';
@@ -126,7 +126,7 @@ type EntryRefusal = { ok: false; status: number; code: string; message: string }
  * its owner's copy before a sibling agent's, as the visibility rule shows it (ownerScopeView; a private
  * one only with memory:read-as-owner). A package the list showed answered "Package not found" here (C2,
  * security review 2026-12-13). Writing into the owner's package writes into the owner's records, which
- * asks memory:write-as-owner as every write into the owner's namespace does (services/write-target.ts);
+ * asks memory:write-as-owner as every write into the owner's namespace does (services/record/write-target.ts);
  * without it the answer names that permission. A sibling agent's package is that agent's to add to.
  */
 async function packageForEntry(

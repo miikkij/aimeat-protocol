@@ -17,7 +17,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { PUBLIC_CONTRACTS } from '../src/services/contract-docs.js';
+import { PUBLIC_CONTRACTS } from '../src/services/node-docs/contract-docs.js';
 import { assert, BASE, finish, test } from './helpers/harness.js';
 
 const SRC = join(import.meta.dirname, '../src');

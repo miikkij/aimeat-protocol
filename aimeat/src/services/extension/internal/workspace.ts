@@ -79,7 +79,7 @@
  *   v1.6.0 — 2026-10-13 — Every operation the capability makes (write, writeDoc, publish,
  *     publishRecords, deleteRecords, archiveRecords) carries the extension's marker,
  *     `installer/name`: a record space that names extensions takes an agent's write only through
- *     one of them (services/fenced-space.ts, ruled by the developer on 2026-10-13, after an agent
+ *     one of them (services/place/fenced-space.ts, ruled by the developer on 2026-10-13, after an agent
  *     wrote records into an app's spaces with the plain write tool, past the app's own tool).
  *   v1.5.0 — 2026-10-12 — deleteRecords puts the records in the bin and asks memory:delete of a token,
  *     as the batch route does now (ruling decision-4-0-0-siivouksen-23-avointa-p-t-st-suositusten-mukaan,
@@ -116,7 +116,7 @@ import {
 } from '../../workspace/tool-ops.js';
 import { buildRowCalls, type ExtensionWorkspaceRefusal } from './workspace-rows.js';
 import { archiveRecordsBatchOp } from '../../archive.js';
-import { extensionMarker, fencedSpaceRefusal } from '../../fenced-space.js';
+import { extensionMarker, fencedSpaceRefusal } from '../../place/fenced-space.js';
 import { emitChange, emitWorkspaceChange } from '../../event-bus.js';
 import { isNonHumanPrincipal } from '../../ai/provenance.js';
 import { capabilitiesOfRecord } from '../capability-declaration.js';
@@ -189,7 +189,7 @@ export function buildExtensionWorkspace(deps: ExtensionWorkspaceDeps): Extension
     const ops = { storage, config };
     // The marker of THIS extension, `installer/name`, on every operation the capability makes: a
     // record space that names extensions takes the write of a caller that is not a person only
-    // through one of them (services/fenced-space.ts). Built here from the installed record, never
+    // through one of them (services/place/fenced-space.ts). Built here from the installed record, never
     // from the action's input, and in the form the row service compares (row-service.ts
     // authorizeExtension). It opens nothing by itself: the caller's membership, grant and scopes
     // are asked exactly as before.

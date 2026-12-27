@@ -57,7 +57,7 @@ import { notify, type NotifyInput } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { declaredHostsFor, declaresHost, usesSecretsOf } from '../extension/secret-uses.js';
 import { listOwnerSecrets, purposeText, type SecretSummary } from '../owner/secrets.js';
-import { tellAsker, closeQuestion } from '../approval-standard.js';
+import { tellAsker, closeQuestion } from '../permission/approval-standard.js';
 import { ownerActRefusal } from '../agent/acts-for-owner.js';
 import { recordAgentAct } from '../agent/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
@@ -290,7 +290,7 @@ function ambiguousAnswer(secret: string, q: AnsweredQuestion): Refusal {
     };
 }
 
-/** Tell the one whose call asked how the owner answered (services/approval-standard.ts). */
+/** Tell the one whose call asked how the owner answered (services/permission/approval-standard.ts). */
 async function tellSecretAsker(
     config: AimeatConfig, storage: Storage, ownerGhii: string, secret: string,
     entry: SecretApproval | null, outcome: 'allowed' | 'declined', decidedBy: string,

@@ -63,7 +63,7 @@ import { dropAllHeld } from './relay-hold.js';
 import { ROLE_CALL_RE } from './role-calls.js';
 import { changesInWords, rulesPreview, type RoleChange, type RulesPreview } from './internal/rules-preview.js';
 import { PUBLISH_WITHOUT_DIGEST_REMOVED_IN } from '../../../config/federation.js';
-import { noteDeprecatedUse, removedFrom } from '../../deprecation.js';
+import { noteDeprecatedUse, removedFrom } from '../../telemetry/deprecation.js';
 
 /**
  * A published rules version reaches the hub's own links to its members: each gets the relation its

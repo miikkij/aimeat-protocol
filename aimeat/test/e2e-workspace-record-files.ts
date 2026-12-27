@@ -1,6 +1,6 @@
 /**
  * @file e2e-workspace-record-files.ts
- * @description E2E for services/record-files.ts: a file linked from a workspace record opens to that
+ * @description E2E for services/record/record-files.ts: a file linked from a workspace record opens to that
  *   workspace's members. An agent uploads a private file and links it in a record; once the record
  *   lands, a member with access reads the file over /v1/pub and somebody outside the workspace does
  *   not. Covered on the three code paths a record reaches a workspace by: the draft write

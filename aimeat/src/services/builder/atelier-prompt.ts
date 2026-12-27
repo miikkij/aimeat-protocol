@@ -251,7 +251,7 @@ import { ATELIER_STRUCTURE_STEP } from './internal/structure-step.js';
 import { ATELIER_REVIEW_SECTION } from './internal/atelier-review.js';
 import { ornamentsPromptPart } from '../../data/atelier-ornaments.js';
 import { KIT_PROMPT_PARAGRAPH } from '../design-book/kit.js';
-import { MODEL_QUALITY_ADVICE } from '../model-recommendation.js';
+import { MODEL_QUALITY_ADVICE } from '../ai/model-recommendation.js';
 import { atelierPasteDelivery } from './atelier-platform.js';
 import { ATELIER_AI_PATH_SECTION } from './internal/atelier-ai-path.js';
 import { ATELIER_SCREENS_SECTION } from './internal/atelier-screens.js';

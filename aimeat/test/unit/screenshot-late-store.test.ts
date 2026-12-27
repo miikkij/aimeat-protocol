@@ -16,7 +16,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { captureAppScreenshot, runScreenshotCapturePass, type HeadlessBrowser } from '../../src/services/screenshot-capture.js';
+import { captureAppScreenshot, runScreenshotCapturePass, type HeadlessBrowser } from '../../src/services/headless/screenshot-capture.js';
 
 const NODE = 'late-picture-test';
 const GHII = `alice@${NODE}`;

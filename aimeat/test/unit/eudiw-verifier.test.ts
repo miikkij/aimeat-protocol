@@ -9,11 +9,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
-import { createEudiwService } from '../../src/services/eudiw.js';
-import type { EudiwService } from '../../src/services/eudiw.js';
+import { createEudiwService } from '../../src/services/credentials/eudiw.js';
+import type { EudiwService } from '../../src/services/credentials/eudiw.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, TrustedIssuerRecord } from '../../src/storage/interface.js';
-import { createSdJwtVerifier } from '../../src/services/sd-jwt.js';
+import { createSdJwtVerifier } from '../../src/services/credentials/sd-jwt.js';
 import { generateTestKeyPair, createTestSdJwt, type TestKeyPair } from '../helpers/test-sd-jwt.js';
 
 // ── Helpers ──────────────────────────────────────────────────

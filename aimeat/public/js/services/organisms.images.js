@@ -113,7 +113,7 @@ export async function setImageVisibility(key, visibility) {
 const KEY_AFTER = /^\/v1\/(?:storage|pub\/[^/]+)\/(?=[^?#])/;
 const storageImages = { open: /** @type {const} */ ('!['), noSpace: true, accept: (_alt, address) => KEY_AFTER.test(address) };
 
-/** The object key an address names, as the server reads it (services/doc-images.ts): a query or a fragment
+/** The object key an address names, as the server reads it (services/record/doc-images.ts): a query or a fragment
  *  is no part of it, and a part whose percent sign does not decode keeps its text. */
 function keyOf(address) {
   return address.replace(KEY_AFTER, '').split(/[?#]/)[0].split('/').map((part) => {

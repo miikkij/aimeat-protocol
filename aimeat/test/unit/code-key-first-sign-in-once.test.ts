@@ -8,7 +8,7 @@
  *   stayed: the person could hold the one that no longer opens the account. A cancel at that moment
  *   erased an account whose holder had been given a password. The sign-in now takes the key in one
  *   conditional write before it makes the password, and the cancel takes it with the same condition
- *   (services/key-credentials.ts takeCodeKey, withdrawCodeKey). The use kept: one sign-in gets the
+ *   (services/owner/key-credentials.ts takeCodeKey, withdrawCodeKey). The use kept: one sign-in gets the
  *   details as before, the invitation stays pending, and a cancel before any sign-in works. On SQLite
  *   and, when DATABASE_URL is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/code-key-first-sign-in-once.test.ts
@@ -26,9 +26,9 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, holdFirst, type TestStorage } from './erasure-test-kit.js';
-import * as keyCredentials from '../../src/services/key-credentials.js';
-import { issueFirstLoginKeyCredentials, owePendingKeyCredentials } from '../../src/services/key-credentials.js';
-import { verifyPassword } from '../../src/services/password.js';
+import * as keyCredentials from '../../src/services/owner/key-credentials.js';
+import { issueFirstLoginKeyCredentials, owePendingKeyCredentials } from '../../src/services/owner/key-credentials.js';
+import { verifyPassword } from '../../src/services/sign-in/password.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('code-key-first-sign-in-once');

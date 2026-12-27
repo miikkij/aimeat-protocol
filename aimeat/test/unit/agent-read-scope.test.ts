@@ -43,7 +43,7 @@ import { agentsV2Router } from '../../src/routes/agents-v2.js';
 import { requiredScopesForTool, scopeAllowsTool } from '../../src/tool-catalog/scopes.js';
 import { APP_GRANTABLE_SCOPES } from '../../src/services/app/grant-vocabulary.js';
 import { SCOPE_DOMAINS } from '../../public/views/profile/agents/scope-model.js';
-import * as migration from '../../src/services/rest-scope-gates-migration.js';
+import * as migration from '../../src/services/scope/rest-scope-gates-migration.js';
 
 const AIMEAT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const NODE_ID = 'aimeat-agent-read-test';

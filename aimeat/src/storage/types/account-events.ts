@@ -31,7 +31,7 @@
  *     first start as 4.0.x (services/app-scope-allowance.ts).
  *   v1.9.0 — 2026-10-13 — scope_words_kept: the node's first start as 4.0.x gave the owner's existing
  *     agents and ecosystem apps the permission words 4.0.0 started to check, so they keep working
- *     (services/rest-scope-keep-working-migration.ts).
+ *     (services/app/rest-scope-keep-working-migration.ts).
  *   v1.8.0 — 2026-10-08 — app_fix_drafted: the fixing agent wrote a corrected draft of an app (AI
  *     visibility, layer D). The live app is unchanged until the owner publishes the draft.
  *   v1.7.0 — 2026-10-04 — agent_task_declined: an agent refused a task and said why.
@@ -75,7 +75,7 @@ export type AccountEventKind =
   // Agents
   | 'agent_connected'
   /** An existing agent was approved for a new device that did not prove it is the agent coming back
-   *  (services/device-return-proof.ts). `data.name`, `data.other_sessions_ended` ('yes' or 'no'). */
+   *  (services/sign-in/device-return-proof.ts). `data.name`, `data.other_sessions_ended` ('yes' or 'no'). */
   | 'agent_device_takeover'
   | 'agent_removed'
   | 'agent_task_done'

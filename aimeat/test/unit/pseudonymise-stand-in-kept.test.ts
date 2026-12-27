@@ -2,7 +2,7 @@
  * @file test/unit/pseudonymise-stand-in-kept.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A stand-in is not protected a second time (services/classification/pseudonymise.ts).
+ * @description A stand-in is not protected a second time (services/classification/internal/pseudonymise.ts).
  *   A stand-in's eight hex characters can all be digits and start with 0, which the Finnish phone
  *   rule reads as a phone number, so an email's stand-in became `[email-[phone-…]]`. The email rule
  *   runs before the phone rule, so this happened at random with the node's key, and a test of the
@@ -13,7 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { protectValue } from '../../src/services/classification/pseudonymise.js';
+import { protectValue } from '../../src/services/classification/internal/pseudonymise.js';
 
 describe('a stand-in that reads as a phone number', () => {
   const key = randomBytes(32);

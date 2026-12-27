@@ -35,7 +35,7 @@ import { readRuns, recordRun } from '../../../src/services/ai-functions/internal
 import { functionRegisterRows } from '../../../src/services/ai-functions/register-feed.js';
 import { invokeCapability } from '../../../src/services/capabilities/invoke.js';
 import { pastRuns } from '../../../src/services/workflow/internal/cost-save.js';
-import { readList } from '../../../src/services/open-items.js';
+import { readList } from '../../../src/services/goals/open-items.js';
 import { NOTIF_PREFIX } from '../../../src/services/notify.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';
 import type { AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';

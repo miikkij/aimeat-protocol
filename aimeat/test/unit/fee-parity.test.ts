@@ -21,7 +21,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { percentFee } from '../../src/commerce/money.js';
-import { commerceFeePercent } from '../../src/services/marketplace-fee.js';
+import { commerceFeePercent } from '../../src/services/morsel/marketplace-fee.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 const SRC = join(import.meta.dirname, '..', '..', 'src');

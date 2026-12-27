@@ -31,7 +31,7 @@ import { AgentTaskRequestChangesSchema } from '../../models/agent-task-schemas.j
 import { autoStartEvent, decideTaskStart, mayMoveFrom, resolveAutoActivation, taskWakeId } from '../agent/task-rules.js';
 import { recordAgentAct, type AgentActName } from '../agent/act-feed.js';
 import { pushAgentMessage } from '../agent/message-push.js';
-import { recordTaskStarted } from '../activity-recorder.js';
+import { recordTaskStarted } from '../activity/activity-recorder.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';

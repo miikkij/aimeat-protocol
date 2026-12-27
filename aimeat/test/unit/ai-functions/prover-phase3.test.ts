@@ -5,7 +5,7 @@
  * @description change-prover run on AI functions phase 3, on real storage (SQLite in memory, and
  *   PostgreSQL with DATABASE_URL):
  *   1. A grant names a person by `name@node`; an erased name is released for reuse (decision
- *      2026-08-10, services/account/instance.ts, services/name-bound-grants-erasure.ts). The next
+ *      2026-08-10, services/account/instance.ts, services/owner/internal/name-bound-grants-erasure.ts). The next
  *      holder of the name does not reach the function through the erased person's grant.
  *   2. Deleting a function leaves no quota record of it (aifn-quota.<name>.<period>), so a function
  *      made again under the same name starts with no runs counted.

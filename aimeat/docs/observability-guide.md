@@ -44,7 +44,7 @@ GET /v1/metrics
 Authorization: Bearer <token>   # if access != public
 ```
 
-The node's own metrics, as registered in `src/services/prometheus.ts` (all with the `aimeat_` prefix):
+The node's own metrics, as registered in `src/services/telemetry/prometheus.ts` (all with the `aimeat_` prefix):
 
 | Metric | Type | Description |
 |--------|------|-------------|

@@ -17,7 +17,7 @@ import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { readerFor } from '../../src/services/classification/reader.js';
-import { librarianSearch } from '../../src/services/librarian.js';
+import { librarianSearch } from '../../src/services/discovery/librarian.js';
 
 const NODE = 'aimeat-local-001-dev';
 const BOB = `bob@${NODE}`;

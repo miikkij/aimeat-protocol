@@ -45,7 +45,7 @@
  *   2026-10-15 — The expiry sweep on a new conversation is gone: the scheduled job
  *     core:intake-thread-retention deletes by date, whatever state the form is in, and the
  *     forget route deletes through the same service (feature-list audit #64).
- *   v1.1.0 — 2026-10-13 — A turn asks the fenced-space rule (services/fenced-space.ts) for the
+ *   v1.1.0 — 2026-10-13 — A turn asks the fenced-space rule (services/place/fenced-space.ts) for the
  *     identity the form stores, before anything is written: a form stored under an agent's identity
  *     writes nothing into a record space that names extensions (ruled by the developer on 2026-10-13).
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, P4:
@@ -59,7 +59,7 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { readPublishSpace } from '../../services/workspace/write-items.js';
 import { readThreadForm as readThreadFormOf, latestThreadRecord, type ThreadForm } from '../../services/intake/visitor-thread.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
-import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/fenced-space.js';
+import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/place/fenced-space.js';
 import { formWriterOf } from '../../services/intake/form-writer.js';
 import { takeDailySlot } from '../../services/intake/daily-count.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -134,7 +134,7 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
         const undeclared = (await readPublishSpace(storage, org, ws, namespace, { audience: 'public' })).refusal;
         if (undeclared) { res.status(undeclared.status).json(error(config.nodeId, undeclared.code, undeclared.message, undeclared.status, undeclared.details)); return; }
         // The turn and its signal are written as the identity the form stores, so the fenced-space
-        // rule is asked for that identity (services/fenced-space.ts), as the ordinary submit asks it.
+        // rule is asked for that identity (services/place/fenced-space.ts), as the ordinary submit asks it.
         const fenced = await fencedFormRefusal({ storage, config }, publisher, undefined, org, ws, namespace);
         // In words that name neither the space nor the extension, as the ordinary submit answers.
         if (fenced) { refuse(res, fenced.status, fenced.code, FENCED_FORM_PUBLIC_MESSAGE); return; }

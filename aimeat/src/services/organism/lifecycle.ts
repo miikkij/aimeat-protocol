@@ -34,7 +34,7 @@
  * @version-history
  *   2026-12-26 — A location has a size: each place name at most a name's length and the whole at most 1000
  *     characters, for a new or grown value (security review portion 78).
- *   2026-12-26 — A create, an update and a delete refresh the directory (services/directory.ts), and a
+ *   2026-12-26 — A create, an update and a delete refresh the directory (services/catalogue/directory.ts), and a
  *     location's city, area and country are text (security review portion 63, F-b578c66600, F-32d4d91399).
  *   2026-12-26 — An organism has at most 50 interests, on create and update (security review U8, F-882020c832);
  *     a longer stored list may come back when it does not grow, and an import keeps it (`restoredInterests`).
@@ -118,7 +118,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord } from '../../storage/interface.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { emitChange } from '../event-bus.js';
-import { notifyDirectoryChange } from '../directory.js';
+import { notifyDirectoryChange } from '../catalogue/directory.js';
 import { recordPublicActivity } from '../public-activity.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
@@ -139,12 +139,12 @@ import { organismNamespace } from '../place/own-namespace.js';
 import { joinAppsUpdate } from './operations/app-join.js';
 import { parseAgentPolicyInput, setOrganismAgentPolicy } from '../place/agent-policy-set.js';
 import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
 import { organismVisibilityDefault } from '../content-defaults.js';
 import { organismBoardVisibility, followOrganismVisibility } from './internal/board.js';
-import { classifyContainerAfterWrite } from '../classify-on-write.js';
+import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { organismTarget } from '../classification/containers.js';
 import { audienceCapOf, audienceOfOrganism, capByOf, capRefusalOf } from '../classification/audience-cap.js';
 import { detachMcpServer } from '../mcp-client/registry-settings.js';
@@ -262,7 +262,7 @@ export interface CreateOrganismInput {
   publishGate?: PublishGateInput;
 }
 
-/** May this caller make the organism public, asked before the first write (services/publish-gate.ts). */
+/** May this caller make the organism public, asked before the first write (services/publishing/publish-gate.ts). */
 function organismPublishAsk(
   deps: OrganismDeps, gate: PublishGateInput | undefined, from: string | undefined, to: string | undefined,
 ): Extract<PublishAsk, { kind: 'ask' | 'refused' }> | null {

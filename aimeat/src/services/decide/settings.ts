@@ -47,7 +47,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { encrypt, getEncryptionKey } from '../encryption.js';
-import { updatePrivateRecord, upsertPrivateRecord } from '../private-record.js';
+import { updatePrivateRecord, upsertPrivateRecord } from '../record/private-record.js';
 import { emitChange } from '../event-bus.js';
 import { PII_CLASSES, type PiiClass } from './scrub.js';
 import { DecideError } from './errors.js';

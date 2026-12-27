@@ -35,8 +35,8 @@ const ALICE = `alice@${NODE}`;
 const BOT = `bot#${ALICE}`;
 let storage: SqliteStorage;
 let stop: (() => void) | null = null;
-let sync: typeof import('../../src/services/sync-scheduler.js');
-let health: typeof import('../../src/services/sync-health.js');
+let sync: typeof import('../../src/services/federation-sync/sync-scheduler.js');
+let health: typeof import('../../src/services/federation-sync/internal/sync-health.js');
 let memory: typeof import('../../src/services/memory/replication.js');
 
 const config = (over: Partial<AimeatConfig> = {}): AimeatConfig => ({
@@ -57,8 +57,8 @@ const round = async (ms = 60_000) => { await vi.advanceTimersByTimeAsync(ms); fo
 beforeEach(async () => {
   // What the sync remembers of its sends lives in its modules: each test starts with none.
   vi.resetModules();
-  sync = await import('../../src/services/sync-scheduler.js');
-  health = await import('../../src/services/sync-health.js');
+  sync = await import('../../src/services/federation-sync/sync-scheduler.js');
+  health = await import('../../src/services/federation-sync/internal/sync-health.js');
   memory = await import('../../src/services/memory/replication.js');
   net.sent = []; net.answers = {};
   storage = new SqliteStorage(':memory:');

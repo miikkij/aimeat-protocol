@@ -116,7 +116,7 @@
  *     (appSeoListable, TARGET-089 Y2).
  *   2026-10-31 — A new version keeps the owner's `screenshotPublic` (secaudit2026oct31w2 round 10, W2-12).
  *   2026-10-27 — A version published through an app's grant also names that app (`publishedByApp`), and the owner hears of it when the app is another author's (services/app-published-by-app.ts; secaudit2026oct26).
- *   2026-10-25 — Every version's manifest names who published it (`publishedBy`), so the owner's own app asks the owner before a version another account published gets a permission the owner's grant lacks (services/own-app-consent.ts; secaudit2026oct22).
+ *   2026-10-25 — Every version's manifest names who published it (`publishedBy`), so the owner's own app asks the owner before a version another account published gets a permission the owner's grant lacks (services/app/own-app-consent.ts; secaudit2026oct22).
  *   2026-10-25 — The aimeat-intake declaration is read from the bytes (services/app-intake-forms.ts): a form the publisher does not manage refuses the publish, a form the code calls undeclared is a warning, and the forms go on the manifest. A new version of an app open to the internet is handed to services/internet-opening/. The input types (RequestedManifest, PublishAppInput, PublishAppRefusal) moved unchanged to app-publish-types.ts (line limit) and are re-exported.
  *   2026-10-22 — The delegated-settings check moved unchanged to app-publish-delegate.ts (line limit), which also refuses a developer of another account without the full right who adds the ?format=md declaration or changes which extension action it names (secaudit 2026-10, r54).
  *   2026-10-19 — A display version the caller states is refused when it breaks the one rule (services/app-display-version.ts); a carried one is not re-judged (wish-the-app-draft-tools-can-set-the-display-version).
@@ -196,7 +196,7 @@
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 8 step 0a. Extracted from routes/apps/publish.ts,
  *     routes/upload.ts and routes/apps/drafts.ts, which each held a partial copy of it.
  */
-import { classifyContainerAfterWrite } from '../classify-on-write.js';
+import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { appTarget } from '../classification/containers.js';
 import { accountOf } from './members.js';
 import { effectiveDevLevel, mayAct, isSharedApp } from './dev-grant.js';
@@ -242,7 +242,7 @@ import { closeLayoutWithApp } from '../app-ui/closed-record.js';
 import { publishModelTools } from '../app-model-tools/store.js';
 import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
-import { parseAppScopes } from '../protected-resource.js';
+import { parseAppScopes } from '../subdomain/protected-resource.js';
 import type { DataMap, DataMapStamp } from '../data-map/data-map-types.js';
 import { gridTrackFindings, lintAppHtmlForMobile } from '../../utils/app-mobile-lint.js';
 import { invalidateProtectionCache } from '../../utils/app-protect.js';
@@ -559,7 +559,7 @@ export async function publishApp(
     tags: requested.tags ?? prev?.tags ?? [],
     authorDisplay: ownerName,
     usesCortex: requested.usesCortex ?? prev?.usesCortex ?? [],
-    // Who published this version, never carried forward (services/own-app-consent.ts).
+    // Who published this version, never carried forward (services/app/own-app-consent.ts).
     publishedBy: callerGaii,
     // The app whose grant published it, beside the owner it acts for (services/app/published-by-app.ts).
     ...(input.publishingApp ? { publishedByApp: input.publishingApp } : {}),

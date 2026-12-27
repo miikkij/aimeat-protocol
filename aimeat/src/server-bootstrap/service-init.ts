@@ -71,7 +71,7 @@
  *   2026-11-04 — The event bus between the node's processes starts last (./bus-relay-start.ts), and a stored peer row becomes the in-memory peer through services/federation-peer-reload.ts peerInfoFromRow, moved there unchanged (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  *   2026-11-04 — setupAnonymousIdentity moved unchanged to ./anonymous-identity.ts (800-line limit after the HA stage 1 merge).
  *   2026-11-04 — createEmailService gets storage, so mail retries go through the stored outbox (codebase analysis 2026-11-03, HA 1.5).
- *   2026-11-04 — The maintenance state is services/maintenance-cache.ts: re-read from storage, so a CLI stop reaches the running node (codebase analysis 2026-11-03, item A8). The boot seeding runs under the boot lock (./boot-seed-lock.ts; HA stage 1).
+ *   2026-11-04 — The maintenance state is services/node/maintenance-cache.ts: re-read from storage, so a CLI stop reaches the running node (codebase analysis 2026-11-03, item A8). The boot seeding runs under the boot lock (./boot-seed-lock.ts; HA stage 1).
  *   2026-11-01 — The schedule kinds handed to the Scheduler moved to ./schedule-kinds.ts, which adds dataproduct (plan doc-mvwxcas3dom3, D9.5).
  *   2026-10-29 — The peer registry is made with peerRegistry(config.nodeId), so gatePeer refuses this node's own id at every door (secaudit2026oct26 round 8c).
  *   2026-10-27 — A stored peer with this node's own id is not loaded into the peer registry, with a log line (secaudit2026oct26).
@@ -101,12 +101,12 @@
  *   2026-10-16 — Caught errors are logged with errorFields(err), so the line carries the message and the stack instead of {} (QA audit E1-04).
  *   v1.22.0 — 2026-10-13 — migrateRestScopeKeepWorkingOnce(), chained after migrateAgentReadGrantOnce: on the
  *     first start as 4.0.x, every word the 4.0.0 scope gates check goes to the agents and approved
- *     ecosystem apps that existed before the start (services/rest-scope-keep-working-migration.ts).
+ *     ecosystem apps that existed before the start (services/app/rest-scope-keep-working-migration.ts).
  *   v1.21.0 — 2026-10-12 — migrateAgentReadGrantOnce(), chained after migrateRestScopeGatesOnce: once per
  *     node, agent:read goes to every existing agent and approved ecosystem app.
  *   v1.20.0 — 2026-10-12 — migrateRestScopeGatesOnce(), chained after migrateToolScopeWordsOnce: once per
  *     node, the new word of the REST scope gates (packages:read) goes to every existing agent and
- *     approved ecosystem app (services/rest-scope-gates-migration.ts).
+ *     approved ecosystem app (services/scope/rest-scope-gates-migration.ts).
  *   v1.19.0 — 2026-10-09 — sealPlaintextTotpSecrets() and sealPlaintextConfigSecrets() at boot: TOTP
  *     secrets and secret Config rows stored in plain text are encrypted when the node has a key
  *     (secrets audit 2026-10-09, S4).
@@ -119,7 +119,7 @@
  *   v1.16.0 — 2026-10-08 — startPendingEnrolment(): a connector connecting gets the offer for its
  *     owner's approved agents that have no key yet (services/agent-pending-enrolment.ts).
  *   v1.15.0 — 2026-10-02 — migrateImplicitFreeModelOnce(): once per node, the free router a key-only
- *     save wrote as the owner's chat model is cleared (services/openrouter-settings-migration.ts).
+ *     save wrote as the owner's chat model is cleared (services/ai/openrouter-settings-migration.ts).
  *   v1.0.0 — pre-2026-06 — Initial service bootstrap extraction
  *   v1.1.0 — 2026-06-05 — Run storage.normalizeAppOwnerNames() at startup to
  *     reunite agent-published apps with the owner's "Published Apps".
@@ -133,14 +133,14 @@
  *     written before they were stored sealed (commerce/psp-secrets.ts).
  *   v1.15.0 — 2026-10-06 — migrateToolScopeWordsOnce(): once per node, agents approved before the
  *     2026-10-06 MCP tool scope words keep their workspace read and send-as-owner tools
- *     (services/tool-scope-words-migration.ts).
+ *     (services/scope/tool-scope-words-migration.ts).
  *   v1.14.0 — 2026-09-30 — migrateScopeVocabulary gets the node id: its agent half runs once per node
  *     and widens only agents approved before the words had names.
  *   v1.7.0 — 2026-09-25 — migrateOperatorAdminOnce(), chained after the scope vocabulary: once per
  *     node, the operator's full-access agents get operator:admin (services/operator-admin-migration.ts).
  *   v1.6.0 — 2026-09-26 — migrateMailReadConsent(): once per node, the owners whose apps held
  *     connections:use beside a mailbox this node can read get one notice with a button per app
- *     (services/mail-read-consent.ts).
+ *     (services/connections/mail-read-consent.ts).
  *   v1.5.0 — 2026-09-25 — A persisted peer comes back with its own relay-claim setting and its last
  *     claimed and unclaimed relay times.
  *   v1.8.2 — 2026-09-26 — normalizeAppOwnerNames gets this node's id and strips only its own suffix,
@@ -173,37 +173,37 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { loadMaintenanceCache, type MaintenanceCache } from '../services/maintenance-cache.js';
+import { loadMaintenanceCache, type MaintenanceCache } from '../services/node/maintenance-cache.js';
 import { holdBootLock } from './boot-seed-lock.js';
 import type { PeerInfo } from '../services/federation.js';
 import type { ServiceSummary } from '../utils/service-summary.js';
 import { setupAnonymousIdentity } from './anonymous-identity.js';
 import { registerVisitorPeers } from '../auth/visitor-peer.js';
 import { startHeartbeatJob, setOnPeerRecovery, peerRegistry } from '../services/federation.js';
-import { startScreenshotAutoCapture } from '../services/screenshot-capture.js';
-import { presence } from '../services/presence.js';
+import { startScreenshotAutoCapture } from '../services/headless/screenshot-capture.js';
+import { presence } from '../services/contact/presence.js';
 import { startFederationRounds } from './federation-rounds.js';
 import { performKeyExchange } from '../routes/federation.js';
-import { TunnelManager } from '../services/personal-tunnel.js';
+import { TunnelManager } from '../services/personal-node/personal-tunnel.js';
 import { ConnectTunnelManager } from '../services/connect-tunnel.js';
 import { startPendingEnrolment } from '../services/agent/pending-enrolment.js';
 import { startConnectorRegistry } from '../services/connector/registry.js';
-import { seedProfileSchemas } from '../services/profile-schemas.js';
+import { seedProfileSchemas } from '../services/schema-lock/profile-schemas.js';
 import { seedCsmTemplates } from '../services/csm/seed.js';
-import { seedManifestSchema } from '../services/manifest-schema.js';
-import { seedTemplateBundles } from '../services/template-bundles.js';
-import { seedKnowledgeTemplates } from '../services/knowledge.js';
+import { seedManifestSchema } from '../services/csm/manifest-schema.js';
+import { seedTemplateBundles } from '../services/csm/template-bundles.js';
+import { seedKnowledgeTemplates } from '../services/knowledge/knowledge.js';
 import { seedDesignBook } from '../services/design-book/lifecycle.js';
 import { noticeFailingComponents } from '../services/design-book/component-notice.js';
 import { seedSystemPrompts } from '../services/prompts/seeder.js';
 import { loadCatalog } from '../services/ai/catalog/store.js';
 import { seedBundledCortexes } from '../services/cortex/seeder.js';
-import { seedBuiltinExtensions } from '../services/builtin-extension-seeder.js';
+import { seedBuiltinExtensions } from '../services/extension/builtin-extension-seeder.js';
 import { seedExamplePackages } from '../services/packages/compose/package-seeder.js';
 import { migrateScopeVocabulary } from '../services/scope/vocabulary-migration.js';
-import { migrateMailReadConsent } from '../services/mail-read-consent.js';
+import { migrateMailReadConsent } from '../services/connections/mail-read-consent.js';
 import { migrateBasicAgentsTaskStartOnce, grantPurgeToAppGrantsOnce } from '../services/task/start-migrations.js';
-import { migrateImplicitFreeModelOnce } from '../services/openrouter-settings-migration.js';
+import { migrateImplicitFreeModelOnce } from '../services/ai/openrouter-settings-migration.js';
 import { runOnceOnlyKeepSteps } from './once-only-keep-steps.js';
 import { nameClosedSignInPeersOnce } from '../services/federation/signin-permission-step.js';
 import { flagOrphanPeerApprovalsOnce } from '../services/federation/orphan-approvals.js';
@@ -215,9 +215,9 @@ import { migrateOperatorAdminOnce } from '../services/operator/admin-migration.j
 import { migrateAppToolsKeysOnce } from '../services/app/tools-key.js';
 import { sealStoredPspRecords } from '../commerce/psp-secrets.js';
 import { seedBuiltinSkills } from '../services/skill/seeds.js';
-import { DirectoryService, registerDirectoryNotifier } from '../services/directory.js';
+import { DirectoryService, registerDirectoryNotifier } from '../services/catalogue/directory.js';
 import { RealtimeManager } from '../services/realtime/manager.js';
-import { MailboxNotificationService } from '../services/mailbox-notification.js';
+import { MailboxNotificationService } from '../services/personal-node/mailbox-notification.js';
 import { Scheduler } from '../services/scheduler.js';
 import { WorkflowEngine } from '../services/workflow/engine.js';
 import { setStepMemoryWrite } from '../services/workflow/step-write.js';
@@ -226,7 +226,7 @@ import { AiJobService } from '../services/ai-jobs/index.js';
 import { createEmailService } from '../services/email.js';
 import { provideNodeService } from '../services/node/context.js';
 import { useUsageLimits } from '../config/usage-limits.js';
-import { enqueueCatalogueSync } from '../services/catalogue-sync.js';
+import { enqueueCatalogueSync } from '../services/federation-sync/catalogue-sync.js';
 import { initializeNode } from '../auth/node-keys.js';
 import { logger } from '../utils/logger.js';
 import { claimedSweep } from '../services/process-lease.js';
@@ -243,7 +243,7 @@ import { sealStoredAgentSecrets } from '../services/agent/outbound-secrets.js';
 import { scheduleOwnerExports } from '../services/owner-export/runner.js';
 import { sweepHeldPushes, sweepNotificationDigests } from '../services/notifications/sweeps.js';
 import { getNotifyPushService } from '../services/notify.js';
-import { registerCoreHandlers } from '../services/core-jobs.js';
+import { registerCoreHandlers } from '../services/core-jobs/core-jobs.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
 import { refreshAppDomains } from '../services/app-domains/registry.js';
 import { startAgentStop } from '../services/agent/stop-drill.js';
@@ -254,7 +254,7 @@ import { runExtensionActionAsSystem } from '../services/extension/system-run.js'
 import { sealLegacyTransportSecrets } from '../services/mcp-client/transport-secrets.js';
 import { removeDeletedAgentsConnections, removeOrphanDelegations } from '../services/connections/agent-orphans.js';
 import { getEncryptionKey } from '../services/encryption.js';
-import { sealPlaintextTotpSecrets } from '../services/totp.js';
+import { sealPlaintextTotpSecrets } from '../services/sign-in/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { returnFiles, waitingFiles } from '../services/node-backup/files.js';
@@ -298,7 +298,7 @@ export async function initializeServices(
   // the tiers of this node's config, which a saved setting changes in place.
   useUsageLimits(config.rateLimits);
   // Maintenance mode: read at boot, set by the operator's switch, and re-read from storage so a stop
-  // the CLI or another process made reaches this one (services/maintenance-cache.ts).
+  // the CLI or another process made reaches this one (services/node/maintenance-cache.ts).
   const maintenance = await loadMaintenanceCache(storage);
 
   // Initialize node keys asynchronously
@@ -312,7 +312,7 @@ export async function initializeServices(
   }
 
   // Internal Scheduler System — centralized cron-based job scheduler
-  // With storage, a mail whose first attempt failed keeps its retries in the stored outbox (services/outbox.ts).
+  // With storage, a mail whose first attempt failed keeps its retries in the stored outbox (services/webhook/outbox.ts).
   // Each service goes into the node context (services/node/context.ts) as it is made, in this order.
   const emailService = createEmailService(config, storage);
   provideNodeService('email', emailService);
@@ -410,7 +410,7 @@ export async function initializeServices(
   await removeOrphanDelegations(storage, config.nodeId);
 
   // Secrets stored in plain text before 2026-10-09 are encrypted when the node has a key: TOTP
-  // secrets (services/totp.ts) and secret Config rows (services/config/at-rest-rows.ts). Each acts only
+  // secrets (services/sign-in/totp.ts) and secret Config rows (services/config/at-rest-rows.ts). Each acts only
   // on a value it can prove is plain, reads its rewrite back first, and never throws.
   await sealPlaintextTotpSecrets(storage, config);
   await sealPlaintextConfigSecrets(storage, config);
@@ -505,7 +505,7 @@ export async function initializeServices(
     .catch(err => logger.error('Failed to switch the basic agents to start on their own; the next boot tries again', { error: String(err) })));
   bootSeeds.track(grantPurgeToAppGrantsOnce(storage, config.nodeId)
     .catch(err => logger.error('Failed to give memory:purge to app grants; the next boot tries again', { error: String(err) })));
-  // The own-key model ruling of 2026-10-02 (services/openrouter-settings-migration.ts): the free
+  // The own-key model ruling of 2026-10-02 (services/ai/openrouter-settings-migration.ts): the free
   // router a key-only save wrote as the owner's model is cleared, so the node's default applies.
   bootSeeds.track(migrateImplicitFreeModelOnce(storage, config.nodeId)
     .catch(err => logger.error('Failed to clear the implicit free model from AI settings; the next boot tries again', { error: String(err) })));
@@ -553,7 +553,7 @@ export async function initializeServices(
 
   // Directory service — Phase 1.4 (indexes GHII profiles for local + thematic search)
   const directoryService = new DirectoryService(config, storage);
-  // The one refresh every write that changes who is listed calls (services/directory.ts). A
+  // The one refresh every write that changes who is listed calls (services/catalogue/directory.ts). A
   // federation consent granted, revoked or expired reaches the index through this, whichever door
   // or background job ran it; before, only the REST consent route passed a callback.
   registerDirectoryNotifier(() => directoryService.notifyChange());
@@ -843,7 +843,7 @@ export async function initializeServices(
   }
 
   // The open MCP sessions of this process, closed by principal from a service's credential cut
-  // (services/node/context.ts mcpSessions; services/key-credentials.ts).
+  // (services/node/context.ts mcpSessions; services/owner/key-credentials.ts).
   provideNodeService('mcpSessions', { closeForGaii: (principal: string) => { closeMcpSessionsForGaii(principal); } });
 
   // Connector Forward Tunnel manager — one persistent WS per agent identity for

@@ -7,7 +7,7 @@
  *   decided or expires. The suggestion itself is a PendingApproval (services/workspace/operations/suggestions.ts);
  *   this file only says it to people.
  *
- *   WHY A FILE OF ITS OWN. The expiry sweep (services/gate-expiry.ts) has to tell the member too, and
+ *   WHY A FILE OF ITS OWN. The expiry sweep (services/workspace/gate-expiry.ts) has to tell the member too, and
  *   the suggestion service imports the sweep to run it before a decision. A notice module that imports
  *   neither is what lets both reach it without an import cycle.
  *

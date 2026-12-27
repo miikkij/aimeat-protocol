@@ -60,7 +60,7 @@ import { deleteMemoryRecord } from '../memory/bin.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { appendRows, readRows, deleteRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import { readerForCaller } from '../classification/reader.js';
-import { fencedSpaceRefusal } from '../fenced-space.js';
+import { fencedSpaceRefusal } from '../place/fenced-space.js';
 import { placeStopRefusal } from '../place/namespace-access.js';
 import { RECEIVER_SUB_RE, verbOfMethod, receiverAddress, type ReceiverVerb } from './contract.js';
 import { ReceiverError, oneAtATime } from './store.js';
@@ -358,7 +358,7 @@ async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rec
     checkShape(ctx, body);
     // A program is not a person: a record space that names extensions takes its write only through
     // the app's own tool, as for every caller that is not the account holder in person
-    // (services/fenced-space.ts). Asked on every send, because the fence may be set after the webhook.
+    // (services/place/fenced-space.ts). Asked on every send, because the fence may be set after the webhook.
     const fenced = await fencedSpaceRefusal({ storage: deps.storage, config: deps.config },
         { principal: ctx.principal, owner: ctx.owner, roles: ['receiver'], scopes: [] },
         t.organismId, t.ws, { subtree: `organism.${t.organismId}.w.${t.ws}.${t.space}` });

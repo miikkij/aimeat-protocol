@@ -5,7 +5,7 @@
  * @description The people directory: what puts a person in it, what the index holds about them, and
  *   every filter the search applies.
  *
- *   WHY THIS SUITE EXISTS. `services/directory.ts` indexes a person only when one of their agents
+ *   WHY THIS SUITE EXISTS. `services/catalogue/directory.ts` indexes a person only when one of their agents
  *   holds an ACTIVE consent whose scope is `federation`. No suite in the sweep ever granted one, so
  *   the index was empty in every run: `rebuildIndex()` walked its loops and stored nothing,
  *   `search()` filtered an empty map, `buildDirectorySemantic()` was never called, and the haversine
@@ -15,7 +15,7 @@
  *   THE CONSENT MAY COME FROM THE PERSON OR FROM THEIR AGENT. Until 2026-09-08 only an agent's
  *   grant counted: `listConsentsForAgents()` keys its result by the consent's ownerGaii and the
  *   rebuild read it by agent GAII only, so a grant made from the profile page (an owner session,
- *   stored under the GHII) never reached the directory. Fixed in services/directory.ts; one account
+ *   stored under the GHII) never reached the directory. Fixed in services/catalogue/directory.ts; one account
  *   here grants from its agent and the other from the owner session, so both roads are proven.
  *
  *   TWO ACCOUNTS, ON PURPOSE. One carries interests and a full location including coordinates; the
@@ -127,7 +127,7 @@ const INTEREST = `aimeat-e2e-${STAMP}`;
 const CITY = `Testikaupunki-${STAMP}`;
 const AREA = `Uusimaa-${STAMP}`;
 // The seeded schema for `profile.*.location` caps country at three characters, so this one cannot
-// carry the stamp: an ISO code is what the lock accepts (services/profile-schemas.ts).
+// carry the stamp: an ISO code is what the lock accepts (services/schema-lock/profile-schemas.ts).
 const COUNTRY = 'FI';
 
 let listed: Account;      // interests, location, coordinates
@@ -176,8 +176,8 @@ await test('interests and a full location are written under the owner\'s own key
 });
 
 await test('a location written the way its schema documents it, `geo: [lat, lon]`, carries coordinates', async () => {
-    // services/profile-schemas.ts seeds `profile.*.location` with a `geo: [latitude, longitude]`
-    // property and describes it in those words, and until 2026-09-08 services/directory.ts read
+    // services/schema-lock/profile-schemas.ts seeds `profile.*.location` with a `geo: [latitude, longitude]`
+    // property and describes it in those words, and until 2026-09-08 services/catalogue/directory.ts read
     // `loc.lat` and `loc.lon` only (the ORGANISM branch a few lines down did read `geo`). A person
     // who filled the field in exactly as the schema describes was indexed with a city and no
     // coordinates, and every radius query skipped them. Fixed in directory.ts; this asserts the fix.

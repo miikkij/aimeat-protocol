@@ -174,7 +174,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { CompletionReasoning } from '../openrouter.js';
+import type { CompletionReasoning } from './openrouter.js';
 import {
   estimateCostUsd, assertProviderAllowed, assertAppAllowed, assertWithinBudget,
 } from './call-guards.js';

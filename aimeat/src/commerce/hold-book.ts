@@ -84,7 +84,7 @@ import { isTestPayment, testRailRefusal } from './seller-money-mode.js';
 import { settlePurchase } from './settle-purchase.js';
 import { bookPayable } from './payable-book.js';
 import { PossiblePaymentError } from './possible-payment.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
+import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { appSpendRefusal } from '../services/metered/access.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';

@@ -90,7 +90,7 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   'packages:publish': 'Publish your own packages and new versions of them, and decide who sees them. It installs nothing.',
   // The install reads (GET /v1/instances and its two siblings) ask it from 4.0.0 (auth/rest-scope-gate.ts).
   // An app that reads installs declares it; a grant follows its app's declaration, so the one-time grant
-  // (services/rest-scope-gates-migration.ts) writes it onto agents only.
+  // (services/scope/rest-scope-gates-migration.ts) writes it onto agents only.
   'packages:read': 'See which packages are installed for you and which version each one runs',
   // The agent list (GET /v1/agents) asks it from 4.0.0 (auth/rest-scope-gate.ts). An app that lists the
   // owner's agents declares it, beside task:read for the list's task figures.
@@ -173,7 +173,7 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   // handing this to memory:write would have given it to every grant already live, and deleting a
   // secret silently stops whatever was using it, which is a decision the owner makes per app.
   'secrets:manage': 'Store and remove the named keys and passwords in your vault (it can never read one back)',
-  // Making something public without a request to the owner (services/publish-gate.ts). Only asked
+  // Making something public without a request to the owner (services/publishing/publish-gate.ts). Only asked
   // while the node's publish gate covers apps; a community app whose visitors post public entries
   // declares it, and the owner sees it on the consent screen (plan doc-mvcn6c7e4e5q, V4.1).
   'publish:public': 'Make what it creates public to anyone, without asking you each time',

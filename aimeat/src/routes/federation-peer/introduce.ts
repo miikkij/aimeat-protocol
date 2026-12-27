@@ -45,7 +45,7 @@
  *   2026-11-04 — The single use of a signed introduction is spent in the node's storage (signedMessageRefusalOnNode), so another process refuses a replay too (codebase analysis 2026-11-03, HA stage 2).
  *   2026-10-29 — A peering request nobody answered in federation.peering_request_days (30, 0 never)
  *     expires: the introduction sweeps expired rows before it stores one, and the status route answers
- *     404 for an expired request and deletes it (services/peering-request-expiry.ts; secaudit2026oct26
+ *     404 for an expired request and deletes it (services/peer/peering-request-expiry.ts; secaudit2026oct26
  *     round 8c, federation-06).
  *   2026-10-27 — An invite that names no node, presented for a node id held under another key, files a
  *     pending request the operators allow with one press (services/peer-replace-ask.ts) instead of the
@@ -94,7 +94,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
-import { executeHooks } from '../../services/hooks.js';
+import { executeHooks } from '../../services/hooks/hooks.js';
 import { PeeringRequestSchema, validateBody } from '../../models/schemas.js';
 import { OPERATOR_PARKED, type PeerInfo } from '../../services/federation.js';
 import { verify, ed25519PublicKeyProblem } from '../../auth/keypair.js';
@@ -114,7 +114,7 @@ import { appliedOf } from '../../services/federation/network/links.js';
 import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
 import { getHubNetwork, revokeMember } from '../../services/federation/network/store.js';
 import { newcomerKeyRefusal } from '../../services/federation/network/node-keys.js';
-import { readPolicyOrNull, evaluateAutoAdmit } from '../../services/network-policy.js';
+import { readPolicyOrNull, evaluateAutoAdmit } from '../../services/federation/network-policy.js';
 import { logger } from '../../utils/logger.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
 import { boundedNote, countOpenJoin, introductionProblem, introductionWindow } from '../../services/peer/introduction.js';
@@ -124,7 +124,7 @@ import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
 import { askPeerReplacement } from '../../services/peer/replace-ask.js';
 import { packagesOnly } from '../../services/packages/peer/package-peer-limits.js';
-import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peering-request-expiry.js';
+import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peer/peering-request-expiry.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
 

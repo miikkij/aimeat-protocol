@@ -2,7 +2,7 @@
  * @file test/unit/fenced-space.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The fenced-space rule (services/fenced-space.ts): a memory-backed record space that
+ * @description The fenced-space rule (services/place/fenced-space.ts): a memory-backed record space that
  *   names extensions takes a write-mode operation from a caller that is not a person only through
  *   one of them. The E2E suite (test/e2e-workspace-fenced-space.ts) proves the rule on every code
  *   path; this file proves the decisions the code paths share, which a route test cannot isolate:
@@ -31,7 +31,7 @@ import {
     callerIsFenced, fenceOf, fencesOf, fencesMet, fencedSpaceMessage, fencedSpaceRefusal, fencedKeysRefusal,
     extensionMarker, archiveFenceTarget, fencedFormRefusal,
     DIRECT_WRITE_SCOPE, mayChangeFence, protectedFenceChanges, fenceChangeRefusal, fenceChangeMessage,
-} from '../../src/services/fenced-space.js';
+} from '../../src/services/place/fenced-space.js';
 import { isOutsideWildcard } from '../../src/utils/scope-coverage.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 

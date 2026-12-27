@@ -44,14 +44,14 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { upsertPrivateRecord } from '../private-record.js';
+import { upsertPrivateRecord } from '../record/private-record.js';
 import { updateRecord } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { addItem, closeItem, getItem } from '../open-items.js';
+import { addItem, closeItem, getItem } from '../goals/open-items.js';
 import { logger } from '../../utils/logger.js';
 import { DEFAULT_DECIDE_LIMITS } from './limits.js';
 import { DecideError } from './errors.js';
-import { canonicalJson } from '../attestation.js';
+import { canonicalJson } from '../attestation/attestation.js';
 import { validateRule, RULE_ID_RE, type DecisionRule, type DecisionRuleInput, type RuleProblem } from './internal/rule-validate.js';
 import { getProvider, providerViolations } from './providers.js';
 

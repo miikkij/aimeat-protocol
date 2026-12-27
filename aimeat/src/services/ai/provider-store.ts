@@ -82,7 +82,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { encrypt, getEncryptionKey } from '../encryption.js';
-import { upsertPrivateRecord, updatePrivateRecord } from '../private-record.js';
+import { upsertPrivateRecord, updatePrivateRecord } from '../record/private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { agentKeyRecord } from '../agent/ai-keys.js';

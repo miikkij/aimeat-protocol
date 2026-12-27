@@ -22,7 +22,7 @@ import type { CapabilityRecord, CortexExtensionRecord, ExtensionRecord, Storage 
 import { findBackingCapability, findExtension, releaseName } from '../../src/services/component/address.js';
 import { appNameContext } from '../../src/services/component/app-name-context.js';
 import { writtenInCapability } from '../../src/services/component/name-context.js';
-import { membersOnlyRefusalForCapability } from '../../src/services/members-only.js';
+import { membersOnlyRefusalForCapability } from '../../src/services/extension-access/members-only.js';
 import { putCarryPlan } from '../../src/services/app/members.js';
 import { cartAsMeant, extensionAsMeant } from '../../src/commerce/cart-extension-names.js';
 import { extCallSellableResolver } from '../../src/commerce/sellable-resolvers.js';

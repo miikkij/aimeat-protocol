@@ -38,7 +38,7 @@ import { restoreFromFile } from '../../src/services/node-backup/restore.js';
 import { backupDir } from '../../src/services/node-backup/folder.js';
 import { parseEnvFile } from '../../src/services/node-backup/internal/settings.js';
 import { decrypt, encrypt, getEncryptionKey } from '../../src/services/encryption.js';
-import { issueFirstLoginKeyCredentials } from '../../src/services/key-credentials.js';
+import { issueFirstLoginKeyCredentials } from '../../src/services/owner/key-credentials.js';
 import { logger } from '../../src/utils/logger.js';
 
 requirePostgresWhenAsked('node-backup-restore-back-and-again');

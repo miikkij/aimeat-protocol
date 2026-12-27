@@ -37,7 +37,7 @@
 import type { Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { safeUnzip, ZipSecurityError } from '../services/safe-zip.js';
+import { safeUnzip, ZipSecurityError } from '../services/compression/safe-zip.js';
 import { SkillValidationError, isAllowedSkillPath } from '../services/skill/md.js';
 import { publishSkill, SkillAccessError, type SkillScope } from '../services/skills.js';
 import { parseSkillVisibility } from '../services/skill/audience.js';

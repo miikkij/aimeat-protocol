@@ -21,7 +21,7 @@
  */
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { SlotPool } from '../slot-pool.js';
+import { SlotPool } from '../process/slot-pool.js';
 import { ContainedWorker } from '../isolation/contained-worker.js';
 import { TableFileError, fileTooLarge, type PreviewRead, type TableAsk, type TableFileLimits, type TableRead, type TableSurvey } from './contract.js';
 import type { FromReader, Job } from './internal/reader.js';

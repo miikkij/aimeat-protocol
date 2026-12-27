@@ -73,7 +73,7 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { Storage, AppManifest, AppRecord, CortexExtensionRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import { safeUnzip, BACKUP_ZIP_LIMITS, type SafeZipLimits } from './safe-zip.js';
+import { safeUnzip, BACKUP_ZIP_LIMITS, type SafeZipLimits } from './compression/safe-zip.js';
 import { APPS_BACKUP_VERSION } from './apps-backup-export.js';
 import { ACCOUNT_GONE, AccountGoneError, accountsNow, type AccountsNow } from './account/late-write.js';
 import { managedChangeRefusal } from './packages/install/package-managed.js';

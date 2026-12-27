@@ -11,11 +11,11 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const received = vi.fn();
-vi.mock('../../src/services/prometheus.js', () => {
+vi.mock('../../src/services/telemetry/prometheus.js', () => {
   const any = { inc: () => undefined, set: () => undefined, observe: () => undefined };
   return { getPromMetrics: () => new Proxy({}, { get: (_t, name) => (name === 'tunnelMessagesReceivedTotal' ? { inc: received } : any) }) };
 });
-const { TunnelManager } = await import('../../src/services/personal-tunnel.js');
+const { TunnelManager } = await import('../../src/services/personal-node/personal-tunnel.js');
 
 class FakeWs extends EventEmitter {
   readyState = 1;

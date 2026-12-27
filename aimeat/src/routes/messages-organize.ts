@@ -15,7 +15,7 @@
  *   an agent asked "archive those coordination threads", or an app the owner granted the word. That
  *   word is outside every wildcard (utils/scope-coverage.ts), because archiving is how a message stops
  *   being seen, and "Full access" is one click nobody makes to decide that. The mailbox is always the
- *   acting principal's own owner, derived from the session (services/direct-message-delete.ts
+ *   acting principal's own owner, derived from the session (services/message/direct-message-delete.ts
  *   ownerMailbox); a session from another node is refused before any of it.
  * @version-history
  *   v1.0.1 -- 2026-10-05 -- The account holder in person is asked with isOwnerInPerson (utils/gaii.ts;
@@ -29,7 +29,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope, requireLocalSession } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { InboxArchiveSchema, InboxOrganizePatchSchema } from '../models/inbox-organize-schemas.js';
-import { ownerMailbox } from '../services/direct-message-delete.js';
+import { ownerMailbox } from '../services/message/direct-message-delete.js';
 import {
   MESSAGES_ORGANIZE_AS_OWNER_SCOPE, archiveConversations, organizeView, readInboxOrganizeStrict, updateInboxOrganize,
 } from '../services/inbox-organize/record.js';

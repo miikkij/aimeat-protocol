@@ -718,7 +718,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     document.getElementById('aimeat-forgot-pw').addEventListener('click', function (e) {
       e.preventDefault();
       var typed = valueOf('aimeat-username');
-      // The reset takes what the sign-in takes, an email address too (services/recovery-address.ts).
+      // The reset takes what the sign-in takes, an email address too (services/owner/recovery-address.ts).
       if (typed) fillIfEmpty('aimeat-fpw-username', typed.toLowerCase());
       showView('forgot-pw');
       document.getElementById('aimeat-fpw-step1').style.display = '';

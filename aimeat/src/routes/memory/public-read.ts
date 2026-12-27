@@ -11,7 +11,7 @@
  *     for a key wrote a `refused` classification audit row into its owner's log;
  *   - an organism's record admitted for a reader outside that organism, by a group share or by its
  *     own visibility (public, members), which its classification keeps inside its organism,
- *     answers 403 CLASSIFIED with the label and why (services/group-shares-classification.ts);
+ *     answers 403 CLASSIFIED with the label and why (services/classification/group-shares-classification.ts);
  *   - an AI shown a warning-classified record gets `classificationWarning` in the answer.
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last

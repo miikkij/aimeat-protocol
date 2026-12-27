@@ -21,7 +21,7 @@
  *   (2026-11-19) llms.txt links the one build spec and its platform sections; the Classic spec link is gone.
  *   (2026-11-15) The installation section says "How youconnect" and "however you connect", not road.
  *   (2026-11-04) A new app is sent to the Atelier track; Classic stays for an app already on it.
- *   v1.2.0 — 2026-09-18 — AGENTS.md: Installation is the shared first steps (services/first-steps.ts),
+ *   v1.2.0 — 2026-09-18 — AGENTS.md: Installation is the shared first steps (services/node-docs/first-steps.ts),
  *     MCP first. It led with device authorization and gave MCP one closing paragraph. The response
  *     envelope is described as the node sends it (`ok`, `hints.next_actions`); it said `success`
  *     and a top-level `next_actions`, which no response has. The memory example reads a record
@@ -33,8 +33,8 @@ import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { sitemapPages } from '../data/public-pages.js';
-import { sendMarkdown } from '../services/markdown-negotiation.js';
-import { firstStepsMarkdown } from '../services/first-steps.js';
+import { sendMarkdown } from '../services/node-docs/markdown-negotiation.js';
+import { firstStepsMarkdown } from '../services/node-docs/first-steps.js';
 import { envelopeShape } from '../middleware/envelope.js';
 
 /**

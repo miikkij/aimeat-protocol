@@ -21,7 +21,7 @@
 import { apiGet } from '/js/api.js';
 import { getLocale } from '/js/i18n.js';
 
-/** Must match HELLO_MCP_KEY in src/services/hello-mcp.ts. The prompt is fetched from the node
+/** Must match HELLO_MCP_KEY in src/services/node-docs/hello-mcp.ts. The prompt is fetched from the node
  *  rather than written here for the same reason: one text, one key, no drift. */
 export const HELLO_MCP_KEY = 'onboarding.hello_mcp';
 

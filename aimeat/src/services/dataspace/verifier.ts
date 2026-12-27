@@ -12,7 +12,7 @@
  *             named by the header's kid (or the only one) has the capabilityInvocation relationship and
  *             verifies the signature; nbf and exp with 60 s of leeway; the jti was not seen before.
  *             A token is taken for at most one hour after its iat, whatever its exp says, and its jti is
- *             kept that long among the node's spent assertions (services/assertion-spend.ts), where a
+ *             kept that long among the node's spent assertions (services/request/assertion-spend.ts), where a
  *             restart and a second process see it. When the operator configured trusted issuers, the participant also shows a membership
  *             credential from one of them (./presentation.ts), fetched with the token's `token` claim.
  *     static  A shared token the operator gave one participant (AIMEAT_DATASPACE_STATIC_TOKENS), sent
@@ -35,7 +35,7 @@
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { spendAssertionIdentity } from '../assertion-spend.js';
+import { spendAssertionIdentity } from '../request/assertion-spend.js';
 import { authMethods, callbackOrigins, nodeParticipantId, staticParticipantFor, trustedIssuers, trustsNoReadableIssuer } from './settings.js';
 import { resolveDid, pickKey, type FetchJson } from './did-resolve.js';
 import { checkMembership } from './internal/presentation.js';

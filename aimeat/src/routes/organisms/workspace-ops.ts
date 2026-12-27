@@ -82,10 +82,10 @@
  *     which refuses a change to the list of extensions of a space an app closed to agents unless the
  *     account holder makes it in person or the session covers organism:direct (403 ACCESS_DENIED,
  *     details.reason FENCE_CHANGE, nothing written); POST .../workspace/records/delete hands the
- *     session's scopes to the fenced-space rule (services/fenced-space.ts, ruled 2026-10-13).
+ *     session's scopes to the fenced-space rule (services/place/fenced-space.ts, ruled 2026-10-13).
  *   v1.17.0 -- 2026-10-13 -- GET .../workspace/public/records?format=ics serves one shared records
  *     space as a calendar feed, and PUT .../workspace/share { ics_key } makes or clears the feed key
- *     that opens that format for a share with a password or an account (services/calendar-feed.ts).
+ *     that opens that format for a share with a password or an account (services/calendar/calendar-feed.ts).
  *   v1.16.0 -- 2026-10-12 -- POST .../workspace/records/delete puts the records in the bin and asks
  *     memory:delete, as aimeat_workspace_object_delete does (ruling
  *     decision-4-0-0-siivouksen-23-avointa-p-t-st-suositusten-mukaan, item 9).
@@ -142,12 +142,12 @@ import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { authorizeRead } from '../../services/access-guard.js';
 import { AccountGoneError } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
-import { verifyPassword } from '../../services/password.js';
+import { verifyPassword } from '../../services/sign-in/password.js';
 import { setWorkspaceShareOp, shareServedVisibility, type SetShareBody } from '../../services/workspace/share.js';
 import { servePublicDocs } from '../../services/page/frame.js';
 import { markPageOpened, markPagesOpened } from '../../services/workspace/operations/opened.js';
 import { generateShareToken, shareTokenVersionOf, SHARE_TOKEN_TTL_SECONDS } from '../../services/share/token.js';
-import { recordsToIcs, icsKeyMatches } from '../../services/calendar-feed.js';
+import { recordsToIcs, icsKeyMatches } from '../../services/calendar/calendar-feed.js';
 import { sharedRowSpace, rowSpaceIcs } from '../../services/workspace/operations/rows-calendar.js';
 import { updateWorkspaceMeta, WorkspaceMetaError } from '../../services/workspace/meta.js';
 import { workspaceMetaReader } from '../../services/place/meta-read.js';
@@ -163,7 +163,7 @@ import { workspaceRegistrations } from '../../services/place/meta-read.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { workspaceTarget } from '../../services/classification/containers.js';
-import { classifyContainerAfterWrite } from '../../services/classify-on-write.js';
+import { classifyContainerAfterWrite } from '../../services/classification/classify-on-write.js';
 import { withItemProvenance, shareOpenedIdsOf } from '../../services/share/provenance.js';
 import { loadServedProvenance, loadServedProvenanceMany, setProvenanceHeaders, envelopeMeta, provenanceMarkdownNote } from '../../services/ai/provenance-marks.js';
 import type { OrganismHelpers } from './shared.js';
@@ -456,7 +456,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     try {
       // The session rides along: a change to the list of extensions of a space an app closed to
       // agents is the account holder's in person, or a session's that covers organism:direct
-      // (services/fenced-space.ts). The service compares the manifest and refuses before any write.
+      // (services/place/fenced-space.ts). The service compares the manifest and refuses before any write.
       const who = callerOf(req, config.nodeId, storage);
       const result = await updateWorkspaceMeta(storage, config, {
         orgId: id, ws, callerOwner: req.auth!.owner as string,
@@ -619,7 +619,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
   };
 
   // ?format=ics is the same read as an RFC 5545 calendar, for a calendar program to subscribe to
-  // (services/calendar-feed.ts). It names ONE space, whose records are events in the shape the
+  // (services/calendar/calendar-feed.ts). It names ONE space, whose records are events in the shape the
   // served library aimeat-calendar defines; only an event's own fields are written. A calendar
   // program cannot sign in or send a share token, so for this format alone `?key=` (the share's
   // feed key, made with PUT …/workspace/share { ics_key: true }) passes the access mode. The key

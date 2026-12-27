@@ -1,7 +1,7 @@
 /**
  * @file oauth-login.test.ts
  * @description Integration tests for multi-provider social login (routes/oauth-login.ts + the
- *   provider registry in services/oidc-providers.ts). Drives the real router against real in-memory
+ *   provider registry in services/sign-in/oidc-providers.ts). Drives the real router against real in-memory
  *   SQLite storage with FAKE OIDC clients (no network IdP), covering the account-mapping decisions
  *   for Google, Casdoor, and Microsoft Entra ID: create-new (username-choice), returning-by-subject,
  *   link-by-verified-email, no-link-when-local-email-unverified, cross-provider linking, Entra
@@ -28,12 +28,12 @@ import { oauthLoginRouter } from '../../src/routes/oauth-login.js';
 import {
   mapGoogleClaims, mapCasdoorClaims, makeEntraMapper, makeEntraValidator, type OidcProvider,
   makeCasdoorLinkFence, makeEntraLinkFence,
-} from '../../src/services/oidc-providers.js';
+} from '../../src/services/sign-in/oidc-providers.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
-import type { OidcClient } from '../../src/services/oidc-client.js';
+import type { OidcClient } from '../../src/services/sign-in/oidc-client.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const ENTRA_TENANT = '11111111-1111-1111-1111-111111111111'; // pinned single-tenant GUID for gating tests

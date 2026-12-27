@@ -92,7 +92,7 @@ export async function csmLockHiddenFromWriter(storage: Storage, key: string, loc
 
 /**
  * The reader a memory write is, for the CSM read test: the principal that writes, in the account whose
- * namespace the record lands in (services/write-target.ts resolved it to one the principal may write).
+ * namespace the record lands in (services/record/write-target.ts resolved it to one the principal may write).
  */
 export function writerAudienceAuth(principal: string, targetGaii: string, federated?: boolean): AudienceAuth {
   const owner = localAccountOf(targetGaii) ?? undefined;

@@ -14,7 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { adminConfigRouter } from '../../src/routes/admin/config.js';
 import { classifyValues } from '../../src/cli/config-import.js';
 import { ConfigProvenance } from '../../src/services/config/provenance.js';
-import type { ConsulConfigService } from '../../src/services/consul-config.js';
+import type { ConsulConfigService } from '../../src/services/config/consul-config.js';
 import { resetUsageBuffer } from '../../src/services/usage/usage-buffer.js';
 import * as watch from '../../src/services/usage-watch/watch.js';
 import { startAdminNode, type AdminNode } from './admin-node-harness.js';

@@ -108,7 +108,7 @@
  *     prompts for the person's AI), and the proposal offers three to five designs, one always the
  *     clean look (build-introduction-step.ts).
  *   2026-11-08 — metadata.entry_point: "true", so the handbook's skill list names this skill although
- *     its name begins with the Classic skill's (services/skills-by-situation.ts). "Every Atelier app
+ *     its name begins with the Classic skill's (services/skill/skills-by-situation.ts). "Every Atelier app
  *     names its register" and step 8 are scoped to the level fine, as the spec now is. Step 3 is
  *     scoped to fine as well, and steps 7 and 8 name one size matrix (390×844, 1280×900, 1280×460)
  *     where step 8 said 390 and 1440 (instruction audit re-check, 2026-11-08).

@@ -19,7 +19,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { enforcePaywall } from '../../src/services/extension-access/paywall.js';
-import { mintExtPayToken } from '../../src/services/ext-pay-token.js';
+import { mintExtPayToken } from '../../src/services/extension-access/ext-pay-token.js';
 import { createRefusalRecorder } from '../../src/services/extension-access/metered-response.js';
 
 const NODE = 'paywall-node';

@@ -18,7 +18,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { authorizeRead } from '../../src/services/access-guard.js';
 import { changeStorageFileVisibility } from '../../src/services/stored-files/write.js';
-import { bindFileToWorkspace } from '../../src/services/record-files.js';
+import { bindFileToWorkspace } from '../../src/services/record/record-files.js';
 
 const NODE = 'aimeat-group-binding-test';
 const ALICE = `alice@${NODE}`;

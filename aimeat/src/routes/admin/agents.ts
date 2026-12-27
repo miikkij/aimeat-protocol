@@ -8,7 +8,7 @@
  * @structure
  *   - adminAgentsRouter(config, storage): Router factory
  *   - GET /v1/admin/agents: list agents (gaii, owner, trust, balance, origins, federate, timestamps)
- *   - PUT /v1/admin/agents/:gaii/cors: refuse a missing agent, then services/cors-overview.ts setCorsList
+ *   - PUT /v1/admin/agents/:gaii/cors: refuse a missing agent, then services/node-admin/cors-overview.ts setCorsList
  *   - the inventory of AI tools, /v1/admin/ai-tools (routes/admin/ai-tools.ts)
  *
  * @version-history
@@ -25,7 +25,7 @@
  *   v1.2.1 — 2026-09-26 — The app owner behind a grant comes from localAccountName (utils/gaii.ts),
  *     which keeps an identity of another node whole, so it never names the local namesake
  *     (secaudit 2026-09, F-1).
- *   v1.2.0 — 2026-09-08 — The agent CORS write goes through services/cors-overview.ts (setCorsList),
+ *   v1.2.0 — 2026-09-08 — The agent CORS write goes through services/node-admin/cors-overview.ts (setCorsList),
  *     the one implementation the aimeat_admin_cors_set tool calls too.
  *   v1.1.0 — 2026-08-18 — The operator can see what a principal MAY DO, not only that it exists.
  *     /v1/admin/agents carries each agent's approved scopes, and the new /v1/admin/app-grants lists
@@ -40,8 +40,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { setCorsList } from '../../services/cors-overview.js';
-import { parseAppScopes } from '../../services/protected-resource.js';
+import { setCorsList } from '../../services/node-admin/cors-overview.js';
+import { parseAppScopes } from '../../services/subdomain/protected-resource.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { operatorAgentList, operatorAgentRow } from '../../services/node-admin/agent-list.js';
@@ -142,7 +142,7 @@ export function adminAgentsRouter(
     });
 
     // PUT /v1/admin/agents/:gaii/cors — Operator sets/clears CORS for any agent. The check, the
-    // write and the change event live in services/cors-overview.ts, which aimeat_admin_cors_set
+    // write and the change event live in services/node-admin/cors-overview.ts, which aimeat_admin_cors_set
     // calls too; the door here refuses a missing agent before anything is checked, as it always has.
     router.put('/v1/admin/agents/:gaii/cors', requireAuth(), requireOperator(storage), async (req, res) => {
         const gaii = req.params.gaii as string;

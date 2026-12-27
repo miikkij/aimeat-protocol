@@ -119,7 +119,7 @@ for ever with knowledge that no longer applies.
 
 - **Expiry on a record:** `ttl_hours` on a write. Reads hide an expired record. Every five minutes the
   `memory-ttl-cleanup` job deletes every expired record of every owner for good, in one statement
-  (`storage.deleteExpiredMemory`, called from `aimeat/src/services/core-jobs.ts`); the bin's window does
+  (`storage.deleteExpiredMemory`, called from `aimeat/src/services/core-jobs/core-jobs.ts`); the bin's window does
   not apply, because the writer set the expiry. A read by key that meets an expired record before the
   job does moves it to the bin, and the next run of the job removes it from there too.
 - **Archive:** `POST /v1/organisms/{id}/archive` and `/unarchive` (`aimeat_organism_archive`) at four

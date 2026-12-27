@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The prompt the Contacts page hands to a person's own AI, served with the caller's
- *   name and node substituted in (prompt-defaults/contacts.ts holds the text; the same mechanism
+ *   name and node substituted in (prompt-defaults/internal/contacts.ts holds the text; the same mechanism
  *   as the knowledge packager and workflow templates).
  * @structure
  *   - GET /v1/templates/contacts-mcp   keep the address book from a chat connected over MCP

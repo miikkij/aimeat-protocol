@@ -27,7 +27,7 @@
  *   - runInactivityNudgeJob(config, storage, opts?): the nightly pass
  *   - nudgeEmailContent(config, locale, prompt): the copy, en + fi + es
  * @usage
- *   // Registered as core handler 'inactivity-nudge' in services/core-jobs.ts.
+ *   // Registered as core handler 'inactivity-nudge' in services/core-jobs/core-jobs.ts.
  *   await runInactivityNudgeJob(config, storage);
  * @version-history
  *   2026-12-26 — The account is read again before its mail, and the marker and the mail log are written

@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { homeFeedAsShown, localTimeWriter, type FeedItem } from '../../src/services/home/feed.js';
-import { notePersonZone } from '../../src/services/person-zone.js';
+import { notePersonZone } from '../../src/services/account-facts/person-zone.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

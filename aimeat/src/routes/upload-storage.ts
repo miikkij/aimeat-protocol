@@ -47,7 +47,7 @@ import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js
 import type { DeclaredProvenance } from '../services/ai/provenance.js';
 import { logger } from '../utils/logger.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
-import { pubEmbedUrl, pubEmbedMarkdown } from '../services/doc-images.js';
+import { pubEmbedUrl, pubEmbedMarkdown } from '../services/record/doc-images.js';
 import { versionedAddress } from '../utils/http-range.js';
 import { uploadProvenanceBlock } from './storage-provenance-input.js';
 import { choiceIdOf } from '../services/file-store/file-store-resolver.js';

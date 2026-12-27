@@ -34,7 +34,7 @@
  *     is what GET /v1/ghii/magic-link/verify hands out (e2e-agent-token-revocation).
  *   v1.0.0 — 2026-10-12 — Initial (wish-e2e-testit-ja-sandbox-kirjautuvat-omistaja-avaimella-joka-po).
  */
-import { hashPassword } from '../../src/services/password.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import { issueLoginLink } from '../../src/services/login-link.js';
 import { openSignInLink } from './open-sign-in-link.js';
 import { storageFor, markEmailVerified } from './verified-email.js';

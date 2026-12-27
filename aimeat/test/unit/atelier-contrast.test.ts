@@ -1,6 +1,6 @@
 /**
  * @file test/unit/atelier-contrast.test.ts
- * @description The extracted contrast matrix (src/services/atelier-contrast.ts): the extraction
+ * @description The extracted contrast matrix (src/services/atelier/atelier-contrast.ts): the extraction
  *   changed nothing (the shipped sheets pass every check, exactly as the tool gate proves), and
  *   the new `overrides` parameter actually reaches the evaluation — an unreadable accent
  *   override produces readability failures with real numbers, which is the capability the
@@ -15,7 +15,7 @@
  *   v1.0.0 — 2026-08-28 — initial (TARGET-074, the matrix becomes a callable service).
  */
 import { describe, it, expect } from 'vitest';
-import { runMatrix, ratio, capLightness } from '../../src/services/atelier-contrast.js';
+import { runMatrix, ratio, capLightness } from '../../src/services/atelier/atelier-contrast.js';
 
 describe('atelier-contrast — the matrix as a callable service', () => {
   it('the shipped sheets pass the full matrix (the extraction changed nothing)', () => {

@@ -34,7 +34,7 @@ import { provideNodeService } from '../../src/services/node/context.js';
 import { Scheduler } from '../../src/services/scheduler.js';
 import {
   addSharingGroupMember, createSharingGroup, removeSharingGroupMember, setSharingGroupMemberPermissions,
-} from '../../src/services/sharing-group-members.js';
+} from '../../src/services/sharing-groups/sharing-group-members.js';
 
 requirePostgresWhenAsked('agent-and-group-lists-same-moment');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

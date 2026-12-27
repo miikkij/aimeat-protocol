@@ -2,7 +2,7 @@
  * @file test/unit/calendar-feed-cost.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a workspace's ICS feed (services/calendar-feed.ts) costs the node: a zone's table is
+ * @description What a workspace's ICS feed (services/calendar/calendar-feed.ts) costs the node: a zone's table is
  *   worked out once and not once for each event, the process serves others while a long feed is made,
  *   and one feed has a limit on changed dates and zones. The calendar an ordinary space gives is, line
  *   for line, what the library writes for all its events in one call.
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 64, F-1c3d832b1e).
  */
 import { describe, expect, it } from 'vitest';
-import { recordsToIcs, MAX_EVENT_DATES, MAX_FEED_ZONES } from '../../src/services/calendar-feed.js';
+import { recordsToIcs, MAX_EVENT_DATES, MAX_FEED_ZONES } from '../../src/services/calendar/calendar-feed.js';
 // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 import { calendar } from '../../src/static/sdk-libs/calendar/core.js';
 import { cpuMsAsync } from '../helpers/thread-cpu.js';

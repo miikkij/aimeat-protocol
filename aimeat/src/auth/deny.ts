@@ -50,9 +50,9 @@
  */
 import type { Request, Response } from 'express';
 import { getStats } from '../services/stats.js';
-import { getPromMetrics } from '../services/prometheus.js';
-import { recordAuthFailure, markRefusalRecorded, type AuthFailureContext } from '../services/auth-audit.js';
-import { resourceMetadataUrl } from '../services/protected-resource.js';
+import { getPromMetrics } from '../services/telemetry/prometheus.js';
+import { recordAuthFailure, markRefusalRecorded, type AuthFailureContext } from '../services/security/auth-audit.js';
+import { resourceMetadataUrl } from '../services/subdomain/protected-resource.js';
 import { sessionConfig } from './node-auth.js';
 import { noteAgentRefusal } from '../services/agent/refusals.js';
 import { error } from '../middleware/envelope.js';

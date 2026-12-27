@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { DisputeRecord, Storage, WorkRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { disputedAmount, takeBackFromProvider } from '../morsel.js';
+import { disputedAmount, takeBackFromProvider } from '../morsel/morsel.js';
 import { resolveAcross, tellDisputeAcross } from '../federation/work/dispute.js';
 import { finishAskedRefund, takeOwedRefund } from '../federation/work/dispute-refund.js';
 import { ACTIVE_DISPUTE, DISPUTED_WORK, appendAuditEntry, resolveDisputeOnce } from './audit.js';

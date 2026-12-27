@@ -41,7 +41,7 @@
 import type { Storage, AiDecisionAnswer, AiDecisionOutcome } from '../../storage/interface.js';
 import { updateRecord } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { addItem } from '../open-items.js';
+import { addItem } from '../goals/open-items.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { DecideError } from './errors.js';

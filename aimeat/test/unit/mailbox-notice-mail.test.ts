@@ -20,8 +20,8 @@ import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { startFakeSmtp, type FakeSmtp } from '../helpers/fake-smtp.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createEmailService } from '../../src/services/email.js';
-import { MailboxNotificationService } from '../../src/services/mailbox-notification.js';
-import { MailboxService } from '../../src/services/mailbox.js';
+import { MailboxNotificationService } from '../../src/services/personal-node/mailbox-notification.js';
+import { MailboxService } from '../../src/services/personal-node/mailbox.js';
 import type { MailboxItemRecord } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('mailbox-notice-mail');

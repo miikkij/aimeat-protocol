@@ -64,7 +64,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AiProvenanceRecordRow } from '../storage/interface.js';
 import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
 import { success } from '../middleware/envelope.js';
-import { sendMarkdown, prefersHtmlPage } from '../services/markdown-negotiation.js';
+import { sendMarkdown, prefersHtmlPage } from '../services/node-docs/markdown-negotiation.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
 import { allowAddressFor } from '../services/permission-ask.js';

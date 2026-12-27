@@ -69,7 +69,7 @@ import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
 import { recordUndeliveredPayment } from './undelivered-payment.js';
 import { startPaidMembership, holdMembership, notePaidMembership } from './membership-sale.js';
 import { emitChange } from '../services/event-bus.js';
-import { inSavepoint } from '../services/tolerant-step.js';
+import { inSavepoint } from '../services/record/tolerant-step.js';
 
 /** Why a paid purchase could not be given; the payment is the caller's to return or to record. */
 export type NotGiven = 'MEMBER_WITHOUT_END' | 'OPEN_INVITATION' | 'TOO_MANY_INVITES' | 'SEATS_FULL' | 'NO_EMAIL';

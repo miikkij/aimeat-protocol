@@ -55,7 +55,7 @@
  *     characters, so an agent's tool could not check the read fields against what the mail said
  *     (the October agents plan, brief 08; found by the aimeat-apps session).
  *   v1.1.1 — 2026-10-13 — The row caller carries the caller's scopes, which the fenced-space rule
- *     reads through the row service's access rule (services/fenced-space.ts, ruled 2026-10-13).
+ *     reads through the row service's access rule (services/place/fenced-space.ts, ruled 2026-10-13).
  *   v1.2.0 — 2026-10-18 — runBatch moves the cursor on the version it read before processing the page
  *     (409 BATCH_BUSY to a second batch on the same cursor), puts it back when every message failed or
  *     the batch threw, and prepends to the runs list on its version (writeMemoryRecord expectedVersion).

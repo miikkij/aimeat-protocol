@@ -30,7 +30,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { stripCodeblock } from '../llm-strip.js';
+import { stripCodeblock } from '../ai/llm-strip.js';
 import { NotebookAiError, resolveOwnerModel, completeOwner } from './ai.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { buildPlacementContext, type PlacementOrganism } from './classify.js';

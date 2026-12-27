@@ -15,7 +15,7 @@
  *   scope gate, the schema lock, the optimistic-version check, the shadowing warning, the provenance
  *   stamp, the record shape, and the change event. NOT shared, because it genuinely belongs to one
  *   door: how a request is parsed, how a refusal is rendered, where the write TARGET comes from (the
- *   two resolvers already live together in services/write-target.ts), and the HTTP-only
+ *   two resolvers already live together in services/record/write-target.ts), and the HTTP-only
  *   pre-checks a browser request carries — workspace access on `organism.*` keys and the ecosystem
  *   data-area allowlist, which are about who is knocking rather than about the write itself.
  *
@@ -69,7 +69,7 @@
  *   2026-12-22 — An EXCHANGE listing, need or bid is refused to an agent and an app (writtenKeyRefusal;
  *     security review portion 36, F-7e38adabc2).
  *   2026-12-15 — The directory refresh on profile.<x>.interests|location falls back to
- *     notifyDirectoryChange (services/directory.ts) when the caller passes no onDirectoryChange, so
+ *     notifyDirectoryChange (services/catalogue/directory.ts) when the caller passes no onDirectoryChange, so
  *     aimeat_memory_write refreshes it as POST /v1/memory does (portion 15 coherence C1).
  *   2026-12-14 — A change of a public record held for the owner records the writer's app, and
  *     `input.writtenByApp` marks the record with it when the owner's approval writes it; the approval
@@ -151,7 +151,7 @@
  *   v1.18.0 — 2026-10-18 — `gatePublic`: a write the generic memory doors make public asks the node's
  *     publish gate. An agent without publish:public (an app grant too, when the gate covers apps)
  *     stores the record at the level it had and gets `publishRequest`, a request the owner approves
- *     (services/publish-gate.ts, services/publish-requests/; plan doc-mvcn6c7e4e5q, V4.4).
+ *     (services/publishing/publish-gate.ts, services/publish-requests/; plan doc-mvcn6c7e4e5q, V4.4).
  *   v1.17.0 — 2026-10-17 — visibility 'organism:<id>': refused with 400 NOT_ORGANISM_MEMBER, nothing
  *     written, when the writer's account is not an active member of that organism (plan
  *     doc-mvcn6c7e4e5q, V3.2; services/organism-visibility.ts).
@@ -167,9 +167,9 @@
  *     the creator's is the one that counts.
  *   v1.14.0 — 2026-10-13 — A knowledge package manifest's sharing.morsel_price is counted as a
  *     deprecated use, and a mismatch with sharing.toll_morsels is refused (TOLL_MORSELS_MISMATCH,
- *     services/legacy-pacing-write.ts).
+ *     services/morsel/legacy-pacing-write.ts).
  *   v1.13.0 — 2026-10-12 — An app tool manifest or an agent's offers document carrying the old morsel
- *     price is refused with 400 MORSEL_PRICE_REMOVED from 4.0.0 (services/legacy-pacing-write.ts), as
+ *     price is refused with 400 MORSEL_PRICE_REMOVED from 4.0.0 (services/morsel/legacy-pacing-write.ts), as
  *     the dedicated routes already refused it.
  *   v1.12.0 — 2026-10-11 — AGENT_KEY_NOT_A_NAME (400): an `agents.` key whose name segment holds an
  *     identity is refused, because nothing reads a record stored there (utils/agent-key-address.ts).
@@ -181,7 +181,7 @@
  *   v1.11.2 — 2026-10-08 — The provenance record states the value's medium: text for a string or a document, data otherwise.
  *   v1.11.1 — 2026-10-05 — The provenance declaration is asked of the session's words too (secaudit 2026-10, C3).
  *   v1.11.0 — 2026-09-29 — A landed write is scheduled for write-time classification
- *     (services/classify-on-write.ts, TARGET-082 V3): off the request path, and nothing while
+ *     (services/classification/classify-on-write.ts, TARGET-082 V3): off the request path, and nothing while
  *     classification is off.
  *   v1.10.0 — 2026-09-27 — An app tool manifest is written under the app's filename
  *     (services/app-tools-key.ts), whichever id the caller named it by; the stored record carries the key.
@@ -249,7 +249,7 @@ import { nodeContext } from '../node/context.js';
 import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
 import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
 import { logger } from '../../utils/logger.js';
-import { notifyDirectoryChange } from '../directory.js';
+import { notifyDirectoryChange } from '../catalogue/directory.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { misdirectedCrewKey, crewSitesWriteRefusal } from '../crews/def-envelope.js';
@@ -258,7 +258,7 @@ import { parseGAII, isForeignPrincipal, localAccountName } from '../../utils/gai
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { offerSignalsRefusal } from '../../utils/signal-limits.js';
-import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
+import { legacyPacingWriteRefusal } from '../morsel/legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { appMayWriteKey, isReservedInEveryNamespace, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
@@ -266,12 +266,12 @@ import { companyFactsWriteRefusal } from '../company/company-facts-key.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
 import { canonicalAppToolsKey } from '../app/tools-key.js';
-import { classifyAfterWrite } from '../classify-on-write.js';
+import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { teamRecordWriteGate } from '../team/gate-hold.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../sharing-groups/reach.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { memoryWriterAsk, keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from './publish-gate.js';
 import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/public-update.js';
@@ -435,7 +435,7 @@ async function writeOnVersionRead(
         // for the local account that shares its local part.
         const ownerName = localAccountName(caller.principal);
         // The session's scopes and the value ride along for the fenced-space rule
-        // (services/fenced-space.ts): a session that covers organism:direct writes a record space
+        // (services/place/fenced-space.ts): a session that covers organism:direct writes a record space
         // that names extensions directly, and a write to a workspace's manifest record is compared
         // with the manifest that counts, so a change to a fenced space's list is refused to a
         // caller that may not make it.
@@ -800,7 +800,7 @@ async function writeOnVersionRead(
     }
 
     // 6a. Write-time classification (TARGET-082 V3). Scheduled, never awaited, and nothing at all
-    //     while classification is off (services/classify-on-write.ts).
+    //     while classification is off (services/classification/classify-on-write.ts).
     classifyAfterWrite(deps, caller.targetGaii, input.key, input.value);
 
     // 7. And everything else the write sets off. It is part of WRITING, not part of the door, so it

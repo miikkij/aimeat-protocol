@@ -39,7 +39,7 @@ import type { PeerInfo } from '../../federation.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
-import { disputedAmount, RefundHasNoReceiver, takeBackFromProvider } from '../../morsel.js';
+import { disputedAmount, RefundHasNoReceiver, takeBackFromProvider } from '../../morsel/morsel.js';
 import { ACTIVE_DISPUTE, appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from '../../disputes/audit.js';
 import { askedRefund, beginCall, dropAsked, endCall, dropOwed, keepAsked, keepOwed, owedRefund, type AskedRefund, type OwedRefund } from '../../disputes/across-records.js';
 import { tellOperators } from '../../disputes/notices.js';

@@ -6,7 +6,7 @@
  *   2026-10-16: "tehdään korjaus samalla markdown sivuille").
  *
  *   THE GAP IT CLOSES. A document's own images are scoped to its workspace when it is written
- *   (services/doc-images.ts): visibility `workspace`, readable by members. That is right inside the
+ *   (services/record/doc-images.ts): visibility `workspace`, readable by members. That is right inside the
  *   organism and wrong the moment the page is shared outside it: a visitor on an open link, a
  *   signed-in non-member on an account share, or someone who typed the share's password read the
  *   page and saw every picture broken, because none of them is a member.
@@ -28,7 +28,7 @@ import type { Request } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { pubEmbedUrl } from '../../services/doc-images.js';
+import { pubEmbedUrl } from '../../services/record/doc-images.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 import type { OrganismHelpers } from './shared.js';
 import { shareServedVisibility } from '../../services/workspace/share.js';

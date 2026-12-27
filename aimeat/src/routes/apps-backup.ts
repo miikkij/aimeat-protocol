@@ -46,7 +46,7 @@ import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { callerOf } from '../middleware/caller.js';
 import { resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
-import { ZipSecurityError } from '../services/safe-zip.js';
+import { ZipSecurityError } from '../services/compression/safe-zip.js';
 import { recordSecurityIncident } from '../services/security-incident.js';
 import { exportAppsBackup, exportAppsBackupToStorage } from '../services/apps-backup-export.js';
 import {

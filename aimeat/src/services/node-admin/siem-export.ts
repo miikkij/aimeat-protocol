@@ -8,7 +8,7 @@
  *   Wazuh manager reads the syslog stream with the decoder in docs/operations/siem-wazuh.md.
  *
  *   WHAT GOES OUT, by kind (`siem.events`, comma-separated):
- *   - `refusal`: every request the node turned away at the door (services/auth-audit.ts), the same
+ *   - `refusal`: every request the node turned away at the door (services/security/auth-audit.ts), the same
  *     fields as the refusal log line: never the credential, only a short digest of it.
  *   - `operator`: an operator's act on the node or on a person's data (services/operator/access-audit.ts).
  *   - `incident`: a security incident opened (services/security-incident.ts).

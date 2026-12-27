@@ -56,7 +56,7 @@ import { agentEventLog } from '../services/agent/event-log.js';
 import { ownReadHeld } from '../services/agent/own-work-reads.js';
 import { readAgentAccess, refusalView, scopeRequestView, declineRefusals } from '../services/agent/refusals.js';
 import { agentActivityFor } from '../services/agent/activity-read.js';
-import { tellPermissionAnswer, closePermissionAsk } from '../services/permission-ask-notice.js';
+import { tellPermissionAnswer, closePermissionAsk } from '../services/permission/permission-ask-notice.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
 import { recomputeAndCacheStatistics } from '../services/agent/statistics.js';
 import { createAgentActivityOverviewService } from '../services/db/agent-activity-overview-db-service.js';
@@ -188,7 +188,7 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
       return;
     }
     const declined = await declineRefusals(storage, agentGaii, needed as string[] | undefined);
-    // The agent hears the "no" as well as reading it on its refusals (services/approval-standard.ts).
+    // The agent hears the "no" as well as reading it on its refusals (services/permission/approval-standard.ts).
     if (declined > 0) {
       await tellPermissionAnswer({ storage, config }, agent, (needed as string[] | undefined) ?? [], 'declined', `${req.auth!.owner}@${config.nodeId}`);
       await closePermissionAsk({ storage, config }, agent, (needed as string[] | undefined) ?? [], 'declined', `${req.auth!.owner}@${config.nodeId}`);

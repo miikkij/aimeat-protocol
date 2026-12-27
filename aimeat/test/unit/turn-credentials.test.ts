@@ -1,6 +1,6 @@
 /**
  * @file test/unit/turn-credentials.test.ts
- * @description The TURN entry GET /v1/realtime/ice-servers hands a caller (services/turn-credentials.ts):
+ * @description The TURN entry GET /v1/realtime/ice-servers hands a caller (services/realtime/turn-credentials.ts):
  *   the TURN REST API credential checked against an HMAC computed here with node:crypto, its expiry,
  *   the opaque id that keeps the account name out of TURN logs, who gets no TURN entry, the
  *   static pair that is not served, and the boot warning.
@@ -17,7 +17,7 @@ import { describe, it, expect } from 'vitest';
 import { createHmac } from 'node:crypto';
 import {
   deriveTurnCredential, turnOpaqueId, turnEntryFor, turnDeprecationWarning, type TurnSettings,
-} from '../../src/services/turn-credentials.js';
+} from '../../src/services/realtime/turn-credentials.js';
 import { turnTtlFrom } from '../../src/config/turn.js';
 
 const SECRET = 'unit-turn-secret';

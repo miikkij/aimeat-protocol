@@ -44,7 +44,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord, CortexExtensionRecord } from '../../storage/interface.js';
 import { parseCortexManifest } from '../cortex/manifest.js';
 import { libFileLimitKb, libFileType, libraryZipLimitBytes, shelfAsked } from '../cortex/library.js';
-import { isUnsafeName, isSymlinkEntry } from '../safe-zip.js';
+import { isUnsafeName, isSymlinkEntry } from '../compression/safe-zip.js';
 import { openEntryStream } from '../compression/inflate-step.js';
 import { buildExtensionRecordFromManifest } from '../extension/manifest.js';
 

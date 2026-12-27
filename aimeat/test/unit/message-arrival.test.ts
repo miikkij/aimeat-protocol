@@ -19,7 +19,7 @@ import { twoProviders, now, NODE, type TestStorage } from './erasure-test-kit.js
 import { loadConfig } from '../../src/config.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
 import { receiveFederatedMessage, type FederatedWireMessage } from '../../src/services/message/federated-intake.js';
-import { deleteOwnerMessage } from '../../src/services/direct-message-delete.js';
+import { deleteOwnerMessage } from '../../src/services/message/direct-message-delete.js';
 import { archiveConversations } from '../../src/services/inbox-organize/record.js';
 import { dismissConversationNotifications, NOTIF_PREFIX } from '../../src/services/notify.js';
 import { conversationIdFor } from '../../src/utils/messaging.js';

@@ -2,7 +2,7 @@
  * @file test/unit/setup-env.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The .env the first-run setup route writes (services/setup-env.ts), the one writer of
+ * @description The .env the first-run setup route writes (services/node/setup-env.ts), the one writer of
  *   a .env line (utils/env-file.ts) and the 0600 file writer (utils/private-file.ts). Secrets audit
  *   2026-10-09, node configuration S1 and S4d: a line break in a setup field added a variable to
  *   .env, and the file was written with the default mode.
@@ -13,7 +13,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { mkdtempSync, rmSync, statSync, writeFileSync, chmodSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseSetupNodeSettings, buildSetupEnv } from '../../src/services/setup-env.js';
+import { parseSetupNodeSettings, buildSetupEnv } from '../../src/services/node/setup-env.js';
 import { envLine, EnvValueError } from '../../src/utils/env-file.js';
 import { writePrivateFile, appendPrivateFile, ensurePrivateDir } from '../../src/utils/private-file.js';
 

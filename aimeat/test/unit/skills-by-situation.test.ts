@@ -24,7 +24,7 @@ const summaries = [
 // The registry answers one scope at a time; alice has no skill of her own here.
 vi.mock('../../src/services/skills.js', () => ({ listSkills: vi.fn(async (_s: unknown, _c: unknown, scope: string) => (scope === 'node' ? summaries : [])) }));
 
-const { skillsBySituation, firstSentence } = await import('../../src/services/skills-by-situation.js');
+const { skillsBySituation, firstSentence } = await import('../../src/services/skill/skills-by-situation.js');
 
 describe('skillsBySituation', () => {
     it('lists the entry points, one line each, by name', async () => {

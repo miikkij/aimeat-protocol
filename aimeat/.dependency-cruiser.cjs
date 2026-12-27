@@ -23,6 +23,8 @@
  *   cd aimeat && pnpm deps:graph          # the same graph as an SVG, to look at
  *   cd aimeat && pnpm deps:baseline:shrink   # remove the baseline entries a fix made stale
  * @version-history
+ *   v1.5.0 — 2026-12-27 — foundation-imports-no-area-folder: the 32 files that stay directly in
+ *     services/ import no area folder. Today's imports are in the baseline.
  *   v1.4.1 — 2026-12-26 — internal-files-stay-in-their-folder reads internal/ of a sub-folder too.
  *   v1.4.0 — 2026-12-26 — Folder boundaries inside services/: place-is-below-organism-and-workspace,
  *     workspace-does-not-import-organism, internal-files-stay-in-their-folder and
@@ -158,6 +160,36 @@ module.exports = {
             severity: 'error',
             from: { path: '^src/services/([^/]+)', pathNot: '^src/services/organism/' },
             to: { path: '^src/services/(organism|workspace)/operations/', pathNot: '^src/services/$1/' },
+        },
+        {
+            name: 'foundation-imports-no-area-folder',
+            comment:
+                'The files that lie directly in services/ and are named here are the foundation: nearly '
+                + 'every area imports them, so an area folder they import is a dependency of nearly '
+                + 'everything. They import each other, utils/, storage/ and the technical folders named '
+                + 'in pathNot. When one of them needs something of an area, the area passes it in or '
+                + 'registers it, or the shared part moves to a technical folder. Today\'s imports are in '
+                + 'the known-violations baseline, which may only shrink.',
+            severity: 'error',
+            from: {
+                path: '^src/services/('
+                    + 'access-guard|audience|cache|caller-context|caller-facts|closed-node-level|'
+                    + 'content-defaults|dependency-map|display-prefs|email|encryption|ephemeral-claims|'
+                    + 'event-bus|federation|invitations|mail-gate|notify|once-only-step|operators|'
+                    + 'permission-ask|process-lease|rate-buckets|record-cas|resource-events|scheduler|'
+                    + 'schema-validator|security-incident|service-records|signed-node-request|skills|stats|'
+                    + 'webhook-dispatcher'
+                    + ')[.]ts$',
+            },
+            to: {
+                path: '^src/services/[^/]+/',
+                pathNot: '^src/services/('
+                    + 'compression|config|db|email|erasure|file-store|file-text|headless|hooks|isolation|'
+                    + 'key-reencrypt|ledger|live|mailbox|mcp|node|notifications|page|process|quota|realtime|'
+                    + 'record|request|schema-lock|scope|secret|secret-shares|seed|seo|signals|site|'
+                    + 'stored-files|table-file|upload'
+                    + ')/',
+            },
         },
         {
             name: 'service-takes-the-caller-not-the-request',

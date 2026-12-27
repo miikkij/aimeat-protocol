@@ -9,7 +9,7 @@
  * @version-history
  *   2026-12-25 — A new admin is stored only while their account stands (security review portion 58, C1).
  *   2026-12-25 — GET /:id/members gives each agent `mcp_connected`, and its mcp_last_seen only as its
- *     owner shows their presence to the caller (services/presence.ts hiddenAgents).
+ *     owner shows their presence to the caller (services/contact/presence.ts hiddenAgents).
  *   2026-12-25 — POST /:id/invitations/accept: the person's agent with organism:write accepts for them
  *     (services/invitations.ts acceptNameInvitationAs; security review, item E2.7).
  *   2026-12-22 — PATCH /:id/invitations/:ghii makes the admin who edits the invitation's sender, and
@@ -91,7 +91,7 @@ import { requireAuth, requireRole, optionalAuth } from '../../auth/middleware.js
 import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
-import { presence, presenceViewer } from '../../services/presence.js';
+import { presence, presenceViewer } from '../../services/contact/presence.js';
 import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules, accountabilityRows } from '../../services/organism/operations/privacy.js';
 import { handOverOwnership, addOrganismOwner, removeOrganismOwner } from '../../services/organism/ownership.js';
 import { isOrganismOwner } from '../../services/place/owners.js';
@@ -164,7 +164,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
         ...m,
         // mcp_connected: the agent has opened an MCP session, the node's test for "this member's own AI
         // is connected" (services/agent/mcp-touch.ts). mcp_last_seen: when it last did; null for one that
-        // never did, and for one whose owner hides their presence from the caller (services/presence.ts).
+        // never did, and for one whose owner hides their presence from the caller (services/contact/presence.ts).
         // writes_past_app_rules: the agent's grant covers organism:direct, so it may write an app's
         // fenced spaces past the app's own tools (services/organism/operations/privacy.ts writesPastAppRules).
         agents: admitted[i].map(a => ({ gaii: a.gaii, name: a.name, avatar: avatars.get(a.gaii) ?? null, mcp_connected: !!a.mcpLastSeen, mcp_last_seen: hidden.has(a.gaii) ? null : a.mcpLastSeen ?? null,writes_past_app_rules: writesPastAppRules(a) })),

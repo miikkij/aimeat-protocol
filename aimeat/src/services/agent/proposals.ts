@@ -106,10 +106,10 @@ import type { Storage } from '../../storage/interface.js';
 import type { CrewDefDoc } from '../../data/basic-agents.js';
 import { ownProposedAgentName } from '../../models/crew-def-schemas.js';
 import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';
-import { placeAgentScopes } from '../place-agent-scopes.js';
+import { placeAgentScopes } from './place-agent-scopes.js';
 import { readStanding, standingWordsFor } from '../ai-standing/settings.js';
 import { withCrewRuntimeScopes } from '../../data/crew-runtime-scopes.js';
-import { addItem, listItems, closeItem } from '../open-items.js';
+import { addItem, listItems, closeItem } from '../goals/open-items.js';
 import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
@@ -252,7 +252,7 @@ export interface ApprovalPreview {
 /**
  * The permissions an approval of this proposal would give the agent, the same three sources the
  * approval route writes (routes/agents-v2/agent-proposals.ts): the proposal's own words with the
- * runtime's (proposalScopesFor), the place's default on a store place (services/place-agent-scopes.ts
+ * runtime's (proposalScopesFor), the place's default on a store place (services/agent/place-agent-scopes.ts
  * placeAgentScopes), and the owner's "Allow always" words (services/ai-standing/settings.ts). Nothing
  * is recorded: the approval's own steps mark the agent as having had the default.
  *

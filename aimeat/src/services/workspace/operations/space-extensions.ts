@@ -9,7 +9,7 @@
  *   WHY IT EXISTS. Ruled by the developer on 2026-10-13, part 2 of the recommendation he accepted
  *   ("tehdään niinkuin suosittelet"). An app builds its spaces first and installs its extension
  *   later, and the list of a space that already names extensions is protected: a hosted app's grant
- *   may not replace a manifest that holds one (services/fenced-space.ts fenceChangeRefusal). This is
+ *   may not replace a manifest that holds one (services/place/fenced-space.ts fenceChangeRefusal). This is
  *   the app's own way to that list. It ADDS and never removes, and it adds only an extension of the
  *   caller's own account, so the most it does is close a space further or open it to the caller's
  *   own code.
@@ -63,7 +63,7 @@ import { archivedRefusal } from './write-guards.js';
 import { writeWorkspaceMetaRecord, WorkspaceMetaError } from '../meta.js';
 import { findWorkspaceRegistration, readWorkspaceMetaRecord, isMemoryBackedSpace, isRowBackedSpace } from '../../place/meta-read.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
-import { callerIsFenced, extensionMarker, fenceOf, DIRECT_WRITE_SCOPE } from '../../fenced-space.js';
+import { callerIsFenced, extensionMarker, fenceOf, DIRECT_WRITE_SCOPE } from '../../place/fenced-space.js';
 import { refusal, type ChangeDeps, type ChangeRefusal } from './change-core.js';
 import { agentPolicyChangeHold } from '../../place/agent-policy-set.js';
 

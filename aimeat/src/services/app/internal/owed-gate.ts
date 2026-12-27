@@ -51,7 +51,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { readAppDataMap } from '../../data-map/data-map-store.js';
-import { parseAppScopes } from '../../protected-resource.js';
+import { parseAppScopes } from '../../subdomain/protected-resource.js';
 import { listSkillsByBinding } from '../../skills.js';
 import { getOwnerScopePublicMemory } from '../../owner/memory.js';
 import { agentFaceKey } from '../../agent/face.js';

@@ -15,7 +15,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';
 import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
-import { librarianSearch } from '../../src/services/librarian.js';
+import { librarianSearch } from '../../src/services/discovery/librarian.js';
 import { systemReader } from '../../src/services/classification/reader.js';
 
 const config = loadConfig().config;

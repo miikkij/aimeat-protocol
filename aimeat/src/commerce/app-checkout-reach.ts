@@ -14,7 +14,7 @@
  *
  *   ITS OWN. A plan belongs to the extension that offers it (commerce/subscriptions.ts), and an
  *   extension names the app it serves in its manifest, `config: { app: owner/file.html }`, which the
- *   node accepts only when the extension's installer owns that app (services/members-only.ts
+ *   node accepts only when the extension's installer owns that app (services/extension-access/members-only.ts
  *   resolveGatedApp). The app grant names the app it was given to (`owner/file.html`). The two must be
  *   the same app. A plan of an extension that serves another app, or no app, is another app's
  *   product, refused NOT_THIS_APPS_PRODUCT: the app has to ask the person for contract:spend first.
@@ -39,7 +39,7 @@ import { CommerceError } from './errors.js';
 import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
 import { appSpendRefusal } from '../services/metered/access.js';
-import { resolveGatedAppRef } from '../services/members-only.js';
+import { resolveGatedAppRef } from '../services/extension-access/members-only.js';
 import { resolveOwnerAppRef } from '../services/app/app-ref.js';
 import { appIdOfMembershipExt } from './membership-sale.js';
 

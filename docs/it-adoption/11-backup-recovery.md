@@ -1,6 +1,6 @@
 # 11 Backup and recovery
 
-> Checked against AIMEAT node 4.9.0 (commit 5cc2011f7) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 2018636ff) on 2026-12-27. Maintained with the code: see the README for how.
 
 This page is for the sysadmin who owns backups and the continuity planner who sets recovery targets. It says how the node backs itself up into one file, lists what must be backed up for a node to come back as the same node, gives the procedure in short, proposes RTO and RPO values for the organisation to decide, and describes the restore test. The commands for each storage backend are in [Backup and restore](../operations/backup-and-restore.md), which stays the single home for them.
 
@@ -101,7 +101,7 @@ The repository records one exercised restore, on 2026-10-12 on SQLite with a san
 ## Limits
 
 - With `AIMEAT_FILE_STORE=s3` or `azure`, or a person's own storage, the file bytes are outside the database, and a backup of the database alone does not contain them; the node's own backup contains those of `s3` and `azure` ([Backup and restore](../operations/backup-and-restore.md#what-a-node-is)).
-- With a bucket file store, the daily sweep (03:37) removes objects in the node's folder that no file of the node names and that are older than one day; a store with no folder set is not swept (`aimeat/src/services/file-store/file-store-sweep.ts`, `SWEEP_MIN_AGE_MS`; `aimeat/src/services/job-seeding.ts`). After a restore of an older database, objects for files written after that backup are no longer named, and the next sweep deletes each one older than a day. Object versioning in the bucket protects against this.
+- With a bucket file store, the daily sweep (03:37) removes objects in the node's folder that no file of the node names and that are older than one day; a store with no folder set is not swept (`aimeat/src/services/file-store/file-store-sweep.ts`, `SWEEP_MIN_AGE_MS`; `aimeat/src/services/core-jobs/job-seeding.ts`). After a restore of an older database, objects for files written after that backup are no longer named, and the next sweep deletes each one older than a day. Object versioning in the bucket protects against this.
 - A file over 16 MB goes to a bucket as an S3 multipart upload. When the node stops in the middle of one, S3 keeps the parts and bills them; the same daily sweep aborts the uploads in the node's folder that are older than a day. For that the node's key needs the rights `s3:ListBucketMultipartUploads` and `s3:AbortMultipartUpload` (`aimeat/src/storage/blob/blob-pieces.ts`). Without them the log says so each day, and a lifecycle rule of the bucket that removes incomplete multipart uploads does the same. Azure removes unfinished blocks by itself after a week.
 - The node has no built-in backup scheduler; the schedule and the off-site copy are the operator's.
 - The node's own backup leaves out files in a person's own storage, roles and other databases of the PostgreSQL server, and log files.

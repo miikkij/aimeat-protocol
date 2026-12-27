@@ -17,7 +17,7 @@
  *   were written rather than as they are — last seen, degraded, recovered.
  *
  *   ONE WRITE BESIDE IT: aimeat_admin_federation_relay_claim_set keeps one peer on its own answer to
- *   `federation.relay_claim`, through services/relay-claim-policy.ts, the one implementation
+ *   `federation.relay_claim`, through services/federation/relay-claim-policy.ts, the one implementation
  *   PUT /v1/federation/peers/:nodeId/relay-claim calls too.
  *
  *   NETWORKS: aimeat_federation_network creates and runs networks of nodes on the hub and joins and
@@ -72,7 +72,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { buildFederationOverview } from '../services/federation/overview.js';
-import { setPeerRelayClaim, peerRelayClaimView } from '../services/relay-claim-policy.js';
+import { setPeerRelayClaim, peerRelayClaimView } from '../services/federation/relay-claim-policy.js';
 import { emitChange } from '../services/event-bus.js';
 import { removePeerAndMemberships } from '../services/federation/peer-remove-networks.js';
 import { joinAnyTier } from '../services/home-link/join-tier.js';

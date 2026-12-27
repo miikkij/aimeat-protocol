@@ -9,11 +9,13 @@
  *   five groups added since July (playbooks, workflows, proactive, contacts, email) read
  *   "dashboard.workflows (3)" on the page for weeks before a person noticed.
  * @structure
- *   - seededGroups(): every `group: '<name>'` in src/services/prompt-defaults.ts and its folder
+ *   - seededGroups(): every `group: '<name>'` in src/services/prompt-defaults/, internal/ included
  *   - mappedGroups(): the GROUP_NAMES literal, parsed as text
  *   - the dashboard object of locales/en.json (fi and es follow en through check:locales)
  * @usage  pnpm check:prompt-groups   (exits non-zero when a group has no heading or no translation)
  * @version-history
+ *   v1.2.0 — 2026-12-27 — Reads every file under src/services/prompt-defaults/, sub-folders too, since
+ *     prompt-defaults.ts moved there.
  *   v1.1.0 — 2026-09-12 — GROUP_NAMES moved with the page's list pane to prompts-tab.list.js; the
  *     gate reads it there. The map and the rule are unchanged.
  *   v1.0.0 — 2026-09-09 — Initial.
@@ -26,9 +28,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 
 function seededGroups(): Set<string> {
-  const files = [join(root, 'src/services/prompt-defaults.ts')];
   const dir = join(root, 'src/services/prompt-defaults');
-  for (const f of readdirSync(dir)) if (f.endsWith('.ts')) files.push(join(dir, f));
+  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts')).map(f => join(dir, f));
   const groups = new Set<string>();
   for (const f of files) {
     for (const m of readFileSync(f, 'utf8').matchAll(/\bgroup:\s*'([^']+)'/g)) groups.add(m[1]);

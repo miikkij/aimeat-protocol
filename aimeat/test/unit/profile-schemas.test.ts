@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getProfileFieldNames } from '../../src/services/profile-schemas.js';
+import { getProfileFieldNames } from '../../src/services/schema-lock/profile-schemas.js';
 
 describe('getProfileFieldNames', () => {
   it('returns array of profile field names', () => {

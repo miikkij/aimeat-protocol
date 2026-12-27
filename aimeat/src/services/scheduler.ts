@@ -80,7 +80,7 @@
  *   v2.14.1 — 2026-09-05 — Notifies MCP through mcp/resource-events.ts, the leaf, not mcp/index.ts:
  *     the registry that file assembles imports the workflow engine, which reaches this scheduler,
  *     and the dependency cruiser named the cycle the day feat/ai-jobs was merged.
- *   v2.14.0 — 2026-08-31 — The extension-job semaphore moved to services/slot-pool.ts. A pure move:
+ *   v2.14.0 — 2026-08-31 — The extension-job semaphore moved to services/process/slot-pool.ts. A pure move:
  *     two slots, FIFO, same acquire/release points. It left because AI jobs need the same primitive
  *     with a different ordering, and a second copy of a concurrency guard is how one of them ends up
  *     with the fix and the other does not.
@@ -146,12 +146,12 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, ScheduledJobRecord, ExecutionLogEntry, ScheduleConstraint } from '../storage/interface.js';
 import type { EmailService } from './email.js';
-import type { PushService } from './push.js';
+import type { PushService } from './notifications/push.js';
 import type { createWebhookDispatcher } from './webhook-dispatcher.js';
 import { evaluateConstraints, applyAfterRun } from './schedule/constraints.js';
 import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
-import { SlotPool } from './slot-pool.js';
+import { SlotPool } from './process/slot-pool.js';
 import { runExtensionJob } from './schedule/extension-job.js';
 import { extensionJobOff } from './schedule/extension-job-off.js';
 import { runWorkflowJob, runEcoCapabilityJob } from './schedule/remote-jobs.js';
@@ -211,7 +211,7 @@ export class Scheduler {
   // allocator. Extension jobs take one of two slots and queue behind them; core jobs are cheap
   // reads and stay unthrottled. The line takes turns between accounts (executeMarked).
   //
-  // The semaphore itself now lives in services/slot-pool.ts, unchanged in what it does. It moved
+  // The semaphore itself now lives in services/process/slot-pool.ts, unchanged in what it does. It moved
   // because AI jobs need the same primitive with a different ordering, and a private field inside
   // this class could neither be shared nor unit-tested.
   private static readonly EXT_JOB_SLOTS = 2;

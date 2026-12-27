@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A crew model choice with its own address, set by an app, waits for the owner's
- *   one-press answer under the approval standard (services/approval-standard.ts).
+ *   one-press answer under the approval standard (services/permission/approval-standard.ts).
  *
  *   WHY (secaudit2026oct22, lead 228; Jouni, 2026-10-25). A `model` choice names base_url and
  *   api_key_env, and the crew runtime on the owner's machine sends the owner's provider key to that

@@ -67,7 +67,7 @@ import { templateSourceApp } from '../services/appdev/template-source.js';
 import { templateHowToStart } from '../services/appdev/template-start.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { TemplateRecipeSchema } from '../models/template-recipe.js';
-import { attachContributionProof } from '../services/contribution-proofs.js';
+import { attachContributionProof } from '../services/component/contribution-proofs.js';
 
 /** The body POST /v1/appdev/templates takes: the MCP tool's input, from its catalog entry. */
 const ProposeTemplateBody = z.object(zodShapeFor('aimeat_app_template_propose'));

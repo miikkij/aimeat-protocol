@@ -69,7 +69,7 @@ import { CONNECTORS_KEY } from '../connector/registry.js';
 import { GOAL_PREFIX } from '../goals/goals-types.js';
 import { LIVING_SPEND_HOLD_PREFIX } from '../living/pulse-spend.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { PLACE_DEFAULT_KEY } from '../place-agent-scopes.js';
+import { PLACE_DEFAULT_KEY } from './place-agent-scopes.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/records.js';
 import { WORKFLOW_CONSENT_PREFIX } from '../workflow/team-consent.js';
 import { RemovalOvertaken, type RemovalStep } from './clearing.js';

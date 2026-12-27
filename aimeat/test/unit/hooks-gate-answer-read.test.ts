@@ -1,6 +1,6 @@
 /**
  * @file hooks-gate-answer-read.test.ts
- * @description What a gate hook does with the BODY of a 2xx answer (src/services/hooks.ts,
+ * @description What a gate hook does with the BODY of a 2xx answer (src/services/hooks/hooks.ts,
  *   executeHooks). A body that breaks off, that is larger than the node reads, or that is a JSON
  *   object the node cannot parse is an answer the node did not get, and a gate without an answer
  *   refuses (security review portion 66, F-a165048d1e). A `reason` that is not text, or a very long
@@ -22,8 +22,8 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { executeHooks, HOOK_NAMES } from '../../src/services/hooks.js';
-import { readHookRuns } from '../../src/services/hook-log.js';
+import { executeHooks, HOOK_NAMES } from '../../src/services/hooks/hooks.js';
+import { readHookRuns } from '../../src/services/hooks/internal/hook-log.js';
 import type { AimeatConfig, HookName } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

@@ -48,7 +48,7 @@ import { heldBy, namespacedName, shortNameOf, splitComponentAddress } from '../c
 import { splitPinnedName } from '../component/versions.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { resolveGatedAppRef } from '../members-only.js';
+import { resolveGatedAppRef } from '../extension-access/members-only.js';
 import { getCarryPlan } from '../app/members.js';
 import { readUsageRollup } from '../usage/usage-read.js';
 

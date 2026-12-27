@@ -23,7 +23,7 @@ import http from 'node:http';
 import Database from 'better-sqlite3';
 import { rmSync, existsSync } from 'node:fs';
 import { pushRouter } from '../../src/routes/push.js';
-import { createPushService } from '../../src/services/push.js';
+import { createPushService } from '../../src/services/notifications/push.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';

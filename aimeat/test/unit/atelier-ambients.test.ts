@@ -1,7 +1,7 @@
 /**
  * @file test/unit/atelier-ambients.test.ts
  * @description The ambient registry (src/data/atelier-ambients.ts) and the matrix check that
- *   proves it (AK-AMBIENT in src/services/atelier-contrast.ts): every entry is measurable, reads
+ *   proves it (AK-AMBIENT in src/services/atelier/atelier-contrast.ts): every entry is measurable, reads
  *   only tokens the contract declares, fits looks that exist, ships at the page whisper; and the
  *   matrix refuses an unknown preset, an alpha outside the bounds, and a field louder than the
  *   whisper on a look that stands on the palette page — with the number.
@@ -27,7 +27,7 @@ import {
 import { LOOKS } from '../../src/data/atelier-looks.js';
 import {
   runMatrix, loadAtelierSheets, REQUIRED_BASE, SURFACE_TINT_CAP, AMBIENT_SPARSE_CAP,
-} from '../../src/services/atelier-contrast.js';
+} from '../../src/services/atelier/atelier-contrast.js';
 import { validateAmbientSpec, AppUiError } from '../../src/services/app-ui/validate.js';
 
 const AMBIENT_TOKENS = ['--ak-ambient', '--ak-ambient-alpha', '--ak-ambient-speed'];

@@ -2,7 +2,7 @@
  * @file test/unit/person-zone-erased.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The clock and the language a person's browser sent (services/person-zone.ts) belong to that
+ * @description The clock and the language a person's browser sent (services/account-facts/person-zone.ts) belong to that
  *   account. After its erasure the next holder of the name gets neither, also when another process of the
  *   node still remembers them, and gets their own from their own chat turn. A person's own clock works as
  *   before. The erasure is the real one (eraseOwner). SQLite always, PostgreSQL when DATABASE_URL is set.
@@ -16,7 +16,7 @@ import { NODE, now, people, twoProviders, type People, type TestStorage } from '
 import type { AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { homeFeedAsShown, type FeedItem } from '../../src/services/home/feed.js';
-import { notePersonZone, rememberPersonZone } from '../../src/services/person-zone.js';
+import { notePersonZone, rememberPersonZone } from '../../src/services/account-facts/person-zone.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 
 requirePostgresWhenAsked('person-zone-erased');

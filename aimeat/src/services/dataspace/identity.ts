@@ -16,7 +16,7 @@
  *   WHEN THE DATASPACE IS ON, /.well-known/did.json is this document: `id` is the node's participant
  *   id (its did:web unless the operator set another), the services name the DSP version endpoint and
  *   the catalog, and the earlier credential issuer DID, when it differs, is in `alsoKnownAs`. When it
- *   is off, the route serves the document it served before (services/did-document.ts).
+ *   is off, the route serves the document it served before (services/credentials/did-document.ts).
  * @structure KEY_FRAGMENT · nodeKeyId · dataspaceDidDocument · signSelfIssuedToken
  * @usage const token = await signSelfIssuedToken(config, participantDid);
  * @version-history
@@ -32,7 +32,7 @@ import { DSP_PATH } from './contract.js';
 import { nodeParticipantId } from './settings.js';
 
 export const KEY_FRAGMENT = 'key-1';
-/** The fragment of the node's ML-DSA-65 key, the same as in services/did-document.ts. */
+/** The fragment of the node's ML-DSA-65 key, the same as in services/credentials/did-document.ts. */
 export const PQ_KEY_FRAGMENT = 'key-pq-1';
 
 /** The verification method id of the node key in its DID document. */

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description GET /v1/site/sync answers without a sign-in, so a page layout leaves in it without the name
  *   of the person who changed it and without their message. A mirror that stores what it gets, as
- *   services/site-sync.ts does, draws the same page. The two layout reads give both to the operator and to neither a member nor a
+ *   services/site/site-sync.ts does, draws the same page. The two layout reads give both to the operator and to neither a member nor a
  *   visitor.
  * @usage pnpm exec vitest run test/unit/site-sync-layout-changer.test.ts
  * @version-history

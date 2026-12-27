@@ -9,7 +9,7 @@
  *   They act only on positive evidence. A row stored under a bare account name that is older than
  *   the account holding that name now may be that person's or a previous holder's, and nothing in the
  *   data says which. They leave such rows as they are and record the name; at start the node turns
- *   the records into one incident on the Security page (services/held-account-names.ts).
+ *   the records into one incident on the Security page (services/account-name/held-account-names.ts).
  * @structure HeldAccountName · UntiedLedgerValue · DeletedAtStart · HeldNamesRecord · HeldNameResolution ·
  *   HeldNameOutcome
  * @version-history

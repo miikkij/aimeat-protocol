@@ -26,7 +26,7 @@
 import type { Storage } from '../storage/interface.js';
 import { verifyJWT, type VerifiedToken } from './jwt.js';
 import { credentialRevoked } from './credential-revoked.js';
-import { resolvePat, PAT_PREFIX } from '../services/access-token.js';
+import { resolvePat, PAT_PREFIX } from '../services/owner/access-token.js';
 
 /** The bearer value and, for a JWT, what it verified to when the connection opened. */
 export interface StreamCredential {

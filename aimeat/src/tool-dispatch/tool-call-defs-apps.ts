@@ -76,7 +76,7 @@
  *     here is dropped in silence, so all of them land in the same change.
  *   v1.2.0 -- 2026-08-11 -- proof_attach APPENDS to the ledger instead of replacing it, writes the
  *     ContributionProof shape routes/library-packs.ts actually reads, and lands in the owner
- *     namespace where services/contribution-proofs.ts keeps both records. The append logic is
+ *     namespace where services/component/contribution-proofs.ts keeps both records. The append logic is
  *     attachProofOverHttp(), shared with the connector's MCP door.
  *   v1.1.0 -- 2026-07-19 -- Connector reachability: shell handlers for app drafts, appdev overview/
  *     pitfalls/templates/proofs, commerce (psp/app-tools/offer/checkout) and workflow answer/pending —
@@ -633,7 +633,7 @@ export const appTools: ConnectCliToolDefinition[] = [
     {
         // Attach a self-reported acceleration proof to a community library pack or one of your own
         // template proposals. → POST /v1/appdev/proofs, which runs the node MCP tool's function
-        // (services/contribution-proofs.ts): the pack must exist and be the caller's own.
+        // (services/component/contribution-proofs.ts): the pack must exist and be the caller's own.
         name: 'aimeat_appdev_proof_attach',
         description: 'Attach a self-reported acceleration proof (model, pass/fail, evidence) to a community library pack you own or one of your app-template proposals. Append-only: a repeat of the same model + test set + date is refused.',
         input: {

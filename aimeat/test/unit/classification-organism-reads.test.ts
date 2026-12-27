@@ -25,11 +25,11 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { memoryTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 import { resetClassificationAudit } from '../../src/services/classification/audit.js';
-import { organismKeysCarried } from '../../src/services/group-shares-classification.js';
+import { organismKeysCarried } from '../../src/services/classification/group-shares-classification.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { registerMemoryExtendedTools } from '../../src/mcp/memory-extended.js';
 import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
-import { librarianSearch } from '../../src/services/librarian.js';
+import { librarianSearch } from '../../src/services/discovery/librarian.js';
 import { createMemorySource } from '../../src/services/discovery/internal/sources/memory-source.js';
 import type { DiscoveryContext } from '../../src/services/discovery/types.js';
 

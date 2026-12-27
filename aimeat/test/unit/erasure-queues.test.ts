@@ -36,21 +36,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { recordCallDuration, flushCallTimings, timingKey } from '../../src/services/call-timing.js';
+import { recordCallDuration, flushCallTimings, timingKey } from '../../src/services/telemetry/call-timing.js';
 import { logPartyRead, flushOwner, readLogKey } from '../../src/services/parties/activity.js';
 import { PARTY_READS_PREFIX } from '../../src/services/parties/contract.js';
 import { logDelivery, flushReceiverLogs } from '../../src/services/receivers/deliveries.js';
 import { RECEIVER_LOG_PREFIX } from '../../src/services/receivers/contract.js';
 import { serviceNamespaceOf } from '../../src/utils/service-namespace.js';
 import { loadConfig } from '../../src/config.js';
-import { classifyAfterWrite, flushWriteClassification, setWriteClassifier } from '../../src/services/classify-on-write.js';
-import { installWriteClassifier } from '../../src/services/classification-queue-job.js';
+import { classifyAfterWrite, flushWriteClassification, setWriteClassifier } from '../../src/services/classification/classify-on-write.js';
+import { installWriteClassifier } from '../../src/services/core-jobs/internal/classification-queue-job.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { drainQueue, enqueue, readQueue } from '../../src/services/classification-run/classifier.js';
 import { contentAfterStore, flushContentIntake } from '../../src/services/content/intake.js';
 import { getFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
 import { writeStorageFile } from '../../src/services/stored-files/write.js';
-import { initTelemetryBuffer, recordTelemetryActivity, flushTelemetryBuffer } from '../../src/services/telemetry-buffer.js';
+import { initTelemetryBuffer, recordTelemetryActivity, flushTelemetryBuffer } from '../../src/services/activity/telemetry-buffer.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { countVisit, flushVisibility } from '../../src/services/visibility/visibility-counter.js';
 import { recordBehaviour, flushBehaviour } from '../../src/services/visibility/behaviour-counter.js';
@@ -75,7 +75,7 @@ const keyArg = (prefix: string) => (args: unknown[]): boolean => {
 describe.each(names)('%s: an in-process queue and an account erasure', provider => {
   const st = () => storageOf(provider);
 
-  // ── The call timings (services/call-timing.ts) ──
+  // ── The call timings (services/telemetry/call-timing.ts) ──
   it('call timings, WAITING: no timing record of the erased provider is stored after the erasure', async () => {
     const s = st();
     const p = await people(s);
@@ -173,7 +173,7 @@ describe.each(names)('%s: an in-process queue and an account erasure', provider 
     expect(await receiverLog(s, p.aliceGhii, 'meter')).toBeNull();
   });
 
-  // ── The write-time classification queue (services/classify-on-write.ts) ──
+  // ── The write-time classification queue (services/classification/classify-on-write.ts) ──
   describe('write-time classification', () => {
     const IBAN = 'Pay to FI2112345600000785 by Friday.';
     const deps = () => ({ storage: st(), config: { ...loadConfig().config, nodeId: NODE, classificationMode: 'all' as const, aiProvenance: false } });
@@ -259,7 +259,7 @@ describe.each(names)('%s: an in-process queue and an account erasure', provider 
     });
   });
 
-  // ── The agent telemetry buffer (services/telemetry-buffer.ts) ──
+  // ── The agent telemetry buffer (services/activity/telemetry-buffer.ts) ──
   const llmCall = { type: 'llm_call', data: { tokens_used: 5 } };
 
   it('agent telemetry, WAITING: no activity of the erased account\'s agent is stored after the erasure (green before the fix too: the erasure dropped the agent\'s waiting counts)', async () => {

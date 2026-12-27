@@ -7,7 +7,7 @@
  *   - eraseOwner (services/owner/erasure.ts), the whole of DELETE /v1/owners/:name below HTTP, takes
  *     the person's exceptions and the audit rows of theirs still waiting in memory, and leaves
  *     another person's;
- *   - the core job `classification-audit-prune` (services/core-jobs.ts), driven through
+ *   - the core job `classification-audit-prune` (services/core-jobs/core-jobs.ts), driven through
  *     registerCoreHandlers with a scheduler that keeps the handler, prunes the audit log and the
  *     exceptions' month records past the retention in the node policy: 365 days by default, the
  *     operator's number when set, nothing when it is null; a month that still holds a person's
@@ -23,7 +23,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { ClassificationAuditRow } from '../../src/storage/interface.js';
 import type { Scheduler } from '../../src/services/scheduler.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { registerCoreHandlers } from '../../src/services/core-jobs.js';
+import { registerCoreHandlers } from '../../src/services/core-jobs/core-jobs.js';
 import { addException, listExceptions } from '../../src/services/classification/exceptions.js';
 import {
   pendingClassificationAudit, recordClassificationAudit, resetClassificationAudit,

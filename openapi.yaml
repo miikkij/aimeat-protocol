@@ -4039,7 +4039,7 @@ components:
         lifetime:
           type: object
           description: |
-            Computed from every row kind of the ledger (services/wallet-stats.ts). `earned` is every
+            Computed from every row kind of the ledger (services/wallet/wallet-stats.ts). `earned` is every
             positive row that came from somebody (work, tool calls, sales, offers, fees); the daily pace,
             the welcome bonus and an operator mint are received, not earned. `unrecorded` is
             `balance − ledger_sum`: what reached the balance without a row, which is what the daily pace

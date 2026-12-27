@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
-import { checkConsentForRead } from '../../src/services/consent.js';
+import { checkConsentForRead } from '../../src/services/consent/consent.js';
 
 const N = 'n';
 const ORG = 'org-c5';

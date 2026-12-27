@@ -5,7 +5,7 @@
  * @description Stats and metrics route handlers. Serves node statistics at GET /v1/stats
  *   (with optional from/to time-range filtering) and Prometheus metrics at GET /v1/metrics.
  *
- *   THE PAYLOAD IS NOT BUILT HERE. services/stats-page.ts builds it, because the
+ *   THE PAYLOAD IS NOT BUILT HERE. services/telemetry/stats-page.ts builds it, because the
  *   aimeat_admin_statistics tool makes the same read and a second copy of a payload this shape is
  *   how one tool name came to mean three different things on three surfaces. What stays here is
  *   what only a route can do: the feature switch, the access check, and the envelope.
@@ -21,7 +21,7 @@
  *   v1.3.0 -- 2026-09-14 -- `authenticated` means a signed-in caller on both doors, not merely a
  *     `req.auth`: in anonymous mode this node hands every passer-by one, so the setting showed the
  *     figures to anybody who asked. isSignedInCaller(), auth/account-security.ts.
- *   v1.2.0 -- 2026-09-12 -- The payload moves to services/stats-page.ts, unchanged, so the MCP
+ *   v1.2.0 -- 2026-09-12 -- The payload moves to services/telemetry/stats-page.ts, unchanged, so the MCP
  *     tool can make the same read. Pure extraction.
  *   v1.1.1 -- 2026-05-21 -- Fix range response to return same flat shape as full snapshot
  *   v1.1.0 -- 2026-05-21 -- Add time-range support (from/to query params), gauges, daily field
@@ -35,7 +35,7 @@ import type { Storage } from '../storage/interface.js';
 import type { StatsCollector } from '../services/stats.js';
 import { success, error } from '../middleware/envelope.js';
 import { isSignedInCaller } from '../auth/middleware.js';
-import { buildStatsSnapshot } from '../services/stats-page.js';
+import { buildStatsSnapshot } from '../services/telemetry/stats-page.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 
 export function statsRouter(

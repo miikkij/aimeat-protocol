@@ -50,7 +50,7 @@
  *   v2.7.1 — 2026-10-31 — removeContact refuses a blocked contact (409 BLOCKED) before it removes
  *     anything. A linked person's card and the app handles had been removed first and the 409 came
  *     after, so the refusal left a removal half done (secaudit 2026-10-31 inv-15).
- *   v2.7.0 — 2026-10-26 — A fourth source on a node with members see each other on (services/colleagues.ts):
+ *   v2.7.0 — 2026-10-26 — A fourth source on a node with members see each other on (services/contact/colleagues.ts):
  *     every other person of the node, origin 'colleague', capped at 2000 and reported in `truncated`.
  *     listContactsFor takes the config instead of the node id, to read the setting.
  *   v2.6.1 — 2026-10-16 — removeContact reads the conversation before it removes anything and lets a
@@ -105,10 +105,10 @@ import {
 import { logger } from '../utils/logger.js';
 import { isValidEmail } from '../utils/email-validator.js';
 import type { ConversationSummary } from '../storage/repositories/direct-message.repository.js';
-import { sharedOrganisms, SHARED_LOOKUP_CAP, type SharedOrganism } from './contacts-together.js';
+import { sharedOrganisms, SHARED_LOOKUP_CAP, type SharedOrganism } from './contact/contacts-together.js';
 import { pendingContactInvitation } from './contact/invitations.js';
 import { takeEmailLookup } from './email/lookup-limit.js';
-import { membersSeeEachOther, nodeColleagues } from './colleagues.js';
+import { membersSeeEachOther, nodeColleagues } from './contact/colleagues.js';
 import type { GHIIRecord } from '../storage/types/identity.js';
 
 /**
@@ -412,7 +412,7 @@ export async function listContactsMerged(
         created_at: null, updated_at: null,
       });
     }
-    // Colleagues, when the node has members see each other on (services/colleagues.ts): every other
+    // Colleagues, when the node has members see each other on (services/contact/colleagues.ts): every other
     // person of the node, origin 'colleague'. `byId` keeps a blocked colleague out, as below. A saved
     // card merges onto the row through emit(). Capped like the contact records, and reported.
     if (opts?.colleagues) {

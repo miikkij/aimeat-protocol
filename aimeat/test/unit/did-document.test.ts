@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createDidDocumentService } from '../../src/services/did-document.js';
+import { createDidDocumentService } from '../../src/services/credentials/did-document.js';
 import type { JWK } from 'jose';
 
 const TEST_DID = 'did:web:test-node-001.aimeat.example';

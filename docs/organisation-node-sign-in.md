@@ -151,7 +151,7 @@ The registration mode decides who gets an account. Three more settings decide ho
 signs in. All three default to how a node behaved before they existed, so on a new node nothing is
 required and every password account signs in with its password, Entra or not. Each one changes on the
 admin Config tab, with `PUT /v1/admin/config` or with `aimeat_admin_config_set`, without a restart
-(`aimeat/src/services/sign-in-policy.ts`, `aimeat/src/services/config/internal/schema-access.ts`).
+(`aimeat/src/services/sign-in/sign-in-policy.ts`, `aimeat/src/services/config/internal/schema-access.ts`).
 
 | Setting | Values | What it does |
 |---|---|---|
@@ -488,18 +488,18 @@ has not been tested against a real identity provider. Every check is listed on
 
 | What | Where |
 |---|---|
-| Tenant gate, claim mapping, provider registry | `aimeat/src/services/oidc-providers.ts` |
+| Tenant gate, claim mapping, provider registry | `aimeat/src/services/sign-in/oidc-providers.ts` |
 | Sign-in callback and the account-mapping decisions | `aimeat/src/routes/oauth-login.ts` |
 | Registration-mode rule table | `aimeat/src/services/owner/provisioning.ts` |
 | Config keys and defaults | `aimeat/src/config.ts`, `aimeat/src/config/types-social-login.ts` |
 | Tests | `aimeat/test/unit/registration-gate.test.ts`, `aimeat/test/e2e-registration-mode.ts` |
-| Shared account-mapping tree (OIDC + SAML) | `aimeat/src/services/external-login.ts` |
-| SAML SP wrapper + IdP metadata parsing | `aimeat/src/services/saml-sp.ts` |
+| Shared account-mapping tree (OIDC + SAML) | `aimeat/src/services/sso/external-login.ts` |
+| SAML SP wrapper + IdP metadata parsing | `aimeat/src/services/sso/saml-sp.ts` |
 | SAML login routes (authorize/ACS/finalize) | `aimeat/src/routes/saml-login.ts` |
 | SSO connection management (one implementation) | `aimeat/src/services/sso/connections.ts`, routes `aimeat/src/routes/admin/sso.ts`, MCP `aimeat/src/mcp/admin-sso.ts` |
-| SCIM endpoint + resource handlers | `aimeat/src/routes/scim.ts`, `aimeat/src/services/scim-users.ts` |
+| SCIM endpoint + resource handlers | `aimeat/src/routes/scim.ts`, `aimeat/src/services/sso/scim-users.ts` |
 | Account deactivation (one implementation) | `aimeat/src/services/owner/lifecycle.ts` |
-| Sign-in policy: required two-step sign-in, password sign-in, lockout | `aimeat/src/services/sign-in-policy.ts`, `aimeat/src/services/password-check.ts`, `aimeat/src/config/types-account-security.ts` |
+| Sign-in policy: required two-step sign-in, password sign-in, lockout | `aimeat/src/services/sign-in/sign-in-policy.ts`, `aimeat/src/services/sign-in/password-check.ts`, `aimeat/src/config/types-account-security.ts` |
 | Invitations accepted with a password or a mailed code | `aimeat/src/routes/invite-accept.ts`, `aimeat/src/services/invitation/code.ts` |
 | SCIM agent list | `aimeat/src/routes/scim/scim-agents.ts`, `aimeat/src/services/sso/scim-agents.ts` |
 | MCP Enterprise-Managed Authorization | `aimeat/src/services/sso/ema/`, test `aimeat/test/e2e-mcp-ema.ts` |

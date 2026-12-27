@@ -16,7 +16,7 @@
  *   v1.1.0 — 2026-12-01 — An app served at an address of its own (services/app-domains/) is open to the
  *     internet too: isAppOpenToInternet, isTargetOpenToInternet and anyOpenings say so.
  *   2026-12-23 — refreshOpenings answers whether the read worked, so the bus reads again after a failed
- *     one (services/bus-relay.ts; security review portion 46, F-177500586e).
+ *     one (services/process/bus-relay.ts; security review portion 46, F-177500586e).
  *   2026-12-24 — isOpenedIntakeRoute reads the path in one pass (stripTrailingSlashes).
  */
 import { logger } from '../../utils/logger.js';

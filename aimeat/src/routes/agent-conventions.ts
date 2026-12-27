@@ -30,8 +30,8 @@
  *   2026-11-15 —The installation section says "How you connect", not "Which road is yours".
  *   2026-10-15 — /.well-known/webmcp.json names the tools as the library registers them
  *     (`aimeat-node-info`, `aimeat-commerce-feed`), not `node_info` / `commerce_feed` (feature-list audit #190).
- *   2026-09-28 — openapi.yaml is found by services/openapi-file.ts, which knows the packaged location.
- *   2026-09-18 - skill.md: Installation is the shared first steps (services/first-steps.ts), and the
+ *   2026-09-28 — openapi.yaml is found by services/node-docs/openapi-file.ts, which knows the packaged location.
+ *   2026-09-18 - skill.md: Installation is the shared first steps (services/node-docs/first-steps.ts), and the
  *     envelope is described from what the node sends (it said `success`, `node_id`, `next_actions`).
  *   2026-09-04 - /.well-known/x402.json names the seller. It carried the network, the assets and
  *     the facilitator and nothing that said who the counterparty was, which every x402 scanner
@@ -42,9 +42,9 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { getX402Network } from '../commerce/x402-facilitator.js';
 import { apexOnly } from './agent-docs.js';
-import { firstStepsMarkdown } from '../services/first-steps.js';
+import { firstStepsMarkdown } from '../services/node-docs/first-steps.js';
 import { envelopeShape } from '../middleware/envelope.js';
-import { openApiJson } from '../services/openapi-file.js';
+import { openApiJson } from '../services/node-docs/openapi-file.js';
 
 /** The node as a single agent skill: what it is, when to reach for it, how to call it. */
 function buildSkillMd(config: AimeatConfig): string {

@@ -63,7 +63,7 @@ export function workspaceAccessMiddleware(
     const keys = keyFormsOf((req.params as Record<string, string>).key);
     if (!keys.length) return next();
 
-    // The session's scopes ride along for the fenced-space rule (services/fenced-space.ts): a session
+    // The session's scopes ride along for the fenced-space rule (services/place/fenced-space.ts): a session
     // that covers organism:direct writes a record space that names extensions directly. No value is
     // handed over here, because this runs before the route has validated one: a PUT, PATCH, DELETE
     // or restore of a workspace's manifest record is therefore read as the removal of every fence,

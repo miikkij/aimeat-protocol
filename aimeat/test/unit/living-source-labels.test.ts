@@ -21,7 +21,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { AgentTaskRecord, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 
 const hits: Array<{ key: string; ownerGaii: string; snippet: string; title: string; producer: string }> = [];
-vi.mock('../../src/services/librarian.js', () => ({
+vi.mock('../../src/services/discovery/librarian.js', () => ({
   librarianSearch: async () => ({ hits: [...hits] }),
 }));
 vi.mock('../../src/services/ai/completion.js', () => ({

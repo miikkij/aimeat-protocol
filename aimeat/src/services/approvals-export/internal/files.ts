@@ -5,7 +5,7 @@
  * @description The files of an approvals export, from its rows: one CSV per source, the summary in
  *   the asker's language as summary.md and summary.pdf (the same lines, summary-pdf.ts), and
  *   checksums.txt, the SHA-256 of each of those files. The SHA-256 of checksums.txt is the export's
- *   checksum: the one value the node signs (services/attestation.ts createNodeAttestation, kind
+ *   checksum: the one value the node signs (services/attestation/attestation.ts createNodeAttestation, kind
  *   `approvals-export`).
  *
  *   THE FILES ARE SIGNED, NOT THE ZIP. The ZIP writer stamps the time on every entry, so two ZIPs of

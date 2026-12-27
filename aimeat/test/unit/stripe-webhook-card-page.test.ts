@@ -33,7 +33,7 @@ import { stripeCheckoutHandler } from '../../src/commerce/stripe-checkout.js';
 import { completeFromStripeCheckout } from '../../src/commerce/stripe-checkout-complete.js';
 import { rememberCardPage } from '../../src/commerce/session-claim.js';
 import { getSession } from '../../src/commerce/session-service.js';
-import { readAdult } from '../../src/services/adult-assurance.js';
+import { readAdult } from '../../src/services/account-facts/adult-assurance.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';

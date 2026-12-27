@@ -50,7 +50,7 @@ const BUILDERS = { en: english, fi: finnish, es: spanish } as const;
 
 /**
  * The private profile block, with the five answers described in the prompt's own language. The
- * keys are the journey.state fields (services/journey-state.ts PROFILE_FIELDS) and stay English.
+ * keys are the journey.state fields (services/situation/journey-state.ts PROFILE_FIELDS) and stay English.
  */
 function profileBlockLines(say: { work: string; needs: string; challenges: string; repetitive: string; unclear: string }): string[] {
     return [

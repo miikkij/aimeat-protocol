@@ -18,6 +18,8 @@
  * @structure main() · groups vs the page's layout · names · dead locale keys · unread settings · list and number rows
  * @usage pnpm check:config-tab
  * @version-history
+ *   2026-12-27 — The Consul files moved to services/config/ and are read as code: they use the
+ *     consul.* settings, unlike the other files of that folder, which only carry the values.
  *   v1.2.1 — 2026-12-25 — security.owner_key_login and security.ws_query_token are listed as rows no code
  *     reads: 4.0.0 removed what they switched, and the rows stay so a stored value is recognised.
  *   v1.2.0— 2026-12-19 — The page's layout is public/views/admin/config-layout.js, loaded as a module
@@ -138,7 +140,7 @@ for (const tag of ['en', 'fi', 'es']) {
 
 // ── 4. Settings no code reads ──
 /** Config plumbing: reading a key here is not using the setting. */
-const PLUMBING = /^src[\\/](config[^\\/]*\.ts|config[\\/][^\\/]*\.ts|services[\\/]config[\\/](?:internal[\\/])?[^\\/]*\.ts|utils[\\/]env-config[\\/]|cli[\\/]init-wizard[\\/]|generated[\\/])|[\\/]__tests__[\\/]/;
+const PLUMBING = /^src[\\/](config[^\\/]*\.ts|config[\\/][^\\/]*\.ts|services[\\/]config[\\/](?:internal[\\/])?(?!consul-)[^\\/]*\.ts|utils[\\/]env-config[\\/]|cli[\\/]init-wizard[\\/]|generated[\\/])|[\\/]__tests__[\\/]/;
 /**
  * Rows whose config key is not read by name, with the reason each is still a live setting.
  * An entry here is an answer, not a backlog: delete it when the code starts reading the key.

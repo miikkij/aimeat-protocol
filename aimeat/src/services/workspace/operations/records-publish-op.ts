@@ -42,7 +42,7 @@ import { resolveSpaceNamespace, readPublishSpace } from '../write-items.js';
 import { workflowSpaceRefusal, workflowKeyRefusal } from './workflow-space.js';
 import { findWorkspaceRecord } from '../write.js';
 import { closedNodeLevel } from '../../closed-node-level.js';
-import { isRaiseToPublic } from '../../publish-gate.js';
+import { isRaiseToPublic } from '../../publishing/publish-gate.js';
 import { memoryCapRefusal, memoryWriterAsk, fileMemoryPublishRequest } from '../../memory/publish-gate.js';
 import type { PublishAsk } from '../../publish-requests/ask.js';
 import { memoryCeilings, type PlannedWrite } from '../../memory/ceilings.js';
@@ -191,7 +191,7 @@ export async function publishRecordsBatchOp(
     });
     if (held) return refuse(held.status, held.code, held.message, held.details);
     // A record space that names extensions takes the publish of a caller that is not a person only
-    // through one of them (services/fenced-space.ts). Asked for EVERY record of the batch, a draft
+    // through one of them (services/place/fenced-space.ts). Asked for EVERY record of the batch, a draft
     // id as much as a direct value: the access check above reads one key of a batch of direct values
     // and none of a batch of draft ids.
     if (ws) {

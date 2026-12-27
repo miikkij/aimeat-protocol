@@ -20,7 +20,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setupRouter } from '../../src/routes/setup.js';
 import { registerSetupRegisterRoute } from '../../src/routes/admin/setup-register.js';
-import { setupCodeGateFor, requestFromThisMachine } from '../../src/services/setup-code.js';
+import { setupCodeGateFor, requestFromThisMachine } from '../../src/services/node/setup-code.js';
 import { plainHttpSignInRefusal } from '../../src/middleware/https-sign-in.js';
 import { isOperatorAccount } from '../../src/utils/operator-account.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';

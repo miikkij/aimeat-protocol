@@ -38,7 +38,7 @@ vi.mock('../../src/services/app-parties/iam-gate.js', async (importOriginal) => 
     },
   }),
 }));
-vi.mock('../../src/services/members-only.js', async (importOriginal) => ({
+vi.mock('../../src/services/extension-access/members-only.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   resolveGatedAppRef: async () => 'alice/shop.html',
 }));

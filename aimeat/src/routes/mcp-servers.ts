@@ -49,7 +49,7 @@
  *     (services/mcp-client/grants.ts; security review portion 21, coherence C3).
  *   2026-12-06 — GET /node/calls is removed: the operator's view of the calls is the raw drill's,
  *     GET /v1/admin/usage/calls?surface=mcp-remote (`gateway`), one read of the same rows. GET /calls
- *     reads the account's rows where the trail reads them (services/place-trail.ts).
+ *     reads the account's rows where the trail reads them (services/activity/place-trail.ts).
  *   2026-12-05 — POST /node answers 403 PERSON_REQUIRED to an AI credential while the node takes only
  *     its own list (services/mcp-client/internal/registry-only.ts); GET /node/calls answers from nodeGatewayView.
  *   2026-12-05 — GET /calls: the account's own calls to attached servers with how each ended and its

@@ -127,7 +127,7 @@ import { spacePrefixesOf, spaceRowAt } from '../../services/place/record-key.js'
 import { workspaceRowIndex } from '../../services/workspace-rows/row-service.js';
 import { emitChange } from '../../services/event-bus.js';
 import { searchOrganismContent } from '../../services/organism/operations/search.js';
-import { scanOrganismDanglingRefs } from '../../services/dangling-refs.js';
+import { scanOrganismDanglingRefs } from '../../services/workspace/dangling-refs.js';
 import { canAccessWorkspaceComments, addComment, CommentRefused, listComments, type WorkspaceComment } from '../../services/organism/operations/comments.js';
 import { commentPrefix } from '../../services/place/comment-thread.js';
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
@@ -135,7 +135,7 @@ import { withoutRiskMark } from '../../services/content/risk-echo.js';
 import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/comments.js';
 import { buildOrganismOverview, buildWorkspaceOverview, collectWorkspaceSummary } from '../../services/structure/overview.js';
 import { listWorkspaces } from '../../services/structure/workspace-list.js';
-import { buildInstructionBlocks } from '../../services/hello-mcp.js';
+import { buildInstructionBlocks } from '../../services/node-docs/hello-mcp.js';
 import { collectOrganismGraph, collectWorkspaceGraph } from '../../services/structure/graph.js';
 import { updateOrganismStructure, structureKey, readStructureRecord } from '../../services/structure/snapshot.js';
 import { structureTimelineFor } from '../../services/structure/history-view.js';

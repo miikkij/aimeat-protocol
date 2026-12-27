@@ -16,7 +16,7 @@
  *   HOW. The registrar (component-registrar.ts) stores the extension switched off, with the request id
  *   under the node-owned config key EXTENSION_CODE_HOLD_KEY (a `__` key, which no manifest and no config
  *   write can set), and files the question in the request store under the approval standard
- *   (services/approval-standard.ts): the operators get a notice with Allow and Don't allow, the account
+ *   (services/permission/approval-standard.ts): the operators get a notice with Allow and Don't allow, the account
  *   hears that it was asked, and the one who installed hears the answer either way. The activate doors
  *   refuse a held extension to anyone but an operator (codeHoldRefusal). Allow takes the key away and
  *   switches the extension on (publish-requests/internal/apply-extension-code.ts). Don't allow leaves it switched
@@ -39,7 +39,7 @@ import type { ExtensionRecord, Storage } from '../../storage/interface.js';
 import { fileAsk } from '../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';
 import { actionCodeDigest } from './email-policy-ask.js';
-import { askerKind } from '../approval-standard.js';
+import { askerKind } from '../permission/approval-standard.js';
 import { logger } from '../../utils/logger.js';
 import { writeExtensionConfig } from './config-write.js';
 

@@ -5,7 +5,7 @@
  * @description The index of places for the menu find: public/data/places.json (the pages of Settings
  *   & Controls and of the admin side, and the sections inside a page), read once per page load, and
  *   the words a menu find matches a place by. The same file answers an AI through
- *   aimeat_handbook_get { tier: "places" } (src/services/places.ts).
+ *   aimeat_handbook_get { tier: "places" } (src/services/node-docs/places.ts).
  * @structure loadPlaces() · placeWords(side, id, labelKey) · sectionsOf(index, side, id) ·
  *   indexGroups(index, side, { operator }) · scrollToSectionSoon(id)
  * @usage const index = await loadPlaces();

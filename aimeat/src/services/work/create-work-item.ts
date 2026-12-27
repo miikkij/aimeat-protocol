@@ -26,14 +26,14 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { MailboxNotificationService } from '../mailbox-notification.js';
+import type { MailboxNotificationService } from '../personal-node/mailbox-notification.js';
 import { providerExists, refuseWorkBetween } from './parties.js';
 import { agentAddressHidden } from '../known/agent.js';
 import { isIdentityShaped } from '../local-identity.js';
 import { generateTrackingCode } from '../../utils/tracking-code.js';
-import { calculateWorkCost, holdEscrow } from '../morsel.js';
+import { calculateWorkCost, holdEscrow } from '../morsel/morsel.js';
 import { logger } from '../../utils/logger.js';
-import { executeHooks } from '../hooks.js';
+import { executeHooks } from '../hooks/hooks.js';
 import { resolveGaii } from '../federation.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { createRemoteWork } from '../federation/work/requester.js';
@@ -196,7 +196,7 @@ export async function createWorkItem(
 
   // The action's PACING amount, not a price (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-
   // kaksi-arvoa). The escrow holds it plus the network fee; acceptance releases it to the provider and
-  // burns or splits the network fee per the burn rate (services/morsel.ts settlePayment).
+  // burns or splits the network fee per the burn rate (services/morsel/morsel.ts settlePayment).
   const tollMorsels = action?.pricing.tollMorsels ?? 0;
   // §15: priority 'high' doubles the pacing amount
   const effectiveToll = priority === 'high' ? tollMorsels * 2 : tollMorsels;
@@ -235,7 +235,7 @@ export async function createWorkItem(
 
   // If the provider is on a personal node, queue a notification
   if (personalNodeTarget) {
-    const { MailboxService } = await import('../mailbox.js');
+    const { MailboxService } = await import('../personal-node/mailbox.js');
     const mailboxService = new MailboxService(config, storage);
     const enqueuedItem = await mailboxService.enqueue(personalNodeTarget, {
       personalNodeId: personalNodeTarget,

@@ -878,7 +878,7 @@ export const agentMessagingTools = [
         visibility: agentEverywhere,
         annotations: { title: 'List My Agents', readOnlyHint: true },
         // The word GET /v1/agents asks (auth/rest-scope-gate.ts). New on 2026-10-12, in the
-        // default agent scopes, and given once to every existing agent (services/rest-scope-gates-migration.ts).
+        // default agent scopes, and given once to every existing agent (services/scope/rest-scope-gates-migration.ts).
         scope: 'agent:read',
         // On `chat`: Their agents, a new one, and work for them. A schedule is found when it is needed.
         surfaces: ['agent', 'service', 'chat'],

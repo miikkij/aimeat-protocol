@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Pub/sub bus for live updates, in each process, and carried to the node's other
- *   processes by the transports of services/bus-relay.ts (see "Other processes" below). Channels:
+ *   processes by the transports of services/process/bus-relay.ts (see "Other processes" below). Channels:
  *   `change` — coarse domain-string events broadcast to every SSE client (UI
  *   live refresh); `delivery` — agent-scoped targeted events carrying a full
  *   payload, consumed by the ConnectTunnelManager to push a single agent's
@@ -45,7 +45,7 @@
  *     visibility: routed to the streams the same way, never marked (codebase analysis 2026-11-03,
  *     item C4).
  *   v1.10.0 — 2026-11-04 — The bus reaches the node's other processes: every event is also handed
- *     to the transports added with addBusTransport (services/bus-relay.ts, PostgreSQL LISTEN/NOTIFY),
+ *     to the transports added with addBusTransport (services/process/bus-relay.ts, PostgreSQL LISTEN/NOTIFY),
  *     and an event another process produced arrives through emitRemote. isRemoteEvent tells a
  *     listener which is which: a listener that starts work (a workflow trigger, the content intake,
  *     a data product, a tracked response) runs only for its own process's events; a listener that
@@ -96,7 +96,7 @@ bus.setMaxListeners(0); // unlimited — each SSE client adds a listener
 export type BusChannelName = 'change' | 'delivery' | 'task-moved' | 'publicActivity' | 'memoryWritten' | 'rowsAppended' | 'appChange'
   | 'aiJobCancel' | 'tunnelControl' | 'accountErased' | 'mcpSessionsClose' | 'accountSessionsClose';
 
-/** What carries this process's events to the node's other processes (services/bus-relay.ts). Never throws. */
+/** What carries this process's events to the node's other processes (services/process/bus-relay.ts). Never throws. */
 export interface BusTransport { publish(channel: BusChannelName, evt: object): void }
 
 // process-local: the transports this process hands its events to; each process adds its own at boot.
@@ -172,7 +172,7 @@ export interface ChangeEvent {
   publishedKey?: string;
   /**
    * The memory keys this change wrote or deleted, when the writer named every one of them. The read
-   * cache (services/cache-invalidation.ts) keeps an entry computed from one key prefix when no named
+   * cache (services/process/cache-invalidation.ts) keeps an entry computed from one key prefix when no named
    * key is under it. Absent means the change may touch any key, and every such entry is dropped. A
    * change of more than CHANGE_KEYS_MAX keys names none, so an event stays small on the relay to the
    * node's other processes. The keys never leave the node: a stream frame carries domain names only.

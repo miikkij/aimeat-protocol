@@ -26,7 +26,7 @@ import type { Storage } from '../../storage/interface.js';
 import { CHAT_AGENT_NAME } from '../chat/agent-name.js';
 import { basicAgentByName } from '../../data/basic-agents.js';
 import { getOwnerScopeMemory } from '../owner/memory.js';
-import { HELLO_MCP_KEY } from '../hello-mcp.js';
+import { HELLO_MCP_KEY } from '../node-docs/hello-mcp.js';
 
 /** The tag of the basic agents created with the account (data/basic-agents.ts). */
 const BASIC_AGENT_TAG = 'crew.basic';

@@ -98,6 +98,6 @@ export async function mayManageInstalledExt(
   return canManageExtensionAs(storage, config, caller, installedBy, act);
 }
 
-// resolveGatedApp moved to services/members-only.ts on 2026-10-01, so the commerce layer and the
+// resolveGatedApp moved to services/extension-access/members-only.ts on 2026-10-01, so the commerce layer and the
 // services that charge for a call can ask it; re-exported here for the routes that import it.
-export { resolveGatedApp } from '../../services/members-only.js';
+export { resolveGatedApp } from '../../services/extension-access/members-only.js';

@@ -85,7 +85,7 @@
  *   2026-10-16 — aimeat_workspace_share runs setWorkspaceShareOp (services/workspace-share.ts), the code
  *     PUT /v1/organisms/:id/workspace/share runs: an AI that published a page can now hand out its link.
  *   2026-10-16 — A catch-all failure carries the caught error (withCaughtError, mcp/tool-fault.ts): an internal exception is logged, reported and answered with a sentence instead of its text (QA audit E5-01, D2-01).
- *   2026-10-13 — The permission organism:direct (services/fenced-space.ts, ruled by the developer on
+ *   2026-10-13 — The permission organism:direct (services/place/fenced-space.ts, ruled by the developer on
  *     2026-10-13). The workspace operations' caller is built on every call with the request's own
  *     scopes (it was built once at registration), and the reopen and the delete hand those scopes to
  *     the rule: a session that covers the word writes a record space that names extensions directly.
@@ -94,7 +94,7 @@
  *     aimeat_workspace_object_delete asks the rule for the record's bare key too, which is what
  *     names a workspace's manifest record.
  *   2026-10-13 — aimeat_workspace_revert_to_draft and aimeat_workspace_object_delete ask the
- *     fenced-space rule (services/fenced-space.ts) before they write: a record space that names
+ *     fenced-space rule (services/place/fenced-space.ts) before they write: a record space that names
  *     extensions takes an agent's reopen or delete only through one of them (ruled by the developer on
  *     2026-10-13). The refusal reads `ACCESS_DENIED: ...` on these two and on _write and _publish.
  *   2026-10-06 — aimeat_organism_overview, aimeat_workspace_publish and aimeat_workspace_update take the
@@ -249,7 +249,7 @@ import { workflowSpaceRefusal, workflowKeyRefusal } from '../services/workspace/
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { checkDeleteGuard } from '../services/write-guards.js';
+import { checkDeleteGuard } from '../services/place/write-guards.js';
 import { canReadWorkspace } from '../services/place/access.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { buildOrganismOverview, buildWorkspaceOverview } from '../services/structure/overview.js';
@@ -257,7 +257,7 @@ import { updateWorkspaceMeta, WorkspaceMetaError, listOrganismWorkspaceEntries }
 import { emitChange, workspaceOfKey } from '../services/event-bus.js';
 import { updateOrganismStructure } from '../services/structure/snapshot.js';
 import { workspaceTarget } from '../services/classification/containers.js';
-import { classifyContainerAfterWrite } from '../services/classify-on-write.js';
+import { classifyContainerAfterWrite } from '../services/classification/classify-on-write.js';
 import { deleteWorkspaceInstance, workspaceInstanceHasRows } from '../services/workspace/write.js';
 import { managesPlaceHeld } from '../services/workspace/place-held.js';
 import { workspaceCallerOf, readWorkspaceOp, writeWorkspaceDraftsOp, publishWorkspaceOp, type WorkspaceOpsCaller } from '../services/workspace/tool-ops.js';
@@ -270,7 +270,7 @@ import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { logger } from '../utils/logger.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { fencedSpaceRefusal } from '../services/fenced-space.js';
+import { fencedSpaceRefusal } from '../services/place/fenced-space.js';
 import { checkOrganismNamespaceAccess } from '../services/place/namespace-access.js';
 import { toolError } from './tool-error.js';
 import { setWorkspaceShareOp } from '../services/workspace/share.js';
@@ -314,7 +314,7 @@ export function registerWorkspaceTools(
     // It carries the session's scopes, which two rules read: a provenance declaration asks
     // provenance:write of them as well as of the grant (secaudit 2026-10 last items, F2), and a
     // session that covers organism:direct writes a record space that names extensions directly
-    // (services/fenced-space.ts). BUILT ON EVERY CALL since 2026-10-13: the scopes are the current
+    // (services/place/fenced-space.ts). BUILT ON EVERY CALL since 2026-10-13: the scopes are the current
     // request's (mcp/request-authority.ts), which a token refresh can narrow, and a caller built at
     // registration held the words of whichever request registered the tools.
     const opsCaller = (): WorkspaceOpsCaller => {
@@ -333,7 +333,7 @@ export function registerWorkspaceTools(
             ? fail(JSON.stringify({ error: r.code, message: r.message, ...(r.details ?? {}) }))
             // A scope refusal is new on these tools (F2), so it takes the toolError shape the REST
             // door's code reads in: `SCOPE_DENIED: what happened`. The two refusals of the
-            // fenced-space rule (services/fenced-space.ts) are new too and take the same shape, and
+            // fenced-space rule (services/place/fenced-space.ts) are new too and take the same shape, and
             // so does the space's writeRole (services/place/write-role.ts, 2026-11-21).
             // The agent policy's hold (services/place/agent-policy.ts) is new as well, and so is the
             // publish review gate's filed approval (services/workspace/operations/publish-approval.ts, 2026-12-14).
@@ -596,7 +596,7 @@ export function registerWorkspaceTools(
                 const appsParsed = parseObj(apps);
                 // The session rides along, read on this call: updateWorkspaceMeta refuses a change
                 // to the list of extensions of a space an app closed to agents unless the session
-                // covers organism:direct (services/fenced-space.ts). The same function, and so the
+                // covers organism:direct (services/place/fenced-space.ts). The same function, and so the
                 // same refusal, as PUT /v1/organisms/:id/workspace.
                 const session = caller();
                 const result = await updateWorkspaceMeta(storage, config, {

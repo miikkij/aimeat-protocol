@@ -32,7 +32,7 @@ import { isOperatorCaller } from '../operator/override.js';
 import { isExternalAccount } from '../account/external.js';
 
 /** What a caller who is neither the member asked about nor an operator browses: the same two
- *  visibilities the directory indexes (services/directory.ts). */
+ *  visibilities the directory indexes (services/catalogue/directory.ts). */
 const BROWSABLE_VISIBILITIES = new Set(['public', 'listed']);
 
 export interface OrganismListParams {

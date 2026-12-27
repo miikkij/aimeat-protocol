@@ -22,7 +22,7 @@
  *   v1.1.1 — 2026-10-20 — The caller's principal is resolveIdentity's answer, the same value the MCP
  *     tools pass, not the token's `sub`.
  *   v1.1.0 — 2026-10-13 — The caller carries the session's scopes, which the fenced-space rule reads
- *     (services/fenced-space.ts): a session that covers organism:direct edits a document of a space
+ *     (services/place/fenced-space.ts): a session that covers organism:direct edits a document of a space
  *     that names extensions directly (ruled by the developer on 2026-10-13).
  *   v1.0.0 — 2026-09-02 — Initial (wish-workspace-append-ja-osiomuokkaus).
  */
@@ -52,7 +52,7 @@ export function registerOrganismWorkspaceDocumentRoutes(
         principal: req.auth ? resolveIdentity(req.auth, config.nodeId) : '',
         owner: (req.auth?.owner as string) ?? '',
         roles: req.auth?.roles ?? [],
-        // The fenced-space rule reads the session's scopes (services/fenced-space.ts).
+        // The fenced-space rule reads the session's scopes (services/place/fenced-space.ts).
         scopes: req.auth?.scopes ?? [],
     });
 

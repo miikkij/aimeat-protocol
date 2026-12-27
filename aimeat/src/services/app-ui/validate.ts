@@ -63,7 +63,7 @@ import type { BlockPropValue } from '../surface-layout/types.js';
 import { propProblem } from '../surface-layout/validate.js';
 import { componentById, NAV_MODES, CHOREOGRAPHIES, LOOKS, BLOCK_SPANS, UI_COMPONENTS, SIGNATURE_TOKENS } from './registry.js';
 import { servedFontFamilies, SPRING_BOUNDS, unservedFirstFamily } from './signature-tokens.js';
-import { runMatrix } from '../atelier-contrast.js';
+import { runMatrix } from '../atelier/atelier-contrast.js';
 import { AMBIENT_IDS, AMBIENT_NONE, AMBIENT_BOUNDS, ambientById, isAmbientValue } from '../../data/atelier-ambients.js';
 import {
   EFFECTS, EFFECT_IDS, EFFECT_HOSTS, POST_IDS, POST_MAX, effectById, isTextBearing, type AtelierEffect,

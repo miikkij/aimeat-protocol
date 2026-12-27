@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which origin an app runs on and what it finds there (routes/subdomains.ts,
- *   routes/subdomain-origin-docs.ts, services/subdomain/, services/held-app-labels.ts), over HTTP with
+ *   routes/subdomain-origin-docs.ts, services/subdomain/, services/subdomain/held-app-labels.ts), over HTTP with
  *   real Host headers and an in-memory SQLite storage (security review portion 30).
  *   - F-9fb880f1e2, F-b26db42550: a legal page and a draft clear a former holder's browser storage.
  *   - F-5f8a57e5fb: an app whose every label is taken, and one whose address the operator switched off,
@@ -34,12 +34,12 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { subdomainMiddleware } from '../../src/middleware/subdomain.js';
 import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { ORIGIN_OWNER_COOKIE } from '../../src/routes/origin-owner-cookie.js';
-import { initDraftTokenKeys, generateDraftToken } from '../../src/services/draft-token.js';
+import { initDraftTokenKeys, generateDraftToken } from '../../src/services/app/draft-token.js';
 import { autoLabelCandidates } from '../../src/services/subdomain/site-origin.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
 import { looksLikeNodeName } from '../../src/services/subdomain/node-labels.js';
 import { createSubdomainSite, updateSubdomainSite } from '../../src/services/subdomain/sites.js';
-import { moveAppLabels, sweepHeldAppLabels } from '../../src/services/held-app-labels.js';
+import { moveAppLabels, sweepHeldAppLabels } from '../../src/services/subdomain/held-app-labels.js';
 import { deleteOwnedApp } from '../../src/services/app/lifecycle.js';
 import { resolveAppOriginTarget } from '../../src/services/app/origin-target.js';
 import { setServedDomainsForTest } from '../../src/services/app-domains/registry.js';

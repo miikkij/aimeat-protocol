@@ -13,7 +13,7 @@
  *
  * @version-history
  *   2026-12-26 — The directory statistics count what a signed-in account may be shown, as the directory does
- *     (services/directory.ts DirectoryReader; security review portion 63).
+ *     (services/catalogue/directory.ts DirectoryReader; security review portion 63).
  *   2026-12-25 — PUT /v1/admin/ghii/:ghii/cors takes a bare owner name too, as aimeat_admin_cors_set promises on every surface.
  *   2026-12-24 — DELETE /v1/admin/ghii/:ghii refuses while the account exists (409 ACCOUNT_EXISTS), because the
  *     row holds the account's sign-in. GET /v1/admin/ghii/:ghii/profile and POST …/profile/clear: the operator
@@ -56,7 +56,7 @@
  *     could not say how hard a CSM bites or over how many fields.
  *   v1.2.0 — 2026-09-09 — GET /v1/admin/marketplace deleted: it read a table nothing writes and
  *     answered total 0 on every node, and the admin view fetched it without rendering it.
- *   v1.1.0 — 2026-09-08 — The GHII CORS write goes through services/cors-overview.ts (setCorsList),
+ *   v1.1.0 — 2026-09-08 — The GHII CORS write goes through services/node-admin/cors-overview.ts (setCorsList),
  *     the one implementation the aimeat_admin_cors_set tool calls too.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
@@ -66,7 +66,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
-import { setCorsList } from '../../services/cors-overview.js';
+import { setCorsList } from '../../services/node-admin/cors-overview.js';
 import type { EmailService } from '../../services/email.js';
 import { sendMail } from '../../services/mail-gate.js';
 import { verificationEmailHtml, magicLinkEmailHtml, notificationEmailHtml } from '../../services/email/templates.js';
@@ -74,13 +74,13 @@ import { emailReach } from '../../services/email/recipients.js';
 import { mailTransportStatus } from '../../services/email/node-transport.js';
 import { mailTransportHealth } from '../../services/email/transport-health.js';
 import { getStats } from '../../services/stats.js';
-import type { DirectoryService } from '../../services/directory.js';
-import type { PushService } from '../../services/push.js';
+import type { DirectoryService } from '../../services/catalogue/directory.js';
+import type { PushService } from '../../services/notifications/push.js';
 import type { GenesisPeeringService } from '../../services/genesis/peering.js';
 import { TEMPLATE_IDS, SUPPORTED_LOCALES, getDefaultTemplate, seedDefaultTemplates } from '../../services/notifications/templates.js';
 import type { TemplateId } from '../../services/notifications/templates.js';
 import { LOCALES } from '../../i18n.js';
-import { msmHosts, msmActionIds } from '../../services/msm-parser.js';
+import { msmHosts, msmActionIds } from '../../services/csm/msm-parser.js';
 import { operatorTrail } from './operator-trail.js';
 import { adminGhiiRow } from './ghii-row.js';
 import { resolveIdentity } from '../../utils/gaii.js';
@@ -212,7 +212,7 @@ export function adminFeaturesRouter(
     }));
 
     // PUT /v1/admin/ghii/:ghii/cors — Operator sets/clears CORS for any GHII user, by address or bare
-    // owner name. The check, the write and the change event live in services/cors-overview.ts, which
+    // owner name. The check, the write and the change event live in services/node-admin/cors-overview.ts, which
     // aimeat_admin_cors_set calls too; a missing person is refused here before anything is checked.
     router.put('/v1/admin/ghii/:ghii/cors', ...auth, handle(async (req, res) => {
         const ghii = param(req.params.ghii);

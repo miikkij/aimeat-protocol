@@ -22,7 +22,7 @@
  *   if (run.ran) console.log(summarise(run, label));
  * @version-history
  *   v1.3.0 — 2026-12-25 — opts.storage: the operator is told when the browser runs without its sandbox
- *     (headless/sandbox-notice.ts; security review, decisions of portions 53 and 54).
+ *     (headless/internal/sandbox-notice.ts; security review, decisions of portions 53 and 54).
  *   v1.2.0 — 2026-12-04 — `unjudged` is gone with the harness's cannotJudge.
  *   v1.1.0 — 2026-12-04 — A result may be `unjudged` (the harness's cannotJudge). summarise counts
  *     it neither as passed nor in `of`, and names it, so a promise about the machine never makes a
@@ -31,7 +31,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { withHeadlessContext, NO_HEADLESS_BROWSER, HeadlessDeadlineError, type HeadlessBrowser } from '../../screenshot-capture.js';
+import { withHeadlessContext, NO_HEADLESS_BROWSER, HeadlessDeadlineError, type HeadlessBrowser } from '../../headless/screenshot-capture.js';
 import { takeHeadlessSlot, HEADLESS_BUSY_MESSAGE } from '../../headless/slots.js';
 import type { HeadlessRoutable } from '../../headless/network.js';
 import { BENCH_ORIGIN, benchResources, HARNESS_LIMITS, LIB_PATH_RE } from './promise-page.js';

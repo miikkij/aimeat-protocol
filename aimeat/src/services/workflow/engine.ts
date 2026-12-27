@@ -202,7 +202,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import { isTerminalTaskStatus } from '../../storage/interface.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
-import type { PushService } from '../push.js';
+import type { PushService } from '../notifications/push.js';
 import type { EmailService } from '../email.js';
 import { emitChange, onRowsAppendedEvent, offRowsAppendedEvent, isRemoteEvent, type RowsAppendedEvent } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';

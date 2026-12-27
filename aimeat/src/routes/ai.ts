@@ -54,7 +54,7 @@
  *     The owner in person, a caller holding publish:public and a node with the gate off get a public
  *     picture at once, as before (secaudit 2026-10, ai-image public picture past the publish gate).
  *   2026-10-20 — A private picture's download token names the stored file's version (createdAt), as
- *     every download token now must (services/download-token.ts).
+ *     every download token now must (services/stored-files/download-token.ts).
  *   2026-10-18 — POST /v1/ai/settings merges into `openrouter.settings` on the record's version
  *     (updatePrivateRecord), so an agent cap or an MCP AI config change written at the same moment
  *     persists (wish-ei-atomisen-kirjoituksen-107-avointa-kohtaa-korjataan-raha-j).
@@ -96,7 +96,7 @@
  *   v1.x — 2026-09-20 — POST /v1/ai/complete and GET /v1/ai/available resolve the payer with
  *     aiPayerOf: an agent's call is paid by its owner, in the agent's name. Ruled by the developer;
  *     until now an agent paid from its own namespace, and its owner's key never paid for it.
- *   v1.x — 2026-09-19 — upsertMemory is services/private-record.ts, shared with services/decide/.
+ *   v1.x — 2026-09-19 — upsertMemory is services/record/private-record.ts, shared with services/decide/.
  *   v1.x — 2026-11-21 — POST /v1/ai/complete answers `warnings` when the provider package changed
  *     or left out part of the call (docs/pitfalls.md §98).
  *   v1.x — 2026-09-13 — POST /v1/ai/complete answers finish_reason and truncated beside content.
@@ -159,17 +159,17 @@ import { assertStoredAudioSize, countCallBeforeFiles, readCallFiles, readCallerA
 import { aiReadViewerOf } from '../services/ai/read-viewer.js';
 import { startedByOf } from '../services/ai-jobs/starter.js';
 import { readCallRole } from '../services/ai/call-guards.js';
-import { generateDownloadToken } from '../services/download-token.js';
+import { generateDownloadToken } from '../services/stored-files/download-token.js';
 
 /** How long the signed address of a private picture loads without a sign-in. */
 const IMAGE_DOWNLOAD_TTL_SECONDS = 3600;
 import { servedProvenanceOf, envelopeMeta, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
-import { updatePrivateRecord } from '../services/private-record.js';
+import { updatePrivateRecord } from '../services/record/private-record.js';
 import { UNCHANGED } from '../services/record-cas.js';
 import { readerFor, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { isOperatorCaller } from '../services/operator/override.js';
-import { resolveWriteTarget } from '../services/write-target.js';
+import { resolveWriteTarget } from '../services/record/write-target.js';
 import { operatorServiceWriteRefusal } from '../services/operator-services/write-fence.js';
 import { parseGenRulesBypass } from '../services/ai/gen-rules.js';
 import { z } from 'zod';
@@ -677,7 +677,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       };
       let repaired: RepairableSetting[] = [];
       let changedMeanwhile = false;
-      // Merged into the record as stored, on its version (services/private-record.ts), because the
+      // Merged into the record as stored, on its version (services/record/private-record.ts), because the
       // MCP tool aimeat_operator_ai_config and an agent's daily cap write other fields of it. `repair`
       // is decided here too, on the value this write replaces: a valid one saved a moment ago stays. So is
       // `if_version`, so of two saves made from one read the second is refused.

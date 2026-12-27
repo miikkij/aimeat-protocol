@@ -23,7 +23,7 @@ import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { configureSiem, siemEmit, syslogLine, otlpBody, enabledKinds, siemStatus, setListedTargets, eventTargetsStatus, siemSendsKind, siemHasTarget } from '../../src/services/node-admin/siem-export.js';
-import { recordAuthFailure } from '../../src/services/auth-audit.js';
+import { recordAuthFailure } from '../../src/services/security/auth-audit.js';
 import { recordUsageCall } from '../../src/services/usage/usage-buffer.js';
 
 const cfg = { nodeId: 'test-node', siemSyslog: '', siemOtlpUrl: '', siemEvents: '' };

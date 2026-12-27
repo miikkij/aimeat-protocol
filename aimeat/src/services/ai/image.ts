@@ -56,7 +56,7 @@
  *     2026-10, ai-image public picture past the publish gate). `deferRequest` leaves the filing to the
  *     caller (`pendingPublish`): the AI job files the picture as a part of its record's request.
  *   v2.10.1 -- 2026-10-20 -- The result carries the stored file's createdAt, the version a download
- *     token for the picture is bound to (services/download-token.ts).
+ *     token for the picture is bound to (services/stored-files/download-token.ts).
  *   v2.10.0 -- 2026-10-18 -- Takes reference pictures and a mask (read by the caller with
  *     readImageInputs), so a character keeps its look from panel to panel and part of a picture can be
  *     redrawn; the result says how many references went and how the mask reached the model

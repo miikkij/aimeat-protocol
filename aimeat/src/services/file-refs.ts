@@ -58,7 +58,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, StorageFileRecord } from '../storage/interface.js';
 import { authorizeRead } from './access-guard.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { generateDownloadToken } from './download-token.js';
+import { generateDownloadToken } from './stored-files/download-token.js';
 import { fileTarget } from './classification/labels.js';
 import type { ContentReader } from './classification/reader.js';
 import { packageFileHiddenBySourceLabel } from './datapackage/source-labels.js';

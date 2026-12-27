@@ -121,7 +121,7 @@ import { contentAccessGate } from './middleware/content-access-gate.js';
 import { logger } from './utils/logger.js';
 import { runAsNode } from './utils/gaii.js';
 import { isThisMachineUrl } from './utils/blocked-ip.js';
-import { TunnelManager } from './services/personal-tunnel.js';
+import { TunnelManager } from './services/personal-node/personal-tunnel.js';
 import { ConnectTunnelManager } from './services/connect-tunnel.js';
 import { RealtimeManager } from './services/realtime/manager.js';
 import { Scheduler } from './services/scheduler.js';
@@ -136,12 +136,12 @@ import { mountRoutes } from './server-bootstrap/routes-loader.js';
 import { systemFaultReporter } from './middleware/system-fault.js';
 import { hideInternalErrorText } from './middleware/internal-error-text.js';
 import { notFoundHandler, errorHandler } from './middleware/fallback-handlers.js';
-import { perfTraceMiddleware } from './services/perf-trace.js';
+import { perfTraceMiddleware } from './services/telemetry/perf-trace.js';
 import { markReady } from './services/node/lifecycle.js';
 import { registerInProcessApp } from './services/request/injector.js';
 import { PQ_SIGNATURE_HEADER } from './auth/pq-request.js';
 import { REQUEST_SIGNATURE_HEADER } from './services/federation/network/member-request.js';
-import { RELAY_HEADERS } from './services/relay-claim.js';
+import { RELAY_HEADERS } from './services/federation/relay-claim.js';
 
 export interface ServerResult {
   app: express.Express;
@@ -199,7 +199,7 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   registerInProcessApp(config.port, app);
 
   // Per-request storage profiler (opt-in: config.perfTrace + ?trace=1). Outermost so its wall-clock
-  // spans the whole pipeline; a no-op middleware when disabled. See services/perf-trace.ts.
+  // spans the whole pipeline; a no-op middleware when disabled. See services/telemetry/perf-trace.ts.
   app.use(perfTraceMiddleware(config.perfTrace));
 
   // Every request runs as THIS node, so localAccountName and localAccountOf (utils/gaii.ts) cut this
@@ -282,7 +282,7 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
     // UCP paths keep the raw body beside the parsed one (routes/ucp-checkout.ts). So does a request
     // from another node that carries an ML-DSA-65 signature, a network member's signature of its whole
     // request, or a relay claim, which cover the exact bytes (auth/pq-request.ts,
-    // services/federation/network/member-request.ts, services/relay-claim.ts body_sha256).
+    // services/federation/network/member-request.ts, services/federation/relay-claim.ts body_sha256).
     const keepRaw = req.path.startsWith('/ucp/') || typeof req.headers[PQ_SIGNATURE_HEADER] === 'string' || typeof req.headers[REQUEST_SIGNATURE_HEADER] === 'string'
       || typeof req.headers[RELAY_HEADERS.claim] === 'string'
       ? (r: express.Request, _res: express.Response, buf: Buffer) => { (r as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf); }

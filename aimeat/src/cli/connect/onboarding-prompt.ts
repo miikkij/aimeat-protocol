@@ -8,7 +8,7 @@
  *   BUNDLE.md fallback). If you change the step order or the tool names, change
  *   them here -- not in the consumers.
  * @version-history
- *   v1.3.0 -- 2026-09-18 -- The text lives in src/services/hello-integration-prompt.ts, where a route
+ *   v1.3.0 -- 2026-09-18 -- The text lives in src/services/prompts/hello-integration-prompt.ts, where a route
  *                            can serve it too; this file re-exports it for the CLI callers. A pure move.
  *   v1.0.0 -- 2026-05-28 -- Initial extraction from auth.ts/skill-bundle.ts duplication.
  *   v1.1.0 -- 2026-06-30 -- Add anti-fabrication rule (only five aimeat_onboarding_* tools exist;
@@ -19,4 +19,4 @@
  *                            every step are untouched.
  */
 
-export { HELLO_INTEGRATION_TOOL_SEQUENCE, buildAgentOnboardingInstruction } from '../../services/hello-integration-prompt.js';
+export { HELLO_INTEGRATION_TOOL_SEQUENCE, buildAgentOnboardingInstruction } from '../../services/prompts/hello-integration-prompt.js';

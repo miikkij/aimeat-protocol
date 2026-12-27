@@ -31,7 +31,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { sendOutboundSettlement } from '../../src/services/federation/settle-outbound.js';
-import { syncCatalogueToPeer } from '../../src/services/catalogue-sync.js';
+import { syncCatalogueToPeer } from '../../src/services/federation-sync/catalogue-sync.js';
 import { isPeerId, peerBody, peerCode, peerError, peerSays, peerWords } from '../../src/utils/peer-words.js';
 
 const NODE = 'aimeat-unit-words';

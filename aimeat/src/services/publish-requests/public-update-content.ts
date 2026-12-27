@@ -9,7 +9,7 @@
  *   HOW IT GOES STALE. A held memory value carries the request record's own lifetime (30 days), so the
  *   memory TTL removes it even when nothing else does. A held file has no lifetime of its own: the
  *   decision, the expiry and the erasure remove it, and sweepHeldPublicUpdates() (the gate-expiry job,
- *   services/core-jobs.ts) removes every held file whose request no longer waits.
+ *   services/core-jobs/core-jobs.ts) removes every held file whose request no longer waits.
  *
  *   A leaf module: it reads a request record through records.ts and does not import store.ts, which
  *   imports it.

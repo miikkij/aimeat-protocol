@@ -105,7 +105,7 @@ import { SseLineReader } from '../services/ai/sse.js';
 import { assertProviderToolModels } from '../services/ai/provider-tools.js';
 import { httpStatusField, nodeFailureOf, providerFailureOf, providerReason, retryAfterHeader } from '../services/ai/errors.js';
 import { retryAfterOf } from '../services/account/limits.js';
-import { chatCompletionRaw, listModels } from '../services/openrouter.js';
+import { chatCompletionRaw, listModels } from '../services/ai/openrouter.js';
 import { openAiChat, speaksOpenAiChat, type OpenAiChatBody } from '../services/ai/gateway.js';
 import { outputCapOf } from '../services/ai/node-key-hold.js';
 import { chatCallInputTokens, sentTextTokens } from '../services/ai/call-size.js';

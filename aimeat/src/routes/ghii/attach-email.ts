@@ -20,12 +20,12 @@
  *     does, and gets no address and no code (coherence C3). One account asks at most five codes an hour,
  *     and one address gets at most five, before anything is written: 429 RATE_LIMITED
  *     (services/email/sign-in-mail-limit.ts; F-8e53b7f33a).
- *   v1.3.0 — 2026-11-02 — The password sign-in policy (services/sign-in-policy.ts): 403
+ *   v1.3.0 — 2026-11-02 — The password sign-in policy (services/sign-in/sign-in-policy.ts): 403
  *     PASSWORD_SIGN_IN_OFF before the password with it off, and after it for a non-operator under
  *     `operators` (IT review).
  *   v1.2.0 — 2026-10-09 — The second factor after the password: an account with TOTP armed gives its
  *     code here as it does on the sign-in route (secaudit 2026-10-09, S1).
- *   v1.1.0 — 2026-10-05 — The password and its lock are services/password-check.ts, the check every
+ *   v1.1.0 — 2026-10-05 — The password and its lock are services/sign-in/password-check.ts, the check every
  *     route that takes a password calls; this file held a hand copy of the sign-in route's lock
  *     (secaudit 2026-10, C1).
  *   v1.0.0 — 2026-08-07 — Extracted verbatim from register-login.ts (behaviour unchanged).
@@ -35,12 +35,12 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../../services/email.js';
 import { success, error } from '../../middleware/envelope.js';
-import { checkSignInPassword, checkSecondFactor } from '../../services/password-check.js';
+import { checkSignInPassword, checkSecondFactor } from '../../services/sign-in/password-check.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
 import { isValidEmail } from '../../utils/email-validator.js';
-import { passwordSignInRefusal, passwordWayInRefusal } from '../../services/sign-in-policy.js';
+import { passwordSignInRefusal, passwordWayInRefusal } from '../../services/sign-in/sign-in-policy.js';
 import { takeSignInMail, recipientKey } from '../../services/email/sign-in-mail-limit.js';
 import { readAccountName } from '../../utils/login-identifier.js';
 
@@ -74,7 +74,7 @@ export function registerAttachEmailRoute(
             return;
         }
 
-        // Password sign-in policy (services/sign-in-policy.ts): this route takes the password as a
+        // Password sign-in policy (services/sign-in/sign-in-policy.ts): this route takes the password as a
         // sign-in does, so with password sign-in off it reads none.
         const passwordOff = passwordSignInRefusal(config);
         if (passwordOff) {
@@ -84,7 +84,7 @@ export function registerAttachEmailRoute(
 
         const ghii = `${loginName}@${config.nodeId}`;
         // The password with the account's lock: the same check as the sign-in route, with one answer
-        // for a missing account, no password and a wrong password (services/password-check.ts).
+        // for a missing account, no password and a wrong password (services/sign-in/password-check.ts).
         const found = await storage.getGHII(ghii);
         const pw = await checkSignInPassword(storage, config, found, password);
         if (!pw.ok) {

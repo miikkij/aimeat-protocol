@@ -2,7 +2,7 @@
  * @file test/unit/relay-claim-covers-request.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a relayed request must prove (services/relay-claim.ts, middleware/relay-gate.ts), over
+ * @description What a relayed request must prove (services/federation/relay-claim.ts, middleware/relay-gate.ts), over
  *   real HTTP with the body parser server.ts uses (security review portion 46):
  *   1. The claim covers the body and the hop count: a changed body, an added body and a changed or
  *      removed X-Relay-Hops are refused, and the claim is not used up by the attempt.
@@ -29,7 +29,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaSign, type NodeMlDsaKey } from '../../src/auth/node-pq-key.js';
 import { PQ_SIGNATURE_HEADER, PQ_TIMESTAMP_HEADER, pqRequestMessage } from '../../src/auth/pq-request.js';
-import { buildRelayClaim, RELAY_HEADERS } from '../../src/services/relay-claim.js';
+import { buildRelayClaim, RELAY_HEADERS } from '../../src/services/federation/relay-claim.js';
 import { relayGate } from '../../src/middleware/relay-gate.js';
 
 const HERE = 'aimeat-rcv-self';

@@ -1,12 +1,12 @@
 /**
  * @file test/unit/librarian-title.test.ts
- * @description The name a search hit is shown by (services/librarian.ts titleOf). A record with no
+ * @description The name a search hit is shown by (services/discovery/librarian.ts titleOf). A record with no
  *   title field was named by its key's last segment, so a workspace draft read "draft" and a meta
  *   record a bare UUID in the Search everything dialog (Jouni, 2026-10-16).
  * @version-history v1.0.0 -- 2026-10-16 -- Initial.
  */
 import { describe, expect, it } from 'vitest';
-import { titleOf } from '../../src/services/librarian.js';
+import { titleOf } from '../../src/services/discovery/librarian.js';
 
 const DRAFT = 'organism.o1.w.ws-mv9cpw4nh6l.ura.barona-ai-transformation-lead.draft';
 

@@ -22,7 +22,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { usageWatchGuard } from '../../src/middleware/usage-watch-guard.js';
 import { isOpenRoute } from '../../src/middleware/content-access-gate.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
-import { openApiDocument } from '../../src/services/openapi-file.js';
+import { openApiDocument } from '../../src/services/node-docs/openapi-file.js';
 import { getAimeatToolDefinition } from '../../src/tool-catalog/definitions.js';
 import { CONNECT_CLI_TOOLS } from '../../src/tool-dispatch/index.js';
 import { SPA_PAGE_PATHS } from '../../src/data/spa-page-paths.js';

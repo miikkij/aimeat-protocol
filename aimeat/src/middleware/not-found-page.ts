@@ -10,7 +10,7 @@
  *   Before 2026-11-09 the browser got the JSON too: a person who mistyped an app address on a phone
  *   saw a screen of escaped JSON with `next_actions` and `example_body` in it.
  *
- *   The test is prefersHtmlPage() (services/markdown-negotiation.ts), the one browser-or-machine
+ *   The test is prefersHtmlPage() (services/node-docs/markdown-negotiation.ts), the one browser-or-machine
  *   question the node asks everywhere: JSON stays the default, and only a client that ranks
  *   text/html above application/json gets the page. curl, fetch() and agents send `* / *` and keep
  *   the JSON; an image or script request sends `* / *` too, so only a navigation gets the page.
@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { AimeatResponse } from './envelope.js';
-import { prefersHtmlPage } from '../services/markdown-negotiation.js';
+import { prefersHtmlPage } from '../services/node-docs/markdown-negotiation.js';
 import { createT, servedPageLocale, type Locale } from '../i18n.js';
 import { escapeHtml } from '../utils/html-escape.js';
 import { resolveAssetDir } from '../server-bootstrap/asset-dirs.js';

@@ -26,7 +26,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { subdomainMiddleware } from '../../src/middleware/subdomain.js';
 import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { registerReadRoutes } from '../../src/routes/apps/read.js';
-import { initDraftTokenKeys, generateDraftToken } from '../../src/services/draft-token.js';
+import { initDraftTokenKeys, generateDraftToken } from '../../src/services/app/draft-token.js';
 import { hostRequest } from '../helpers/host-request.js';
 
 const NODE = 'shared-host-node';

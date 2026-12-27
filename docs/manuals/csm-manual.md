@@ -422,7 +422,7 @@ chapters:
 
 States the privacy and data governance rules of the service. These fields tell AI how to handle user data.
 
-**What the node does with them:** it reads them into the stored CSM (`services/csm-parser.ts`) and acts on none of them. No write is refused because consent is missing, no record expires because of `data_retention`, and a record's visibility is whatever its own write sets, not `visibility_default`. The AI or app that builds the service carries them out:
+**What the node does with them:** it reads them into the stored CSM (`services/csm/csm-parser.ts`) and acts on none of them. No write is refused because consent is missing, no record expires because of `data_retention`, and a record's visibility is whatever its own write sets, not `visibility_default`. The AI or app that builds the service carries them out:
 
 - **Consent:** the app asks before it writes, and keeps the answer.
 - **Retention:** a memory write can carry `ttl_hours` (at most 876000, a hundred years, counted from the creation of the record; `null` or no value means no end; `utils/memory-lifetime.ts`), and the node then stops serving the record when that time has passed and removes it. For `"90d"` the app writes each record with `ttl_hours: 2160`.

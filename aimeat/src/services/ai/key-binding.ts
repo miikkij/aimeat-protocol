@@ -70,7 +70,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { findExtension } from '../component/address.js';
 import { aiProviderDeclarationOf } from '../extension/ai-provider-declaration.js';
-import { updatePrivateRecord } from '../private-record.js';
+import { updatePrivateRecord } from '../record/private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { DecideError } from '../decide/errors.js';
 import { AiCompletionError } from './errors.js';

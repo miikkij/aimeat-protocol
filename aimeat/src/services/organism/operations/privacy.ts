@@ -38,7 +38,7 @@
 import type { Storage, OrganismRecord, AgentRecord } from '../../../storage/interface.js';
 import { isOrganismOwner } from '../../place/owners.js';
 import { agentBarred } from '../../place/agent-access.js';
-import { DIRECT_WRITE_SCOPE } from '../../fenced-space.js';
+import { DIRECT_WRITE_SCOPE } from '../../place/fenced-space.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { isOperatorCaller, type OperatorAuth } from '../../operator/override.js';
 import { isAnonymousPrincipal } from '../../../auth/anonymous-principal.js';

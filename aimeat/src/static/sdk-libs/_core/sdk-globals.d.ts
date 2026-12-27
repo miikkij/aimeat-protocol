@@ -46,7 +46,7 @@ interface Window {
     emailLogin?: boolean;
     /** Whether the sign-in dialog opens on the emailed link: a node bought from the store (v28 #7). */
     linkFirst?: boolean;
-    /** The node's password sign-in policy: 'on', 'operators' or 'off' (services/sign-in-policy.ts). */
+    /** The node's password sign-in policy: 'on', 'operators' or 'off' (services/sign-in/sign-in-policy.ts). */
     passwordSignIn?: string;
     /** Whose sign-in must be two-step: 'off', 'operators' or 'everyone'. */
     twoStepRequired?: string;

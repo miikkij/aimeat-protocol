@@ -5,7 +5,7 @@
  * @description What a blocking hook does when the action bound to it is missing, and who hears of it.
  *
  *   WHY IT EXISTS. A blocking hook (a `pre_` moment) whose bound action is no longer published, or
- *   is published without an address, calls nobody and lets the event through (services/hooks.ts,
+ *   is published without an address, calls nobody and lets the event through (services/hooks/hooks.ts,
  *   pinned by test/unit/hooks.test.ts). That stays the default: a node whose registration or
  *   peering stopped because somebody unpublished an action would be worse off than one whose check
  *   stood down. Two things were missing around it, and this file is both:
@@ -37,7 +37,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
-import { storeHookRow } from './stored-row.js';
+import { storeHookRow } from './internal/stored-row.js';
 
 export const HOOK_WHEN_MISSING_VALUES: readonly HookWhenMissing[] = ['pass', 'refuse'];
 

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The knowledge package scans (services/knowledge/shared.ts, GET /v1/catalogue/knowledge)
  *   are cached under MEMORY_PACKAGES_TAG, and a memory change drops them only when it names a key under
- *   `packages/` or names no keys (services/cache-invalidation.ts, ChangeEvent.keys; decision 7 of
+ *   `packages/` or names no keys (services/process/cache-invalidation.ts, ChangeEvent.keys; decision 7 of
  *   2026-12-13, finding F-a306cb84dc of the M4 review: every memory write on the node made the next
  *   library read scan every package again).
  *
@@ -17,7 +17,7 @@
  */
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { clearCache } from '../../src/services/cache.js';
-import { dropCachesForChange } from '../../src/services/cache-invalidation.js';
+import { dropCachesForChange } from '../../src/services/process/cache-invalidation.js';
 import {
   emitChange, emitRecordChangeAt, emitRecordChangePriorUnknownAt, onChangeEvent, offChangeEvent, CHANGE_KEYS_MAX, type ChangeEvent,
 } from '../../src/services/event-bus.js';

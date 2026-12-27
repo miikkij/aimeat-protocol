@@ -32,7 +32,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
-import { isRaiseToPublic } from '../publish-gate.js';
+import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { moveCortexParts, visibilityDecidesParts } from './parts.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import {

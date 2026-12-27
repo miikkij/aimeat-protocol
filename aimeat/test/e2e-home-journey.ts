@@ -1,6 +1,6 @@
 /**
  * @file e2e-home-journey.ts
- * @description E2E for the person's path (services/journey-state.ts): the seven stages on GET
+ * @description E2E for the person's path (services/situation/journey-state.ts): the seven stages on GET
  *   /v1/home/state, the person's own words written by their AI into `journey.state`, and the
  *   handbook that names the guided-journey skill while the path is not walked.
  *

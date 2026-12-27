@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An operator's redirect whose app is deleted, over HTTP and MCP (Jouni, 2026-12-22;
- *   services/subdomain/app-redirects.ts).
+ *   services/subdomain/internal/app-redirects.ts).
  *
  *   The operator points an address at an owner's app. The owner deletes the app over MCP: the redirect
  *   stays and still answers 301, every operator reads one notice that names it, and the list over REST

@@ -37,7 +37,7 @@
  *   2026-11-05 — An agent's token and refresh copy its record and add nothing: a store place's default is given at
  *     approval and when the plan is set (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   2026-11-04 — The challenge Map and its sweep timer are removed: GET /v1/auth/challenge wrote to it and no code read it, so its answer is unchanged. The signatures POST /v1/auth/token spends are kept in the node's storage (auth/signed-request.ts; codebase analysis 2026-11-03, HA stage 2).
- *   2026-11-02 — An agent's token and refresh on a store place carry the place's default words (services/place-agent-scopes.ts).
+ *   2026-11-02 — An agent's token and refresh on a store place carry the place's default words (services/agent/place-agent-scopes.ts).
  *   2026-10-27 — DELETE /v1/auth/sessions tells the person which of their Full and operator access tokens still act as them (services/owner-tokens-kept-notice.ts; secaudit2026oct26).
  *   2026-10-25 — The refresh, revoke and session routes read the refresh cookie by the node's config, so an
  *     https node reads `__Host-aimeat_rt` and the old name only inside its window (secaudit2026oct22,
@@ -138,7 +138,7 @@ import { loginTarpit } from '../middleware/login-tarpit.js';
 import { readRefreshCookie, refreshOwnerSession, hashToken, clearRefreshCookie, endPersonSessions } from '../services/owner/session.js';
 import { tellOwnerTokensKept } from '../services/owner/tokens-kept-notice.js';
 import { forgetAllComputers } from '../services/backup-computers/ops.js';
-import { resolvePat, PAT_PREFIX } from '../services/access-token.js';
+import { resolvePat, PAT_PREFIX } from '../services/owner/access-token.js';
 import { parseGAII, isExternalPrincipal, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
 import { createSecurityTabService } from '../services/db/security-tab-db-service.js';
 import { ecosystemRefreshDecision, ECO_REAPPROVAL_SECONDS } from '../services/ecosystem/refresh.js';
@@ -315,7 +315,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       //
       // What the copy bought an agent, in two calls: the mirrored token cleared
       // requireRole('owner') on POST /v1/access/tokens, `isOperator` was true there so
-      // `grant_operator` was accepted, and services/access-token.ts resolves that PAT to
+      // `grant_operator` was accepted, and services/owner/access-token.ts resolves that PAT to
       // ['owner','operator'] with no scopes and NO agent role, at which point requireScope stops
       // applying at all, because its owner branch only steps aside for an agent or ecosystem role.
       // An agent granted memory:read could mint itself an unscoped operator credential.
@@ -346,7 +346,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
         roles,
         // The agent's record as it is. On a store place the place's default is on the record already,
         // given at approval or by the step when the plan was set; a mint adds nothing
-        // (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+        // (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
         scopes: agent.defaultScopes ?? [],
       }, config.jwtTtlSeconds, sessionId);
 
@@ -514,7 +514,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       // requireRole('owner'/'operator') after one refresh (those gates check role,
       // not scope) — an intra-owner privilege escalation / scope collapse.
       freshRoles = ['agent'];
-      // The record as it is, as at the token above: a mint adds nothing (services/place-agent-scopes.ts).
+      // The record as it is, as at the token above: a mint adds nothing (services/agent/place-agent-scopes.ts).
       freshScopes = agent.defaultScopes ?? [];
     } else if (req.auth!.roles.includes('ecosystem')) {
       // The same rule as the agent branch, for the principal class it forgot. `else` handed the

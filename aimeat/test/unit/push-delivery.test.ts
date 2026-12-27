@@ -22,7 +22,7 @@ import type { Socket } from 'node:net';
 import { createRequire } from 'node:module';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { createPushService, titleWithSender, type PushService } from '../../src/services/push.js';
+import { createPushService, titleWithSender, type PushService } from '../../src/services/notifications/push.js';
 import { PUSH_FAILING_MIN_MS } from '../../src/services/notifications/push-send.js';
 import { loadConfig } from '../../src/config.js';
 import { logger } from '../../src/utils/logger.js';

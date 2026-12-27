@@ -18,10 +18,10 @@ import {
 } from '../../src/services/security-incident.js';
 import { OFFERING_SOURCE_INCIDENT_TYPE, reportForgedOfferingsAtStart } from '../../src/services/exchange/offering-source-check.js';
 import { createEntitlement } from '../../src/services/metered/entitlements.js';
-import { seedBuiltinExtensions } from '../../src/services/builtin-extension-seeder.js';
+import { seedBuiltinExtensions } from '../../src/services/extension/builtin-extension-seeder.js';
 import { BUILTIN_EXTENSIONS } from '../../src/data/builtin-extensions/index.js';
 import { bundledCortexNames, seedBundledCortexes } from '../../src/services/cortex/seeder.js';
-import { HELD_NAMES_INCIDENT_CODE, HELD_NAMES_INCIDENT_TYPE, openHeldNamesIncident } from '../../src/services/held-account-names.js';
+import { HELD_NAMES_INCIDENT_CODE, HELD_NAMES_INCIDENT_TYPE, openHeldNamesIncident } from '../../src/services/account-name/held-account-names.js';
 import { HELD_NAMES_RECORD_KEY } from '../../src/storage/repositories/held-names.repository.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 import { ERASED_LOCK_HOLDERS_KEY, ERASED_LOCK_INCIDENT_TYPE, moveErasedLockHoldersOnce } from '../../src/services/csm/erased-lock-holders.js';

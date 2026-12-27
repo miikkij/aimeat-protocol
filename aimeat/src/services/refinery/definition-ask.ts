@@ -25,7 +25,7 @@
  *   the mailbox changes. The other
  *   fields, and a selection made narrower, are stored at once. The held fields stay as they were and
  *   go into a request of kind `refinery-definition` under the approval standard
- *   (services/approval-standard.ts): the owner gets a notice with Allow and Don't allow that names
+ *   (services/permission/approval-standard.ts): the owner gets a notice with Allow and Don't allow that names
  *   what changes, the writer sees the request pending, and hears the answer either way. The applier
  *   (publish-requests/internal/apply-refinery-definition.ts) writes the asked fields as the owner.
  *

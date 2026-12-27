@@ -85,7 +85,7 @@
  *     nothing and files one approval request the person allows in person; the outcome is `awaiting`
  *     (services/extension/internal/person-decision.ts). A run inside another run is refused PERSON_DECIDES.
  *   2026-11-20 — The gated app is read through resolveGatedAppRef, so `config.app` named without
- *     `.html` gates the app's roster (services/members-only.ts).
+ *     `.html` gates the app's roster (services/extension-access/members-only.ts).
  *   2026-11-15 — ctx.files.write of an agent caller without storage:write is refused with the
  *     permission ask (services/permission-ask.ts), as POST /v1/storage refuses it (E2E audit M253).
  *   2026-11-09 — ctx.changed for the caller's run (services/extension-live/changed.ts).
@@ -145,7 +145,7 @@ import { logger } from '../../utils/logger.js';
 import { redactCredentialText } from '../../utils/redact-credentials.js';
 import { getMember, accountOf } from '../app/members.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { resolveGatedAppRef } from '../members-only.js';
+import { resolveGatedAppRef } from '../extension-access/members-only.js';
 import { buildExtensionCtx, buildExtensionWallet, buildExtensionNotify, buildExtensionEmail, unavailableEmail, sandboxLimits } from './internal/ctx.js';
 import { buildExtensionChanged } from '../extension-live/changed.js';
 import { capabilitiesOfRecord } from './capability-declaration.js';
@@ -154,12 +154,12 @@ import { maybeExtensionAi } from '../ai-jobs/index.js';
 import { nodeContext } from '../node/context.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { takeDesignations } from '../../commerce/beneficiary-designation.js';
-import { recordCallDuration } from '../call-timing.js';
+import { recordCallDuration } from '../telemetry/call-timing.js';
 import { countCapabilityCall } from '../capabilities/record.js';
 import { getEncryptionKey } from '../encryption.js';
 import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from './secrets.js';
 import { resolveExtensionForCall } from '../component/versions.js';
-import { readAdult, NOT_VERIFIED } from '../adult-assurance.js';
+import { readAdult, NOT_VERIFIED } from '../account-facts/adult-assurance.js';
 import { activeSubscriptions } from '../../commerce/subscriptions.js';
 import { requestExtensionRunSlot, occupyExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from './run-slots.js';
 import { scriptRefusal, EXTENSION_REFUSED } from '../extension-access/script-refusal.js';
@@ -415,7 +415,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   const callerAccount = accountOf(caller.gaii);
   const isAppOwner = !party && !!gatedApp && callerAccount === (gatedApp.split('/')[0] ?? '').toLowerCase();
   const appMember = gatedApp && !isAppOwner ? await getMember(storage, gatedApp, party ? party.ref : callerAccount) : null;
-  // Verified adult yes or no, for an extension that serves adult content (services/adult-assurance.ts):
+  // Verified adult yes or no, for an extension that serves adult content (services/account-facts/adult-assurance.ts):
   // the account holder's, whichever of their principals called; never anything about a visitor or a party.
   const adult = bare ? NOT_VERIFIED : await readAdult(storage, ownerGhiiOf(caller.gaii));
   // The caller's running subscriptions to this extension's plans (commerce/subscriptions.ts), sold by the

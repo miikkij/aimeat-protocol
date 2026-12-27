@@ -64,7 +64,7 @@
  *   v1.1.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.group_invitation, group_added and their _untitled forms).
  *   v1.1.0 — 2026-10-26 — classifyMember adds a colleague directly on a node with members see each other
- *     on (areColleagues, services/colleagues.ts); a block still refuses first.
+ *     on (areColleagues, services/contact/colleagues.ts); a block still refuses first.
  *   v1.0.0 — 2026-10-21 — Initial: user-created group chat on the Messages page.
  */
 import type { ConversationRecord, DirectMessageAttachment } from '../../storage/interface.js';

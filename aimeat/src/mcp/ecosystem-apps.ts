@@ -26,7 +26,7 @@ import { toolError } from './tool-error.js';
 import { listOwnerEcosystemApps, revokeOwnerEcosystemApp } from '../services/ecosystem/owner-apps.js';
 import {
     readEcoCapabilityApproval, approveEcoCapabilityUse, declineEcoCapabilityUse, withdrawEcoCapabilityApproval,
-} from '../services/eco-capability-approvals.js';
+} from '../services/ecosystem/eco-capability-approvals.js';
 import { nodeContext } from '../services/node/context.js';
 import { emitChange } from '../services/event-bus.js';
 

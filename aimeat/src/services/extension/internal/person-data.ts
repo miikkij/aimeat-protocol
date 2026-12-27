@@ -36,7 +36,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { ExtensionRecord, MemoryRecord, Storage } from '../../../storage/interface.js';
 import { localAccountOf, parseGEAI } from '../../../utils/gaii.js';
 import { callerFromAuth } from '../../caller-context.js';
-import { auditDataAccess } from '../../consent.js';
+import { auditDataAccess } from '../../consent/consent.js';
 import { memoryTarget } from '../../classification/label-rows.js';
 import { presentMemory } from '../../classification/present-memory.js';
 import { readerForCaller } from '../../classification/reader.js';

@@ -35,7 +35,7 @@ import type { AimeatConfig } from '../../../config.js';
 import { logger } from '../../../utils/logger.js';
 import { emitChange } from '../../event-bus.js';
 import { notify } from '../../notify.js';
-import { approverGhiis, closeQuestion } from '../../approval-standard.js';
+import { approverGhiis, closeQuestion } from '../../permission/approval-standard.js';
 import type { AnswerOutcome } from '../../notifications/answers.js';
 import { organismOwners } from '../../place/owners.js';
 import { getHubNetwork } from './store.js';

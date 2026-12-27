@@ -532,7 +532,7 @@ export interface EcosystemAppRecord {
   setup?: { fi: string; en: string };
   /**
    * The capabilities of OTHER accounts the owner allowed to run an action of this app, and the
-   * requests still waiting for the owner's answer (services/eco-capability-approvals.ts). Absent or
+   * requests still waiting for the owner's answer (services/ecosystem/eco-capability-approvals.ts). Absent or
    * empty when there are none. Written only through swapEcosystemAppCapabilityApprovals, never by
    * updateEcosystemApp, so a reconnect keeps what the owner allowed.
    */

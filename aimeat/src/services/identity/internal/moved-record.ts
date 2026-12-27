@@ -35,7 +35,7 @@ import { closedNodeLevel } from '../../closed-node-level.js';
 import { batchKeyRefusal, restoredVisibility } from '../../memory/key-refusal.js';
 import { isSecretRecordKey } from '../../secret/records.js';
 import { odpsWriteRefusal } from '../../exchange/odps-write.js';
-import { legacyPacingWriteRefusal } from '../../legacy-pacing-write.js';
+import { legacyPacingWriteRefusal } from '../../morsel/legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../knowledge/manifest-write.js';
 import { decisionToolRefusal } from '../../app-tools/decision-binding.js';
 import { crewModelWriteRefusal } from '../../crews/llm-guard.js';

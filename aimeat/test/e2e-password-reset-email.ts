@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The password reset takes what the sign-in takes: a username, the account's full
- *   identity on this node, or an email address (services/recovery-address.ts resetAccountName).
+ *   identity on this node, or an email address (services/owner/recovery-address.ts resetAccountName).
  *
  *   WHY. The sign-in field accepted an email, the reset field read one as a username, matched no
  *   account, and still answered that a code was sent, so a person who typed their address waited

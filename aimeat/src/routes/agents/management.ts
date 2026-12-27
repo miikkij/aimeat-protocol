@@ -156,9 +156,9 @@ import { requiredAgentRefusal, requiredScopeRefusal } from '../../services/opera
 import { organisationManagedRefusal } from '../../services/sso/ema/scopes.js';
 import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { READ_THROUGH_SCOPE } from '../../services/app/grant-scopes.js';
-import { calculateTrustScore } from '../../services/trust.js';
+import { calculateTrustScore } from '../../services/trust/trust.js';
 import { fireHook } from '../../utils/fire-hook.js';
-import { executeHooks } from '../../services/hooks.js';
+import { executeHooks } from '../../services/hooks/hooks.js';
 import { emitChange } from '../../services/event-bus.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { announceScopes } from './announce-scopes.js';
@@ -169,7 +169,7 @@ import { leaveMemories } from '../../services/classification-exits.js';
 import { importActions } from '../../services/catalogue/action-publish.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
-import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { isAnchor, anchorPermissionsMessage } from '../../services/agent/anchor.js';
@@ -336,7 +336,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     // reference). Set here rather than as a storage default, because elsewhere an empty list is
     // the recorded state "no list", which the scope migrations treat on its own. On a store place the
     // place's default is added at this approval; `*` covers every word of it, so it only marks the agent
-    // as having had it (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+    // as having had it (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
     const defaultScopes = await applyPlaceDefault(storage, config, newGaii, ['*']);
     const agent = await account.write(() => storage.createAgent({
       name: agentData.name,
@@ -614,7 +614,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
    * POST /v1/agents/:name/read-through — let this agent read what is in its connected accounts: its
    * mail, the attachments, the addresses it sends from. Adds connections:read-through to this one
    * agent's permissions and nothing else, the owner signed in themselves. The agents' mail notice
-   * (services/mail-read-consent.ts) puts this door on a button per agent, as the apps' notice puts
+   * (services/connections/mail-read-consent.ts) puts this door on a button per agent, as the apps' notice puts
    * POST /v1/app-grants/:grantId/read-through on one per app.
    *
    * Only for an agent that already holds connections:use. Until 2026-09-24 that word also opened the

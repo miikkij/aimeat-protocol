@@ -1,5 +1,5 @@
 {
-  "about": "Every place a person can open in Settings & Controls and on the admin pages, with the sections inside a page. Read by the menu find (public/components/MenuFind.js) and by an AI through aimeat_handbook_get { tier: \"places\" } (src/services/places.ts). The groups and labels follow the menus (SIDEBAR_GROUPS in views/profile/landing-page.cards.js, NAV_GROUPS in views/admin.js), and test/unit/places-index.test.ts holds them to each other. A place's other words are the locale keys places.kw.<side>.<id>.",
+  "about": "Every place a person can open in Settings & Controls and on the admin pages, with the sections inside a page. Read by the menu find (public/components/MenuFind.js) and by an AI through aimeat_handbook_get { tier: \"places\" } (src/services/node-docs/places.ts). The groups and labels follow the menus (SIDEBAR_GROUPS in views/profile/landing-page.cards.js, NAV_GROUPS in views/admin.js), and test/unit/places-index.test.ts holds them to each other. A place's other words are the locale keys places.kw.<side>.<id>.",
   "settings": {
     "path": "/v1/profile",
     "top": [

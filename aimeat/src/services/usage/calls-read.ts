@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The one read of raw usage rows (one row per call): the stored rows and the ones still
  *   in this process's write buffer, each once, newest first. The operator's raw drill
- *   (GET /v1/admin/usage/calls), the account's trail (services/place-trail.ts) and the gateway views
+ *   (GET /v1/admin/usage/calls), the account's trail (services/activity/place-trail.ts) and the gateway views
  *   (services/mcp-client/gateway-view.ts) all read through it, so a call made seconds ago is in every
  *   one of them and no reader keeps a merge of its own.
  *

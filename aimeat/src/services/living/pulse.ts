@@ -119,12 +119,12 @@ import { readsAsOwner, ownerScopeView } from '../owner/scope-read.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../caller-context.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { completeForOwner, AiCompletionError } from '../ai/completion.js';
-import { librarianSearch } from '../librarian.js';
+import { librarianSearch } from '../discovery/librarian.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
 import { inheritSourceLabels, type SourceCopy } from './internal/source-labels.js';
-import type { PushService } from '../push.js';
+import type { PushService } from '../notifications/push.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail } from '../mail-gate.js';
 import type { EmailService } from '../email.js';
@@ -142,7 +142,7 @@ import {
  *  are written regardless; these are the extra out-of-app nudges. */
 export interface LivingNotify { push?: PushService; email?: EmailService }
 
-// Organism and workspace ids hold no dot (services/write-guards.ts KEY_RE); `[^.]+` keeps the match
+// Organism and workspace ids hold no dot (services/place/write-guards.ts KEY_RE); `[^.]+` keeps the match
 // linear where two lazy `.+?` around `.w.` backtracked polynomially (code scanning 1784).
 const CONFIG_RE = /^organism\.([^.]+)\.w\.([^.]+)\.living\.([^.]+)\.latest$/;
 const MAX_PER_SCAN = 25;           // safety cap per scheduler tick

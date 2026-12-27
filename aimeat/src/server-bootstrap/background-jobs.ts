@@ -27,7 +27,7 @@
  *     (runAsNode, utils/gaii.ts), so it reacts as this node when another node in the same process
  *     writes. What this file starts already runs as this node: createServer runs all of it inside
  *     runAsNode. One node per process in production, so nothing there changes.
- *   v1.3.0 — 2026-11-04 — Boot resumes the stored outbox's webhook and mail retries (services/outbox.ts;
+ *   v1.3.0 — 2026-11-04 — Boot resumes the stored outbox's webhook and mail retries (services/webhook/outbox.ts;
  *     codebase analysis 2026-11-03, HA 1.5).
  *   v1.4.0 — 2026-11-04 — The tracked-response listener returns for a write another process made, so
  *     one write is evaluated once (event-bus.ts origin rule; codebase analysis 2026-11-03, HA stage 2, e2-bus).
@@ -46,23 +46,23 @@ import type { Scheduler } from '../services/scheduler.js';
 import type { WorkflowEngine } from '../services/workflow/engine.js';
 import type { AiJobService } from '../services/ai-jobs/index.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
-import type { createPushService } from '../services/push.js';
+import type { createPushService } from '../services/notifications/push.js';
 import type { createEmailService } from '../services/email.js';
 import { logger } from '../utils/logger.js';
 import { runAsNode } from '../utils/gaii.js';
 import { createGenesisSyncService } from '../services/genesis/sync.js';
-import { startCacheCleanupJob } from '../services/cache-cleanup.js';
-import { startSyncScheduler } from '../services/sync-scheduler.js';
+import { startCacheCleanupJob } from '../services/federation-sync/cache-cleanup.js';
+import { startSyncScheduler } from '../services/federation-sync/sync-scheduler.js';
 import { startMessageRetryJob } from '../services/message/delivery.js';
-import { startTrackedResponseReconciler, evaluateTrackedKey } from '../services/tracked-response.js';
-import { rebuildTrackRegistry, isTracked } from '../services/track-registry.js';
+import { startTrackedResponseReconciler, evaluateTrackedKey } from '../services/message/tracked-response.js';
+import { rebuildTrackRegistry, isTracked } from '../services/message/track-registry.js';
 import { onMemoryWrittenEvent, isRemoteEvent } from '../services/event-bus.js';
 import { isRunStatsKey, tellToolLimitReached } from '../services/crews/tool-limit-notice.js';
-import { seedCoreScheduledJobs } from '../services/job-seeding.js';
+import { seedCoreScheduledJobs } from '../services/core-jobs/job-seeding.js';
 import { backfillExtensionJobOwnerScope } from '../services/extension/schedules.js';
 import { backfillDependencyMap } from '../services/dependency-map.js';
 import { backfillComponentVersions } from '../services/component/versions.js';
-import { resumeOutbox } from '../services/outbox.js';
+import { resumeOutbox } from '../services/webhook/outbox.js';
 import { startProcessLease } from '../services/process-lease.js';
 import { trackBootSeed } from './boot-seed-lock.js';
 
@@ -90,7 +90,7 @@ export function startBackgroundJobs(deps: BackgroundJobDeps): void {
   startProcessLease(storage, config)
     .catch(err => logger.error('Process lease failed to start', { error: String(err) }));
 
-  // Seed core scheduled jobs (services/job-seeding.ts). Counted in the boot seeding's settled signal,
+  // Seed core scheduled jobs (services/core-jobs/job-seeding.ts). Counted in the boot seeding's settled signal,
   // and waited for by scheduler.start() below, which loads the jobs once: a job created or brought up
   // to this build's cron after that load would run on the old cron until the next start.
   const coreJobsSeeded = trackBootSeed(seedCoreScheduledJobs(config, storage).catch(err =>
@@ -113,7 +113,7 @@ export function startBackgroundJobs(deps: BackgroundJobDeps): void {
   aiJobService.reconcileAfterRestart()
     .catch(err => logger.error('AI job restart reconciliation failed', { error: String(err) }));
 
-  // Webhook and mail retries the previous process kept in the stored outbox (services/outbox.ts):
+  // Webhook and mail retries the previous process kept in the stored outbox (services/webhook/outbox.ts):
   // resumed now rather than at the first minute of core:outbox-sweep. Each is claimed on its version.
   resumeOutbox(storage, config.nodeId)
     .catch(err => logger.error('Outbox resume failed', { error: String(err) }));

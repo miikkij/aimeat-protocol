@@ -33,7 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { askOperator } from '../operator/principal.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
-import { isActiveLocalPerson } from '../colleagues.js';
+import { isActiveLocalPerson } from '../contact/colleagues.js';
 import { emitChange } from '../event-bus.js';
 import { buildGAII, isForeignPrincipal, parseGaiiLoose, ownerGhiiOf } from '../../utils/gaii.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';

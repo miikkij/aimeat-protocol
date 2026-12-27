@@ -1,7 +1,7 @@
 # Node identity credentials and consent receipts
 
 This page describes the current implementation in
-[vc-issuer.ts](../aimeat/src/services/vc-issuer.ts),
+[vc-issuer.ts](../aimeat/src/services/credentials/vc-issuer.ts),
 [verification.ts](../aimeat/src/routes/verification.ts) and
 [mydata-receipt.ts](../aimeat/src/services/mydata-receipt.ts).
 Declaring a standards context in JSON does not, by itself, prove conformance.
@@ -54,7 +54,7 @@ strong identification proved. When an identification holds, the subject also has
 credential.
 
 The second context is the node's own namespace, `https://aimeat.io/ns/`
-([vc-context.ts](../aimeat/src/services/vc-context.ts)). It defines the credential's
+([vc-context.ts](../aimeat/src/services/credentials/vc-context.ts)). It defines the credential's
 type names and the subject fields listed above.
 Every node serves the context document at `GET /ns/credentials/v1` as
 `application/ld+json`, with CORS, and aimeat.io answers the canonical address.

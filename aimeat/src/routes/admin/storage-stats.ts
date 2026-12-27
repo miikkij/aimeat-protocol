@@ -55,7 +55,7 @@ export function adminStorageStatsRouter(config: AimeatConfig, storage: Storage):
   // POST /v1/admin/storage-stats/snapshot — capture one snapshot now (the hourly job also does this).
   router.post('/v1/admin/storage-stats/snapshot', requireAuth(), requireOperator(storage), async (_req, res) => {
     try {
-      const { runStorageStatsSnapshotJob } = await import('../../services/core-jobs.js');
+      const { runStorageStatsSnapshotJob } = await import('../../services/core-jobs/core-jobs.js');
       await runStorageStatsSnapshotJob(storage);
       const [latest] = await storage.listStorageStatsSnapshots({ limit: 1 });
       res.json(success(config.nodeId, { captured: latest ?? null }));

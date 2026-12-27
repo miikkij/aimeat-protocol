@@ -91,7 +91,7 @@ import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { accountNameRefusal, accountNameTaken } from '../services/account-name/account-name.js';
 import { isForeignPrincipal, resolveIdentity } from '../utils/gaii.js';
-import { calculateTrustScore } from '../services/trust.js';
+import { calculateTrustScore } from '../services/trust/trust.js';
 import { OwnerRegistrationSchema, validateBody } from '../models/schemas.js';
 import { registrationRefusal, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, createAccountRows, SetupCodeRefusedError } from '../services/owner/provisioning.js';
 import { registrationLimit } from './owners/registration-limit.js';

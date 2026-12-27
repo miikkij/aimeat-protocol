@@ -7,7 +7,7 @@
  *   counterparty outside this node to read and check.
  *
  *   THREE RECORDS. The signed body (MandateBody) is the payload of a node attestation of kind
- *   `agent-mandate` (services/attestation.ts): append-only, signed with the node's Ed25519 and
+ *   `agent-mandate` (services/attestation/attestation.ts): append-only, signed with the node's Ed25519 and
  *   ML-DSA-65 keys, never changed. Everything that changes (a withdrawal, how many times it was
  *   shown, a draft waiting for the owner) is in the owner's mandate book (book.ts), one record per
  *   account. A presentation is a token of purpose `mandate` (presentation.ts).

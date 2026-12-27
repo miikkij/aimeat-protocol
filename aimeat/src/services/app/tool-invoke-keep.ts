@@ -47,7 +47,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
-import { isSharedAnonymous } from '../rest-scope-gates-migration.js';
+import { isSharedAnonymous } from '../scope/rest-scope-gates-migration.js';
 
 /** The record under `system@<nodeId>` that lists the kept principals. */
 export const APP_TOOL_INVOKE_KEEP_KEY = 'migrations.app-tool-invoke-exchange-write.keep';

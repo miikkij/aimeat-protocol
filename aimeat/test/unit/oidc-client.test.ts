@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createOidcClient } from '../../src/services/oidc-client.js';
+import { createOidcClient } from '../../src/services/sign-in/oidc-client.js';
 
 describe('OIDC Client', () => {
   const baseConfig = {

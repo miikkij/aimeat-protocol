@@ -23,7 +23,7 @@
  *     and errorFields() is in utils/error-fields.ts; both re-exported (QA audit E1-04, F5-07, S5-07,
  *     E1-06, F5-09).
  *   v1.3.0 — 2026-10-12 — RequestContext.setHeader: a service that accepts a deprecated form sets the
- *     Deprecation headers on the response it runs under (services/deprecation.ts, Core 2026-11 HTTP-07).
+ *     Deprecation headers on the response it runs under (services/telemetry/deprecation.ts, Core 2026-11 HTTP-07).
  *   v1.2.0 — 2026-10-09 — Credential masking is case-insensitive, recursive (bounded, cycle-safe) and
  *     scrubs key-shaped text in every string, through utils/redact-credentials.ts (secrets audit d1).
  *   v1.1.0 — 2026-09-08 — AIMEAT_LOG_LEVEL is honoured, LOG_LEVEL kept as the fallback.

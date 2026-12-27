@@ -20,7 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { captureAppScreenshot, type HeadlessBrowser } from '../../src/services/screenshot-capture.js';
+import { captureAppScreenshot, type HeadlessBrowser } from '../../src/services/headless/screenshot-capture.js';
 
 const config = {
   baseUrl: 'http://127.0.0.1:1', port: 1, nodeId: 'n', screenshotOnDemandPerHour: 20, screenshotSettleMs: 0,

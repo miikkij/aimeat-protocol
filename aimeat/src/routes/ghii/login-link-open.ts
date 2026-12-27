@@ -54,10 +54,10 @@ import type { Response, Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { signInRefusalOf } from '../../services/owner/session.js';
-import { establishForGhii } from '../../services/external-login.js';
+import { establishForGhii } from '../../services/sso/external-login.js';
 import { checkLoginLink, loginReturnTarget, redeemLoginLink } from '../../services/login-link.js';
 import { startLinkSecondFactor, registerLoginLinkSecondFactorRoute } from './login-link-second-factor.js';
-import { twoStepCovers } from '../../services/sign-in-policy.js';
+import { twoStepCovers } from '../../services/sign-in/sign-in-policy.js';
 import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepSetupRedirect } from './login-two-step.js';
 import { error, success } from '../../middleware/envelope.js';
@@ -119,14 +119,14 @@ export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig,
             const result = await redeemLoginLink(storage, config, token);
             if (!result.ok) { fail(result.code); return; }
             const back = await loginReturnTarget(storage, config, body.redirect || undefined, result.ghii.ownerName);
-            // The same test checkSecondFactor() makes (services/password-check.ts): an account with
+            // The same test checkSecondFactor() makes (services/sign-in/password-check.ts): an account with
             // TOTP armed is asked for its code here as it is on the password sign-in. The link is
             // spent either way; the ticket carries the sign-in to the code (secaudit 2026-10-09, S1).
             if (twoStepArmed(result.ghii)) {
                 await startLinkSecondFactor(storage, config, req, res, result.ghii, back);
                 return;
             }
-            // Required two-step sign-in (services/sign-in-policy.ts): a link on a covered account
+            // Required two-step sign-in (services/sign-in/sign-in-policy.ts): a link on a covered account
             // without TOTP opens no session; the front page's enrolment step takes over
             // (login-two-step.ts). The link is spent either way.
             if (twoStepCovers(config, await storage.getOwner(result.ghii.ownerName))) {

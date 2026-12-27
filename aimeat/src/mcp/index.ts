@@ -125,7 +125,7 @@
  *     and a deactivated owner (BR-04) were alive here while dead on every REST route, and the
  *     session-resume branch asked nothing at all.
  *   v1.17.0 -- 2026-08-22 -- The handshake carries the proactive guidance when the owner keeps
- *     that setting on (services/proactive-mode.ts). createMcpServer takes the owner name and
+ *     that setting on (services/mcp/proactive-mode.ts). createMcpServer takes the owner name and
  *     reads it here, because a connection is the one moment every client passes through; a
  *     failed read costs the guidance and never the session.
  *   v1.16.0 -- 2026-08-19 -- MCP sessions expire after config.mcpSessionIdleMinutes without a
@@ -189,7 +189,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/server';
-import { mcpPathOf, mcpResourceMetadataUrl } from '../services/protected-resource.js';
+import { mcpPathOf, mcpResourceMetadataUrl } from '../services/subdomain/protected-resource.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';

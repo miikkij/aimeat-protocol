@@ -15,7 +15,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { walletNameBinding, walletCaveats } from '../../src/services/docsign/eudi.js';
-import { verifiedNameOfClaims, recordVerifiedName, readVerifiedName, VERIFIED_NAME_KEY } from '../../src/services/verified-name.js';
+import { verifiedNameOfClaims, recordVerifiedName, readVerifiedName, VERIFIED_NAME_KEY } from '../../src/services/account-facts/verified-name.js';
 import { isServiceOwnedKey } from '../../src/utils/reserved-keys.js';
 import type { SignatureReport } from '../../src/services/docsign/validate.js';
 import {

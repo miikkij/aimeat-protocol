@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The prompt the Email page hands to a person's own AI, served with the caller's name
- *   and node substituted in (prompt-defaults/email.ts holds the text; the same mechanism as the
+ *   and node substituted in (prompt-defaults/internal/email.ts holds the text; the same mechanism as the
  *   contacts, workflow and knowledge templates).
  * @structure
  *   - GET /v1/templates/email-mcp   search, read and send mail from a chat connected over MCP

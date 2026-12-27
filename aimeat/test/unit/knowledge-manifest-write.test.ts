@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { isKnowledgeManifestWrite, knowledgeManifestWriteRefusal } from '../../src/services/knowledge/manifest-write.js';
-import { KNOWLEDGE_SEEDS } from '../../src/services/prompt-defaults/knowledge.js';
+import { KNOWLEDGE_SEEDS } from '../../src/services/prompt-defaults/internal/knowledge.js';
 
 const KEY = 'packages/0d2ad8dd-1111-4222-8333-944445555666/manifest';
 

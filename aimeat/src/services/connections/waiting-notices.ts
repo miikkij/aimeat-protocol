@@ -9,7 +9,7 @@
  *   read. It has no button that answers: the answer belongs to the post the person has read. It carries
  *   none of the post's words either, because those are someone else's.
  *   An agent is told as its agent message, a person in their own bell, an outside app in the bell of the
- *   account that runs it (the three ways services/approval-standard.ts tells an asker). Never throws.
+ *   account that runs it (the three ways services/permission/approval-standard.ts tells an asker). Never throws.
  * @structure WAITING_POSTS_LINK · waitingPostRef · makerName · tellPostWaits · closePostQuestion · tellMaker
  * @usage await tellPostWaits({ storage }, attempt, connection);
  * @version-history
@@ -22,7 +22,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { ConnectionRecord, PublishAttempt } from '../../models/connection-schemas.js';
 import { localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { askerKind, closeQuestion } from '../approval-standard.js';
+import { askerKind, closeQuestion } from '../permission/approval-standard.js';
 import type { AnswerOutcome } from '../notifications/answers.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';

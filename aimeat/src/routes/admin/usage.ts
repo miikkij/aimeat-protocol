@@ -304,7 +304,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
   // THE ONLY PLACE THIS NODE ASKS SOMEBODY ELSE WHAT IT OWES. Every other money figure here is
   // something the node counted itself, and two keys are spent where it cannot count: the chat
   // agent's key is handed to a child process, and the house key's own account may hold calls that
-  // never reached the metering. The provider knows both. → services/openrouter-key.ts
+  // never reached the metering. The provider knows both. → services/ai/openrouter-key.ts
   //
   // Its own route rather than a flag on the one above, because it costs a round trip to a third
   // party and the page must load without one.

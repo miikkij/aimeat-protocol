@@ -364,7 +364,7 @@ export const MCP_MANAGE_SCOPE = 'mcp:manage';
 /**
  * Make content public without a request to the owner: a memory record, a file, a workspace share
  * open to anyone with the link, an app anyone may open, a board, a skill, a package (plan
- * doc-mvcn6c7e4e5q, V4). Only asked while the node's publish gate is on (services/publish-gate.ts).
+ * doc-mvcn6c7e4e5q, V4). Only asked while the node's publish gate is on (services/publishing/publish-gate.ts).
  * Its own tick, outside every wildcard.
  */
 export const PUBLISH_PUBLIC_SCOPE = 'publish:public';
@@ -469,7 +469,7 @@ const OWN_TICK_SCOPES = [
     // and the resource did not.
     CONSENT_READ_AS_OWNER_SCOPE,
     // Make something public, to anyone, without the owner answering a request first
-    // (services/publish-gate.ts). Outside the wildcard because "Full access" is one click, and
+    // (services/publishing/publish-gate.ts). Outside the wildcard because "Full access" is one click, and
     // nobody clicking it is deciding that an agent may show their data to the whole internet.
     // Not grandfathered (decision 11.3 of plan doc-mvcn6c7e4e5q): an agent without it files a
     // request the owner approves, so no agent loses a capability, it only gains a question.

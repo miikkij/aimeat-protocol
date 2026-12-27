@@ -26,7 +26,7 @@ export const AWAKE_DAYS = 1;
 export const SILENT_DAYS = 30;
 /** The trust score every agent is registered with (src/routes/agents/registration.ts). */
 export const REGISTERED_TRUST = 50;
-/** services/trust.ts caps an agent that has not worked for three separate counterparties here. */
+/** services/trust/trust.ts caps an agent that has not worked for three separate counterparties here. */
 export const COUNTERPARTY_CAP = 40;
 
 /**
@@ -87,7 +87,7 @@ export function freshness(iso, now) {
  *
  * `registered` is the 50.0 an agent is given at registration; the stored figure only moves when
  * somebody reads that agent's public profile, which recomputes it and writes it back. `low` is
- * under the 40 that services/trust.ts allows an agent with fewer than three counterparties, so it
+ * under the 40 that services/trust/trust.ts allows an agent with fewer than three counterparties, so it
  * is age and inactivity rather than misconduct. The page dims the first and colours the last.
  * @returns {'unknown'|'registered'|'low'|'plain'}
  */

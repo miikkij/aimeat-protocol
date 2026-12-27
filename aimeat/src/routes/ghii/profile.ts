@@ -17,7 +17,7 @@
  *   2026-10-27 — PUT /v1/ghii checks its body with validateBody (models/write-body-schemas.ts): a
  *     too-long or junk display name, bio or avatar is a 400 naming the field.
  *   2026-10-26 — GET /v1/ghii/list on a node with members see each other on lists every active person of
- *     the node without the opt-in, for a caller of this node (services/colleagues.ts).
+ *     the node without the opt-in, for a caller of this node (services/contact/colleagues.ts).
  *   2026-10-21 — GET /v1/ghii/list refuses the shared anonymous principal by identity
  *     (refuseAnonymousPrincipal), and GET /v1/ghii/:ghii gives the agent roster only to an owner that
  *     isAnonymousPrincipal says is not the anonymous account: the minted anonymous token carries no
@@ -65,11 +65,11 @@ import { isAnonymousPrincipal, refuseAnonymousPrincipal } from '../../auth/anony
 import { isValidRegion, isValidTimeZone } from '../../services/display-prefs.js';
 import { emitChange } from '../../services/event-bus.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
-import { readAdult, NOT_VERIFIED } from '../../services/adult-assurance.js';
+import { readAdult, NOT_VERIFIED } from '../../services/account-facts/adult-assurance.js';
 import { callerOf } from '../../middleware/caller.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { logger } from '../../utils/logger.js';
-import { membersSeeEachOther, nodeColleagues } from '../../services/colleagues.js';
+import { membersSeeEachOther, nodeColleagues } from '../../services/contact/colleagues.js';
 import { registerShellPart, sendAnswer } from '../shell/shell.js';
 import { originListRefusal } from '../../utils/origin-list.js';
 
@@ -107,7 +107,7 @@ export function registerProfileRoutes(
         const callerOwner = req.auth!.owner;
         const others = all.filter(r => r.ownerName !== callerOwner);
         const optInGaiis = new Set<string>();
-        // A company node (members see each other, services/colleagues.ts) lists every active person of
+        // A company node (members see each other, services/contact/colleagues.ts) lists every active person of
         // the node without the opt-in. A visitor from another node is not a colleague and keeps the
         // opt-in list.
         if (membersSeeEachOther(config) && !isForeignPrincipal(req.auth!)) {

@@ -53,7 +53,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config-types.js';
 import { limitCallerKey } from './rate-limit.js';
 import { getStats } from '../services/stats.js';
-import { recordAuthFailure, markRefusalRecorded } from '../services/auth-audit.js';
+import { recordAuthFailure, markRefusalRecorded } from '../services/security/auth-audit.js';
 import { auditContext } from '../auth/deny.js';
 import { error } from './envelope.js';
 import { currentNodeId } from '../utils/gaii.js';

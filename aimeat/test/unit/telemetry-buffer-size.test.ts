@@ -2,7 +2,7 @@
  * @file test/unit/telemetry-buffer-size.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description How much memory the telemetry events the node keeps may take (services/telemetry-buffer.ts):
+ * @description How much memory the telemetry events the node keeps may take (services/activity/telemetry-buffer.ts):
  *   a large event is kept with its figures and without the rest, all events together have a limit, and
  *   the agent that holds the most gives way first. No report is refused, and what is counted from a
  *   report is counted from the whole of it.
@@ -15,7 +15,7 @@ import type { Storage, TelemetryEvent } from '../../src/storage/interface.js';
 import {
   initTelemetryBuffer, pushTelemetry, listTelemetryBuffered, bufferedTelemetryCount, evictAgentTelemetry,
   flushTelemetryBuffer, holdTelemetryForErasure, keptTelemetryBytes, MAX_EVENT_DATA_BYTES, MAX_KEPT_BYTES,
-} from '../../src/services/telemetry-buffer.js';
+} from '../../src/services/activity/telemetry-buffer.js';
 import { appendAgentTelemetry } from '../../src/services/agent/telemetry-append.js';
 
 const used: string[] = [];

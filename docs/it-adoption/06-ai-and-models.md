@@ -1,6 +1,6 @@
 # 06 AI and models
 
-> Checked against AIMEAT node 4.9.0 (commit 0cdc59bdc) on 2026-12-26. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 2018636ff) on 2026-12-27. Maintained with the code: see the README for how.
 
 This page is for the architect and the security officer who decide which AI model sources the node may use, and for the administrator who connects them. It answers: which provider types exist and what each can do, who holds the keys, how the node limits where a key and a prompt may go, what data reaches a model and when, how data is kept to a local model, how spend is limited and measured, what the node does for EU AI Act transparency, and what IT prepares for each model source.
 
@@ -31,7 +31,7 @@ Every request goes out through the node's own fetch guard, so a provider record 
 |---|---|---|
 | `openrouter`, `openai`, `xai`, `mistral` | the vendor package's own header (`Authorization: Bearer <key>`) | `aimeat/src/services/ai/internal/adapters/sdk.ts` |
 | `anthropic` | the Anthropic package's own header | `aimeat/src/services/ai/internal/adapters/sdk.ts` |
-| `openai-compatible`, `local` | `Authorization: Bearer <key>` when a key is set, nothing when none is | `aimeat/src/services/ai/internal/adapters/sdk.ts`, `aimeat/src/services/openrouter.ts` |
+| `openai-compatible`, `local` | `Authorization: Bearer <key>` when a key is set, nothing when none is | `aimeat/src/services/ai/internal/adapters/sdk.ts`, `aimeat/src/services/ai/openrouter.ts` |
 
 A provider record has no field for a custom header, an `api-key` header, a token that refreshes, or request signing (`aimeat/src/services/ai/providers.ts`, `ProviderAuth`). That decides what works for Azure and AWS below.
 

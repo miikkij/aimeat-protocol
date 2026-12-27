@@ -18,8 +18,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { runIntakeThreadRetention, registerThreadForm, entryOfFormConfig } from '../../src/services/intake/thread-retention.js';
-import { seedCoreScheduledJobs } from '../../src/services/job-seeding.js';
-import { registerCoreHandlers } from '../../src/services/core-jobs.js';
+import { seedCoreScheduledJobs } from '../../src/services/core-jobs/job-seeding.js';
+import { registerCoreHandlers } from '../../src/services/core-jobs/core-jobs.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import type { Scheduler } from '../../src/services/scheduler.js';

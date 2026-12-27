@@ -11,7 +11,7 @@
  *   the platform is one no build exists for (a phone, a tablet, something unrecognised), where
  *   every file is listed and nothing is guessed.
  *
- *   The same fixed addresses are served to the setup guide by src/services/desktop-app-offer.ts.
+ *   The same fixed addresses are served to the setup guide by src/services/ai/internal/desktop-app-offer.ts.
  *   Change the file names in both places, and in .github/workflows/release-desktop.yml, together.
  * @structure ownPlatform() · desktopDownloadUrl() · DESKTOP_RELEASE_PAGE
  * @usage import { desktopDownloadUrl } from '/js/desktop-download.js';

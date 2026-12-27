@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A stored hook binding (`hooks.<name>`) as the start loads it, and what a row that
  *   cannot be read means. A blocking hook whose binding cannot be read does not know what to ask, and
- *   a hook that has not asked refuses, the rule services/hooks.ts applies when the published actions
+ *   a hook that has not asked refuses, the rule services/hooks/hooks.ts applies when the published actions
  *   cannot be read. The start itself goes on. The mark belongs to the empty list the hook
  *   runs with, so a binding that is written, cleared or read again takes it away with that list.
  * @structure loadStoredBinding(config, name, raw) · bindingUnreadable(config, name)

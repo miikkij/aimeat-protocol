@@ -876,7 +876,7 @@ await test('30. Health components hold the values tests 21 and 22 imply', async 
     // No webhook delivery was logged in the window, and an empty delivery log scores 1.
     assert(hc.deliveryHealth === 1, `deliveryHealth with an empty delivery log should be 1, got ${hc.deliveryHealth}`);
     // Test 22's one telemetry event is one day of seven once the 60 s activity buffer flushes, and no
-    // data (score 1) before it does (services/telemetry-buffer.ts).
+    // data (score 1) before it does (services/activity/telemetry-buffer.ts).
     assert(hc.telemetryContinuity === 1 || hc.telemetryContinuity === 1 / 7,
         `telemetryContinuity for one day of telemetry should be 1/7 (or 1 before the flush), got ${hc.telemetryContinuity}`);
 });

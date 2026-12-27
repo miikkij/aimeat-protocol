@@ -12,7 +12,7 @@
  *   recorded as an automatic exception (decided 2026-09-30: an app does what it is built for). A visitor from another node
  *   signed in as a person is a person too.
  *   An AI: an agent token (every MCP session is one), a personal access token narrower than owner
- *   level (it holds role agent, services/access-token.ts), an ecosystem app, an unattended run (role
+ *   level (it holds role agent, services/owner/access-token.ts), an ecosystem app, an unattended run (role
  *   operator on an extension's scheduled run, a workflow step, a scheduled or unattributed AI job).
  *   The owner-level PAT answer is the one isOwnerInPerson (utils/gaii.ts) gives, so the two security
  *   decisions about one token agree (Jouni, 2026-11-04: an owner's PAT is the person). The `via: 'pat'`

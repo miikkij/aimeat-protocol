@@ -6,7 +6,7 @@
  *     form remains only when the node has no address.
  */
 import { describe, it, expect } from 'vitest';
-import { createVcIssuerService } from '../../src/services/vc-issuer.js';
+import { createVcIssuerService } from '../../src/services/credentials/vc-issuer.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 

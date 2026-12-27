@@ -249,7 +249,7 @@ export default function WorkTab({ session, showToast, onStats }) {
       const tc = w.tracking_code || w.tc || w.id || w.work_id;
       const said = type === 'sent' || type === 'delivered' ? deliveredText(w.output) : null;
       // A rating is stored as score 5 (positive) or 1 (negative); four and up reads positive, the
-      // line services/trust.ts draws.
+      // line services/trust/trust.ts draws.
       const score = typeof w.rating?.score === 'number' ? w.rating.score : null;
       const isLoading = actionLoading === tc;
       const status = w.status || '-';

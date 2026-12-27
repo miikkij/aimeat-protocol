@@ -2,7 +2,7 @@
  * @file test/unit/security-overview.test.ts
  * @description The Security page's numbers have to explain themselves, and the zones behind them
  *   have to come from the instance's own history rather than a constant. These assert the pure half
- *   of services/security-overview.ts: the 24-hour window, the groupings, the readable span and its
+ *   of services/security/security-overview.ts: the 24-hour window, the groupings, the readable span and its
  *   mean, and the zone and status rules.
  * @version-history
  *  - 2026-09-08: implement the A1-A6 audit reliability and sampling corrections.
@@ -11,8 +11,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   summariseRefusals, refusalZone, sourcesZone, counterZone, counterWindow, statusOf, TAIL_LINES,
-} from '../../src/services/security-overview.js';
-import type { AuthFailureLine } from '../../src/services/auth-audit.js';
+} from '../../src/services/security/security-overview.js';
+import type { AuthFailureLine } from '../../src/services/security/auth-audit.js';
 
 const NOW = new Date('2026-09-05T12:00:00.000Z');
 const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();

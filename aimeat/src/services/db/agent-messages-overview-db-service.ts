@@ -18,7 +18,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
-import { enrichThreadTitles } from '../thread-titles.js';
+import { enrichThreadTitles } from '../task/thread-titles.js';
 
 export interface AgentMessagesOverview {
   commands: unknown;

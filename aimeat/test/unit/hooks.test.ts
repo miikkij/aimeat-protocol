@@ -76,9 +76,9 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { executeHooks, listHooks, hookKind, HOOK_NAMES, subjectOf } from '../../src/services/hooks.js';
-import { readHookRuns, HOOK_RUNS_KEPT } from '../../src/services/hook-log.js';
-import { buildHooksOverview, setHookActions, settleStoredHookBindings, moveAccountNameHookBindings } from '../../src/services/hooks-overview.js';
+import { executeHooks, listHooks, hookKind, HOOK_NAMES, subjectOf } from '../../src/services/hooks/hooks.js';
+import { readHookRuns, HOOK_RUNS_KEPT } from '../../src/services/hooks/internal/hook-log.js';
+import { buildHooksOverview, setHookActions, settleStoredHookBindings, moveAccountNameHookBindings } from '../../src/services/hooks/hooks-overview.js';
 import type { AimeatConfig, HookName } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { ActionRecord } from '../../src/storage/types/commerce.js';

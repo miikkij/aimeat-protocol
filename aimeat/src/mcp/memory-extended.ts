@@ -61,7 +61,7 @@
  *     credential mask (presentMemories, TARGET-082). read_public had shown a raw value.
  *   v1.7.0 -- 2026-09-30 -- aimeat_memory_read_public answers CLASSIFIED for an organism's record whose
  *     label keeps it inside the organism, when the agent's owner is not a member (TARGET-082 review,
- *     item 1, services/group-shares-classification.ts).
+ *     item 1, services/classification/group-shares-classification.ts).
  */
 
 import { McpServer } from '@modelcontextprotocol/server';

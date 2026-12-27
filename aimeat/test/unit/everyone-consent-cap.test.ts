@@ -5,7 +5,7 @@
  * @description change-prover run on 04c00f294: the label cap a consent to everyone is held to
  *   (services/consent/everyone-cap.ts) refuses the knowledge package Federation switch, which grants
  *   `packages/<id>/*` to `*` (public/views/profile/knowledge-tab.js toggleFederation), although a
- *   consent to everyone never opens a packages/ record (services/consent.ts consentToEveryoneKeptOut).
+ *   consent to everyone never opens a packages/ record (services/consent/consent.ts consentToEveryoneKeptOut).
  * @usage cd aimeat && pnpm exec vitest run test/unit/everyone-consent-cap.test.ts
  * @version-history
  *   2026-12-25 — The person who gives the consent has an account; no case changed.
@@ -17,7 +17,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { grantConsent } from '../../src/services/consent/write.js';
-import { checkConsentForRead } from '../../src/services/consent.js';
+import { checkConsentForRead } from '../../src/services/consent/consent.js';
 import { DEFAULT_LABELS, DEFAULT_LABEL_CAPS } from '../../src/services/classification/defaults.js';
 import { NODE_POLICY_KEY } from '../../src/services/classification/policy.js';
 import { standingAccount } from '../helpers/standing-account.js';

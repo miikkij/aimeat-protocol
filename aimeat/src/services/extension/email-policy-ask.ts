@@ -7,7 +7,7 @@
  *   identity (services/extension/internal/email.ts). The operator in person and the operator's agent holding
  *   operator:admin set it at once. Anyone else who may manage the extension ASKS, and the change
  *   waits for an operator's one-press answer under the approval standard
- *   (services/approval-standard.ts); the extension keeps the policy it has until then.
+ *   (services/permission/approval-standard.ts); the extension keeps the policy it has until then.
  *
  *   WHY ASK AND NOT REFUSE (secaudit2026oct22; Jouni, 2026-10-25). Round 6 answered such a caller
  *   403 OPERATOR_REQUIRED, and a script change by it dropped the grant. The developer rejected both:

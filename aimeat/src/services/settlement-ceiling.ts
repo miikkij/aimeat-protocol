@@ -6,7 +6,7 @@
  *   UTC day (the developer's ruling 3 of 2026-10-31, secaudit2026oct31w2 round 10, W2-4).
  *
  *   WHAT IT BOUNDS. POST /v1/federation/settle credits morsels that no balance on this node paid: they
- *   are added from nothing, like an operator's mint or a sold pacing pack (services/mint-ceiling.ts).
+ *   are added from nothing, like an operator's mint or a sold pacing pack (services/morsel/mint-ceiling.ts).
  *   Those two share the node's daily ceiling, AIMEAT_MAX_OPERATOR_MINT_PER_DAY; a peer's settlement had
  *   no bound at all. Now:
  *     - a peer on the node's setting (the default): its settlement fits in what is left today of the
@@ -48,7 +48,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { DAILY_ADDED_TYPES } from './mint-ceiling.js';
+import { DAILY_ADDED_TYPES } from './morsel/mint-ceiling.js';
 import { useInToday } from './federation/member-act/use-counter.js';
 import { peerText } from './federation/settle-code.js';
 import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from './security-incident.js';

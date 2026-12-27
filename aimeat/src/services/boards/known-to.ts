@@ -27,7 +27,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardRecord } from '../../storage/interface.js';
 import { isSameOwner, localAccountName, personOwnsPrincipal } from '../../utils/gaii.js';
-import { auditDataAccess, checkConsentForRead } from '../consent.js';
+import { auditDataAccess, checkConsentForRead } from '../consent/consent.js';
 import { actsForOperatorAccount } from '../operator/override.js';
 import type { BoardSessionAuth } from './keeper.js';
 import { boardOrganismAudience } from './read-access.js';

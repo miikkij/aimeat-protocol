@@ -101,7 +101,7 @@ import { appAiSignals } from '../compliance/app-signals.js';
 import { answersOver, askedQuestions, effectiveQuestionnaire, openQuestions, type ComplianceQuestion } from '../compliance/register.js';
 import { savedAnswersOf } from '../compliance/usecase-answers.js';
 import { builtInQuestionIds } from '../../data/compliance-questionnaire.js';
-import { parseAppScopes } from '../protected-resource.js';
+import { parseAppScopes } from '../subdomain/protected-resource.js';
 import type { CallerContext } from '../caller-context.js';
 import { readsAsOwner, visibleToSameOwnerReader, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';

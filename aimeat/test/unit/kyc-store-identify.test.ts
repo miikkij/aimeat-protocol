@@ -19,7 +19,7 @@ import { appendVersion, readVersions, versionAsOf, writeSettings } from '../../s
 import { openCustomer, readCustomer } from '../../src/services/kyc/cards.js';
 import { acceptLink, createLink, describeLink } from '../../src/services/kyc/identify.js';
 import { readDisclosures, recordVerification } from '../../src/services/account/verification-history.js';
-import { recordVerifiedName } from '../../src/services/verified-name.js';
+import { recordVerifiedName } from '../../src/services/account-facts/verified-name.js';
 import type { CustomerVersion } from '../../src/services/kyc/contract.js';
 
 const NODE = 'node-kyc';

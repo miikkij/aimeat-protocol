@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The three prompts the Workflows page hands to a person's own AI, served with the
- *   caller's name, node and workflow substituted in (prompt-defaults/workflows.ts holds the text;
+ *   caller's name, node and workflow substituted in (prompt-defaults/internal/workflows.ts holds the text;
  *   the same mechanism as the knowledge packager templates). The chat variant, for a chat with no
  *   MCP, carries the owner's agents and their workflow-compatible offers written into the prompt,
  *   because that chat cannot read them.

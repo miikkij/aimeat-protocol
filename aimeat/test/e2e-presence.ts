@@ -37,7 +37,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
-import { presence, presenceSignString, type PresenceUpdate } from '../src/services/presence.js';
+import { presence, presenceSignString, type PresenceUpdate } from '../src/services/contact/presence.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';

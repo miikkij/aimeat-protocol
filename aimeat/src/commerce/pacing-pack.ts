@@ -20,7 +20,7 @@
  *     does, and takes nothing (security review portion 60; the ledger's id is unique on PostgreSQL too).
  *   2026-12-22 — The ceiling's sum and the credit are one act, and a refund of the payment takes the
  *     morsels back (security review portion 34, F-1cfb949def).
- *   2026-10-15 — The daily ceiling is addedToday (services/mint-ceiling.ts), the one the operator mint
+ *   2026-10-15 — The daily ceiling is addedToday (services/morsel/mint-ceiling.ts), the one the operator mint
  *     reads too, summed by the database (feature-list audit 176).
  *   v1.0.0 — 2026-10-11 — Initial (wish-tarjouksella-rahahinta-ja-tahdistus-morselhinnat-tahdistukse).
  */
@@ -31,9 +31,9 @@ import type { Sellable } from './types.js';
 import { CommerceError } from './errors.js';
 import { listPaymentHandlers } from './payment-handlers.js';
 import { formatMoneyMajor, isSupportedMoneyCurrency } from './money.js';
-import { resolveOperatorFeeGhii } from '../services/marketplace-fee.js';
+import { resolveOperatorFeeGhii } from '../services/morsel/marketplace-fee.js';
 import { localAccountName } from '../utils/gaii.js';
-import { addWithinCeiling } from '../services/mint-ceiling.js';
+import { addWithinCeiling } from '../services/morsel/mint-ceiling.js';
 import { noteSubscriptionCharge } from './charge-index.js';
 import { isUniqueViolation } from '../services/agent-tasks/commission-dedupe.js';
 
@@ -97,7 +97,7 @@ export function pacingPackSellableResolver(): {
           if (payment?.trackingCode) {
             await noteSubscriptionCharge(ctx.storage, sellerGhii, payment.trackingCode, { buyer: session.buyerGhii, ext: PACING_PACK_KIND, plan: session.id });
           }
-          // The one ceiling mints and sales share: the sum and the credit are one act (services/mint-ceiling.ts).
+          // The one ceiling mints and sales share: the sum and the credit are one act (services/morsel/mint-ceiling.ts).
           const adding = await addWithinCeiling(ctx.storage, ctx.config.maxOperatorMintPerDay, morsels, () => ctx.storage.transaction(async () => {
             await ctx.storage.creditBalance(session.buyerGhii, morsels);
             await ctx.storage.addTransaction({

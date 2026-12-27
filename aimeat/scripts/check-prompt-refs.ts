@@ -55,7 +55,7 @@
  *     builtin-skills.ts, so the skill's text stays checked.
  *   v1.1.0 -- 2026-10-03 -- Reads the guided-journey skill and the person help prompt too. The
  *     aimeat-first-conversation exemption is gone: that skill reads its model names from
- *     services/model-recommendation.ts now.
+ *     services/ai/model-recommendation.ts now.
  *   v1.0.0 -- 2026-09-18 -- Initial, from the instruction review of the same day.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
@@ -64,7 +64,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../src/tool-catalog/definitions.js';
 import { MCP_SURFACES, type SurfaceRole } from '../src/tool-catalog/surfaces.js';
-import { MODEL_RECOMMENDATION, MODEL_REVIEW_MAX_AGE_DAYS, modelReviewAgeDays } from '../src/services/model-recommendation.js';
+import { MODEL_RECOMMENDATION, MODEL_REVIEW_MAX_AGE_DAYS, modelReviewAgeDays } from '../src/services/ai/model-recommendation.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const AIMEAT = join(here, '..');
@@ -81,16 +81,15 @@ const SOURCES: string[] = [
     'aimeat/src/routes/agent-docs.ts',
     'aimeat/src/routes/agent-conventions.ts',
     'aimeat/src/routes/wellknown.ts',
-    'aimeat/src/services/auth-md.ts',
-    'aimeat/src/services/first-steps.ts',
-    'aimeat/src/services/hello-integration-prompt.ts',
-    'aimeat/src/services/skills-by-situation.ts',
-    'aimeat/src/services/markdown-negotiation.ts',
+    'aimeat/src/services/node-docs/auth-md.ts',
+    'aimeat/src/services/node-docs/first-steps.ts',
+    'aimeat/src/services/prompts/hello-integration-prompt.ts',
+    'aimeat/src/services/skill/skills-by-situation.ts',
+    'aimeat/src/services/node-docs/markdown-negotiation.ts',
     'aimeat/src/mcp/instructions.ts',
     'aimeat/src/mcp/error-next-step.ts',
     'aimeat/src/services/handbooks',
     'aimeat/src/services/prompt-defaults',
-    'aimeat/src/services/prompt-defaults.ts',
     'aimeat/src/services/builder/app-prompt.ts',
     'aimeat/src/services/builder/internal/app-layers.ts',
     'aimeat/src/services/builder/internal/app-prompt-driven.ts',
@@ -100,12 +99,12 @@ const SOURCES: string[] = [
     'aimeat/src/services/builder/extension-prompt.ts',
     'aimeat/src/services/builder/cortex-prompt.ts',
     'aimeat/src/services/appdev/flow-prompt.ts',
-    'aimeat/src/services/hello-mcp.ts',
+    'aimeat/src/services/node-docs/hello-mcp.ts',
     'aimeat/src/services/agent/connect-prompt.ts',
     'aimeat/src/services/agent/onboard-prompt.ts',
     'aimeat/src/services/welcome/mat-prompt.ts',
-    'aimeat/src/services/draft-offer-prompt.ts',
-    'aimeat/src/services/offerings-handbook.ts',
+    'aimeat/src/services/prompts/draft-offer-prompt.ts',
+    'aimeat/src/services/handbooks/offerings-handbook.ts',
     'aimeat/src/services/ai/tool-setup.ts',
     'aimeat/src/services/skill-bundle',
     'aimeat/src/cli/connect/onboarding-prompt.ts',
@@ -163,7 +162,7 @@ const BANNED: Banned[] = [
     { id: 'oauth-routes', pattern: /\/v1\/oauth\//, why: 'the OAuth routes are /v1/mcp/register, /v1/mcp/authorize and /v1/mcp/token' },
     // A recommended model written out by hand. `anthropic/claude-opus-5` as an EXAMPLE of a model
     // id (provenance, compliance) is a different thing and does not match: no "Opus 5", no "GPT-".
-    { id: 'model-name-written-out', pattern: /\bOpus \d|\bGPT-\d|\bGemini \d/, why: 'a recommended model is named in one place, services/model-recommendation.ts; read MODEL_RECOMMENDATION instead of writing the name out' },
+    { id: 'model-name-written-out', pattern: /\bOpus \d|\bGPT-\d|\bGemini \d/, why: 'a recommended model is named in one place, services/ai/model-recommendation.ts; read MODEL_RECOMMENDATION instead of writing the name out' },
 ];
 
 /**
@@ -173,7 +172,7 @@ const BANNED: Banned[] = [
 const ALLOWED: Record<string, string> = {
     'route|aimeat/src/data/bootstrap-endpoints.ts|/v1/profile': 'A page of the SPA, served by the static handler and not by a router declaration; the bootstrap lists it as where a person manages their data.',
     'contract-gap|aimeat/src/routes/bootstrap.ts|/v1/portal': 'A page a person opens in a browser. The contract describes the API, and an HTML page is not part of it.',
-    'contract-gap|aimeat/src/services/markdown-negotiation.ts|/v1/portal': 'The same page, named in the landing markdown as where a person registers.',
+    'contract-gap|aimeat/src/services/node-docs/markdown-negotiation.ts|/v1/portal': 'The same page, named in the landing markdown as where a person registers.',
     'route|aimeat/src/data/builtin-skills.extension-builder.ts|/v1/access-requests': 'A route of a Microservices Central, the separate server section 11 sends the person\'s AI to (written as <url>/v1/access-requests); this node does not serve it.',
     'route|aimeat/src/data/builtin-skills.extension-builder.ts|/v1/device/code': 'A route of a Microservices Central (written as <url>/v1/device/code): its device authorization, where the person\'s AI asks the Central for a key; this node\'s own is /v1/agents/device-authorize.',
     'route|aimeat/src/data/builtin-skills.extension-builder.ts|/v1/device/token': 'A route of a Microservices Central (written as <url>/v1/device/token): the AI polls the Central for its key there; this node\'s own is /v1/agents/device-token.',
@@ -324,7 +323,7 @@ function main(): void {
     if (age > MODEL_REVIEW_MAX_AGE_DAYS) {
         console.error(`\n✗ the model recommendation was last checked ${age} days ago (${MODEL_RECOMMENDATION.reviewedOn}; the limit is ${MODEL_REVIEW_MAX_AGE_DAYS}).`
             + '\n    Open the sources listed at the top of aimeat/src/services/ai/tool-setup.ts, confirm the model names and the menu paths,'
-            + '\n    then move reviewedOn in aimeat/src/services/model-recommendation.ts. The skills aimeat-first-conversation and aimeat-guided-journey read the same names from there.');
+            + '\n    then move reviewedOn in aimeat/src/services/ai/model-recommendation.ts. The skills aimeat-first-conversation and aimeat-guided-journey read the same names from there.');
         process.exit(1);
     }
     if (findings.length || missing.length) {

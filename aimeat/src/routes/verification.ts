@@ -33,9 +33,9 @@
  *     the nonce; its refusals answer 400 with EUDIW_HOLDER_BINDING, EUDIW_NONCE_MISMATCH,
  *     EUDIW_AUDIENCE_MISMATCH or EUDIW_REPLAY before the GHII is written. GET .../eudiw/request answers
  *     503 EUDIW_NO_TRUSTED_ISSUER when no trusted eudiw issuer exists.
- *   2026-10-25 -- A verification keeps the given and family name it proved (services/verified-name.ts), which a wallet signature's seal compares with instead of the display name (secaudit2026oct22, lead 3924).
+ *   2026-10-25 -- A verification keeps the given and family name it proved (services/account-facts/verified-name.ts), which a wallet signature's seal compares with instead of the display name (secaudit2026oct22, lead 3924).
  *   2026-10-18 — An EUDI wallet or a bank identification that shows 18 or older records the account
- *     holder as a verified adult (services/adult-assurance.ts); the birth date is not kept (Comicland v3 A-3).
+ *     holder as a verified adult (services/account-facts/adult-assurance.ts); the birth date is not kept (Comicland v3 A-3).
  *   2026-10-15 — GET /v1/consent/:id/receipt gives the receipt the consenting person's language
  *     (feature-list audit #161).
  *   v2.6.0 — 2026-10-15 — POST /v1/ghii/verify/ftn writes nothing: it answers 400 FTN_USE_AUTHORIZE and
@@ -73,15 +73,15 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { identityProofRefusal, type EudiwService } from '../services/eudiw.js';
-import { identityCheckOf, type VcIssuerService } from '../services/vc-issuer.js';
+import { identityProofRefusal, type EudiwService } from '../services/credentials/eudiw.js';
+import { identityCheckOf, type VcIssuerService } from '../services/credentials/vc-issuer.js';
 import { receiptLanguageFor, type MyDataReceiptService } from '../services/mydata-receipt.js';
-import type { OidcClient } from '../services/oidc-client.js';
+import type { OidcClient } from '../services/sign-in/oidc-client.js';
 import { requireAuth, requireOwnerPrincipal, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
-import { isAdultByClaims } from '../services/adult-assurance.js';
-import { verifiedNameOfClaims } from '../services/verified-name.js';
+import { isAdultByClaims } from '../services/account-facts/adult-assurance.js';
+import { verifiedNameOfClaims } from '../services/account-facts/verified-name.js';
 import {
   assuranceOfBank, finishPendingProof, identityHash, isTestAcr, keepPendingProof, levelOfProof, openedByThisAccount, writeIdentityProof,
   type IdentityProof,
@@ -104,7 +104,7 @@ const FinishProofSchema = z.object({ code: z.string().max(INPUT_LIMITS.id).regex
 /** The page that saves a finished check, on the identify link it started from when there is one. */
 const finishPage = (back: string, code: string): string => `${back || '/v1/profile?tab=identify'}&finish=${code}`;
 
-/** The credential types of one trusted issuer that prove who a person is (services/eudiw.ts). */
+/** The credential types of one trusted issuer that prove who a person is (services/credentials/eudiw.ts). */
 const CredentialTypes = z.array(z.string().trim().min(1).max(300)).min(1).max(20).optional();
 
 export function verificationRouter(
@@ -561,7 +561,7 @@ export function verificationRouter(
       const format = (req.query.format as string) ?? 'json';
       if (format === 'jwt') {
         // Hybrid since 2026-12-03: `credential` is the EdDSA JWT as before, and `credential_pq` the
-        // ML-DSA-65 JWS over the same payload (services/vc-issuer.ts issueHybridCredential).
+        // ML-DSA-65 JWS over the same payload (services/credentials/vc-issuer.ts issueHybridCredential).
         const { credential, credentialPq } = await vcIssuerService.issueHybridCredential(ghiiRecord, check);
         res.json(success(config.nodeId, { credential, credential_pq: credentialPq, format: 'vc+ld+jwt' }));
         return;

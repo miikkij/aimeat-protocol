@@ -48,7 +48,7 @@ import type { Storage } from '../storage/interface.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { primaryDomainOf } from './app-domains/registry.js';
-import { recordIndexNowRun, type IndexNowRun, type IndexNowScope } from './indexnow-log.js';
+import { recordIndexNowRun, type IndexNowRun, type IndexNowScope } from './seo/indexnow-log.js';
 
 const ENDPOINT = 'https://api.indexnow.org/indexnow';
 /** IndexNow's own documented ceiling per call. */

@@ -28,7 +28,7 @@ import { readAppTools } from '../../src/services/app-tools/read.js';
 import { appRecordFor, withoutHiddenToolManifests, type ManifestReader } from '../../src/services/app/tools-manifest-reach.js';
 import { sameJson } from '../helpers/same-json.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
-import { librarianSearch } from '../../src/services/librarian.js';
+import { librarianSearch } from '../../src/services/discovery/librarian.js';
 import { systemReader } from '../../src/services/classification/reader.js';
 import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { applyOwnerSettingsUpdate } from '../../src/services/app/settings.js';

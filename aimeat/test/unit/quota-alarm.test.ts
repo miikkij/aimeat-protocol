@@ -17,7 +17,7 @@ import type { Storage } from '../../src/storage/interface.js';
 const setMemory = vi.fn(async () => undefined);
 const getExtension = vi.fn(async (_name: string) => ({ installedBy: 'alice' }));
 
-vi.mock('../../src/services/push.js', () => ({}));
+vi.mock('../../src/services/notifications/push.js', () => ({}));
 
 import { checkMemoryQuotaAlarm, __resetQuotaAlarmThrottle, QUOTA_ALARM_BANDS } from '../../src/services/quota-alarm.js';
 

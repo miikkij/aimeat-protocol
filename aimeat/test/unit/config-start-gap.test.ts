@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A setting and a hook another process saves while this one starts, after the stored rows were
- *   read and before the event bus listens: this process takes them (services/bus-relay.ts startBusRelay).
+ *   read and before the event bus listens: this process takes them (services/process/bus-relay.ts startBusRelay).
  * @usage cd aimeat && pnpm exec vitest run test/unit/config-start-gap.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, C4).
@@ -18,7 +18,7 @@ import { ConfigProvenance } from '../../src/services/config/provenance.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
 import { setHookWhenMissing, whenMissingOf } from '../../src/services/hooks/when-missing.js';
 import { startNodeBusRelay } from '../../src/server-bootstrap/bus-relay-start.js';
-import { stopBusRelays } from '../../src/services/bus-relay.js';
+import { stopBusRelays } from '../../src/services/process/bus-relay.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';

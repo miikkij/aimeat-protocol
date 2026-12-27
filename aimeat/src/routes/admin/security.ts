@@ -5,7 +5,7 @@
  * @description The operator's security doors: the Security page in one read (what is happening at
  *   the door, who was turned away, what was refused and kept, who holds the keys, what the doors are
  *   set to), the refusal log's tail on its own, and the incident actions (download the quarantined
- *   payload, resolve, delete). Every read and action calls services/security-overview.ts or
+ *   payload, resolve, delete). Every read and action calls services/security/security-overview.ts or
  *   services/security-incident.ts, which the MCP tools call too.
  * @structure adminSecurityRouter(config, storage)
  *   - GET    /v1/admin/security/overview
@@ -36,7 +36,7 @@
  *   v1.7.0 -- 2026-10-27 -- An entry's action can be "app_only" (an address of the subdomain incident is
  *     served only at its app address); the refusal of a malformed body names it (Jouni, 2026-10-27).
  *   v1.6.0 -- 2026-10-25 -- The resolve endpoint decides an entry of an incident that names records to
- *     act on too: its action ("clear" or "delete") or "keep" (services/incident-entries.ts; secaudit2026oct22).
+ *     act on too: its action ("clear" or "delete") or "keep" (services/incident/incident-entries.ts; secaudit2026oct22).
  *   v1.5.0 -- 2026-10-18 -- The resolve endpoint decides one case of either kind through
  *     services/incident-decisions.ts: a held name ("holder" / "previous") or an offered default
  *     audience cap ("apply" / "keep", plan doc-mvdipuyqraas, L5.1). A refused close or delete says why
@@ -45,7 +45,7 @@
  *   v1.3.1 -- 2026-09-26 -- The resolve endpoint's comment names the app grants and access tokens a
  *     decision on a name covers.
  *   v1.3.0 -- 2026-09-26 -- The resolve endpoint takes { name, resolution } to decide one name of the
- *     incident the move to the full identity opened (services/held-account-names.ts). Such an incident
+ *     incident the move to the full identity opened (services/account-name/held-account-names.ts). Such an incident
  *     is neither closed nor deleted while a name is undecided (409 CONFLICT).
  *   v1.2.0 -- 2026-09-05 -- GET /v1/admin/security/overview, the one read behind the Security page
  *     in the poster face; the incident routes call the service instead of reading storage here.
@@ -63,8 +63,8 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import {
   listSecurityIncidents, readIncidentFile, resolveSecurityIncident, deleteSecurityIncident, type IncidentActor,
 } from '../../services/security-incident.js';
-import { buildSecurityOverview } from '../../services/security-overview.js';
-import { readRecentAuthFailures } from '../../services/auth-audit.js';
+import { buildSecurityOverview } from '../../services/security/security-overview.js';
+import { readRecentAuthFailures } from '../../services/security/auth-audit.js';
 import { decideIncidentCase } from '../../services/incident-decisions.js';
 import { callerOf } from '../../middleware/caller.js';
 import { capByOf } from '../../services/classification/audience-cap.js';
@@ -121,7 +121,7 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
    *   access tokens deleted);
    * - a default audience cap the start offered (classification_default_caps): 'apply' puts the cap
    *   on that classification in the node's policy, 'keep' leaves it without one. No content changes;
-   * - an entry of an incident that names records to act on (services/incident-entries.ts): the
+   * - an entry of an incident that names records to act on (services/incident/incident-entries.ts): the
    *   entry's action ('clear', 'delete', 'app_only', 'uncount' or 'pseudonymise'), or 'keep'.
    * Such an incident closes with its last case. */
   router.post('/v1/admin/security/incidents/:id/resolve', requireAuth(), requireOperator(storage), async (req, res) => {

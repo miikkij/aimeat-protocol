@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Writes one approvals export job: reads the rows of its reach and span
  *   (sources.ts), cuts them to the row limit (rows.ts), makes the files (files.ts), has the node
- *   sign the export's checksum (services/attestation.ts createNodeAttestation, kind
+ *   sign the export's checksum (services/attestation/attestation.ts createNodeAttestation, kind
  *   `approvals-export`), and writes one ZIP with the same writer the data export uses
  *   (services/owner-export/zip-volumes.ts): the CSV files, summary.md, summary.pdf, checksums.txt
  *   and attestation.json, the signed record with the address that verifies it.
@@ -29,7 +29,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { createT } from '../../i18n.js';
-import { createNodeAttestation } from '../attestation.js';
+import { createNodeAttestation } from '../attestation/attestation.js';
 import { ExportStopped } from '../owner-export/build.js';
 import { exportFolderPath } from '../owner-export/folders.js';
 import { VolumeWriter, type ExportVolume } from '../owner-export/zip-volumes.js';

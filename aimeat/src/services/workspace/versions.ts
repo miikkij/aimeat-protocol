@@ -48,7 +48,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { parseWorkspaceRecordKey } from '../write-guards.js';
+import { parseWorkspaceRecordKey } from '../place/write-guards.js';
 import { declaredNamespaceOf } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';
 import { currentNodeId } from '../../utils/gaii.js';

@@ -2,7 +2,7 @@
  * @file test/unit/second-factor-spent-once.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A TOTP code and a backup code each sign a person in once (services/password-check.ts
+ * @description A TOTP code and a backup code each sign a person in once (services/sign-in/password-check.ts
  *   checkSecondFactor, which every sign-in that asks a second factor calls), and the wrong codes after
  *   an emailed link are counted before they are compared (routes/ghii/login-link-second-factor.ts).
  *   - One TOTP code given in several requests at once passes in one of them; the others answer TOTP_REPLAY.
@@ -27,8 +27,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
-import { generateBackupCodes } from '../../src/services/totp.js';
-import { checkSecondFactor, checkEnrolmentCode } from '../../src/services/password-check.js';
+import { generateBackupCodes } from '../../src/services/sign-in/totp.js';
+import { checkSecondFactor, checkEnrolmentCode } from '../../src/services/sign-in/password-check.js';
 import { registerLoginLinkSecondFactorRoute, startLinkSecondFactor, LINK_SECOND_FACTOR_COOKIE } from '../../src/routes/ghii/login-link-second-factor.js';
 
 const NODE = 'aimeat-second-factor-once';

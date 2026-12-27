@@ -48,7 +48,7 @@ vi.mock('../../src/services/component/address.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     findBackingCapability: async () => ({ id: 'cap-sally', ownerGhii: 'sally@test-node', callable: true, source: { type: 'extension', ref: 'ext:seller:act' } }),
 }));
-vi.mock('../../src/services/members-only.js', async (importOriginal) => ({
+vi.mock('../../src/services/extension-access/members-only.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), membersOnlyRefusalForCapability: async () => null,
 }));
 vi.mock('../../src/services/app-tools/manifest-read.js', async (importOriginal) => ({

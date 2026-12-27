@@ -103,7 +103,7 @@ assets/             (optional)
 | File | Purpose |
 |------|---------|
 | `src/services/upload/token.ts` | Token mint and verify, the handle map, the durable single-use spend, `PRESIGNED_META_KEYS` |
-| `src/services/upload/zip.ts` | ZIP parsing for extension and cortex uploads (a skill ZIP is unpacked in `upload-skill.ts` through `src/services/safe-zip.ts`) |
+| `src/services/upload/zip.ts` | ZIP parsing for extension and cortex uploads (a skill ZIP is unpacked in `upload-skill.ts` through `src/services/compression/safe-zip.ts`) |
 | `src/routes/upload.ts` | `PUT /v1/upload/:token`; the app, extension and cortex handlers |
 | `src/routes/upload-storage.ts` | The storage upload handler |
 | `src/routes/upload-skill.ts` | The skill upload handler |

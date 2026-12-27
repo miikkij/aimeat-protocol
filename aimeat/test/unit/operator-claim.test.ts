@@ -13,7 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { claimOperatorSetupCode, rolesAtWrite, SetupCodeRefusedError, type OperatorClaim } from '../../src/services/owner/provisioning.js';
-import { setupCodeGateFor } from '../../src/services/setup-code.js';
+import { setupCodeGateFor } from '../../src/services/node/setup-code.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

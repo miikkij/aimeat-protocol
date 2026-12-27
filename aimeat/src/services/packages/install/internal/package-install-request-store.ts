@@ -63,7 +63,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, PackageRecord } from '../../../../storage/interface.js';
 import type { MigrationRequest } from './package-migrate.js';
-import { addItem, closeItem, getItem } from '../../../open-items.js';
+import { addItem, closeItem, getItem } from '../../../goals/open-items.js';
 import { notify } from '../../../notify.js';
 import { packageLink } from '../../../notifications/links.js';
 import { sendAgentV2Message } from '../../../agent/v2-messaging.js';

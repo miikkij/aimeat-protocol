@@ -23,7 +23,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { agentsV2Router } from '../../src/routes/agents-v2.js';
-import { revokePatAndChildren } from '../../src/services/access-token.js';
+import { revokePatAndChildren } from '../../src/services/owner/access-token.js';
 import { hashToken } from '../../src/services/owner/session.js';
 import { nodeContext, provideNodeService } from '../../src/services/node/context.js';
 

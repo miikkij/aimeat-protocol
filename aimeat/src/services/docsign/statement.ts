@@ -46,7 +46,7 @@
  *   v1.1.0 — 2026-10-10 — Method eudi-wallet (wish-allekirjoitus-eudi-lompakolla).
  */
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '../attestation.js';
+import { canonicalJson } from '../attestation/attestation.js';
 import { sign, verify } from '../../auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify, ML_DSA_65 } from '../../auth/node-pq-key.js';
 

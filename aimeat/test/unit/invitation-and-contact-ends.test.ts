@@ -26,7 +26,7 @@ import type { InvitationRecord } from '../../src/storage/repositories/invitation
 import { organismsRouter } from '../../src/routes/organisms.js';
 import { hashInviteToken, inviteEmailHash, updateEmailInvitation } from '../../src/services/invitations.js';
 import { InvitationUse } from '../../src/services/invitation/use.js';
-import { invitedRecoveryAddress } from '../../src/services/recovery-address.js';
+import { invitedRecoveryAddress } from '../../src/services/owner/recovery-address.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { sweepAfterCommit } from '../../src/services/owner/internal/erasure-sweeps.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';

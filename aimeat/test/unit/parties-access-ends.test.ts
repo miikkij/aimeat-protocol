@@ -39,7 +39,7 @@ import { READ_LOG_MONTH_CAP, flushOwner, logPartyRead, readLogKey, type PartyRea
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { storageFilesRouter } from '../../src/routes/storage-files.js';
 import { exchangePartyBuyRouter } from '../../src/routes/exchange-party-buy.js';
-import { initDownloadTokenKeys } from '../../src/services/download-token.js';
+import { initDownloadTokenKeys } from '../../src/services/stored-files/download-token.js';
 import { FOREIGN_HANDLE_TTL_SECONDS } from '../../src/services/file-refs.js';
 import { registerPaymentHandler } from '../../src/commerce/payment-handlers.js';
 import type { PaymentHandler } from '../../src/commerce/types.js';

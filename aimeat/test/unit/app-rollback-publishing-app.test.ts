@@ -3,7 +3,7 @@
  * @description rollbackAppFor against real SQLite: the version a rollback publishes names WHO rolled
  *   back. A rollback through the grant of another author's app stamps that app on the new version
  *   (`manifest.publishedByApp`) and in the audit detail, so the owner's own-app sign-in asks for the
- *   words the restored bytes add (services/own-app-consent.ts). The owner's own rollback, also one back
+ *   words the restored bytes add (services/app/own-app-consent.ts). The owner's own rollback, also one back
  *   to a version that app published, is stamped as the owner's and signs in silently.
  * @usage pnpm exec vitest run test/unit/app-rollback-publishing-app.test.ts
  * @version-history
@@ -18,7 +18,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { rollbackAppFor } from '../../src/services/app/rollback-ops.js';
 import { readAppAudit } from '../../src/services/app/audit.js';
-import { ownAppConsentNeed } from '../../src/services/own-app-consent.js';
+import { ownAppConsentNeed } from '../../src/services/app/own-app-consent.js';
 
 const stores: SqliteStorage[] = [];
 afterEach(() => { for (const s of stores.splice(0)) s.close(); });

@@ -72,7 +72,7 @@
  *   v1.4.0 — 2026-11-03 — deleteWorkspaceInstance also removes the document's shared fingerprint
  *     once no copy of its published version is left (services/content/internal/shared-profile.ts).
  *   v1.3.0 — 2026-09-29 — A landed record is scheduled for write-time classification
- *     (services/classify-on-write.ts, TARGET-082 V3).
+ *     (services/classification/classify-on-write.ts, TARGET-082 V3).
  *   v1.2.0 — 2026-09-24 — `onLanded`: what the caller stores only if the record lands, run after the
  *     store took it and before the collapse and the fan-out. The workspace draft door stores the
  *     draft's provenance record there, so a write that loses its compare-and-swap leaves none.
@@ -90,7 +90,7 @@ import { fresherRec, collapseKeyTo } from '../place/record-helpers.js';
 import { afterMemoryWrite } from '../memory/write.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { isSameOwner } from '../../utils/gaii.js';
-import { classifyAfterWrite } from '../classify-on-write.js';
+import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../content/shared-profile-key.js';
 import { binGoneRiskEntries, carryRiskEntries } from '../content/risk-holder.js';
 import { logger } from '../../utils/logger.js';

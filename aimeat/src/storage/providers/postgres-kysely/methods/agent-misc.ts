@@ -18,7 +18,7 @@
  *   2026-12-16 — patchAgentDirectives: one statement that writes only the sections given (security
  *     review portion 20, F-19ece15f24).
  *   v1.1.0 — 2026-09-09 — appendTelemetry and listTelemetry deleted: no caller since the in-process
- *     ring in services/telemetry-buffer.ts replaced them.
+ *     ring in services/activity/telemetry-buffer.ts replaced them.
  *   v1.0.0 — 2026-07-15 — Phase 5: agent directives/activity/webhook/sharing-group on Postgres+Kysely.
  */
 import { sql, type Selectable } from 'kysely';

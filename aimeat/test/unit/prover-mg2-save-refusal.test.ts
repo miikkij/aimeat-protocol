@@ -13,7 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { adminConfigRouter } from '../../src/routes/admin/config.js';
 import { classifyValues } from '../../src/cli/config-import.js';
 import { ConfigProvenance } from '../../src/services/config/provenance.js';
-import type { ConsulConfigService } from '../../src/services/consul-config.js';
+import type { ConsulConfigService } from '../../src/services/config/consul-config.js';
 import { startAdminNode, type AdminNode } from './admin-node-harness.js';
 
 const PATH = 'dataspace.trusted_issuers';

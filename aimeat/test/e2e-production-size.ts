@@ -32,7 +32,7 @@
 import { randomUUID } from 'node:crypto';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import type { Storage, MemoryRecord } from '../src/storage/interface.js';
-import { safeUnzip, BACKUP_ZIP_LIMITS } from '../src/services/safe-zip.js';
+import { safeUnzip, BACKUP_ZIP_LIMITS } from '../src/services/compression/safe-zip.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';

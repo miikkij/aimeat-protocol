@@ -54,7 +54,7 @@ export async function getWorkOverview() {
 /**
  * Submit a rating for a delivered work item. The Work tab gives one to five stars; POST
  * /v1/work/:tc/rate takes rating 'positive' or 'negative' (WorkRatingSchema) and stores score 5 or 1.
- * Four and five stars are positive, the same line services/trust.ts draws on a stored score (>= 4).
+ * Four and five stars are positive, the same line services/trust/trust.ts draws on a stored score (>= 4).
  */
 export async function submitRating(workId, stars, comment) {
   const rating = Number(stars) >= 4 ? 'positive' : 'negative';

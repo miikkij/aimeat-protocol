@@ -65,7 +65,7 @@ Library: `otpauth`. Each setting is read in `src/config/types-account-security.t
 | `AIMEAT_TOTP_PERIOD` | How long one code is valid, in seconds | `totpPeriod` |
 | `AIMEAT_TOTP_WINDOW` | How many periods before and after the current one are still accepted | `totpWindow` |
 | `AIMEAT_TOTP_BACKUP_CODE_COUNT` | How many single-use backup codes a person gets | `totpBackupCodeCount` |
-| `AIMEAT_TOTP_MAX_FAILED` | With `AIMEAT_SIGN_IN_LOCKOUT=on`, how many wrong codes pause the account's sign-in (`429 TOTP_LOCKED`, `src/services/password-check.ts`). With it off, twenty wrong codes in a row make the next one wait, then this many each time | `totpMaxFailedAttempts` |
+| `AIMEAT_TOTP_MAX_FAILED` | With `AIMEAT_SIGN_IN_LOCKOUT=on`, how many wrong codes pause the account's sign-in (`429 TOTP_LOCKED`, `src/services/sign-in/password-check.ts`). With it off, twenty wrong codes in a row make the next one wait, then this many each time | `totpMaxFailedAttempts` |
 | `AIMEAT_TOTP_LOCKOUT_SECONDS` | How long that pause lasts, in seconds | `totpLockoutSeconds` |
 | `AIMEAT_TOTP_ENCRYPTION_KEY` | The older name of the at-rest key; see below | `totpSecretEncryptionKey` |
 
@@ -249,7 +249,7 @@ The rules for secrets (never returned, never logged, destination allowlisted) ar
 
 ### Consent Layer
 
-`authorizeRead()` in `src/services/access-guard.ts` makes the read decision for memory and files: visibility, consent grants and group rules, plus an audit entry for each refused read and each consent grant or revoke (allowed reads are not audited, `src/services/consent.ts`). The owner can read what their own agents and apps stored; an agent reading its owner's private data goes through the same consent check as anyone else (`.claude/rules/security.md`).
+`authorizeRead()` in `src/services/access-guard.ts` makes the read decision for memory and files: visibility, consent grants and group rules, plus an audit entry for each refused read and each consent grant or revoke (allowed reads are not audited, `src/services/consent/consent.ts`). The owner can read what their own agents and apps stored; an agent reading its owner's private data goes through the same consent check as anyone else (`.claude/rules/security.md`).
 
 ### Data Export
 

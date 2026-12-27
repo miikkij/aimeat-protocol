@@ -6,7 +6,7 @@
  *   one-time sign-in link for the named person, valid for ten minutes and landing
  *   on their Home. Run inside the node's own container by the fleet's control service
  *   (`docker exec <place>-node node dist/src/index.js handover-link --account <buyer> --lang fi`); the work is
- *   services/handover-link.ts. Exit status 0 with {"url","account","expires_at","lands_on"}, 1 with
+ *   services/sign-in/handover-link.ts. Exit status 0 with {"url","account","expires_at","lands_on"}, 1 with
  *   {"error","message"} when no link could be issued.
  * @structure runHandoverLink(config, { account, lang })
  *   Refusal codes: INVALID_INPUT (no or a malformed --account, an unknown --lang), NOT_FOUND,
@@ -16,7 +16,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import { createStorage } from '../storage/storage-factory.js';
-import { issueHandoverLink } from '../services/handover-link.js';
+import { issueHandoverLink } from '../services/sign-in/handover-link.js';
 
 export async function runHandoverLink(config: AimeatConfig, opts: { account?: string; lang?: string }): Promise<number> {
     if (config.storageProvider === 'memory') {

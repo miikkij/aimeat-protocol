@@ -11,7 +11,7 @@
  *   was charged with no notice before the charge. The buyer agreed to the amount on the subscription
  *   record (`amount`): a renewal at that price or a lower one renews as before; a higher one, or one in
  *   another currency, files a question in the request store under the approval standard
- *   (services/approval-standard.ts): the buyer gets a notice with the old and the new price and Allow
+ *   (services/permission/approval-standard.ts): the buyer gets a notice with the old and the new price and Allow
  *   and Don't allow, the seller (the extension's owner, for whom the renewal runs) sees it pending on
  *   GET /v1/publish-requests/:id and hears the answer either way. Allowing it writes the new amount
  *   onto the record and renews at once (publish-requests/internal/apply-subscription-price.ts). Not allowing it,

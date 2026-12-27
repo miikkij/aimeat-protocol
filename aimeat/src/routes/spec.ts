@@ -25,9 +25,9 @@
  *   v1.4.0 — 2026-10-11 — GET /v1/specs/:name serves the public record contracts that signals,
  *     visibility and tracked-response records name in their `spec` field, and the old
  *     /docs/specs/:name address those records carried redirects to it.
- *   v1.3.0 — 2026-09-28 — The file is found by services/openapi-file.ts, which also looks where a
+ *   v1.3.0 — 2026-09-28 — The file is found by services/node-docs/openapi-file.ts, which also looks where a
  *     packaged install keeps it (dist/openapi.yaml); every packaged node answered 404 here.
- *   v1.2.0 — 2026-09-24 — /v1/docs carries the operation index as HTML (services/api-index.ts) until
+ *   v1.2.0 — 2026-09-24 — /v1/docs carries the operation index as HTML (services/node-docs/api-index.ts) until
  *     Swagger UI has drawn; Bingbot read 25 words on this page.
  *   v1.1.0 — 2026-07-28 — The /v1/docs shell carries the head metadata every other public page has
  *     — lang, description, og:*, canonical, JSON-LD, one h1 — plus the agent-footer links. It had
@@ -39,11 +39,11 @@ import { Router } from 'express';
 import { readFileSync } from 'node:fs';
 import type { AimeatConfig } from '../config.js';
 import { canonicalPageUrl, findPublicPage } from '../data/public-pages.js';
-import { prefersMarkdown, sendMarkdown } from '../services/markdown-negotiation.js';
+import { prefersMarkdown, sendMarkdown } from '../services/node-docs/markdown-negotiation.js';
 import { renderPageMarkdown } from './markdown-mirrors.js';
-import { apiIndexHtml } from '../services/api-index.js';
-import { findOpenApiFile } from '../services/openapi-file.js';
-import { findContractDoc, PUBLIC_CONTRACTS } from '../services/contract-docs.js';
+import { apiIndexHtml } from '../services/node-docs/api-index.js';
+import { findOpenApiFile } from '../services/node-docs/openapi-file.js';
+import { findContractDoc, PUBLIC_CONTRACTS } from '../services/node-docs/contract-docs.js';
 import { error } from '../middleware/envelope.js';
 
 /** The vendored Swagger UI (public/lib/VENDORED.md). A new version is a new directory. */
@@ -67,7 +67,7 @@ export function specRouter(config: AimeatConfig): Router {
   });
 
   // GET /v1/specs/:name — a public record contract, the address a self-describing record's `spec`
-  // field names (services/contract-docs.ts). Open: any node or AI reading such a record fetches it.
+  // field names (services/node-docs/contract-docs.ts). Open: any node or AI reading such a record fetches it.
   router.get('/v1/specs/:name', (req, res) => {
     const path = findContractDoc(req.params.name as string);
     if (!path) {

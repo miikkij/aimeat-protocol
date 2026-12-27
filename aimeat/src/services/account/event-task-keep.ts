@@ -48,7 +48,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
-import { isSharedAnonymous } from '../rest-scope-gates-migration.js';
+import { isSharedAnonymous } from '../scope/rest-scope-gates-migration.js';
 import type { CallerContext } from '../caller-context.js';
 import type { AccountEventReader } from './event-view.js';
 

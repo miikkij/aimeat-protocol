@@ -29,7 +29,7 @@ import { classificationWarningOf, presentMemory } from '../classification/presen
 import { ownPackageCopy } from './package-copy.js';
 import { readsAsOwner, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
 import { readProvenanceMany } from '../ai/provenance-result.js';
-import { presentKnowledgeManifest } from '../toll-morsels-names.js';
+import { presentKnowledgeManifest } from '../morsel/toll-morsels-names.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export interface OwnKnowledgePackage { manifest: MemoryRecord; entries: MemoryRecord[] }

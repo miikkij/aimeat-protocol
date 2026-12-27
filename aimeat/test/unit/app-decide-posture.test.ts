@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { lintAppDecideUse as lintWithScopes, appUsesDecide } from '../../src/services/app/internal/decide-posture.js';
 import { lintAppAiDisclosure } from '../../src/services/app/ai-posture.js';
-import { parseAppScopes } from '../../src/services/protected-resource.js';
+import { parseAppScopes } from '../../src/services/subdomain/protected-resource.js';
 
 /** As the publish path calls it: the scopes read from the same source. */
 const lintAppDecideUse = (html: string) => lintWithScopes(html, parseAppScopes(html));

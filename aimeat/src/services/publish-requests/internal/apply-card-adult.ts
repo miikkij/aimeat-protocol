@@ -17,7 +17,7 @@
  *     F-b4a1c094fe).
  */
 import { accountsNow } from '../../account/late-write.js';
-import { readAdult, recordAdult } from '../../adult-assurance.js';
+import { readAdult, recordAdult } from '../../account-facts/adult-assurance.js';
 import type { PublishApplyResult, PublishDecidedBy, PublishRequest, PublishStoreCtx } from '../store.js';
 
 export async function applyCardAdultConfirm(

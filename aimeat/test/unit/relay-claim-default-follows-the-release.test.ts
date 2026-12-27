@@ -5,7 +5,7 @@
  * @description The node-wide relay-claim setting has one value, `required`.
  *
  *   `optional` was the default before RELAY_CLAIM_REQUIRED_BY_DEFAULT_IN and was removed in
- *   RELAY_CLAIM_OPTIONAL_REMOVED_IN (services/relay-claim-policy.ts). This holds that the default
+ *   RELAY_CLAIM_OPTIONAL_REMOVED_IN (services/federation/relay-claim-policy.ts). This holds that the default
  *   loadConfig() gives is `required`, that `optional` is refused in the config schema and on one
  *   peer, that a node which still has `optional` in its environment starts and runs with `required`,
  *   and that the operator reads in the setting's description when `optional` was removed.
@@ -22,7 +22,7 @@ import { loadConfig } from '../../src/config.js';
 import { CONFIG_FIELDS } from '../../src/services/config/schema.js';
 import {
     RELAY_CLAIM_REQUIRED_BY_DEFAULT_IN, RELAY_CLAIM_OPTIONAL_REMOVED_IN, parsePeerRelayClaim,
-} from '../../src/services/relay-claim-policy.js';
+} from '../../src/services/federation/relay-claim-policy.js';
 
 const ENV = 'AIMEAT_FEDERATION_RELAY_CLAIM';
 /** A config file that is not there, so no aimeat.ini or aimeat.config.json in the cwd is read. */

@@ -16,7 +16,7 @@
  *   KEPT AND SENT AGAIN. The erasure writes one record per publication and per follow into the
  *   publications' namespace (store.ts PUB_GAII, a system identity: a value there names addresses this
  *   node sends to, so no app or agent may write one) before it removes the rows, and the federation
- *   outbox job sends them (services/core-jobs.ts) until the other server has answered, at most KEEP_MS.
+ *   outbox job sends them (services/core-jobs/core-jobs.ts) until the other server has answered, at most KEEP_MS.
  *   A record holds what the message needs and no more: for a follow, the publisher and the credential; for a
  *   publication, its name and owner and the addresses.
  * @structure keepErasureNotices() · releaseErasureNotices() · retryErasureNotices()

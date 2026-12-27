@@ -46,7 +46,7 @@
  *   2026-11-05 — Section 5: an `ai` schedule's answer at `group` needs an output record that has a group (services/schedule-write.ts).
  *   2026-11-02 — Section 5: an agent_task schedule's `deliver: "owner"`, the node hands the result to the
  *     owner when the person was promised it (services/task-result-delivery.ts), and the target agent's
- *     notify tool goes out of its definition (services/delivery-crew.ts).
+ *     notify tool goes out of its definition (services/crews/delivery-crew.ts).
  *   2026-11-01 — Sections 4 and 5: `kind: "dataproduct"`, one data product build each fire, made with the
  *     definition's own schedule (plan doc-mvwxcas3dom3, D9.5).
  *   2026-10-27 — Section 5: a sibling's new instruction to an ai schedule that reads more than the

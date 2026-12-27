@@ -41,7 +41,7 @@ import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
 import { SSO_CONNECTION_ID_PATTERN } from '../../storage/interface.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readText, OUTBOUND_READ_MAX_BYTES } from '../../utils/read-capped.js';
-import { spEntityId, spAcsUrl, parseIdpMetadata } from '../saml-sp.js';
+import { spEntityId, spAcsUrl, parseIdpMetadata } from './saml-sp.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { deleteDirectoryGroups } from './directory-groups.js';

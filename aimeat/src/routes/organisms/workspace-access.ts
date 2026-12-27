@@ -75,7 +75,7 @@
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
  *   2026-11-04 — The key mail goes through mail-gate.ts sendMail as a third-party mail (codebase analysis 2026-11-03, item B3).
  *   2026-11-02 — A code key answers 403 PASSWORD_SIGN_IN_OFF when the password sign-in policy refuses
- *     a new password (services/sign-in-policy.ts; IT review): its code is the account's password.
+ *     a new password (services/sign-in/sign-in-policy.ts; IT review): its code is the account's password.
  *   2026-10-27 — A code-key account reads fromNodeMachine(req) for the setup code (secaudit2026oct26).
  *   2026-10-27 — fromLoopback is read through requestFromThisMachine (no forwarding header, a loopback Host) (secaudit2026oct26).
  *   v1.17.1 — 2026-10-23 — A code-key account passes whether the request came in on a loopback socket (fromLoopback), for the setup code of a node without an operator (secaudit2026oct22).
@@ -162,7 +162,7 @@ import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { notify } from '../../services/notify.js';
 import { organismLink } from '../../services/notifications/links.js';
-import { hashPassword } from '../../services/password.js';
+import { hashPassword } from '../../services/sign-in/password.js';
 import { provisionOwner, registrationRefusal, RegistrationClosedError } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
 import { isOrganismOwner } from '../../services/place/owners.js';
@@ -187,10 +187,10 @@ import type { OrganismHelpers } from './shared.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { newPasswordRefusal } from '../../services/sign-in-policy.js';
+import { newPasswordRefusal } from '../../services/sign-in/sign-in-policy.js';
 import { sendMail } from '../../services/mail-gate.js';
 import { mailRefusalStatus, takeInviteEmailOnNode } from '../../services/account/limits.js';
-import { accountMadeBy, withdrawCodeKey, restoreCodeKey } from '../../services/key-credentials.js';
+import { accountMadeBy, withdrawCodeKey, restoreCodeKey } from '../../services/owner/key-credentials.js';
 import { readInvitedName, remoteNameRefusal } from '../../utils/login-identifier.js';
 
 /**
@@ -672,7 +672,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (!cleanEmail || !isValidEmail(cleanEmail)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'A valid "email" is required')); return; }
     if (!code || typeof code !== 'string' || code.length < 8) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'A "code" (min 8 chars) is required')); return; }
     // A code key's code is the new account's password: refused with the password sign-in policy off
-    // or for operators only (services/sign-in-policy.ts). The guest account is never an operator.
+    // or for operators only (services/sign-in/sign-in-policy.ts). The guest account is never an operator.
     const noPassword = newPasswordRefusal(config, false);
     if (noPassword) { res.status(noPassword.status).json(error(config.nodeId, noPassword.code, noPassword.message)); return; }
     const { name: uname, remoteNode } = readInvitedName(typeof username === 'string' ? username : '', config.nodeId);
@@ -718,7 +718,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // link). It is the account's notification address, and the recipient confirms it at first sign-in.
     const passwordHash = await hashPassword(code);
     // Read after the account is made: the key's entry acts on an account registered at or before the
-    // invitation's time (services/key-credentials.ts accountMadeBy).
+    // invitation's time (services/owner/key-credentials.ts accountMadeBy).
     let nowIso = '';
     try {
       // The account and its membership in the member-list order, where the limit is asked once more: two

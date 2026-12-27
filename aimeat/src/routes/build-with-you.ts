@@ -7,7 +7,7 @@
  *   request and reads where it stands and what has been done on the place; the operator's fleet
  *   service takes the request to the build queue, reads the place's whole trail, and tells the owner
  *   once when something happened. Every operation is in services/builder/with-you.ts,
- *   services/place-trail.ts and services/operator/notify-owner.ts, which the MCP tools call too.
+ *   services/activity/place-trail.ts and services/operator/notify-owner.ts, which the MCP tools call too.
  *
  *   THE OPERATOR'S CREDENTIAL. An operator JWT (isOperatorCaller: the operator in person, or the
  *   operator's agent holding operator:admin), or the node's admin password in X-Admin-Password, as
@@ -46,7 +46,7 @@ import { callerOf } from '../middleware/caller.js';
 import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
 import { BuildError, operatorHandOp, operatorPendingOp, readOp, submitOp } from '../services/builder/with-you.js';
-import { readOwnTrail, readTrail, TrailError } from '../services/place-trail.js';
+import { readOwnTrail, readTrail, TrailError } from '../services/activity/place-trail.js';
 import { NotifyOwnerError, notifyOwnerOnce, type NoticeSender } from '../services/operator/notify-owner.js';
 import { ADMIN_PASSWORD_ACTOR } from './admin/owner-connector.js';
 import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../services/node-admin/password.js';

@@ -8,7 +8,7 @@
  *   format has one, because a value that only looks right is the mistake a person actually makes.
  *
  *   TWO COPIES, ONE BEHAVIOUR. The node checks the same formats in its schema locks
- *   (src/services/input-formats.ts), so a rule the browser accepts is a rule the node accepts. The
+ *   (src/services/schema-lock/input-formats.ts), so a rule the browser accepts is a rule the node accepts. The
  *   served bundle cannot import server code, so the node carries a copy, and
  *   test/unit/validate-formats.test.ts feeds both copies the same values. Change both, or the test
  *   fails.

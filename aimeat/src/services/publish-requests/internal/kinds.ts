@@ -22,7 +22,7 @@ export type PublishKind =
   | 'package' | 'knowledge' | 'datapackage' | 'portfolio' | 'company' | 'cortex' | 'consent'
   // An app opened to the internet on a closed node, asked by an agent or an app (services/internet-opening/).
   | 'internet-opening'
-  // Approvals that make nothing public (`approval` on the request; services/approval-standard.ts):
+  // Approvals that make nothing public (`approval` on the request; services/permission/approval-standard.ts):
   // an extension's emailPolicy grant (the operators answer), a crew model choice with its own
   // address set by an app, and switching off the owner's secret host question.
   | 'extension-email-policy' | 'crew-model' | 'account-setting'

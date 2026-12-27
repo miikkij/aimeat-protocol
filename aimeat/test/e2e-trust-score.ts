@@ -2,7 +2,7 @@
  * @file test/e2e-trust-score.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The rules of an agent's trust score (services/trust.ts calculateTrustScore), on the
+ * @description The rules of an agent's trust score (services/trust/trust.ts calculateTrustScore), on the
  *   score the node stores and lists, through the work routes a provider and its requesters use.
  *   test/unit/trust.test.ts holds the formula on hand-made rows, and e2e-disputes.ts holds the one
  *   number a single delivery gives (40); nothing held the rules between them on a real node:

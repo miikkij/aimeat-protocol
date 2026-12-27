@@ -27,7 +27,7 @@ function strList(v: unknown, field: string, problems: string[]): string[] | unde
   return [...new Set(v.map(x => (x as string).trim()))];
 }
 
-/** A sharing group's id (services/sharing-group-members.ts mints a v4 UUID). */
+/** A sharing group's id (services/sharing-groups/sharing-group-members.ts mints a v4 UUID). */
 export const GROUP_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function readAudience(v: unknown, where: string, problems: string[]): LabelAudience | null | undefined {

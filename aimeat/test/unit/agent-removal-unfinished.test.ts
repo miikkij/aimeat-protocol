@@ -55,7 +55,7 @@ import { serviceOffForMe } from '../../src/services/operator-services/person-swi
 import { sweepOperatorServices } from '../../src/services/operator-services/sweep.js';
 import { securityOwner } from '../../src/services/security-incident.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { PLACE_DEFAULT_KEY, applyPlaceDefault } from '../../src/services/place-agent-scopes.js';
+import { PLACE_DEFAULT_KEY, applyPlaceDefault } from '../../src/services/agent/place-agent-scopes.js';
 import { saverAuthority } from '../../src/services/workflow/trigger-authority.js';
 import { activateEngagement, listByWorkspace } from '../../src/services/workspace/engagements.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';

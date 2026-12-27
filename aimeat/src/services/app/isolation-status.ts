@@ -5,7 +5,7 @@
  * @description The operator's line about apps: which of the three ways this node keeps an app away
  *   from the sign-in of the person who opens it (services/app/isolation.ts), in words, and on a node
  *   several people share with no app addresses a warning that says what to set. The Security page and
- *   aimeat_admin_security_overview both read it through services/security-overview.ts, so the chat and
+ *   aimeat_admin_security_overview both read it through services/security/security-overview.ts, so the chat and
  *   the page say the same thing. Audit A7-1.
  * @structure AppIsolationStatus · isolationStatusFor(input) (pure) · appIsolationStatus(config, storage)
  * @usage const apps = await appIsolationStatus(config, storage);

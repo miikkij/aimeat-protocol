@@ -40,7 +40,7 @@
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import { createHash } from 'node:crypto';
-import { getAttestation, verifyAttestation, attestMessage, canonicalJson, type AttestationRecord } from '../attestation.js';
+import { getAttestation, verifyAttestation, attestMessage, canonicalJson, type AttestationRecord } from '../attestation/attestation.js';
 import { CommerceError } from '../../commerce/errors.js';
 import { verify } from '../../auth/keypair.js';
 import { ML_DSA_65, mlDsaVerify } from '../../auth/node-pq-key.js';

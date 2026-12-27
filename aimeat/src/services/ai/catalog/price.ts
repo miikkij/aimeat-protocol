@@ -8,7 +8,7 @@
  *   2. the charge the provider reported (OpenRouter's usage.cost) — `costSource: 'provider'`;
  *   3. the catalogue's price times the use (tokens, pictures, seconds, characters) — `'catalog'`,
  *      cited by the catalogue's snapshot id;
- *   4. the node's old price table (services/llm-pricing.ts) — `'table'`, until the catalogue has been
+ *   4. the node's old price table (services/ai/llm-pricing.ts) — `'table'`, until the catalogue has been
  *      in production for a month;
  *   5. the fallback rate — `'estimate'` for text, and `'none'` for audio and images, whose units no
  *      guess can be trusted with;
@@ -35,7 +35,7 @@
  *   v1.0.0 — 2026-09-28 — Initial (V4 of the System 2 plan).
  */
 import { roundToMoneyScale } from '../../../commerce/money.js';
-import { priceUsd } from '../../llm-pricing.js';
+import { priceUsd } from '../llm-pricing.js';
 import type { AiCapability, CostSource } from '../types.js';
 import { catalogModel, catalogSnapshot } from './store.js';
 import type { CatalogModel } from './types.js';

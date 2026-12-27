@@ -36,7 +36,7 @@ import type { DisputeRecord, Storage, WorkRecord } from '../../storage/interface
 import type { HintAction } from '../../middleware/envelope.js';
 import { emitChange } from '../event-bus.js';
 import { watchSignal } from '../usage-watch/watch.js';
-import { disputedAmount, takeBackFromProvider } from '../morsel.js';
+import { disputedAmount, takeBackFromProvider } from '../morsel/morsel.js';
 import { knownWork, workNotFound } from '../work/known-to.js';
 import { isWorkPayload, WORK_OUTPUT_NOT_OBJECT } from '../work/work-payload.js';
 import { acceptFaultAcross, resolveAcross, tellDisputeAcross } from '../federation/work/dispute.js';

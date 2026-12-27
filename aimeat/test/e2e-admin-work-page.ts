@@ -158,7 +158,7 @@ await test('The cost is an object, and the escrow inside it is what "morsels hel
         assert(field in row.cost, `cost has no ${field}`);
     }
     // `toll` is the pacing amount. The old name of the same number, `base_price`, is removed
-    // (MORSEL_PRICE_FIELDS_REMOVED_IN; presentWorkCost, services/morsel.ts).
+    // (MORSEL_PRICE_FIELDS_REMOVED_IN; presentWorkCost, services/morsel/morsel.ts).
     assert(!('base_price' in row.cost), `4.0.0 carries no base_price mirror: ${short(row.cost)}`);
     assert(row.cost.total > 0, `total should carry the price: ${row.cost.total}`);
     assert(row.cost.in_escrow === row.cost.total,

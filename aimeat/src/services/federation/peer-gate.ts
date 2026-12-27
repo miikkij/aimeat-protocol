@@ -78,7 +78,7 @@ export type PeerCapability =
 // `allowRouting` LEFT this list on 2026-09-03 and came back the same week, and both moves were
 // right. It went because no door asked for it, so its refusal had never been sent to anyone and it
 // pointed the wrong way: routing is the SENDER's policy, decided in its own record of the target
-// (routes/federation-sync/routing.ts). It is back because services/relay-claim.ts is the door the
+// (routes/federation-sync/routing.ts). It is back because services/federation/relay-claim.ts is the door the
 // removal named as the precondition — a peer now SIGNS a relay claim with its node key, so a
 // receiver can tell a relayed call from a direct one and refuse the relationship rather than the
 // caller. The word is enforced on a real door now, which is the only thing that ever made it exist.

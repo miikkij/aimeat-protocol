@@ -41,7 +41,7 @@
 import { extractText as extractPdfText } from 'unpdf';
 import { pdfDecodeMeasure } from './pdf-budget.js';
 import { DEFAULT_PDF_READ_LIMITS, PdfLimitReached, limitsActive, readPdfBounded, type PdfReadLimits } from './pdf-bounded.js';
-import { safeUnzip, ZipSecurityError, type SafeZipLimits } from '../safe-zip.js';
+import { safeUnzip, ZipSecurityError, type SafeZipLimits } from '../compression/safe-zip.js';
 import { logger } from '../../utils/logger.js';
 import { previewTable } from '../table-file/read-bounded.js';
 import { TableFileError, count } from '../table-file/contract.js';

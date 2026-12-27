@@ -17,8 +17,8 @@
  *     an entry's visibility switch draws the small down Chevron instead of ▾.
  *   v1.19.0 -- 2026-11-08 -- The sharing rows explain themselves: each row's name opens its question
  *     mark (HelpLabel; knowledge.library, knowledge.clone, knowledge.federation, knowledge.toOrganism),
- *     with facts from routes/knowledge/sharing.ts, routes/knowledge/organism.ts, services/consent.ts,
- *     services/memory-replication.ts and services/directory.ts.
+ *     with facts from routes/knowledge/sharing.ts, routes/knowledge/organism.ts, services/consent/consent.ts,
+ *     services/memory-replication.ts and services/catalogue/directory.ts.
  *   v1.18.1 -- 2026-11-05 -- An entry's visibility button no longer steps through "group", which it stored with no group.
  *   v1.18.0 -- 2026-10-18 -- Who can read the package is the first tag under its title, and a read-only entry's tag, the AudienceBadge (plan doc-mvcn6c7e4e5q, V6.4).
  *   v1.17.0 -- 2026-09-26 -- On the component kit (page group G7): the page is the SettingsPage (via

@@ -8,10 +8,10 @@
  *   - services/builder/cortex-prompt.ts through GET /v1/prompts/build-cortex: the ?owner= override and
  *     the authed-owner fallback behind it, ?idea=, ?lang= (the non-English preamble arm and the
  *     English one that omits it), and ?format=txt against the JSON envelope.
- *   - services/hello-mcp.ts buildOrganismSetupPrompt through GET /v1/prompts/organism-setup: Finnish
+ *   - services/node-docs/hello-mcp.ts buildOrganismSetupPrompt through GET /v1/prompts/organism-setup: Finnish
  *     against English, and the branch that decides whether the prompt ASKS what the organism is for
  *     or folds in the words the person already gave.
- *   - services/hello-mcp.ts buildInstructionBlocks through both of its doors. The home-path door
+ *   - services/node-docs/hello-mcp.ts buildInstructionBlocks through both of its doors. The home-path door
  *     (GET /v1/prompts/ai-instructions) hands it workspace ids and names only; the organism door
  *     (GET /v1/organisms/:id/instruction-block) hands it README descriptions and space names, so the
  *     lines that render those are reachable from there and nowhere else.
@@ -226,7 +226,7 @@ await test('B4. Finnish with ?purpose=', async () => {
 });
 
 await test('B5. An unknown lang answers in English while echoing what was asked', async () => {
-    // `lang()` in services/hello-mcp.ts is a two-value switch: fi, or English. The envelope still
+    // `lang()` in services/node-docs/hello-mcp.ts is a two-value switch: fi, or English. The envelope still
     // reports the requested tag, which is the field a client renders a language picker from.
     const { body } = await json('/v1/prompts/organism-setup?lang=sv');
     assert(body.data.lang === 'sv', `the request is echoed: ${body.data.lang}`);

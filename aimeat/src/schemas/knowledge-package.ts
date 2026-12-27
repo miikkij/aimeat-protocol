@@ -129,7 +129,7 @@ export const ManifestSchema = {
       type: 'object',
       required: ['catalog_listed', 'allow_clone'],
       // The pacing amount, under its 4.0.0 name or the deprecated 3.x one; either satisfies the
-      // requirement. The import routes store it as toll_morsels (services/toll-morsels-names.ts).
+      // requirement. The import routes store it as toll_morsels (services/morsel/toll-morsels-names.ts).
       anyOf: [{ required: ['toll_morsels'] }, { required: ['morsel_price'] }],
       properties: {
         catalog_listed: { type: 'boolean' },

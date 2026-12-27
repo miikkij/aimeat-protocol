@@ -23,7 +23,7 @@ import type { PublishApplyResult, PublishRequest, PublishStoreCtx } from '../sto
 import { namespaceOfOwner } from './apply-memory.js';
 import { changeStorageFileVisibility } from '../../stored-files/write.js';
 import { storedFileDigest } from './content-digests.js';
-import { pubEmbedUrl } from '../../doc-images.js';
+import { pubEmbedUrl } from '../../record/doc-images.js';
 
 export async function applyFilePublish(ctx: PublishStoreCtx, ownerGhii: string, request: PublishRequest): Promise<PublishApplyResult> {
   const owner = String(request.target.owner ?? '');

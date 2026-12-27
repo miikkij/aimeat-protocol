@@ -17,7 +17,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
-import { endApproval } from '../gate-expiry.js';
+import { endApproval } from '../workspace/gate-expiry.js';
 import { AGENT_POLICY_ACTION_PREFIX } from '../place/agent-policy.js';
 import { TEAM_GATE_ACTIONS } from './action-gate.js';
 

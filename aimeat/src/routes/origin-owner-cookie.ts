@@ -6,7 +6,7 @@
  *   passed to a different owner since that browser last saw it.
  *
  *   WHY. A removed app's label is held for its owner and released after apps.held_label_days
- *   (services/held-app-labels.ts), and the operator can release or remap one at any time. The next app
+ *   (services/subdomain/held-app-labels.ts), and the operator can release or remap one at any time. The next app
  *   that takes the label serves on the same origin, where visitors' browsers still keep what the old
  *   app stored (its localStorage, IndexedDB, service workers, the SDK's stored session). The new
  *   owner's script could read it (secaudit2026oct26,

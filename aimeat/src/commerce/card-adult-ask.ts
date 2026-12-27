@@ -31,7 +31,7 @@ import type { Storage } from '../storage/interface.js';
 import type { PaymentContext } from './types.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { localAccountName, localAccountOf, ownerGhiiOf } from '../utils/gaii.js';
-import { readAdult } from '../services/adult-assurance.js';
+import { readAdult } from '../services/account-facts/adult-assurance.js';
 import { filePublishRequest, listPublishRequests, effectiveState } from '../services/publish-requests/store.js';
 import { logger } from '../utils/logger.js';
 

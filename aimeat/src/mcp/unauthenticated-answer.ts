@@ -25,15 +25,15 @@
  *   if (!verified) return answerWithoutToken(req, res, config, 'modern');
  * @version-history
  *   2026-12-18 — The challenge names the document of the address the request was made to
- *     (`/mcp`, `/v2/mcp/<role>`), not always the `/v1/mcp` one (services/protected-resource.ts).
- *   2026-12-15 — The challenge's address comes from mcpResourceMetadataUrl() (services/protected-resource.ts),
+ *     (`/mcp`, `/v2/mcp/<role>`), not always the `/v1/mcp` one (services/subdomain/protected-resource.ts).
+ *   2026-12-15 — The challenge's address comes from mcpResourceMetadataUrl() (services/subdomain/protected-resource.ts),
  *     the same text as before (coherence R6).
  *   v1.0.0 — 2026-10-20 — Moved out of the MCP session code, with the 2026-07-28 shape of the public
  *     catalogue (MCP SDK v2 migration step 5).
  */
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import { mcpPathOf, mcpResourceMetadataUrl } from '../services/protected-resource.js';
+import { mcpPathOf, mcpResourceMetadataUrl } from '../services/subdomain/protected-resource.js';
 import { getSoftwareVersion } from '../utils/version.js';
 
 /** Answer a request without a token: the public catalogue for `tools/list`, else the OAuth challenge. */

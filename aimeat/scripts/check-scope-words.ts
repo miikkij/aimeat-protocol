@@ -25,8 +25,8 @@
  *
  *   THE ANSWER IT ASKS FOR. A word added to an existing tool or route needs one of:
  *     - a keep-working step in scripts/lib/scope-keep-steps.ts that the snapshot does not know yet
- *       and that hands the word out. Write it the way services/tool-scope-words-migration.ts and
- *       services/rest-scope-keep-working-migration.ts are written: claimed once per node
+ *       and that hands the word out. Write it the way services/scope/tool-scope-words-migration.ts and
+ *       services/app/rest-scope-keep-working-migration.ts are written: claimed once per node
  *       (services/once-only-step.ts), on positive evidence only (the word the principal already held
  *       that reached the tool), never a word that opens more than the reach it had, the list changed on
  *       the list that was read (services/scope/list-swap.ts), run from
@@ -146,8 +146,8 @@ function main(): void {
   tool from every agent approved without it; a new word on a route answers 403 to every grant made
   before it. On 2026-10-06 organism:read on the workspace read tools took workspace read from every
   agent on aimeat.io at the deploy, with every test green. Answer each word with one of:
-    - a keep-working step, as services/tool-scope-words-migration.ts and
-      services/rest-scope-keep-working-migration.ts do: claimed once per node (services/once-only-step.ts),
+    - a keep-working step, as services/scope/tool-scope-words-migration.ts and
+      services/app/rest-scope-keep-working-migration.ts do: claimed once per node (services/once-only-step.ts),
       on positive evidence only, never a word that opens more than the reach the principal had, run from
       server-bootstrap/once-only-keep-steps.ts; list it with its words in scripts/lib/scope-keep-steps.ts;
     - or, for a narrowing that is meant, an entry under "accepted" in security/scope-word-snapshot.json:

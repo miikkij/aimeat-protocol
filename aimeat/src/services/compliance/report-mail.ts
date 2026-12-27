@@ -34,7 +34,7 @@
  *   - testReportMail(ctx, by, who) — send one now
  *   - recipientOfStopToken(ctx, token) · stopReportMail(ctx, id) — the reader's own decision
  *   - runReportMail(ctx, now) — the core job `compliance-report-mail`
- * @usage registered as the core handler `compliance-report-mail` in services/core-jobs.ts
+ * @usage registered as the core handler `compliance-report-mail` in services/core-jobs/core-jobs.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial.
  */
@@ -63,7 +63,7 @@ export const TEST_EVERY_MS = 60_000;
 const SPEC = 'aimeat.compliance-report-mail/v1';
 const MAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-/** The morning run of the core job (services/job-seeding.ts), for the "next" date the page shows. */
+/** The morning run of the core job (services/core-jobs/job-seeding.ts), for the "next" date the page shows. */
 const RUN_AT_MS = (5 * 60 + 45) * 60_000;
 const DAY_MS = 86_400_000;
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

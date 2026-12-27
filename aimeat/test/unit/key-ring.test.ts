@@ -117,7 +117,7 @@ describe('the readers that know a sealed value by its shape read the key-id form
   });
 
   it('a two-step sign-in secret set up under key 1 validates', async () => {
-    const totp = await import('../../src/services/totp.js');
+    const totp = await import('../../src/services/sign-in/totp.js');
     const k1hex = randomBytes(32).toString('hex');
     configureKeyRing({ current: 1, keys: new Map([[0, randomBytes(32)], [1, Buffer.from(k1hex, 'hex')]]) });
     const cfg = totp.totpConfigOf({ totpIssuer: 'AIMEAT', totpPeriod: 30, totpWindow: 1, totpBackupCodeCount: 1, totpSecretEncryptionKey: null, encryptionKey: k1hex });

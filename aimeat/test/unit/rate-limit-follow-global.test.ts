@@ -24,7 +24,7 @@ import { ConfigProvenance, bindConfigProvenance } from '../../src/services/confi
 import { FOLLOWS_GLOBAL, RATE_LIMIT_KEYS, syncRateLimitTiers } from '../../src/services/config/rate-limit-sync.js';
 import { applyConfigChanges, resetConfigValue } from '../../src/services/config/apply.js';
 import { createStoredConfigReload } from '../../src/services/config/reload.js';
-import { applyConsulValues } from '../../src/services/consul-config.js';
+import { applyConsulValues } from '../../src/services/config/consul-config.js';
 import { applyWatchedConsulValues } from '../../src/services/config/consul-watch.js';
 
 /** A node with every limit unset (300), and its registry of where each setting came from. */

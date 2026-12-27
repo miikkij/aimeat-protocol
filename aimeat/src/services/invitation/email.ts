@@ -45,7 +45,7 @@ import { LOCALES } from '../../i18n.js';
 import { emailTemplateLang, inviteEmailHtml, inviteEmailSubject, type InviteEmailArgs } from '../email/templates.js';
 import { mailHeld, mailRefusalStatus, takeInviteEmailOnNode } from '../account/limits.js';
 import { sendMail, type ThirdPartyCount } from '../mail-gate.js';
-import { googleSignInOffered } from '../oidc-providers.js';
+import { googleSignInOffered } from '../sign-in/oidc-providers.js';
 import { readTeamRecord, teamDisplayName } from '../team/record.js';
 import { inMemberListOrder } from '../organism/member-list-lock.js';
 import { blockedSenderAccount } from '../contact/same-account.js';

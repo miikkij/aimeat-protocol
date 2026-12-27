@@ -20,7 +20,7 @@ import * as ed from '@noble/ed25519';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { wellknownRouter } from '../../src/routes/wellknown.js';
-import { resetWebBotAuth } from '../../src/services/web-bot-auth.js';
+import { resetWebBotAuth } from '../../src/services/request/web-bot-auth.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const PATH = '/.well-known/http-message-signatures-directory';

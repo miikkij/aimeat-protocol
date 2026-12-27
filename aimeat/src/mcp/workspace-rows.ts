@@ -32,7 +32,7 @@
  *   v1.2.0 — 2026-10-02 — aimeat_workspace_rows_delete needs memory:purge (its catalog gate) and
  *     organism:write, the two words the REST DELETE routes ask (Jouni, 2026-10-02).
  *   v1.3.0 — 2026-10-13 — The row caller carries the session's scopes, which the fenced-space rule
- *     reads through the access rule (services/fenced-space.ts, ruled 2026-10-13).
+ *     reads through the access rule (services/place/fenced-space.ts, ruled 2026-10-13).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
@@ -78,7 +78,7 @@ export function registerWorkspaceRowTools(
     // owner and the roles are the session caller's.
     const rowCaller = (): RowCaller => {
         const session = caller();
-        // The scopes are the session's: the fenced-space rule reads them (services/fenced-space.ts).
+        // The scopes are the session's: the fenced-space rule reads them (services/place/fenced-space.ts).
         return { principal: session.principal, identity: writerGaii, owner: session.owner, roles: [...session.roles], scopes: session.scopes };
     };
 

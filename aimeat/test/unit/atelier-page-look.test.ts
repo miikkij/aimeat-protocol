@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
-import { parseAtelier } from '../../src/services/atelier-contrast.js';
+import { parseAtelier } from '../../src/services/atelier/atelier-contrast.js';
 
 let restore: () => void;
 let wearLook: (node: any, from?: any) => any;

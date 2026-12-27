@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A push to Consul KV leaves the secret rows out unless the operator asks for them
- *   (services/consul-export.ts). Secrets audit 2026-10-09, node configuration S3: the export wrote
+ *   (services/config/consul-export.ts). Secrets audit 2026-10-09, node configuration S3: the export wrote
  *   the node's AI keys and the TURN credential to Consul KV in plain text, the only door that did not
  *   ask isSecretField.
  * @version-history
@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
-import { planConsulExport } from '../../src/services/consul-export.js';
+import { planConsulExport } from '../../src/services/config/consul-export.js';
 
 const config = {
   ...loadConfig().config,

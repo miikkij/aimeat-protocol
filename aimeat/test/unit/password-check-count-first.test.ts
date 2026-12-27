@@ -19,8 +19,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { TOTP, Secret } from 'otpauth';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { checkPassword, checkSecondFactor, checkTotpManagementCode } from '../../src/services/password-check.js';
-import { hashPassword } from '../../src/services/password.js';
+import { checkPassword, checkSecondFactor, checkTotpManagementCode } from '../../src/services/sign-in/password-check.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import { accountSecurityDefaults } from '../../src/config/types-account-security.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';
 

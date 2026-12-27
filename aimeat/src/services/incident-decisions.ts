@@ -45,20 +45,20 @@
  *   v1.3.0 -- 2026-10-26 -- And of the incident that names the capabilities with an unknown visibility
  *     word: 'clear' sets the word to private (services/capability-visibility-words.ts; secaudit2026oct22).
  *   v1.2.0 -- 2026-10-25 -- And of the incident that names the schedules older erasures left
- *     (services/erasure-leftover-schedules.ts; secaudit2026oct22).
+ *     (services/incident/erasure-leftover-schedules.ts; secaudit2026oct22).
  *   v1.1.0 -- 2026-10-25 -- The entries of the anonymous-records incident are decided here too
- *     (services/incident-entries.ts; secaudit2026oct22).
+ *     (services/incident/incident-entries.ts; secaudit2026oct22).
  *   v1.0.0 — 2026-10-18 — Initial: the dispatch moved out of the route and the MCP tool when the
  *     offered default caps became a second kind of case (plan doc-mvdipuyqraas, L5.1).
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { findSecurityIncident } from './security-incident.js';
-import { resolveHeldName } from './held-account-names.js';
+import { resolveHeldName } from './account-name/held-account-names.js';
 import { DEFAULT_CAPS_INCIDENT_TYPE, decideDefaultCap } from './classification/default-caps.js';
-import { decideIncidentEntry } from './incident-entries.js';
-import { ANONYMOUS_RECORDS_INCIDENT_TYPE, clearAnonymousRecord } from './anonymous-principal-records.js';
-import { ERASURE_LEFTOVER_INCIDENT_TYPE, deleteLeftoverSchedule } from './erasure-leftover-schedules.js';
+import { decideIncidentEntry } from './incident/incident-entries.js';
+import { ANONYMOUS_RECORDS_INCIDENT_TYPE, clearAnonymousRecord } from './incident/anonymous-principal-records.js';
+import { ERASURE_LEFTOVER_INCIDENT_TYPE, deleteLeftoverSchedule } from './incident/erasure-leftover-schedules.js';
 import { SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE, serveAtAppAddressOnly } from './subdomain/site-origin-keep.js';
 import { PLATFORM_FEE_INCIDENT_TYPE, uncountPlatformFeeRecord } from '../commerce/platform-fee-writers.js';
 import { ERASED_LOCK_INCIDENT_TYPE, pseudonymiseLockEntry } from './csm/erased-lock-holders.js';

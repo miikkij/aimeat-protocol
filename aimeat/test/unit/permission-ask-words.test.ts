@@ -20,7 +20,7 @@ import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import { initAgentRefusals, noteAgentRefusal, flushAgentRefusals, readAgentAccess } from '../../src/services/agent/refusals.js';
 import { scopeDeniedWords } from '../../src/mcp/tool-usage-wrap.js';
 import { ProvenanceScopeError } from '../../src/services/ai/provenance.js';
-import { permissionPageNotice, permissionQuestionRef } from '../../src/services/permission-ask-notice.js';
+import { permissionPageNotice, permissionQuestionRef } from '../../src/services/permission/permission-ask-notice.js';
 
 const NODE = 'aimeat-ask-words-test';
 const OWNER_GHII = `alice@${NODE}`;

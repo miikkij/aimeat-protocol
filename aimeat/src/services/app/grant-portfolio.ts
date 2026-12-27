@@ -20,7 +20,7 @@ const PORTFOLIO_TARGET_PREFIX = 'portfolio:';
  *
  * A portfolio origin exists for one job: the owner visiting their own published page sees their own
  * members-only content there without logging in a second time. Reading memory is all that takes, and
- * the node already publishes exactly this answer twice — `services/protected-resource.ts` returns
+ * the node already publishes exactly this answer twice — `services/subdomain/protected-resource.ts` returns
  * `scopes_supported: ['memory:read']` for a portfolio origin, and `routes/subdomains.ts` injects a
  * matching `<meta name="aimeat-scopes" content="memory:read">` into every portfolio it serves. Both
  * of those still write the word out inline; when either is next touched, import it from here, so the

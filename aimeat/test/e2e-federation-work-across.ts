@@ -48,7 +48,7 @@ const D_ID = `aimeat-wad-${stamp}`;
 const NET = `wa-${stamp}`.slice(0, 40);
 const ACTION = 'translate-across';
 const TOLL = 10;
-const TOTAL = 11; // the toll and the network fee (services/morsel.ts calculateWorkCost)
+const TOTAL = 11; // the toll and the network fee (services/morsel/morsel.ts calculateWorkCost)
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const flags = (routing: boolean) => ({ shareCatalogue: true, replicateMemory: false, allowRouting: routing, allowMessaging: true, allowBroadcast: false, allowSettlement: true, allowFederatedAuth: false });

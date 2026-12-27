@@ -126,7 +126,7 @@ export async function getAgentEngagements(agentName) {
  * The agents the OWNER starts: tools that run in their own environment (Claude Code, Claude Desktop,
  * VS Code, Cursor) and visit this node over MCP. The node already has a word for them and a field
  * that carries it — `mode: 'workstation'`, inferred from the platform the agent reports
- * (services/platform-detector.ts) — so this reads the field.
+ * (services/agent/platform-detector.ts) — so this reads the field.
  *
  * It used to select on `name.startsWith('session-')`, and that is why the tab was empty: Claude Code
  * registers as `claude-code`, Claude Desktop as `claude-desktop-home-mcp`, VS Code as

@@ -28,7 +28,7 @@ import { messagesRouter } from '../../src/routes/messages.js';
 import { registerAiImageTool } from '../../src/mcp/ai-image.js';
 import { registerAiCapabilityTools } from '../../src/mcp/ai-capabilities.js';
 import { testProvider } from '../../src/services/ai/provider-test.js';
-import { initDownloadTokenKeys } from '../../src/services/download-token.js';
+import { initDownloadTokenKeys } from '../../src/services/stored-files/download-token.js';
 import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';
 

@@ -125,7 +125,7 @@ import { readPsp, readPspStatus, changePsp, setInvoiceAcceptImmediate, type PspR
 import { getEncryptionKey } from '../services/encryption.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { denyScope403 } from '../auth/deny.js';
-import { noteDeprecatedUse, removedFrom } from '../services/deprecation.js';
+import { noteDeprecatedUse, removedFrom } from '../services/telemetry/deprecation.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
 import { readAppTools } from '../services/app-tools/read.js';
 import { validateBody } from '../models/schemas.js';

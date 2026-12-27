@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description SAML 2.0 organisation sign-in (BR-04): per-connection authorize → ACS → finalize,
  *   the same three-door shape as the OIDC providers and the same shared account-mapping tree
- *   (services/external-login.ts). Signature, Audience, InResponseTo and validity-window checks are
- *   node-saml's (services/saml-sp.ts) — validation happens BEFORE any account is read or written.
+ *   (services/sso/external-login.ts). Signature, Audience, InResponseTo and validity-window checks are
+ *   node-saml's (services/sso/saml-sp.ts) — validation happens BEFORE any account is read or written.
  *
  *   THE MAPPING ORDER is R11: (1) `saml:<id>` = NameID, (2) `scim:<id>` = NameID — a
  *   SCIM-provisioned account whose externalId equals the NameID is adopted and linked, which is
@@ -21,7 +21,7 @@
  * @usage app.use(samlLoginRouter(config, storage));
  * @version-history
  *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
- *   2026-12-15 — One assertion signs in once (services/saml-sp.ts keeps the spent ids in storage), and
+ *   2026-12-15 — One assertion signs in once (services/sso/saml-sp.ts keeps the spent ids in storage), and
  *     the instance is passed the storage for that (F-17c87c5ca8). The ACS and finalize answer
  *     SIGN_IN_AT_HOME for an account whose home is another node, and a deactivated account is refused
  *     before any link or login count is written (coherence C1, C2). The finalize limiter counts by
@@ -62,14 +62,14 @@ import { success, error } from '../middleware/envelope.js';
 import { signInRefusalOf } from '../services/owner/session.js';
 import { samlKey, scimExternalKey } from '../services/sso/identity-keys.js';
 import { inflateRawSync } from 'node:zlib';
-import { samlForConnection, spAcsUrl } from '../services/saml-sp.js';
+import { samlForConnection, spAcsUrl } from '../services/sso/saml-sp.js';
 import { bindLoginRound, endLoginRound, loginRoundHeldBy, loginRoundsBound } from '../middleware/login-round-binding.js';
 import { ensureSsoMembership } from '../services/sso/membership.js';
 import { emailInConnectionDomains } from '../services/sso/connections.js';
 import {
   mapExternalIdentity, finalizeExternalSignup, establishForGhii,
   signPendingToken, setPendingCookie,
-} from '../services/external-login.js';
+} from '../services/sso/external-login.js';
 import { startLinkSecondFactor } from './ghii/login-link-second-factor.js';
 import { twoStepArmed } from '../services/passkeys.js';
 import { tellSignedInPastCode, adoptionAsksCode } from '../services/sso/adoption-notice.js';

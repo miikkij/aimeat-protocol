@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The pure rules of HTML pages in workspaces: the text the node writes from a page
- *   (services/html-page.ts htmlToText), the page check, the page as a locked schema reads it, the
+ *   (services/page/html-page.ts htmlToText), the page check, the page as a locked schema reads it, the
  *   version window, the file names, the frame's policy, a share's end dates
  *   (services/workspace/share.ts isDocPublicAt), the stale mark (services/workspace/operations/opened.ts), the
  *   tool input of aimeat_workspace_share (services/workspace/operations/share-input.ts) and the decoding that
@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import {
     htmlToText, normalizeHtmlPageValue, schemaViewOfDocument, htmlPageRetention, pageFileNameOk,
     isServablePageFileType, pageFrameCsp, pageHolderCsp, pageOriginOf, pageAppAncestor, pageHostPolicies, HTML_PAGE_MAX_VERSIONS,
-} from '../../src/services/html-page.js';
+} from '../../src/services/page/html-page.js';
 import { isDocPublicAt, resolveShare } from '../../src/services/workspace/share.js';
 import { isPageStale } from '../../src/services/workspace/operations/opened.js';
 import { shareBodyFromToolInput } from '../../src/services/workspace/operations/share-input.js';

@@ -22,12 +22,12 @@
  *     value above a stated limit, skipped the sign-in cross-checks and left no trail (security review
  *     portion 45, F-a1e47c1155 and coherence C4).
  */
-import { applyConsulValues } from '../consul-config.js';
+import { applyConsulValues } from './consul-config.js';
 import { credentialSettingRefusal } from '../operator-services/config-write.js';
 import { standingAfterSettings } from '../ai-standing/node-switch.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
-import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
-import { PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, TWO_STEP_REQUIRED_PATH } from '../sign-in-policy.js';
+import { placeDefaultAfterSettings } from '../agent/place-agent-scopes.js';
+import { PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, TWO_STEP_REQUIRED_PATH } from '../sign-in/sign-in-policy.js';
 import type { SwitchCaller } from '../classification-run/switch.js';
 import { changeNodeSettings, type ConfigViewDeps } from './admin-view.js';
 import { recordSettingsChange } from './settings-trail.js';

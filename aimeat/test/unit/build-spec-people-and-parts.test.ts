@@ -17,7 +17,7 @@ import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js
 import { atelierPieceWithBook } from '../../src/services/builder/atelier-book.js';
 import { atelierPieceIds } from '../../src/services/builder/atelier-layers.js';
 import { getLibraryPack } from '../../src/data/library-packs.js';
-import { PROMPT_SEEDS } from '../../src/services/prompt-defaults.js';
+import { PROMPT_SEEDS } from '../../src/services/prompt-defaults/prompt-defaults.js';
 
 const config = loadConfig().config;
 const spec = buildAtelierPrompt(config, { mode: 'new', lang: 'en' }).full;

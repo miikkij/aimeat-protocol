@@ -26,7 +26,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { ownersRouter } from '../../src/routes/owners.js';
 import { totpRouter } from '../../src/routes/totp.js';
 import { ghiiRouter } from '../../src/routes/ghii.js';
-import { hashPassword } from '../../src/services/password.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';

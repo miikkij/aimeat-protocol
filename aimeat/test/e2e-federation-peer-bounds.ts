@@ -72,7 +72,7 @@ import type { PeerInfo } from '../src/services/federation.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof, deliveryProof } from '../src/services/signed-node-request.js';
 import { buildHopSigningMessage } from '../src/types/route-manifest.js';
-import { runCleanupCycle } from '../src/services/cache-cleanup.js';
+import { runCleanupCycle } from '../src/services/federation-sync/cache-cleanup.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';

@@ -294,14 +294,14 @@ export interface AppManifest {
    * Who published this version: the principal of the publish (a GHII, a GAII or an `eco:` app).
    * Public provenance. Absent on versions published before 2026-10-25. The owner's own app asks the
    * owner before a version another account published gets a permission the owner's grant lacks
-   * (services/own-app-consent.ts).
+   * (services/app/own-app-consent.ts).
    */
   publishedBy?: string;
   /**
    * The app (`<author>/<filename>`) whose grant published this version, beside `publishedBy`, which is
    * then the owner the grant acts for. Public provenance, never carried forward. When the granting
    * app's author is another account, the owner's own app asks the owner for the words this version
-   * adds (services/own-app-consent.ts; secaudit2026oct26).
+   * adds (services/app/own-app-consent.ts; secaudit2026oct26).
    */
   publishedByApp?: string;
   name: string;
@@ -756,8 +756,8 @@ export interface SubdomainSiteRecord {
   /**
    * When the app this label served went away (ISO time), so the label is held for that app's owner
    * and no other owner's code is served at the origin its visitors' browser storage belongs to
-   * (services/held-app-labels.ts). On a redirect: when the app it leads to went away, so the operators
-   * were told and it leads to nothing (services/subdomain/app-redirects.ts). Null or absent: the app is
+   * (services/subdomain/held-app-labels.ts). On a redirect: when the app it leads to went away, so the operators
+   * were told and it leads to nothing (services/subdomain/internal/app-redirects.ts). Null or absent: the app is
    * there, or the row was not swept yet.
    */
   heldSince?: string | null;

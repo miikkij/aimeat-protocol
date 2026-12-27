@@ -149,7 +149,7 @@ import { frictionlessLicence } from './licences.js';
 import { recordVersionReturn, readVersionReturns } from './internal/version-returns.js';
 import { linkSourceImages } from './internal/images.js';
 import { longTextRefusal } from './internal/text-limits.js';
-import { checkAudienceWrite } from '../audience-write.js';
+import { checkAudienceWrite } from '../publishing/audience-write.js';
 import {
     DATAPACKAGE_LEVELS, fileVisibilityOf, datapackageReadable, versionOpenTo, withAudienceTag, type DatapackageReader,
 } from './audience.js';
@@ -263,7 +263,7 @@ export async function publishPackage(
     if (attribution?.trim()) provenance.attribution = attribution.trim();
     if (i18n) provenance.i18n = i18n;
     // Who reads it, checked before anything is written: an organism the publisher is not in is
-    // refused (services/audience-write.ts). When not named, the node's starting level (plan V5.6),
+    // refused (services/publishing/audience-write.ts). When not named, the node's starting level (plan V5.6),
     // public unless the operator chose otherwise, as every package was before.
     let visibility = input.visibility ?? datapackageVisibilityDefault(config);
     // A closed node publishes a raise to public at 'members' (services/closed-node-level.ts, plan

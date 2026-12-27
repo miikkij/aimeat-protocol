@@ -31,10 +31,10 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import { issueLoginLink, checkLoginLink, LOGIN_LINK_TTL_MS } from '../../src/services/login-link.js';
-import { setupTotp, totpConfigOf } from '../../src/services/totp.js';
+import { setupTotp, totpConfigOf } from '../../src/services/sign-in/totp.js';
 import { registerWebVerifyRoutes } from '../../src/routes/ghii/web-verify.js';
 import { registerRegisterLoginRoutes } from '../../src/routes/ghii/register-login.js';
-import { hashPassword } from '../../src/services/password.js';
+import { hashPassword } from '../../src/services/sign-in/password.js';
 import { createHash } from 'node:crypto';
 
 const NODE_ID = 'aimeat-link-verify-guard';
@@ -105,7 +105,7 @@ const verify = async (at: string, token: string, code?: string) => {
 beforeAll(async () => {
   storage = new SqliteStorage(':memory:');
   const loaded = loadConfig().config;
-  // A key, because a node without one does not set TOTP up (services/totp.ts). The node's own lock
+  // A key, because a node without one does not set TOTP up (services/sign-in/totp.ts). The node's own lock
   // stays as it ships: auth.sign_in_lockout off.
   const common = { ...loaded, nodeId: NODE_ID, totpEnabled: true, encryptionKey: '22'.repeat(32), signInLockout: 'off' as const, twoStepRequired: 'off' as const };
   config = { ...common, rateLimits: { ...loaded.rateLimits, signIn: { windowMs: 600_000, max: 10_000 } } } as AimeatConfig;

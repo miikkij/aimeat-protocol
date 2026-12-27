@@ -40,7 +40,7 @@
  *   const c = await windowCounter('mail-send').bump(account, { windowMs: 60_000 });
  * @version-history
  *   2026-12-22 — unspend(kind, value): a place held for a check and a write is given back after them
- *     (security review portion 37, services/invitations-agent-door.ts).
+ *     (security review portion 37, services/invitation/invitations-agent-door.ts).
  *   v1.2.2 — 2026-12-23 — A lock released after its time leaves the next holder's alone (portion 48).
  *   v1.2.1 — 2026-12-23 — takeLock looks before it counts, so the lock of a process that stopped ends after
  *     `standMs` while others wait for it; each try moved its end (security review portion 48).

@@ -13,7 +13,7 @@
  *   identity. Cheap: one prefix listing per identity, once a night, and it deletes only whole day
  *   records that are already outside the window.
  * @structure runAiJobLogPrune(config, storage)
- * @usage registered as the `ai-job-log-prune` core handler (services/core-jobs.ts)
+ * @usage registered as the `ai-job-log-prune` core handler (services/core-jobs/core-jobs.ts)
  * @version-history
  *   v1.1.0 — 2026-12-22 — The day logs of the owner's agents and ecosystem apps are pruned too; only the
  *     owner's own were (security review portion 33, F-f8bf8ad559).

@@ -48,7 +48,7 @@ export function isOwnApp(request, myOwner) {
  * The owner's own app still asks its owner: another account published the live version
  * (`published_by_other`), the owner narrowed the grant by hand (`scopes_fixed_at`) or ended the whole
  * grant (`ended`), and the app asks for a scope the grant does not hold. The silent bridge asks in the
- * same three cases (services/own-app-consent.ts).
+ * same three cases (services/app/own-app-consent.ts).
  * @param {{ published_by_other?: string|null, scopes?: Array<{ scope: string }> }} request
  * @param {{ scopes: string[], scopes_fixed_at?: string|null }|null} grant
  * @param {boolean} [ended] - the owner ended this app's whole grant and has given none since (endedByOwner)

@@ -862,7 +862,7 @@ const carries = (marker: string) => (r: RecordedRequest) => r.body.includes(mark
     const NS = 'notes';
     for (const [key, value] of [
         [`organism.${ORG}.meta.workspaces`, { workspaces: [{ id: WS, name: 'Notebook' }] }],
-        // The manifest key carries a locked schema (services/manifest-schema.ts), so this is the
+        // The manifest key carries a locked schema (services/csm/manifest-schema.ts), so this is the
         // real envelope a workspace has and not a stand-in for one.
         [`organism.${ORG}.w.${WS}.meta.manifest`, {
             manifestVersion: '1', id: WS, name: 'Notebook', kind: 'project', status: 'active',

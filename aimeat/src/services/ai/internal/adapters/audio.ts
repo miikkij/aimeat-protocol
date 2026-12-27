@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Transcription as an AI SDK transcription model, over the node's own multipart
- *   transport (services/openrouter.ts transcribe).
+ *   transport (services/ai/openrouter.ts transcribe).
  *
  *   The own adapter is the plan's decision P2 (docs/internal/llmproviderintegrations/03): the
  *   OpenRouter AI SDK package has no speech and no transcription model, although OpenRouter lists
@@ -24,7 +24,7 @@
  */
 import type { TranscriptionModelV4 } from '@ai-sdk/provider';
 import type { AiTarget } from '../../types.js';
-import { transcribe, type TranscriptionResult } from '../../../openrouter.js';
+import { transcribe, type TranscriptionResult } from '../../openrouter.js';
 
 export interface AimeatTranscriptionOptions {
   mime: string;

@@ -13,7 +13,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, ExtensionRecord } from '../../../storage/interface.js';
-import { resolveGatedAppRef } from '../../members-only.js';
+import { resolveGatedAppRef } from '../../extension-access/members-only.js';
 import { resolveAppUrls } from '../../app/urls.js';
 
 /**

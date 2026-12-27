@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-09-12 — Initial (the MSM page in the poster face).
  */
 import { describe, it, expect } from 'vitest';
-import { msmHosts, msmActionIds, validateMsm } from '../../src/services/msm-parser.js';
+import { msmHosts, msmActionIds, validateMsm } from '../../src/services/csm/msm-parser.js';
 import { relatedSets, loneOnes, hostsOf, actionsOf } from '../../public/views/admin/msm-tab.groups.js';
 
 describe('validateMsm', () => {

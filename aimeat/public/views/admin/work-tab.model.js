@@ -7,7 +7,7 @@
  *   i18n, no fetch, so the unit suite can hold every number on the screen.
  *
  *   THE MORSELS ARE HELD, NOT SPENT. A work item takes its full cost out of the requester's balance
- *   when it is asked and gives it back only on delivery or on expiry (services/morsel.ts). So the sum
+ *   when it is asked and gives it back only on delivery or on expiry (services/morsel/morsel.ts). So the sum
  *   over the OPEN items is money somebody is currently short of, and it is the figure this page
  *   exists to print.
  *

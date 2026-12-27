@@ -25,7 +25,7 @@
  *     and 404 for a file that is not public on an open node.
  */
 import type { Request } from 'express';
-import { prefersHtmlPage } from '../services/markdown-negotiation.js';
+import { prefersHtmlPage } from '../services/node-docs/markdown-negotiation.js';
 
 /** GET /v1/pub/:owner/{*key}: an owner segment and a key of at least one character. */
 export const PUB_FILE_READ = /^\/v1\/pub\/[^/]+\/.+$/;

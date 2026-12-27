@@ -22,7 +22,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { seedBuiltinExtensions } from '../../src/services/builtin-extension-seeder.js';
+import { seedBuiltinExtensions } from '../../src/services/extension/builtin-extension-seeder.js';
 import { BUILTIN_EXTENSIONS } from '../../src/data/builtin-extensions/index.js';
 import {
     findSecurityIncident, listSecurityIncidents, recordSecurityIncident, securityIncidentsOfType, securityOwner,

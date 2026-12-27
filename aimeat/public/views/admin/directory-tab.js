@@ -35,7 +35,7 @@ import { Note } from '/components/Note.js';
 import { SubHeading } from '/components/SubHeading.js';
 
 export default function DirectoryTab({ data }) {
-  // GET /v1/admin/directory/stats (services/directory.ts getStats), kept by the admin frame as directoryStats.
+  // GET /v1/admin/directory/stats (services/catalogue/directory.ts getStats), kept by the admin frame as directoryStats.
   const dir = data.directoryStats;
   const named = (rows) => (rows || []).slice(0, 5).map((r) => `${r.name} (${r.count})`).join(', ');
   const [rebuilding, setRebuilding] = useState(false);

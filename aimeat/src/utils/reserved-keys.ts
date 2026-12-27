@@ -105,9 +105,9 @@
  *   v1.31.0 -- 2026-10-26 -- `mcp.tasks.` is service-owned: an MCP task and the tool result it hands
  *     back on tasks/get (services/mcp-tasks.ts; wish-mcp-tasks-laajennus-pitkille-ty-kalukutsuille).
  *   v1.30.0 -- 2026-10-25 -- `agent-device-return.` is service-owned: an existing agent's proven
- *     return on device authorization (services/device-return-proof.ts; secaudit2026oct22, lead 2150).
+ *     return on device authorization (services/sign-in/device-return-proof.ts; secaudit2026oct22, lead 2150).
  *   v1.29.0 -- 2026-10-25 -- `identity.verified-name.` is service-owned: the name an identity
- *     verification proved, which the wallet seal compares with (services/verified-name.ts;
+ *     verification proved, which the wallet seal compares with (services/account-facts/verified-name.ts;
  *     secaudit2026oct22, lead 3924). A new prefix, so nothing wrote it through the memory API before.
  *   v1.28.0 — 2026-10-25 — `agent-goals.` is reserved and service-owned: the goals service is its one
  *     writer (services/goals/, session cc-jouni-goals).
@@ -120,7 +120,7 @@
  *     facts, which decide what spends the owner's AI key and what extraction prompts say
  *     (wish-sis-ll-n-purku-luokittelu-ja-owl).
  *   v1.25.0 — 2026-10-18 — `identity.adult.` is service-owned: the verified-adult record, written
- *     only by services/adult-assurance.ts (Comicland v3 A-3). `commerce.subscription.` too: a paid
+ *     only by services/account-facts/adult-assurance.ts (Comicland v3 A-3). `commerce.subscription.` too: a paid
  *     subscription's end date and kept card, written only by commerce/subscriptions.ts (A-5).
  *   v1.24.0 — 2026-10-18 — `publish.requests.` joins the list: a publish request is an instruction the
  *     decision door performs as the owner (plan doc-mvcn6c7e4e5q, V4.3).
@@ -499,19 +499,19 @@ export const SERVER_WRITTEN_KEY_PREFIXES: readonly string[] = ['notif.'];
  *
  * `identity.adult.` (2026-10-18, Comicland v3 A-3) says the account holder is a verified adult, by
  * which method and when. Apps and extensions decide what adult content to show from it, so a
- * principal that could write it could unlock that content for a child. services/adult-assurance.ts is
+ * principal that could write it could unlock that content for a child. services/account-facts/adult-assurance.ts is
  * its one writer, straight to storage, after an EUDI wallet, a bank identification or a credit card.
  *
  * `identity.verified-name.` (2026-10-25, secaudit2026oct22 lead 3924) is the name an identity
  * verification proved. A wallet signature is sealed as the account holder only when the certificate
  * names this name, so a principal that could write it could have the node vouch that another
- * person's signature is theirs. services/verified-name.ts is its one writer, straight to storage,
+ * person's signature is theirs. services/account-facts/verified-name.ts is its one writer, straight to storage,
  * from the verification routes. A new prefix: nothing wrote it through the memory API before this.
  *
  * `agent-device-return.` (2026-10-25, secaudit2026oct22 lead 2150) marks a device-authorization
  * request as an existing agent's proven return (a signature by its current key). The consent card
  * offers the plain "keep its access" from it, so a principal that could write it could pass a
- * stranger's takeover off as the agent coming back. services/device-return-proof.ts is its one
+ * stranger's takeover off as the agent coming back. services/sign-in/device-return-proof.ts is its one
  * writer. A new prefix: nothing wrote it through the memory API before this.
  *
  * `mcp.tasks.` (2026-10-26) is an MCP task: a tool call that answered with a handle, and the result
@@ -863,7 +863,7 @@ export function appMayWriteKey(
   if (isAppDataMapKey(key) && roles.includes('app')) return false;
   if (!roles.includes('app') && !delegatedOwnerWrite && !isMarketKey(key)) return true;
   // The owner can hand even these over, deliberately and per agent — see WRITE_RESERVED_SCOPE in
-  // services/write-target.ts for why that grant is NOT part of the '*' bundle.
+  // services/record/write-target.ts for why that grant is NOT part of the '*' bundle.
   if (reservedAllowed) return true;
   return !isReservedServerKey(key);
 }

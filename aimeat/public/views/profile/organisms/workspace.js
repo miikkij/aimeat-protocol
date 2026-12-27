@@ -454,7 +454,7 @@ export function Workspace({ org, wsId, showToast, onBack, onBackToList, initialS
     const id = (String(page.id || '').trim() || `doc-${Date.now().toString(36)}`).replace(/[^a-zA-Z0-9_-]/g, '-');
     setBusy(true);
     try {
-      // An HTML page goes through the drafts route, which checks it and writes its text (src/services/html-page.ts).
+      // An HTML page goes through the drafts route, which checks it and writes its text (src/services/page/html-page.ts).
       // A ticked "An AI made this" is saved as the page's provenance (js/page-authorship.js).
       const aiProvenance = aiDeclarationFor(page);
       const r = typeof page.html === 'string'

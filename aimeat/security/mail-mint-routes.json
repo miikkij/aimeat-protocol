@@ -9,17 +9,17 @@
       "two-step": "QUESTION — not yet read"
     },
     "POST /v1/agents/device-authorize": {
-      "two-step": "ANSWER — An agent starts its device authorization here, and the person approves it in a signed-in session; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts)."
+      "two-step": "ANSWER — An agent starts its device authorization here, and the person approves it in a signed-in session; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in/sign-in-policy.ts)."
     },
     "POST /v1/agents/v2/token": {
-      "two-step": "ANSWER — An agent signs its own key assertion here; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts)."
+      "two-step": "ANSWER — An agent signs its own key assertion here; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in/sign-in-policy.ts)."
     },
     "POST /v1/agents/verify": {
       "two-step": "QUESTION — not yet read",
       "limiter": "QUESTION — not yet read"
     },
     "POST /v1/app-grants/token": {
-      "two-step": "ANSWER — A hosted app exchanges an authorization code or a refresh token that the person's own approval produced; the app is not a person, and the two-step policy covers a person's sign-in (services/sign-in-policy.ts).",
+      "two-step": "ANSWER — A hosted app exchanges an authorization code or a refresh token that the person's own approval produced; the app is not a person, and the two-step policy covers a person's sign-in (services/sign-in/sign-in-policy.ts).",
       "limiter": "QUESTION — not yet read"
     },
     "POST /v1/apps/:owner/:filename/membership/guest/complete": {
@@ -39,7 +39,7 @@
       "limiter": "QUESTION — not yet read"
     },
     "POST /v1/auth/token": {
-      "two-step": "ANSWER — An agent signs in here with its own key, and an owner name gets 410 since the owner-key sign-in was removed; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts)."
+      "two-step": "ANSWER — An agent signs in here with its own key, and an owner name gets 410 since the owner-key sign-in was removed; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in/sign-in-policy.ts)."
     },
     "POST /v1/auth/token/exchange": {
       "two-step": "QUESTION — not yet read"
@@ -57,7 +57,7 @@
       "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
     },
     "POST /v1/ghii/login/saml/:id/finalize": {
-      "two-step": "ANSWER — A sign-in through the organisation's identity provider satisfies the two-step policy with the provider's own MFA (services/sign-in-policy.ts), so the route asks nothing more."
+      "two-step": "ANSWER — A sign-in through the organisation's identity provider satisfies the two-step policy with the provider's own MFA (services/sign-in/sign-in-policy.ts), so the route asks nothing more."
     },
     "POST /v1/ghii/magic-link": {
       "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover; the link is opened at POST /v1/ghii/magic-link/open, which asks it."

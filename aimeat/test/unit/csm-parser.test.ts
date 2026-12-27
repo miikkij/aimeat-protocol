@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCsm, validateCsm, csmToJsonSchema } from '../../src/services/csm-parser.js';
+import { parseCsm, validateCsm, csmToJsonSchema } from '../../src/services/csm/csm-parser.js';
 
 const MINIMAL_CSM = `
 csm: "1.0"

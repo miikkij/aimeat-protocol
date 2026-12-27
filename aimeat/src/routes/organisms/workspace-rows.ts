@@ -30,7 +30,7 @@
  *     on the row delete's two words, and `revisions_kept` in the append answer: a replacement by
  *     another writer family keeps the old content (secaudit 2026-10, v80; developer ruling 2026-10-22).
  *   v1.4.0 — 2026-10-13 — The row caller carries the session's scopes, which the fenced-space rule
- *     reads through the access rule (services/fenced-space.ts, ruled 2026-10-13).
+ *     reads through the access rule (services/place/fenced-space.ts, ruled 2026-10-13).
  *   v1.3.0 — 2026-10-02 — The two DELETE routes need memory:purge beside organism:write: a removed
  *     row has no version history to come back from (Jouni, 2026-10-02).
  *   v1.2.0 — 2026-09-29 — Reading rows passes the caller's classification reader (TARGET-082).

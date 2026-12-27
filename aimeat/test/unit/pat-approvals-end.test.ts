@@ -22,7 +22,7 @@ import type { AddressInfo } from 'node:net';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { revokePatAndChildren } from '../../src/services/access-token.js';
+import { revokePatAndChildren } from '../../src/services/owner/access-token.js';
 import { hashToken } from '../../src/services/owner/session.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';

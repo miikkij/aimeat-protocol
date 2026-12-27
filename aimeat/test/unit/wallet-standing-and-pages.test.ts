@@ -16,7 +16,7 @@ import type { AddressInfo } from 'node:net';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { holdEscrow } from '../../src/services/morsel.js';
+import { holdEscrow } from '../../src/services/morsel/morsel.js';
 import { walletStanding } from '../../src/services/wallet/wallet-standing.js';
 import { createWalletTabService } from '../../src/services/db/wallet-tab-db-service.js';
 import { walletRouter } from '../../src/routes/wallet.js';

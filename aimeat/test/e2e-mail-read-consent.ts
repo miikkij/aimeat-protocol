@@ -39,7 +39,7 @@
  *     run's count of agents (test 1), no second notice (test 2), and the agent's own refusal at the
  *     read door (test 6b) (secaudit 2026-09, A5-1).
  *   v1.1.0 — 2026-09-26 — The marker is read under system@<node>, key migrations.mail-read-consent,
- *     where services/mail-read-consent.ts now records it beside the operator:admin migration.
+ *     where services/connections/mail-read-consent.ts now records it beside the operator:admin migration.
  *   v1.0.0 — 2026-09-25 — Initial.
  */
 import * as ed from '@noble/ed25519';
@@ -231,9 +231,9 @@ let agentButton: { method: string; endpoint: string } | null = null;
 let migrate: ((s: Storage, c: AimeatConfig) => Promise<{ ran: boolean; owners: number; grants: number; agents?: number }>) | null = null;
 
 await test('1. Run over the grants the node already holds, it tells each owner with a readable mailbox once, naming the apps that may publish', async () => {
-    const mod = await import('../src/services/mail-read-consent.js').catch(() => null) as any;
+    const mod = await import('../src/services/connections/mail-read-consent.js').catch(() => null) as any;
     migrate = mod?.migrateMailReadConsent ?? null;
-    assert(typeof migrate === 'function', 'this node has no mail read migration (services/mail-read-consent.ts)');
+    assert(typeof migrate === 'function', 'this node has no mail read migration (services/connections/mail-read-consent.ts)');
     await storage.deleteMemory(MARKER_NS, MARKER_KEY);
     const out = await migrate!(storage, nodeConfig());
     // A and C are told about their apps, D about one agent of its own (test 1b).

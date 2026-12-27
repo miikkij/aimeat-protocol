@@ -8,8 +8,8 @@
  *
  *   WHY A NODE SKILL. The path is the same on every node, and the AI that walks it is the person's
  *   own, connected over MCP. The handbook names this skill while the path is not walked
- *   (services/journey-state.ts journeyHandbookSection), so an AI that read only the handbook finds
- *   it. The stages and the record `journey.state` are defined in services/journey-state.ts; this
+ *   (services/situation/journey-state.ts journeyHandbookSection), so an AI that read only the handbook finds
+ *   it. The stages and the record `journey.state` are defined in services/situation/journey-state.ts; this
  *   text must agree with JOURNEY_STAGES, JOURNEY_ROADS and PROFILE_FIELDS there. The interview's
  *   questions are the same seven as the served welcome-mat prompt (services/welcome/mat-prompt.ts)
  *   and the home's profile task (public/views/home/journey-prompts.js TASKS.profile).
@@ -39,7 +39,7 @@
  *   v2.0.0 — 2026-10-03 — Stage 1 is the person's profile: an interview of seven plain questions whose
  *     answers go into `journey.state`, made into a one-page business card with a schema.org Person
  *     block and a "For AIs" section, published as their welcome page. Later offers are chosen from
- *     the answers. The model names come from services/model-recommendation.ts (Jouni, 2026-10-03).
+ *     the answers. The model names come from services/ai/model-recommendation.ts (Jouni, 2026-10-03).
  *   v1.3.0 — 2026-10-01 — The screen-only list with its links (data/screen-only.ts), the feature map
  *     (tier "features"), the package sheet and its agent proposals, and the Experience Center layer
  *     for each stage (guided journey P3, P4, P6).
@@ -49,7 +49,7 @@
  *   v1.0.0 — 2026-10-01 — Initial.
  */
 import { SCREEN_ONLY_MD } from './screen-only.js';
-import { MODEL_RECOMMENDATION as M } from '../services/model-recommendation.js';
+import { MODEL_RECOMMENDATION as M } from '../services/ai/model-recommendation.js';
 
 /** The shape of a BuiltinSkill, named here rather than imported so this file closes no import cycle
  *  with builtin-skills.ts, which imports it; the compiler checks the two agree where it is listed. */

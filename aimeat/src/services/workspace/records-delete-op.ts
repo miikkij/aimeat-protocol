@@ -43,7 +43,7 @@
  *     emitWorkspaceChange), so an open page of that workspace re-reads.
  *   v1.0.0 — 2026-10-16 — Moved from services/workspace-tool-ops.ts (max-file-lines), no behaviour change.
  */
-import { checkDeleteGuard } from '../write-guards.js';
+import { checkDeleteGuard } from '../place/write-guards.js';
 import { workflowSpaceRefusal, workflowKeyRefusal } from './operations/workflow-space.js';
 import { dropDeletedDocumentMarks } from './write.js';
 import { unfileDeletedDocument, refileRestoredDocument } from './member-changes.js';
@@ -116,7 +116,7 @@ export async function deleteRecordsBatchOp(
     }
 
     // A record space that names extensions takes a delete from a caller that is not a person only
-    // through one of them (services/fenced-space.ts). The family a caller owns includes the rows
+    // through one of them (services/place/fenced-space.ts). The family a caller owns includes the rows
     // under its owner's name (isSameOwner below), so an agent removed the published copy of a
     // record the app's tool had written.
     // The workspace asked is the one the keys lie in, read from the keys: a ws that carries the first

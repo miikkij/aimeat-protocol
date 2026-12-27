@@ -29,7 +29,7 @@ import { readerFor } from '../../src/services/classification/reader.js';
 import { setRegulatedSource, type RegulatedFact } from '../../src/services/classification/regulated-gate.js';
 import { addException } from '../../src/services/classification/exceptions.js';
 import { pendingClassificationAudit, resetClassificationAudit } from '../../src/services/classification/audit.js';
-import { protectValue } from '../../src/services/classification/pseudonymise.js';
+import { protectValue } from '../../src/services/classification/internal/pseudonymise.js';
 import { hiddenByLabelSources, storedFileShownTo, storedFilesShownTo } from '../../src/services/datapackage/source-labels.js';
 import { publishPackage, readAllRows } from '../../src/services/datapackage/store.js';
 import { loadConfig } from '../../src/config.js';

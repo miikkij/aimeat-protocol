@@ -28,7 +28,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { CLAIM_MS, claimedBefore, InvitationUse, isAbandonedClaim, isLiveClaim } from '../../src/services/invitation/use.js';
 import { cancelEmailInvitation, INVITE_MAX_PENDING_PER_ORG, inviteEmailHash } from '../../src/services/invitations.js';
 import { createEmailInvitation } from '../../src/services/invitation/email.js';
-import { createRegistrationInvitation } from '../../src/services/invitations-agent-door.js';
+import { createRegistrationInvitation } from '../../src/services/invitation/invitations-agent-door.js';
 import { claim } from '../../src/routes/registration-invites.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 

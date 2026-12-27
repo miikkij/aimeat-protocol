@@ -29,7 +29,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { PublicPage } from '../data/public-pages.js';
 import { canonicalPageUrl, mirroredPages, sitemapPages } from '../data/public-pages.js';
-import { sendMarkdown } from '../services/markdown-negotiation.js';
+import { sendMarkdown } from '../services/node-docs/markdown-negotiation.js';
 import { apexOnly } from './agent-docs.js';
 
 /** `/v1/portal` → `/v1/portal.md`; the root is `/index.md`, since `/.md` is not a path. */

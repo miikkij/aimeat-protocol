@@ -24,7 +24,7 @@
  *     newer and to every peer from 4.8.0 (decision 2026-12-13, P5).
  *   2026-11-05 -- The requesting node and its signature are verified by the 'federation-peer' credential strategy after the input checks, in the same order with the same refusals (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
  *   2026-11-04 -- The single use of a signed verify request is spent in the node's storage (signedMessageRefusalOnNode), so another process refuses a replay too (codebase analysis 2026-11-03, HA stage 2).
- *   v1.6.0 -- 2026-11-02 -- The sign-in policy (services/sign-in-policy.ts): with password sign-in off
+ *   v1.6.0 -- 2026-11-02 -- The sign-in policy (services/sign-in/sign-in-policy.ts): with password sign-in off
  *     the verify answers 403 PASSWORD_SIGN_IN_OFF before the consent or the password is read; under
  *     `operators` a non-operator gets the same answer after the password. A covered account with no
  *     TOTP gets 403 TWO_STEP_SETUP_REQUIRED instead of an attestation (IT review).

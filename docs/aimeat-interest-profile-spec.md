@@ -267,7 +267,7 @@ An array of language codes the user speaks or understands, using ISO 639-1 codes
 
 ## 4. Schema Enforcement
 
-Profile schemas are enforced through the Schema Locking system. At server startup, the `seedProfileSchemas()` function in `src/services/profile-schemas.ts` registers one schema per profile field.
+Profile schemas are enforced through the Schema Locking system. At server startup, the `seedProfileSchemas()` function in `src/services/schema-lock/profile-schemas.ts` registers one schema per profile field.
 
 ### 4.1 Seeding Process
 
@@ -574,7 +574,7 @@ An AIMEAT interest profile maps to `schema:Person`. When the Directory Service b
 
 ### 8.3 Composite semantic annotation
 
-When the Directory Service indexes a person, it builds the annotation that each directory search result carries in its `semantic` field. The function is `buildDirectorySemantic()` in `src/services/directory.ts`. It uses two of the mappings above: `interests` as `schema:knowsAbout`, and the location's `city`, `area` and `country` as a postal address under `schema:homeLocation`:
+When the Directory Service indexes a person, it builds the annotation that each directory search result carries in its `semantic` field. The function is `buildDirectorySemantic()` in `src/services/catalogue/directory.ts`. It uses two of the mappings above: `interests` as `schema:knowsAbout`, and the location's `city`, `area` and `country` as a postal address under `schema:homeLocation`:
 
 ```json
 {

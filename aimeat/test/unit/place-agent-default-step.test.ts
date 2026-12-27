@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The step that gives a store place's default to the agents that exist
- *   (givePlaceDefaultToEveryAgent, src/services/place-agent-scopes.ts; codebase analysis 2026-11-03,
+ *   (givePlaceDefaultToEveryAgent, src/services/agent/place-agent-scopes.ts; codebase analysis 2026-11-03,
  *   decision 8b of 2026-11-05), on a real SQLite store:
  *   - off a store place it writes nothing at all: no record, no agent row changed;
  *   - on a store place every agent gets the place's words added to what it held, `*` gains nothing,
@@ -24,7 +24,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { givePlaceDefaultToEveryAgent, applyPlaceDefault, placeAgentScopes } from '../../src/services/place-agent-scopes.js';
+import { givePlaceDefaultToEveryAgent, applyPlaceDefault, placeAgentScopes } from '../../src/services/agent/place-agent-scopes.js';
 
 const NODE_ID = 'place-node';
 const sold = { nodeId: NODE_ID, siteLinks: { purchasePlan: 'Solo' }, maxAgentScopes: ['*'] } as unknown as AimeatConfig;

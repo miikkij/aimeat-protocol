@@ -45,7 +45,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { ResolvedStepSignals, WorkflowRun, WorkflowStep } from '../../../models/workflow-schemas.js';
 import type { WorkflowLoop } from '../../../models/workflow-loop.js';
 import { catalogModels } from '../../ai/catalog/store.js';
-import { priceUsd } from '../../llm-pricing.js';
+import { priceUsd } from '../../ai/llm-pricing.js';
 import { resolveModelFor } from '../../ai/model-defaults.js';
 import { modelsLocked } from '../../ai/node-model-rules.js';
 import { capUsd, pastCallUsd } from '../run-cost.js';

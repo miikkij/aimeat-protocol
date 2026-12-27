@@ -29,7 +29,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaPublicKeyProblem, mlDsaSign, mlDsaVerify, ML_DSA_65 } from '../../src/auth/node-pq-key.js';
-import { createDidDocumentService } from '../../src/services/did-document.js';
+import { createDidDocumentService } from '../../src/services/credentials/did-document.js';
 import { dataspaceDidDocument } from '../../src/services/dataspace/identity.js';
 import { wellknownRouter } from '../../src/routes/wellknown.js';
 import { loadConfig } from '../../src/config.js';

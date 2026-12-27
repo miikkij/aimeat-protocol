@@ -7,7 +7,7 @@
  *   decided approvals (table pending_approvals; a team's approval gate files `team:` actions there),
  *   an organism's decision log and its archive (services/workspace/operations/decision-archive.ts), the answers
  *   given to workflow questions (the run logs, workflow-answers.ts), and the approval acts in the action
- *   trail (services/place-trail.ts over usage_calls).
+ *   trail (services/activity/place-trail.ts over usage_calls).
  *
  *   THREE REACHES.
  *   - own: what one account decided. Its AI decision reviews, the workflow questions it or its agents
@@ -50,7 +50,7 @@ import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
 import { isTeamGateAction } from '../../team/action-gate.js';
 import { decisionRowsMarkedSince, gateWroteDecision, readDecisionArchive, type ArchivedDecision } from '../../workspace/operations/decision-archive.js';
 import { DEF_LIST_PREFIX } from '../../workflow/store.js';
-import { readTrail } from '../../place-trail.js';
+import { readTrail } from '../../activity/place-trail.js';
 import { holderAnswerRows, teamAnswerRows } from './workflow-answers.js';
 import { inSpan, isApprovalAct, kindOfIdentity, ofAccount, readDecisionSummary, type ApprovalRow, type ApprovalSource, type Span } from './rows.js';
 

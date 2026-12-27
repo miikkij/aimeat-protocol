@@ -138,7 +138,7 @@ export async function setupOperator(
 ): Promise<RegisteredOwner> {
     const password = opts.password ?? OWNER_PASSWORD;
     // A node whose base URL is not loopback asks the first operator for the one-time setup code from
-    // its start log (services/setup-code.ts); a suite starting such a node passes it here.
+    // its start log (services/node/setup-code.ts); a suite starting such a node passes it here.
     const send = () => fetch(`${base}/v1/admin/setup/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },

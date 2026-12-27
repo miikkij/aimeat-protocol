@@ -116,7 +116,7 @@ import type pg from 'pg';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, WorkRecord } from '../../src/storage/interface.js';
 import { runMigrations } from '../../src/storage/providers/postgres-kysely/migrate.js';
-import { spendAssertionIdentity } from '../../src/services/assertion-spend.js';
+import { spendAssertionIdentity } from '../../src/services/request/assertion-spend.js';
 import { parseRecordedTime } from '../../src/utils/recorded-time.js';
 import type { AimeatConfig } from '../../src/config.js';
 
@@ -1693,7 +1693,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     // every name is decided, and closes with the last one.
     it('the names the move left open one incident with their bindings, and each decision acts on the rows', async () => {
         const erasedRe = /^erased:[0-9a-f]{24}$/;
-        const { openHeldNamesIncident, resolveHeldName } = await import('../../src/services/held-account-names.js');
+        const { openHeldNamesIncident, resolveHeldName } = await import('../../src/services/account-name/held-account-names.js');
         const { findSecurityIncident, resolveSecurityIncident, deleteSecurityIncident } = await import('../../src/services/security-incident.js');
         for (const { name, storage } of provs) {
             const node = 'aimeat-conformance-001';
@@ -1800,7 +1800,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     // holder's" deletes them as the start step deletes a deleted account's.
     it('the start step settles what deleted accounts installed, holds what is older than a name\'s account, and each decision acts on it', async () => {
         const erasedRe = /^erased:[0-9a-f]{24}$/;
-        const { settleInstallsAtStart, openHeldNamesIncident, resolveHeldName } = await import('../../src/services/held-account-names.js');
+        const { settleInstallsAtStart, openHeldNamesIncident, resolveHeldName } = await import('../../src/services/account-name/held-account-names.js');
         const { findSecurityIncident } = await import('../../src/services/security-incident.js');
         for (const { name, storage } of provs) {
             const node = 'aimeat-conformance-001';
@@ -1911,7 +1911,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     // incident on its own; newer ones are the holder's, and nothing is held for sessions. "It belongs
     // to the current holder" keeps them; "it was a previous holder's" deletes them.
     it('the start step for credentials settles what deleted accounts were issued, holds what is older than a name\'s account, and each decision acts on it', async () => {
-        const { settleCredentialsAtStart, openHeldNamesIncident, resolveHeldName } = await import('../../src/services/held-account-names.js');
+        const { settleCredentialsAtStart, openHeldNamesIncident, resolveHeldName } = await import('../../src/services/account-name/held-account-names.js');
         const { findSecurityIncident } = await import('../../src/services/security-incident.js');
         for (const { name, storage } of provs) {
             const node = 'aimeat-conformance-001';
@@ -2185,7 +2185,7 @@ describe('storage providers agree on what they do, not just on their signatures'
             const keys = { p256dh: 'conf-p256dh', auth: 'conf-auth' };
 
             // A second device joins the first. Keyed on ownerName alone (before H-8) this replaced it.
-            // lastUsedAt null, because that is what subscribing writes: services/push.ts stamps it
+            // lastUsedAt null, because that is what subscribing writes: services/notifications/push.ts stamps it
             // only on a successful send.
             await storage.createPushSubscription({ ownerName: owner, endpoint: phone, keys, createdAt: now, lastUsedAt: null });
             const both = (await storage.listPushSubscriptionsByOwner(owner)).map(s => s.endpoint).sort();
@@ -2401,7 +2401,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     }, 60_000);
 
     it('one assertion sent by eight requests at once is spent by exactly one, on every provider', async () => {
-        // A signed assertion is worth one call (services/assertion-spend.ts), and requests carrying
+        // A signed assertion is worth one call (services/request/assertion-spend.ts), and requests carrying
         // the same one can arrive together. The spend is one statement on each provider, an insert
         // that does nothing when the key is already there, so exactly one of them is told it spent
         // it (secaudit 2026-09, N5).

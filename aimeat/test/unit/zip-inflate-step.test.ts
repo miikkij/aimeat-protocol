@@ -33,7 +33,7 @@ vi.mock('node:zlib', async (importOriginal) => {
 });
 
 const { openEntryStream, INFLATE_STEP } = await import('../../src/services/compression/inflate-step.js');
-const { safeUnzip, ZipSecurityError } = await import('../../src/services/safe-zip.js');
+const { safeUnzip, ZipSecurityError } = await import('../../src/services/compression/safe-zip.js');
 const { parseZip, ZipValidationError, RATIO_FLOOR_BYTES } = await import('../../src/services/packages/compose/package-zip.js');
 const { parseExtensionZip } = await import('../../src/services/upload/zip.js');
 const { markArchive } = await import('../../src/services/provenance-embed/internal/archive.js');

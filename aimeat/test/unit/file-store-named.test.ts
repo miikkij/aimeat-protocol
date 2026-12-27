@@ -11,7 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { BlobStore } from '../../src/storage/blob/blob-types.js';
 import type { Storage } from '../../src/storage/interface.js';
 
-vi.mock('../../src/services/push.js', () => ({}));
+vi.mock('../../src/services/notifications/push.js', () => ({}));
 
 const { choiceIdOf } = await import('../../src/services/file-store/file-store-resolver.js');
 const { placeKey, prefixesOverlap, storeNameProblem } = await import('../../src/services/file-store/store-target.js');

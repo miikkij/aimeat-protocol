@@ -5,7 +5,7 @@
  * @description How the value signals' day counts go stale: day rows older than VALUE_DAY_WINDOW_DAYS
  *   become week rows (the Monday of their week), so the daily grain is a bounded window and a
  *   comparison with the same weeks a year earlier still has its numbers. Run nightly by the core job
- *   value-fold (services/job-seeding.ts).
+ *   value-fold (services/core-jobs/job-seeding.ts).
  * @structure VALUE_DAY_WINDOW_DAYS · valueFoldCutoff · runValueFold
  * @version-history
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 1).

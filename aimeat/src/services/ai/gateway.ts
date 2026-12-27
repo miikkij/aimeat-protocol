@@ -15,7 +15,7 @@
  *   prompt to a third party the node never chose. assertModelInstance() refuses at run time, and
  *   `pnpm check:ai-disclosure` refuses a string literal at build time.
  *
- *   WHAT IS KEPT FROM THE TRANSPORT IT REPLACES (services/openrouter.ts complete(), removed here):
+ *   WHAT IS KEPT FROM THE TRANSPORT IT REPLACES (services/ai/openrouter.ts complete(), removed here):
  *   an empty answer is asked again (`retries`, default 2) and then fails naming the finish reason;
  *   OpenRouter's `reasoning` parameter reaches the provider exactly as given; the provider's own
  *   finish reason and reported cost come back; a caller's cancel signal is combined with a 30-minute
@@ -69,8 +69,8 @@ import type { AimeatTranscriptionOptions, AimeatTranscriptionModel } from './int
 import type { OpenAiChatBody } from './internal/adapters/openai-chat.js';
 import type {
   CompletionReasoning, ImageGenerationResult, TranscriptionAudio, TranscriptionResult,
-} from '../openrouter.js';
-import { sniffImage, GUIDED_MASK_SENTENCE } from '../openrouter.js';
+} from './openrouter.js';
+import { sniffImage, GUIDED_MASK_SENTENCE } from './openrouter.js';
 
 /** How long one attempt may take. The same ceiling the transport had. */
 const TIMEOUT_MS = 1_800_000;
@@ -387,7 +387,7 @@ export async function image(req: ImageRequest): Promise<ImageGenerationResult & 
       model,
       prompt: references.length === 0 ? req.prompt
         // xAI's package drops a mask with a warning, so it goes as a last reference, like OpenRouter's
-        // (whose transport does the same in services/openrouter.ts).
+        // (whose transport does the same in services/ai/openrouter.ts).
         : maskMode === 'guided' && req.target.type === 'xai' && mask
           ? { text: `${req.prompt}\n\n${GUIDED_MASK_SENTENCE}`, images: [...references, mask].map(p => new Uint8Array(p.data)) }
           : { text: req.prompt, images: references.map(p => new Uint8Array(p.data)), ...(mask ? { mask: new Uint8Array(mask.data) } : {}) },
@@ -402,7 +402,7 @@ export async function image(req: ImageRequest): Promise<ImageGenerationResult & 
   }
   const meta = (r.providerMetadata?.aimeat?.images as unknown as AimeatImageMetadata[] | undefined)?.[0];
   const data = Buffer.from(r.image.uint8Array);
-  // The pixel size from the file's header, whichever adapter made it (services/openrouter.ts sniffImage).
+  // The pixel size from the file's header, whichever adapter made it (services/ai/openrouter.ts sniffImage).
   const sniffed = sniffImage(data);
   return {
     data,

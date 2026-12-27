@@ -6,7 +6,7 @@
  *
  *   WHY THIS FILE COMPARES TWO COPIES. The served aimeat-validate library checks formats in the
  *   browser (src/static/sdk-libs/validate/formats.js) and the node checks the same formats in its
- *   schema locks (src/services/input-formats.ts). The node cannot import the served file, so it
+ *   schema locks (src/services/schema-lock/input-formats.ts). The node cannot import the served file, so it
  *   carries a copy. A value the browser accepts and the node refuses is a form that says "right"
  *   and a save that fails, so every value below must get the same verdict from both.
  *
@@ -18,7 +18,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { FORMAT_TESTS } from '../../src/static/sdk-libs/validate/formats.js';
-import { INPUT_FORMATS } from '../../src/services/input-formats.js';
+import { INPUT_FORMATS } from '../../src/services/schema-lock/input-formats.js';
 import { validateValueAgainstSchema, validateSchemaItself } from '../../src/services/schema-validator.js';
 
 /** name → [value, the verdict both copies must give]. */

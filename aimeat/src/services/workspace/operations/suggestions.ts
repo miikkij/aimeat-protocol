@@ -51,7 +51,7 @@
  *     (attachedAsParticipant takes the membership).
  *   2026-10-13 — Approving a suggestion hands the approver's session (its scopes included) to the
  *     organism namespace rule and to applySpaces, which compares the manifest before and after with
- *     the fenced-space rule before it writes (services/fenced-space.ts, ruled 2026-10-13).
+ *     the fenced-space rule before it writes (services/place/fenced-space.ts, ruled 2026-10-13).
  *   2026-09-28 — An agent listed by an organism that admits only listed agents is a member's agent here, not an attached participant.
  *   v1.0.0 — 2026-09-25 — Initial: the member change doors (workspace actions for plain members).
  */
@@ -59,7 +59,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { PendingApprovalRecord } from '../../../storage/interface.js';
 import { createOrganismGate } from './gate.js';
 import { takeDecision } from '../../place/approval-decision.js';
-import { expireOverdueApprovals, expireApproval, isOverdue } from '../../gate-expiry.js';
+import { expireOverdueApprovals, expireApproval, isOverdue } from '../gate-expiry.js';
 import { checkOrganismNamespaceAccess } from '../../place/namespace-access.js';
 import { canReadWorkspace } from '../../place/access.js';
 import { findWorkspaceRegistration } from '../../place/meta-read.js';
@@ -419,7 +419,7 @@ export async function decideSuggestion(
         : `organism.${orgId}.w.${ws}.meta.manifest`;
     // `keepsFences`: this asks whether the approver's session may write the record at all. What an
     // approval writes into a manifest is a union that joins spaces and changes none, and applySpaces
-    // compares the manifest itself before it writes (services/fenced-space.ts). Without the marker
+    // compares the manifest itself before it writes (services/place/fenced-space.ts). Without the marker
     // the rule would read this check as the removal of every fence and refuse an agent's approval
     // in any workspace that holds a fenced space.
     const gate = await checkOrganismNamespaceAccess({ storage, config },

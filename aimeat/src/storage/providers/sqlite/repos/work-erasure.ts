@@ -60,7 +60,7 @@ export type PayerResolver = (identity: string, writtenAt: string) => string | nu
  *
  *   - OPEN WORK (OPEN_WORK_STATUSES) is cancelled, and what was held for it goes back to whoever
  *     asked, with an `escrow_return` line in their ledger, the line a rejection writes: the requester
- *     was charged when they asked (services/morsel.ts holdEscrow). The one exception is a requester
+ *     was charged when they asked (services/morsel/morsel.ts holdEscrow). The one exception is a requester
  *     whose account is being erased: those morsels were its own and go with the account, and the
  *     provider sees the request cancelled. Work another server asked for holds nothing here: the row
  *     names a person of that server, whose own server holds the escrow, so no balance here moves (the

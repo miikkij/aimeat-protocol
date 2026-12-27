@@ -241,7 +241,7 @@ export const ProfileClearBody = z.looseObject({
 
 /**
  * POST /v1/setup/settings: the server settings the setup wizard saves before the first account.
- * Bounded and typed here; services/setup-env.ts parseSetupNodeSettings then holds each value to what
+ * Bounded and typed here; services/node/setup-env.ts parseSetupNodeSettings then holds each value to what
  * the node takes and refuses a quote or a line break, which would add a line to .env.
  */
 export const SetupSettingsBody = z.looseObject({

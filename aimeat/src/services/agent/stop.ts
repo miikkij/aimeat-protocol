@@ -79,7 +79,7 @@ import { knownAgent } from '../known/agent.js';
 import { decideTaskStart, autoStartEvent, TASK_MOVES_FROM } from './task-rules.js';
 import { readAgentDmInbox } from './dm-reads.js';
 import { emitDmInbound } from '../message/dm-inbound.js';
-import { recordTaskStarted } from '../activity-recorder.js';
+import { recordTaskStarted } from '../activity/activity-recorder.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
 import { isStopped, ownStopped, stopIsOwners, stopStateNow } from './stop-rules.js';

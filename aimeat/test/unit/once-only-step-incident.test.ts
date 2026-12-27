@@ -26,10 +26,10 @@ import { settleNamesLeftOnce, NAMES_LEFT_KEY } from '../../src/services/owner/na
 import { settleRowsLeftOnce, ROWS_LEFT_KEY } from '../../src/services/owner/rows-left-once.js';
 import { moveErasedLockHoldersOnce, ERASED_LOCK_HOLDERS_KEY } from '../../src/services/csm/erased-lock-holders.js';
 import { clearErasedGroupMembersOnce, ERASED_GROUP_MEMBERS_KEY } from '../../src/services/conversation/erased-members.js';
-import { reportAnonymousPrincipalRecordsOnce, ANONYMOUS_PRINCIPAL_RECORDS_KEY } from '../../src/services/anonymous-principal-records.js';
+import { reportAnonymousPrincipalRecordsOnce, ANONYMOUS_PRINCIPAL_RECORDS_KEY } from '../../src/services/incident/anonymous-principal-records.js';
 import { reportStrayAgentFacesOnce, STRAY_AGENT_FACES_KEY } from '../../src/services/app/stray-agent-faces.js';
 import { assignAppIdsOnce, APP_ID_MIGRATION_KEY } from '../../src/services/app-space/id-migration.js';
-import { reportErasureLeftoverSchedulesOnce, ERASURE_LEFTOVER_SCHEDULES_KEY } from '../../src/services/erasure-leftover-schedules.js';
+import { reportErasureLeftoverSchedulesOnce, ERASURE_LEFTOVER_SCHEDULES_KEY } from '../../src/services/incident/erasure-leftover-schedules.js';
 import { flagOrphanPeerApprovalsOnce, FEDERATION_ORPHAN_APPROVALS_KEY } from '../../src/services/federation/orphan-approvals.js';
 import { EXTERNAL_GAII } from '../../src/services/account/external.js';
 import { EXTERNAL_OPEN_KEY, reportOpenExternalsOnce } from '../../src/services/account/external-open-once.js';

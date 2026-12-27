@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A consent whose recipient is `*` reaches the anonymous reader, so it meets the same
- *   gate a raise to public meets (services/publish-gate.ts).
+ *   gate a raise to public meets (services/publishing/publish-gate.ts).
  *
  *   WHY THIS SUITE EXISTS. grantConsent checked `consent:manage` and nothing else. That word is
  *   inside every wildcard scope, while `publish:public` is deliberately outside all of them, so an

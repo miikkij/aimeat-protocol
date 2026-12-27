@@ -44,7 +44,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { tokenIdOf, type VerifiedToken } from '../../auth/jwt.js';
 import { isStopped } from '../agent/stop-rules.js';
-import { REGISTRY_RESYNC_MS } from '../bus-relay.js';
+import { REGISTRY_RESYNC_MS } from '../process/bus-relay.js';
 import { logger } from '../../utils/logger.js';
 
 /** How often a process checks the identities it holds: the registries' bound. */

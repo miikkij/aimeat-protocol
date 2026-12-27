@@ -169,7 +169,7 @@ export async function moveErasedLockHoldersOnce(
 }
 
 /**
- * The offered action of one entry (services/incident-entries.ts EntryActor): the lock was a previous
+ * The offered action of one entry (services/incident/incident-entries.ts EntryActor): the lock was a previous
  * holder's, so it takes the pseudonym the incident drew for that name. Nothing changes when the lock
  * is gone or has another holder since the incident was opened.
  */

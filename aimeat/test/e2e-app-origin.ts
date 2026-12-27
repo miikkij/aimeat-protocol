@@ -684,7 +684,7 @@ async function main() {
         // ORIGIN and nothing else. The apex answered with the MCP endpoint's identifier there, §3.3
         // entitles a conformant client to reject metadata naming a resource it is not talking to,
         // and isitagentready rejected production for exactly that. Fixed in 0356d9cc1
-        // (services/protected-resource.ts v1.1.0); this suite was outside the guard tier at the time
+        // (services/subdomain/protected-resource.ts v1.1.0); this suite was outside the guard tier at the time
         // and so did not block it. A test named "unchanged" is a golden value, and a golden value is
         // only as good as the day it was taken.
         await test('the apex bare well-known names the APEX ORIGIN (RFC 9728 §3.1)', async () => {

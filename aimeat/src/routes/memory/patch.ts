@@ -65,7 +65,7 @@
  *   2026-10-16 — PATCH refuses a merge that changes an agent's live crew definition's browser site list
  *     unless the owner writes it in person (403 OWNER_APPROVES_SITES; QA audit F07b-02).
  *   v1.5.5 — 2026-10-12 — PATCH refuses a merged app tool manifest or offers document carrying the old
- *     morsel price with 400 MORSEL_PRICE_REMOVED from 4.0.0 (services/legacy-pacing-write.ts).
+ *     morsel price with 400 MORSEL_PRICE_REMOVED from 4.0.0 (services/morsel/legacy-pacing-write.ts).
  *   v1.5.4 — 2026-10-11 — An `agents.` key that carries an identity where the agent's name belongs
  *     is refused with 400 AGENT_KEY_NOT_A_NAME (utils/agent-key-address.ts).
  *   v1.5.3 — 2026-10-11 — The `memory` change goes to the owner's streams when the record is one
@@ -75,7 +75,7 @@
  *     its owner's records was never stamped as model-written (aiprov E5).
  *   v1.5.1 — 2026-10-08 — The stamp states the merged value's medium (text or data).
  *   v1.5.0 — 2026-09-29 — The merged value is scheduled for write-time classification
- *     (services/classify-on-write.ts, TARGET-082 V3).
+ *     (services/classification/classify-on-write.ts, TARGET-082 V3).
  *   v1.4.0 — 2026-09-29 — The answer echoes the value through presentMemory (TARGET-082).
  *   v1.3.1 — 2026-09-26 — The provenance record a merge stamps is stored only once its swap lands
  *     (secaudit 2026-09, N2). It was stored on every attempt, so each attempt that lost the swap left

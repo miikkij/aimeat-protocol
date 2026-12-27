@@ -76,7 +76,7 @@ import type { ExtensionCtx } from './ctx-contract.js';
 import { getNodeCryptoKeys } from '../../auth/jwt.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { principalKindOf, usageActorOfRoles } from '../caller-facts.js';
-import { resolveGatedApp } from '../members-only.js';
+import { resolveGatedApp } from '../extension-access/members-only.js';
 
 /** The request header the claim travels in. Header names are case-insensitive; this is the spelling sent. */
 export const CALLER_HEADER = 'AIMEAT-Caller';
@@ -186,7 +186,7 @@ export function callerClaims(config: Pick<AimeatConfig, 'baseUrl' | 'nodeId'>, i
  * plain config field an account holder may change after the install, and the node signs the claim,
  * so a value naming another owner's app would have the node vouch that a call came from that owner's
  * app (F-8d64e784ae). The owner half is asked as every runtime reader of the gated app asks it
- * (services/members-only.ts resolveGatedApp). A bare file name with no owner half names no other
+ * (services/extension-access/members-only.ts resolveGatedApp). A bare file name with no owner half names no other
  * owner and is kept as written.
  */
 export function claimedAppOf(

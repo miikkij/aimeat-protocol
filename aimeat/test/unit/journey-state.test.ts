@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     deriveJourney, parseJourneyRecord, journeyHandbookSection, isWorker, isOwnWorker, isOutsideMcpAgent, JOURNEY_STAGES, type JourneySignals,
-} from '../../src/services/journey-state.js';
+} from '../../src/services/situation/journey-state.js';
 
 const nothing: JourneySignals = {
     connected: false, ownKey: false, firstResult: false, organisms: 0, sharedWithSomeone: false, apps: 0, workers: 0, workersRun: 0,

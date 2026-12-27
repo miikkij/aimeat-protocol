@@ -28,7 +28,7 @@
  *   v1.1.0 — 2026-09-15 — 'yours' is described as it now behaves: an unchanged prompt follows updates.
  *   v1.0.0 — 2026-09-12 — Initial, with the System Prompts page in the poster face.
  */
-import { PROMPT_SEEDS } from '../prompt-defaults.js';
+import { PROMPT_SEEDS } from '../prompt-defaults/prompt-defaults.js';
 import type { SystemPromptRecord } from '../../storage/interface.js';
 
 /**

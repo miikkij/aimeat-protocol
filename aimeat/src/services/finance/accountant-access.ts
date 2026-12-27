@@ -168,7 +168,7 @@ async function untimedEntriesBefore(storage: Storage, clientGhii: string, listWr
 
 /**
  * Take an erased account off every client's accountant list. The grant was to that person, and the
- * name is released for reuse (services/name-bound-grants-erasure.ts). Answers how many lists changed.
+ * name is released for reuse (services/owner/internal/name-bound-grants-erasure.ts). Answers how many lists changed.
  */
 export async function removeAccountantEverywhere(storage: Storage, accountantGhii: string): Promise<number> {
   const { items } = await listAllMemoryPages(storage, { prefix: ACCOUNTANTS_KEY });

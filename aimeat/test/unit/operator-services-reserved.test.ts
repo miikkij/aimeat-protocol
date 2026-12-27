@@ -26,7 +26,7 @@ describe('the reserved agent names', () => {
         expect(RESERVED_AGENT_NAMES).toHaveProperty(CHAT_AGENT_NAME);
         for (const b of BASIC_AGENTS) expect(RESERVED_AGENT_NAMES, b.name).toHaveProperty(b.name);
         expect(source('src/routes/ghii/web-verify.ts')).toMatch(/buildGAII\('app'/);
-        expect(source('src/services/anonymous-principal-records.ts')).toMatch(/ANONYMOUS_AGENT_NAME = 'shared'/);
+        expect(source('src/services/incident/anonymous-principal-records.ts')).toMatch(/ANONYMOUS_AGENT_NAME = 'shared'/);
         expect(source('src/services/workflow/internal/engine-inspector.ts')).toMatch(/buildGAII\('workflow-inspector'/);
         expect(source('src/routes/access-tokens.ts')).toMatch(/buildGAII\(`apptester-/);
         for (const n of ['app', 'shared', 'workflow-inspector']) expect(RESERVED_AGENT_NAMES, n).toHaveProperty(n);

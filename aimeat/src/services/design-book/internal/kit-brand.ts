@@ -22,8 +22,8 @@
  * @version-history
  *   v1.0.0 — 2026-11-04 — Initial.
  */
-import { loadAtelierSheets, ratio, runMatrix, type Result } from '../../atelier-contrast.js';
-import { lightnessOf, withLightness } from '../../atelier-color.js';
+import { loadAtelierSheets, ratio, runMatrix, type Result } from '../../atelier/atelier-contrast.js';
+import { lightnessOf, withLightness } from '../../atelier/atelier-color.js';
 import { DesignBookError } from './errors.js';
 
 /** The tokens a brand colour sets, each a light/dark pair. */
