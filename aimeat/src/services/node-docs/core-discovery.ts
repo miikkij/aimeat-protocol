@@ -32,7 +32,7 @@
  *     Post-quantum profile is claimed, and `protocol_versions_accepted` lists 2026-11 (DISC-02).
  *   v1.1.3 — 2026-11-24 — FED-16 leaves CORE_OPEN_REQUIREMENTS: a sign-in check needs the peer's own permission (federation/auth-consent.ts).
  *   v1.1.2 — 2026-11-24 — DISC-03 leaves CORE_OPEN_REQUIREMENTS: the default issuer DID is the node's own address (vc-issuer.ts).
- *   v1.1.1 — 2026-11-15 — FED-06 leaves CORE_OPEN_REQUIREMENTS: a link invitation is used on the version that was read (link-invites.ts, since 2026-10-18).
+ *   v1.1.1 — 2026-11-15 — FED-06 leaves CORE_OPEN_REQUIREMENTS: a link invitation is used on the version that was read (federation/link-invites.ts, since 2026-10-18).
  *   v1.1.0 — 2026-10-16 — `profile_gaps`: the open requirements of each claimed profile, from CORE_OPEN_REQUIREMENTS (QA audit D3-06).
  *   v1.0.0 — 2026-10-12 — Initial (wish-core-2026-11-gaps-with-no-wish-consent-reach-local-discovery).
  */

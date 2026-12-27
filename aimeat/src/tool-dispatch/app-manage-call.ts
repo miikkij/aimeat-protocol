@@ -74,7 +74,7 @@
  */
 import type { AimeatClient, ApiResponse } from './api-client.js';
 import { checkAppManageInput, uiReadQuery } from '../tool-catalog/definitions/app-manage.js';
-import { htmlFilenameOf } from '../services/app/app-ref.js';
+import { htmlFilenameOf } from '../services/app-record/app-ref.js';
 import { withoutParked } from './app-answer-listing.js';
 
 type Input = Record<string, unknown>;

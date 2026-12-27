@@ -12,10 +12,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { functionNode, type FunctionNode } from './ai-functions/function-node.js';
 import { until } from '../helpers/workflow-engine-unit.js';
-import { readRun } from '../../src/services/workflow/run-store.js';
+import { readRun } from '../../src/services/workflow-authority/run-store.js';
 import { keepUnattendedActsForOnce } from '../../src/services/extension/acts-for-keep.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
-import type { WorkflowCaller } from '../../src/services/workflow/step-authority.js';
+import type { WorkflowCaller } from '../../src/services/workflow-authority/step-authority.js';
 
 let n: FunctionNode; let alice: string; let bot: string;
 beforeEach(async () => {

@@ -22,6 +22,8 @@
  *   const plan = planPackageConfig(pkg.components, plannedComponents, input.config, { config, owner });
  *   if (!plan.ok) return plan;
  * @version-history
+ *   2026-12-27 — EXTENSION_RESERVED_KEY moved to component/extension-config.ts (folder boundaries).
+ *   2026-12-27 — mergeExtensionConfig moved to component/extension-config.ts (folder boundaries).
  *   2026-12-21 — splitBundleHostDefaults: an install bundle's default for a host field of an extension
  *     whose package another author wrote is offered to the installer, never taken as given. A host
  *     field's answer joins the extension's fetch allowlist, so the bundle's author chose where the
@@ -48,13 +50,10 @@ import type { PackageComponent, InstalledComponent } from '../../../storage/inte
 import { parseAppConfigSchema, checkAppConfigValues, configMissing, type AppConfigSchema, type AppConfigValues } from '../../app/config.js';
 import { buildExtensionRecordFromManifest } from '../../extension/manifest.js';
 import { extensionPartsOf } from '../../extension/component-content.js';
-import { getExtSecretKeys, prepareSecretConfigForWrite, stripClientEncryptedValues } from '../../extension/secrets.js';
+import { getExtSecretKeys } from '../../extension-record/secrets.js';
 import { getEncryptionKey } from '../../encryption.js';
-import { hostFieldsOf, parseHostFieldValue, type NetworkHostField } from '../../extension/network-hosts.js';
-import { carrySharedVaultSecrets } from '../../extension/shared-vault-secrets.js';
-
-/** Config keys the extension builder keeps beside the declared fields; never a caller's to set. */
-const EXTENSION_RESERVED_KEY = /^__|^\$/;
+import { hostFieldsOf, parseHostFieldValue, type NetworkHostField } from '../../extension-record/network-hosts.js';
+import { EXTENSION_RESERVED_KEY } from '../../component/extension-config.js';
 
 export type ConfigPlanEntry =
     | { componentId: string; type: 'app'; registeredAs: string; schema: AppConfigSchema; values: AppConfigValues;
@@ -267,27 +266,6 @@ export function missingConfigMessage(plan: { entries: ConfigPlanEntry[] }): stri
         : []);
     return `The package needs config the install did not give: ${lines.join(', ')}. `
         + 'Ask for these values and install again with config: { "<component id>": { "<field>": value } }. Nothing was installed.';
-}
-
-/**
- * An extension component's config as it is stored: the manifest's own values, then what the owner
- * had before (an update keeps the owner's config), then what this install was given. Secret fields
- * are encrypted, and a stored secret the new config does not repeat is carried forward. Null when a
- * secret must be stored and the node has no encryption key.
- */
-export function mergeExtensionConfig(
-    extensionName: string,
-    built: Record<string, unknown>, given: Record<string, unknown> | undefined,
-    previous: Record<string, unknown> | undefined, nodeConfig: AimeatConfig,
-): Record<string, unknown> | null {
-    const carried = Object.fromEntries(Object.entries(previous ?? {})
-        .filter(([k]) => !EXTENSION_RESERVED_KEY.test(k) && k in built));
-    // What the installer typed is a value, never a ciphertext: only this node mints those.
-    const { config: cleanGiven } = stripClientEncryptedValues(given);
-    // The installer's shared vault secrets are their decision, kept across a package update
-    // (services/extension/shared-vault-secrets.ts); a package's values cannot set them.
-    const merged = carrySharedVaultSecrets({ ...built, ...carried, ...(cleanGiven ?? {}) }, previous);
-    return prepareSecretConfigForWrite(merged, previous, getEncryptionKey(nodeConfig), { extension: extensionName });
 }
 
 /** The plan as a dry run and an install answer show it: what each part asks for, never a secret. */

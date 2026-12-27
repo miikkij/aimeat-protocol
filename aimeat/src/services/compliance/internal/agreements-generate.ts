@@ -36,10 +36,10 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { isValidEmail } from '../../../utils/email-validator.js';
-import { readDoc } from '../docs.js';
+import { readDoc } from '../../compliance-record/docs.js';
 import { AgreementError } from '../agreements-access.js';
 import { derivedProcessors, processorsView } from '../derived.js';
-import type { ComplianceProcessor, ComplianceRegister } from '../docs-schemas.js';
+import type { ComplianceProcessor, ComplianceRegister } from '../../compliance-record/docs-schemas.js';
 import {
   MEASURE_AREAS, type AgreementAnnexes, type AgreementCreateInput, type AgreementParty, type MeasureArea,
 } from './agreements-schemas.js';

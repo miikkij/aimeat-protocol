@@ -19,7 +19,7 @@
  *   2026-12-25 — PKCE and the resource are checked without asking the version; the counting of requests
  *     a node before 4.0.0 accepted without them is gone (mcp/oauth-binding.ts v1.2.0).
  *   2026-12-25 — The agent signature path of authorize refuses an agent whose ML-DSA-65 key is pinned
- *     and one that moved with its person, through agentKeySignIn (services/agent/key-sign-in.ts), the
+ *     and one that moved with its person, through agentKeySignIn (services/identity/key-sign-in.ts), the
  *     rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
  *   2026-12-18 — Every answer of POST /v1/mcp/token and POST /v1/mcp/authorize-consent carries
  *     Cache-Control: no-store and Pragma: no-cache (RFC 6749 5.1). Only the jwt-bearer grant did;
@@ -129,7 +129,7 @@ import { hashToken } from '../services/owner/session.js';
 import { signatureTimestampFresh, spendSignature } from '../auth/signed-request.js';
 import { verify } from '../auth/keypair.js';
 import { accountsNow } from '../services/account/late-write.js';
-import { agentKeySignIn } from '../services/agent/key-sign-in.js';
+import { agentKeySignIn } from '../services/identity/key-sign-in.js';
 import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { registerOAuthMetadataRoutes } from './oauth-metadata.js';
@@ -140,9 +140,10 @@ import { statedClient, refuseUnapprovedClient, noteClient } from './oauth-approv
 import { clientAuthFails, tokenClientCredentials, refuseClientCredentials, refuseInvalidClient } from './oauth-client-auth.js';
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore } from '../services/ephemeral-claims.js';
-import { serviceKeyRefusal } from '../services/operator-services/service-key.js';
+import { serviceKeyRefusal } from '../services/operator-services-record/service-key.js';
 import { mcpResourceOf, pkceRefusal, resourceRefusal, resourceValues } from './oauth-binding.js';
-import { approvingPat, patStillLive, PAT_GONE } from '../services/owner/pat-approvals.js';
+import { approvingPat, patStillLive } from '../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../services/credentials/pat-gone.js';
 import { registerOAuthTokenRevokeRoute } from './oauth-token-revoke.js';
 import { registerOAuthRegisterRoute } from './oauth-register.js';
 
@@ -309,7 +310,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             }
             const agentOwner = await storage.getOwner(localAccountName(gaii));
             // A pinned post-quantum key, and an agent that moved with its person: the rules every route
-            // where an agent signs in with its key asks (services/agent/key-sign-in.ts).
+            // where an agent signs in with its key asks (services/identity/key-sign-in.ts).
             const keyed = await agentKeySignIn(storage, config.nodeId, agent, agentOwner, 'ed25519-only');
             if (!keyed.ok) {
                 res.status(keyed.status).json({ error: 'access_denied', error_description: keyed.message });
@@ -522,7 +523,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             return;
         }
         // An agent an operator service made acts only on the service's key: an owner's consent proves no
-        // possession of it, so it mints no credential for that agent (services/operator-services/service-key.ts, S2).
+        // possession of it, so it mints no credential for that agent (services/operator-services-record/service-key.ts, S2).
         const serviceKey = await serviceKeyRefusal(storage, config, gaii, 'connecting an AI as it');
         if (serviceKey) {
             // `reason` carries the node's code beside OAuth's own `error`: `code` is the authorization code here.

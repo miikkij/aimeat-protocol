@@ -28,7 +28,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { CallerContext } from '../caller-context.js';
-import { systemGhiiFor } from '../compliance/register.js';
+import { systemGhiiFor } from '../compliance-record/register.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { nameOfVerification, readVerifiedName } from '../account-facts/verified-name.js';
 import { assuranceOf, latestStrongVerification, recordDisclosure } from '../account/verification-history.js';

@@ -18,8 +18,8 @@ import { logger } from '../../utils/logger.js';
 import { managesByMembership } from '../access-guard.js';
 import { notify } from '../notify.js';
 import { claimedSweep } from '../process-lease.js';
-import { listWorkspaces } from '../structure/workspace-list.js';
-import { allAiPermissions, changeAiPermission, hasEnded, type AiPermissionRecord, type AiPermissionRule } from './record.js';
+import { listWorkspaces } from '../place/workspace-list.js';
+import { allAiPermissions, changeAiPermission, hasEnded, type AiPermissionRecord, type AiPermissionRule } from '../ai-permission-record/record.js';
 import { permissionPath } from './service.js';
 
 /** How many days before the last day the managers are told. */

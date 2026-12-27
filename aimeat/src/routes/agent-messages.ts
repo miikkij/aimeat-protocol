@@ -233,7 +233,7 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
 
     const agentGaii = pathAgentGaii(req, config.nodeId);
     // A stopped agent reading its OWN pending messages gets none, and is told why: they wait until
-    // it is started (services/agent/stop-rules.ts). The owner's read of the same list is unchanged;
+    // it is started (services/agent-record/stop-rules.ts). The owner's read of the same list is unchanged;
     // no other agent reads it (canAccessAgent is mayActOnAgent: the agent itself or its owner in person).
     // The agent's own read is services/agent/own-work-reads.ts, which aimeat_message_inbox reads too.
     if (resolveIdentity(req.auth!, config.nodeId) === agentGaii) {

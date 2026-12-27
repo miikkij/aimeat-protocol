@@ -40,9 +40,9 @@
  *     a longer stored list may come back when it does not grow, and an import keeps it (`restoredInterests`).
  *   2026-12-25 — An organism with its board and its creator's seat, and a join, are stored only while the
  *     person's account stands (security review portion 58, C1).
- *   2026-12-24 — A deleted team takes with it which apps it used (services/team/tools-store.ts).
+ *   2026-12-24 — A deleted team takes with it which apps it used (services/team-record/tools-store.ts).
  *   2026-12-24 — A deleted team takes with it what its members' AIs proposed to it and when each member
- *     was written to (services/team/proposals-store.ts, start-store.ts). The unit it belonged to and the teams in it
+ *     was written to (services/team-record/proposals-store.ts, start-store.ts). The unit it belonged to and the teams in it
  *     are told apart from it (services/team/unit-links.ts).
  *   2026-12-23 — An open join is seated by seatMember in the member-list order, so two joins at once cannot
  *     take the last place together (security review portion 37, change-prover).
@@ -62,7 +62,7 @@
  *   2026-12-05 — leaveOrganism gives the organism what the leaver wrote into its workspaces, before
  *     the membership goes (services/workspace/place-held.ts).
  *   2026-12-05 — deleteOrganismRecords removes the installed workflows of the organism's workspaces, their
- *     index entries and the members' consents to them (services/workflow/team-teardown.ts); given the node's
+ *     index entries and the members' consents to them (services/workflow-team/team-teardown.ts); given the node's
  *     settings, it also outdates the members' requests to allow a step that still wait.
  *   2026-12-03 — updateOrganismRecord takes agentPolicy, the organism's AI rules, set before the first
  *     write; an agent's change that waits for a person refuses the whole update with its details
@@ -119,7 +119,7 @@ import type { Storage, OrganismRecord, OrganismMembershipRecord, JoinRequestReco
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { emitChange } from '../event-bus.js';
 import { notifyDirectoryChange } from '../catalogue/directory.js';
-import { recordPublicActivity } from '../public-activity.js';
+import { recordPublicActivity } from '../activity/public-activity.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
@@ -129,8 +129,8 @@ import { MEMBER_VISIBILITY_VALUES, memberVisibilityOf } from './operations/priva
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isOrganismOwner } from '../place/owners.js';
-import { inMemberListOrder } from './member-list-lock.js';
-import { seatMember } from './seat-member.js';
+import { inMemberListOrder } from '../organism-record/member-list-lock.js';
+import { seatMember } from '../organism-seat/seat-member.js';
 import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from '../place/agent-access.js';
 import { ACCESS_REQUESTS_VALUES, membershipRefusal, fileJoinRequest, type AccessRequests } from '../organism-join-requests/requests.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
@@ -150,16 +150,16 @@ import { audienceCapOf, audienceOfOrganism, capByOf, capRefusalOf } from '../cla
 import { detachMcpServer } from '../mcp-client/registry-settings.js';
 import { removeWithClassificationAudit } from '../classification/audit.js';
 import { purgeExceptions } from '../classification/exceptions.js';
-import { removeComplianceDocs } from '../compliance/docs.js';
+import { removeComplianceDocs } from '../compliance-record/docs.js';
 import { deleteKycSettings } from '../kyc/store.js';
-import { dropWorkspaceWorkflows } from '../workflow/team-teardown.js';
-import { forgetTeamProposals } from '../team/proposals-store.js';
-import { forgetTeamStart } from '../team/start-store.js';
-import { readTeamRecord } from '../team/record.js';
-import { forgetTeamLinks } from '../team/unit-links.js';
-import { forgetHandovers } from '../team/handovers.js';
-import { forgetTeamTools } from '../team/tools-store.js';
-import { forgetAiPermission } from '../ai-permission/record.js';
+import { dropWorkspaceWorkflows } from '../workflow-team/team-teardown.js';
+import { forgetTeamProposals } from '../team-record/proposals-store.js';
+import { forgetTeamStart } from '../team-record/start-store.js';
+import { readTeamRecord } from '../team-record/record.js';
+import { forgetTeamLinks } from '../team-record/forget-links.js';
+import { forgetHandovers } from '../team-record/forget-handovers.js';
+import { forgetTeamTools } from '../team-record/tools-store.js';
+import { forgetAiPermission } from '../ai-permission-record/record.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
 
@@ -248,7 +248,7 @@ export interface CreateOrganismInput {
   type?: unknown;
   location?: unknown;
   interests?: unknown;
-  /** The interests are an exported organism's (services/organism/operations/import.ts), which read and bounded them. Never from a request. */
+  /** The interests are an exported organism's (services/organism-transfer/import.ts), which read and bounded them. Never from a request. */
   restoredInterests?: boolean;
   joinPolicy?: unknown;
   maxMembers?: unknown;
@@ -687,7 +687,7 @@ export async function joinOrganism(
 
   if (organism.joinPolicy === 'open') {
     // Seated in the member-list order, where the block, the invitation and the member limit are asked
-    // again: two joins at once took the last place together (organism/seat-member.ts).
+    // again: two joins at once took the last place together (organism-seat/seat-member.ts).
     const seated = await inMemberListOrder(storage, config, id, async () => {
       const late = await membershipRefusal(storage, organism, joinerOwner);
       if (late) return late;
@@ -816,7 +816,7 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // once the organism is gone.
   await releaseOrganismLinks(storage, organismId);
   // Its workspaces' workflows: their installed copies live in the publishers' own keyspaces, which
-  // the cascade does not reach, and would go on running (services/workflow/team-teardown.ts).
+  // the cascade does not reach, and would go on running (services/workflow-team/team-teardown.ts).
   // The route passes the node's settings; a caller below HTTP that has only the node id gets the same
   // removal, and settling a waiting request then reads nothing of the settings but the node id.
   await dropWorkspaceWorkflows({ storage, config: config ?? ({ nodeId } as AimeatConfig) }, organismId, null);

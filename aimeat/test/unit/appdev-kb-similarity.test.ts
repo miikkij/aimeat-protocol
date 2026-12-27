@@ -16,7 +16,7 @@ import {
     PITFALL_CATEGORIES, platformDefectWish, nearestPitfallCategory,
 } from '../../src/services/appdev/internal/kb-quality.js';
 import { getAppdevPitfalls } from '../../src/data/appdev-pitfalls.js';
-import { buildFinishChecklist, PITFALL_FOUR_QUESTIONS } from '../../src/services/appdev/flow-constants.js';
+import { buildFinishChecklist, PITFALL_FOUR_QUESTIONS } from '../../src/services/builder/flow-constants.js';
 import { AFTER_PUBLISH_SECTION } from '../../src/data/builtin-skills.app-builder-common.js';
 import { APP_BUILDER_ATELIER_SKILL_ENTRY } from '../../src/data/builtin-skills.app-builder-atelier.js';
 import { atelierPlatformPiece } from '../../src/services/builder/atelier-platform.js';

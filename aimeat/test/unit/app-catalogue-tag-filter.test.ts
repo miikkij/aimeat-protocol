@@ -22,8 +22,8 @@ import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { catalogueAppPage, cataloguePageBounds } from '../../src/services/app/catalogue-page.js';
-import { putDevGrant } from '../../src/services/app/dev-grant.js';
-import { restoreAppsBackup, type ParsedAppsBackup } from '../../src/services/apps-backup-import.js';
+import { putDevGrant } from '../../src/services/app-rights/dev-grant.js';
+import { restoreAppsBackup, type ParsedAppsBackup } from '../../src/services/apps-backup/import.js';
 
 requirePostgresWhenAsked('app-catalogue-tag-filter');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

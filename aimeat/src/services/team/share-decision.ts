@@ -33,14 +33,14 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { agentBarred, agentBarredMessage } from '../place/agent-access.js';
 import { readerFor } from '../classification/reader.js';
-import { loadWorkspaceContent } from '../workspace/content.js';
+import { loadWorkspaceContent } from '../workspace-read/content.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { emitChange } from '../event-bus.js';
 import { knownOrganism } from '../place/known-to.js';
-import { readTeamRecord, teamDisplayName } from './record.js';
+import { readTeamRecord, teamDisplayName } from '../team-record/record.js';
 import { keepLabel } from './internal/copy-label.js';
-import { ProposalRefusal } from './proposals.js';
+import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import type { TeamDoorFailure } from './prompt.js';
 import { heldRecords } from '../content/risk-titles.js';
 

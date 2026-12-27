@@ -50,10 +50,10 @@ import { askOperator, type OperatorAnswer } from '../operator/principal.js';
 import { isActiveLocalPerson } from '../contact/colleagues.js';
 import { buildGAII, parseGaiiLoose } from '../../utils/gaii.js';
 import { OPERATOR_SERVICE_PROVISION_SCOPE } from '../../utils/scope-coverage.js';
-import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from './entries.js';
-import { readLine, markEnded, RESERVATION_TTL_MS, type LedgerLine } from './ledger.js';
-import { matchesProof } from './proof.js';
-import { isOperatorServiceAgent } from './agent-check.js';
+import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from '../operator-services-record/entries.js';
+import { readLine, markEnded, RESERVATION_TTL_MS, type LedgerLine } from '../operator-services-record/ledger.js';
+import { matchesProof } from '../operator-services-record/proof.js';
+import { isOperatorServiceAgent } from '../operator-services-record/agent-check.js';
 
 /** What decideProvision() needs to know. */
 export interface ProvisionFacts {

@@ -21,7 +21,7 @@ import { getLocale } from '/js/i18n.js';
 
 /**
  * An organism's name for this reader: a team's name in the reader's language when the server sent
- * its names (`team_names`, services/team/record.ts), then the team's working language, then the
+ * its names (`team_names`, services/team-record/record.ts), then the team's working language, then the
  * organism's own name.
  */
 export function orgName(org, teamNames) {

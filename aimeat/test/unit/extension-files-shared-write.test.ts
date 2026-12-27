@@ -29,7 +29,7 @@ import { makeExtensionFiles } from '../../src/services/extension/internal/files.
 import { writeStorageFile, addStorageFileListener } from '../../src/services/stored-files/write.js';
 import { onChangeEvent, offChangeEvent, type ChangeEvent } from '../../src/services/event-bus.js';
 import { initDataCounts, flushDataCounts, resetDataCounts } from '../../src/services/value/data-buffer.js';
-import { invokingActor } from '../../src/services/publish-actors.js';
+import { invokingActor } from '../../src/services/publish-requests/actors.js';
 import { resourceEvents } from '../../src/services/resource-events.js';
 import { setRegulatedSource, type RegulatedFact } from '../../src/services/classification/regulated-gate.js';
 import { loadConfig } from '../../src/config.js';

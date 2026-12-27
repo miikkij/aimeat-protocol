@@ -8,7 +8,7 @@
  *   empty list, an agent minted by the broken profile lookup is widened once, and a list the owner
  *   has touched is never touched back.
  * @version-history
- *   2026-12-25 — Imports the name from services/chat/agent-name.ts; no case changed.
+ *   2026-12-25 — Imports the name from services/agent-record/chat-agent-name.ts; no case changed.
  *   v1.0.2 — 2026-12-25 — The storage double has alice's account and holds it (withAccounts); no case changed.
  *   v1.0.1 — 2026-12-22 — The storage double answers the read of the removals still open; no case changed.
  *   v1.0.0 — 2026-08-22 — Initial, with the fix that gave the chat agent the scopes of the mode it
@@ -16,7 +16,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ensureChatAgent } from '../../src/services/chat/agent.js';
-import { CHAT_AGENT_NAME } from '../../src/services/chat/agent-name.js';
+import { CHAT_AGENT_NAME } from '../../src/services/agent-record/chat-agent-name.js';
 import type { AgentRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 
@@ -32,7 +32,7 @@ function fakeConfig(maxAgentScopes: string[]): AimeatConfig {
 function fakeStorage(existing: AgentRecord | null) {
     const state: { record: AgentRecord | null } = { record: existing };
     const storage = {
-        // No removed agent is waiting to be cleared (services/agents/free-name.ts).
+        // No removed agent is waiting to be cleared (services/agent/free-name.ts).
         getMemory: async () => null,
         // Alice's account, which the new agent is stored under (services/account/late-write.ts).
         getGHII: async () => ({ createdAt: '2026-01-01T00:00:00.000Z' }),

@@ -45,7 +45,7 @@
  */
 import type { ContentReader } from '../classification/reader.js';
 import type { OrganismListCaller } from '../place/namespace-access.js';
-import type { PurposeText } from './purpose-match.js';
+import type { PurposeText } from '../text-match/purpose-match.js';
 import type { ReuseTerms, ReuseUse } from '../datapackage/reuse-terms.js';
 
 /** The taxonomy an LLM filters on. Extend here + add an llms.txt word when a new kind ships (§7.3). */
@@ -88,7 +88,7 @@ export interface DiscoveryDataset {
   lastPublishedAt: string;
   /** The newest run that failed, when it did: the package stays on the version above. */
   lastError?: { at: string; message: string };
-  /** Fresh, late, stale or unscheduled against the producer's promise (services/datapackage/freshness.ts). */
+  /** Fresh, late, stale or unscheduled against the producer's promise (services/datapackage-record/freshness.ts). */
   freshness?: { state: string; reason: string; reason_code: string; due_at: string | null; last_success_at: string | null; limited_by?: string };
   links: { api: string; descriptor: string; odata: string; odps: string; schemaOrg: string; landing?: string };
   /** The licence and what it allows, in five plain uses (services/datapackage/reuse-terms.ts). */
@@ -173,7 +173,7 @@ export interface DiscoveryContext {
      *  caller to its own identity (secaudit 2026-10). */
     isApp: boolean;
     /** An ecosystem app (role 'ecosystem', a GEAI). Fenced to the data areas its owner granted, so
-     *  it never gets the owner-wide identity set (services/ecosystem/access.ts). */
+     *  it never gets the owner-wide identity set (services/ecosystem-record/access.ts). */
     isEcosystem: boolean;
     /** Granted read-scopes — used to filter an agent's view of the owner set (design §11.3). */
     scopes: string[];
@@ -182,7 +182,7 @@ export interface DiscoveryContext {
    *  callerOf on REST, the session's caller() on MCP. The own scope asks it of every organism key. */
   organismCaller?: OrganismListCaller;
   /** The caller as a data package reader (roles and scopes too): the dataset source asks the package
-   *  audience rule (services/datapackage/audience.ts) with it. Absent for an anonymous caller. */
+   *  audience rule (services/datapackage-record/audience.ts) with it. Absent for an anonymous caller. */
   readerAuth?: { sub: string; owner: string; roles: readonly string[]; scopes: readonly string[]; anonymous?: boolean; federated?: boolean };
   scope: 'own' | 'public' | 'shared';
   filters: DiscoveryFilters;

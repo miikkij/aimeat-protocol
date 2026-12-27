@@ -17,13 +17,13 @@
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { domainToUnicode } from 'node:url';
-import { listKeptSuspensions, KEPT_BY } from './internal/suspensions.js';
-import { stateOf, isServed, requestIdOf, FAIL_SUSPEND_DAYS, FAIL_REMOVE_DAYS, type AppDomainRecord, type AppDomainState } from './internal/contract.js';
+import { listKeptSuspensions, KEPT_BY } from '../app-domains-record/suspensions.js';
+import { stateOf, isServed, requestIdOf, FAIL_SUSPEND_DAYS, FAIL_REMOVE_DAYS, type AppDomainRecord, type AppDomainState } from '../app-domains-record/contract.js';
 import { domainsMode, attachUnder, readiness } from './internal/policy.js';
-import { listDomainsOfApp, listAllDomains, type DomainCtx } from './store.js';
+import { listDomainsOfApp, listAllDomains, type DomainCtx } from '../app-domains-record/store.js';
 import { seenText } from './internal/check.js';
 import { taskHealth } from './cert-task.js';
-import { resolveAppUrls } from '../app/urls.js';
+import { resolveAppUrls } from '../app-address/urls.js';
 
 export interface DnsRecordToAdd { type: 'TXT' | 'A' | 'AAAA' | 'CNAME'; name: string; value: string; why: 'ownership' | 'points_here' }
 

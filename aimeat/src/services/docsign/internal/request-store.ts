@@ -37,7 +37,8 @@ import { deletedMemoryPages } from '../../../storage/memory-pages.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { sha256Hex } from '../statement.js';
-import { DocsignError, type DocsignCtx, type DocSignRecord } from './request-types.js';
+import { type DocSignRecord } from './request-types.js';
+import { DocsignError, type DocsignCtx } from '../../docsign-record/errors.js';
 
 export const NS = 'sys:docsign';
 export const reqKey = (id: string): string => `docsign.req.${id}`;

@@ -8,7 +8,7 @@
  *   /v1/apps/:owner/:filename/dev-grants in routes/app-members.ts), and answers an AppOpOutcome. The
  *   route and the aimeat_app_manage MCP tool (builders, builder_set, builder_remove) both call these.
  *
- *   The rights themselves (the rungs, the roster row, the blanket list) are services/app/dev-grant.ts.
+ *   The rights themselves (the rungs, the roster row, the blanket list) are services/app-rights/dev-grant.ts.
  * @structure DEV_RUNGS · listAppBuilders · setAppBuilder · removeAppBuilder
  * @usage const out = await setAppBuilder(storage, config, caller, { owner, filename }, account, body);
  * @version-history
@@ -25,19 +25,19 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { accountOf } from './members.js';
+import { accountOf } from '../app-members/members.js';
 import {
   APP_DEV_LEVEL_LIST, actsFor, getDevGrant, levelName, parseDevLevel, putDevGrant, removeDevGrant, listDevGrants, listBlanketGrants,
-} from './dev-grant.js';
-import { recordAppAudit } from './audit.js';
+} from '../app-rights/dev-grant.js';
+import { recordAppAudit } from '../app-audit/audit.js';
 import { tellBuilder } from './dev-grant-notice.js';
-import { appDeepLink } from './deep-link.js';
+import { appDeepLink } from '../app-record/deep-link.js';
 import { memberAddress, appStem } from './member-approve.js';
-import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-context.js';
+import { rosterContext, rosterBucketOf, type RosterCaller } from '../app-rights/roster-context.js';
 import type { AppRef } from './roster-ops.js';
-import { done, refuse, type AppOpOutcome } from './op-outcome.js';
-import { appNotFoundMessage } from './app-ref.js';
-import { boundOrganismOf, managesOrganism } from './organism-binding/internal/gate.js';
+import { done, refuse, type AppOpOutcome } from '../app-record/op-outcome.js';
+import { appNotFoundMessage } from '../app-record/app-ref.js';
+import { boundOrganismOf, managesOrganism } from '../app-rights/organism-gate.js';
 
 /**
  * Who changes who builds this app: its owner, or for an organism's app the organism's owners and

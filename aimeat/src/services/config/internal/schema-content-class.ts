@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-10-20 — Initial (wish-sis-ll-n-purku-luokittelu-ja-owl).
  */
 import { CONTENT_RISK_KIND_NAMES, type ContentClassConfig } from '../../../config/content-class.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 
 const isWhole = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;

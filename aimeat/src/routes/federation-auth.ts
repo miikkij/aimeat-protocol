@@ -64,7 +64,7 @@ import { acceptCredential, credentialOf } from '../auth/credential-strategies.js
 import { badInput, bodyOf } from '../auth/credential-strategies-node.js';
 import { hasNodeAuthConsent, linkCarriesSignIn, accountDisabledRefusal, signInConsentRefusal } from '../services/federation/auth-consent.js';
 import { signHomeAttestation } from '../services/federation/home-attestation.js';
-import { homeLogOf } from '../services/identity/person-store.js';
+import { homeLogOf } from '../services/identity-record/person-store.js';
 import { requireAuth } from '../auth/middleware.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
 import { callerOf } from '../middleware/caller.js';
@@ -198,7 +198,7 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
             if (!ghiiRecord) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Your account record was not found on this node.')); return; }
 
             // The persistent identifier goes into what this home signs, so the visited node finds the
-            // person's member account by it (federation phase 4, services/identity/internal/person-log.ts).
+            // person's member account by it (federation phase 4, services/identity-record/person-log.ts).
             const personId = (await homeLogOf(storage, config, ghiiRecord.ghii)).id;
             const signed = await signHomeAttestation(storage, config, { ghiiRecord, audience, personId });
             if (!signed) { res.status(500).json(error(config.nodeId, 'INTERNAL', 'Node keys not available')); return; }

@@ -23,7 +23,7 @@
  *   v1.0.0 — 2026-09-28 — Initial, with the gateway (V1 of the System 2 plan).
  */
 import type { TranscriptionModelV4 } from '@ai-sdk/provider';
-import type { AiTarget } from '../../types.js';
+import type { AiTarget } from '../../../ai-record/types.js';
 import { transcribe, type TranscriptionResult } from '../../openrouter.js';
 
 export interface AimeatTranscriptionOptions {

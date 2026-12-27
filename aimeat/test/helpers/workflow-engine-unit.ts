@@ -17,7 +17,7 @@ import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
 import { saveWorkflow } from '../../src/services/workflow/store.js';
-import { readRun, saveRun } from '../../src/services/workflow/run-store.js';
+import { readRun, saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { reconcileActiveRun } from '../../src/services/workflow/lifecycle.js';
 import type { ResolvedStepSignals, Signal, WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../src/models/workflow-schemas.js';
 

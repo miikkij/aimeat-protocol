@@ -31,7 +31,7 @@
  *     unchanged.
  *   2026-12-15 — aimeat_memory_write with a value passes the writer what POST /v1/memory passes: the peers
  *     for replication, and the agent and its owner for the account's activation (portion 15 coherence C1).
- *     aimeat_agents_list reads an agent's permissions now from effectiveScopesOf (services/sso/ema/marks.ts,
+ *     aimeat_agents_list reads an agent's permissions now from effectiveScopesOf (services/sso-record/marks.ts,
  *     remark 11), with no change in behaviour.
  *   2026-12-15 — aimeat_memory_read of a same-owner record only its visibility hides answers
  *     READ_AS_OWNER_REQUIRED with memory:read-as-owner and the allow address, not "Memory not found";
@@ -45,8 +45,8 @@
  *   2026-12-13 — aimeat_memory_write answers `written: false` with the grouped publish request when the
  *     record is public already and its new content waits for the owner, and aimeat_memory_read answers
  *     `pending_publish_request` to the agent whose change waits (services/publish-requests/public-update.ts).
- *   2026-12-05 — aimeat_agents_list carries managed_by, as GET /v1/agents does (services/sso/ema/marks.ts).
- *   2026-11-26 — aimeat_agents_list carries set_by_operator, as GET /v1/agents does (services/operator-services/marks.ts).
+ *   2026-12-05 — aimeat_agents_list carries managed_by, as GET /v1/agents does (services/sso-record/marks.ts).
+ *   2026-11-26 — aimeat_agents_list carries set_by_operator, as GET /v1/agents does (services/operator-services-record/marks.ts).
  *   2026-11-21 — aimeat_memory_read gives the risk read the record's provenance id, so its writer decides
  *     whether the words are checked (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   2026-11-21 — aimeat_memory_read carries content_risk (and content_risk_warning) beside the value, and
@@ -233,7 +233,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { parseGAII, localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { seesAction } from '../services/cortex/action-reach.js';
-import { readOwnerAgentAccessOrMarker } from '../services/agent/refusals.js';
+import { readOwnerAgentAccessOrMarker } from '../services/agent-record/refusals.js';
 import type { ResourceChangeEvent } from '../services/resource-events.js';
 import { resourceEvents } from '../services/resource-events.js';
 import { annotationsFor } from './annotations.js';
@@ -245,9 +245,9 @@ import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.j
 import { appRowsForReader, discoveredAppWords } from '../services/app/listing-risk.js';
 import { buildDiscoveryRegistry, runDiscovery, computeFacets, leftOutOf, discoveryCaller, DISCOVERY_TYPES, type DiscoveryRequest, type DiscoveryType } from '../services/discovery/index.js';
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
-import { getOwnerScopeMemory } from '../services/owner/memory.js';
+import { getOwnerScopeMemory } from '../services/owner-scope/memory.js';
 import { notInYourNamespace, OWNER_SCOPE_LIST_NOTE } from './memory-namespace-hints.js';
-import { readsAsOwner, ownerScopeViewAdmitting, hiddenOwnerRecordRefusal, readAsOwnerOmitted, hiddenAsOwnerRows, hiddenUpToCursor } from '../services/owner/scope-read.js';
+import { readsAsOwner, ownerScopeViewAdmitting, hiddenOwnerRecordRefusal, readAsOwnerOmitted, hiddenAsOwnerRows, hiddenUpToCursor } from '../services/owner-scope/scope-read.js';
 import { organismReadableRecords } from '../services/place/namespace-access.js';
 import { listMemoryMetaFor, listMemoryMetaPage } from '../services/memory/query.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';

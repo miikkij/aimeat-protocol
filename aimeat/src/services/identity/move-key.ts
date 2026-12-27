@@ -39,12 +39,13 @@ import { sign, verify } from '../../auth/keypair.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
-import { PERSON_LOG_KIND, verifyPersonLog, type PersonLog, type PersonLogEntry } from './internal/person-log.js';
-import { adoptHomeLog, forgetHomeLog, forgetRemoteLog, keepRemoteLog, personOfId, remoteLogOf, storedHomeLog } from './person-store.js';
+import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
+import { PERSON_LOG_KIND, verifyPersonLog, type PersonLog, type PersonLogEntry } from '../identity-record/person-log.js';
+import { adoptHomeLog, forgetHomeLog, forgetRemoteLog, keepRemoteLog, personOfId, remoteLogOf, storedHomeLog } from '../identity-record/person-store.js';
 import { endPersonSessions } from '../owner/session.js';
-import { daysFrom, dropMoveOut, getMoveIn, listMoveIns, putMoveIn, MOVE_FORWARD_DAYS, type MoveIn } from './move-store.js';
-import { leftFrom, type LeftAtHome } from './internal/move-left.js';
+import { daysFrom, dropMoveOut, getMoveIn, listMoveIns, putMoveIn, MOVE_FORWARD_DAYS, type MoveIn } from '../identity-record/move-store.js';
+import { leftFrom } from '../identity-record/move-left.js';
+import { type LeftAtHome } from '../identity-record/left-at-home.js';
 import { announceMove, type MoveDeps } from './move-home.js';
 import { makeAgents, movedNamesHeld } from './move-new.js';
 

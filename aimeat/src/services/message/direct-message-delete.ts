@@ -26,7 +26,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { DirectMessageRecord, Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
-import { dropPersonRiskEntry } from '../content/risk-keys.js';
+import { dropPersonRiskEntry } from '../content-risk/risk-keys.js';
 import { NOTIF_PREFIX } from '../notify.js';
 import { removeStorageFile } from '../stored-files/write.js';
 import { messagePreviewWithAttachments } from '../../utils/messaging.js';
@@ -94,7 +94,7 @@ export async function deleteOwnerMessage(
   const gone = await storage.deleteDirectMessage(id, owner);
   if (!gone) return false;
   emitChange('messages', owner);
-  // The message's content risk marks go with it (content/risk-keys.ts).
+  // The message's content risk marks go with it (content-risk/risk-keys.ts).
   await dropPersonRiskEntry(storage, owner, `dm:${id}`);
   if (message) {
     if (await removeNoticesOf(storage, owner, message)) emitChange('notifications', owner);

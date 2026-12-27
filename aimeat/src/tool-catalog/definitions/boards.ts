@@ -61,7 +61,7 @@ export const boardTools = [
         // Boards / social (mutations → social:write; subscribe → social:read).
         // NOTE: aimeat_board_read / aimeat_board_list declare no scope, because a public board is read
         // without one. The service behind them and the REST routes asks social:read for every other
-        // board (services/boards/read-scope.ts).
+        // board (services/boards-read/read-scope.ts).
         scope: 'social:write',
         surfaces: ['service'],
         input: {

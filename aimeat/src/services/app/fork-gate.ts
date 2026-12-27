@@ -28,13 +28,13 @@
  *   2026-12-26 — An app only its owner opens is a missing one to another account (stranger-gate.ts).
  *   2026-12-25 — An unlisted app behind a code, not open for forking, is a missing one to a stranger
  *     (consumer accounts phase 1, row 7).
- *   2026-12-16 — A wrong access code is counted per caller and per app (services/app/access-code.ts);
+ *   2026-12-16 — A wrong access code is counted per caller and per app (services/app-access/access-code.ts);
  *     past ten in fifteen minutes the gate is `too-many-tries`. The operator is asked for the code only
  *     after a code that does not match (security review portion 22, F-b23b94a075).
  *   v1.2.1 — 2026-12-08 — A licence is read under the app's former names too, when it moved to another owner.
  *   v1.2.0 — 2026-11-19 — Gate `audience`: a forkable app opened only to one organism gave its whole
  *     source to any signed-in account of the node, while the read gate refused them the page. The fork
- *     gate now asks signInGateOf() (services/app/read-gate.ts), the read gate's one decision; owner,
+ *     gate now asks signInGateOf() (services/app-access/read-gate.ts), the read gate's one decision; owner,
  *     operator and the people the app admits fork as before (feature audit 2026-11-19, 1.1).
  *   v1.1.0 — 2026-11-15 — Gate `access-code`: a source behind an access code needs the code
  *     (caller.accessCode equal to the latest row's accessCode, the read gate's rule) from everyone but
@@ -45,12 +45,12 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
-import { appIsPaced, appToll } from './pacing.js';
+import { appIsPaced, appToll } from '../app-record/pacing.js';
 import { currentAppRow } from './served-protection.js';
-import { signInGateOf, accountAppReader } from './read-gate.js';
-import { keptFromStranger } from './stranger-gate.js';
-import { appCodeMatches } from './access-code.js';
-import { hasLicenseUnderAnyName } from './transfer/former-names.js';
+import { signInGateOf, accountAppReader } from '../app-access/read-gate.js';
+import { keptFromStranger } from '../app-rights/stranger-gate.js';
+import { appCodeMatches } from '../app-access/access-code.js';
+import { hasLicenseUnderAnyName } from '../app-rights/former-names.js';
 
 export type ForkRefusal =
     | { gate: 'missing' }
@@ -59,7 +59,7 @@ export type ForkRefusal =
     | { gate: 'audience'; account: boolean }
     | { gate: 'not-forkable' }
     | { gate: 'access-code' }
-    /** The caller sent too many wrong access codes in the window (services/app/access-code.ts): 429. */
+    /** The caller sent too many wrong access codes in the window (services/app-access/access-code.ts): 429. */
     | { gate: 'too-many-tries' }
     | { gate: 'purchase-required'; toll: number };
 
@@ -113,7 +113,7 @@ export async function forkSourceFor(
     // A fork copies the bytes the access code keeps from other people, so it asks the code the read
     // gate asks; the owner and the operator fork without it, as they open the app without it. The
     // code is the latest version's, as the read gate takes it (a publish writes it on its new row
-    // only), and a wrong one is counted per caller and per app (services/app/access-code.ts): the
+    // only), and a wrong one is counted per caller and per app (services/app-access/access-code.ts): the
     // request's address, or the caller's account on MCP.
     if (current.accessCode && !isOperator && !sameOwner) {
         const answer = await appCodeMatches(current, caller.accessCode, { address: caller.address, account: ownerGhiiOf(caller.gaii) });

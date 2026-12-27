@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { resumeHomeLink } from '../../src/services/home-link/join.js';
 import { listPeerOrigins, recordPeerOrigin, type PeerOrigin } from '../../src/services/peer/origin.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { AimeatConfig } from '../../src/config.js';
 

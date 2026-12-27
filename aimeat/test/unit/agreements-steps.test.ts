@@ -22,7 +22,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { A, DAY, startAgreementsNode, type AgreementsNode } from './agreements-fixture.js';
 import { syncDocsign } from '../../src/services/compliance/agreements-sign.js';
 import { sweepAgreements } from '../../src/services/compliance/agreements-gaps.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 
 let n: AgreementsNode;
 beforeAll(async () => { n = await startAgreementsNode('steps'); }, 60_000);

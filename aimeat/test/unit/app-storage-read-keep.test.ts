@@ -25,9 +25,9 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { keepStorageReadForAppsOnce, APP_STORAGE_READ_KEEP_KEY } from '../../src/services/app/storage-read-keep-migration.js';
-import { readAppScopeAllowance, writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app/scope-allowance-store.js';
+import { readAppScopeAllowance, writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app-record/scope-allowance-store.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
-import { readAppAudit } from '../../src/services/app/audit.js';
+import { readAppAudit } from '../../src/services/app-audit/audit.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 
 const NODE_ID = 'aimeat-app-storage-read-keep';

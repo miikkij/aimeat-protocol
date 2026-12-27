@@ -14,7 +14,7 @@
  *   and key, waits after the read until the test releases it. Nothing else of the storage changes, so
  *   the conditional writes (setMemoryIfVersion, createMemoryIfAbsent) are the provider's own.
  *
- *   TWO PROCESSES IN ONE. agent-refusals.ts and workflow/trigger-authority.ts order their writes with
+ *   TWO PROCESSES IN ONE. agent-refusals.ts and workflow-authority/trigger-authority.ts order their writes with
  *   a promise chain inside one module, which holds only within one process. Importing the module a
  *   second time under a query string gives a second, independent copy of that chain, which is what a
  *   second node process has.
@@ -31,8 +31,8 @@ import { createServer } from '../src/server.js';
 import { loadConfig, type AimeatConfig } from '../src/config.js';
 import type { Storage } from '../src/storage/interface.js';
 import { grantAccountant, revokeAccountant, listAccountants, listClients } from '../src/services/finance/accountant-access.js';
-import { putMember, removeMember, getMemberRow, putRequest, getRequest, NS_MEMBER, NS_REQUEST } from '../src/services/app/members.js';
-import { putDevGrant, removeDevGrant, putBlanketGrant, listBlanketGrants } from '../src/services/app/dev-grant.js';
+import { putMember, removeMember, getMemberRow, putRequest, getRequest, NS_MEMBER, NS_REQUEST } from '../src/services/app-members/members.js';
+import { putDevGrant, removeDevGrant, putBlanketGrant, listBlanketGrants } from '../src/services/app-rights/dev-grant.js';
 import { putInvite, NS_INVITE } from '../src/services/app/member-invites.js';
 import { writeAgentGate, readAgentGates, DECIDE_AGENTS_RECORD } from '../src/services/decide/gate.js';
 import { decideDefaultCap, settleDefaultCapsAtStart, DEFAULT_CAPS_INCIDENT_TYPE } from '../src/services/classification/default-caps.js';
@@ -41,13 +41,13 @@ import { settleAudienceAfterRise } from '../src/services/classification-run/audi
 import { memoryTarget } from '../src/services/classification/labels.js';
 import { DEFAULT_LABELS } from '../src/services/classification/defaults.js';
 import { listSecurityIncidents } from '../src/services/security-incident.js';
-import { rememberClaimedRepository, installSetRepositories, NS_INSTALL_SETS } from '../src/services/install/set-trust.js';
+import { rememberClaimedRepository, installSetRepositories, NS_INSTALL_SETS } from '../src/services/install-set/set-trust.js';
 import { appliedRecordKey, appliedValue, newAppliedRecord } from '../src/services/install/set-apply.js';
 import { claimRun, finishRun, RUN_CLAIM_MS } from '../src/services/install/internal/set-run.js';
 import { publishSkill, setSkillVisibility } from '../src/services/skills.js';
 import { manifestKey, versionKey, scopeOwnerGhii } from '../src/services/skill/refs.js';
-import { mergePortfolioConfig, switchPortfolioOnUnlessTurnedOff, PORTFOLIO_CONFIG_KEY } from '../src/services/portfolio/config.js';
-import { agentRefusalsKey, AGENT_REFUSALS_SPEC, type AgentRefusalEntry } from '../src/services/agent/refusals.js';
+import { mergePortfolioConfig, switchPortfolioOnUnlessTurnedOff, PORTFOLIO_CONFIG_KEY } from '../src/services/portfolio-record/config.js';
+import { agentRefusalsKey, AGENT_REFUSALS_SPEC, type AgentRefusalEntry } from '../src/services/agent-record/refusals.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, finish, jsonAt, test } from './helpers/harness.js';
@@ -158,7 +158,7 @@ await test('a revoke and a grant at the same moment: the revoked accountant is r
 // ── App members, development rights and invitations ───────────────────────────────────────────
 
 const APP = `${alice.name}/race-${stamp}.html`;
-const memberKeyOf = async (account: string) => (await import('../src/services/app/members.js')).memberKey(APP, account);
+const memberKeyOf = async (account: string) => (await import('../src/services/app-members/members.js')).memberKey(APP, account);
 
 await test('a member removal and a development-right revoke at the same moment leave neither', async () => {
     await putMember(storage, { appId: APP, account: carol.name, role: 'member', approvedBy: ghii(alice.name) });
@@ -181,7 +181,7 @@ await test('a development-right revoke beside a member removal: the revoke reads
 });
 
 await test('an owner\'s decline and the person\'s note edit at the same moment: the new note is kept', async () => {
-    const { requestKey } = await import('../src/services/app/members.js');
+    const { requestKey } = await import('../src/services/app-members/members.js');
     await putRequest(storage, { appId: APP, account: erin.name, note: 'first note' });
     await interleave(NS_REQUEST, requestKey(APP, erin.name),
         s => putRequest(s, { appId: APP, account: erin.name, state: 'declined' }),
@@ -193,7 +193,7 @@ await test('an owner\'s decline and the person\'s note edit at the same moment: 
 await test('two changes of one blanket development right at the same moment are both kept', async () => {
     const until = new Date(Date.now() + 7 * 86_400_000).toISOString();
     await putBlanketGrant(storage, { owner: alice.name, grantee: bob.name, level: 2, grantedBy: ghii(alice.name) });
-    const { blanketKey } = await import('../src/services/app/dev-grant.js');
+    const { blanketKey } = await import('../src/services/app-rights/dev-grant.js');
     await interleave('app-dev-blanket', blanketKey(alice.name, bob.name),
         s => putBlanketGrant(s, { owner: alice.name, grantee: bob.name, level: 2, grantedBy: ghii(alice.name), expiresAt: until }),
         () => putBlanketGrant(storage, { owner: alice.name, grantee: bob.name, level: 2, grantedBy: ghii(alice.name), note: 'builds the shop' }));
@@ -382,8 +382,8 @@ await test('the owner switches the page off while an AI publish switches it on: 
 
 // ── Agent refusals, from two node processes ───────────────────────────────────────────────────
 
-type RefusalsModule = typeof import('../src/services/agent/refusals.js');
-const refusalsUrl = new URL('../src/services/agent/refusals.ts', import.meta.url).href;
+type RefusalsModule = typeof import('../src/services/agent-record/refusals.js');
+const refusalsUrl = new URL('../src/services/agent-record/refusals.ts', import.meta.url).href;
 const procA = await import(`${refusalsUrl}?process=a`) as RefusalsModule;
 const procB = await import(`${refusalsUrl}?process=b`) as RefusalsModule;
 const agentName = `racer${stamp}`;
@@ -432,8 +432,8 @@ await test('a decline in one process beside a refusal note in another keeps the 
 
 // ── Open workflow refusals, from two node processes ───────────────────────────────────────────
 
-type TriggerModule = typeof import('../src/services/workflow/trigger-authority.js');
-const triggerUrl = new URL('../src/services/workflow/trigger-authority.ts', import.meta.url).href;
+type TriggerModule = typeof import('../src/services/workflow-authority/trigger-authority.js');
+const triggerUrl = new URL('../src/services/workflow-authority/trigger-authority.ts', import.meta.url).href;
 const trigA = await import(`${triggerUrl}?process=a`) as TriggerModule;
 const trigB = await import(`${triggerUrl}?process=b`) as TriggerModule;
 

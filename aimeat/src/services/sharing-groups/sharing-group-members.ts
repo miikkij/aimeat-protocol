@@ -46,7 +46,7 @@
  *     group (consumer accounts phase 1, row 7).
  *   2026-12-14 — Every change of a group's stored row (add or remove a member, a member's
  *     permissions, and PATCH /v1/groups/:id through inGroupOrder) reads the group and writes it inside
- *     one lock per group (services/workflow/engine-lock.ts RunLock: a chain in this process, a lease
+ *     one lock per group (services/process/run-lock.ts RunLock: a chain in this process, a lease
  *     across processes). Two changes at once each wrote the whole member list from their own read,
  *     so one of them was lost: a member removed at the same moment as another was added came back
  *     (coherence review m10, C8). The member permission change moved here from the route.
@@ -61,7 +61,7 @@ import type { Storage, SharingGroupMember, SharingGroupRecord } from '../../stor
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { knowsSharingGroup } from './reach.js';
-import { RunLock } from '../workflow/engine-lock.js';
+import { RunLock } from '../process/run-lock.js';
 import {
     SharingGroupCreateSchema,
     SharingGroupAddMemberSchema,

@@ -43,7 +43,7 @@ import type { McpServerRecord, RemoteToolSnapshot } from '../../../../models/mcp
 import { listUsableServers, requireUsableServer } from '../../../mcp-client/registry.js';
 import { logger } from '../../../../utils/logger.js';
 import { ownerGhiiOf } from '../../../../utils/gaii.js';
-import { pickByPurpose } from '../../purpose-match.js';
+import { pickByPurpose } from '../../../text-match/purpose-match.js';
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 
 export const REMOTE_MCP_SOURCE_ID = 'remote-mcp';

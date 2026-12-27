@@ -8,7 +8,7 @@
  *   own business: validating the payload, decoding the base64, the optional screenshot, and this
  *   route's response document.
  * @version-history
- *   2026-12-26 -- The answer says who may open the app (services/app/access.ts openToAnswer).
+ *   2026-12-26 -- The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-25 -- The step that added the 3.x `priceMorsels` mirror to the answer is gone; the answer is unchanged.
  *   2026-12-16 -- The POST /v1/apps answer carries `listing` beside the older `parked`.
  *   2026-11-20 -- POST /v1/apps takes the app's name without `.html`: it updates the owner's
@@ -82,18 +82,18 @@ import { success, error } from '../../middleware/envelope.js';
 import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { resolveIdentity, localAccountName } from '../../utils/gaii.js';
-import { publishFilename } from '../../services/app/app-ref.js';
+import { publishFilename } from '../../services/app-record/app-ref.js';
 import { publishApp } from '../../services/app/publish.js';
-import { openToAnswer } from '../../services/app/access.js';
+import { openToAnswer } from '../../services/app-access/access.js';
 import { servedMarksResponse } from '../../services/app/serve-marks-strip.js';
 import { modelResponse } from '../../services/app/data-model-report.js';
-import { isSharedApp } from '../../services/app/dev-grant.js';
+import { isSharedApp } from '../../services/app-rights/dev-grant.js';
 import { roadmapGate } from '../../services/app/roadmap.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { imageUploadType } from '../../utils/raster-image.js';
 import { sanitizeProtection } from '../../utils/app-protect.js';
 import { appTargetOr, type AppTargetFor } from './helpers.js';
-import { readAppTollInput } from '../../services/app/pacing.js';
+import { readAppTollInput } from '../../services/app-record/pacing.js';
 import { callerOf } from '../../middleware/caller.js';
 import { publishAskOf } from '../../services/publish-requests/ask.js';
 import { publishAskedFields, askedStatus } from '../../services/app/publish-gate.js';
@@ -115,7 +115,7 @@ export function registerPublishRoutes(
         const callerGaii = resolveIdentity(req.auth!, config.nodeId);
         // The name the publish writes, settled before any gate reads it: `notes` updates the owner's
         // `notes.html`, and a new HTML app named without an extension is stored as `notes.html`
-        // (services/app/app-ref.ts publishFilename). The target, the development right and the
+        // (services/app-record/app-ref.ts publishFilename). The target, the development right and the
         // publish all see this one value.
         if (req.body && typeof req.body.filename === 'string') {
             const bodyOwner = typeof req.body.owner === 'string' && req.body.owner ? req.body.owner : req.auth!.owner;
@@ -137,7 +137,7 @@ export function registerPublishRoutes(
                 `You may build ${owner}'s app, but its pacing amount and licence are theirs to set.`));
             return;
         }
-        // `toll_morsels` (services/app/pacing.ts); the 3.x `price_morsels` / `priceMorsels` are 400
+        // `toll_morsels` (services/app-record/pacing.ts); the 3.x `price_morsels` / `priceMorsels` are 400
         // MORSEL_PRICE_REMOVED.
         const tollIn = readAppTollInput(req.body);
         if (!tollIn.ok) {

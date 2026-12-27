@@ -17,7 +17,7 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { invalidateDatasetFacts } from '../../src/services/datapackage/catalogue-facts.js';
 import { putOffering, type Offering } from '../../src/services/exchange/market.js';
 import { catalogPage, datasetFor } from '../../src/services/dataspace/catalog.js';
-import { datasetIdOf } from '../../src/services/dataspace/contract.js';
+import { datasetIdOf } from '../../src/services/dataspace-record/contract.js';
 import { ensureParticipantParty, participantParties } from '../../src/services/dataspace/internal/participant.js';
 
 const NODE = 'unit-dspcat-001';

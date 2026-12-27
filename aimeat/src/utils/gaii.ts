@@ -395,7 +395,7 @@ export function homeIdentityOf(auth: { owner: string; homeNode?: string }): stri
  * that code runs as its node (runAsNode): each request (server.ts), everything createServer starts
  * (its timers, cron jobs, sweeps and the jobs it does not wait for), each event-bus listener that
  * cuts an identity, each WebSocket upgrade (index-start.ts), and each handler of an open socket that
- * reaches storage or an identity (connect-tunnel.ts, personal-tunnel.ts, realtime-manager.ts). This
+ * reaches storage or an identity (connect-tunnel/manager.ts, personal-tunnel.ts, realtime-manager.ts). This
  * value is for code that runs as no node: the connector CLI and a unit test.
  */
 let thisNodeId: string | null = null;
@@ -518,7 +518,7 @@ export function resolveIdentity(
  *
  * The publisher is not in the name either: two publishers' `notes.html` in one account are one slug.
  * Attribution lives with that; a decision about access compares `auth.app` (`publisher/filename`) as
- * well (services/mcp-client/grants.ts, services/publish-requests/decide.ts).
+ * well (services/mcp-client/grants.ts, services/publish-decisions/decide.ts).
  */
 export function appSlug(appId: string): string {
   const base = appId.includes('/') ? (appId.split('/').pop() as string) : appId;

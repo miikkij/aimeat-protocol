@@ -27,11 +27,11 @@
  *     their REST twins run too: a refusal keeps its code and takes the REST sentence (portion 17
  *     coherence remarks 14, 15).
  *   2026-12-16 — aimeat_exchange_offerings, aimeat_exchange_offering_get, aimeat_exchange_accept and the
- *     contract view call the services their REST twins call (services/exchange/offering-read.ts,
+ *     contract view call the services their REST twins call (services/exchange-read/offering-read.ts,
  *     accept.ts) instead of copies: `ext` alone or `action` alone narrows the browse, the detail answers
  *     the agent-work and data-package recipes, `money_mode` and `pacing`, and a contract names its
  *     `callers` (security review portion 17, coherence C1, C2, C4, C6).
- *   2026-11-15 — aimeat_exchange_accept and aimeat_exchange_bid_accept ask the team approval gate (services/team/action-gate.ts, T7).
+ *   2026-11-15 — aimeat_exchange_accept and aimeat_exchange_bid_accept ask the team approval gate (services/team-record/action-gate.ts, T7).
  *   2026-10-25 — aimeat_exchange_bid names the bidder's own extension through services/component-address.ts (own first) and keeps its stored name (owner namespaces wish, secaudit2026oct22).
  *     The legacy aimeat_exchange_accept finds the extension the same way and keys the contract by the stored name; the offering's call recipe encodes that name as one path segment and names the invoke tool's `extension_name` field.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -74,7 +74,7 @@ import { readProvenance } from '../services/ai/provenance-result.js';
 import { listEntitlementsByConsumer } from '../services/metered/entitlements.js';
 import { type Offering, getOffering, listNeeds, enrichNeeds } from '../services/exchange/market.js';
 import { pageOf, readPage } from '../services/exchange/market-limits.js';
-import { offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange/offering-read.js';
+import { offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange-read/offering-read.js';
 import { offeringConsumers, sellerContracts } from '../services/exchange/offering-stats.js';
 import { acceptContract, contractView, expectedTermsOf } from '../services/exchange/accept.js';
 import { acceptBid } from '../services/exchange/accept-bid.js';
@@ -108,7 +108,7 @@ export function registerExchangeTools(
             inputSchema: zodShapeFor('aimeat_exchange_offerings'),
             annotations: annotationsFor('aimeat_exchange_offerings'),
         },
-        // The browse GET /v1/exchange/offerings answers (services/exchange/offering-read.ts): any filter
+        // The browse GET /v1/exchange/offerings answers (services/exchange-read/offering-read.ts): any filter
         // narrows. This copy listed the whole market for `ext` alone or `action` alone.
         async ({ q, ext, action, stats, mine, limit, offset }) => ok(await browseOfferings({ storage, config }, {
             reconcileFor: consumerGaii, ext: ext ?? null, action: action ?? null, q: q ?? null, stats: !!stats,
@@ -136,7 +136,7 @@ export function registerExchangeTools(
             // model-written. A buyer's agent deciding whether to accept a contract should be able to
             // tell a vendor's own words from a model's summary of them. Absence means unstated.
             const provenance = await readProvenance(storage, config, found.aiProvenanceId);
-            // The detail GET /v1/exchange/offerings/:id answers (services/exchange/offering-read.ts): the
+            // The detail GET /v1/exchange/offerings/:id answers (services/exchange-read/offering-read.ts): the
             // call recipe of every kind, `money_mode` and the pacing. This copy knew two kinds, so an
             // agent-work or data-package offering answered the extension recipe, and it said no money mode.
             return ok({ ...(await offeringDetail({ storage, config }, found.offering)), ...provenance });

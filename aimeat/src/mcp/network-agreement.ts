@@ -38,7 +38,7 @@ import { agreementListView } from '../services/federation/network/agreement.js';
 import { handOver, retireMoved } from '../services/federation/network/agreement-handover.js';
 import { decideHandover, setHandoverChoice } from '../services/federation/network/handover-ask.js';
 import { NETWORK_AGREEMENT_ACTIONS } from '../tool-catalog/definitions/network-agreement.js';
-import { revokeOp } from '../services/federation/network/operations.js';
+import { revokeOp } from '../services/federation-admin/network-operations.js';
 import type { PeerInfo } from '../services/federation.js';
 
 type Out = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; message: string };

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description An erased account leaves every group: the hand-kept members of an organism's groups
  *   (every copy of `organism.{id}.meta.groups`, groups-state.ts) and the members of every directory
- *   group an SSO connection pushed (services/sso/directory-groups.ts). A read already counts only
+ *   group an SSO connection pushed (services/sso-record/directory-groups.ts). A read already counts only
  *   active members, so the name stopped counting when the membership went; this step removes the
  *   stored name too, so the next holder of the released account name is in no group the erased person
  *   was in. Called by services/owner/erasure.ts (step organism_groups), before the memberships go.
@@ -15,8 +15,8 @@
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { Storage } from '../../../storage/interface.js';
-import { groupsKey, parseState, stateValue } from '../internal/groups-state.js';
-import { forgetInDirectoryGroups } from '../../sso/directory-groups.js';
+import { groupsKey, parseState, stateValue } from '../groups-state.js';
+import { forgetInDirectoryGroups } from '../../sso-record/directory-groups.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
 
 /** How many copies of one organism's groups record are read: one per creator, admin or their agent. */

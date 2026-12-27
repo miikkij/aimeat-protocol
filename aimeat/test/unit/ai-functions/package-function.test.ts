@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 5).
  */
 import { describe, it, expect } from 'vitest';
-import { functionComponentProblems, functionComponentName } from '../../../src/services/packages/install/package-function-component.js';
+import { functionComponentProblems, functionComponentName } from '../../../src/services/component/package-function-component.js';
 import { functionPackPackage } from '../../../src/data/example-package-functions.js';
 
 const base = { name: 'shout', version: '1.0.0', title: 'Shout', summary: 'Capital letters.', prompt: 'Write it in capitals.', input: { type: 'object' }, output: { type: 'object' } };

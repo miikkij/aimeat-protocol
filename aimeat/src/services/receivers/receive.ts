@@ -13,9 +13,9 @@
  *   ONE WRITE PATH. A memory record is written with writeMemoryRecord (services/memory/write.ts) under
  *   the owner's identity with the receiver as the principal, so the archive guard, the value and key
  *   ceilings, the byte quota, the schema lock on the key, the organism and visibility rules, the
- *   provenance record (level `machine`, services/ai/provenance.ts) and every event a write sets off
+ *   provenance record (level `machine`, services/ai-provenance/provenance.ts) and every event a write sets off
  *   happen exactly as for any other writer. A record is removed with deleteMemoryRecord
- *   (services/memory/bin.ts), so it goes to the bin for the grace period. A row goes through
+ *   (services/memory-bin/bin.ts), so it goes to the bin for the grace period. A row goes through
  *   appendRows, readRows and deleteRow (services/workspace-rows/row-service.ts), whose gate admits a
  *   receiver as its owner's membership and never more, and whose space schema binds it as every writer.
  *
@@ -56,7 +56,7 @@ import { publishRecordsBatchOp } from '../workspace/operations/records-publish-o
 import type { WorkspaceOpsCaller } from '../workspace/ops-caller.js';
 import type { MemoryWriteFanout } from '../memory/write-types.js';
 import { writeMemoryRecord } from '../memory/write.js';
-import { deleteMemoryRecord } from '../memory/bin.js';
+import { deleteMemoryRecord } from '../memory-bin/bin.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { appendRows, readRows, deleteRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import { readerForCaller } from '../classification/reader.js';
@@ -64,7 +64,7 @@ import { fencedSpaceRefusal } from '../place/fenced-space.js';
 import { placeStopRefusal } from '../place/namespace-access.js';
 import { RECEIVER_SUB_RE, verbOfMethod, receiverAddress, type ReceiverVerb } from './contract.js';
 import { ReceiverError, oneAtATime } from './store.js';
-import { readWorkspaceManifest } from '../workspace/meta.js';
+import { readWorkspaceManifest } from '../place/meta-read.js';
 import { logDelivery, takeMinuteSlot, takeDaySlot } from './deliveries.js';
 import type { ReceiverContext } from './verify.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';

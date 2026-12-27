@@ -35,7 +35,7 @@
  *   2026-11-20 — The app scope's refusal names the app without `.html`, which is now enough.
  *   2026-11-19 — An organism's register draft carries `org-kyc` when the organism declared itself an
  *     anti-money-laundering obliged entity (organismRegisterDraft reads its `aml` document).
- *   2026-11-19 — A write of the document `aml` asks services/aml/gate.ts first: AIMEAT_AML_MODE none
+ *   2026-11-19 — A write of the document `aml` asks services/aml-record/gate.ts first: AIMEAT_AML_MODE none
  *     refuses an organism's new obliged-entity declaration with 403 AML_NOT_OFFERED.
  *   2026-11-13 — An app's balancing tests and trial mark and an organism's privacy contact go through
  *     lia-write.ts before they are stored; a read of the tests says where each stands; an app's
@@ -57,20 +57,20 @@ import { readNodePolicy } from '../classification/policy.js';
 import { packStatus } from '../classification/packs.js';
 import { actsForSomeone, type OperatorCaller } from '../operator/principal.js';
 import { markDocAnswers } from './internal/doc-answers.js';
-import { DocVersionConflict, keepAuto, type AnswerSender } from './internal/doc-stamps.js';
+import { DocVersionConflict, keepAuto, type AnswerSender } from '../compliance-record/doc-stamps.js';
 import { complianceDocAccess } from './docs-access.js';
 import {
   patchDocItem, readDoc, readDocVersioned, replaceDoc, scopeAllows, settleDoc, SCOPES_OF, type ComplianceScope,
-} from './docs.js';
-import { applyDomainFloors, confirmContainers } from './internal/domain-floor.js';
+} from '../compliance-record/docs.js';
+import { applyDomainFloors, confirmContainers } from './domain-floor.js';
 import {
   appRegisterDraft, derivedProcessors, frameworkVerdicts, nodeRegistersDraft, organismRegisterDraft, processorsView, transfersOf,
 } from './derived.js';
 import { withAgreementState } from './internal/processor-agreement.js';
 import { scopeGaps, nodeOnlyGaps } from './scope-gaps.js';
-import { DOC_SCHEMAS, isComplianceDocKind, isSingleDocKind, COMPLIANCE_DOC_KINDS, type ComplianceDocKind, type ComplianceDocs, type ComplianceRegister } from './docs-schemas.js';
-import { appLiaReading, nodeLiaReading } from './internal/lia-need.js';
-import { amlDocRefusal } from '../aml/gate.js';
+import { DOC_SCHEMAS, isComplianceDocKind, isSingleDocKind, COMPLIANCE_DOC_KINDS, type ComplianceDocKind, type ComplianceDocs, type ComplianceRegister } from '../compliance-record/docs-schemas.js';
+import { appLiaReading, nodeLiaReading } from './lia-need.js';
+import { amlDocRefusal } from '../aml-record/gate.js';
 import { balancingTestStep, liasForRead, prepareContactWrite, prepareLiasWrite, prepareTrialWrite, trialForRead } from './lia-write.js';
 
 export class ComplianceDocError extends Error {
@@ -200,7 +200,7 @@ export async function readDocOp(deps: Deps, caller: OperatorCaller, rawKind: unk
 /**
  * Every check a document passes before it is stored, whole or with one entry changed, and in a
  * preview: the kind's schema, and for `aml` whether the operator lets an organism declare itself an
- * obliged entity (AIMEAT_AML_MODE, services/aml/gate.ts). `what` opens the refusal.
+ * obliged entity (AIMEAT_AML_MODE, services/aml-record/gate.ts). `what` opens the refusal.
  */
 async function validateDoc<K extends ComplianceDocKind>(deps: Deps, kind: K, scope: ComplianceScope, doc: unknown, what: string): Promise<ComplianceDocs[K]> {
   const parsed = DOC_SCHEMAS[kind].safeParse(doc);

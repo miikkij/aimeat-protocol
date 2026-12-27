@@ -36,7 +36,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { effectiveSchemaOf, strictCloseNote, validateValueAgainstSchema, type SchemaViolation } from '../schema-validator.js';
-import { WorkspaceRowError } from './row-space.js';
+import { WorkspaceRowError } from '../place/row-space.js';
 
 /** The code a schema refusal answers with: the one the records path answers with, at 422. */
 export const ROW_SCHEMA_REFUSAL = 'SCHEMA_VALIDATION_FAILED';

@@ -87,7 +87,7 @@ const erasing = new ErasureHolds();
  * over MAX_EVENT_DATA_BYTES is kept with its figures and short texts only; when all events together
  * pass MAX_KEPT_BYTES, the oldest event of the agent that holds the most goes first, so a busy agent
  * never empties another's list. What is counted from an event is counted by the caller, from the
- * whole of it (recordTelemetryActivity, services/usage/metering.ts).
+ * whole of it (recordTelemetryActivity, services/usage-metering/metering.ts).
  */
 export function pushTelemetry(event: TelemetryEvent): void {
   if (erasing.covers(event.agentGaii)) return;

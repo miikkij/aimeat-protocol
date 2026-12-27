@@ -18,9 +18,9 @@ import { holdFirst, twoProviders, people, settledOrWaiting, now, NODE, type Peop
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { escalateDispute, writeCounter, writeOffer, writeRedelivery, writeRejection } from '../../src/services/disputes/statements.js';
+import { escalateDispute, writeCounter, writeOffer, writeRedelivery, writeRejection } from '../../src/services/disputes-record/statements.js';
 import { runDisputeTimeoutJob } from '../../src/services/disputes/timeout.js';
-import { keepOwed, owedRefund } from '../../src/services/disputes/across-records.js';
+import { keepOwed, owedRefund } from '../../src/services/disputes-record/across-records.js';
 import { takeOwedRefund } from '../../src/services/federation/work/dispute-refund.js';
 import type { DisputeRecord, WorkRecord } from '../../src/storage/interface.js';
 

@@ -18,8 +18,8 @@ import {
     datapackageCoordinate, parseDatapackageCoordinate, proposeDeliversData, validateExchangeTerms, plansForTerms,
     resolveDatapackagePricing, PER_MONTH_SECONDS,
 } from '../../src/services/exchange/datapackage.js';
-import { datapackageReadable, versionOpenTo } from '../../src/services/datapackage/audience.js';
-import { withListingFreshness } from '../../src/services/exchange/internal/listing-freshness.js';
+import { datapackageReadable, versionOpenTo } from '../../src/services/datapackage-record/audience.js';
+import { withListingFreshness } from '../../src/services/exchange-read/listing-freshness.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

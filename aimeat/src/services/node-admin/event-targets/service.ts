@@ -22,7 +22,7 @@
  *   A TARGET THAT IS SWITCHED OFF gets nothing: no new event, and what its queue held is dropped
  *   (siem-export.ts setListedTargets), as for a target that is deleted.
  *
- *   EVERY CHANGE is an operator act (services/operator/access-audit.ts): a usage row, a log line and
+ *   EVERY CHANGE is an operator act (services/operator-record/access-audit.ts): a usage row, a log line and
  *   an `operator` event to the targets, without the secret, with the address as scheme, host and port.
  *   A target that is removed, switched off, moved to another receiver or loses one of the kinds
  *   refusal, operator or incident is also told to the usage watch, as a narrowed export is
@@ -47,12 +47,12 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { isLinkLocalHost } from '../../../utils/url-validator.js';
 import { getEncryptionKey } from '../../encryption.js';
-import { recordOperatorNodeAct } from '../../operator/access-audit.js';
+import { recordOperatorNodeAct } from '../../operator-record/access-audit.js';
 import { watchSignal } from '../../usage-watch/watch.js';
-import { eventTargetsStatus, sendActToFormerTarget, sendTestEvent, settingsTarget, SETTINGS_TARGET_IDS, type EventTargetStatusRow } from '../siem-export.js';
-import { SIEM_FORMATS, type SiemFormat } from '../siem-formats.js';
-import { enabledKinds, isSiemKind, SIEM_KINDS, type SiemKind } from '../siem-wire.js';
-import { endpointOf, parseSyslogAddress, type TargetType } from './sender.js';
+import { eventTargetsStatus, sendActToFormerTarget, sendTestEvent, settingsTarget, SETTINGS_TARGET_IDS, type EventTargetStatusRow } from '../../siem/siem-export.js';
+import { SIEM_FORMATS, type SiemFormat } from '../../siem/siem-formats.js';
+import { enabledKinds, isSiemKind, SIEM_KINDS, type SiemKind } from '../../siem/siem-wire.js';
+import { endpointOf, parseSyslogAddress, type TargetType } from '../../siem/sender.js';
 import { openTargetSecret, readTargets, sealTargetSecret, sendTargetOf, writeTargets, UNCHANGED, type StoredTarget } from './store.js';
 
 export const MAX_TARGETS = 10;

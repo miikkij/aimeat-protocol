@@ -54,15 +54,15 @@
 import type { MemoryRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteFanout } from '../memory/write.js';
-import type { DeclaredProvenance } from '../ai/provenance.js';
+import type { DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { PITFALL_PACKAGE_ID } from '../appdev/kb.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
-import { ownerScopeView } from '../owner/scope-read.js';
+import { ownerScopeView } from '../owner-scope/scope-read.js';
 import { hasWriteAsOwner } from '../record/write-target.js';
 import { serviceAsk } from '../permission-ask.js';
 import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountOf, ownerGhiiOf, isGEAI } from '../../utils/gaii.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 
 /** An entry reference stored in a knowledge-package manifest's `entries` list. */
 export interface KnowledgeEntryRef {

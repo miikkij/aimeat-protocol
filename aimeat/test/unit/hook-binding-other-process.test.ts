@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { createStoredConfigReload, type StoredConfigReload } from '../../src/services/config/reload.js';
+import { createStoredConfigReload, type StoredConfigReload } from '../../src/services/hooks/settings-reload.js';
 import { setHookActions } from '../../src/services/hooks/hooks-overview.js';
 import { setHookWhenMissing, whenMissingOf } from '../../src/services/hooks/when-missing.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

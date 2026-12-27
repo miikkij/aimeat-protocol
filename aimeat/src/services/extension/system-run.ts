@@ -89,7 +89,7 @@
  *   v1.9.0 -- 2026-10-22 -- ctx.files and ctx.datapackage ask the node's publish gate about the
  *     principal that installed the extension (and `alsoPublishFor`, a workflow run's principal) before
  *     they make anything public; an extension an agent installed before this keeps its old behaviour
- *     until its code changes (services/publish-actors.ts, services/extension-publish-keep.ts;
+ *     until its code changes (services/publish-requests/actors.ts, services/extension-publish-keep.ts;
  *     secaudit 2026-10, v68 and v69).
  *   v1.8.0 -- 2026-10-22 -- The owner's 'installer' narrowing reaches ctx.datapackage.open and rows
  *     (v74) and the AI jobs the run starts (`ai` may be built from the narrowed reader, v75), as it
@@ -124,32 +124,36 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord, ContentLabelTarget } from '../../storage/interface.js';
 import { isGEAI, isOwnerInPerson, ownerGhiiOf } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { saverAuthority } from '../workflow/trigger-authority.js';
-import { functionListNote, listedRights } from '../workflow/step-authority.js';
+import { saverAuthority } from '../workflow-authority/trigger-authority.js';
+import { functionListNote, listedRights } from '../workflow-authority/step-authority.js';
 import type { ActsFor } from './acts-for-keep.js';
 import { executeExtensionAction } from './runtime.js';
 import { trackMemoryAccess } from './internal/runtime-tracking.js';
 import type { ExtensionCtx } from './runtime.js';
 import { buildExtensionCtx, buildExtensionNotify, buildExtensionEmail, sandboxLimits } from './internal/ctx.js';
-import { buildExtensionChanged } from '../extension-live/changed.js';
-import { capabilitiesOfRecord } from './capability-declaration.js';
+import { buildExtensionChanged } from './live-changed.js';
+import { capabilitiesOfRecord } from '../extension-record/capability-declaration.js';
 import type { ExtensionCtxDeps } from './internal/ctx.js';
 import { makeExtensionFiles } from './internal/files.js';
 import { attachExtensionPerson } from './internal/person-data.js';
 import { buildUnattendedExtensionWorkspace } from './internal/workspace-rows.js';
 import { makeExtensionDataPackage } from '../datapackage/ext-capability.js';
 import { makeLabelTrail } from '../datapackage/label-trail.js';
-import { makeReadTrail, type RunRead } from './read-trail.js';
-import { installerActor, type PublishActor } from '../publish-actors.js';
+import { makeReadTrail, type RunRead } from '../datapackage/read-trail.js';
+import { installerActor, type PublishActor } from '../publish-requests/actors.js';
 import { getEncryptionKey } from '../encryption.js';
-import { findExtension, extensionHoldersOf } from '../component/address.js';
-import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from './secrets.js';
+import { findExtension, extensionHoldersOf } from '../component-address/address.js';
+import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from '../extension-record/secrets.js';
 import type { EmailService } from '../email.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { logger } from '../../utils/logger.js';
-import { isPersonDecision, personDecidesText, PERSON_DECIDES } from './decision-mark.js';
+import { isPersonDecision, personDecidesText, PERSON_DECIDES } from '../extension-record/decision-mark.js';
 import { wherePersonDecides } from './internal/decision-where.js';
 import { extensionOff } from '../feature-switch/shipped.js';
+
+declare module '../node/context.js' {
+  interface NodeContext { readonly extensionRun: typeof runExtensionActionAsSystem | null }
+}
 
 export interface SystemRunDeps {
     storage: Storage;
@@ -189,7 +193,7 @@ export interface SystemRunArgs {
     /** The cron the producer runs on, when it has one. This is what `updateFrequency` in the ODPS
      *  SLA block is projected from, so it is recorded rather than described. */
     producerSchedule?: string;
-    /** More principals the publish gate is asked about, beside the installer: a workflow run's (services/publish-actors.ts runActor). */
+    /** More principals the publish gate is asked about, beside the installer: a workflow run's (services/publish-requests/actors.ts runActor). */
     alsoPublishFor?: PublishActor[];
     /** Wrap the context in memory-access tracking and return the reads/writes (the scheduler logs them). */
     trackMemory?: boolean;
@@ -324,7 +328,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     }
 
     // An unattended run calls only the owner's own extension, so a bare name is the owner's own first
-    // (services/component/address.ts): a schedule or a workflow step written as `weather` reaches
+    // (services/component-address/address.ts): a schedule or a workflow step written as `weather` reaches
     // `<owner>/weather`, and one stored before names carried an owner reaches its bare record.
     const ext = await findExtension(storage, extensionName, ownerName, 'manage');
     if (!ext) {
@@ -357,7 +361,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     const reader = await unattendedExtensionReader(storage, ext, ownerName, storageOwnerGhii, args.actsFor);
     // Who a public file or package is published for: the principal that installed the code, and a
     // workflow run's principal when the step passes one. The node's publish gate is asked about each
-    // before ctx.files or ctx.datapackage makes anything public (services/publish-actors.ts; secaudit
+    // before ctx.files or ctx.datapackage makes anything public (services/publish-requests/actors.ts; secaudit
     // 2026-10, v68 and v69). Asked again on every run, like the reader.
     const publishers = [await installerActor(storage, config, ext, ownerName), ...(args.alsoPublishFor ?? [])];
     // The owner's reach is the role `owner`, which unattendedExtensionReader gives nobody else; anything
@@ -372,7 +376,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
         : `This extension runs unattended with the reach of ${narrowed?.gaii ?? ''}, because you set it to read as its installer. Change it on the extension's page at /profile?tab=extensions.`;
 
     // An instance-scoped run gets the same bring-your-own-key config a live instance action would;
-    // `type: 'secret'` fields are decrypted just before the VM (services/extension/secrets.ts).
+    // `type: 'secret'` fields are decrypted just before the VM (services/extension-record/secrets.ts).
     let instanceCtx: { id: string; config: Record<string, unknown> } | undefined;
     if (instanceId) {
         const inst = await storage.getExtensionInstance(ext.name, instanceId);

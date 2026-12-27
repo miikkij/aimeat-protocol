@@ -42,7 +42,7 @@ import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { accountLimiter } from '../account/limits.js';
-import { blockedSenderAccount } from '../contact/same-account.js';
+import { blockedSenderAccount } from '../contact-record/same-account.js';
 
 /** The owner behind any principal string (`alice`, `alice@node`, `bot#alice@node`). */
 export function ownerOfPrincipal(principal: string): string {

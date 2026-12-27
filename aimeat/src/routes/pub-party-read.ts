@@ -21,7 +21,7 @@ import type { Storage } from '../storage/interface.js';
 import { error } from '../middleware/envelope.js';
 import { localAccountOf } from '../utils/gaii.js';
 import { partyCredentialOf } from '../services/parties/verify.js';
-import type { DatapackageReader } from '../services/datapackage/audience.js';
+import type { DatapackageReader } from '../services/datapackage-record/audience.js';
 import { partyReaderFor, type PartyAdmitted } from './party-read.js';
 
 /** `datapkg/{name}/latest.json` or `datapkg/{name}/{hash}/{rest}`, as services/datapackage/file-read.ts reads it. */

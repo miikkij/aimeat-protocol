@@ -8,7 +8,7 @@
  *
  *   TWO SWITCHES DECIDE IT. The account's own says since when it has been on (classification/policy.ts
  *   levelOnSince). The node's mode is off, owner or all, and each change of it is a row of the
- *   classification audit log (classification-run/switch.ts recordSwitchChange). The days are read
+ *   classification audit log (config/classification-switch.ts recordSwitchChange). The days are read
  *   backwards from now, one stretch of one mode at a time: `all` was on for everybody, `owner` was on
  *   from the time the account's own switch says, and `off` ends the reading.
  *
@@ -22,7 +22,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { CLASSIFICATION_MODE_PATH } from '../../classification-run/switch.js';
+import { CLASSIFICATION_MODE_PATH } from '../../config/classification-switch.js';
 import { listClassificationAuditMerged } from '../../classification/audit.js';
 import { levelOnSince, policyHome, readNodePolicy } from '../../classification/policy.js';
 

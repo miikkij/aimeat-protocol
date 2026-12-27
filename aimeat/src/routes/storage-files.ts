@@ -12,7 +12,7 @@
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
  *   2026-12-25 -- `ext/<name>/...` read from a published app is the file of the extension the app means
- *     (services/component/address.ts readExtensionFile).
+ *     (services/component-address/address.ts readExtensionFile).
  *   2026-12-22 -- An outside party's download address lives as long as any other reader's who does not own
  *     the file, not the owner's hour (security review portion 30).
  *   2026-12-16 -- GET /v1/pub takes ?filename=, the name the bytes are saved as, cleaned as the handle
@@ -43,7 +43,7 @@
  *   2026-11-21 -- GET /v1/pub answers a file held for its content risk marks as absent to another person's
  *     AI; GET /v1/storage/{key}?mode=inline carries content_risk (services/content/risk-read.ts).
  *   2026-11-08 -- GET and HEAD /v1/storage/{key} ask the labels a data package version keeps, as GET /v1/pub
- *     does, through the one ask (datapackage/source-labels.ts storedFileShownTo) (secaudit2026nov08b round 15b).
+ *     does, through the one ask (datapackage-record/source-labels.ts storedFileShownTo) (secaudit2026nov08b round 15b).
  *   2026-11-08 -- GET /v1/pub asks about every label of a data package version's source items, not only
  *     the highest-ranked one (secaudit2026nov08b round 15).
  *   2026-11-08 -- GET /v1/pub asks the classification reader about a data package version's label source
@@ -239,7 +239,7 @@ import { storageDownloadRouter } from './storage-files-download.js';
 import { odpsRedirectFor } from '../services/datapackage/odps-read.js';
 import { packageFileVerdict } from '../services/datapackage/file-read.js';
 import { contractReadOfFile } from '../services/datapackage/contract-read.js';
-import { storedFileShownTo } from '../services/datapackage/source-labels.js';
+import { storedFileShownTo } from '../services/datapackage-record/source-labels.js';
 import { withdrawnMessage } from '../services/datapackage/withdraw.js';
 import { pubEmbedUrl, pubEmbedMarkdown } from '../services/record/doc-images.js';
 import { FOREIGN_HANDLE_TTL_SECONDS, OWN_HANDLE_TTL_SECONDS } from '../services/file-refs.js';
@@ -248,8 +248,8 @@ import { readerFor as contentReaderFor } from '../services/classification/reader
 import { createOrganismHelpers, type OrganismHelpers } from './organisms/shared.js';
 import { sharedPageAdmitsFile } from './organisms/share-file-pass.js';
 import { uploadVisibilityOf, isAppGrantRoles } from '../services/content-defaults.js';
-import { ownExtensionFileKey, readExtensionFile } from '../services/component/address.js';
-import { appNameContext, appOfNamingRequest } from '../services/component/app-name-context.js';
+import { ownExtensionFileKey, readExtensionFile } from '../services/component-address/address.js';
+import { appNameContext, appOfNamingRequest } from '../services/component-address/app-name-context.js';
 import { storageFilesListRouter, storePlaceOf } from './storage-files-list.js';
 import { storageDeleteRouter } from './storage-files-delete.js';
 import { partyPubReader } from './pub-party-read.js';
@@ -259,7 +259,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
     const router = Router();
     const resolve = (req: Express.Request) => resolveIdentity(req.auth!, config.nodeId);
     /** The key as written, or, when it names no file and the account's own extension wrote it under
-     *  its stored name, `ext/<account>/<name>/...` for the short `ext/<name>/...` (component/address.ts).
+     *  its stored name, `ext/<account>/<name>/...` for the short `ext/<name>/...` (component-address/address.ts).
      *  Read from a published app, `ext/<name>/...` is what the extension the app means wrote. */
     const fileKeyFor = async (req: Request, account: string | undefined, gaii: string, key: string): Promise<string> => {
         const heldAt = async (at: string): Promise<string | null> => (await storage.getStorageFileMeta(gaii, at) ? at : null);
@@ -572,7 +572,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // caller, so an outsider writes no refusal row into the owner's classification audit log
         // (TARGET-082 review). A file the admitted caller may not see answers as absent.
         // A data package version built from labelled content keeps the labels of its source items
-        // (services/datapackage/source-labels.ts), asked beside the file's own.
+        // (services/datapackage-record/source-labels.ts), asked beside the file's own.
         // A file held for its content risk marks is absent to another person's AI too
         // (services/content/risk-read.ts heldFromReader); a caller with no credential is not asked.
         // A caller with a credential that is not the anonymous identity: the one test of "signed in" here,

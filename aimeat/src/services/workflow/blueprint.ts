@@ -16,7 +16,7 @@
  *     block (workflow pipelines plan, landing L3). Absent when the workflow has no loop.
  *   v1.0.0 -- 2026-12-08 -- Moved from store.ts, unchanged.
  */
-import { collectSignalKeys } from './internal/signal-keys.js';
+import { collectSignalKeys } from '../workflow-authority/signal-keys.js';
 import { loopBlocks } from './internal/loop-validation.js';
 import type { WorkflowDef, ResolvedStepSignals } from '../../models/workflow-schemas.js';
 

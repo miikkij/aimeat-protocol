@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-10-21 — Initial: the picture of a gated public image job is a part of its record's request.
  */
 import type { Storage } from '../../../storage/interface.js';
-import { patchItem } from '../../goals/open-items.js';
+import { patchItem } from '../../open-items/open-items.js';
 import { NOTIF_PREFIX } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';

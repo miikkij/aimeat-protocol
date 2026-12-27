@@ -21,7 +21,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { opAnswer } from './app-manage-answers.js';
 import { toolError } from './tool-error.js';
-import { appOwnerName, resolveAppFilename, splitAppRef } from '../services/app/app-ref.js';
+import { appOwnerName, resolveAppFilename, splitAppRef } from '../services/app-record/app-ref.js';
 import {
   readFeedbackFor, sendFeedbackFor, updateFeedbackFor, raiseFeedbackFor, withdrawFeedbackFor, myAppsFeedbackFor,
   type FeedbackRef,

@@ -33,7 +33,7 @@
  *   v1.6.0 — 2026-12-12 — The store "the feedback", removed, and "the feedback threads", kept: the Messages
  *     threads feedback travelled in stay with the people in them (services/app/feedback.ts).
  *   v1.5.0 — 2026-12-08 — The store "the legal hold", kept: an erasure holds the records a law asks to keep.
- *   v1.4.0 — 2026-12-08 — The store "the stable id" (AppIdentity, services/app-space/identity.ts).
+ *   v1.4.0 — 2026-12-08 — The store "the stable id" (AppIdentity, services/app-record/app-space-identity.ts).
  *   v1.3.0 — 2026-12-01 — The store "the own addresses" (AppDomain, services/app-domains/) and its row.
  *   v1.2.0 — 2026-12-01 — Two stores join: the products an app sells once and their purchases.
  *   v1.1.1 — 2026-11-28 — The picture fixture is written with createStorageFile: the playtest that
@@ -48,18 +48,18 @@ import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import type { StorageProvider } from '../../src/storage/storage-factory.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
-import { appKeySegment } from '../../src/services/app/record-keys.js';
+import { appKeySegment } from '../../src/services/app-record/record-keys.js';
 import { appSlug } from '../../src/utils/gaii.js';
 import { appConfigKey } from '../../src/services/app/config.js';
 import { appWorkspacesKey } from '../../src/services/app/workspaces.js';
-import { agentFaceKey } from '../../src/services/agent/face.js';
+import { agentFaceKey } from '../../src/services/app/agent-face.js';
 import { appToolsKey } from '../../src/models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../src/models/behaviour-schemas.js';
-import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey } from '../../src/services/data-map-record/data-map-types.js';
 import { mosaicKey } from '../../src/services/app-ui/keys.js';
-import { OWNER_NOTES_PREFIX } from '../../src/services/design-book/reasons.js';
-import { APP_SCOPE_ALLOWANCE_NS, appScopeAllowanceKey } from '../../src/services/app/scope-allowance-store.js';
-import { NS_REQUEST, NS_SEEN, NS_PLAN, requestKey, seenKey, planKey } from '../../src/services/app/members.js';
+import { OWNER_NOTES_PREFIX } from '../../src/services/design-book-record/reasons.js';
+import { APP_SCOPE_ALLOWANCE_NS, appScopeAllowanceKey } from '../../src/services/app-record/scope-allowance-store.js';
+import { NS_REQUEST, NS_SEEN, NS_PLAN, requestKey, seenKey, planKey } from '../../src/services/app-members/members.js';
 import { NS_INVITE, inviteKey } from '../../src/services/app/member-invites.js';
 import { openingKey, openingOwner } from '../../src/services/internet-opening/opening-types.js';
 import { ROLES_KEY } from '../../src/services/ai/roles.js';

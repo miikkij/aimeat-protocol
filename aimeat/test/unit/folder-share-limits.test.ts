@@ -20,12 +20,12 @@ vi.mock('../../src/utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { FOLDERS_PATH, fileIdOf, versionOf, type FileEntry } from '../../src/services/folder-share/contract.js';
 import { folderFilesOf, forgetFoldersOf, sharedFolders, syncFolders } from '../../src/services/folder-share/lists.js';
 import { fileAddress, folderFor, initSharedFileKeys, leftToday, openDownload } from '../../src/services/folder-share/transfer.js';
-import { homeComputers } from '../../src/services/home-link/store.js';
+import { homeComputers } from '../../src/services/home-link-record/store.js';
 import { serviceRecords } from '../../src/services/service-records.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

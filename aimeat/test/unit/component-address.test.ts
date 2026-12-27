@@ -2,7 +2,7 @@
  * @file component-address.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Extension and cortex names live in the owner's namespace (services/component/address.ts;
+ * @description Extension and cortex names live in the owner's namespace (services/component-address/address.ts;
  *   wish wish-cortex-and-extension-names-live-in-the-owner-s-namespace, secaudit2026oct22 leads 589
  *   and 2827). The node cannot make a bare name any more, so a bare record is written straight into
  *   storage here, as one installed before the change: its holder's namespace reaches it as an alias,
@@ -28,7 +28,7 @@ import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
 import {
     splitComponentAddress, findExtension, findCortex, installNameFor, placeExtensionInstall, extensionCallTarget,
     cortexLibPath, idStemOf, settleReclaimed, ownExtensionFileKey, ownExtensionMemoryOwner, withOwnerFields,
-} from '../../src/services/component/address.js';
+} from '../../src/services/component-address/address.js';
 import { uninstallExtension } from '../../src/services/extension/lifecycle.js';
 
 requirePostgresWhenAsked('component-address');
@@ -155,7 +155,7 @@ describe('names live in the owner\'s namespace, on every provider', () => {
     // secaudit2026oct26: a shipped cortex name is the node's own; with the bundled record missing, the
     // bare address reaches no account's namespaced copy of it, which its full address still reaches.
     it('the bare address of a shipped cortex name never falls back to an account\'s namespaced copy', async () => {
-        const { bundledCortexNames } = await import('../../src/services/cortex/seeder.js');
+        const { bundledCortexNames } = await import('../../src/services/component-address/bundled-cortex-names.js');
         const shipped = [...bundledCortexNames()][0]!;
         expect(shipped, 'the build ships at least one cortex').toBeTruthy();
         for (const { name, storage } of provs) {

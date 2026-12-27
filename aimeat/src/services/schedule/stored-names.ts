@@ -5,7 +5,7 @@
  * @description The names a schedule's input is stored with, beside the names a create call uses for the
  *   same fields (`input_keys` is stored as `inputKeys`, `task_title` as `taskTemplate.title`). A leaf
  *   module, because the check of a new input (kind-input.ts), the runs that read a stored one (ai-job.ts,
- *   agent-task.ts, ai-functions/schedule-job.ts) and the prompt of the list (prompt.ts) all ask it.
+ *   agent-task.ts, schedule/function-job.ts) and the prompt of the list (prompt.ts) all ask it.
  *
  *   WHY THE RUNS ASK. Until 2026-12-23 an edit stored the names of the create call as they came, and the
  *   run did not know them: the schedule ran without its data and wrote its answer to another key. Such a

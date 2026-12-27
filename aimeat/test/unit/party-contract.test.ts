@@ -16,7 +16,7 @@ import { newPartyKey, partyKeyMatches } from '../../src/services/parties/keys.js
 import { matchesRecipient } from '../../src/storage/consent-recipient.js';
 import { VALID_RECIPIENT_PATTERNS } from '../../src/services/consent/write.js';
 import { isNodeAccount, audienceAllows } from '../../src/services/audience.js';
-import { datapackageReadable, versionOpenTo, readsAsPackageOwner } from '../../src/services/datapackage/audience.js';
+import { datapackageReadable, versionOpenTo, readsAsPackageOwner } from '../../src/services/datapackage-record/audience.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const NODE = 'aimeat-local-001-dev';

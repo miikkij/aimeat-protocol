@@ -40,7 +40,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { SecretShareRecord } from '../../src/storage/types/secret-shares.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { decrypt, encrypt } from '../../src/services/encryption.js';
-import { putOwnerSecret } from '../../src/services/owner/secrets.js';
+import { putOwnerSecret } from '../../src/services/secret/vault.js';
 import { createShare, getShare } from '../../src/services/secret-shares/service.js';
 import { pickupShare, verifyShareCode } from '../../src/services/secret-shares/pickup.js';
 import { newPickupCode, newShareId, normalizeCode, secretHmac } from '../../src/services/secret-shares/rules.js';

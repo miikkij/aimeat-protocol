@@ -33,11 +33,11 @@ import { callerOf } from '../../middleware/caller.js';
 import { validateBody } from '../../models/schemas.js';
 import { HelpProfileBody, HelpFindBody, HelpAskBody, HelpRespondBody, HelpCloseBody } from '../../models/help-schemas.js';
 import { HELP_ASK_SCOPE, HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
-import { getParticipation, setParticipation } from '../../services/help/participants.js';
+import { getParticipation, setParticipation } from '../../services/help-record/participants.js';
 import { findHelp, askQuestion, takeFromBoard, listInbox, threadView } from '../../services/help/questions.js';
 import { respondToQuestion } from '../../services/help/respond.js';
 import { closeQuestion } from '../../services/help/close.js';
-import type { HelpResult } from '../../services/help/rules.js';
+import type { HelpResult } from '../../services/help-record/rules.js';
 
 export function helpRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();

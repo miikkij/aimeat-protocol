@@ -5,7 +5,7 @@
  * @description Selling a role of an app's member plan: the checkout line kind `membership`, and the
  *   subscription source that renews it.
  *
- *   THE PRICE is the app owner's: the carry plan's `sale[role]` (services/app/members.ts RoleSale), with
+ *   THE PRICE is the app owner's: the carry plan's `sale[role]` (services/app-members/members.ts RoleSale), with
  *   the period in `terms[role].days`. The seller is the app's owner, paid on their own payment setup,
  *   as every priced line is.
  *
@@ -65,17 +65,17 @@ import {
 } from './subscriptions.js';
 import {
   getCarryPlan, getMember, getMemberRow, seatsTaken, accountOf, updateMemberRow, holdMemberRow, type AppMemberRecord, type MemberPaid, type RoleSale,
-} from '../services/app/members.js';
+} from '../services/app-members/members.js';
 import { approveMember, memberAddress, takeRosterLock } from '../services/app/member-approve.js';
 import { listInvites, joinPaid, type PaidInvite } from '../services/app/member-invites.js';
-import { syncGrantsForMember } from '../services/grant-sync.js';
-import { appKeySegment } from '../services/app/record-keys.js';
-import { appDisplayName, resolveOwnerAppRef } from '../services/app/app-ref.js';
+import { syncGrantsForMember } from '../services/app/grant-sync.js';
+import { appKeySegment } from '../services/app-record/record-keys.js';
+import { appDisplayName, resolveOwnerAppRef } from '../services/app-record/app-ref.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { emitChange } from '../services/event-bus.js';
 import { UNCHANGED } from '../services/record-cas.js';
 import { logger } from '../utils/logger.js';
-import { appSaleRefused } from '../services/app/purchase-gate.js';
+import { appSaleRefused } from '../services/app-access/purchase-gate.js';
 
 const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
@@ -105,7 +105,7 @@ export interface SoldRole {
 /**
  * The role `role` of the app `appRef` (`owner/file.html`, or `owner/file`) as its owner sells it now,
  * or the refusal: 404 APP_NOT_FOUND, 404 ROLE_NOT_FOR_SALE (no price on this node's checkout, or no period).
- * An app the operator hid answers APP_NOT_FOUND to a new sale (services/app/purchase-gate.ts
+ * An app the operator hid answers APP_NOT_FOUND to a new sale (services/app-access/purchase-gate.ts
  * appSaleRefused); `opts.madeSale` reads it for a sale already made, the renewal of a membership and the
  * completion of a purchase opened before the hide, which go on.
  */

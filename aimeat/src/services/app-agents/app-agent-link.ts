@@ -37,7 +37,7 @@ import type { AgentRecord } from '../../storage/interface.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { deployedAgentName, proposedAgentName } from '../../models/crew-def-schemas.js';
 import { isFromBundled, listProposals, type AgentProposal, type ProposalContext } from '../agent/proposals.js';
-import { isStopped } from '../agent/stop-rules.js';
+import { isStopped } from '../agent-record/stop-rules.js';
 
 export type OwnBundledAgent =
   | { state: 'none' }

@@ -14,7 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readWorkspaceOp, workspaceCallerOf, writeWorkspaceDraftsOp } from '../../src/services/workspace/tool-ops.js';
 import { publishRecordsBatchOp } from '../../src/services/workspace/operations/records-publish-op.js';
-import { findWorkspaceRecord } from '../../src/services/workspace/write.js';
+import { findWorkspaceRecord } from '../../src/services/place/find-record.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { readerForAgent } from '../../src/services/classification/reader.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';

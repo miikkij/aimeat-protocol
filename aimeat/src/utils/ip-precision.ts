@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Cuts a client address down to the network prefix the operator chose before anything
  *   stores or sends it: the refusal log (services/security/auth-audit.ts), the SIEM export
- *   (services/node-admin/siem-export.ts) and the usage watch (services/usage-watch/). One function,
+ *   (services/siem/siem-export.ts) and the usage watch (services/usage-watch/). One function,
  *   so the three never disagree about what an address on this node is.
  *
  *   WHY A PREFIX AND NOT A HASH. Every kind of use the watch recognises (guessing, scanning, a flood)

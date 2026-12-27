@@ -13,7 +13,7 @@
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-05 — The answer test: aimeat_visibility_report describes `answer_test`, and
  *     aimeat_visibility_settings_set takes answer_test, answer_test_company and answer_test_run.
- *   2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
+ *   2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app-record/app-ref.ts).
  *   2026-10-15 — aimeat_visibility_behaviour_fix asks app:write beside signals:write, and says it runs only while the fixer is on (feature-list audit 91).
  *   v1.3.0 — 2026-10-08 — aimeat_visibility_behaviour, _behaviour_set and _behaviour_fix: on-page behaviour and the fixing agent (layer D).
  *   2026-12-05 — aimeat_visibility_feed takes `currency`, `country` and `feeds`, and describes the Google and OpenAI feeds and the four kinds of product.

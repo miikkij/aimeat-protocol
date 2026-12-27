@@ -36,10 +36,10 @@ import { assessFinding, promptFor } from '../../src/services/usage-watch/interna
 import { effectiveRules, RuleCounter, validateRule, validateRuleSetting } from '../../src/services/usage-watch/rules-engine.js';
 import { toSigma } from '../../src/services/usage-watch/sigma.js';
 import { configureSteps, stepsForFinding } from '../../src/services/usage-watch/steps.js';
-import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch/steps-store.js';
+import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch-record/steps-store.js';
 import { stixBundle } from '../../src/services/usage-watch/stix.js';
 import { configureUsageWatch, ingestWatchEvent, MAX_GROUPS_TOTAL, resetUsageWatchForTest, watchStatus } from '../../src/services/usage-watch/watch.js';
-import type { WatchEvent, WatchFinding, WatchRule, WatchStep } from '../../src/services/usage-watch/types.js';
+import type { WatchEvent, WatchFinding, WatchRule, WatchStep } from '../../src/services/usage-watch-record/types.js';
 
 const NODE = 'uwl-node';
 const OP = `oper@${NODE}`;

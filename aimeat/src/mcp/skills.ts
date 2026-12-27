@@ -94,7 +94,7 @@ import {
   listSkillsByBinding, SkillAccessError, type SkillAccessor, type SkillScope,
 } from '../services/skills.js';
 import { readSkillFileInput } from '../services/skill/files.js';
-import { SkillValidationError } from '../services/skill/md.js';
+import { SkillValidationError } from '../services/skill-record/errors.js';
 import { getAgentSkillLinks, linkSkillToAgent, unlinkSkillFromAgent } from '../services/skill/agent-links.js';
 import type { SkillVisibility } from '../services/skill/audience.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -107,7 +107,7 @@ import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { skillPublishAsk, userSkillState, fileSkillAsk, closedSkillLevel, boundSkillLevel } from '../services/skill/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
-import { boundAppRefusal, callerAppReader } from '../services/app/read-gate.js';
+import { boundAppRefusal, callerAppReader } from '../services/app-access/read-gate.js';
 
 export function registerSkillsTools(
     mcp: McpServer,

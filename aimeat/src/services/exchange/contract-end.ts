@@ -31,7 +31,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isGEAI, localAccountName, parseGEAI } from '../../utils/gaii.js';
-import { findExtension } from '../component/address.js';
+import { findExtension } from '../component-address/address.js';
 import {
   changeEntitlement, noteContractEnded, pauseEntitlement, readContractForCall, revokeEntitlement, type MeteredEntitlement,
 } from '../metered/entitlements.js';

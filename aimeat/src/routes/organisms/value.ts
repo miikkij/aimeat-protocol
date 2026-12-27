@@ -16,7 +16,7 @@
  *     organism's creators and admins (services/value/per-member.ts).
  *   v1.2.0 — 2026-11-20 — With `ws`, a member who may read that workspace reads its report.
  *   v1.1.0 — 2026-11-20 — `measures`: the organism's own measures the reader keeps
- *     (services/value/measures.ts), each counted only in a workspace the reader may read.
+ *     (services/reports/measures.ts), each counted only in a workspace the reader may read.
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 2).
  */
 import { Router, type Request, type Response } from 'express';
@@ -27,7 +27,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { callerOf } from '../../middleware/caller.js';
 import { memberRoleOf } from '../../services/workspace/ops-caller.js';
 import { readValueReport } from '../../services/value/report.js';
-import { readMeasures } from '../../services/value/measures.js';
+import { readMeasures } from '../../services/reports/measures.js';
 import { perMemberSetting, byMember } from '../../services/value/per-member.js';
 import { canReadWorkspace } from '../../services/access-guard.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';

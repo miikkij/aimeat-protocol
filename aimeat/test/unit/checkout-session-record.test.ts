@@ -24,7 +24,7 @@ import {
   cancelSession, completeSession, createSession, getSession, updateSessionItems, removeSession,
 } from '../../src/commerce/session-service.js';
 import { rememberCardPage } from '../../src/commerce/session-claim.js';
-import { deleteMemoryRecord } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord } from '../../src/services/memory-bin/bin.js';
 import { isOwnerRemovableServiceKey } from '../../src/utils/reserved-keys.js';
 import type { CheckoutSessionRecord, PaymentHandler } from '../../src/commerce/types.js';
 

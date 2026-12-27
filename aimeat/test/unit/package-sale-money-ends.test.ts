@@ -51,7 +51,7 @@ const { carryOutSale } = await import('../../src/services/packages/sale/package-
 const { runAutoRenewals } = await import('../../src/services/packages/sale/package-renewals.js');
 const { completePlacePurchase, NS_PLACE_PURCHASE } = await import('../../src/services/packages/sale/package-place-purchase.js');
 const { endMembershipsByCharge } = await import('../../src/commerce/membership-end.js');
-const { putCarryPlan, putMember, getMember } = await import('../../src/services/app/members.js');
+const { putCarryPlan, putMember, getMember } = await import('../../src/services/app-members/members.js');
 const { latePurchase, expiredAfterCollect, openPurchaseStale, LATE_CARD_PAGE_MS } = await import('../../src/commerce/late-card-page.js');
 type Storage = Awaited<ReturnType<typeof createStorage>>;
 

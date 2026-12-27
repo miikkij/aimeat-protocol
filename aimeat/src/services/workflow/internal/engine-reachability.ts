@@ -19,7 +19,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, AgentRecord } from '../../../storage/interface.js';
 import { buildGAII } from '../../../utils/gaii.js';
 import { nodeContext } from '../../node/context.js';
-import { isStopped } from '../../agent/stop-rules.js';
+import { isStopped } from '../../agent-record/stop-rules.js';
 import type { WorkflowStep } from '../../../models/workflow-schemas.js';
 
 // ── agent reachability (agent-offline fast-fail) ──────────────────────────────────
@@ -50,7 +50,7 @@ export const AGENT_OFFLINE_GRACE_MS = 5 * 60_000;
  */
 export function isAgentReachable(agent: AgentRecord | null | undefined, nowMs: number, connected = false): boolean {
   if (!agent) return false;
-  // A stopped agent starts no work (services/agent/stop-rules.ts), so a step given to it would sit
+  // A stopped agent starts no work (services/agent-record/stop-rules.ts), so a step given to it would sit
   // until the step timed out. Not reachable is the answer the run can act on at once.
   if (isStopped(agent)) return false;
   const webhookOk = !!(agent.webhookEnabled && agent.webhookUrl) && (agent.webhookFailCount ?? 0) < AGENT_WEBHOOK_DOWN_THRESHOLD;

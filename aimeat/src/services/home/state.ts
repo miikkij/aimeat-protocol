@@ -65,11 +65,11 @@ import {
 } from '../onboarding/markers.js';
 import { resolveAiClient, decideBranch } from '../ai/tool-branch.js';
 import { portfolioStandaloneUrl } from '../portfolio/standalone-url.js';
-import { portfolioReadGaiis, PORTFOLIO_HTML_KEY } from '../portfolio/config.js';
+import { portfolioReadGaiis, PORTFOLIO_HTML_KEY } from '../portfolio-record/config.js';
 import { logger } from '../../utils/logger.js';
 import { computeAgentHealthMany, isLiveState, type AgentHealth } from '../agent/health.js';
 import { nodeContext } from '../node/context.js';
-import { loadOwnerAgents, loadOwnerOnboardings } from '../db/owner-identity.js';
+import { loadOwnerAgents, loadOwnerOnboardings } from '../owner-scope/owner-identity.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
 import { readWelcome, type HomeWelcome } from './welcome.js';

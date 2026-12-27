@@ -48,7 +48,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { listOwnerSalePlans, listOwnerMembers, updateMemberRow, type AppCarryPlan, type AppMemberRecord } from '../services/app/members.js';
+import { listOwnerSalePlans, listOwnerMembers, updateMemberRow, type AppCarryPlan, type AppMemberRecord } from '../services/app-members/members.js';
 import { listOwnerPaidInvites, changePaidInvite, type PaidInvite } from '../services/app/member-invites.js';
 import { windowCounter } from '../services/ephemeral-claims.js';
 import { notify } from '../services/notify.js';

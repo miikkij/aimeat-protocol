@@ -7,7 +7,7 @@
  *   D3.4). It holds no logic of its own: every action calls the function of services/parties/ that
  *   the REST routes /v1/parties call, with the session's caller, so party:manage, the checks and the
  *   writes are the ones REST runs. `stop` and `resume` with an `owner` other than the session's own
- *   account are the operator's (services/parties/admin.ts), asked with operator:admin as
+ *   account are the operator's (services/party-service/admin.ts), asked with operator:admin as
  *   POST /v1/admin/parties/{owner}/{name}/stop asks it.
  * @structure registerPartyTool(mcp, config, storage, caller)
  * @usage registerPartyTool(mcp, config, storage, caller);   // from registerCoreDataPackageTools
@@ -30,11 +30,11 @@ import { scopeDeniedText } from './scope-denied-answer.js';
 import {
     createParty, listParties, getParty, updateParty, stopParty, resumeParty, deleteParty, createKey, deleteKey,
     readsOfParty, type PartyAnswer, type PartyServiceCtx,
-} from '../services/parties/service.js';
-import { sendShareLink, shareAndSend } from '../services/parties/invite.js';
+} from '../services/party-service/service.js';
+import { sendShareLink, shareAndSend } from '../services/party-service/invite.js';
 import { decideRegistration, listRegistrationRequests } from '../services/app-parties/owner.js';
-import type { AppOpOutcome } from '../services/app/op-outcome.js';
-import { operatorSetStop } from '../services/parties/admin.js';
+import type { AppOpOutcome } from '../services/app-record/op-outcome.js';
+import { operatorSetStop } from '../services/party-service/admin.js';
 import { PARTY_MANAGE_SCOPE } from '../services/parties/contract.js';
 
 const SHARE_FIELDS = ['name', 'recipient', 'package', 'purpose', 'days', 'expires', 'kind', 'display_name', 'contact', 'pinned_version', 'allow_url_key', 'terms_required', 'new_key', 'email', 'locale'] as const;

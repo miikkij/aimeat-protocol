@@ -32,7 +32,7 @@ import type { Storage } from '../../storage/interface.js';
 import { DEFAULT_MAX_PROCESSES_PER_PARTICIPANT, parseDataspaceAuth, parseTrustedIssuers, type DataspaceAuthMethod } from '../../config/dataspace.js';
 import { isLoopbackBaseUrl } from '../../utils/test-money-guard.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { SETTINGS_KEY } from './contract.js';
+import { SETTINGS_KEY } from '../dataspace-record/contract.js';
 
 type Cfg = Pick<AimeatConfig, 'baseUrl'> & Partial<Pick<AimeatConfig,
     'dataspaceParticipantId' | 'dataspaceAuth' | 'dataspaceTrustedIssuers' | 'dataspaceStaticTokens' |

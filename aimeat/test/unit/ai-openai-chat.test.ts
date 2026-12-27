@@ -23,7 +23,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   toCallOptions, openAiChatResponse, v4StreamToOpenAiSse, v4ResultToChatCompletion, mapFinishReason,
 } from '../../src/services/ai/internal/adapters/openai-chat.js';
-import { httpStatusField } from '../../src/services/ai/errors.js';
+import { httpStatusField } from '../../src/services/ai-record/errors.js';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 

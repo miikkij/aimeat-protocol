@@ -11,7 +11,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readTeamTools, stopTool, useForEveryone, useTool } from '../../src/services/team/tools.js';
-import { appUse, useKey, writeUse } from '../../src/services/team/tools-store.js';
+import { appUse, useKey, writeUse } from '../../src/services/team-record/tools-store.js';
 import { answerTeam, askUnit } from '../../src/services/team/unit-links.js';
 import { makeTeamWorld, type TeamWorld } from '../helpers/team-world.js';
 

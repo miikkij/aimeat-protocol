@@ -26,9 +26,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { DeclaredProvenance } from './provenance.js';
+import type { DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { loadServedProvenance } from './provenance-marks.js';
-import { PROVENANCE_WRITE_SCOPE } from './provenance-rights.js';
+import { PROVENANCE_WRITE_SCOPE } from '../ai-provenance/provenance-rights.js';
 
 /**
  * `{ ai_provenance: echo }` when the caller declared something or named an id, `{}` when it said

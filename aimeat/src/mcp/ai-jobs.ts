@@ -60,7 +60,7 @@ import type { AiJobState, AiJobViewer } from '../services/ai-jobs/types.js';
 import { startedByOf } from '../services/ai-jobs/starter.js';
 import { noteJobReads } from '../services/ai-jobs/reach.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner } from '../services/owner-scope/scope-read.js';
 import type { CallerContext } from '../services/caller-context.js';
 
 export function registerAiJobTools(

@@ -18,12 +18,12 @@ import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { accountHold } from '../../src/services/usage-watch/steps-enforce.js';
+import { accountHold } from '../../src/services/usage-watch-record/steps-enforce.js';
 import { takeStep, type TakeInput } from '../../src/services/usage-watch/steps.js';
-import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch/steps-store.js';
+import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch-record/steps-store.js';
 import { flushFindings, getFinding, listFindings, queueFinding, resetFindingsStoreForTest } from '../../src/services/usage-watch/findings-store.js';
 import { configureUsageWatch, ingestWatchEvent, resetUsageWatchForTest } from '../../src/services/usage-watch/watch.js';
-import type { WatchEvent, WatchFinding, WatchRule } from '../../src/services/usage-watch/types.js';
+import type { WatchEvent, WatchFinding, WatchRule } from '../../src/services/usage-watch-record/types.js';
 
 const NODE = 'uwe-node';
 const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');

@@ -43,7 +43,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { startFakeAiProvider, chatJson, imageJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
-import { GEN_RULES } from '../src/services/ai/gen-rules.js';
+import { GEN_RULES } from '../src/services/ai-record/gen-rules.js';
 import { assert, finish, test } from './helpers/harness.js';
 
 // Its own port, in the suites' fixed band (scripts/check-suite-ports.ts); the stub takes an ephemeral one.

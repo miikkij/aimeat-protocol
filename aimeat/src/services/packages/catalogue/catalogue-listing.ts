@@ -46,7 +46,7 @@ import type { Storage, PackageRecord } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { catalogOf, type PackageCatalog } from './package-catalog.js';
 import { readOffer, currentTerms, type Money } from '../sale/package-offer.js';
-import { bundleOfPackage } from '../../install/set-spec.js';
+import { bundleOfPackage } from '../../install-set/set-spec.js';
 import { expectsOf } from '../compose/package-expects.js';
 import { listSellers } from '../sale/package-sellers.js';
 

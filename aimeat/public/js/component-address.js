@@ -7,7 +7,7 @@
  *   never what a call, a key or a state is kept under.
  *
  *   A record of GET /v1/extensions, /v1/cortex and their detail reads has three names beside `name`
- *   (src/services/component/address.ts, nameFieldsOf):
+ *   (src/services/component-address/address.ts, nameFieldsOf):
  *   - `full_name`, `<owner>/<name>`: the exact address, which reaches that one record from every session.
  *     A plain name does not: on a management call it means the caller's own first.
  *   - `stored_name`: the key the node keeps it under, the plain name or `<owner>/<name>`. The memory area

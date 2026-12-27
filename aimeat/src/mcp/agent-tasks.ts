@@ -25,7 +25,7 @@
  *   2026-12-08 — aimeat_task_complete takes `model` and `provider`, as POST …/complete does.
  *   2026-12-26 — aimeat_agent_workplace_set asks the team's approval gate (services/team/workplace-gate.ts).
  *   2026-11-26 — aimeat_agent_scope_narrow passes the config to narrowOwnAgent, which refuses a required
- *     operator service's agent (services/operator-services/required.ts).
+ *     operator service's agent (services/operator-services-record/required.ts).
  *   2026-11-19 — aimeat_agent_task_start_set takes task_start_app_waits (setAgentTaskStartSettings).
  *   2026-11-13 — aimeat_task_create, _propose_todos, _event, _todo, _complete, _fail and _decline read
  *     their agent or task through services/agent/task-access.ts (taskCreateTarget, taskToActOn), the
@@ -117,7 +117,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentTaskRecord } from '../storage/interface.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { readinessRefusal } from '../middleware/readiness-gate.js';
-import { createTask, recordTaskEvent, applyProposedPlan, setTodoStatus } from '../services/agent/task-write.js';
+import { createTask, recordTaskEvent, applyProposedPlan, setTodoStatus } from '../services/task/task-write.js';
 import { mayLoosenStart, type StartCaller } from '../services/agent/task-rules.js';
 import { listSiblingTasks } from '../services/agents/sibling-tasks.js';
 import { startAnswer } from '../services/task/start-notice.js';
@@ -132,7 +132,7 @@ import { setAgentStopped } from '../services/agent/stop.js';
 import { ownTaskPageWhileStopped, ownReadHeld } from '../services/agent/own-work-reads.js';
 import { startReach, stopReach } from '../services/agent/stop-all.js';
 import type { StopReach } from '../services/agent/stop-report.js';
-import { stoppedView } from '../services/agent/stop-rules.js';
+import { stoppedView } from '../services/agent-record/stop-rules.js';
 import { toolError } from './tool-error.js';
 import { taskWriter, withWriters } from './others-text-writers.js';
 import { annotationsFor } from './annotations.js';
@@ -144,7 +144,7 @@ import { workplaceView } from '../services/agent/workplace.js';
 import { moveWorkplace } from '../services/team/workplace-gate.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { taskToActOn, taskCreateTarget, taskToRead } from '../services/agent/task-access.js';
-import { completeTask, failTask, declineTask } from '../services/agent/task-fanout.js';
+import { completeTask, failTask, declineTask } from '../services/task/task-fanout.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -214,7 +214,7 @@ export function registerAgentTaskTools(
                     isError: true,
                 };
             }
-            // The write is services/agent/task-write.ts: the same validation, the same
+            // The write is services/task/task-write.ts: the same validation, the same
             // one-live-commission guard, the same record, the same task-runner auto-activation and
             // the same tunnel wake POST /v1/agents/:name/tasks performs. This tool used to build its
             // own, which is how it ended up accepting an unbounded title, failing a racing pair with
@@ -422,7 +422,7 @@ export function registerAgentTaskTools(
             if (!found.ok) return { content: [{ type: 'text' as const, text: found.text }], isError: true };
             const task = found.task;
 
-            // Accepting a plan is services/agent/task-write.ts: the live-plan guard that stops a
+            // Accepting a plan is services/task/task-write.ts: the live-plan guard that stops a
             // mid-run re-proposal from dropping every in-progress and completed todo, the preserved
             // history, the renumbering, the task-runner auto-activation and its tail. This tool kept
             // a copy of all of it.
@@ -679,7 +679,7 @@ export function registerAgentTaskTools(
             const task = found.task;
 
             // The auto-resume for an agent that briefly crashed and came back, the state gate, the
-            // event and the telemetry roll-up are services/agent/task-write.ts. The copy here
+            // event and the telemetry roll-up are services/task/task-write.ts. The copy here
             // OVERWROTE the task's telemetry totals with the last event's numbers, so an agent
             // reporting one AI call per event finished a forty-call task showing one.
             const result = await recordTaskEvent({ storage, config }, task, { type, message, details }, agentGaii);
@@ -760,7 +760,7 @@ export function registerAgentTaskTools(
             if (!found.ok) return { content: [{ type: 'text' as const, text: found.text }], isError: true };
             const task = found.task;
 
-            // The whole completion is services/agent/task-fanout.ts, which POST /v1/agents/:name/
+            // The whole completion is services/task/task-fanout.ts, which POST /v1/agents/:name/
             // tasks/:id/complete calls as well: which states may complete, the record, the provenance
             // stamp on the message the owner reads, the 'completed' event, and the eight things a
             // completion sets off. The copy that used to live here had narrowed and thinned it in
@@ -815,7 +815,7 @@ export function registerAgentTaskTools(
             const task = found.task;
 
             // The whole failure — the allowed states, the record, the event and the fan-out — is
-            // services/agent/task-fanout.ts. This copy had NARROWED it to an active task, so an
+            // services/task/task-fanout.ts. This copy had NARROWED it to an active task, so an
             // agent whose task had STALLED, which is the ordinary case for one that crashed, could
             // not report the failure at all: the task sat stalled, the workflow run that dispatched
             // it stayed on that step, and nothing said why.
@@ -843,7 +843,7 @@ export function registerAgentTaskTools(
 
     // ── Tool 9: aimeat_task_decline ──
     // A refusal with a reason is a correct answer, so it ends the task as 'declined' and moves no
-    // failure counter (services/agent/task-fanout.ts declineTask, which POST …/decline calls too).
+    // failure counter (services/task/task-fanout.ts declineTask, which POST …/decline calls too).
     mcp.registerTool(
         'aimeat_task_decline',
         {

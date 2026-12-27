@@ -4,7 +4,7 @@
  *   refusal lists every field the tool accepts with its type and limits and names the bound skill
  *   (services/app/internal/tool-input.ts), a skill's written calls are held to the manifest at publish
  *   (services/skill/tool-fields.ts), one tool is read alone (services/app-tools/internal/one-tool.ts), and an
- *   owner written `user:alice` names alice (services/app/app-ref.ts).
+ *   owner written `user:alice` names alice (services/app-record/app-ref.ts).
  *
  *   The schema is Lifecycle Central's claim_heartbeat as it stood on 2026-11-21, when an agent that
  *   sent `note` was told only that `note` is refused and that `id` and `session` are required.
@@ -16,7 +16,7 @@ import { describe, it, expect } from 'vitest';
 import { checkAppToolInput, describeAcceptedFields } from '../../src/services/app/internal/tool-input.js';
 import { callFieldsIn, skillToolFieldIssues } from '../../src/services/skill/tool-fields.js';
 import { pickManifestTool } from '../../src/services/app-tools/internal/one-tool.js';
-import { appOwnerName } from '../../src/services/app/app-ref.js';
+import { appOwnerName } from '../../src/services/app-record/app-ref.js';
 
 const HEARTBEAT = {
   name: 'claim_heartbeat',
@@ -84,7 +84,7 @@ describe('a bound skill\'s written calls, held to the manifest', () => {
 
   it('names each field a call sends that a closed schema refuses, and only those', async () => {
     const storage = {
-      // No app is in operator custody here (services/app/transfer/custody-gate.ts).
+      // No app is in operator custody here (services/app-record/custody-gate.ts).
       getAppIdentityByApp: async () => null,
       getMemory: async (owner: string, key: string) => (owner === 'alice@n1' && key === 'apps.lc.html.tools'
         ? { visibility: 'public', value: { version: 1, tools: [HEARTBEAT, { name: 'open', inputSchema: { type: 'object', properties: { a: {} } } }] } }

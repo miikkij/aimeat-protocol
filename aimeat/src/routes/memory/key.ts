@@ -17,7 +17,7 @@
  *   2026-12-22 — PUT, DELETE, restore and the bin listing take `?agent=`: the owner in person acts on that
  *     agent's record alone, by POST /v1/memory's rule on `agent`. An edit in an agent's view changed the
  *     owner's record of the same key (security review portion 30).
- *   2026-12-22 — The way back after a delete says that a full bin ends it earlier (services/memory/bin-room.ts).
+ *   2026-12-22 — The way back after a delete says that a full bin ends it earlier (services/quota/bin-room.ts).
  *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
  *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
  *   2026-12-15 — GET /v1/memory/:key with owner_scope or ?agent= answers 403 READ_AS_OWNER_REQUIRED, with
@@ -111,7 +111,7 @@
 import { recordValueRead } from '../../services/value/signal-buffer.js';
 import { noteServiceRead } from '../../services/operator-services/read-log.js';
 import type { Request, Response, Router } from 'express';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory-bin/bin.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { singleQuery } from '../../middleware/single-query.js';
@@ -120,15 +120,15 @@ import { writeMemoryRecord } from '../../services/memory/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { enqueueMemoryReplication } from '../../services/memory/replication.js';
 import { emitRecordChange } from '../../services/event-bus.js';
-import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
-import { ecoMayReadKey, ecoMayWriteKey } from '../../services/ecosystem/access.js';
+import { recordMemoryTouch } from '../../services/value/write-tally-buffer.js';
+import { ecoMayReadKey, ecoMayWriteKey } from '../../services/ecosystem-record/access.js';
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../../services/secret/records.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
 import { pendingPublishRequestFor } from '../../services/publish-requests/public-update.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { warningField } from '../../services/classification-exits.js';
+import { warningField } from '../../services/classification-answer/exits.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { registerPublicReadRoute } from './public-read.js';
 import { ownerGhiiOf, isForeignPrincipal, isOwnerInPerson } from '../../utils/gaii.js';
@@ -136,8 +136,8 @@ import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../
 import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone } from './shared.js';
 import { logger } from '../../utils/logger.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
-import { recordOperatorAccess } from '../../services/operator/access-audit.js';
-import { readsAsOwner, ownerScopeViewAdmitting, hiddenRecordRelabel, hiddenOwnerRecordRefusal, READ_AS_OWNER_SCOPE } from '../../services/owner/scope-read.js';
+import { recordOperatorAccess } from '../../services/operator-record/access-audit.js';
+import { readsAsOwner, ownerScopeViewAdmitting, hiddenRecordRelabel, hiddenOwnerRecordRefusal, READ_AS_OWNER_SCOPE } from '../../services/owner-scope/scope-read.js';
 import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
 import { riskForRead } from '../../services/content/risk-read.js';
@@ -371,7 +371,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
 
-    // WHO MAY REMOVE WHAT lives in services/memory/bin.ts, because the tool surfaces ask the same
+    // WHO MAY REMOVE WHAT lives in services/memory-bin/bin.ts, because the tool surfaces ask the same
     // question and a second copy here is the drift this codebase keeps paying for. What stays in
     // the route is what belongs to the route: the operator's ?owner= override (a ROLE check, and
     // roles are the door's business), the owner-scope opt-in, and the workspace guard below.
@@ -424,7 +424,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // THE WAY BACK IS IN THE ANSWER. A person who has just deleted something by mistake should not
     // have to go looking for how to undo it, and an agent reading this envelope learns the route
     // without being told. `restorable_until` is the promise the sweeper keeps; only a bin that holds
-    // more than one more quota gives up its oldest earlier (services/memory/bin-room.ts).
+    // more than one more quota gives up its oldest earlier (services/quota/bin-room.ts).
     const graceDays = outcome.graceDays;
     // The same holder on the way back, or the restore would look for the owner's own record first.
     const holder = named.gaii ? `?agent=${encodeURIComponent(named.gaii)}` : '';

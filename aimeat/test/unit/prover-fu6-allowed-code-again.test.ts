@@ -19,9 +19,9 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { createNetwork } from '../../src/services/federation/network/store.js';
-import { decidePeeringRequest } from '../../src/services/peer/decide-request.js';
-import { mintLinkInvite } from '../../src/services/link-invites.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { decidePeeringRequest } from '../../src/services/federation/decide-request.js';
+import { mintLinkInvite } from '../../src/services/federation/link-invites.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

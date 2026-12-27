@@ -102,7 +102,7 @@ import { settleSettingIncidentsAtStart } from '../services/config/setting-incide
 import { settleFileIncidentsAtStart } from '../services/config/file-incidents.js';
 import { settleDefaultCapsAtStart } from '../services/classification/default-caps.js';
 import { reportForgedOfferingsAtStart } from '../services/exchange/offering-source-check.js';
-import { bindAppAuditConfig } from '../services/app/audit-archive.js';
+import { bindAppAuditConfig } from '../services/app-audit/audit-archive.js';
 import { queueAfterListen } from './after-listen.js';
 import type { Storage } from '../storage/interface.js';
 import { installFileStores } from '../services/file-store/file-store-resolver.js';

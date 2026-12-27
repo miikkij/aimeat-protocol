@@ -32,7 +32,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { findWorkspaceRecord } from '../../services/workspace/write.js';
+import { findWorkspaceRecord } from '../../services/place/find-record.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { isHtmlPageValue, pageAppAncestor } from '../../services/page/html-page.js';

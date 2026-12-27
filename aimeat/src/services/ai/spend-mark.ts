@@ -5,7 +5,7 @@
  * @description Has a call of this account ended since its spend was read?
  *
  *   A call reads what is spent, plans for a while, and then holds its price beside the calls in flight
- *   (budget-hold.ts, node-key-hold.ts, agent/ai-keys.ts holdAgentCap). A call that is recorded and ends its
+ *   (budget-hold.ts, node-key-hold.ts, ai/agent-keys.ts holdAgentCap). A call that is recorded and ends its
  *   hold in between is in neither figure, so calls that take a moment to plan passed the daily limit by the
  *   price of every call that ended meanwhile (security review portion 31, round 12). The reader takes a mark
  *   BEFORE it reads; when the mark has moved, what was read is out of date and is read again, and the last

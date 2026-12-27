@@ -118,10 +118,10 @@ import { buildRowCalls, type ExtensionWorkspaceRefusal } from './workspace-rows.
 import { archiveRecordsBatchOp } from '../../archive.js';
 import { extensionMarker, fencedSpaceRefusal } from '../../place/fenced-space.js';
 import { emitChange, emitWorkspaceChange } from '../../event-bus.js';
-import { isNonHumanPrincipal } from '../../ai/provenance.js';
-import { capabilitiesOfRecord } from '../capability-declaration.js';
+import { isNonHumanPrincipal } from '../../ai-provenance/provenance.js';
+import { capabilitiesOfRecord } from '../../extension-record/capability-declaration.js';
 import { tracedReader, type LabelTrail } from '../../datapackage/label-trail.js';
-import type { WorkspaceCreateSpec } from '../ctx-contract.js';
+import type { WorkspaceCreateSpec } from '../../extension-record/ctx-contract.js';
 import { organismMemberGate } from '../../organism-read/member.js';
 import { provisionWorkspace, registerEmptyWorkspace, WorkspaceProvisionError } from '../../workspace/provision.js';
 import { WorkspaceMetaError } from '../../workspace/meta.js';

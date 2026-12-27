@@ -5,7 +5,7 @@
  * @description Whether a node id that a home computer asks for is the name of another server this node
  *   knows without holding it as a peer. An account holder allows a home computer, no operator does, so
  *   the id must not be one this node already reaches in another way: the direct link comes before the
- *   network's hub (services/message/delivery.ts), and a computer under that id would get the messages
+ *   network's hub (services/message-delivery/delivery.ts), and a computer under that id would get the messages
  *   to that server's people, while the server's own would be refused here.
  *
  *   Two places know such servers. A NETWORK names a member with its key, so the member's own computer
@@ -32,7 +32,7 @@ import { liveMember } from '../../federation/network/relay-hub.js';
 import { networkKeysOf } from '../../federation/network/relay-send.js';
 import { listHubNetworks } from '../../federation/network/store.js';
 
-/** What `managedBy` of a member account starts with; the home node's id follows (federation/member-account/account.ts). */
+/** What `managedBy` of a member account starts with; the home node's id follows (federation-accounts/account.ts). */
 const MANAGER = 'federation:';
 
 /** Node ids are compared without letter case: two that differ only in it read as the same server to a person. */

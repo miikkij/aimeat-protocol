@@ -34,11 +34,11 @@ import type { Storage } from '../../storage/interface.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { removeAgent } from '../agents/remove-agent.js';
-import { entryById, isRequired } from './entries.js';
-import { requiredRefusalFor } from './required.js';
-import { markRemoved, clearRemoved } from './ledger.js';
-import { matchesProof } from './proof.js';
-import { announceOperatorServices } from './events.js';
+import { entryById, isRequired } from '../operator-services-record/entries.js';
+import { requiredRefusalFor } from '../operator-services-record/required.js';
+import { markRemoved, clearRemoved } from '../operator-services-record/ledger.js';
+import { matchesProof } from '../operator-services-record/proof.js';
+import { announceOperatorServices } from '../operator-services-record/events.js';
 
 export interface SwitchDeps {
   storage: Storage;

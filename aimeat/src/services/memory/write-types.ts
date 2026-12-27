@@ -10,10 +10,10 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
- *   2026-12-26 — The refusal codes TEAM_APPROVAL_REQUIRED and TEAM_APPROVAL_DECLINED (services/team/gate-hold.ts).
+ *   2026-12-26 — The refusal codes TEAM_APPROVAL_REQUIRED and TEAM_APPROVAL_DECLINED (services/team-record/gate-hold.ts).
  *   2026-12-26 — The refusal codes VALIDATION_ERROR (a lifetime) , ODPS_ADDRESS_NOT_WEB (an EXCHANGE listing) and
  *     INVALID_OFFERS (an offer's signal), and `restoring`.
- *   2026-12-23 — The refusal code CONTENT_HELD: a held item given back without its words (services/content/risk-echo.ts).
+ *   2026-12-23 — The refusal code CONTENT_HELD: a held item given back without its words (services/content-risk/risk-echo.ts).
  *   2026-12-23 — The refusal codes SECRET_IN_CHOICE and UNSAFE_CHOICE of a crew's model choice (security review portion 31, D5).
  *   2026-12-23 — MemoryWriteInput.declaredProvenanceIdFromNode and provenanceOfCopy (security review portion 38).
  *   2026-12-17 — The refusal code SCHEMA_PATTERN_UNSAFE: an app tool manifest whose inputSchema holds a
@@ -25,13 +25,13 @@
  *   2026-12-13 — `held` on a write whose new content for a public record waits for the owner, and the
  *     refusal codes TOO_MANY_REQUESTS and TOO_MANY_ITEMS (services/publish-requests/public-update.ts).
  *   2026-11-26 — The refusal code OPERATOR_SERVICE_PREFIX (services/operator-services/write-fence.ts).
- *   2026-11-21 — The refusal code PERSON_DECIDES (services/app-tools/decision-binding.ts).
+ *   2026-11-21 — The refusal code PERSON_DECIDES (services/app-tools-record/decision-binding.ts).
  *   2026-11-21 — MemoryWriteWarning code APP_READS_OWNER_NAMESPACE (services/memory/internal/write-shadow.ts).
  *   2026-11-04 — Moved verbatim from services/memory-write.ts (codebase analysis 2026-11-03, item C3).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import type { provenanceForWrite } from '../ai/provenance.js';
+import type { provenanceForWrite } from '../ai-provenance/provenance.js';
 import type { reconcileAfterSourceWrite } from '../exchange/projection.js';
 import type { publishRequestedBody } from '../publish-requests/ask.js';
 
@@ -82,7 +82,7 @@ export interface MemoryWriteInput {
     expectedVersion?: number;
     declaredProvenanceId?: string;
     /** `declaredProvenanceId` was named by the node's own code: the record the item already keeps, or the
-     *  AI call whose answer this write stores. Never set from a request (services/ai/provenance-rights.ts). */
+     *  AI call whose answer this write stores. Never set from a request (services/ai-provenance/provenance-rights.ts). */
     declaredProvenanceIdFromNode?: boolean;
     declaredProvenance?: Parameters<typeof provenanceForWrite>[1]['declared'];
     /**
@@ -102,7 +102,7 @@ export interface MemoryWriteInput {
      * The app mark the written value carries (MemoryRecord.writtenByApp), null for none, when the
      * bytes were written by someone other than this caller: an approved held change of a public
      * record is written as the owner and keeps the mark of the app that wrote it
-     * (publish-requests/internal/apply-public-update.ts). Left out, the caller's own app marks it, and a
+     * (publish-decisions/internal/apply-public-update.ts). Left out, the caller's own app marks it, and a
      * `valueUnchanged` write keeps the record's mark.
      */
     writtenByApp?: string | null;
@@ -159,7 +159,7 @@ export interface MemoryWriteWarning {
     // that shows its content to signed-in accounts only, stored at 'members' (closed-node-level.ts).
     // GROUP_NOT_NAMED: a row an older node stored at 'group' with no group, rewritten without naming one.
     // APP_READS_OWNER_NAMESPACE: an agent's write landed in its own namespace under a key prefix one of
-    // the owner's apps keeps in the owner's memory (services/app/declared-key-prefixes.ts).
+    // the owner's apps keeps in the owner's memory (services/data-map-record/declared-key-prefixes.ts).
     code: 'SHADOWED_BY_OWNER_COPY' | 'APP_READS_OWNER_NAMESPACE' | 'PUBLISH_NOT_ASKED' | 'PUBLIC_IS_SIGNED_IN_HERE' | 'GROUP_NOT_NAMED';
     message: string;
     [detail: string]: unknown;
@@ -206,7 +206,7 @@ export type MemoryWriteResult =
             | 'AUTH_REQUIRED' | 'NOT_FOUND' | 'CONSENT_REQUIRED'
             // A workspace record whose space the workspace manifest does not declare.
             | 'UNDECLARED_SPACE'
-            // An item held from the writer, written back without its words (services/content/risk-echo.ts).
+            // An item held from the writer, written back without its words (services/content-risk/risk-echo.ts).
             | 'CONTENT_HELD'
             // A record that holds a credential, written through a door that does not own it.
             | 'SECRET_RECORD'
@@ -214,9 +214,9 @@ export type MemoryWriteResult =
             | 'RESERVED_KEY'
             // An `agents.` key that carries an identity where the agent's name belongs.
             | 'AGENT_KEY_NOT_A_NAME'
-            // An app tool manifest that binds an action marked `decision: person` (app-tools/decision-binding.ts).
+            // An app tool manifest that binds an action marked `decision: person` (app-tools-record/decision-binding.ts).
             | 'PERSON_DECIDES'
-            // A crew's model choice that holds a key, or sends one to an address it may not (crews/llm-guard.ts).
+            // A crew's model choice that holds a key, or sends one to an address it may not (crews-record/llm-guard.ts).
             | 'SECRET_IN_CHOICE' | 'UNSAFE_CHOICE'
             // A lifetime that would delete the record at once, or is not a number (utils/memory-lifetime.ts).
             | 'VALIDATION_ERROR'
@@ -237,13 +237,13 @@ export type MemoryWriteResult =
             // the owner in person (QA audit F07b-02).
             | 'OWNER_APPROVES_SITES'
             // A knowledge package manifest whose audience is wider than the operator's standing delist
-            // or restrict of the package allows (services/knowledge/review-reach.ts).
+            // or restrict of the package allows (services/knowledge-record/review-reach.ts).
             | 'OPERATOR_REVIEW_LIMIT'
             // An agent's write the organism's or the workspace's agent policy holds for a person
             // (services/place/agent-policy.ts), or one a person declined today.
             | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' | 'PLACE_AGENTS_STOPPED'
             // A team's record that would turn its approval gate off, by anything but a person in person:
-            // it waits for a lead, or a lead declined it today (services/team/gate-hold.ts).
+            // it waits for a lead, or a lead declined it today (services/team-record/gate-hold.ts).
             | 'TEAM_APPROVAL_REQUIRED' | 'TEAM_APPROVAL_DECLINED'
             // visibility 'organism:<id>' naming an organism the writer's account is not an active
             // member of (services/place/visibility.ts).

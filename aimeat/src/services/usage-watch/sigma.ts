@@ -21,7 +21,7 @@
 import { createHash } from 'node:crypto';
 import { parseAllDocuments, stringify } from 'yaml';
 import { validateRule } from './rules-engine.js';
-import { CLASSES, SEVERITIES, type WatchClass, type WatchRule, type WatchSeverity } from './types.js';
+import { CLASSES, SEVERITIES, type WatchClass, type WatchRule, type WatchSeverity } from '../usage-watch-record/types.js';
 
 /** A UUID derived from a name, so one rule always exports with the same Sigma id. */
 function uuidOf(name: string): string {

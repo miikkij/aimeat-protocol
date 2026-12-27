@@ -26,12 +26,12 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT, generateSessionId } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { audienceProof, federationPeerProofPin } from '../../src/services/signed-node-request.js';
 import { noteRelay } from '../../src/services/federation/relay-claim-policy.js';
 import { completeJoin } from '../../src/services/federation/join.js';
-import { askPeerReplacement, decidePeerReplacement } from '../../src/services/peer/replace-ask.js';
-import { mintLinkInvite, peekInviteNetwork } from '../../src/services/link-invites.js';
+import { askPeerReplacement, decidePeerReplacement } from '../../src/services/federation/replace-ask.js';
+import { mintLinkInvite, peekInviteNetwork } from '../../src/services/federation/link-invites.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const PEER = 'aimeat-decided-peer';

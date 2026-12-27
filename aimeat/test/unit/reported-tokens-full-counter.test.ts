@@ -15,9 +15,9 @@ import { describe, expect, it } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, now, NODE, type TestStorage } from './erasure-test-kit.js';
 import { appendAgentTelemetry } from '../../src/services/agent/telemetry-append.js';
-import { recordUsageEvent } from '../../src/services/usage/metering.js';
+import { recordUsageEvent } from '../../src/services/usage-metering/metering.js';
 import { getOwnerBudgetStatus } from '../../src/services/ledger/budget.js';
-import { MAX_REPORTED_TOKENS } from '../../src/services/usage/internal/reported-use.js';
+import { MAX_REPORTED_TOKENS } from '../../src/services/usage-metering/reported-use.js';
 
 requirePostgresWhenAsked('reported-tokens-full-counter');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

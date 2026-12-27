@@ -28,7 +28,7 @@
 import type { DiscoveryContext, DiscoveryEntry, DiscoveryType } from './types.js';
 import type { DiscoveryRegistry } from './registry.js';
 import { applyFilters } from './facets.js';
-import { purposeQuery, rankByPurpose, type PurposeText } from './purpose-match.js';
+import { purposeQuery, rankByPurpose, type PurposeText } from '../text-match/purpose-match.js';
 
 /** One discovery call as a surface asks it: a context, or one over every scope the caller has. */
 export type DiscoveryRequest = Omit<DiscoveryContext, 'scope'> & {

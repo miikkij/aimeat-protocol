@@ -48,7 +48,7 @@ import {
   type AgentWork, getWork, claimWorkForDelivery, changeClaimedWork, isOpenForDelivery, releaseWorkClaim, withoutDeliveryClaim, WorkClaimLost,
 } from './work.js';
 import { logger } from '../../utils/logger.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

@@ -18,7 +18,7 @@
  *
  *   WHAT A READ LEAVES BEHIND. The search, the one-record read, the delete and the restore each
  *   reach another person's entry, so each writes the operator-access trail before it answers
- *   (services/operator/access-audit.ts): a usage row naming the account inspected, and a line on
+ *   (services/operator-record/access-audit.ts): a usage row naming the account inspected, and a line on
  *   that account's feed. The listing and the bin carry no values and write none.
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
@@ -61,10 +61,10 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory-bin/bin.js';
 import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { recordOperatorAccess, type OperatorAccess } from '../../services/operator/access-audit.js';
+import { recordOperatorAccess, type OperatorAccess } from '../../services/operator-record/access-audit.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
 import { isTopicRecord } from '../../services/handover/contract.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';

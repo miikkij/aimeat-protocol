@@ -94,11 +94,11 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
 import { callAuthority } from '../auth/effective-scopes.js';
 import { remoteFunctionRef, remoteCallerOf, runRemoteFunction, localFunctionId } from '../services/ai-functions/remote.js';
-import { FunctionRunError } from '../services/ai-functions/run-error.js';
+import { FunctionRunError } from '../services/ai-functions-record/run-error.js';
 import { resolveIdentity, callerPrincipal } from '../utils/gaii.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import { capabilityFor, capabilityUnknownTo } from '../services/capabilities/capability-for.js';
-import { isCapabilityOwnersSide, isPublishedStatus } from '../services/capabilities/reach.js';
+import { isCapabilityOwnersSide, isPublishedStatus } from '../services/capabilities-record/reach.js';
 import { capabilityForReader, listPage, listPageSize, LIST_MAX, LIST_MAX_ANONYMOUS } from '../services/capabilities/public-view.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
@@ -150,7 +150,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     // Anonymous callers (incl. the shared anonymous identity injected by global optionalAuth in
     // anonymous mode — req.auth is TRUTHY then) see only PUBLIC capabilities that were published: active
     // ones, or the published status they ask for. A draft, an entry under review and a rejected one are
-    // on no public list, as GET /:id answers 404 for them (services/capabilities/reach.ts). Testing
+    // on no public list, as GET /:id answers 404 for them (services/capabilities-record/reach.ts). Testing
     // `!req.auth` alone leaked owner-marked-private rows (ownerGhii, webhookUrl) to the anon internet.
     if (anonymous) {
       filters.visibility = 'public';
@@ -188,7 +188,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   router.get('/v1/capabilities/:id', async (req, res) => {
     // A private capability, an unknown visibility word, and a capability never published (draft,
     // pending_review, rejected) are served to the owner's side and the operator only, and answer
-    // everyone else as a missing id does (services/capabilities/reach.ts; secaudit2026oct22). The same
+    // everyone else as a missing id does (services/capabilities-record/reach.ts; secaudit2026oct22). The same
     // function answers aimeat_capabilities_get.
     const found = await capabilityFor(storage, config, { identity: req.auth ? resolve(req) : null, auth: req.auth },
       req.params.id as string, 'read');
@@ -270,7 +270,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     }
     // Ownership (SECURITY): what the read route hides, invoke hides too, with the same 404: a private
     // capability, an unknown visibility word, and a capability never published reach the owner's side
-    // and the operator only (services/capabilities/reach.ts; secaudit2026oct22). The same function
+    // and the operator only (services/capabilities-record/reach.ts; secaudit2026oct22). The same function
     // answers aimeat_capabilities_invoke.
     // An app grant names its app (`app`, set by the node at mint): an AI function bound to that app runs
     // for the person using it although the function is private (ai-functions/reach.ts).

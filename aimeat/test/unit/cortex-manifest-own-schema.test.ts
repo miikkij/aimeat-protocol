@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The JSON Schemas of a cortex manifest are compiled each on its own
- *   (services/cortex/manifest.ts, through services/schema-validator.ts schemaCompileError): a `$id` is a
+ *   (services/cortex-record/manifest.ts, through services/schema-validator.ts schemaCompileError): a `$id` is a
  *   name in its own schema only, and a schema is released from memory after the check. The warnings an
  *   author reads about a schema that does not compile are the same.
  * @usage cd aimeat && pnpm exec vitest run test/unit/cortex-manifest-own-schema.test.ts
@@ -19,7 +19,7 @@ vi.mock('yaml', async (importOriginal) => {
   const real = await importOriginal<typeof import('yaml')>();
   return { ...real, parse: vi.fn(real.parse) };
 });
-import { parseCortexManifest } from '../../src/services/cortex/manifest.js';
+import { parseCortexManifest } from '../../src/services/cortex-record/manifest.js';
 
 /** A manifest with one schema component and one action, holding these two schemas. */
 const manifest = (schema: unknown, input: unknown = { type: 'object' }): string => JSON.stringify({

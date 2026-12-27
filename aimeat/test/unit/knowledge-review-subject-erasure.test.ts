@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { twoProviders, people, NODE, now } from './erasure-test-kit.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { reviewsOfOwnPackage, reviewLimitRefusal } from '../../src/services/knowledge/review-reach.js';
+import { reviewsOfOwnPackage, reviewLimitRefusal } from '../../src/services/knowledge-record/review-reach.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { MemoryRecord } from '../../src/storage/interface.js';
 

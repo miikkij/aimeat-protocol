@@ -86,7 +86,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { changeOperatorRole, type OperatorRoleChange } from '../../services/operators.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { joinAnyTier } from '../../services/home-link/join-tier.js';
-import { recordOperatorAction, recordOperatorAccess, recordOperatorNodeAct, recordFederationJoin, operatorActor } from '../../services/operator/access-audit.js';
+import { recordOperatorAction, recordOperatorAccess, recordOperatorNodeAct, recordFederationJoin, operatorActor } from '../../services/operator-record/access-audit.js';
 import { resolveIdentity, ownerGhiiOf, isOwnerInPerson } from '../../utils/gaii.js';
 import { callerOf } from '../../middleware/caller.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -105,7 +105,7 @@ export function adminMonitoringRouter(
 ): Router {
     const router = Router();
 
-    /** The operator trail for an operator role given or taken (services/operator/access-audit.ts). */
+    /** The operator trail for an operator role given or taken (services/operator-record/access-audit.ts). */
     const recordRoleChange = async (auth: VerifiedToken, owner: string, action: 'grant' | 'revoke'): Promise<void> => {
         const actorGaii = resolveIdentity(auth, config.nodeId);
         await recordOperatorAction(storage, config, {
@@ -346,7 +346,7 @@ export function adminMonitoringRouter(
         }
 
         // The operator trail: one export line for each person whose entries the file holds, with the
-        // count, before the answer (services/operator/access-audit.ts; the operator's own write none).
+        // count, before the answer (services/operator-record/access-audit.ts; the operator's own write none).
         const actorGaii = resolveIdentity(req.auth!, config.nodeId);
         for (const [ownerOf, count] of carried) {
             await recordOperatorAccess(storage, config, { operatorGhii: ownerGhiiOf(actorGaii), actorGaii, ownerOf, action: 'export', count });

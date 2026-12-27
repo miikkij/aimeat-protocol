@@ -18,7 +18,7 @@
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
  *   2026-12-26 — listPublicAppTools takes the reader: an app that opens for some shows its tools to them,
- *     and to anybody else only the tools its owner sells (services/app/tools-manifest-reach.ts).
+ *     and to anybody else only the tools its owner sells (services/app-rights/tools-manifest-reach.ts).
  *   2026-12-26 — listOwnAppTools: one owner's tools in the catalogue's entry shape, from ownPublicManifests, for
  *     the directory's own scope (security review portion 70, coherence C1). The entry is built in one place.
  *   2026-12-26 — listPublicAppTools leaves out the tools of an app only its owner opens (findClosedApps).
@@ -76,8 +76,8 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, MemoryRecord, CapabilityRecord } from '../storage/interface.js';
-import { findExtension } from '../services/component/address.js';
-import { writtenInCapability } from '../services/component/name-context.js';
+import { findExtension } from '../services/component-address/address.js';
+import { writtenInCapability } from '../services/component-address/name-context.js';
 import type { ContentAccess } from '../config/visibility.js';
 import { publicLevelsServed, servedAsPublic } from '../services/closed-node-level.js';
 import { cached, TTL } from '../services/cache.js';
@@ -88,7 +88,7 @@ import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { noteMemberUse } from '../services/federation/member-act/money.js';
 import { recordUsageCall } from '../services/usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
-import { appPairKey, appsKeptFrom, type ManifestReader } from '../services/app/tools-manifest-reach.js';
+import { appPairKey, appsKeptFrom, type ManifestReader } from '../services/app-rights/tools-manifest-reach.js';
 
 /** One sellable app-tool as every discovery surface sees it. */
 export interface PricedAppTool {
@@ -479,7 +479,7 @@ export async function paceFreeToolUse(args: {
   const noteUse = () => {
     if (localAccountName(caller) === ownerName) return;
     // The metered coordinate of an app tool (exchange/market.ts appToolCoordinate), written here: importing
-    // market.ts from this file closes an import cycle through team/action-gate.ts and agent/ties.ts.
+    // market.ts from this file closes an import cycle through team-record/action-gate.ts and agent/ties.ts.
     noteMemberUse(caller, `${ownerName}@${config.nodeId}`, `apptool:${ownerName}/${appId}/${tool.name}`);
   };
   if (toll <= 0) {

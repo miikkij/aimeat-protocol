@@ -17,13 +17,13 @@ import type { AimeatConfig } from '../../config.js';
 import type { AppSummaryRecord, Storage } from '../../storage/interface.js';
 import type { AudienceAuth } from '../audience.js';
 import { listPublicAppTools } from '../../commerce/app-tool-catalog.js';
-import { isCommonWord, purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
-import { appUse, stateOf, useKey, type ToolState } from '../team/tools-store.js';
+import { isCommonWord, purposeQuery, rankByPurpose } from '../text-match/purpose-match.js';
+import { appUse, stateOf, useKey, type ToolState } from '../team-record/tools-store.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { appDisplayName } from './app-ref.js';
+import { appDisplayName } from '../app-record/app-ref.js';
 import { listingAudienceOf } from './catalogue-page.js';
-import { resolveAppUrls } from './urls.js';
+import { resolveAppUrls } from '../app-address/urls.js';
 
 const CANDIDATES = 1000;
 const MAX_SIMILAR = 5;

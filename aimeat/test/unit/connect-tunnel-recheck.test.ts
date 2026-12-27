@@ -24,7 +24,7 @@ vi.mock('../../src/auth/credential-revoked.js', () => ({
   credentialRevoked: async (token: string) => { checked.push(token); return revoked.has(token); },
 }));
 
-const { ConnectTunnelManager } = await import('../../src/services/connect-tunnel.js');
+const { ConnectTunnelManager } = await import('../../src/services/connect-tunnel/manager.js');
 const { HELD_IDENTITY_RECHECK_MS } = await import('../../src/services/connect-tunnel/recheck.js');
 const { emitRemote } = await import('../../src/services/event-bus.js');
 import type { VerifiedToken } from '../../src/auth/jwt.js';

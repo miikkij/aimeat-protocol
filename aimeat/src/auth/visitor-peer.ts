@@ -39,7 +39,7 @@
  */
 import type { VerifiedToken } from './jwt.js';
 import { isForeignPrincipal } from '../utils/gaii.js';
-import { coerceTier, tierCeiling } from '../services/federation/tiers.js';
+import { coerceTier, tierCeiling } from '../services/federation-record/tiers.js';
 import { PerNode, sessionConfig } from './node-auth.js';
 
 /** Statuses a peer leaves on its own when it answers again (services/federation.ts LIVENESS_RECOVERABLE). */
@@ -102,7 +102,7 @@ export function visitorPeerRefuses(verified: VerifiedToken): boolean {
  * (`not-a-peer`), this node's federated sign-in policy is off (`sign-ins-off`), or the policy or the
  * peer's tier does not carry a sign-in from it (`not-allowed`). The same questions as
  * visitorPeerRefuses, asked before anyone signs in: a share to a person on another node says it
- * (services/parties/service.ts shareWithVisitor).
+ * (services/party-service/service.ts shareWithVisitor).
  */
 export function homeNodeSignIn(homeNode: string): 'ready' | 'not-a-peer' | 'sign-ins-off' | 'not-allowed' {
   const peer = peerRegistry.get()?.get(homeNode) ?? null;

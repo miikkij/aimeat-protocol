@@ -27,8 +27,8 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { publishPackage, type ProducedBy } from '../../src/services/datapackage/store.js';
 import { withdrawPackage } from '../../src/services/datapackage/withdraw.js';
-import { recordDatapackageAudiencesOnce, trustedPackageOf } from '../../src/services/datapackage/audience-record.js';
-import { descriptorKey } from '../../src/services/datapackage/contract.js';
+import { recordDatapackageAudiencesOnce, trustedPackageOf } from '../../src/services/datapackage-record/audience-record.js';
+import { descriptorKey } from '../../src/services/datapackage-record/contract.js';
 
 requirePostgresWhenAsked('datapackage-withdraw-race');
 

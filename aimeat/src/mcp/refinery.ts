@@ -21,7 +21,7 @@
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   v1.0.0 — 2026-09-29 — Initial (wish aimeat-refinery).
  *   v1.0.1 — 2026-10-05 — The run scopes and the prefix rule are the one copy in
- *     services/refinery/schedule-input.ts (secaudit 2026-10, drift 1).
+ *     services/refinery-record/schedule-input.ts (secaudit 2026-10, drift 1).
  *   2026-10-05 — The caller is the session's CallerContext (services/caller-context.ts) instead of an object built here (secaudit 2026-10, C9).
  *   2026-10-20 — aimeat_refinery_run and aimeat_refinery_status pass the session principal as the
  *     run's viewer (services/refinery/runs.ts runViewerOf): an agent sees the runs it started, and its
@@ -41,7 +41,7 @@ import { startCountedRun, getRun, runViewerOf } from '../services/refinery/runs.
 import { RefineryError, type RefineryCaller } from '../services/refinery/pipeline.js';
 
 // The scopes a batch spends and the prefix rule: the one copy the REST route and the scheduler read.
-import { REFINERY_RUN_SCOPES as RUN_SCOPES, REFINERY_PREFIX_RE as PREFIX_RE } from '../services/refinery/schedule-input.js';
+import { REFINERY_RUN_SCOPES as RUN_SCOPES, REFINERY_PREFIX_RE as PREFIX_RE } from '../services/refinery-record/schedule-input.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 

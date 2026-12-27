@@ -8,13 +8,13 @@
  *
  *   Names come without their namespace prefix (`x:row` is `row`): some programs write one, and a sheet
  *   from such a program used to read as empty. CDATA is text; comments and declarations are skipped.
- *   file-text/xml.ts reads the small parts, which fit in one string.
+ *   table-file/xml.ts reads the small parts, which fit in one string.
  * @structure XmlHandler · XmlScan (push, end) · tagAttr(raw, name)
  * @usage const scan = new XmlScan({ open, close, text }); for await (const c of chunks) scan.push(c); scan.end();
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial.
  */
-import { decodeXmlText } from '../../file-text/xml.js';
+import { decodeXmlText } from '../xml.js';
 
 export interface XmlHandler {
     /** `raw` is the whole tag, for tagAttr(). A self-closing tag is followed by its close(). */

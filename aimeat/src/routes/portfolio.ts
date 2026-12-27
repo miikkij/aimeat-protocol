@@ -7,7 +7,7 @@
  *   portfolio-data endpoint consumed by the SPA viewer.
  * @structure catalog / members / config (GET+PUT) / upload / data/:username
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
- *   (both in services/portfolio/config.ts, re-exported here)
+ *   (both in services/portfolio-record/config.ts, re-exported here)
  * @version-history
  *   2026-12-26 — GET /v1/portfolio/data/:username says the same for a page switched off and for an account
  *     that does not exist.
@@ -26,7 +26,7 @@
  *   2026-11-12 — GET and POST /v1/portfolio/:username/access-request: a person the page refuses
  *     because it is opened to one organism's members asks that organism's owners for access
  *     (routes/access-request.ts). resolvePublishedPortfolio and PortfolioResolution move unchanged
- *     to services/portfolio/published.ts and are re-exported here.
+ *     to services/portfolio-record/published.ts and are re-exported here.
  *   2026-10-31 — PUT /v1/portfolio/upload by a writer without memory:read files the owner's question
  *     whether the page may read their memory, and answers it as memory_read; GET /v1/portfolio/data
  *     tells the owner viewer_reads_memory and memory_read_request (services/portfolio-read-hold.ts; audit H-9).
@@ -116,33 +116,33 @@ import { parsePageAccessInput, pageAccessOf, pageNeedsSignIn, mayOpenPage } from
 import { answerPageOpen } from './page-open.js';
 import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget } from './access-request.js';
 import { portfolioAccessTarget } from '../services/organism-join-requests/access-targets.js';
-import { resolvePublishedPortfolio } from '../services/portfolio/published.js';
+import { resolvePublishedPortfolio } from '../services/portfolio-record/published.js';
 import { portfolioStandaloneUrl } from '../services/portfolio/standalone-url.js';
 import { validateBody } from '../models/schemas.js';
 import { AccessRequestBody } from '../models/write-body-schemas.js';
 import {
   PORTFOLIO_HTML_KEY, portfolioWriteGaii, portfolioReadGaiis, switchPortfolioOnUnlessTurnedOff,
   mergePortfolioConfig, portfolioConfigInForce,
-} from '../services/portfolio/config.js';
+} from '../services/portfolio-record/config.js';
 import { callerOf } from '../middleware/caller.js';
 import { portfolioRaiseAsk, filePortfolioAsk } from '../services/portfolio/publish-gate.js';
 import { publishAskedFields, askedStatus } from '../services/app/publish-gate.js';
 import { notePortfolioWriter, portfolioReadHold } from '../services/portfolio/read-hold.js';
 import { writePortfolioHtml } from '../services/portfolio/page-write.js';
 
-export { resolvePublishedPortfolio, type PortfolioResolution } from '../services/portfolio/published.js';
+export { resolvePublishedPortfolio, type PortfolioResolution } from '../services/portfolio-record/published.js';
 // The standalone address lives in services/portfolio/standalone-url.ts, so a service builds it
 // without importing this route file; re-exported for every importer of this file.
 export { portfolioStandaloneUrl };
 
-// The keys, the identities and the switch writes live in services/portfolio/config.ts (a service
+// The keys, the identities and the switch writes live in services/portfolio-record/config.ts (a service
 // switches the page on too); re-exported here for every importer of this file.
 export {
   PORTFOLIO_HTML_KEY, PORTFOLIO_CONFIG_KEY, portfolioWriteGaii, portfolioReadGaiis, switchPortfolioOnUnlessTurnedOff,
-} from '../services/portfolio/config.js';
+} from '../services/portfolio-record/config.js';
 
 // resolvePublishedPortfolio (username → published page and owner identities) lives in
-// services/portfolio/published.ts since 2026-11-12, so a service reads it without importing this
+// services/portfolio-record/published.ts since 2026-11-12, so a service reads it without importing this
 // route file; it is re-exported above for every importer of this file.
 
 // writePortfolioHtml lives in services/portfolio/page-write.ts since 2026-11-13, so the MCP publish
@@ -295,7 +295,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     const ownerName = req.auth!.owner;
     // Read across every identity this owner's portfolio could live under: the mat is written
     // under the GHII before any agent exists, and must stay visible once one does.
-    // The settings in force, the ones the page is served by (services/portfolio/config.ts).
+    // The settings in force, the ones the page is served by (services/portfolio-record/config.ts).
     const candidates = await portfolioReadGaiis(storage, ownerName, config.nodeId);
     const value = await portfolioConfigInForce(storage, candidates);
     // The stored page itself, wherever it lives. Metadata only: the tab fetches the bytes from the

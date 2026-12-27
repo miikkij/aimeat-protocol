@@ -82,7 +82,7 @@ flowchart TB
 ## Frame protocol
 
 The tunnel is full-duplex JSON frames, id-correlated where applicable. The frame
-shape is `ConnectFrame` in `aimeat/src/services/connect-tunnel/wire.ts`, which
+shape is `ConnectFrame` in `aimeat/src/services/tunnel-hooks/wire.ts`, which
 lists all 19 types.
 
 One socket can serve several identities of the same owner. The first is the one
@@ -364,7 +364,7 @@ live. `stdio_params` / `http_params` remain for one-shot / CI use. See
 
 | Concern | File |
 |---|---|
-| Server tunnel manager | `aimeat/src/services/connect-tunnel.ts` |
+| Server tunnel manager | `aimeat/src/services/connect-tunnel/manager.ts` |
 | WS upgrade + auth | `aimeat/src/auth/ws-upgrade.ts` (the credential reader), `aimeat/src/index-start.ts` (the upgrade code paths) |
 | Agent-scoped push | `aimeat/src/services/event-bus.ts`, `aimeat/src/routes/agent-tasks.ts` |
 | Node tunnel client | `aimeat/src/cli/connect/tunnel-client.ts` |

@@ -19,6 +19,7 @@
  *   ontologyFor · overviewFor · listFactsFor · riskItemsFor · acceptFor · unacceptFor · releaseFor · RESERVED_WORD
  * @usage const out = await inspectFor(deps, caller, { source: { kind: 'file', key: 'a.pdf' } });
  * @version-history
+ *   2026-12-27 — listFactsFor takes the workspace loader from its caller (folder boundaries).
  *   2026-12-24 — scanFor takes the app that asks: its scan ends with its permission, and its start of a scan
  *     that calls a model counts one AI call.
  *   2026-12-23 — unacceptFor takes the content hash, as accept and release do.
@@ -61,32 +62,32 @@ import type { CallerContext } from '../caller-context.js';
 import { itemsSeen, ownsPlace, readsRecord, readWord, seesItem, seesWholeAccount } from './internal/item-access.js';
 import { openRef, riskItemsAsSeen, type RiskItemView } from './internal/marked-item-access.js';
 import { allowAddressFor, heldNotOnToken, renewTokenText } from '../permission-ask.js';
-import { noteAgentRefusal } from '../agent/refusals.js';
+import { noteAgentRefusal } from '../agent-record/refusals.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { inspectSource, stagesToRun, ContentError, type InspectResult } from './internal/pipeline.js';
 import { startScan, getScan, runningScanOf, startedBy, type ScanOptions, type ScanState } from './internal/scan.js';
 import { correctFacts, type KeptCorrections } from './internal/correct.js';
-import { getFacts, keptTextOf, getProfileDetail, listFacts, coverage, sourceIdOf, isStale, type FactsFilter } from './facts-store.js';
+import { getFacts, keptTextOf, getProfileDetail, listFacts, coverage, sourceIdOf, isStale, type FactsFilter } from '../content-record/facts-store.js';
 import { readSettings, writeSettings } from './internal/settings.js';
 import { fingerprintTag } from './internal/profile.js';
 import {
-  isWorkspaceDocKey, sharedViewFor, makeSharedProfile, correctSharedProfile, listSharedProfiles,
+  isWorkspaceDocKey, sharedViewFor, makeSharedProfile, correctSharedProfile, listSharedProfiles, type WorkspaceLoader,
   type SharedMeta, type SharedListItem,
 } from './internal/shared-profile.js';
 import { sharedSettingsFor, updateSharedSettingsFor, type SharedProfileSettings } from './internal/shared-profile-settings.js';
 import { resolveForHome } from './internal/risk-core.js';
-import { homeOf, type RiskHome } from './risk-store.js';
+import { homeOf, type RiskHome } from '../content-record/risk-store.js';
 import {
   listRiskItemsFor, acceptRiskFor, unacceptRiskFor, releaseHeldFor, DECIDE_WORD, type RiskItemStatus,
 } from './internal/risk-hold.js';
-import type { ResolvedRisk } from './risk-types.js';
+import type { ResolvedRisk } from '../content-risk/risk-types.js';
 import {
   listClasses, setOwnerClass, removeOwnerClass, listProposals, decideProposal, owlOntology, ContentClassError,
-} from './internal/classes.js';
+} from '../content-record/classes.js';
 import {
   AI_STAGES, STAGE_NAMES, type ContentFacts, type ContentSource, type ContentSettings, type ContentClass, type ClassProposal,
   type StageName, type ContentKind, type ProfileSection, type ContentProfile,
-} from './types.js';
+} from '../content-record/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -585,10 +586,11 @@ const boolOf = (v: unknown): boolean | undefined => (v === true || v === 'true' 
  * the caller's own places, before the classification of each is asked. With `prefix`
  * the page is compact (the key, the fingerprint without its sections, and whether it is stale), and
  * a workspace's prefix (`organism.<org>.w.<ws>.`) lists that workspace's documents with their
- * shared fingerprints, read with the workspace's read rule (shared-profile.ts).
+ * shared fingerprints, read with the workspace's read rule by `loadWorkspace`, which every caller gives
+ * as services/workspace-read/content.ts loadWorkspaceContent (shared-profile.ts WorkspaceLoader).
  */
 export async function listFactsFor(
-  deps: Deps, caller: CallerContext, q: Record<string, unknown>,
+  deps: Deps, caller: CallerContext, q: Record<string, unknown>, loadWorkspace: WorkspaceLoader,
 ): Promise<({ items: ContentFacts[] } | { items: Array<CompactFactsItem | SharedListItem> }) & { total: number; next?: string; left_out?: LeftOut }> {
   assertOn(deps); assertLocal(caller);
   const prefix = typeof q.prefix === 'string' ? q.prefix.trim() : '';
@@ -598,7 +600,7 @@ export async function listFactsFor(
   const after = typeof q.after === 'string' && q.after ? q.after : undefined;
   if (prefix.startsWith('organism.')) {
     requireWord(deps, caller,'memory:read', 'Listing the fingerprints of a workspace');
-    return listSharedProfiles(deps, caller, prefix, { ...(hasProfile !== undefined ? { hasProfile } : {}), ...(limit ? { limit } : {}), ...(after ? { after } : {}) });
+    return listSharedProfiles(deps, caller, prefix, loadWorkspace, { ...(hasProfile !== undefined ? { hasProfile } : {}), ...(limit ? { limit } : {}), ...(after ? { after } : {}) });
   }
   requireWord(deps, caller,'storage:read', 'Listing what is known about your items');
   const filter: FactsFilter = {

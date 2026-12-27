@@ -1,6 +1,6 @@
 /**
  * @file refinery-message.test.ts
- * @description The refinery's pure half (src/services/refinery/message.ts): a Gmail and an Outlook
+ * @description The refinery's pure half (src/services/refinery-record/message.ts): a Gmail and an Outlook
  *   message as one record, the redaction of addresses, a learned rule's match, the model's JSON
  *   answer, and the queue a message lands in; and the `refinery` schedule kind's four words.
  * @usage cd aimeat && pnpm vitest run test/unit/refinery-message.test.ts
@@ -11,9 +11,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseMessage, listPage, redact, senderDomain, ruleFor, parseJsonAnswer, queueFor, extractionPrompt, stripHtml,
-} from '../../src/services/refinery/message.js';
+} from '../../src/services/refinery-record/message.js';
 import { classPack } from '../../src/data/refinery-classes.js';
-import { checkScheduleGate } from '../../src/services/schedule/gate.js';
+import { checkScheduleGate } from '../../src/services/schedule-record/gate.js';
 
 const b64url = (s: string) => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 

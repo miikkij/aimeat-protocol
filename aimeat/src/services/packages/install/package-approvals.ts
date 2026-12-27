@@ -24,6 +24,7 @@
  * @structure NS_PACKAGE_APPROVALS · INSTALL_CODE_SCOPE · codeInstallRefusal() · InstallApproval ·
  *   recordApproval() · approvalOf() · forgetApproval() · approvedItems() · isOwnPackage() · installedFromPackage()
  * @version-history
+ *   2026-12-27 — INSTALL_CODE_SCOPE moved to managed-install/scope.ts (folder boundaries).
  *   2026-12-17 — Security review portion 28: installedFromPackage reads every install a page at a time,
  *     and isPackageApp answers true when the read is cut short (F-fe847e1fc7). approvedItems counts the
  *     function parts an install holds as approved when its approval predates function items (F-4e2821abe0).
@@ -37,11 +38,9 @@ import type { Storage, PackageInstanceRecord, PackageComponentType, PackageRecor
 import { packageCapabilities, type CapabilitySummary } from './package-capabilities.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
+import { INSTALL_CODE_SCOPE } from '../../managed-install/scope.js';
 
 export const NS_PACKAGE_APPROVALS = 'package-approvals';
-
-/** The word an agent or an app needs to install code without asking the owner each time. */
-export const INSTALL_CODE_SCOPE = 'packages:install-code';
 
 type WordRefusal = { status: 403; code: 'SCOPE_DENIED' | 'FORBIDDEN'; message: string; missing: string[] };
 

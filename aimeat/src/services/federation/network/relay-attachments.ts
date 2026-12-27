@@ -31,7 +31,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, DirectMessageRecord, DirectMessageAttachment } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import { directLinkRefusal } from '../peer-gate.js';
+import { directLinkRefusal } from '../../federation-record/peer-gate.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';

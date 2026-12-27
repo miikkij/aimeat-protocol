@@ -16,7 +16,7 @@
 import type { AppRecord } from '../../storage/interface.js';
 import type { TemplateRecipe } from '../../models/template-recipe.js';
 import type { TemplateProposalManifest } from '../app/template-proposals.js';
-import { appToll } from '../app/pacing.js';
+import { appToll } from '../app-record/pacing.js';
 
 const q = (s: string): string => JSON.stringify(s);
 

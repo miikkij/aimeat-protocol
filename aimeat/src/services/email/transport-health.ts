@@ -107,7 +107,7 @@ export function noteMailSent(): void {
 /**
  * Whether the transport fails now: since the last sent mail, a send failed for another reason than a
  * refused recipient, or REFUSED_RECIPIENTS different recipients were refused. The operators' alert
- * reads this (node-admin/node-state-watch.ts); the Email page shows every failure.
+ * reads this (notifications/node-state-watch.ts); the Email page shows every failure.
  */
 export function mailTransportFails(): boolean {
   return sinceSent.transportFailed || sinceSent.refused.size >= REFUSED_RECIPIENTS;

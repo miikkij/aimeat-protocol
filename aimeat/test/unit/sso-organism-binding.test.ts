@@ -6,7 +6,7 @@
  *   storage. An operator (or the operator's agent) binds an SSO connection to any organism at once,
  *   as before. When the binder neither owns nor administers the organism, the organism's owners get a
  *   notification naming the connection and who bound it, and an owner removes the binding with
- *   detach_connection (services/organism/groups.ts setGroupsDirectorySettings). Use kept: binding the
+ *   detach_connection (services/organism-groups/groups.ts setGroupsDirectorySettings). Use kept: binding the
  *   binder's own organism tells nobody; an admin who is not an owner and a plain member cannot detach.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sso-organism-binding.test.ts
  * @version-history
@@ -17,7 +17,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createSsoConnection, updateSsoConnectionAdmin } from '../../src/services/sso/connections.js';
-import { setGroupsDirectorySettings } from '../../src/services/organism/groups.js';
+import { setGroupsDirectorySettings } from '../../src/services/organism-groups/groups.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
 

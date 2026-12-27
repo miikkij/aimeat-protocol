@@ -42,7 +42,7 @@ import { audienceProof, deliveryProof, audienceHeaders } from '../../src/service
 import { reactionPayload } from '../../src/services/message/reactions.js';
 import { trustNoticeSignString } from '../../src/services/federation/trust-notice.js';
 import { federationAuthPayload } from '../../src/services/federation/auth-payload.js';
-import { signedSaleHeaders, CLAIM_PURPOSE } from '../../src/services/packages/sale/package-sale-auth.js';
+import { signedSaleHeaders, CLAIM_PURPOSE } from '../../src/services/package-grants/package-sale-auth.js';
 import { newThreadToken, threadIdOf } from '../../src/services/intake/thread.js';
 import { createRequest } from '../../src/services/docsign/records.js';
 import { startWalletSignature } from '../../src/services/docsign/eudi.js';

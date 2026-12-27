@@ -10,7 +10,7 @@
  *   THREE ANSWERS.
  *     - `ok`: the invitation opens.
  *     - `waits`: the sender's account is deactivated. The invitation is not used up and opens again when
- *       the account is back, as a data sharing link does (services/parties/invite.ts).
+ *       the account is back, as a data sharing link does (services/party-service/invite.ts).
  *     - `ended`: the account is gone, another person holds its name now, or, for an organism, the sender is
  *       neither an owner nor an admin any more. The invitation stays in the organism's list with this mark,
  *       and a present admin renews it with one edit, which makes that admin its sender.

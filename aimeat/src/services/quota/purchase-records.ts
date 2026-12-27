@@ -17,7 +17,7 @@
  *   an account that is at its key limit or its byte quota opens checkouts of at most PURCHASE_ROOM_VALUES
  *   memory values together in a day. That is about a thousand ordinary checkouts, and it keeps a checkout
  *   from being free storage. A removed checkout counts in its day too: it lies in the bin, and the bin
- *   keeps it that long (services/memory/bin-room.ts). An account with room for all the checkouts it opens
+ *   keeps it that long (services/quota/bin-room.ts). An account with room for all the checkouts it opens
  *   at that moment is not asked.
  *
  *   A FREE CHECKOUT IS NO STORAGE. A completed checkout is kept, so with nothing to pay, a line's input over
@@ -41,7 +41,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { isTodaysCheckout } from '../memory/bin-room.js';
+import { isTodaysCheckout } from './bin-room.js';
 import { checkMemoryQuota } from '../quota.js';
 import { sizeWords } from './full-words.js';
 import { lockMemoryRoom, memoryRoom, valueBytesOf, writeInRoom, type RoomRefused, type RoomWriter } from './room.js';

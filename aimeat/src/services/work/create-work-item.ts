@@ -27,9 +27,9 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { MailboxNotificationService } from '../personal-node/mailbox-notification.js';
-import { providerExists, refuseWorkBetween } from './parties.js';
+import { providerExists, refuseWorkBetween } from '../work-record/parties.js';
 import { agentAddressHidden } from '../known/agent.js';
-import { isIdentityShaped } from '../local-identity.js';
+import { isIdentityShaped } from '../account-name/local-identity.js';
 import { generateTrackingCode } from '../../utils/tracking-code.js';
 import { calculateWorkCost, holdEscrow } from '../morsel/morsel.js';
 import { logger } from '../../utils/logger.js';
@@ -38,7 +38,7 @@ import { resolveGaii } from '../federation.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { createRemoteWork } from '../federation/work/requester.js';
 import type { PeerInfo } from '../federation.js';
-import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from './work-payload.js';
+import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../work-record/work-payload.js';
 import { PENDING_WORK_STATUSES } from './work-inbox.js';
 
 /**
@@ -112,7 +112,7 @@ export async function createWorkItem(
   // The provider is named by its full identity: a person's GHII, an agent's GAII or an ecosystem app's
   // GEAI. A bare account name identifies no principal, so no caller could accept the work, and the
   // requester's escrow would wait for the TTL. The shape test is the one the address book and direct
-  // messages use (services/local-identity.ts).
+  // messages use (services/account-name/local-identity.ts).
   if (!isIdentityShaped(provider_gaii)) {
     return {
       error: 'provider_gaii must be a full identity: a person\'s GHII (name@node), an agent\'s GAII (agent#name@node) or an ecosystem app\'s GEAI (eco:app#name@node)',
@@ -124,7 +124,7 @@ export async function createWorkItem(
   // SECURITY: no work with yourself (trust score manipulation), and none between two principals of
   // one owner: a person and their own agent, either way round, or two agents of one person. Every
   // work queue endpoint and MCP tool creates work here, and EXCHANGE agent work calls the same
-  // function (services/work/parties.ts), so the rule has one home.
+  // function (services/work-record/parties.ts), so the rule has one home.
   const refused = refuseWorkBetween(requesterGaii, provider_gaii);
   if (refused) {
     return { error: refused.message, status: 400, code: refused.code };

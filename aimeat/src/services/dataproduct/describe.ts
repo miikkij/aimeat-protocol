@@ -30,7 +30,7 @@
  */
 import type { DataProductAnswer, DataProductCtx } from './service.js';
 import { getProduct } from './service.js';
-import { normaliseDefinition, sourceLabel, asDefinition, type DataProductDefinition } from './definition.js';
+import { normaliseDefinition, sourceLabel, asDefinition, type DataProductDefinition } from '../dataproduct-record/definition.js';
 import { completeForOwner, AiCompletionError } from '../ai/completion.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { reasonOf, aiSettingsUrl } from '../ai/ai-fix-words.js';

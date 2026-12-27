@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The order a removal of an agent runs in (services/agents/remove-agent.ts,
  *   services/agent/removal-entries.ts), and what holds the name until nothing of the removed agent is left
- *   (services/agents/free-name.ts):
+ *   (services/agent/free-name.ts):
  *
  *   - an entry for this exact agent is written, then the record goes, then what names it is cleared
  *   - a delete that failed leaves the agent as it was and no entry
@@ -35,12 +35,12 @@ import { initNodeKeys } from '../../src/auth/jwt.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { approveDeviceAuth } from '../../src/routes/agents/device-auth-approve.js';
 import { runOnceOnlyKeepSteps } from '../../src/server-bootstrap/once-only-keep-steps.js';
-import { agentKeyRecord } from '../../src/services/agent/ai-keys.js';
-import { agentRefusalsKey } from '../../src/services/agent/refusals.js';
+import { agentKeyRecord } from '../../src/services/ai/agent-keys.js';
+import { agentRefusalsKey } from '../../src/services/agent-record/refusals.js';
 import { clearRemovedAgentGrantsOnce } from '../../src/services/agent/clear-removed-agent-grants-once.js';
-import { NO_STOPS, bindStopState } from '../../src/services/agent/stop-rules.js';
+import { NO_STOPS, bindStopState } from '../../src/services/agent-record/stop-rules.js';
 import { removeAgent } from '../../src/services/agents/remove-agent.js';
-import { readMscRoles, updateMscRoles } from '../../src/services/app/msc-roles/records.js';
+import { readMscRoles, updateMscRoles } from '../../src/services/app-record/msc-roles-records.js';
 import { ensureChatAgent } from '../../src/services/chat/agent.js';
 import { ensureRelayAgent } from '../../src/services/federation/member-act/relay-agent.js';
 import { makeAgents, movedNamesHeld } from '../../src/services/identity/move-new.js';

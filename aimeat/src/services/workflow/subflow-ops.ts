@@ -27,12 +27,12 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { WORKFLOW_ID_RE, type WorkflowDef } from '../../models/workflow-schemas.js';
 import { validateWorkflow, saveWorkflow, type SaveResult } from './store.js';
-import { readWorkflow, defInputOf } from './def-versions.js';
+import { readWorkflow, defInputOf } from '../workflow-record/def-versions.js';
 import { findChild, childDefAt, type ChildTarget } from './internal/subflow-validation.js';
 import { deriveContract, diffContracts, contractBreaks, type ContractBreak, type ContractDiff, type WorkflowContract } from './internal/contract.js';
 import { teamStanding, readTeamRecord, saveTeamDraft } from './team-store.js';
 import type { TeamWhere } from './team-rules.js';
-import type { WorkflowCaller } from './step-authority.js';
+import type { WorkflowCaller } from '../workflow-authority/step-authority.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

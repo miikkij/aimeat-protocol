@@ -12,9 +12,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
-import {
-    canonicalAppToolsId, canonicalAppToolsKey, migrateAppToolsKeysOnce, APP_TOOLS_KEY_MIGRATION_KEY,
-} from '../../src/services/app/tools-key.js';
+import { migrateAppToolsKeysOnce, APP_TOOLS_KEY_MIGRATION_KEY } from '../../src/services/app/tools-key.js';
+import { canonicalAppToolsId, canonicalAppToolsKey } from '../../src/services/app-record/tools-key.js';
 import { putOffering, type Offering } from '../../src/services/exchange/market.js';
 
 const NODE = 'node-test';

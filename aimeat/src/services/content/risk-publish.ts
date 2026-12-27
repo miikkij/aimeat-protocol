@@ -48,14 +48,14 @@ import { logger } from '../../utils/logger.js';
 import { canonicalJson } from '../../utils/memory-content.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { emitRiskChange } from './internal/risk-core.js';
-import { entryAfterNodeWrite, hashText, hasPhraseOf, madeFrom, openMarks, releaseCovers } from './internal/risk-entry.js';
-import { changeEntries, memoryIdOf, updateRiskRecord } from './risk-holder.js';
+import { entryAfterNodeWrite, hashText, hasPhraseOf, madeFrom, openMarks, releaseCovers } from '../content-record/risk-entry.js';
+import { changeEntries, memoryIdOf, updateRiskRecord } from '../content-record/risk-holder.js';
 import { contentRiskAfterWrite, contentRiskWaiting, type ArrivedAt } from './risk-intake.js';
-import { detectRiskRules } from './risk-rules.js';
-import { workspaceRiskKey } from './risk-keys.js';
-import { getRiskMarks, homeOf, type RiskSubject } from './risk-store.js';
-import { riskTextOf } from './internal/risk-text.js';
-import type { RiskAccepted, RiskMarks } from './risk-types.js';
+import { detectRiskRules } from '../content-record/risk-rules.js';
+import { workspaceRiskKey } from '../content-risk/risk-keys.js';
+import { getRiskMarks, homeOf, type RiskSubject } from '../content-record/risk-store.js';
+import { riskTextOf } from '../content-risk/risk-text.js';
+import type { RiskAccepted, RiskMarks } from '../content-risk/risk-types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

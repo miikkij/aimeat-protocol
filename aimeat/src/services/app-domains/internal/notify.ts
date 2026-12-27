@@ -20,8 +20,8 @@ import { notifyOperators } from '../../internet-opening/opening-notify.js';
 import { emitChange } from '../../event-bus.js';
 import { opsEvent } from '../../node-admin/ops-events.js';
 import { raiseOperatorAlert } from '../../notifications/operator-alerts.js';
-import type { DomainCtx } from '../store.js';
-import { requestIdOf, type AppDomainRecord } from './contract.js';
+import type { DomainCtx } from '../../app-domains-record/store.js';
+import { requestIdOf, type AppDomainRecord } from '../../app-domains-record/contract.js';
 
 /** The operators' page of app addresses (public/views/admin/app-domains-tab.js). */
 export const DOMAINS_PAGE = '/v1/admin?tab=app-domains';

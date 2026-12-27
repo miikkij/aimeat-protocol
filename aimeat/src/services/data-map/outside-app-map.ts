@@ -21,7 +21,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteFanout } from '../memory/write.js';
-import { publicDataMap, DATA_MAP_SPEC, type DataMap } from './data-map-types.js';
+import { publicDataMap, DATA_MAP_SPEC, type DataMap } from '../data-map-record/data-map-types.js';
 
 /** The one record, under the app's own identity. */
 export const OUTSIDE_APP_MAP_KEY = 'datamap.self';

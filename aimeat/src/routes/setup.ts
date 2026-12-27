@@ -19,7 +19,7 @@
  *     list every other account's app agent gets; it was stored with none given, which PostgreSQL kept as
  *     every permission and SQLite as no list (security review portion 58, C5).
  *   2026-12-22 -- The first account waits until a removed agent of its app agent's name is cleared
- *     (services/agents/free-name.ts; security review portion 31, round 11).
+ *     (services/agent/free-name.ts; security review portion 31, round 11).
  *   2026-12-23 -- POST /v1/setup/init writes the account through createAccountRows: of two requests at
  *     once one makes the operator and the other is answered ALREADY_CONFIGURED, the welcome bonus is
  *     the person's and not the app agent's, and the account has its first feed row. Its token belongs
@@ -103,7 +103,7 @@ import { canRestart, requestRestart } from '../services/node/lifecycle.js';
 import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../services/node/setup-code.js';
 import { agentListingTags } from '../services/content-defaults.js';
 import { newAgentClearance } from '../services/agent/clearance.js';
-import { holdNameFree } from '../services/agents/free-name.js';
+import { holdNameFree } from '../services/agent/free-name.js';
 
 const __dirname_setup = dirname(fileURLToPath(import.meta.url));
 

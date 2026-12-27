@@ -26,8 +26,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { paidContractsStopped, setPaidContractsStopped } from '../account/contracts-stopped.js';
-import { tellBuyersContractsStopped } from '../account/contracts-stopped-notice.js';
-import { recordOperatorAction } from '../operator/access-audit.js';
+import { tellBuyersContractsStopped } from '../exchange/contracts-stopped-notice.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { deactivateOwnerByOperator, type OwnerLifecycleResult } from './lifecycle.js';
 
 export interface CloseByOperator {

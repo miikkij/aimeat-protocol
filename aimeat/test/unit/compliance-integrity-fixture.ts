@@ -14,7 +14,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { OperatorCaller } from '../../src/services/operator/principal.js';
-import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey } from '../../src/services/data-map-record/data-map-types.js';
 
 export const NODE = 'test-node';
 export const DAY_AGO = new Date(Date.now() - 86_400_000).toISOString();

@@ -27,7 +27,7 @@
  * @version-history
  *   2026-12-26 — An app only its owner opens declares no tools to a buyer.
  *   2026-12-25 — The extension a capability's plain name means is read as the capability invoke reads it
- *     (component/name-context.ts writtenInCapability).
+ *     (component-address/name-context.ts writtenInCapability).
  *   2026-12-22 — A purchase runs the interface version its contract is pinned to, as every other call of an app
  *     tool does (app-tools/metered-invoke.ts appToolBindingFor): it ran the tool's binding of today, so a seller's
  *     new version changed what a contract gave. The manifest is read by loadPublicToolManifest, and every refusal
@@ -44,7 +44,7 @@
  *   2026-11-21 — SellerActionRunner's outcome names `awaiting`, the invoke sequence's new outcome; a
  *     seller run never gets it (services/extension/internal/person-decision.ts).
  *   v1.6.2 — 2026-11-20 — `ctx.buy('alice/data', tool)` names the manifest of `data.html`
- *     (services/app-tools/manifest-read.ts resolveToolManifestId).
+ *     (services/app-tools-record/manifest-read.ts resolveToolManifestId).
  *   v1.6.1 — 2026-10-31 — An extension-backed capability whose ref names no installed action in the
  *     seller's namespace is refused EXTENSION_NOT_FOUND before the settle. It ran after the settle as
  *     written, and the run read the bare name in the buyer's namespace, so the buyer's own extension
@@ -88,11 +88,11 @@ import { takeDesignations } from '../../../commerce/beneficiary-designation.js';
 import { logger } from '../../../utils/logger.js';
 import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../../extension-access/members-only.js';
 import { appToolBindingFor } from '../../app-tools/metered-invoke.js';
-import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../../app/transfer/custody-gate.js';
-import { resolveExtensionForCall } from '../../component/versions.js';
-import { writtenInCapability } from '../../component/name-context.js';
+import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../../app-record/custody-gate.js';
+import { resolveExtensionForCall } from '../../component-address/versions.js';
+import { writtenInCapability } from '../../component-address/name-context.js';
 import { splitExtensionRef } from '../../capabilities/extension-ref.js';
-import { loadPublicToolManifest, resolveToolManifestId } from '../../app-tools/manifest-read.js';
+import { loadPublicToolManifest, resolveToolManifestId } from '../../app-tools-record/manifest-read.js';
 
 /**
  * How many purchases deep one chain may go: a run's ctx.buy is depth 1, a ctx.buy in the seller run it
@@ -266,7 +266,7 @@ export async function buyForExtension(args: {
     return { ok: false, code: 'INVALID_APP', message: 'Buy from "ownerName/app" — e.g. "alice/data"' };
   }
   const sellerOwner = appRef.slice(0, slash);
-  // `alice/data` names the manifest of `data.html`, as the tool reads do (services/app-tools/manifest-read.ts).
+  // `alice/data` names the manifest of `data.html`, as the tool reads do (services/app-tools-record/manifest-read.ts).
   const appId = await resolveToolManifestId(storage, sellerOwner, `${sellerOwner}@${config.nodeId}`, appRef.slice(slash + 1));
 
   if (sellerOwner === extOwner) {

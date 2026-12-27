@@ -111,13 +111,13 @@ export const CREDENTIAL_KINDS = {
     },
     'federation-peer': {
         credential: 'A peer node of this node: active, entitled to the endpoint\'s capability, its key on file '
-            + '(services/federation/peer-gate.ts), and an Ed25519 signature by that key over the exact text the endpoint '
+            + '(services/federation-record/peer-gate.ts), and an Ed25519 signature by that key over the exact text the endpoint '
             + 'signs, always verified. A missing or unknown peer is 403, a missing or forged signature 401.',
         admitsNoCredential: false,
     },
     'package-seller': {
         credential: 'A seller node of a package on this repository: a request signed by an active peer over its method, '
-            + 'path and body (services/packages/sale/package-sale-auth.ts), from a node the package\'s author names a '
+            + 'path and body (services/package-grants/package-sale-auth.ts), from a node the package\'s author names a '
             + 'seller. Unsigned is 401, a node that sells nothing here 403.',
         admitsNoCredential: false,
     },
@@ -144,7 +144,7 @@ export const CREDENTIAL_KINDS = {
     },
     'package-claimant': {
         credential: 'A node signing with the key its own body names, by the node its body names: a package claim code '
-            + 'redeemed at a repository, or a place buying a package at a selling node (services/packages/sale/package-sale-auth.ts '
+            + 'redeemed at a repository, or a place buying a package at a selling node (services/package-grants/package-sale-auth.ts '
             + 'verifyRequestWithKey). Unsigned is 401.',
         admitsNoCredential: false,
     },
@@ -187,7 +187,7 @@ export const CREDENTIAL_KINDS = {
         credential: 'A reader of the mailed compliance report stopping the mails, often a person with no account: the '
             + '32-byte token of their address, from the link in the mail, in the body\'s `token` or the address\'s '
             + '`token` (an RFC 8058 one-click request). It names the one address on the operator\'s list '
-            + '(services/compliance/report-mail.ts recipientOfStopToken) and opens nothing but its removal. No token, '
+            + '(services/compliance-report/report-mail.ts recipientOfStopToken) and opens nothing but its removal. No token, '
             + 'an unknown one and one of an address already removed are the same 404 LINK_NOT_VALID.',
         admitsNoCredential: false,
     },
@@ -230,13 +230,13 @@ export const CREDENTIAL_KINDS = {
             + 'person, the acting agent, the scopes, the tool, the request id and the SHA-256 of the input, and the ML-DSA-65 '
             + 'request signature once pinned), for a person of the signing node who has a member account here that this peer '
             + 'manages and that is not closed, on a link that holds member accounts and sign-ins, and a tool that is forwarded '
-            + '(services/federation/member-act/act.ts memberActRefusal). Nothing is read or run before every check passes.',
+            + '(services/federation-acts/act.ts memberActRefusal). Nothing is read or run before every check passes.',
         admitsNoCredential: false,
     },
     'member-act-receipt': {
         credential: 'An active peer of this node asking how a tool call it forwarded here ended: a request signed with the node '
             + 'key this node pinned for that peer, over the word receipt and the call\'s request id '
-            + '(services/federation/member-act/act.ts receiptQueryRefusal). It reads the record of a call that very peer sent '
+            + '(services/federation-acts/act.ts receiptQueryRefusal). It reads the record of a call that very peer sent '
             + 'and changes nothing.',
         admitsNoCredential: false,
     },
@@ -256,7 +256,7 @@ export const CREDENTIAL_KINDS = {
     },
     'person-move': {
         credential: 'An active peer of this node sending a message of a home move: a request signed with the node key this node pinned '
-            + 'for that peer, over the message kind, its request id and the SHA-256 of its body (services/identity/move-wire.ts '
+            + 'for that peer, over the message kind, its request id and the SHA-256 of its body (services/identity-record/move-wire.ts '
             + 'personMoveRefusal). What each message may change is checked by its handler: a move of one of this node\'s people '
             + 'only when that person confirms it here, a move here only when this node asked for it, a new log only from the '
             + 'home the person left.',
@@ -271,7 +271,7 @@ export const CREDENTIAL_KINDS = {
     'network-relay': {
         credential: 'The hub of a network this node is a member of, handing it an envelope another member sent: a request signed '
             + 'with the hub\'s node key over the network and the envelope id, checked against the hub key this node pinned when it '
-            + 'joined (services/federation/network/relay-receive.ts relayRequestRefusal). The envelope is then checked by itself: '
+            + 'joined (services/federation-intake/relay-receive.ts relayRequestRefusal). The envelope is then checked by itself: '
             + 'the sender\'s membership credential signed by the hub and live, the envelope signed by the key it names, the roles '
             + 'allowing messages, inside five minutes and once (relay-envelope.ts openEnvelope). Nothing is written before both.',
         admitsNoCredential: false,

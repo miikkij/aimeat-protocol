@@ -29,7 +29,7 @@ import { TOKEN_ENDPOINT_AUTH_METHODS } from './oauth-client-auth.js';
 import { isV2Role, V2_ROLES } from '../tool-catalog/surfaces.js';
 import { error } from '../middleware/envelope.js';
 import { JWT_BEARER_GRANT } from '../services/sso/ema/grant.js';
-import { mcpAccessLive } from '../services/sso/ema/trust.js';
+import { mcpAccessLive } from '../services/sso-record/trust.js';
 
 /** The grant profile an authorization server names when it accepts an ID-JAG (draft-ietf-oauth-identity-assertion-authz-grant, 7.2). */
 const ID_JAG_GRANT_PROFILE = 'urn:ietf:params:oauth:grant-profile:id-jag';

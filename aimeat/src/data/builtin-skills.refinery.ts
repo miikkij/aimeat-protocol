@@ -10,8 +10,8 @@
  *   schedule kind; a person's own AI should find how to use it with `aimeat_skill_list` on any node.
  *
  *   WHAT IT MUST AGREE WITH. The definition loader and the pipeline (services/refinery/pipeline.ts),
- *   the class packs (data/refinery-classes.ts), the queue rule (services/refinery/message.ts) and the
- *   schedule input check (services/refinery/schedule-input.ts). security/skill-reviews.json watches
+ *   the class packs (data/refinery-classes.ts), the queue rule (services/refinery-record/message.ts) and the
+ *   schedule input check (services/refinery-record/schedule-input.ts). security/skill-reviews.json watches
  *   those files.
  * @structure REFINERY_SKILL_ENTRY
  * @usage import { REFINERY_SKILL_ENTRY } from './builtin-skills.refinery.js';

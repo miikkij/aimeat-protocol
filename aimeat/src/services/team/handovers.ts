@@ -22,6 +22,8 @@
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
  *   readItem · workOf · sentItem · receiversOf · forgetHandovers · teamHandoverPath
  * @version-history
+ *   2026-12-27 — Value, itemsPrefix, backHome, forgetHandovers moved to
+ *     team-record/forget-handovers.ts (folder boundaries).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.4 — 2026-12-26 — A sending is compared with the work the receivers were last told about, so a matter
  *     edited in the team and work the hourly limit gave no notice of give one at the next sending.
@@ -50,12 +52,13 @@ import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { keepLabel } from './internal/copy-label.js';
 import { identityOf, matterById, mayReadPlace, type TeamMatter } from './internal/matters-read.js';
-import { ProposalRefusal, teamOfCaller } from './proposals.js';
-import { readTeamRecord, teamDisplayName, updateTeamRecord, type HandoverCheck, type IncomingWork, type TeamRecord } from './record.js';
+import { teamOfCaller } from './proposals.js';
+import { ProposalRefusal } from '../team-record/proposal-refusal.js';
+import { readTeamRecord, teamDisplayName, updateTeamRecord, type HandoverCheck, type IncomingWork, type TeamRecord } from '../team-record/record.js';
 import { organismIdFrom, requireLead } from './unit-links.js';
+import { type Value, itemsPrefix, backHome } from '../team-record/forget-handovers.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
-type Value = Record<string, unknown>;
 
 export const MAX_TERMS = 20;
 /** Work that waits in one team at once. Past this nobody goes through it. */
@@ -81,8 +84,6 @@ const conflict = () => new ProposalRefusal(409, 'VERSION_CONFLICT', 'The team ch
 
 /** The page of a team, at its handed-over work. */
 export const teamHandoverPath = (orgId: string) => `/v1/profile?tab=organisms&org=${encodeURIComponent(orgId)}#team-handovers`;
-
-const itemsPrefix = (orgId: string, team: TeamRecord) => `organism.${orgId}.w.${team.workspaces.shared}.shared.items.`;
 
 /** One item of a team through a reader, or null when it is gone or withheld. The caller has settled the right to ask. */
 export async function readItem(deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, id: string): Promise<TeamMatter | null> {
@@ -254,9 +255,6 @@ async function withItem<T>(deps: Deps, caller: CallerContext, orgId: string, tea
     throw err;
   }
 }
-
-/** The item as an open matter of its own team again. */
-const backHome = (v: Value): Value => { const { to: _to, checks: _checks, ...rest } = v; void _to; void _checks; return { ...rest, status: 'open' }; };
 
 /** Send a piece of work to another team, or a returned one again. */
 export async function sendWork(deps: Deps, caller: CallerContext, orgId: string, input: SendInput): Promise<{ id: string; to: string; title: string; rev: number; missing: string[] }> {
@@ -476,23 +474,3 @@ export async function finishWork(deps: Deps, caller: CallerContext, orgId: strin
   return { id, title, done: true };
 }
 
-/**
- * A team was deleted. What it had sent leaves the teams that received it, and what others had sent to it and
- * it did not finish is an open matter of their own again. `team` was read before the deletion.
- */
-export async function forgetHandovers(storage: Storage, config: AimeatConfig, orgId: string, team: Pick<TeamRecord, 'sentTo' | 'incoming'>): Promise<void> {
-  for (const target of team.sentTo ?? []) {
-    if (!(await readTeamRecord(storage, target))?.incoming?.some(e => e.organism_id === orgId)) continue;
-    await updateTeamRecord(storage, config, target, t => { t.incoming = t.incoming?.filter(e => e.organism_id !== orgId); });
-  }
-  for (const e of (team.incoming ?? []).filter(x => !x.done_at)) {
-    const from = await readTeamRecord(storage, e.organism_id);
-    if (!from) continue;
-    const { items } = await storage.listAllMemory({ prefix: `${itemsPrefix(e.organism_id, from)}${e.item}`, limit: 1000, excludeVersionRows: true });
-    for (const row of items) {
-      const v = row.value as Value | null;
-      if ((v?.to as { handover?: unknown } | undefined)?.handover !== e.id) continue;
-      await storage.setMemoryIfVersion({ ...row, value: backHome(v!), version: (row.version ?? 1) + 1, updatedAt: new Date().toISOString() }, row.version ?? 1);
-    }
-  }
-}

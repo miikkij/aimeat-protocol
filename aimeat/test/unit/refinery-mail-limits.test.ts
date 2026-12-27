@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The readers a mail's own text goes through before a model sees it
- *   (services/refinery/message.ts stripHtml and redact), and the two other places that turned HTML
+ *   (services/refinery-record/message.ts stripHtml and redact), and the two other places that turned HTML
  *   into text with the same pattern (connections/internal/replies.ts, welcome/mat-parse.ts): each reads a text
  *   of openers that nothing closes in one pass, and each answers an ordinary text as it did before.
  *   The old patterns are kept here as the reference the answers are compared with.
@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 42, LB: F-b495286978).
  */
 import { describe, it, expect } from 'vitest';
-import { parseMessage, redact, stripHtml } from '../../src/services/refinery/message.js';
+import { parseMessage, redact, stripHtml } from '../../src/services/refinery-record/message.js';
 import { htmlToText } from '../../src/services/connections/internal/replies.js';
 import { parseWelcomeMat, takeProfileBlock } from '../../src/services/welcome/mat-parse.js';
 

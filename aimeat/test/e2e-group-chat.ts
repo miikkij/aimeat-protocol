@@ -15,7 +15,7 @@
 //
 // Version history:
 //   2026-12-26 — 8, 9b: to somebody with no relation to the group its id answers as one that names no group
-//     (services/conversation/group.ts knowsGroup); it was 403.
+//     (services/message-group/group.ts knowsGroup); it was 403.
 //   2026-12-26 — 15: an answer to a question asked in a group is held to that question, as in a 1:1 thread.
 //   2026-12-14 — 9: aimeat_dm_group_leave read back: Bob's view no longer names the agent or has it as manager,
 //     the agent's own group read is refused, and a second leave is refused.

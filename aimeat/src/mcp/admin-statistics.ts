@@ -32,7 +32,7 @@
  *   2026-12-23 — aimeat_admin_app_errors_review: the operator's agent marks an app's errors as looked at (services/app/error-review.ts).
  *   2026-12-21 — aimeat_admin_app_errors: every app of the node with page errors (services/app/error-overview.ts).
  *   2026-11-14 — aimeat_admin_usage reads any node usage report (report, owner, from, to, grain,
- *     series, limit) through services/usage/usage-summary.ts, the function GET
+ *     series, limit) through services/value/usage-summary.ts, the function GET
  *     /v1/admin/usage/summary calls; with none of them it answers the cost page as before.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -53,7 +53,7 @@ import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/ow
 import { buildStatsSnapshot } from '../services/telemetry/stats-page.js';
 import { buildUsagePage } from '../services/usage/page.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { readUsageSummary } from '../services/usage/usage-summary.js';
+import { readUsageSummary } from '../services/value/usage-summary.js';
 import { USAGE_REPORT_PARAMS } from '../models/tool-input-vocabulary.js';
 import { toolError } from './tool-error.js';
 import { statsPeriodRefusal } from '../utils/stats-period.js';

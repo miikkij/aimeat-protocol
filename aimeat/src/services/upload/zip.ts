@@ -16,7 +16,7 @@
  *     ask; the answer is unchanged (security review portion 29, coherence remark 6).
  *   v1.6.0 — 2026-12-19 — parseCortexZip keeps a binary lib file (.wasm) as base64 text, and takes
  *     `operator`: an operator's library on the node's shelf is bounded by the node's file size, one
- *     file and the ZIP (services/cortex/library.ts).
+ *     file and the ZIP (services/cortex-record/library.ts).
  *   v1.5.0 — 2026-12-14 — Entries are read through inflate-step.ts openEntryStream (1 MB inflate
  *     steps, not yauzl's 16 KB), and the ratio refusal destroys the entry's stream, which inflated on
  *     to the end of the entry after the refusal. The caps and the error are unchanged.
@@ -42,8 +42,8 @@
 import yauzl from 'yauzl';
 import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord, CortexExtensionRecord } from '../../storage/interface.js';
-import { parseCortexManifest } from '../cortex/manifest.js';
-import { libFileLimitKb, libFileType, libraryZipLimitBytes, shelfAsked } from '../cortex/library.js';
+import { parseCortexManifest } from '../cortex-record/manifest.js';
+import { libFileLimitKb, libFileType, libraryZipLimitBytes, shelfAsked } from '../cortex-record/library.js';
 import { isUnsafeName, isSymlinkEntry } from '../compression/safe-zip.js';
 import { openEntryStream } from '../compression/inflate-step.js';
 import { buildExtensionRecordFromManifest } from '../extension/manifest.js';
@@ -174,7 +174,7 @@ export async function parseCortexZip(
     }
 
     // Extract libs from libs/ directory. A binary file (a .wasm) is kept as base64 text, which is
-    // how the store and the inline door hold it (services/cortex/library.ts). One file's ceiling is
+    // how the store and the inline door hold it (services/cortex-record/library.ts). One file's ceiling is
     // the cortex setting, or the node's file size for an operator's library on the node's shelf.
     const fileLimitKb = libFileLimitKb(config, opts.operator === true && shelfAsked(manifestStr) === 'node');
     const libs: Record<string, string> = {};

@@ -10,7 +10,7 @@
  *   key, a private file and an organism workspace each cap it, so a public product from them is refused
  *   (./build.ts). It is read from what the source itself says: a record's or a file's visibility, a
  *   package's audience, the organism of a workspace. An extension's action has no visibility of its own,
- *   so what its run read through the node decides (services/extension/read-trail.ts).
+ *   so what its run read through the node decides (services/datapackage/read-trail.ts).
  * @structure ResolvedSource · SourceDeps · tableOf · audienceOfStored · sourceError · needWord · AUDIENCE_RANK
  * @usage const t = tableOf(spec.id, rows, types);
  * @version-history
@@ -27,9 +27,9 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, ContentLabelTarget } from '../../../storage/interface.js';
 import type { CallerContext } from '../../caller-context.js';
-import type { FieldType } from '../../datapackage/contract.js';
+import type { FieldType } from '../../datapackage-record/contract.js';
 import { mapColumns } from '../../workflow/engine-step-rows.js';
-import { DataProductError, type SourceColumns, type SourceKind, type SourceSpec } from '../definition.js';
+import { DataProductError, type SourceColumns, type SourceKind, type SourceSpec } from '../../dataproduct-record/definition.js';
 import { flatRow, type SourceTable } from './combine.js';
 import type { FetchedFile } from '../source-url.js';
 
@@ -48,7 +48,7 @@ export interface ResolvedSource extends SourceTable {
      * The label address of each item the rows were copied from, when the source's items carry
      * classification labels of their own (records, memory and app records, a stored file, another
      * package version's label source and file; an extension run's reads). The version records them
-     * (services/datapackage/source-labels.ts), so the copy keeps the readers of every one of their labels.
+     * (services/datapackage-record/source-labels.ts), so the copy keeps the readers of every one of their labels.
      */
     labelSources?: ContentLabelTarget[];
 }

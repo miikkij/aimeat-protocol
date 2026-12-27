@@ -24,8 +24,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { notify } from '../notify.js';
-import { accountOf } from './members.js';
-import { authorAccountOf } from './grant-author.js';
+import { accountOf } from '../app-members/members.js';
+import { authorAccountOf } from '../app-access/grant-author.js';
 import { logger } from '../../utils/logger.js';
 
 /** The app (`<author>/<filename>`) a role-'app' token was minted for, or undefined for any other caller. */

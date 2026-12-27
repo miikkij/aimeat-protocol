@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { startAdminNode, type AdminNode } from './admin-node-harness.js';
 import { adminComplianceRouter } from '../../src/routes/admin/compliance.js';
-import { effectiveQuestionnaire, readQuestionnaire, writeQuestionnaire } from '../../src/services/compliance/register.js';
+import { effectiveQuestionnaire, readQuestionnaire, writeQuestionnaire } from '../../src/services/compliance-record/register.js';
 
 let node: AdminNode;
 beforeAll(async () => {

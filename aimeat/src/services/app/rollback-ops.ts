@@ -24,7 +24,7 @@
  *   THE RECORD. Each rollback writes `version.rollback` to the app's audit log with the version it
  *   replaced, the version it put back, the new version number and the reason, which the caller must
  *   give. The audit answer counts them over 90 days beside the changes they undid (changeRecord in
- *   services/app/audit.ts).
+ *   services/app-audit/audit.ts).
  *
  *   WHO THE NEW VERSION NAMES. The caller that rolls back, as on any publish: a rollback through a
  *   role-'app' token names that app (`manifest.publishedByApp`, services/app/published-by-app.ts),
@@ -48,13 +48,13 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
-import { recordAppAudit } from './audit.js';
-import { resolveAppTarget } from './dev-grant.js';
+import { recordAppAudit } from '../app-audit/audit.js';
+import { resolveAppTarget } from '../app-rights/dev-grant.js';
 import { owedMissing } from './internal/owed-gate.js';
 import { readAppDesignSpec } from './design-spec.js';
 import { publishApp } from './publish.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
-import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage } from './app-ref.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome } from '../app-record/op-outcome.js';
+import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage } from '../app-record/app-ref.js';
 
 /** The longest reason a rollback records. */
 const REASON_MAX = 400;

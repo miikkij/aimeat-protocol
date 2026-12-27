@@ -35,7 +35,7 @@ import { logger } from '../../utils/logger.js';
 import { fileTooLarge, TableFileError, tableFileLimits, type TableFileKind } from '../table-file/contract.js';
 import { headerNames } from '../table-file/columns.js';
 import { isDatastoreSearch, readDatastore } from './datastore.js';
-import { DataProductError } from './definition.js';
+import { DataProductError } from '../dataproduct-record/definition.js';
 import { askEurostat, eurostatRefusal, isEurostatTable, tellingColumns } from './eurostat.js';
 import { presenceOf } from './internal/shape.js';
 import { needWord, shapeRows, sourceError, tableOf, type ResolvedSource, type SourceCall } from './internal/source-common.js';

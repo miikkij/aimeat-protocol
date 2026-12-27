@@ -58,15 +58,15 @@ export. Moving to another node is export there and import here, by hand.
 **Promise.** A record a person deletes by mistake can be brought back, for a window the operator sets
 and the person is told.
 
-**How.** `aimeat/src/services/memory/bin.ts` is the one place every delete of a memory record goes
+**How.** `aimeat/src/services/memory-bin/bin.ts` is the one place every delete of a memory record goes
 through (`DELETE /v1/memory/{key}`, `aimeat_memory_delete`). It marks the record deleted, records who
 deleted it, and answers with `restorable_until`. `POST /v1/memory/{key}/restore` and
 `aimeat_memory_restore` put it back; `GET /v1/memory/deleted` lists what is waiting.
-`aimeat/src/services/memory-bin-sweep.ts` removes for good what has passed the window, hourly and
+`aimeat/src/services/memory-bin/sweep.ts` removes for good what has passed the window, hourly and
 once shortly after start. `AIMEAT_MEMORY_DELETE_GRACE_DAYS` sets the window; zero makes a delete final
 at once. A workspace document's comments stay while any copy of it is live or can be restored, so a
 restore brings them back; the sweep that removes its last copy removes them too
-(`aimeat/src/services/workspace/operations/document-purge.ts`). The delete of a document's last copy takes it
+(`aimeat/src/services/place/document-purge.ts`). The delete of a document's last copy takes it
 out of its space's section index and keeps where it stood for the same window, so a restore files it
 back in that section at the same place (`aimeat/src/services/workspace/member-changes.ts`).
 
@@ -75,7 +75,7 @@ bound of its own: records and deleted records together hold at most two quotas. 
 removes the oldest deleted records for good first, when the account holder makes it in person or an
 agent or app holding `memory:purge` does. Any other write is refused there and the bin stays, because
 `memory:delete` promises that each delete can be taken back
-(`aimeat/src/services/memory/bin-room.ts`, `aimeat/src/services/quota/room.ts`). A delete is never
+(`aimeat/src/services/quota/bin-room.ts`, `aimeat/src/services/quota/room.ts`). A delete is never
 refused for it.
 
 **What skips the window, by design:** workspace rows, a whole workspace, deleting an organism and
@@ -100,7 +100,7 @@ REST twin, `POST /v1/organisms/{id}/workspace/records/delete`, put them in the b
 model wrote it.
 
 **How.** Each write through the person's own saves, their agents' memory tools, workspace writes,
-extensions and scheduled jobs is counted per writer (`aimeat/src/services/data-map/write-tally-buffer.ts`),
+extensions and scheduled jobs is counted per writer (`aimeat/src/services/value/write-tally-buffer.ts`),
 and `GET /v1/memory/{key}/hands` (`aimeat_memory_hands`) answers with each writer, how many writes and
 deletes, and when. A write by a model gets an AI provenance record (`aimeat/src/routes/ai-provenance.ts`),
 returned with the record and readable at `GET /v1/provenance/{id}`; a non-human writer that declares
@@ -126,7 +126,7 @@ for ever with knowledge that no longer applies.
   levels (organism, workspace, space, record). Archived content is read-only and leaves overviews,
   lists and search, and stays readable by key (`aimeat/src/services/archive.ts`).
 - **Row retention:** a workspace row space declares `retention: { maxRows, maxDays }` in its manifest,
-  and older rows go as new ones are appended (`aimeat/src/services/workspace-rows/row-space.ts`). Under
+  and older rows go as new ones are appended (`aimeat/src/services/place/row-space.ts`). Under
   `maxRows` a row's age is when it happened; a row dated in the future counts by when it was last written.
 - **Logs the node keeps about people:** the consent audit (`AIMEAT_CONSENT_AUDIT_RETENTION_DAYS`), the
   execution log (`AIMEAT_EXECUTION_LOG_RETENTION_DAYS`), decision records (`AIMEAT_DECIDE_RETENTION_DAYS`),
@@ -155,7 +155,7 @@ sign-in never replaces the password, and a first password counts only after a ne
 (`aimeat/src/services/owner/erasure-confirmation.ts`). In chat, the MCP tool `aimeat_account_delete`
 answers the same facts and the page's address; it deletes nothing, because no AI confirms this for the
 person. The operator can erase an account on the person's behalf, and that writes the operator-access
-trail (`aimeat/src/services/operator/access-audit.ts`).
+trail (`aimeat/src/services/operator-record/access-audit.ts`).
 
 Apps are the exception to "erased with the account" when other people use them. Before anything is
 deleted, each app is handed on or deleted by the person's choice per app, or by the default: an app
@@ -206,7 +206,7 @@ node with no encryption key (503 `NO_ENCRYPTION_KEY`) rather than stored in plai
 **Promise.** An operator can help, and what they do in a person's account is recorded.
 
 **How.** An operator's read or delete of another person's records writes the operator-access trail
-(`aimeat/src/services/operator/access-audit.ts`). Data classification, when the operator turns it
+(`aimeat/src/services/operator-record/access-audit.ts`). Data classification, when the operator turns it
 on, adds levels that decide what an AI may read and what may leave a group, with its own audit
 ([data classification](data-classification.md)).
 

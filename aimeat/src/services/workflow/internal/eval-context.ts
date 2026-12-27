@@ -13,7 +13,7 @@
  * @usage import { buildEvalCtx } from './eval-context.js';
  * @version-history
  *   2026-12-24 — A record held for its content risk marks from the principal the run acts for is not sent to
- *     the judge, and is no list of a fan-out (ai/inputs.ts AiInputHeldError).
+ *     the judge, and is no list of a fan-out (ai-inputs/inputs.ts AiInputHeldError).
  *   2026-12-23 — readInput: the list of a fan-out is read for the principal the run acts for (security review
  *     portion 39, coherence C3).
  *   2026-12-23 — The judge passes a leaf only with a clear yes: an answer with no readable yes or no is asked for once
@@ -56,7 +56,7 @@ import { logger } from '../../../utils/logger.js';
 import { completeForOwner } from '../../ai/completion.js';
 import { watchAccount } from '../../ai/account-watch.js';
 import { validateValueAgainstSchema } from '../../schema-validator.js';
-import { listOwnerScopeMemory, getOwnerScopeMemory } from '../../owner/memory.js';
+import { listOwnerScopeMemory, getOwnerScopeMemory } from '../../owner-scope/memory.js';
 import { presentMemories, presentMemory } from '../../classification/present-memory.js';
 import { systemReader, type ContentReader } from '../../classification/reader.js';
 import { memoryTarget, ClassificationError } from '../../classification/labels.js';
@@ -71,7 +71,7 @@ import { buildTeamEvalCtx } from './team-data.js';
 import { runReader, hiddenStepInputError } from './run-reader.js';
 import { jsonObjectIn } from '../../ai/llm-strip.js';
 import { heldRecords } from '../../content/risk-titles.js';
-import { AiInputHeldError } from '../../ai/inputs.js';
+import { AiInputHeldError } from '../../ai-inputs/inputs.js';
 
 /** The most characters of a record the judge is sent; past them its verdict says that the text was cut. */
 const JUDGED_CHARS = 20_000;

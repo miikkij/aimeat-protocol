@@ -30,7 +30,7 @@
  *   2026-11-21 — aimeat_app_tools_publish says a binding to an action marked `decision: person` is refused PERSON_DECIDES.
  *   2026-11-21 — aimeat_app_tools_get takes `tool` (one tool's entry) and an owner written `user:alice`.
  *   2026-11-20 — aimeat_app_tools_publish and aimeat_app_tools_get name the app without `.html`
- *     (services/app/app-ref.ts).
+ *     (services/app-record/app-ref.ts).
  *   2026-10-29 — aimeat_admin_possible_payouts: the operator lists the open possible payouts and marks
  *     one arrived (secaudit2026oct26 round 8c).
  *   2026-10-27 — aimeat_commerce_beneficiary_payout: possible_payment_not_arrived (secaudit2026oct26).

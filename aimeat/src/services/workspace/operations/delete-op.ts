@@ -8,7 +8,7 @@
  *   (src/tool-dispatch/tool-call-defs-organism-delete.ts).
  *
  *   The organism exists; the caller is its creator or an admin (memberRoleOf); an AI's delete of a
- *   team's workspace waits for a lead (services/team/action-gate.ts, T7); then every memory key under
+ *   team's workspace waits for a lead (services/team-record/action-gate.ts, T7); then every memory key under
  *   the workspace root (active and archived), its schema locks, its row-space rows and their revisions,
  *   its installed workflows, and its entry in every copy of the workspace registry. The organism and its
  *   members stay. Without `ws` the wipe is the legacy organism-level one: every key under
@@ -25,11 +25,11 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { CallerContext } from '../../caller-context.js';
-import { forgetWorkspacePermission } from '../../ai-permission/record.js';
-import { teamDeleteGate } from '../../team/action-gate.js';
+import { forgetWorkspacePermission } from '../../ai-permission-record/record.js';
+import { teamDeleteGate } from '../../team-record/action-gate.js';
 import { memberRoleOf } from '../share.js';
 import { removeWorkspaceRegistration } from '../provision.js';
-import { dropWorkspaceWorkflows } from '../../workflow/team-teardown.js';
+import { dropWorkspaceWorkflows } from '../../workflow-team/team-teardown.js';
 import { updateOrganismStructure } from '../../structure/snapshot.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
@@ -65,7 +65,7 @@ export async function deleteWorkspaceOp(deps: Deps, caller: DeleteCaller, id: st
   // (organism.{id}.meta.workspaces) that lists it, the organism's own copy included: the browser
   // can rewrite only its own copy, and a workspace the organism held stayed listed.
   const prefix = ws ? `organism.${id}.w.${ws}.` : `organism.${id}.`;
-  // An AI's delete of a team's workspace waits for a lead (services/team/action-gate.ts, T7).
+  // An AI's delete of a team's workspace waits for a lead (services/team-record/action-gate.ts, T7).
   const held = await teamDeleteGate(deps, caller, [`${prefix}*`], ws ? `delete the whole workspace ${ws}` : 'delete every workspace of the team');
   if (held) return { ok: false, status: held.status, code: held.code, message: held.message, ...(held.details ? { details: held.details as Record<string, unknown> } : {}) };
   const wiped = await wipeWorkspaceStores(deps, id, ws);
@@ -93,7 +93,7 @@ export async function wipeWorkspaceStores(deps: Deps, id: string, ws: string | u
   // every row route needs the manifest deleted above, so a row left here could never be read or
   // deleted again and would show up in a later workspace with the same id (incident 2026-10-23).
   const rows = await storage.deleteWorkspaceRowsOf(id, ws);
-  await dropWorkspaceWorkflows(deps, id, ws ?? null); // its installed workflows live outside its key root (services/workflow/team-teardown.ts)
+  await dropWorkspaceWorkflows(deps, id, ws ?? null); // its installed workflows live outside its key root (services/workflow-team/team-teardown.ts)
   await forgetWorkspacePermission(storage, id, ws);
   const registryCopies = ws ? await removeWorkspaceRegistration(storage, id, ws) : 0;
   return { memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions, registryCopies };

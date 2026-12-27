@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A matter copied from one team into another keeps its classification: a blocker a unit takes, a
  *   decision a team adopts or gets shared, a work another team takes. The label is on the copy's address
- *   before the copy is written (services/classification-exits.ts carryLabelToCopy), so nobody reads it
+ *   before the copy is written (services/classification-answer/exits.ts carryLabelToCopy), so nobody reads it
  *   unlabelled in between. A label the receiving team does not have refuses the copy.
  * @structure CopyPlace · keepLabel
  * @version-history
@@ -12,9 +12,9 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
-import { CopyLabelError, carryLabelToCopy } from '../../classification-exits.js';
+import { CopyLabelError, carryLabelToCopy } from '../../classification-answer/exits.js';
 import { memoryTarget } from '../../classification/labels.js';
-import { ProposalRefusal } from '../proposals.js';
+import { ProposalRefusal } from '../../team-record/proposal-refusal.js';
 
 /** A record of a team: the organism, the workspace, the namespace and the record id. */
 export interface CopyPlace { orgId: string; ws: string; ns: 'shared.items' | 'shared.decisions'; id: string }

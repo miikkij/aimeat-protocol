@@ -44,7 +44,7 @@ import {
 import { createRequestAndMail } from '../services/docsign/email-link-mail.js';
 import { validateDocument } from '../services/docsign/validate-input.js';
 import { ValidationInputError } from '../services/docsign/validate.js';
-import { documentFromStorage, readOwnFile } from '../services/docsign/files.js';
+import { documentFromStorage, readOwnFile } from '../services/docsign-record/files.js';
 import { startWalletSignature, walletSessionStatus } from '../services/docsign/eudi.js';
 
 export function registerDocsignTools(

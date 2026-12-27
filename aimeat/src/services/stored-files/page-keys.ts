@@ -39,7 +39,7 @@ import type { CallerContext } from '../caller-context.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import { companyPageIdOf, companyPageWriteRefusal, COMPANY_PAGE_WRITE_SCOPE, type CompanyPageRefusal } from '../company/company-page-key.js';
-import { PORTFOLIO_HTML_KEY } from '../portfolio/config.js';
+import { PORTFOLIO_HTML_KEY } from '../portfolio-record/config.js';
 import { notePortfolioFileChange, type PortfolioFileChange } from '../portfolio/read-hold.js';
 import { localAccountName } from '../../utils/gaii.js';
 

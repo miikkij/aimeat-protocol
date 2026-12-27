@@ -19,7 +19,7 @@ import { localAccountOf } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { endApproval } from '../workspace/gate-expiry.js';
 import { AGENT_POLICY_ACTION_PREFIX } from '../place/agent-policy.js';
-import { TEAM_GATE_ACTIONS } from './action-gate.js';
+import { TEAM_GATE_ACTIONS } from '../team-record/action-gate.js';
 
 /** A send, a payment or a move out, held by the team's gate or, the first two, by the organism's agent policy. */
 const OWN_MATTERS: readonly string[] = [

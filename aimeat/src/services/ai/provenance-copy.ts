@@ -26,8 +26,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import type { SurfaceContext } from './disclosure.js';
-import { mintProvenance } from './provenance.js';
+import type { SurfaceContext } from '../ai-provenance/disclosure.js';
+import { mintProvenance } from '../ai-provenance/provenance.js';
 
 export interface ProvenanceCopyInput {
   /** The record the source carries, if any. */

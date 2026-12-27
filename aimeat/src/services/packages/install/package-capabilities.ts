@@ -63,16 +63,16 @@ import { buildExtensionRecordFromManifest } from '../../extension/manifest.js';
 import { extensionPartsOf } from '../../extension/component-content.js';
 import { WORKSPACE_DECLARATION_KEY } from '../../extension/workspace-declaration.js';
 import { areaId, areasOf, personDataOf, type PersonArea } from '../../extension/person-data-declaration.js';
-import { AI_PROVIDER_DECLARATION_KEY } from '../../extension/ai-provider-declaration.js';
-import { SECRET_KEYS_FIELD } from '../../extension/secrets.js';
-import { cortexComponentsOf } from '../compose/package-component-collisions.js';
-import { memoryComponentEntries } from './package-memory-component.js';
-import { skillComponentName, skillOrganismRequestOf } from './package-skill-component.js';
+import { AI_PROVIDER_DECLARATION_KEY } from '../../extension-record/ai-provider-declaration.js';
+import { SECRET_KEYS_FIELD } from '../../extension-record/secrets.js';
+import { cortexComponentsOf } from '../../component-memory/package-component-collisions.js';
+import { memoryComponentEntries } from '../../component-memory/package-memory-component.js';
+import { skillComponentName, skillOrganismRequestOf } from '../../component/package-skill-component.js';
 import { appScopesOf } from '../../subdomain/protected-resource.js';
-import { beyondGrant } from '../../app/grant-scopes.js';
-import { capabilitiesOfRecord, declaredHostsOf } from '../../extension/capability-declaration.js';
-import { hostFieldsOf, type NetworkHostField } from '../../extension/network-hosts.js';
-import { functionComponentName } from './package-function-component.js';
+import { beyondGrant } from '../../app-record/grant-scopes.js';
+import { capabilitiesOfRecord, declaredHostsOf } from '../../extension-record/capability-declaration.js';
+import { hostFieldsOf, type NetworkHostField } from '../../extension-record/network-hosts.js';
+import { functionComponentName } from '../../component/package-function-component.js';
 
 /**
  * The component types that are code or instructions: what an approval of a package covers, and what a
@@ -128,7 +128,7 @@ function extensionCapabilities(comp: PackageComponent, config: AimeatConfig, own
   const built = buildExtensionRecordFromManifest(parsed.manifest ?? '', parsed.scripts ?? {}, config, owner, new Date().toISOString(), false);
   if (!built.ok) return null;
   const rec = built.record;
-  // The list the sandbox enforces (services/extension/capability-declaration.ts), so the approval
+  // The list the sandbox enforces (services/extension-record/capability-declaration.ts), so the approval
   // shows exactly what the scripts will be allowed to do.
   const can = capabilitiesOfRecord(rec);
   const cfg = (rec.config ?? {}) as Record<string, unknown>;

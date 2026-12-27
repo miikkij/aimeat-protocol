@@ -39,9 +39,9 @@
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { updateRecord } from '../record-cas.js';
-import { ownSpentUsd as spentUsd } from './run-cost.js';
+import { ownSpentUsd as spentUsd } from '../workflow-record/spent.js';
 import { branchesGoOn } from './internal/join-rule.js';
-import { listStoredRuns, deleteRun, keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere } from './run-store.js';
+import { listStoredRuns, deleteRun, keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere } from '../workflow-authority/run-store.js';
 import { logger } from '../../utils/logger.js';
 
 export interface RetentionPolicy {

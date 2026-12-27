@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Whether a stored file is an attachment of the mailbox a reader may read in the owner's
  *   name. A received direct-message attachment is copied into the recipient's own storage as a
- *   `private` file under `dm/<conversation>/<message>/<attachment>` (attachment-duplication.ts). An
+ *   `private` file under `dm/<conversation>/<message>/<attachment>` (message-attachments/duplication.ts). An
  *   agent holding messages:read-as-owner reads that message, and the thread hands it the file's
  *   reference, but the file read went through authorizeRead alone. That guard keeps an agent out of its
  *   owner's private files on purpose, so the read answered `no_matching_consent`, and the agent could
@@ -28,7 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import { noteDelegatedRead, type MailboxReader } from '../owner/mailbox-reads.js';
 import { logger } from '../../utils/logger.js';
 
-/** `dm/<conversation>/<message>/<attachment>`, the key attachment-duplication.ts writes a received copy under. */
+/** `dm/<conversation>/<message>/<attachment>`, the key message-attachments/duplication.ts writes a received copy under. */
 export function parseMailboxAttachmentKey(key: string): { conversationId: string; messageId: string; attachmentId: string } | null {
   const parts = key.split('/');
   if (parts.length !== 4 || parts[0] !== 'dm' || parts.slice(1).some(p => !p)) return null;

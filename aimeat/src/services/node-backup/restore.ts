@@ -38,7 +38,7 @@ import { backupDir, backupFileName, backupPath, clearPending, isMadeHere, keepNe
 import { applyKeyFile, applySettings, DATA_KEYS, planSettings, type BackupSettings, type SettingsPlan } from './internal/settings.js';
 import type { Opens } from '../../storage/backup/ended-rights.js';
 import type { RestoreLeft } from '../../storage/backup/restore-left.js';
-import { pushSecretContext, webhookSecretContext } from '../agent/outbound-secrets.js';
+import { pushSecretContext, webhookSecretContext } from '../agent-messages/outbound-secrets.js';
 import { opensWithKeysOf } from '../encryption.js';
 
 export type RestoreCode = 'OTHER_STORAGE' | 'NEWER_VERSION' | 'SETTING_LOCKED' | 'NO_STORAGE' | 'PRESENT_DATA_UNREADABLE';

@@ -159,7 +159,7 @@ try {
   console.log('\n1. Held back and reported');
   await test('1. The daemon holds the runner, reports it as waiting, and the owner is asked once', async () => {
     // The report stores the row as waiting first and the owner's question in a second write
-    // (services/connector/programs.ts), so a slow runner can read the row between the two.
+    // (services/connector-programs/programs.ts), so a slow runner can read the row between the two.
     const row = await waitFor('the waiting program row with its question to the owner', async () => {
       const r = await programRow(); return r?.status === 'waiting' && r.request_id ? r : null;
     });

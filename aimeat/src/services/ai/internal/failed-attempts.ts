@@ -20,7 +20,7 @@
  */
 import type { AiCandidate } from './route-plan.js';
 import type { EmptyAttempt } from '../gateway.js';
-import { callCost, filledTokens } from '../catalog/price.js';
+import { callCost, filledTokens } from '../../ai-catalog/price.js';
 
 /** What a candidate's attempts that answered nothing cost, each priced as an answer is. `inputTokens`
  *  is what each attempt sent, counted for a provider that reports no usage. */

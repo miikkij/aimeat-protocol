@@ -37,13 +37,13 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PendingApprovalRecord, MemoryRecord, OrganismRecord } from '../../../storage/interface.js';
-import { findWorkspaceRecord } from '../../workspace/write.js';
+import { findWorkspaceRecord } from '../../place/find-record.js';
 import { canReadWorkspace } from '../../place/access.js';
 import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
 import { entryTitle } from '../../structure/overview.js';
 import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from '../../place/namespace-access.js';
 import { AGENT_POLICY_ACTION_PREFIX } from '../../place/agent-policy.js';
-import { TEAM_GATE_ACTIONS } from '../../team/action-gate.js';
+import { TEAM_GATE_ACTIONS } from '../../team-record/action-gate.js';
 import { isManifestChange, type ManifestChange } from '../../place/manifest-change.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { headingText } from '../../../utils/markdown-heading.js';
@@ -151,7 +151,7 @@ const stringsOf = (v: unknown): string[] | undefined => {
 /**
  * What a publish, draft-write or delete approval is about, read from its arguments: the publish
  * review gate stores { namespace, instance, ws } (routes/organisms/gates.ts), the agent policy and
- * the team's gate store { ws, target } (services/place/agent-policy.ts, services/team/action-gate.ts).
+ * the team's gate store { ws, target } (services/place/agent-policy.ts, services/team-record/action-gate.ts).
  * Null for any other approval, and for one filed before the target was stored.
  */
 export function approvalTargetOf(a: PendingApprovalRecord): ApprovalTarget | null {

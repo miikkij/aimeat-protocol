@@ -25,7 +25,7 @@ import { changeFolder, stopFolderWatch } from '../../src/services/folder-share/h
 import { syncFolders } from '../../src/services/folder-share/lists.js';
 import { initSharedFileKeys } from '../../src/services/folder-share/transfer.js';
 import { answerFolderAsk, folderRequestRefusal } from '../../src/services/folder-share/wire.js';
-import { homeComputers } from '../../src/services/home-link/store.js';
+import { homeComputers } from '../../src/services/home-link-record/store.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
 import { readAllRows } from '../../src/services/datapackage/store.js';
 import { listReceipts } from '../../src/services/reuse/receipts.js';

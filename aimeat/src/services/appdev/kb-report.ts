@@ -43,8 +43,8 @@ import { getAppdevPitfalls } from '../../data/appdev-pitfalls.js';
 import { findOperatorGhii } from '../operators.js';
 import { sendDirectMessage } from '../message/send.js';
 import { windowCounter } from '../ephemeral-claims.js';
-import { cutText } from '../data-map/map-read.js';
-import { hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
+import { cutText } from '../data-map-record/map-read.js';
+import { hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_OWNER_SCOPE } from '../owner-scope/scope-read.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import {

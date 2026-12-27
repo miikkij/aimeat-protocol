@@ -23,7 +23,7 @@ import { branchVars, type WorkflowRunBranch } from '../../../models/workflow-fan
 import type { ContentReader } from '../../classification/reader.js';
 import { memoryTarget } from '../../classification/labels.js';
 import { actionReads } from './contract.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { listOf, listsAbove, type RunList } from './run-lists.js';
 import { shownRun, withoutObservedValues } from './run-redaction.js';
 import { OBSERVED_FIELDS } from './run-holds.js';

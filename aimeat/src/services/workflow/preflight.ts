@@ -48,7 +48,7 @@ import { getWorkflow, validateWorkflow, validatorOf, listRuns } from './store.js
 import { buildEvalCtx } from './internal/eval-context.js';
 import { evaluateSignal } from './signal-eval.js';
 import { aiCallerForStart } from './internal/ai-caller.js';
-import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
+import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from '../workflow-authority/step-authority.js';
 import { maxRounds } from './internal/loop-validation.js';
 import { tasksViewOf, type CostView, type TasksView } from './internal/cost-estimate.js';
 import { workflowCostView } from './internal/call-model.js';

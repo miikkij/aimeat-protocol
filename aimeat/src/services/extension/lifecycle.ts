@@ -51,9 +51,9 @@
  *     stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-22 — uninstallExtension binds the keys of the AI providers it served to its hosts
  *     (services/ai/key-binding.ts; security review portion 31, F-203609c363).
- *   2026-12-21 — uninstallExtension frees the place the install reserved (install/quotas.ts
+ *   2026-12-21 — uninstallExtension frees the place the install reserved (quota/install-quotas.ts
  *     releaseInstallReservation), so an owner at the last place installs another at once.
- *   2026-12-21 — writeExtensionRecord reserves a new name with the ceilings' count (install/quotas.ts
+ *   2026-12-21 — writeExtensionRecord reserves a new name with the ceilings' count (quota/install-quotas.ts
  *     `reserve`), so two installs at once cannot both take the last free place (security review
  *     portion 29, F-5b86eef8f8).
  *   2026-12-17 — activateExtension collects the manifest schedules left out at schedules.max_per_owner
@@ -88,7 +88,7 @@
  *     schedule rows still go.
  *   v1.6.0 — 2026-10-09 — An in-place update keeps the owner's host field values (carryHostFieldValues).
  *   v1.5.0 — 2026-09-28 — writeExtensionRecord refuses other code for an extension a managed package
- *     install owns, 409 MANAGED_BY_PACKAGE (services/packages/install/package-managed.ts); a config-only change passes.
+ *     install owns, 409 MANAGED_BY_PACKAGE (services/managed-install/package-managed.ts); a config-only change passes.
  *   v1.4.0 — 2026-09-24 — writeExtensionRecord refuses a redeploy that brings other code under a
  *     version already kept (409 VERSION_EXISTS) before anything is written (secaudit 2026-09, A6-7).
  *   v1.3.0 — 2026-09-13 — writeExtensionRecord refuses a flagged action whose changed text would break
@@ -110,21 +110,21 @@ import { registerExtensionSchedules } from './schedules.js';
 import { aggregateExtensionNow } from '../capabilities/aggregator.js';
 import { reconcileAfterExtensionWrite } from '../exchange/projection.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
-import { extensionInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
-import { prepareSecretConfigForWrite, decryptSecretFields, getExtSecretKeys } from './secrets.js';
+import { extensionInstallRefusal, releaseInstallReservation } from '../quota/install-quotas.js';
+import { prepareSecretConfigForWrite, decryptSecretFields, getExtSecretKeys } from '../extension-record/secrets.js';
 import { getEncryptionKey } from '../encryption.js';
 import { emitChange } from '../event-bus.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { logger } from '../../utils/logger.js';
-import { snapshotExtensionVersion, forgetVersions, keptVersionRefusal, extensionCodeOf } from '../component/versions.js';
-import { managedChangeRefusal } from '../packages/install/package-managed.js';
-import { carryHostFieldValues } from './network-hosts.js';
+import { snapshotExtensionVersion, forgetVersions, keptVersionRefusal, extensionCodeOf } from '../component-address/versions.js';
+import { managedChangeRefusal } from '../managed-install/package-managed.js';
+import { carryHostFieldValues } from '../extension-record/network-hosts.js';
 import { carrySharedVaultSecrets } from './shared-vault-secrets.js';
 import { carryFirstUseKeep } from './first-use-keep.js';
 import { carryOwnerConfig, OWNER_SET_KEY } from './owner-config.js';
-import { placeExtensionInstall, releaseName, settleReclaimed } from '../component/address.js';
+import { placeExtensionInstall, releaseName, settleReclaimed } from '../component-address/address.js';
 import { isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
-import { nodePrefixRefusal } from '../component/name-prefix.js';
+import { nodePrefixRefusal } from '../component-address/name-prefix.js';
 import { forgetTrials } from '../extension-access/trial.js';
 import { currentNodeId } from '../../utils/gaii.js';
 import { bindExtensionProviderKeys } from '../ai/key-binding.js';
@@ -258,7 +258,7 @@ async function writeRecordOnce(
         // A name with the node's prefix is kept for what the node ships next (component-name-prefix.ts).
         const prefixed = await nodePrefixRefusal(storage, 'extension', name, { ownerName: ctx.ownerName, isOperator: ctx.isOperator });
         if (prefixed) return { ok: false, ...prefixed };
-        // Both ceilings, node-wide and per-owner, from services/install/quotas.ts. Only a new name
+        // Both ceilings, node-wide and per-owner, from services/quota/install-quotas.ts. Only a new name
         // counts: replacing your own extension in place adds nothing to either number.
         // The name is reserved with the count, so a second install at the same moment counts it.
         const overQuota = await extensionInstallRefusal({ storage, config }, ctx.ownerName, ctx.isOperator, { reserve: name });
@@ -277,7 +277,7 @@ async function writeRecordOnce(
             });
             if (!created) return NAME_TAKEN;
             const kept = created;
-            // A bare name its holder installed again is no longer released (services/component/address.ts).
+            // A bare name its holder installed again is no longer released (services/component-address/address.ts).
             await settleReclaimed(storage, 'extension', kept.name);
             // Every version is kept: this one too, so `name@<version>` keeps serving it after an update.
             await accounts.write(() => snapshotExtensionVersion(storage, kept, ctx.actor)).catch(err => {
@@ -339,7 +339,7 @@ async function writeRecordOnce(
         return { ok: true, record: existing, action: 'unchanged', reinitialized: false, ...carriedConfig };
     }
 
-    // A kept version is immutable (services/component/versions.ts): `name@version` is an address
+    // A kept version is immutable (services/component-address/versions.ts): `name@version` is an address
     // apps pin, so other code under a version already kept is refused here, before anything is
     // written, and the author gives the change a new version. A change to config alone is not code
     // and goes through (secaudit 2026-09, A6-7).
@@ -347,7 +347,7 @@ async function writeRecordOnce(
     if (kept) return { ok: false, ...kept };
 
     // An extension a managed package install owns keeps the package's code; its config is a
-    // setting and still goes through (services/packages/install/package-managed.ts). Asked of the installing owner.
+    // setting and still goes through (services/managed-install/package-managed.ts). Asked of the installing owner.
     if (extensionCodeOf(record) !== extensionCodeOf(existing)) {
         const managed = await managedChangeRefusal(storage, existing.installedBy, 'extension', name, 'code');
         if (managed) return { ok: false, ...managed };
@@ -522,10 +522,10 @@ export async function uninstallExtension(
     }
     const deleted = await storage.deleteExtension(name);
     // A bare name stays its holder's: written down so only they install under it again, and an old
-    // `/v1/ext/<name>/<instance>/…` address keeps reading as this extension's (services/component/address.ts).
+    // `/v1/ext/<name>/<instance>/…` address keeps reading as this extension's (services/component-address/address.ts).
     if (deleted && holder) await releaseName(storage, 'extension', name, holder, installed?.nameSince);
     // The place its install reserved is free at once, not when the reservation ages out
-    // (install/quotas.ts): an owner at the last place uninstalls and installs another.
+    // (quota/install-quotas.ts): an owner at the last place uninstalls and installs another.
     await releaseInstallReservation(storage, 'extension', name)
         .catch(err => logger.warn('uninstallExtension: install reservation not freed', { name, error: String(err) }));
     await forgetVersions(storage, 'extension', name)

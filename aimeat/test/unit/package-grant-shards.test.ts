@@ -18,7 +18,7 @@ import type { Storage, PackageRecord } from '../../src/storage/interface.js';
 import {
     grantEntitlement, revokeEntitlement, readEntitlements, entitlementOf, entitledGroupsOf, NS_PACKAGE_ENTITLEMENTS,
 } from '../../src/services/packages/sale/package-entitlements.js';
-import { GRANTS_PER_SHARD, writeGrant, listAllGrants } from '../../src/services/packages/sale/package-grant-shards.js';
+import { GRANTS_PER_SHARD, writeGrant, listAllGrants } from '../../src/services/package-grants/package-grant-shards.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 
 const AUTHOR = { owner: 'vendor', isOperator: false };

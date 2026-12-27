@@ -38,17 +38,17 @@ import { emitChange } from '../event-bus.js';
 import { watchSignal } from '../usage-watch/watch.js';
 import { disputedAmount, takeBackFromProvider } from '../morsel/morsel.js';
 import { knownWork, workNotFound } from '../work/known-to.js';
-import { isWorkPayload, WORK_OUTPUT_NOT_OBJECT } from '../work/work-payload.js';
+import { isWorkPayload, WORK_OUTPUT_NOT_OBJECT } from '../work-record/work-payload.js';
 import { acceptFaultAcross, resolveAcross, tellDisputeAcross } from '../federation/work/dispute.js';
 import { outcomeRefusal } from '../federation/work/dispute-refund.js';
-import { appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from './audit.js';
-import { askedRefund } from './across-records.js';
-import { tellProvider } from './notices.js';
+import { appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from '../disputes-record/audit.js';
+import { askedRefund } from '../disputes-record/across-records.js';
+import { tellProvider } from '../disputes-record/notices.js';
 import { deliveredAtOf, disputeUntil } from './window.js';
 import {
   escalateDispute, openOffer, overEntryLimit, refusalOf, standingOffers, writeCounter, writeOffer, writeRedelivery, writeRejection,
   type OpenOffer, type StatementRefusal, type StatementResult,
-} from './statements.js';
+} from '../disputes-record/statements.js';
 
 export interface MoveContext {
   storage: Storage;

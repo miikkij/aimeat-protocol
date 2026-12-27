@@ -20,7 +20,7 @@
  *   compliance surface cannot afford.
  *
  *   THE ROUTES HOLD NO LOGIC. Validation, classification and the roll-up live in
- *   services/compliance/register.ts and services/compliance/report.ts, which the MCP tools call too.
+ *   services/compliance-record/register.ts and services/compliance-report/report.ts, which the MCP tools call too.
  *   A second implementation behind the tool surface is how the same defect came to be fixed three
  *   times inside one MCP tool.
  * @structure
@@ -41,7 +41,7 @@
  *     long they are kept (services/compliance/stored-reports.ts; security review, item 52.3; Jouni, 2026-12-24).
  *   v1.6.0 — 2026-12-24 — Security review portion 52: the reads of the register and the question set answer
  *     `record_version` from the read of the record itself, and a whole write takes it (409 VERSION_CONFLICT; F-83690b617c). The rows of the operator's trail are
- *     written by services/compliance/operator-reads.ts, which the MCP tools call too.
+ *     written by services/compliance-report/operator-reads.ts, which the MCP tools call too.
  *   v1.5.2 — 2026-12-23 — The audit rows name the principal that read or stored the report, and reading a
  *     kept report or the draft writes one too (security review portion 45, F-516c2a45f5).
  *   v1.5.1 — 2026-12-16 — The register's writes record the principal (an agent's GAII when an agent writes)
@@ -75,14 +75,14 @@ import { success, error } from '../../middleware/envelope.js';
 import { validateBody } from '../../models/schemas.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { complianceUnlabelledDetail, MONTH_RE } from '../../services/compliance/report.js';
-import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../../services/compliance/operator-reads.js';
-import { provenancePopulations } from '../../services/ai/transparency-report.js';
+import { complianceUnlabelledDetail, MONTH_RE } from '../../services/compliance-report/report.js';
+import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../../services/compliance-report/operator-reads.js';
+import { provenancePopulations } from '../../services/transparency/transparency-report.js';
 import {
   QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaireVersioned, readUseCasesVersioned,
   storedReportKind,
   type ComplianceQuestionnaire, type ComplianceUseCase,
-} from '../../services/compliance/register.js';
+} from '../../services/compliance-record/register.js';
 import { storedReportsView } from '../../services/compliance/stored-reports.js';
 import { UseCasePatchBodySchema, UseCasePatchError, patchUseCase } from '../../services/compliance/usecase-patch.js';
 import { replaceQuestionnaire, replaceUseCases } from '../../services/compliance/usecase-write.js';
@@ -110,7 +110,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
     }
   };
   // Every read that returns the node-wide report, a kept copy or the draft, and the snapshot, writes its
-  // line in the operator's trail with the principal that asked: compliance/operator-reads.ts.
+  // line in the operator's trail with the principal that asked: compliance-report/operator-reads.ts.
   const deps = { storage, config };
 
   // ── GET /v1/admin/compliance/report ───────────────────────────────────────────────────────

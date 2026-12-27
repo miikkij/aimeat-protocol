@@ -33,7 +33,7 @@
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { scriptElements } from '../../../utils/html-blocks.js';
-import type { AppModel, ModelField, ModelKind } from '../data-model.js';
+import type { AppModel, ModelField, ModelKind } from '../../app-model/data-model.js';
 
 export interface ComponentUse {
     component: string;

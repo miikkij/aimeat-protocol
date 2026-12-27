@@ -64,9 +64,9 @@ import { removeExpiringReplicas, settleReplicas } from './internal/peer-replicas
 import { removingPeer } from './peer-reload.js';
 import { clearNodeRemoval, deletePendingPeer, forgetPeer, nodeBeganRemoval, noteNodeRemoval, readPendingPeer } from '../peer/origin.js';
 import { noteSupportUpstreamChoice } from './support-upstream.js';
-import { isHomePeer } from './tiers.js';
-import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers } from '../home-link/store.js';
-import { homeLinksOf } from '../home-link/registry.js';
+import { isHomePeer } from '../federation-record/tiers.js';
+import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers } from '../home-link-record/store.js';
+import { homeLinksOf } from '../home-link-record/registry.js';
 import { forgetFoldersOf } from '../folder-share/lists.js';
 
 export type PeerRemoveResult =

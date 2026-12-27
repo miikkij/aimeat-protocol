@@ -48,7 +48,7 @@ import { deriveUniqueUsername } from '../../sso/external-login.js';
 import { addOrganismMember, InvitationError } from '../../invitations.js';
 import { createEmailInvitation } from '../../invitation/email.js';
 import { sendWelcomeLink } from '../../login-link.js';
-import type { InstallSet, InstallSetUser, WorkspaceRole, OrganismRole } from '../set-spec.js';
+import type { InstallSet, InstallSetUser, WorkspaceRole, OrganismRole } from '../../install-set/set-spec.js';
 
 export type Refusal = { ok: false; status: number; code: string; message: string };
 

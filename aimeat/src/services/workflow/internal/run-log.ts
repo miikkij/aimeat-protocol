@@ -69,17 +69,17 @@ import { canonicalJson } from '../../../utils/memory-content.js';
 import { buildGAII, localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { buildEvalCtx } from './eval-context.js';
-import { getOwnerScopeMemory } from '../../owner/memory.js';
+import { getOwnerScopeMemory } from '../../owner-scope/memory.js';
 import { resolveTeamKey } from './team-data.js';
 import { isAgentStep } from './engine-reachability.js';
 import { doerOwnerOf } from './team-doer.js';
-import { template } from '../engine-util.js';
-import { stepOutputKey } from './fresh-keys.js';
+import { template } from '../../workflow-authority/engine-util.js';
+import { stepOutputKey } from '../../workflow-authority/fresh-keys.js';
 import { settleFailures } from './step-outcome.js';
 import { closeOpenSteps, FAILED_STEP_STATES, LIVE_RUN_STATES } from './join-rule.js';
 import { sealEvent, sha256Hex, MAX_EVENTS_PER_RUN } from './run-log-chain.js';
 import { isKeyPattern } from '../signal-eval.js';
-import { runIdHeldByAnother } from '../run-store.js';
+import { runIdHeldByAnother } from '../../workflow-authority/run-store.js';
 import { loopBlocks, stepRound } from './loop-validation.js';
 import { branchMark, branchEvents } from './run-log-branches.js';
 import { childMark, childEvents } from './run-log-children.js';
@@ -283,7 +283,7 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
       // What the step's agents reported their work cost: as reported, not measured by the node (agent-step-report.ts).
       ...(typeof rs.reportedCostUsd === 'number' && rs.reportedCostUsd > 0 ? { reported_cost_usd: Math.round(rs.reportedCostUsd * 1e6) / 1e6 } : {}),
     };
-    // How many inputs the model did not get, because they are held for their content risk marks (ai/inputs.ts).
+    // How many inputs the model did not get, because they are held for their content risk marks (ai-inputs/inputs.ts).
     // The run names them, served as the reader may see them; a key can hold a list's item, and the log keeps no key.
     const leftOut = rs.heldInputs?.length ? { left_out: rs.heldInputs.length } : {};
     const end = rs.endedAt ?? now;

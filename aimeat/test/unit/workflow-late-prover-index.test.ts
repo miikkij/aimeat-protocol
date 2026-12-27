@@ -14,7 +14,7 @@ import { it, expect, vi } from 'vitest';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { workflowUnit, agentStep, has, NODE } from '../helpers/workflow-engine-unit.js';
 import { readActiveRuns, readWatchedRuns } from '../../src/services/workflow/lifecycle.js';
-import { saveRun } from '../../src/services/workflow/run-store.js';
+import { saveRun } from '../../src/services/workflow-authority/run-store.js';
 
 const ALICE = `alice@${NODE}`;
 const AT = new Date(Date.now() - 60_000).toISOString();

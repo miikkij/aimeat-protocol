@@ -13,19 +13,19 @@
  *   import { transcribeForOwner } from './transcription.js';
  *   const r = await transcribeForOwner(storage, config, gaii, { audio, appId: 'inbox' });
  * @version-history
- *   2026-12-25 — Imports assertAudioSize from ai/internal/audio-size.ts, where it moved; call-files.ts closed an
+ *   2026-12-25 — Imports assertAudioSize from ai/audio-size.ts, where it moved; call-files.ts closed an
  *     import cycle.
  *   2026-12-23 — A transcription on a paid key whose length nobody measured, or whose model has no price
  *     by the second, is priced by its tokens or at what the call held (security review portion 38,
  *     F-aac3d756a9).
- *   2026-12-22 — The size limit is assertAudioSize (ai/call-files.ts), which a caller also asks before it
+ *   2026-12-22 — The size limit is assertAudioSize (ai-inputs/call-files.ts), which a caller also asks before it
  *     loads a stored recording (security review portion 31, F-6e0370d5a2).
  *   2026-12-22 — The call's money is held while it runs, priced by the recording's length (ai/call-run.ts;
  *     security review portion 31, F-6857f5f329).
  *   2026-11-05 — Moved unchanged from src/services/ai-transcription.ts to src/services/ai/transcription.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v2.8.0 -- 2026-10-08 -- The record states text with method `transcribed`, so its label says a model transcribed it.
- *   v2.7.0 -- 2026-10-08 -- A provider failure goes through providerFailureOf (services/ai/errors.ts):
+ *   v2.7.0 -- 2026-10-08 -- A provider failure goes through providerFailureOf (services/ai-record/errors.ts):
  *     a permanent 4xx is 422 PROVIDER_REJECTED with the provider's reason (aiprov plan, A1). The
  *     result's `seconds` is null when the provider did not measure the audio, and a verbose call
  *     returns the provider's timed `segments` (A13).
@@ -61,10 +61,10 @@ import type { TranscriptionAudio } from './openrouter.js';
 import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
 import { audioSecondsOf } from './internal/call-estimate.js';
-import { assertAudioSize } from './internal/audio-size.js';
+import { assertAudioSize } from './audio-size.js';
 import { transcribeAudio } from './gateway.js';
 import type { AiRoute } from './internal/route-run.js';
-import { providerFailureOf } from './errors.js';
+import { providerFailureOf } from '../ai-record/errors.js';
 import { logger } from '../../utils/logger.js';
 import { resolveSttLanguage } from './model-defaults.js';
 import type { CallerClass } from './policy.js';
@@ -180,7 +180,7 @@ export async function transcribeForOwner(
       ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
-    // The one status table every AI path uses (services/ai/errors.ts).
+    // The one status table every AI path uses (services/ai-record/errors.ts).
   }).catch((e: unknown) => { throw providerFailureOf(e); });
   const { result, answered, route } = call;
 
@@ -190,8 +190,8 @@ export async function transcribeForOwner(
   const totalTok = result.usage?.total_tokens
     ?? ((result.usage?.input_tokens ?? 0) + (result.usage?.output_tokens ?? 0));
   // The provider's own charge, then the catalogue's price per second (LiteLLM's, measured in its own
-  // unit), never a per-minute guess from OpenRouter's number (services/ai/catalog/types.ts); then the
-  // answer's tokens, and what the call held (services/ai/catalog/price.ts settledCost).
+  // unit), never a per-minute guess from OpenRouter's number (services/ai-catalog/types.ts); then the
+  // answer's tokens, and what the call held (services/ai-catalog/price.ts settledCost).
   const price = call.priceOf({
     model: result.model, seconds: measured, promptTokens: result.usage?.input_tokens, completionTokens: result.usage?.output_tokens, reported: result.usage?.cost_usd,
   });

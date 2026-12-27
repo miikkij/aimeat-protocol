@@ -8,9 +8,9 @@
  *   functions; who may do what is decided once, in rows-access.ts.
  *
  *   THE DECLARATION BINDS EVERY WRITER. The row space's declaration in the app's data map
- *   (data-map/app-space-rows.ts) is read on every call: its schema is checked by the code that checks
+ *   (data-map-record/app-space-rows.ts) is read on every call: its schema is checked by the code that checks
  *   a workspace row (workspace-rows/row-schema.ts checkRowBodies), its index fields go to the same
- *   three columns (workspace-rows/row-space.ts columnsForBody), and its limits hold for everyone but
+ *   three columns (place/row-space.ts columnsForBody), and its limits hold for everyone but
  *   the per-minute one, which builders do not meet. Past the app's byte quota a row that adds is
  *   refused, whoever appends it; a space that drops its oldest rows goes on when it gives up as much.
  *
@@ -45,15 +45,15 @@ import type { Storage } from '../../storage/interface.js';
 import type { AppRowRecord } from '../../storage/types/app-rows.js';
 import { spaceRefusalFor } from './access.js';
 import { decideAppRows, type AppRowsAsk } from './internal/rows-access.js';
-import type { AppRowSpaceDecl } from '../data-map/app-space-rows.js';
-import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../workspace-rows/row-space.js';
+import type { AppRowSpaceDecl } from '../data-map-record/app-space-rows.js';
+import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../place/row-space.js';
 import { checkRowBodies } from '../workspace-rows/row-schema.js';
 import { appSpaceUsage, checkAppSpaceQuota } from './quota.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { pseudonymKey } from '../security/pseudonym-key.js';
 import { emitAppSpaceChange } from '../event-bus.js';
 import { recordSpaceOperatorRead, recordSpaceOperatorRemove } from './audit.js';
-import { withSpaceWriteLock } from './internal/write-lock.js';
+import { withSpaceWriteLock } from '../app-space-record/write-lock.js';
 import { windowCounter } from '../ephemeral-claims.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

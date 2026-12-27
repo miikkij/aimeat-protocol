@@ -2,7 +2,7 @@
  * @file src/services/data-map/data-map-from-model.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The data map of an app that declares its data model (services/app/data-model.ts), so the
+ * @description The data map of an app that declares its data model (services/app-model/data-model.ts), so the
  *   map exists from the first publish and follows the model.
  *
  *   NOTHING IS GUESSED. What the app is, what it is for, and why each kind is stored where it is are
@@ -20,8 +20,8 @@
  *   v1.1.0 — 2026-12-25 — The writers column follows the kind's own `writers`.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
-import type { AppModel, ModelField, ModelKind, ModelStore, ModelText, ModelWriter } from '../app/data-model.js';
-import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow } from './data-map-types.js';
+import type { AppModel, ModelField, ModelKind, ModelStore, ModelText, ModelWriter } from '../app-model/data-model.js';
+import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow } from '../data-map-record/data-map-types.js';
 
 const wordsOf = (t: ModelText): string => (typeof t === 'string' ? t : t.en ?? Object.values(t)[0] ?? '');
 

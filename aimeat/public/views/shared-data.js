@@ -11,7 +11,7 @@
  *
  *   THE CODE. POST /v1/parties/invites/preview reads the link and changes nothing; the press of step 1
  *   is POST /v1/parties/invites/redeem, once, which makes the key at that moment and answers it with
- *   the connection file and a party token (services/parties/invite.ts). The page keeps the key and the
+ *   the connection file and a party token (services/party-service/invite.ts). The page keeps the key and the
  *   token in memory only, never in storage: a reload shows that the link was used.
  *
  *   A PARTY IS NOT A SESSION. The page's later calls (/v1/parties/me/...) carry the party token, sent

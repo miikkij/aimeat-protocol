@@ -35,7 +35,7 @@ import type { WorkflowDef, WorkflowRun } from '../../../models/workflow-schemas.
 import { localAccountName } from '../../../utils/gaii.js';
 import { decideWorkspaceRead } from '../../access-guard.js';
 import { DEF_LIST_PREFIX } from '../../workflow/store.js';
-import { runsWithLogs, type RunWithLog } from '../../workflow/run-store.js';
+import { runsWithLogs, type RunWithLog } from '../../workflow-authority/run-store.js';
 import { readAllTeamEntries } from '../../workflow/team-registry.js';
 import type { RunSummaryRecord } from '../../workflow/run-retention.js';
 import { inSpan, kindOfIdentity, ofAccount, type ApprovalRow, type Span } from './rows.js';

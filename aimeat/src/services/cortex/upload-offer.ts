@@ -17,14 +17,14 @@
  * @usage const offer = await cortexUploadOffer(config, resolveIdentity(req.auth!, config.nodeId), ask);
  * @version-history
  *   2026-12-19 — An operator's address takes a larger ZIP: a library for the node's shelf is bounded
- *     by the node's file size (services/cortex/library.ts).
+ *     by the node's file size (services/cortex-record/library.ts).
  *   2026-12-14 — The token carries the publish gate's answer (`publish_ask`) when the door passes one.
  *   v1.0.0 — 2026-10-05 — Moved out of src/mcp/cortex.ts (secaudit 2026-10, M3).
  */
 import type { AimeatConfig } from '../../config.js';
 import { generateUploadToken } from '../upload/token.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
-import { libraryZipLimitBytes } from './library.js';
+import { libraryZipLimitBytes } from '../cortex-record/library.js';
 
 export interface CortexUploadOffer {
     mode: 'upload';
@@ -40,7 +40,7 @@ export interface CortexUploadOffer {
 /** Mint the upload URL for a cortex ZIP, for the principal that will install it. */
 export async function cortexUploadOffer(
     config: AimeatConfig, principal: string, publishAsk?: PublishAsk,
-    /** The asker is an operator: the address takes a library for the node's shelf (services/cortex/library.ts). */
+    /** The asker is an operator: the address takes a library for the node's shelf (services/cortex-record/library.ts). */
     operator: boolean = false,
 ): Promise<CortexUploadOffer> {
     const usualBytes = config.cortexMaxLibSizeKb * 1024 * 50;

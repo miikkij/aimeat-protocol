@@ -77,7 +77,7 @@ import {
 import { appliedOf, type AppliedLink } from './links.js';
 import { checkNodeKey, claimOf, type KeyClaim } from './node-keys.js';
 import { applyNetworkRelations, hubKeysOf, memberDocuments, networkMadeRow, parkWithdrawnWhileDown, recordApplied } from './relations.js';
-import { coerceTier, type TierFlags } from '../tiers.js';
+import { coerceTier, type TierFlags } from '../../federation-record/tiers.js';
 import { HOLD_MS } from './relay-hold.js';
 import { sendOwnDirectory } from './directory.js';
 

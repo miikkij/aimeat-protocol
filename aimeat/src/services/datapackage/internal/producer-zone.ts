@@ -24,10 +24,10 @@
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { Storage } from '../../../storage/interface.js';
-import { readWorkflow } from '../../workflow/def-versions.js';
-import { asDefinition, DATAPRODUCT_KEY_PREFIX, runsOnChange, type DataProductDefinition } from '../../dataproduct/definition.js';
-import { dailyCron, zoneOf } from '../../dataproduct/history-clock.js';
-import type { Descriptor } from '../contract.js';
+import { readWorkflow } from '../../workflow-record/def-versions.js';
+import { asDefinition, DATAPRODUCT_KEY_PREFIX, runsOnChange, type DataProductDefinition } from '../../dataproduct-record/definition.js';
+import { dailyCron, zoneOf } from '../../dataproduct-record/history-clock.js';
+import type { Descriptor } from '../../datapackage-record/contract.js';
 
 /** When a producer runs: its cron, and the zone the cron is read in. No zone: the server's. */
 export interface PackageSchedule {

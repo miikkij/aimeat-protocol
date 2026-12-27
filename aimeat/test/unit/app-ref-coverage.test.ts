@@ -3,7 +3,7 @@
  * @description Every input that names a hosted app takes its name without `.html`, and a new input
  *   cannot be added without that being settled: this file fails on one that is not.
  *
- *   WHY. The rule (services/app/app-ref.ts) was written on 2026-11-20 and applied to the inputs known
+ *   WHY. The rule (services/app-record/app-ref.ts) was written on 2026-11-20 and applied to the inputs known
  *   that day. Inputs added or missed since then refused `shop` for `shop.html` again: the `/v1/apps/me/`
  *   routes, the trail's `app` filter, the dependency map's `?app=` and the events ticket. Each time it
  *   was found by a person or a review, never by a gate. This file is that gate, on three surfaces:
@@ -22,7 +22,7 @@
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
  *   2026-12-26 — DELETE /v1/extension-permissions/{extension}/space ?part is listed as a part of a space, not an app.
- *   2026-12-24 — A team's app (aimeat_team_tools.app and its route) resolves in services/app/open-to.ts.
+ *   2026-12-24 — A team's app (aimeat_team_tools.app and its route) resolves in services/app-access/open-to.ts.
  *   2026-12-20 — The msc-roles path and tool name an app by its stable id.
  *   2026-12-20 — GET and DELETE /v1/apps/errors ?filename resolve the bare name.
  *   2026-12-19 — GET /v1/prompts/build-app-atelier ?part is listed as a part of the build specification.
@@ -47,8 +47,8 @@ import { zodShapeFor } from '../../src/tool-catalog/zod-shape.js';
 import { APP_REF_INPUTS, normalizeAppRefInput, type AppRefCtx } from '../../src/services/app/app-ref-inputs.js';
 import { APP_OWNER_FILENAME_PATHS, CALLER_OWNER_SEGMENT, appRefPathMiddleware } from '../../src/middleware/app-ref-path.js';
 import { canonicalAiAppId } from '../../src/services/ai/app-id.js';
-import { appNotFoundMessage } from '../../src/services/app/app-ref.js';
-import { withStoredAppNames } from '../../src/services/compliance/register.js';
+import { appNotFoundMessage } from '../../src/services/app-record/app-ref.js';
+import { withStoredAppNames } from '../../src/services/compliance-record/register.js';
 
 /** A call to the rule. A file named in a RESOLVED list must make one. */
 const CALLS_THE_RULE = /\b(resolveAppFilename|findAppFilename|resolveOwnerAppRef|resolveBindingRef|appFilenameCandidates|publishFilename|normalizeAppRefInput|refFilename|refOwnerFilename|resolveToolManifestId|appDataMapId|withStoredAppNames)\(/;
@@ -188,9 +188,9 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'aimeat_organism_update.join_apps': { file: 'src/services/organism/operations/app-join.ts', why: 'joinAppsUpdate stores each entry as the app\'s owner/filename.' },
   'aimeat_app_publish.filename': { file: 'src/mcp/apps.ts', why: 'publishFilename: an existing app by its name, a new HTML app as name.html.' },
   'aimeat_app_manage.target': { file: 'src/services/subdomain/sites.ts', why: 'A subdomain\'s target is resolved where both surfaces store it.' },
-  'aimeat_app_tools_publish.app_id': { file: 'src/services/app-tools/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
-  'aimeat_app_tools_get.app_id': { file: 'src/services/app-tools/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
-  'aimeat_app_tool_invoke.app': { file: 'src/services/app-tools/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
+  'aimeat_app_tools_publish.app_id': { file: 'src/services/app-tools-record/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
+  'aimeat_app_tools_get.app_id': { file: 'src/services/app-tools-record/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
+  'aimeat_app_tool_invoke.app': { file: 'src/services/app-tools-record/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
   'aimeat_app_feedback_send.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf: resolveAppFilename among the named owner\'s apps; the CLI dispatch sends it on the path, which app-ref-path resolves.' },
   'aimeat_app_feedback_list.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf, as for aimeat_app_feedback_send.' },
   'aimeat_app_feedback_update.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf, as for aimeat_app_feedback_send.' },
@@ -204,7 +204,7 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'aimeat_classification.app': { file: 'src/services/classification/labels.ts', why: 'The label target resolves where both surfaces read and write it.' },
   'aimeat_dataproduct.sources[].app': { file: 'src/services/dataproduct/internal/sources-memory.ts', why: 'The data-map id (appDataMapId) is one id for name and name.html.' },
   'aimeat_trail_list.app': { file: 'src/services/activity/place-trail.ts', why: 'readOwnTrail, which both surfaces call (fixed 2026-12-07).' },
-  'aimeat_team_tools.app': { file: 'src/services/app/open-to.ts', why: 'appFromAddress, which every act of both surfaces calls (services/team/tools.ts).' },
+  'aimeat_team_tools.app': { file: 'src/services/app-access/open-to.ts', why: 'appFromAddress, which every act of both surfaces calls (services/team/tools.ts).' },
   'aimeat_cultivar_copies.app': { file: 'src/services/cultivar/copies.ts', why: 'appParts tries the rule\'s candidates.' },
   'aimeat_cultivar_offer.part': { file: 'src/services/cultivar/service.ts', why: 'A part\'s origin.app resolves among the caller\'s own apps (ownAppRef).' },
 };
@@ -379,7 +379,7 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'POST /v1/capabilities function.visibility.bindings[].app': at('src/services/ai-functions/internal/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
   'GET /v1/auth/app-grant-silent ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef for the framing app.'),
   'POST /v1/appdev/templates derived_from.filename': at('src/services/app/template-proposals.ts', 'proposeTemplate, both surfaces.'),
-  'POST /v1/teams/{id}/tools app': at('src/services/app/open-to.ts', 'appFromAddress, which every act on a team\'s apps calls (services/team/tools.ts).'),
+  'POST /v1/teams/{id}/tools app': at('src/services/app-access/open-to.ts', 'appFromAddress, which every act on a team\'s apps calls (services/team/tools.ts).'),
   'POST /v1/classification/exceptions app': at('src/services/classification/labels.ts', 'The label target resolves in the service.'),
   'GET /v1/classification/label ?app': at('src/services/classification/labels.ts', 'The label target resolves in the service.'),
   'PUT /v1/classification/label app': at('src/services/classification/labels.ts', 'The label target resolves in the service.'),
@@ -389,7 +389,7 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'PUT /v1/ai/gen-rules gen_rules': at('src/routes/ai-gen-rules.ts', 'The aimeat_ai_gen_rules_set row of the shared table.'),
   'PUT /v1/ai/gen-rules gen_rules.exceptions[].app': at('src/routes/ai-gen-rules.ts', 'The aimeat_ai_gen_rules_set row of the shared table.'),
   'PUT /v1/ai/roles bindings': at('src/routes/ai-roles.ts', 'The aimeat_ai_role_set row of the shared table.'),
-  'PUT /v1/admin/compliance/usecases usecases[].apps': at('src/services/compliance/register.ts', 'withStoredAppNames before the write and in the dry run (fixed 2026-12-07).'),
+  'PUT /v1/admin/compliance/usecases usecases[].apps': at('src/services/compliance-record/register.ts', 'withStoredAppNames before the write and in the dry run (fixed 2026-12-07).'),
   'GET /v1/compliance/draft ?app': at('src/services/compliance/docs-access.ts', 'The access check the compliance documents share.'),
   'GET /v1/compliance/lia/draft ?app': at('src/services/compliance/docs-access.ts', 'The access check the compliance documents share.'),
   'GET /v1/compliance/lia/{id}/document ?app': at('src/services/compliance/docs-access.ts', 'The access check the compliance documents share.'),
@@ -425,7 +425,7 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'POST /v1/cultivar/parts part.origin.app': at('src/services/cultivar/service.ts', 'ownAppRef.'),
   'POST /v1/apps/{owner}/{filename}/draft/seed from_filename': at('src/routes/apps/drafts.ts', 'resolveAppFilename on from_filename.'),
   'POST /v1/apps/{owner}/{filename}/fork new_filename': at('src/services/app/lifecycle.ts', 'forkApp names the fork as a publish would (fixed 2026-12-07).'),
-  'POST /v1/apps/backup/restore selections[].filename': at('src/services/apps-backup-import.ts', 'The rule\'s candidates against the archive\'s apps (fixed 2026-12-07).'),
+  'POST /v1/apps/backup/restore selections[].filename': at('src/services/apps-backup/import.ts', 'The rule\'s candidates against the archive\'s apps (fixed 2026-12-07).'),
   'PUT /v1/organisms/{id} join_apps': at('src/services/organism/operations/app-join.ts', 'joinAppsUpdate.'),
   'PUT /v1/organisms/{id}/workspace apps': at('src/routes/organisms/workspace-ops.ts', 'The aimeat_workspace_update row of the shared table.'),
   'PUT /v1/organisms/{id}/workspace apps[].filename': at('src/routes/organisms/workspace-ops.ts', 'The aimeat_workspace_update row of the shared table.'),

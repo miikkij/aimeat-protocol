@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { dataMapTools } from '../../src/tool-catalog/definitions/data-map.js';
 import { zodShapeFor } from '../../src/tool-catalog/zod-shape.js';
-import { HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES, MACHINERY_WORDS } from '../../src/services/data-map/data-map-types.js';
+import { HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES, MACHINERY_WORDS } from '../../src/services/data-map-record/data-map-types.js';
 
 const set = dataMapTools.find(t => t.name === 'aimeat_datamap_set')!;
 const param = set.input.data_map.description;

@@ -67,7 +67,7 @@
  *   2026-11-27 — Step 4: describe() also answers `use`, and find("<use>") names the components for
  *     a job (static/sdk-libs/atelier/index.js, aimeat-atelier 0.73.0). No line added.
  *   2026-11-25 — Steps 7 to 9 read the size matrix and the owed items by level from
- *     services/app/publish-finish.ts, the texts the specification, FINISH and the publish answer read;
+ *     services/app-record/publish-finish.ts, the texts the specification, FINISH and the publish answer read;
  *     step 9 now says the data map is owed when the app keeps data, as the refusal reads it.
  *   2026-11-24 — Step 9: the next publish is refused until the owed items exist (APP_OWES_ITEMS), and
  *     an update needs a roadmap line (services/app/internal/owed-gate.ts).
@@ -247,7 +247,7 @@
  */
 import type { BuiltinSkill } from './builtin-skills.js';
 import { APP_BUILDER_COMMON } from './builtin-skills.app-builder-common.js';
-import { ATELIER_SCREENSHOT_SIZES, ATELIER_SIZE_MATRIX, OWED_BY_LEVEL } from '../services/app/publish-finish.js';
+import { ATELIER_SCREENSHOT_SIZES, ATELIER_SIZE_MATRIX, OWED_BY_LEVEL } from '../services/app-record/publish-finish.js';
 import { DISPLAY_NAME_GUIDANCE } from '../services/app/new-app-name.js';
 
 export const APP_BUILDER_ATELIER_SKILL_ENTRY: BuiltinSkill =

@@ -15,8 +15,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const nodeActs: Array<Record<string, unknown>> = [];
-vi.mock('../../src/services/operator/access-audit.js', async (orig) => ({
-  ...await orig<typeof import('../../src/services/operator/access-audit.js')>(),
+vi.mock('../../src/services/operator-record/access-audit.js', async (orig) => ({
+  ...await orig<typeof import('../../src/services/operator-record/access-audit.js')>(),
   recordOperatorNodeAct: (act: Record<string, unknown>) => { nodeActs.push(act); },
 }));
 

@@ -11,7 +11,7 @@
  * @usage
  *   const decided = await provenanceForStoredBytes(deps, input.provenance, data, visibility, held);
  * @version-history
- *   v1.1.0 — 2026-12-23 — The attach asks attachableProvenance (services/ai/provenance-rights.ts): a record
+ *   v1.1.0 — 2026-12-23 — The attach asks attachableProvenance (services/ai-provenance/provenance-rights.ts): a record
  *     without a content hash needs provenance:write of an app or an agent, unless it is its own AI call
  *     (security review portion 38, F-fd7518e417).
  *   v1.0.0 — 2026-11-01 — Pure extraction from storage-file-write.ts v1.11.0 (secaudit2026oct31w2 round 11
@@ -22,8 +22,8 @@ import type { Storage, StorageFileRecord, AiProvenanceRecordRow } from '../../..
 import {
     provenanceForWrite, provenanceDeclarationRefusal, contentHashOf,
     ProvenanceScopeError, type DeclaredProvenance,
-} from '../../ai/provenance.js';
-import { attachableProvenance, namesOtherContent } from '../../ai/provenance-rights.js';
+} from '../../ai-provenance/provenance.js';
+import { attachableProvenance, namesOtherContent } from '../../ai-provenance/provenance-rights.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -48,7 +48,7 @@ export type ProvenanceRefusal = { ok: false; status: number; code: ProvenanceRef
 
 /**
  * The record an attached id names, when it may be attached by this writer (attachableProvenance in
- * services/ai/provenance-rights.ts, the one rule): one answer for "no such record" and "somebody
+ * services/ai-provenance/provenance-rights.ts, the one rule): one answer for "no such record" and "somebody
  * else's record", so the refusal tells nobody which ids exist on this node. A record that names a
  * content hash is taken here whoever attaches it, because the file is then held to that hash; one
  * that names none could be put on any bytes, so without provenance:write it is refused.

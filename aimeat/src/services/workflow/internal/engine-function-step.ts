@@ -17,7 +17,7 @@
  *   Its cost goes onto the step for the run's cost cap, as an ai step's does (run-cost.ts spendsAi).
  * @structure dispatchFunctionStep
  * @version-history
- *   v1.1.5 — 2026-12-24 — An input_key held for its content risk marks ends the step with CONTENT_HELD (ai/inputs.ts).
+ *   v1.1.5 — 2026-12-24 — An input_key held for its content risk marks ends the step with CONTENT_HELD (ai-inputs/inputs.ts).
  *   v1.1.4 — 2026-12-23 — A function that fails after paid model calls reports what they cost (security review portion 39, F-f169b188ee).
  *   v1.1.3 — 2026-12-22 — A run in the owner's name with only some words calls the function with those words (security review portion 33, C2).
  *   v1.1.2 — 2026-12-22 — A call that waited is sent only while the run still waits for it (step-work.ts; security review portion 31, round 5).
@@ -28,7 +28,7 @@
 import type { StepDeps, OnPushTerminal } from './engine-steps.js';
 import type { WorkflowRun, WorkflowStep } from '../../../models/workflow-schemas.js';
 import type { WorkflowFunctionStepAction } from '../../../models/workflow-function-step.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { failureOf, type AnswerInfo } from './step-outcome.js';
 import { logger } from '../../../utils/logger.js';
@@ -40,7 +40,7 @@ import { principalCaller } from '../../caller-facts.js';
 import { reachableFunction } from '../../ai-functions/job.js';
 import { runAiFunction, FunctionRunError } from '../../ai-functions/run.js';
 import { chainFromRef, topChain } from '../../ai-functions/chain.js';
-import { readAiRecords, AiInputHeldError } from '../../ai/inputs.js';
+import { readAiRecords, AiInputHeldError } from '../../ai-inputs/inputs.js';
 import { runReader } from './run-reader.js';
 import { doerOwnerOf } from './team-doer.js';
 import { writeTeamStepValue } from './team-data.js';
@@ -94,7 +94,7 @@ export function dispatchFunctionStep(
   };
 
   // input_key goes to the function's model, so it is read as the ai step reads its input_keys: through
-  // the one loader of what a model reads (ai/inputs.ts), with the classification reader of the principal
+  // the one loader of what a model reads (ai-inputs/inputs.ts), with the classification reader of the principal
   // the run acts for (run-reader.ts), which refuses a record its clearance or label hides and masks a
   // credential (secaudit2026oct26, the same rule for the new step kind).
   const inputOf = async (): Promise<unknown> => {

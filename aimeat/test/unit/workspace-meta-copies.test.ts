@@ -45,9 +45,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { checkOrganismNamespaceAccess } from '../../src/services/place/namespace-access.js';
-import { readWorkspaceManifest, updateWorkspaceMeta } from '../../src/services/workspace/meta.js';
+import { updateWorkspaceMeta } from '../../src/services/workspace/meta.js';
+import { readWorkspaceManifest } from '../../src/services/place/meta-read.js';
 import { canReadWorkspace } from '../../src/services/place/access.js';
-import { readPublishSpace } from '../../src/services/workspace/write-items.js';
+import { readPublishSpace } from '../../src/services/place/undeclared-space.js';
 import { createOrganismHelpers } from '../../src/routes/organisms/shared.js';
 import type { OrganismRecord, OrganismMembershipRecord, GHIIRecord, ConsentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

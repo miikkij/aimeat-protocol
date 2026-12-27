@@ -17,7 +17,7 @@
  *   attests records nothing by itself: the buyer gets a one-press question, "I paid with my own card",
  *   filed in their own request store under the approval standard (kind `card-adult-confirm`). Only the
  *   buyer, signed in themselves, can allow it (`in_person`); allowing it records the adult check
- *   (publish-requests/internal/apply-card-adult.ts), and not allowing it leaves the adult status as it was. The
+ *   (publish-decisions/internal/apply-card-adult.ts), and not allowing it leaves the adult status as it was. The
  *   purchase itself completes either way. A buyer already recorded as an adult, or with the question
  *   already waiting, is not asked again; a buyer without an account on this node is not asked.
  * @structure CardPaymentFacts · sellerIsOperator · askBuyerCardAdult

@@ -28,7 +28,7 @@ import { randomUUID } from 'node:crypto';
 import { SignJWT, type JWK } from 'jose';
 import type { AimeatConfig } from '../../config.js';
 import { getNodeCryptoKeys } from '../../auth/jwt.js';
-import { DSP_PATH } from './contract.js';
+import { DSP_PATH } from '../dataspace-record/contract.js';
 import { nodeParticipantId } from './settings.js';
 
 export const KEY_FRAGMENT = 'key-1';

@@ -23,18 +23,18 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import { LIA_QUESTION_IDS } from '../../src/data/compliance-lia.js';
-import { liaNeedOf, liaStanding, trialState } from '../../src/services/compliance/internal/lia-need.js';
+import { liaNeedOf, liaStanding, trialState } from '../../src/services/compliance/lia-need.js';
 import { factAnswers } from '../../src/services/compliance/internal/lia-draft.js';
 import { liaMarkdown, renderLiaPdf, renderLiaXlsx } from '../../src/services/compliance/lia-render.js';
-import { LiaSchema, type ComplianceLia, type ComplianceLiaFacts } from '../../src/services/compliance/internal/lia-schemas.js';
+import { LiaSchema, type ComplianceLia, type ComplianceLiaFacts } from '../../src/services/compliance-record/lia-schemas.js';
 import { prepareTrialWrite } from '../../src/services/compliance/lia-write.js';
-import { writeDoc, readDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc, readDoc } from '../../src/services/compliance-record/docs.js';
 import { scopeGaps } from '../../src/services/compliance/scope-gaps.js';
 import { askOwnersAboutExpiredTrials } from '../../src/services/compliance/trial-job.js';
 import { extractFileText } from '../../src/services/file-text/index.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
-import type { ComplianceRegister } from '../../src/services/compliance/docs-schemas.js';
-import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
+import type { ComplianceRegister } from '../../src/services/compliance-record/docs-schemas.js';
+import { appDataMapKey } from '../../src/services/data-map-record/data-map-types.js';
 
 const reg = (over: Partial<ComplianceRegister> = {}): ComplianceRegister => ({
   id: 'team', title: 'Team contacts', type: 'personal', legalBasis: ['legitimate-interests'], ...over,

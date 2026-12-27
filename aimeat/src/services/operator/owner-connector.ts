@@ -24,11 +24,11 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentEnrolmentGrantRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { ANONYMOUS_ACCOUNT } from '../../auth/anonymous-principal.js';
-import { ANCHOR_SCOPES } from '../agent/anchor.js';
+import { ANCHOR_SCOPES } from '../agent-record/anchor.js';
 import { createAnchor } from '../agent/anchor-create.js';
 import { runMigration } from '../agent/key-migration.js';
 import { emitChange } from '../event-bus.js';
-import { operatorActor, recordOperatorAction } from './access-audit.js';
+import { operatorActor, recordOperatorAction } from '../operator-record/access-audit.js';
 
 interface Deps { config: AimeatConfig; storage: Storage }
 

@@ -18,8 +18,8 @@ vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undef
 import { functionNode, type FunctionNode } from './ai-functions/function-node.js';
 import { notify } from '../../src/services/notify.js';
 import { saveWorkflow, getWorkflow, defKey, type SaveResult } from '../../src/services/workflow/store.js';
-import { missingStepScopes, type WorkflowCaller } from '../../src/services/workflow/step-authority.js';
-import { readRun } from '../../src/services/workflow/run-store.js';
+import { missingStepScopes, type WorkflowCaller } from '../../src/services/workflow-authority/step-authority.js';
+import { readRun } from '../../src/services/workflow-authority/run-store.js';
 import type { WorkflowDef, WorkflowStep } from '../../src/models/workflow-schemas.js';
 
 let n: FunctionNode;

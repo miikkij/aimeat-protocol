@@ -7,7 +7,7 @@
  *
  *   The operator's four routes hold the two compliance scopes, as the report they mail does: the list
  *   is read with compliance:read and changed with compliance:write, by the operator account only. The
- *   MCP tool aimeat_compliance_snapshot calls the same functions (services/compliance/report-mail.ts).
+ *   MCP tool aimeat_compliance_snapshot calls the same functions (services/compliance-report/report-mail.ts).
  *
  *   THE STOP ENDPOINT has no session: a reader of the mail may have no account. Its credential is the
  *   token of the address, the kind 'report-mail-stop'. It is a POST, because mail scanners open every
@@ -36,7 +36,7 @@ import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope
 import {
   removeReportMailRecipient, reportMailView, setReportMailRecipient, stopReportMail, testReportMail,
   type Actor, type ReportMailResult,
-} from '../../services/compliance/report-mail.js';
+} from '../../services/compliance-report/report-mail.js';
 
 const RecipientBody = z.object({
   email: z.string().max(254),

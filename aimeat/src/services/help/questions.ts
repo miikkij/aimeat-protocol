@@ -27,17 +27,17 @@ import type { CallerContext } from '../caller-context.js';
 import { HELP_ASK_SCOPE, HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { effectiveParticipant, participationRefusal } from './participants.js';
+import { effectiveParticipant, participationRefusal } from '../help-record/participants.js';
 import { findCandidates } from './internal/routing.js';
 import { sendQuestion } from './internal/delivery.js';
-import { emitHelpChange, runHelpHook } from './internal/events.js';
+import { emitHelpChange, runHelpHook } from '../help-record/events.js';
 import { noteUnmatched } from './report.js';
 import { withAnswerRisk, withInboxRisk, withKeptRisk, withQuestionRisk, type QuestionWords } from './internal/risk.js';
 import {
   addDays, cleanTopics, newQuestionId, refuse, text, topicsMatch, normalizeTopic,
   MAX_ATTACHMENTS, MAX_HELPERS_AT_ONCE, MAX_QUESTION, MAX_SUBJECT, MAX_TRIED,
   type HelpDeps, type HelpResult,
-} from './rules.js';
+} from '../help-record/rules.js';
 import { windowCounter } from '../ephemeral-claims.js';
 
 /** One member's questions in a window of 24 hours from their first (help.ask_per_day). */

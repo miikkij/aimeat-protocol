@@ -15,7 +15,7 @@
  *     (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import type { EnterpriseSsoConfig } from '../../../config/types-enterprise-sso.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 export const ENTERPRISE_MANAGED_AUTH_PATH = 'mcp.enterprise_managed_auth';
 

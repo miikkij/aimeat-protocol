@@ -29,11 +29,11 @@ import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { callerOf } from '../middleware/caller.js';
-import { AiCompletionError } from '../services/ai/errors.js';
-import { catalogMeta, catalogModels } from '../services/ai/catalog/store.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
+import { catalogMeta, catalogModels } from '../services/ai-catalog/store.js';
 import { refreshCatalog } from '../services/ai/catalog/refresh.js';
 import { queryModels } from '../services/ai/catalog/query.js';
-import { CATALOG_TYPES } from '../services/ai/catalog/types.js';
+import { CATALOG_TYPES } from '../services/ai-catalog/types.js';
 import { aiCallerOf } from './ai-policy.js';
 
 export function aiModelsRouter(config: AimeatConfig, storage: Storage): Router {

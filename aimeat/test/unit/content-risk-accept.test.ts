@@ -11,11 +11,11 @@
  *   v1.0.0 — 2026-11-21 — Initial (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  */
 import { describe, expect, it } from 'vitest';
-import { detectRiskRules, markFp } from '../../src/services/content/risk-rules.js';
+import { detectRiskRules, markFp } from '../../src/services/content-record/risk-rules.js';
 import { openMarks } from '../../src/services/content/internal/risk-core.js';
 import { riskRefOf, contentRiskWarning } from '../../src/services/content/risk-read.js';
 import { acceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
-import { RISK_KINDS } from '../../src/services/content/risk-types.js';
+import { RISK_KINDS } from '../../src/services/content-risk/risk-types.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

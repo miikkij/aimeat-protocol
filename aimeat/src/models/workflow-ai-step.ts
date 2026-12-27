@@ -11,11 +11,11 @@
  *   v1.2.0 — 2026-09-28 — `role`, the AI role the step's call runs as, 1 to 300 characters.
  *   v1.1.0 — 2026-09-28 — System 2 plan, V5: `op` (text, image, transcribe), `provider`, `audio_key`
  *     and `language` for a transcription, `size` for an image. The schema refuses at save a field
- *     that does not go with the op, by the rule the background AI job asks (services/ai-jobs/op.ts).
+ *     that does not go with the op, by the rule the background AI job asks (services/ai-record/op.ts).
  *   v1.0.0 — 2026-09-28 — Moved unchanged from workflow-schemas.ts, which was at the 800-line limit.
  */
 import { z } from 'zod';
-import { aiOpRefusal } from '../services/ai-jobs/op.js';
+import { aiOpRefusal } from '../services/ai-record/op.js';
 
 /**
  * Run a prompt on the OWNER'S OWN MODEL, in the node, and write the answer to a key.
@@ -35,7 +35,7 @@ import { aiOpRefusal } from '../services/ai-jobs/op.js';
  * the answer in the owner's namespace and the success_signal gates on it. Declare it or declare
  * your own success_signal — with neither there is nothing to green on but "the model replied".
  *
- * `op` names the kind of model call (services/ai-jobs/op.ts). `text` is the default and the
+ * `op` names the kind of model call (services/ai-record/op.ts). `text` is the default and the
  * behaviour above. `image` makes one picture from the prompt, stores it in the owner's storage and
  * writes the record `{ storage_key, url, mime_type, model }`. `transcribe` turns the audio file at
  * `audio_key` into text and writes the transcript, or `{ text, language, seconds, model }` with

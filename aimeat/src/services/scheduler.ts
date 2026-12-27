@@ -160,7 +160,7 @@ import { scheduleFireRefusal } from './schedule/fire-refusal.js';
 import { runAgentTaskJob, materialiseAgentTask as materialiseAgentTaskRecord, type TaskWake } from './schedule/agent-task.js';
 import { emitResourceUpdated } from './resource-events.js';
 import { scheduledFireAt, claimFire, claimFailedMessage, CLAIM_RETRY_MS } from './schedule/fire-claim.js';
-import { armableCron } from './schedule/cron-check.js';
+import { armableCron } from './schedule-record/cron-check.js';
 import { takeHeldLease } from './process-lease.js';
 import { withRunLimit, runLimitFor, type RUN_LIMIT_MS } from './schedule/run-limit.js';
 import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedReason, oneShotSkippedReason } from './schedule/failures.js';
@@ -168,6 +168,10 @@ import { missedFire, missedMessage, type MissedFire } from './schedule/catch-up.
 import { deactivatedAccountSkip } from './account/deactivated.js';
 import { watchAccount } from './ai/account-watch.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from './account/late-write.js';
+
+declare module './node/context.js' {
+  interface NodeContext { readonly scheduler: Scheduler | null }
+}
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -475,7 +479,7 @@ export class Scheduler {
     const name = `${job.id}@${this.config.nodeId}`;
     const nameHeld = scheduledJobs.some(c => c.name === name);
     try {
-      // The search for the next run is bounded (schedule/cron-check.ts).
+      // The search for the next run is bounded (schedule-record/cron-check.ts).
       const pattern = armableCron(job.cron);
       if (pattern === null) {
         logger.warn(`Scheduler did not arm job: ${job.id}; none of the years its cron names is near`, { cron: job.cron });

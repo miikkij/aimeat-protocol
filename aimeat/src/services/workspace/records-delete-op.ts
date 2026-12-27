@@ -34,7 +34,7 @@
  *   2026-11-15 — The workspace write rule (checkOrganismNamespaceAccess, 'write') is asked once per
  *     workspace the keys lie in, as aimeat_workspace_object_delete and DELETE /v1/memory/:key ask it:
  *     a member without the contributor role is refused with CONSENT_REQUIRED (E2E audit M073).
- *   2026-11-15 — The team approval gate (services/team/action-gate.ts, T7): an AI's delete in a team waits for a lead.
+ *   2026-11-15 — The team approval gate (services/team-record/action-gate.ts, T7): an AI's delete in a team waits for a lead.
  *   2026-11-04 — No value scan or per-key delete for a storage without listMemoryKeysByPrefix or
  *     bulkBinMemory: both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.2.0 — 2026-10-27 — The fenced-space rule is asked for the workspace the keys lie in, also when
@@ -44,7 +44,7 @@
  *   v1.0.0 — 2026-10-16 — Moved from services/workspace-tool-ops.ts (max-file-lines), no behaviour change.
  */
 import { checkDeleteGuard } from '../place/write-guards.js';
-import { workflowSpaceRefusal, workflowKeyRefusal } from './operations/workflow-space.js';
+import { workflowSpaceRefusal, workflowKeyRefusal } from '../place/workflow-space.js';
 import { dropDeletedDocumentMarks } from './write.js';
 import { unfileDeletedDocument, refileRestoredDocument } from './member-changes.js';
 import { resolveDocumentSpace, isRefusal, type ChangeCaller } from './operations/change-core.js';
@@ -52,17 +52,17 @@ import { isSameOwner } from '../../utils/gaii.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { logger } from '../../utils/logger.js';
-import { teamDeleteGate } from '../team/action-gate.js';
+import { teamDeleteGate } from '../team-record/action-gate.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isOrganismNamespace } from '../place/own-namespace.js';
 import { managesPlaceHeld } from './place-held.js';
-import { readWorkspaceManifest } from './meta.js';
+import { readWorkspaceManifest } from '../place/meta-read.js';
 import { instanceFromKey } from '../place/record-key.js';
-import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
+import { workspaceDocCopyOfKey } from '../place/shared-profile-key.js';
 import {
-    refuse, denyReason, fencedOpRefusal,
-    type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpResult,
+  denyReason, fencedOpRefusal, type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpResult,
 } from './ops-caller.js';
+import { refuse } from '../place/op-refusal.js';
 
 /** At most this many ids per delete call. */
 export const BATCH_DELETE_MAX = 2000;
@@ -196,7 +196,7 @@ export async function deleteRecordsBatchOp(
         for (const r of family) refs.push({ ownerGaii: r.ownerGaii, key: r.key });
         deleted.push({ id: rid, keys: family.length });
     }
-    // An AI's delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7).
+    // An AI's delete in a team's workspaces waits for a lead (services/team-record/action-gate.ts, T7).
     const held = deleted.length ? await teamDeleteGate(deps, caller, deleted.map(d => `${root}.${namespace}.${d.id}`)) : null;
     if (held) return refuse(held.status, held.code, held.message, held.details);
 
@@ -225,7 +225,7 @@ export async function deleteRecordsBatchOp(
 /**
  * What a workspace record's delete takes with it, once its rows are gone: the shared fingerprint and
  * the content risk marks of a document whose last published copy went (services/workspace/write.ts
- * dropDeletedDocumentMarks; "a deleted item takes its marks with it", services/content/risk-keys.ts),
+ * dropDeletedDocumentMarks; "a deleted item takes its marks with it", services/content-risk/risk-keys.ts),
  * and the document's id in its space's section index when no copy of it is left under anyone
  * (services/workspace/member-changes.ts unfileDeletedDocument). One function for the batch delete and
  * aimeat_workspace_object_delete: the batch delete removed the rows and left all three, so the
@@ -251,8 +251,8 @@ export async function afterRecordsGone(
 
 /**
  * afterRecordsGone for one deleted memory key, for the doors that delete a key and not a record
- * (DELETE /v1/memory/:key and aimeat_memory_delete, services/memory/bin.ts deleteMemoryRecord). A key
- * that is no copy of a workspace document (content/shared-profile-key.ts workspaceDocCopyOfKey) is
+ * (DELETE /v1/memory/:key and aimeat_memory_delete, services/memory-bin/bin.ts deleteMemoryRecord). A key
+ * that is no copy of a workspace document (place/shared-profile-key.ts workspaceDocCopyOfKey) is
  * left alone. The manifest names the space and the id; a key in no declared space has no fingerprint
  * or filing, and only its marks go. Never throws.
  */
@@ -276,7 +276,7 @@ export async function afterDocumentKeyGone(deps: WorkspaceOpsDeps, caller: Chang
 
 /**
  * The reverse of afterDocumentKeyGone's filing, for a copy of a workspace document restored from the
- * bin (POST /v1/memory/:key/restore and aimeat_memory_restore, services/memory/bin.ts
+ * bin (POST /v1/memory/:key/restore and aimeat_memory_restore, services/memory-bin/bin.ts
  * restoreMemoryRecord): the document goes back into its space's section index at the place its delete
  * took it out of (member-changes.ts refileRestoredDocument). The shared fingerprint is not put back:
  * the next inspection makes it again. A key that is no document copy, or lies in no declared space,

@@ -72,7 +72,7 @@ import { peerFetch } from '../../utils/peer-fetch.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { eachAtMost } from '../../utils/each-at-most.js';
-import { leaveMemoriesToPeer, WITHHELD_REASON } from '../classification-exits.js';
+import { leaveMemoriesToPeer, WITHHELD_REASON } from '../classification-answer/exits.js';
 import { matchesRecipient } from '../../storage/consent-recipient.js';
 import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
 

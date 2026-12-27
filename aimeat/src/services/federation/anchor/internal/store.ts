@@ -33,7 +33,7 @@
  */
 import type { Storage } from '../../../../storage/interface.js';
 import { updateRecord } from '../../../record-cas.js';
-import { clampFlagsToTier, tierRank, type PeerTier, type TierFlags } from '../../tiers.js';
+import { clampFlagsToTier, tierRank, type PeerTier, type TierFlags } from '../../../federation-record/tiers.js';
 import type { SignedDocument } from '../../network/documents.js';
 import type { Membership } from '../../network/store.js';
 import { readAgreement } from '../../network/agreement.js';

@@ -42,7 +42,7 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { verifyParty } from '../../src/services/parties/verify.js';
 import { partyReadVerdict } from '../../src/services/parties/read-gate.js';
-import { PULL_FORMAT, datasetIdOf, negotiationKey, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { PULL_FORMAT, datasetIdOf, negotiationKey, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { listTransfers, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation, verifyAgreement } from '../../src/services/dataspace/negotiation.js';
 import { requestTransfer } from '../../src/services/dataspace/transfer.js';

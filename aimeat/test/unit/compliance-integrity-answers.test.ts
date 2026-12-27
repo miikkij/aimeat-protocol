@@ -13,13 +13,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   classifyUseCase, effectiveQuestionnaire, readUseCases, writeUseCases, type ComplianceQuestionnaire, type ComplianceUseCase,
-} from '../../src/services/compliance/register.js';
+} from '../../src/services/compliance-record/register.js';
 import { patchUseCase } from '../../src/services/compliance/usecase-patch.js';
 import { savedAnswersOf } from '../../src/services/compliance/usecase-answers.js';
 import { replaceUseCases } from '../../src/services/compliance/usecase-write.js';
-import { draftRegisterFromActivity } from '../../src/services/compliance/internal/draft.js';
+import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
 import { appCompliance } from '../../src/services/app/internal/compliance-check.js';
-import { readProgramMap } from '../../src/services/data-map/data-map-access.js';
+import { readProgramMap } from '../../src/services/compliance/data-map-access.js';
 import { NODE, addApp, dataMap, node, putMap, row, type TestNode } from './compliance-integrity-fixture.js';
 
 let n: TestNode;

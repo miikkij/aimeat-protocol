@@ -51,12 +51,12 @@ import { resolveIdentity, isForeignPrincipal, ownerGhiiOf } from '../../utils/ga
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { parseAudience } from '../audience.js';
 import { allDatasetFacts, csvUrlOf, DATASET_FACTS_CACHE_KEY, type DatasetFacts } from './catalogue-facts.js';
-import { datapackageReadable, readsAsPackageOwner, type DatapackageReader } from './audience.js';
-import { audienceRecordsInPlace, trustedAudienceOf } from './audience-record.js';
+import { datapackageReadable, readsAsPackageOwner, type DatapackageReader } from '../datapackage-record/audience.js';
+import { audienceRecordsInPlace, trustedAudienceOf } from '../datapackage-record/audience-record.js';
 import { i18nTitles, licenseOf, readPointer } from './version-audience.js';
-import { bare, packageId, type Descriptor } from './contract.js';
+import { bare, packageId, type Descriptor } from '../datapackage-record/contract.js';
 import { openPackage } from './store.js';
-import { contractVersionHashes } from '../exchange/datapackage.js';
+import { contractVersionHashes } from '../datapackage-record/contract-hashes.js';
 import { isLiveShare, packageOfPattern, partySharesOf, shareMetaOf, standingShares } from '../parties/shares.js';
 import { shareOfUnversionedRead, shareReader } from '../parties/read-gate.js';
 import type { PartyContext } from '../parties/verify.js';

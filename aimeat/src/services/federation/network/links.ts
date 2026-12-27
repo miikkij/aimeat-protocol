@@ -24,8 +24,8 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { emitChange } from '../../event-bus.js';
 import { LIVENESS_RECOVERABLE } from '../../peer/registry.js';
-import type { PeerTier, TierFlags } from '../tiers.js';
-import { clampFlagsToTier, coerceTier, tierRank } from '../tiers.js';
+import type { PeerTier, TierFlags } from '../../federation-record/tiers.js';
+import { clampFlagsToTier, coerceTier, tierRank } from '../../federation-record/tiers.js';
 import { ROLE_FLAG_NAMES } from './documents.js';
 
 /** What the network last applied to a link. `own`: noted beside a link the operator made themselves (relations.ts). */

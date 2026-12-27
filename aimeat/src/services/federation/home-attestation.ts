@@ -46,7 +46,7 @@ import { sign, verify } from '../../auth/keypair.js';
 import { issueJWT } from '../../auth/jwt.js';
 import { FEDERATED_ROLE, homeIdentityOf, validateOwnerName } from '../../utils/gaii.js';
 import { signedMessageRefusalOnNode } from '../signed-node-request.js';
-import { coerceTier, tierCeiling } from './tiers.js';
+import { coerceTier, tierCeiling } from '../federation-record/tiers.js';
 
 /** Names the attestation a home node signs for a person who signed in on it. */
 export const HOME_ATTESTATION_KIND = 'aimeat.home-sign-in/v1';
@@ -69,7 +69,7 @@ export interface HomeAttestation {
    */
   ghii_created_at?: string;
   /**
-   * The person's persistent identifier (services/identity/internal/person-log.ts, federation phase 4): the
+   * The person's persistent identifier (services/identity-record/person-log.ts, federation phase 4): the
    * visited node finds their member account by it, so it survives a change of address or of home.
    * Optional: a home node before phase 4 does not send it.
    */

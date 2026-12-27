@@ -8,7 +8,7 @@
  * @structure agentFaceKey(filename)
  * @usage const key = agentFaceKey('shop.html');   // apps.shop.html.agentface
  * @version-history
- *   v1.0.0 — 2026-12-26 — Moved unchanged from services/agent/face.ts.
+ *   v1.0.0 — 2026-12-26 — Moved unchanged from services/app/agent-face.ts.
  */
 
 /** The memory key an app's agent face lives under (PUBLIC record, app owner's GHII) —

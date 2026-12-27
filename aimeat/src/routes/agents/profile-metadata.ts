@@ -11,20 +11,20 @@
  *   2026-12-21 — GET /v1/agents/:name/engagements answers the agent itself for its own rows, with no
  *     scope; a sibling agent is still refused.
  *   2026-12-21 — PATCH /v1/agents/:name/tags answers 409 for AGENT_IS_ANCHOR and ANCHOR_TAG_RESERVED
- *     (services/agent/anchor.ts).
+ *     (services/agent-record/anchor.ts).
  *   2026-12-16 — GET /v1/agents takes the fields it shares with aimeat_agents_list from
  *     services/agent/list-view.ts agentListRows, the one mapping of the roster, and adds its own
  *     (security review portion 18, remark 11). The answer's fields and values are unchanged.
  *   2026-12-15 — GET /v1/agents reads an agent's permissions now from effectiveScopesOf
- *     (services/sso/ema/marks.ts), the one copy aimeat_agents_list reads too (portion 15 coherence
+ *     (services/sso-record/marks.ts), the one copy aimeat_agents_list reads too (portion 15 coherence
  *     remark 11). No change in behaviour.
  *   2026-12-05 — GET /v1/agents carries managed_by: { connection, name, groups, scopes_at_most, active }
- *     for an agent an organisation's identity provider connected (services/sso/ema/marks.ts), null otherwise.
+ *     for an agent an organisation's identity provider connected (services/sso-record/marks.ts), null otherwise.
  *   2026-11-26 — PATCH runtime-source passes the caller's principal too (operator services review, S10).
  *   2026-11-26 — OPERATOR_SERVICE_REQUIRED answers 403; PATCH run-mode passes the caller's principal, so
  *     the fence for a required operator service's agent spares the agent itself.
  *   2026-11-26 — GET /v1/agents carries set_by_operator: { service, display_name } for an agent an operator
- *     service set up (services/operator-services/marks.ts), null otherwise.
+ *     service set up (services/operator-services-record/marks.ts), null otherwise.
  *   2026-11-19 — PATCH /v1/agents/:name/task-start takes task_start_app_waits (setAgentTaskStartSettings).
  *   2026-11-14 — GET /v1/agents/:gaii reads the agent, its trust score (computed and stored) and its
  *     avatar through agentProfileNow (services/agent/profile-read.ts), which aimeat_agent_profile asks too (unit 2b, B4).
@@ -117,7 +117,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { buildGAII, isForeignPrincipal, resolveIdentity } from '../../utils/gaii.js';
 import { setAgentTaskStart, setAgentTaskStartSettings, setAgentTaskStartFloor, taskStartView } from '../../services/agent/task-start-write.js';
 import { callerOf } from '../../middleware/caller.js';
-import { readOwnerAgentAccessOrMarker } from '../../services/agent/refusals.js';
+import { readOwnerAgentAccessOrMarker } from '../../services/agent-record/refusals.js';
 import { agentProfileNow } from '../../services/agent/profile-read.js';
 import { emitChange } from '../../services/event-bus.js';
 import { presence, presenceViewer } from '../../services/contact/presence.js';
@@ -142,7 +142,7 @@ function agentWriteStatus(code: AgentWriteRefusal['code']): number {
   if (code === 'AGENT_NOT_FOUND') return 404;
   if (code === 'ACCESS_DENIED' || code === 'OPERATOR_SERVICE_REQUIRED' || code === 'SCOPE_NOT_HELD') return 403;
   if (code === 'INVALID_INPUT') return 400;
-  // A connector's anchor keeps its tag and its list (services/agent/anchor.ts): a conflict, not a fault.
+  // A connector's anchor keeps its tag and its list (services/agent-record/anchor.ts): a conflict, not a fault.
   if (code === 'AGENT_IS_ANCHOR' || code === 'ANCHOR_TAG_RESERVED') return 409;
   return 500;
 }
@@ -288,7 +288,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         : {};
 
     // What the node refused each agent for a missing permission, and what it asked for when it was
-    // approved (services/agent/refusals.ts): one list read for the whole fleet. The owner and the
+    // approved (services/agent-record/refusals.ts): one list read for the whole fleet. The owner and the
     // owner's own agents see it; an app grant, an ecosystem app or a visitor does not, because none of
     // them manages these agents' permissions.
     const seesAccess = !isForeignPrincipal(req.auth!) && !req.auth!.roles.some(r => r === 'app' || r === 'ecosystem');

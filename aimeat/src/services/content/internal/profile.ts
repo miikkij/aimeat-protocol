@@ -52,14 +52,14 @@
  *   v1.1.0 — 2026-11-02 — The decision model labels when the node lets it (profile-labels.ts), the
  *     text model writes; the owner's or the node's fingerprint model; 24 000 output tokens.
  */
-import { redact } from '../../refinery/message.js';
+import { redact } from '../../refinery-record/message.js';
 import { logger } from '../../../utils/logger.js';
 import { ACCOUNT_GONE } from '../../ai/account-watch.js';
 import { askJson, redactedStart, startOf, type StageCtx, type StageItem } from './ai-stages.js';
 import { labelSections } from './profile-labels.js';
 import type {
   ContentProfile, ProfileAxis, ProfileGenre, ProfileMark, ProfileSection, ProfileTopic, TextSection,
-} from '../types.js';
+} from '../../content-record/types.js';
 
 /** The version of the instruction below. Raise it whenever the instruction changes. */
 export const PROFILE_PROMPT = 'profile-4';

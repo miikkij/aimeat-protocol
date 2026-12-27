@@ -29,7 +29,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { twoProviders, people, NODE, now } from './erasure-test-kit.js';
 import { readPendingErasure, ERASURE_NAME_INCIDENT_TYPE } from '../../src/services/owner/erasure-pending.js';
-import { isErasureReservation } from '../../src/services/owner/erasure-reservation.js';
+import { isErasureReservation } from '../../src/services/account/erasure-reservation.js';
 import { retryReservedName } from '../../src/services/owner/erasure-retry.js';
 import { securityIncidentsOfType, type SecurityIncidentValue } from '../../src/services/security-incident.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';

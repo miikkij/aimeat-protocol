@@ -25,8 +25,8 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
-import { exportAppsBackup } from '../../src/services/apps-backup-export.js';
-import { parseAppsBackup, restoreAppsBackup } from '../../src/services/apps-backup-import.js';
+import { exportAppsBackup } from '../../src/services/apps-backup/export.js';
+import { parseAppsBackup, restoreAppsBackup } from '../../src/services/apps-backup/import.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { standingAccount } from '../helpers/standing-account.js';
 

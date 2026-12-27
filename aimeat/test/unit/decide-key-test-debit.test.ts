@@ -32,7 +32,7 @@ import { aiUnitNode, jsonAnswer, onNodeKey, providerNet, type AiUnitNode } from 
 import { decideRouter } from '../../src/routes/ai-decide.js';
 import { agentAiKeysRouter } from '../../src/routes/agent-ai-keys.js';
 import { writeOwnDecideKey } from '../../src/services/decide/settings.js';
-import { writeAgentKey } from '../../src/services/agent/ai-keys.js';
+import { writeAgentKey } from '../../src/services/ai/agent-keys.js';
 import { decideForOwner } from '../../src/services/decide/service.js';
 import { debitAllowance, grantAllowance, moveAllowancesOnce, readAllowance } from '../../src/services/ai/allowance.js';
 

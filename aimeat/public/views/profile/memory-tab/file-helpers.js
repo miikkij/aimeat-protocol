@@ -27,7 +27,7 @@ const html = htm.bind(h);
 
 /**
  * The files a person stored, without the content class pipeline's own text files
- * (`contentclass-text/<hash>.txt`, services/content/facts-store.ts). Those hold the words the node
+ * (`contentclass-text/<hash>.txt`, services/content-record/facts-store.ts). Those hold the words the node
  * took out of another file; a person reaches them from that file's fold "What is known about this
  * file" (memory-tab/file-facts.js), and as rows of their own they read as files nobody stored
  * (Jouni, 2026-10-21). They still count toward storage, which the server reports on its own.

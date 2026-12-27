@@ -16,7 +16,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { riskForRead, withRisk, type RiskReader } from '../content/risk-read.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 /** A group or an invitation as its reader is told it: `manager` or `invited_by` is who opened it. */

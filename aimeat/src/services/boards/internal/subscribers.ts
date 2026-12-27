@@ -59,9 +59,9 @@ import { homeOfMemberAccount, forwardToHome } from '../../federation/member-acco
 import { deactivatedSince } from '../../account/deactivated.js';
 import { accountLimiter } from '../../account/limits.js';
 import { SlotPool } from '../../process/slot-pool.js';
-import type { BoardSessionAuth } from '../keeper.js';
-import { postForReader } from '../posts-page.js';
-import { closedBoardScopeRefusal, isOpenBoard } from '../read-scope.js';
+import type { BoardSessionAuth } from '../../boards-read/keeper.js';
+import { postForReader } from '../../boards-read/posts-page.js';
+import { closedBoardScopeRefusal, isOpenBoard } from '../../boards-read/read-scope.js';
 import { callbackStopped, endedWithApp } from '../subscriptions.js';
 
 /** How long a subscriber's callback has to answer before the delivery is abandoned. */

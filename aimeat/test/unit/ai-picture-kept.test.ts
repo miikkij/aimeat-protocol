@@ -16,7 +16,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 });
 import { aiUnitNode, jsonAnswer, onNodeKey, providerNet, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { aiRouter } from '../../src/routes/ai.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { initDownloadTokenKeys } from '../../src/services/stored-files/download-token.js';
 
 let node: AiUnitNode;

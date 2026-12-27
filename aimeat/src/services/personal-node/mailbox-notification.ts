@@ -44,7 +44,7 @@ import { logger } from '../../utils/logger.js';
 import { deactivatedSince } from '../account/deactivated.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { sendMail } from '../mail-gate.js';
-import { provenOwnerAddress } from '../owner/mail-address.js';
+import { provenOwnerAddress } from '../email/owner-mail-address.js';
 import { resolveTemplate } from '../notifications/templates.js';
 import { emailTemplateLang } from '../email/templates.js';
 import { getStats } from '../stats.js';

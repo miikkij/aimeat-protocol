@@ -42,7 +42,7 @@ import { apexOnly } from './agent-docs.js';
 import { appSeoListable } from '../services/app/seo.js';
 import { listSearchableMembers } from '../services/portfolio/members.js';
 import { localAccountName } from '../utils/gaii.js';
-import { primaryDomainOf } from '../services/app-domains/registry.js';
+import { primaryDomainOf } from '../services/app-domains-record/registry.js';
 import { indexedDatasetPages } from '../services/datapackage/copy-origin.js';
 import { escapeHtml } from '../utils/html-escape.js';
 import { signedInOnly } from '../config/visibility.js';

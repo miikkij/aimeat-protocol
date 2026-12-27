@@ -23,7 +23,7 @@ vi.mock('../../src/utils/url-validator.js', async (orig) => ({
 const { checkoutShop, recordOf, ALICE } = await import('../helpers/checkout-fixture.js');
 const { openProductPurchase, completeProductPurchase, readProductPurchase, endProductPurchasesByCharge } = await import('../../src/commerce/product-sale.js');
 const { completeFromStripeCheckout } = await import('../../src/commerce/stripe-checkout-complete.js');
-const { writeAppProducts, deleteAppProducts } = await import('../../src/services/app/products.js');
+const { writeAppProducts, deleteAppProducts } = await import('../../src/services/app-record/products.js');
 type Shop = Awaited<ReturnType<typeof checkoutShop>>;
 
 const APP = 'alice/cards.html';

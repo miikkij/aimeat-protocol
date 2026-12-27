@@ -33,7 +33,7 @@ import { createHash } from 'node:crypto';
 import type { Storage, AgentMessageRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { agentOfCallerAccount, isOwnerInPerson, mayActOnAgent } from '../../utils/gaii.js';
-import { grantedApp } from '../app/grant-name.js';
+import { grantedApp } from '../app-record/grant-name.js';
 import { AgentMessageCreateSchema } from '../../models/agent-message-schemas.js';
 import { appStartWaits } from './task-rules.js';
 import { sendAgentMessage, type AgentMessageSendDeps, type AgentMessageSendInput, type AgentMessageSendResult } from './message-send.js';

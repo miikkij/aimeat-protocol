@@ -15,7 +15,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41, F-f520882a6c): metaText was written in
  *     extract-image.ts and extract-pdf.ts, and neither had a limit.
  */
-import type { TechnicalFacts } from '../types.js';
+import type { TechnicalFacts } from '../../content-record/types.js';
 
 /** The longest value kept. A caption or an alt text of ordinary length fits whole. */
 export const META_TEXT_MAX = 1000;

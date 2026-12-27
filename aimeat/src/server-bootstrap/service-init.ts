@@ -185,7 +185,7 @@ import { presence } from '../services/contact/presence.js';
 import { startFederationRounds } from './federation-rounds.js';
 import { performKeyExchange } from '../routes/federation.js';
 import { TunnelManager } from '../services/personal-node/personal-tunnel.js';
-import { ConnectTunnelManager } from '../services/connect-tunnel.js';
+import { ConnectTunnelManager } from '../services/connect-tunnel/manager.js';
 import { startPendingEnrolment } from '../services/agent/pending-enrolment.js';
 import { startConnectorRegistry } from '../services/connector/registry.js';
 import { seedProfileSchemas } from '../services/schema-lock/profile-schemas.js';
@@ -196,7 +196,7 @@ import { seedKnowledgeTemplates } from '../services/knowledge/knowledge.js';
 import { seedDesignBook } from '../services/design-book/lifecycle.js';
 import { noticeFailingComponents } from '../services/design-book/component-notice.js';
 import { seedSystemPrompts } from '../services/prompts/seeder.js';
-import { loadCatalog } from '../services/ai/catalog/store.js';
+import { loadCatalog } from '../services/ai-catalog/store.js';
 import { seedBundledCortexes } from '../services/cortex/seeder.js';
 import { seedBuiltinExtensions } from '../services/extension/builtin-extension-seeder.js';
 import { seedExamplePackages } from '../services/packages/compose/package-seeder.js';
@@ -233,23 +233,23 @@ import { claimedSweep } from '../services/process-lease.js';
 import { errorFields } from '../utils/error-fields.js';
 import { sweepLapsedMemberships } from '../services/app/member-sweep.js';
 import { sweepTeamEnds } from '../services/team/expiry.js';
-import { sweepMemoryBin } from '../services/memory-bin-sweep.js';
-import { sweepUndisclosedPublicContent } from '../services/ai/disclosure-sweep.js';
+import { sweepMemoryBin } from '../services/memory-bin/sweep.js';
+import { sweepUndisclosedPublicContent } from '../services/transparency/disclosure-sweep.js';
 import { scheduleAgreementSweep } from '../services/compliance/agreements-gaps.js';
 import { scheduleGoalSweep } from '../services/goals/goals-sweep.js';
 import { schedulePermissionSweep } from '../services/ai-permission/ending.js';
 import { startTaskPush } from '../services/agent/task-push.js';
-import { sealStoredAgentSecrets } from '../services/agent/outbound-secrets.js';
+import { sealStoredAgentSecrets } from '../services/agent-messages/outbound-secrets.js';
 import { scheduleOwnerExports } from '../services/owner-export/runner.js';
 import { sweepHeldPushes, sweepNotificationDigests } from '../services/notifications/sweeps.js';
 import { getNotifyPushService } from '../services/notify.js';
 import { registerCoreHandlers } from '../services/core-jobs/core-jobs.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
-import { refreshAppDomains } from '../services/app-domains/registry.js';
+import { refreshAppDomains } from '../services/app-domains-record/registry.js';
 import { startAgentStop } from '../services/agent/stop-drill.js';
 import { registerScheduleKinds } from './schedule-kinds.js';
 import { registerAiFunctions } from './ai-functions.js';
-import { bindLegacyExtensionSecrets } from '../services/extension/secrets.js';
+import { bindLegacyExtensionSecrets } from '../services/extension-record/secrets.js';
 import { runExtensionActionAsSystem } from '../services/extension/system-run.js';
 import { sealLegacyTransportSecrets } from '../services/mcp-client/transport-secrets.js';
 import { removeDeletedAgentsConnections, removeOrphanDelegations } from '../services/connections/agent-orphans.js';
@@ -262,11 +262,11 @@ import { queueAfterListen } from './after-listen.js';
 import { settleNamesLeftOnce } from '../services/owner/names-left-once.js';
 import { settleRowsLeftOnce } from '../services/owner/rows-left-once.js';
 import { removeLeftVersionsOnce } from '../services/memory-versions/left-versions-once.js';
-import { closeEndedExternals } from '../services/account/external-round.js';
+import { closeEndedExternals } from '../services/owner/external-round.js';
 import { moveRound } from '../services/identity/move-home.js';
 import { announceKeyMoves } from '../services/identity/move-key.js';
 import { registerAccountNoticePeers } from '../services/federation/member-account/notice.js';
-import { registerForwarding } from '../services/federation/member-act/forward.js';
+import { registerForwarding } from '../services/federation-acts/forward.js';
 import { registerMembershipNotices } from '../services/federation/member-act/memberships.js';
 import { closeMcpSessionsForGaii } from '../mcp/session-registry.js';
 
@@ -398,7 +398,7 @@ export async function initializeServices(
   await loadCatalog(storage, config);
 
   // Extension secrets written before 2026-10-09 are rewritten bound to their extension and field
-  // (services/extension/secrets.ts). AWAITED and before the shipped extensions are seeded: from now
+  // (services/extension-record/secrets.ts). AWAITED and before the shipped extensions are seeded: from now
   // on the sandbox opens only a bound value, and the seed's carry-forward must see the new form.
   // Idempotent; a value that does not open is left as it is; never throws.
   await bindLegacyExtensionSecrets(storage, getEncryptionKey(config));
@@ -616,7 +616,7 @@ export async function initializeServices(
     // With federation off, the repository an install set named, and the default repository, are still
     // checked (install-set-trust.ts; package-pull.ts passes a copy from the default repository).
     if (!config.packageFederationEnabled && !repo) {
-      const { installSetRepositories } = await import('../services/install/set-trust.js');
+      const { installSetRepositories } = await import('../services/install-set/set-trust.js');
       if ((await installSetRepositories(storage)).size === 0) return;
     }
     const { refreshInstalledPackages } = await import('../services/packages/peer/package-upstream-refresh.js');
@@ -704,7 +704,7 @@ export async function initializeServices(
     setInterval(moveTick, MOVE_ROUND_MS);
   }
 
-  // An outsider's account closes after its last day (services/account/external-round.ts, federation phase D.1).
+  // An outsider's account closes after its last day (services/owner/external-round.ts, federation phase D.1).
   {
     const EXTERNAL_ROUND_MS = 3_600_000;
     const externalTick = claimedSweep(storage, config, 'external-account-round', EXTERNAL_ROUND_MS, () => {

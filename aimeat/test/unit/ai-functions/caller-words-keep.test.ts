@@ -2,7 +2,7 @@
  * @file test/unit/ai-functions/caller-words-keep.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The AI functions of the once-only step services/extension/caller-scope-keep.ts: a function
+ * @description The AI functions of the once-only step services/scope-keep/caller-scope-keep.ts: a function
  *   whose body is an extension action that reads files or publishes data packages keeps working when that
  *   action begins to ask its caller for storage:read, storage:write and memory:write
  *   (services/ai-functions/caller-words-keep.ts). SQLite always and PostgreSQL when DATABASE_URL is set.
@@ -25,12 +25,12 @@ import { readAccountEvents } from '../../../src/services/account/events.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';
 import { registerExtensionBodyRunner } from '../../../src/services/ai-functions/body-extension-hook.js';
 import { definitionHash } from '../../../src/services/ai-functions/internal/cache.js';
-import type { AiFunctionDefinition, AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
+import type { AiFunctionDefinition, AiFunctionRecord } from '../../../src/services/ai-functions-record/definition.js';
 import { functionDetailFor } from '../../../src/services/ai-functions/ops.js';
 import { runAiFunction } from '../../../src/services/ai-functions/run.js';
-import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions/store.js';
+import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions-record/store.js';
 import { recordRun, TRACE_MAX } from '../../../src/services/ai-functions/internal/trace.js';
-import { keepExtensionCallersOnce, EXTENSION_CALLER_KEEP_KEY, type CallerKeepResult } from '../../../src/services/extension/caller-scope-keep.js';
+import { keepExtensionCallersOnce, EXTENSION_CALLER_KEEP_KEY, type CallerKeepResult } from '../../../src/services/scope-keep/caller-scope-keep.js';
 import { listSecurityIncidents } from '../../../src/services/security-incident.js';
 import { serviceRecords } from '../../../src/services/service-records.js';
 import { twoProviders } from '../erasure-test-kit.js';

@@ -28,8 +28,8 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
-import { readTeamRecord, teamOrganisms, type TeamRecord } from './record.js';
-import { FROM_WORK_PREFIX } from './proposals-store.js';
+import { readTeamRecord, teamOrganisms, type TeamRecord } from '../team-record/record.js';
+import { FROM_WORK_PREFIX } from '../team-record/proposals-store.js';
 import { isOpenMatter, nameableTo } from './internal/matters-read.js';
 
 const WEEK_MS = 7 * 86_400_000;

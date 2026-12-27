@@ -20,7 +20,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { SHARED_PROFILE_PART, systemOwnerOf } from './shared-profile-key.js';
+import { SHARED_PROFILE_PART, systemOwnerOf } from '../place/shared-profile-key.js';
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);

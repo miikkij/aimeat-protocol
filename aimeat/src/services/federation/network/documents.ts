@@ -47,8 +47,8 @@ import { createHash } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import { sign, verify } from '../../../auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../../../auth/node-pq-key.js';
-import type { PeerTier, TierFlags } from '../tiers.js';
-import { clampFlagsToTier, coerceTier, deriveTierFlags, tierRank } from '../tiers.js';
+import type { PeerTier, TierFlags } from '../../federation-record/tiers.js';
+import { clampFlagsToTier, coerceTier, deriveTierFlags, tierRank } from '../../federation-record/tiers.js';
 
 export const MEMBERSHIP_KIND = 'aimeat.network-membership/v1';
 export const RULES_KIND = 'aimeat.network-rules/v1';

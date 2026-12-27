@@ -87,7 +87,7 @@ import { emitRecordChangePriorUnknown } from '../event-bus.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories, presentMemory, classificationWarningOf } from '../classification/present-memory.js';
 import { getAppdevPitfalls } from '../../data/appdev-pitfalls.js';
-import { ownerScopeView, hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_OWNER_NOTE, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
+import { ownerScopeView, hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_OWNER_NOTE, READ_AS_OWNER_SCOPE } from '../owner-scope/scope-read.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { getSoftwareVersion } from '../../utils/version.js';
 import { needsRecheck, aboutOneApp, SHARED_NAMES_NO_APP } from './internal/kb-quality.js';

@@ -34,7 +34,8 @@ import { logger } from '../../utils/logger.js';
 import type { SignMethod, Assurance, StatementCaveat } from './statement.js';
 import { verifyRecordSignatures } from './internal/verify-signatures.js';
 import { maskEmailSigner } from './email-party.js';
-import { DocsignError, type DocsignCtx, type DocSignRecord } from './internal/request-types.js';
+import { type DocSignRecord } from './internal/request-types.js';
+import { DocsignError, type DocsignCtx } from '../docsign-record/errors.js';
 import { NS, accountTag, addToIndex, hashKey, indexOf, newRecord, readIndex, readRequest, removeFromIndex, type RequestIndex } from './internal/request-store.js';
 
 const signedKey = (sha: string): string => `docsign.signed.${sha}`;

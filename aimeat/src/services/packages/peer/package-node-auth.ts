@@ -47,7 +47,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import { gatePeer } from '../../federation/peer-gate.js';
+import { gatePeer } from '../../federation-record/peer-gate.js';
 import { signNodeRequest, checkNodeRequest } from '../../signed-node-request.js';
 import { pqRequestHeaders } from '../../../auth/pq-request.js';
 

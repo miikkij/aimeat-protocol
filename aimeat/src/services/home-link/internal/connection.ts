@@ -17,7 +17,7 @@
  */
 import type { WebSocket } from 'ws';
 import type { HomeRequest } from '../../../utils/home-route.js';
-import { MAX_IN_FLIGHT, MAX_REQUEST_BYTES, MAX_UNREAD_BYTES, MAX_WAITING_BYTES, SILENT_MS, requestHeaders } from '../contract.js';
+import { MAX_IN_FLIGHT, MAX_REQUEST_BYTES, MAX_UNREAD_BYTES, MAX_WAITING_BYTES, SILENT_MS, requestHeaders } from '../../home-link-record/contract.js';
 import { decodeFrame, encodeFrame, pairsOf } from './frames.js';
 
 interface Pending {

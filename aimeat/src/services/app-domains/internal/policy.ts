@@ -22,7 +22,7 @@
  */
 import { signedInOnly } from '../../../config/visibility.js';
 import { mayOpenOnTheirOwn } from '../../internet-opening/opening-store.js';
-import type { DomainCtx } from '../store.js';
+import type { DomainCtx } from '../../app-domains-record/store.js';
 
 export type DomainsMode = 'self' | 'operator' | 'off';
 

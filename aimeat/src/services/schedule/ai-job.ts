@@ -15,7 +15,7 @@
  * @structure answerWriteRefusal() · writeScheduleAnswer(deps, by, answer) · runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
- *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out (ai/inputs.ts).
+ *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out (ai-inputs/inputs.ts).
  *   v1.4.9 -- 2026-12-23 -- A row an earlier edit stored with the names of the create call reads as its
  *     editor wrote it (stored-names.ts; security review portion 40, C1).
  *   v1.4.8 -- 2026-12-23 -- The call's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
@@ -60,7 +60,7 @@ import type { MemoryRecord, Storage, ScheduledJobRecord } from '../../storage/in
 import type { JobRunResult } from '../scheduler.js';
 import type { KindRun } from './types.js';
 import { fireWork, FIRE_ENDED, RUN_HELD } from './fire-work.js';
-import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
+import { recordMemoryTouch } from '../value/write-tally-buffer.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { BudgetHeldError, inBudgetTurn, WorkEndedError } from '../ai/budget-hold.js';
 import { completeForOwner } from '../ai/completion.js';
@@ -68,7 +68,7 @@ import { isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { readerForCaller } from '../classification/reader.js';
 import { withAiContentRank } from '../classification/ai-use-rank.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
-import { readAiRecords, HELD_LEFT_OUT } from '../ai/inputs.js';
+import { readAiRecords, HELD_LEFT_OUT } from '../ai-inputs/inputs.js';
 import { unattendedReader } from '../ai-jobs/starter.js';
 import { scheduleActor, type ScheduleActor } from './actor.js';
 import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteInput } from '../memory/write.js';
@@ -77,7 +77,7 @@ import { AiInputHiddenError } from '../ai/read-viewer.js';
 import { aiScheduleAnswerRefusal, aiScheduleFireViewer } from './ai-read.js';
 import { instructionHoldAtFire } from './instruction-hold.js';
 import { inStoredSpelling } from './stored-names.js';
-import { noteAgentRefusal } from '../agent/refusals.js';
+import { noteAgentRefusal } from '../agent-record/refusals.js';
 import { agentSessionCaller, callerFromAuth } from '../caller-context.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
@@ -92,7 +92,7 @@ const MANIFEST_KEY = /^organism\.[^.]+\.w\.[^.]+\.meta\.manifest$/;
  * steps 1b' (an organism audience) and 1c (the organism namespace rule); the write asks both again.
  * The publish gate is not asked here: it refuses only an anonymous or visiting writer
  * (publish-gate.ts), and a schedule's maker is neither. A manifest record is left to the write,
- * because its rule reads the value. The `function` schedule kind asks it too (ai-functions/schedule-job.ts).
+ * because its rule reads the value. The `function` schedule kind asks it too (schedule/function-job.ts).
  */
 export async function answerWriteRefusal(
   storage: Storage, config: AimeatConfig,
@@ -218,7 +218,7 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
     throw new Error(`AI job "${job.id}": ${unwritable} The model was not called. Change where this schedule stores its answer, or delete the schedule.`);
   }
 
-  // The one loader of what a model reads (services/ai/inputs.ts): the credential mask and the
+  // The one loader of what a model reads (services/ai-inputs/inputs.ts): the credential mask and the
   // classification check. A schedule fires with nobody present, so it reads as an AI (TARGET-082 V4,
   // decided 2026-09-29): an agent's schedule as that agent, any other as an unattended run (below).
   // And it hands the model only the

@@ -23,8 +23,8 @@ import { initNodeKeys } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 import { createNetwork, getHubNetwork, isLiveMember } from '../../src/services/federation/network/store.js';
-import { setHubOwnNodesOp } from '../../src/services/federation/network/own-nodes.js';
-import { mintLinkInvite } from '../../src/services/link-invites.js';
+import { setHubOwnNodesOp } from '../../src/services/federation-admin/own-nodes.js';
+import { mintLinkInvite } from '../../src/services/federation/link-invites.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 let storage: SqliteStorage; let config: AimeatConfig;

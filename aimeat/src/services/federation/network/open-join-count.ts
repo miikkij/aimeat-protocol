@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One count per UTC day with a ceiling, for the admissions that nobody approves: a network's
- *   open role (network/admission.ts) and a node's open join (services/peer/introduction.ts).
+ *   open role (network/admission.ts) and a node's open join (services/federation/introduction.ts).
  * @structure countWithinDay(storage, namespace, name, max)
  * @usage if (!await countWithinDay(storage, NETWORK_GAII, `openjoin.${network.id}`, 200)) refuse();
  * @version-history

@@ -37,7 +37,7 @@
  */
 // Typed by the keys alone, not AimeatConfig, which would close an import cycle through
 // config-types.ts; config-schema.ts checks each key against AimeatConfig where it spreads the rows.
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf, isEmptyOrHttpUrl } from '../schema-validators.js';
 import { BUILD_CODE } from '../../../utils/build-code.js';
 

@@ -19,8 +19,8 @@ import { isIPv4, isIPv6 } from 'node:net';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountOf } from '../../../utils/gaii.js';
 import { truncateIp } from '../../../utils/ip-precision.js';
-import { inNetwork } from '../steps-enforce.js';
-import type { StepKind, WatchStep } from '../types.js';
+import { inNetwork } from '../../usage-watch-record/steps-enforce.js';
+import type { StepKind, WatchStep } from '../../usage-watch-record/types.js';
 
 type Target = WatchStep['target'];
 

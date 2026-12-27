@@ -84,7 +84,7 @@ export const SURFACE_INTROS: Record<SurfaceRole, string> = {
     full: 'This interface has everything the node offers, so nothing here is narrowed to one kind of work. If your work does have a shape — building apps, running the owner\'s own agent, offering a service, governing the node, selling — the surface named after it is smaller and harder to use wrongly. Start with aimeat_handbook_get either way.',
 };
 
-/** An owner's word about an app is what the Design Book grows from (services/design-book/reasons.ts). */
+/** An owner's word about an app is what the Design Book grows from (services/design-book-record/reasons.ts). */
 const KEEP_SENTENCE = ' When they say one turned out well, record it: aimeat_designbook_keep.';
 
 /**

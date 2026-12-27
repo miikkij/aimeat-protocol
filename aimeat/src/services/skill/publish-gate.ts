@@ -47,14 +47,15 @@ import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, doorPublishAsk, type DoorAsk, type DoorGate } from '../publish-requests/door.js';
 import { resolveSkillRef, formatSkillRef, SkillAccessError } from '../skills.js';
-import { SkillValidationError, parseSkillMd } from './md.js';
+import { parseSkillMd } from './md.js';
+import { SkillValidationError } from '../skill-record/errors.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
 import { BINDING_RE, bindingOwner, scopeOwnerGhii } from './refs.js';
 import { versionsComingBack } from './version-levels.js';
 import { publisherMayName, type SkillAudienceAccessor, type SkillVisibility } from './audience.js';
-import { appAccessOf, resolveAppTarget } from '../app/access.js';
-import { resolveBindingRef } from '../app/app-ref.js';
+import { appAccessOf, resolveAppTarget } from '../app-record/access-facts.js';
+import { resolveBindingRef } from '../app-record/app-ref.js';
 
 export type SkillGateAsk = Extract<PublishAsk, { kind: 'ask' | 'refused' }>;
 type Ctx = { storage: Storage; config: AimeatConfig };

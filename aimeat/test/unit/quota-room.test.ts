@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The last step of a write near its quota (services/quota/room.ts) and the bound of the bin
- *   (services/memory/bin-room.ts), on real storage: an ordinary write takes no lock, writes of every kind
+ *   (services/quota/bin-room.ts), on real storage: an ordinary write takes no lock, writes of every kind
  *   at one moment share the last room, a long write keeps its room until it is done, and the bin gives up
  *   its oldest records only when it holds more than one quota.
  * @structure the lock · the shared room · the bin
@@ -17,7 +17,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { writeMemoryBatch } from '../../src/services/memory/batch-write.js';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
 import { patchMemoryRecord } from '../../src/services/memory-patch/patch.js';
 import { createMemoryDbService } from '../../src/services/db/index.js';
 import { memoryRoom, reserveRoom, writeInRoom } from '../../src/services/quota/room.js';

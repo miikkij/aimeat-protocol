@@ -27,7 +27,7 @@ import { workflowUnit, aiStep, NODE } from '../helpers/workflow-engine-unit.js';
 import { admitPaid, pinCallBound } from '../../src/services/workflow/internal/call-bound.js';
 import { admitJudgeCall } from '../../src/services/workflow/internal/cost-guards.js';
 import { priceOfCall } from '../../src/services/workflow/internal/cost-estimate.js';
-import { writeCatalog } from '../../src/services/ai/catalog/store.js';
+import { writeCatalog } from '../../src/services/ai-catalog/store.js';
 import type { WorkflowDef, WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 
 const OUTPUT = 1000;

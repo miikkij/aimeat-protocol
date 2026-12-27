@@ -25,7 +25,7 @@
  *
  *   ONE IMPLEMENTATION. PATCH /v1/apps/:filename and the MCP tool call applyOwnerLegalUpdate();
  *   the serve routes call renderLegalPage(). Every change lands in the app's audit log
- *   (services/app/audit.ts) with the kind, the format, the size and a hash of the content, so the
+ *   (services/app-audit/audit.ts) with the kind, the format, the size and a hash of the content, so the
  *   owner can show what the page said on a given day without the log carrying the page.
  * @structure
  *   - LEGAL_KIND_INFO — the kinds, their paths, link relations and the reason each exists
@@ -48,7 +48,7 @@
  *     reads at 5.1:1; the coral stays on the link underline.
  *   v1.4.0 — 2026-12-08 — An organism's app: its legal page names the organism as the one who answers,
  *     with the responsible person as contact (legalOrganismOf; app space phase 3b).
- *   v1.3.0 — 2026-12-01 — appSellsForMoney also counts a product sold once (services/app/products.ts)
+ *   v1.3.0 — 2026-12-01 — appSellsForMoney also counts a product sold once (services/app-record/products.ts)
  *     and a role with a price (members.ts RoleSale): both are a sale the seller answers for.
  *   v1.2.4 — 2026-11-21 — appSellsForMoney reads the tools document by appToolsKey(), not a hand-built
  *     key (check:single-entry rule app-record-key); the key is the same.
@@ -72,15 +72,15 @@ import type { AppManifest, AppLegalKind, AppLegalDoc, AppSummaryRecord, AppRecor
 import { APP_LEGAL_KINDS } from '../../storage/types/apps.js';
 import { resolveAppOwnerScope } from './lifecycle.js';
 import { emitChange } from '../event-bus.js';
-import { recordAppAudit } from './audit.js';
+import { recordAppAudit } from '../app-audit/audit.js';
 import { renderMarkdownLite } from '../../utils/markdown-lite.js';
 import { appDisplayName } from './agent-surfaces.js';
 import { AppToolsDocSchema, toolMoneyPrices, appToolsKey } from '../../models/app-tool-schemas.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, ProvenanceScopeError, type DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, ProvenanceScopeError, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { readAppProducts } from './products.js';
-import { getCarryPlan } from './members.js';
+import { readAppProducts } from '../app-record/products.js';
+import { getCarryPlan } from '../app-members/members.js';
 import { escapeHtml as esc } from '../../utils/html-escape.js';
 import { legalReadiness, type LegalReadiness } from '../app-build/legal-readiness.js';
 import { parseStatementFacts, composeStatement, statementChrome } from './internal/accessibility-statement.js';
@@ -237,7 +237,7 @@ export function stripLegalContent(manifest: AppManifest): AppManifest {
  */
 export async function appSellsForMoney(storage: Storage, app: Pick<AppRecord, 'ownerGaii' | 'filename'>): Promise<boolean> {
   try {
-    // A product sold once (services/app/products.ts) or a role with a price (members.ts RoleSale)
+    // A product sold once (services/app-record/products.ts) or a role with a price (members.ts RoleSale)
     // is a sale as much as a priced tool is.
     const appId = `${localAccountName(app.ownerGaii)}/${app.filename}`;
     if ((await readAppProducts(storage, appId))?.products.length) return true;

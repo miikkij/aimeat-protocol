@@ -41,7 +41,7 @@ function fakeStorage(): Storage & { messages: AgentMessageRecord[]; provenance: 
     createMessage: async (record: AgentMessageRecord) => { messages.push(record); return record; },
     createAiProvenance: async (row: AiProvenanceRecordRow) => { provenance.push(row); },
     getAiProvenance: async (id: string) => provenance.find(r => r.id === id),
-    // The target agent's record, read for the anchor refusal (services/agent/anchor.ts): an ordinary agent.
+    // The target agent's record, read for the anchor refusal (services/agent-record/anchor.ts): an ordinary agent.
     getAgent: async (gaii: string) => ({ gaii, name: gaii.split('#')[0], tags: [] }),
   } as unknown as Storage & { messages: AgentMessageRecord[]; provenance: AiProvenanceRecordRow[] };
 }

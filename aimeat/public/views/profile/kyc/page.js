@@ -58,7 +58,7 @@ import { secAssessment, secDpia } from './assessment.js';
 
 const html = htm.bind(h);
 
-/** The modes in which an organism may be an obliged entity (services/aml/gate.ts). */
+/** The modes in which an organism may be an obliged entity (services/aml-record/gate.ts). */
 const OPEN_MODES = new Set(['owners', 'node']);
 
 /** The head: title, its question mark, the role as a mark, the picker as the head's action. */

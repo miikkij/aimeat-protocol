@@ -26,7 +26,7 @@
  *   2026-12-25 — A new chat agent is stored while its account stands (account/late-write.ts; security
  *     review portion 58, F-041e263869).
  *   2026-12-22 — A new chat agent waits until a removed one is cleared: ensureChatAgent throws
- *     NameNotReadyError until then (services/agents/free-name.ts; security review portion 31, round 11).
+ *     NameNotReadyError until then (services/agent/free-name.ts; security review portion 31, round 11).
  *   v1.4.0 — 2026-10-31 — mintChatAgentToken takes `use`: the session's MCP token names the MCP
  *     endpoint as its audience, the process's /v1/llm token names none. From 4.0.0 the MCP endpoint
  *     refused the chat's token, and goose ran every turn without AIMEAT tools (v27 P2).
@@ -60,9 +60,9 @@ import { mcpResourceOf } from '../../utils/mcp-resource.js';
 import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../content-defaults.js';
 import { newAgentClearance } from '../agent/clearance.js';
-import { holdNameFree } from '../agents/free-name.js';
+import { holdNameFree } from '../agent/free-name.js';
 import { accountsNow } from '../account/late-write.js';
-import { CHAT_AGENT_NAME } from './agent-name.js';
+import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 
 /**
  * The mode it registers in, and the ONE name the scope profile is looked up by.

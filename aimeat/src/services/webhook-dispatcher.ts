@@ -64,7 +64,7 @@
  *     a later agent of the same name, and its result is not written to that one's books (security review
  *     portion 73, F-138024cf3e).
  *   2026-12-25 -- The signing secret is stored sealed and opened where a delivery is signed
- *     (services/agent/outbound-secrets.ts); one that does not open sends nothing, counts no failure and is
+ *     (services/agent-messages/outbound-secrets.ts); one that does not open sends nothing, counts no failure and is
  *     named in the delivery log (security review portion 61b, F-7edfe092d0).
  *   2026-12-22 -- A retry asks again whether the agent is stopped or its account deactivated, as the
  *     first attempt does (F-46bc853c89). The bookkeeping moved to webhook/delivery-books.ts (coherence
@@ -94,9 +94,9 @@ import { validateOutboundUrl, safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
 import { type WebhookEventType, buildWebhookEnvelope } from '../models/webhook-schemas.js';
-import { isStopped, isWakeWebhookEvent } from './agent/stop-rules.js';
+import { isStopped, isWakeWebhookEvent } from './agent-record/stop-rules.js';
 import { deliverWithRetries, registerOutboxHandler } from './webhook/outbox.js';
-import { openWebhookSecret, WEBHOOK_SECRET_UNREADABLE } from './agent/outbound-secrets.js';
+import { openWebhookSecret, WEBHOOK_SECRET_UNREADABLE } from './agent-messages/outbound-secrets.js';
 import { deactivatedSince } from './account/deactivated.js';
 import { recordWebhookSuccess, recordWebhookFailure, logWebhookDelivery } from './webhook/delivery-books.js';
 
@@ -250,7 +250,7 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
    * Whether this event is not for this agent now. The first attempt and every retry ask it, because
    * both answers can change inside the retry window, and after a restart (F-46bc853c89).
    *
-   * A stopped agent is not woken for new work over its webhook either (services/agent/stop-rules.ts);
+   * A stopped agent is not woken for new work over its webhook either (services/agent-record/stop-rules.ts);
    * events about work it is already doing still go out. A deactivated account's agents get no webhook,
    * as its schedules do not run (services/account/deactivated.ts). Nothing is switched off or counted,
    * so a start or a reactivation resumes delivery. A failed owner read is logged and does not stop the

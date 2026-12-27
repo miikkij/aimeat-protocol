@@ -14,7 +14,7 @@ import {
   flushConsentAudit,
   getPendingConsentAudit,
   pendingConsentAuditCount,
-} from '../../src/services/consent/audit-buffer.js';
+} from '../../src/services/consent-audit/audit-buffer.js';
 
 function entry(owner: string, over: Partial<ConsentAuditEntry> = {}): ConsentAuditEntry {
   return {
@@ -91,7 +91,7 @@ describe('consent-audit-buffer', () => {
 // storage was slow, and the oldest entries of every owner were dropped, grants and revokes included.
 // Red before the full queue dropped only denials, the heaviest accessor's newest first.
 describe('consent-audit-buffer, full queue', () => {
-  const CAP = 10_000; // MAX_QUEUE in services/consent/audit-buffer.ts
+  const CAP = 10_000; // MAX_QUEUE in services/consent-audit/audit-buffer.ts
 
   it('drops denials only, the heaviest accessor\'s newest first, and keeps every grant and revoke', async () => {
     const { storage, written } = makeStorage();

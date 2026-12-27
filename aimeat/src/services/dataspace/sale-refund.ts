@@ -28,7 +28,7 @@ import { bookedOf } from '../../commerce/went-back.js';
 import { emitChange } from '../event-bus.js';
 import { settleOwedPart } from '../exchange/product-ended.js';
 import { UNCHANGED } from '../record-cas.js';
-import { locatePid, withHistory, type NegotiationRecord } from './contract.js';
+import { locatePid, withHistory, type NegotiationRecord } from '../dataspace-record/contract.js';
 import { endNegotiation } from './internal/end-final.js';
 import { cancelAgreementSale, hasSale } from './internal/sale-cancel.js';
 import { changeNegotiation, listNegotiations } from './internal/store.js';

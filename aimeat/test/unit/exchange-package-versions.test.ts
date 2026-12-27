@@ -17,11 +17,12 @@ import { loadConfig } from '../../src/config.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { withdrawPackage } from '../../src/services/datapackage/withdraw.js';
 import { localAccountName } from '../../src/utils/gaii.js';
-import { descriptorKey } from '../../src/services/datapackage/contract.js';
-import { ensureInterfaceVersion } from '../../src/services/app/tool-interfaces.js';
+import { descriptorKey } from '../../src/services/datapackage-record/contract.js';
+import { ensureInterfaceVersion } from '../../src/services/app-record/tool-interfaces.js';
+import { packageDescriptor } from '../../src/services/exchange/datapackage.js';
 import {
-    contractVersionHashes, DATAPACKAGE_ACTION, packageDescriptor, packageIfaceApp, packageSchemaDef,
-} from '../../src/services/exchange/datapackage.js';
+  contractVersionHashes, DATAPACKAGE_ACTION, packageIfaceApp, packageSchemaDef,
+} from '../../src/services/datapackage-record/contract-hashes.js';
 
 const NODE = 'aimeat-local-001-dev';
 let n = 0;

@@ -22,7 +22,7 @@ import type { UsageWatchConfig } from '../../../config/usage-watch.js';
 import { USAGE_WATCH_PARTS } from '../../../config/usage-watch.js';
 import { BUILTIN_IDS, validateRule, validateRuleSetting } from '../../usage-watch/rules-engine.js';
 import { validateAutoSteps, validateStepPolicy } from '../../usage-watch/steps-policy.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 
 const whole = (min: number, max: number) => (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;

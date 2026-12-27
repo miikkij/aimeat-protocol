@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { inferSchema, validateRows, toCsv, fromCsv } from '../../src/services/datapackage/table.js';
-import { contentHashOf, bytesHash, type TableSchema } from '../../src/services/datapackage/contract.js';
+import { contentHashOf, bytesHash, type TableSchema } from '../../src/services/datapackage-record/contract.js';
 
 const ROWS = [
     { date: '2026-08-15', hits: 42, ratio: 1.5, live: true, note: 'ok' },

@@ -37,7 +37,7 @@
  *     A 4 MB page took up to 19.8 s on the event loop at publish.
  *   v1.0.0 — 2026-11-26 — Initial (wish-publish-lint-checks-for-the-faults-of-generated-code).
  */
-import type { AppArtifactFinding } from './artifact-lint.js';
+import type { AppArtifactFinding } from '../app-record/artifact-finding.js';
 import { DEFAULT_RULES } from '../classification/defaults.js';
 import { elementBodies, withoutBlockComments } from '../../utils/html-blocks.js';
 

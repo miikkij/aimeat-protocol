@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A data package version built from records in a regulated data domain keeps that domain's
  *   protection whatever the classification mode (security audit 2026-12, F-efb0be9ce0;
- *   services/datapackage/source-labels.ts), against SqliteStorage(':memory:') with a stub source of
+ *   services/datapackage-record/source-labels.ts), against SqliteStorage(':memory:') with a stub source of
  *   regulated domains. With classification off, or on with no active policy in the records' scope, the
  *   version used to record no label source, so an outside AI reader got the rows and the CSV in clear.
  *   Now: an outside AI reader gets the rows pseudonymised (protect), the CSV bytes held back, and a
@@ -23,7 +23,7 @@ import { setRegulatedSource, type RegulatedFact } from '../../src/services/class
 import { resetClassificationAudit } from '../../src/services/classification/audit.js';
 import {
     versionSourceTargets, storedFileShownTo, storedFilesShownTo, SOURCE_TARGETS_KEPT,
-} from '../../src/services/datapackage/source-labels.js';
+} from '../../src/services/datapackage-record/source-labels.js';
 import { publishPackage, readAllRows } from '../../src/services/datapackage/store.js';
 import { loadConfig } from '../../src/config.js';
 

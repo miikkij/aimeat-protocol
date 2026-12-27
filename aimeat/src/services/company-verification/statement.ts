@@ -34,7 +34,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import type { CompanyVerification, DisclosedSignatory } from '../../models/company-verification-schemas.js';
 import { isErasedPartyPseudonym } from '../../storage/erased-party.js';
-import { CompanyError, requireOwnCompany } from '../company/company-service.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 import { createNodeAttestation, canonicalJson } from '../attestation/attestation.js';
 import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
 import { currentChecks, signingRule, type CheckWire } from './view.js';

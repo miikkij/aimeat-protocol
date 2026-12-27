@@ -36,7 +36,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { checkNodeRequest } from '../../signed-node-request.js';
-import { bodyDigest } from '../../packages/sale/package-sale-auth.js';
+import { bodyDigest } from '../../package-grants/package-sale-auth.js';
 import { validateOutboundUrl } from '../../../utils/url-validator.js';
 import { readSignedDocument, signDocument } from '../network/documents.js';
 import { requestContext } from '../../../utils/request-context.js';

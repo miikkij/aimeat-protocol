@@ -16,7 +16,7 @@
  *   - the record is neither stored nor in the bin: the entry goes.
  *
  *   WHEN. At a restore (intake.ts), at a delete whose key was written again at once, before an inspection of
- *   a person's own record (pipeline.ts), after a purge of the bin (memory-bin-sweep.ts), and once a day for
+ *   a person's own record (pipeline.ts), after a purge of the bin (memory-bin/sweep.ts), and once a day for
  *   what those missed (leftovers.ts).
  * @structure settleRiskOf · riskBackFromBin · BinnedRow · binnedRowsBefore · settleRiskOfPurged · settlePersonRisk · settleWorkspaceRisks
  * @usage const rows = await binnedRowsBefore(storage, cutoff); // before the purge
@@ -39,15 +39,15 @@ import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { allFacts, removeFactsOf, sourceIdOf } from './facts-store.js';
+import { allFacts, removeFactsOf, sourceIdOf } from '../content-record/facts-store.js';
 import { emitRiskChange } from './internal/risk-core.js';
-import { itemValueOf, madeFrom } from './internal/risk-entry.js';
+import { itemValueOf, madeFrom } from '../content-record/risk-entry.js';
 import { subjectFromEntry, wordsOf } from './internal/risk-excerpts.js';
-import { binGoneRiskEntries, bindOld, memoryPartsOf, updateRiskRecord } from './risk-holder.js';
-import { isInMemoryBin, workspaceRiskKey } from './risk-keys.js';
-import { getRiskMarks, homeOf, listKept, settleRiskMarks, type RiskSubject } from './risk-store.js';
-import { systemOwnerOf } from './shared-profile-key.js';
-import type { RiskMarks } from './risk-types.js';
+import { binGoneRiskEntries, bindOld, memoryPartsOf, updateRiskRecord } from '../content-record/risk-holder.js';
+import { isInMemoryBin, workspaceRiskKey } from '../content-risk/risk-keys.js';
+import { getRiskMarks, homeOf, listKept, settleRiskMarks, type RiskSubject } from '../content-record/risk-store.js';
+import { systemOwnerOf } from '../place/shared-profile-key.js';
+import type { RiskMarks } from '../content-risk/risk-types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 /** The items whose record can be in the bin. */

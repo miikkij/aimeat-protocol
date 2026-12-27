@@ -61,7 +61,7 @@ import { logger } from '../../utils/logger.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { updateMemoryRecord, UNCHANGED, casPause } from '../record-cas.js';
-import { canonicalJson } from '../disputes/audit.js';
+import { canonicalJson } from '../disputes-record/audit.js';
 
 /** The discriminator stored on an `advisory-delivery` pending record (so the approve route knows it). */
 export const PENDING_TYPE = 'advisory-delivery' as const;

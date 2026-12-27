@@ -19,7 +19,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { keepWorkingAppsOnce, readAppScopeAllowance } from '../../src/services/app/scope-allowance.js';
-import { readAppAudit } from '../../src/services/app/audit.js';
+import { readAppAudit } from '../../src/services/app-audit/audit.js';
 import { ownAppConsentNeed } from '../../src/services/app/own-app-consent.js';
 
 const NODE_ID = 'aimeat-allowance-narrowed';

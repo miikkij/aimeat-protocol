@@ -86,7 +86,7 @@ import { bookPayable } from './payable-book.js';
 import { PossiblePaymentError } from './possible-payment.js';
 import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { appSpendRefusal } from '../services/metered/access.js';
-import { teamAgentGate } from '../services/team/action-gate.js';
+import { teamAgentGate } from '../services/team-record/action-gate.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 
 /** Holds expire safely inside Stripe's ~7-day uncaptured-card-intent window. */
@@ -260,7 +260,7 @@ async function askPermission(storage: Storage, config: AimeatConfig, args: HoldA
   const limit = await agentPurchaseRefusal(storage, config, { buyerGhii: p.buyerGhii, currency: args.currency, total: args.amount, kind: 'hold' }, holder);
   if (limit) throw limit;
   if (!args.caller?.sub) return;
-  // An agent that works for a team commits money only after a lead approved this hold (services/team/action-gate.ts).
+  // An agent that works for a team commits money only after a lead approved this hold (services/team-record/action-gate.ts).
   const team = await teamAgentGate({ storage, config }, args.caller.sub, 'pay',
     { hold: [p.sellerGhii, args.amount, args.currency, args.purpose, args.reference] },
     `place a hold of ${(args.amount / 1_000_000).toFixed(2)} ${args.currency} toward ${args.sellerOwner} (${args.purpose}: ${args.reference})`);

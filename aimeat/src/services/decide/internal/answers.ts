@@ -22,7 +22,7 @@
  *     answer (security review portion 42).
  */
 import type { AiDecisionAnswer, AiDecisionRecord } from '../../../storage/interface.js';
-import { DecideError } from '../errors.js';
+import { DecideError } from '../../decide-record/errors.js';
 import type { JevQuestion } from '../limits.js';
 import type { createScrubber } from '../scrub.js';
 import type { SystemOneAnswer } from './systemone-client.js';

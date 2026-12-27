@@ -31,7 +31,7 @@
  */
 import type { Storage, ConsentRecord } from '../../../storage/interface.js';
 import { localAccountOf } from '../../../utils/gaii.js';
-import { authorIsActiveMember } from '../../knowledge/audience.js';
+import { authorIsActiveMember } from '../../knowledge-record/audience.js';
 
 /** The consent metadata field that says whether its giver was an active member of the organism when giving it. */
 export const GIVEN_AS_MEMBER_KEY = 'givenAsMember';

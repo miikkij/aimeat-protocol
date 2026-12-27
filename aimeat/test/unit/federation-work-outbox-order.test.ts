@@ -51,7 +51,7 @@ import { purgeOutboxFor, runWorkOutbox } from '../../src/services/federation/wor
 import { resolveAcross } from '../../src/services/federation/work/dispute.js';
 import { listWorkSettlements } from '../../src/services/federation/work/settlement.js';
 import { OUTBOX_NS } from '../../src/services/federation/work/outbox.js';
-import { resolveDisputeOnce } from '../../src/services/disputes/audit.js';
+import { resolveDisputeOnce } from '../../src/services/disputes-record/audit.js';
 import { proposeSettlement } from '../../src/services/federation/work/settlement.js';
 
 const HOME_DB = `./test/.fw-outbox-order-home-${process.pid}.db`;

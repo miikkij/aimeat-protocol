@@ -21,7 +21,7 @@
  *   - GET  /v1/admin/usage-watch/taxii2/api/collections/:id
  *   - GET  /v1/admin/usage-watch/taxii2/api/collections/:id/objects   ?added_after=
  * @version-history
- *   v1.0.1 — 2026-12-23 — A rule is saved through services/usage-watch/save-rule.ts, and a refused one is
+ *   v1.0.1 — 2026-12-23 — A rule is saved through services/config/save-usage-watch-rule.ts, and a refused one is
  *     answered with its reason (security review portion 50, C4).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
@@ -31,7 +31,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { callerOf } from '../../middleware/caller.js';
-import { saveCustomRule } from '../../services/usage-watch/save-rule.js';
+import { saveCustomRule } from '../../services/config/save-usage-watch-rule.js';
 import { provenanceOf } from '../../services/config/provenance.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { investigationBundle } from '../../services/usage-watch/bundle.js';
@@ -42,7 +42,7 @@ import { STIX_MEDIA, TAXII_COLLECTION_ID, TAXII_MEDIA, stixBundle, taxiiApiRoot,
 import { currentRules } from '../../services/usage-watch/watch.js';
 import { validateBody } from '../../models/schemas.js';
 import { RuleImportBody } from '../../models/usage-watch-schemas.js';
-import type { WatchFinding } from '../../services/usage-watch/types.js';
+import type { WatchFinding } from '../../services/usage-watch-record/types.js';
 
 export function usageWatchIntelRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();

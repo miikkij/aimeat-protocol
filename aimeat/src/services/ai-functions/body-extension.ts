@@ -6,7 +6,7 @@
  *   account: one run of the action through the same invoke sequence every surface uses
  *   (services/extension/invoke.ts), as the caller, with the function's input as the action's input.
  *
- *   THE CALLER RUNS IT with the permissions it holds now (publish-actors.ts principalActor), so the
+ *   THE CALLER RUNS IT with the permissions it holds now (publish-requests/actors.ts principalActor), so the
  *   action's ctx sees the caller, its paywall asks the caller, and nothing runs with more than the
  *   caller has. Phase 2 runs an extension body only for a caller acting in the function owner's
  *   account (run.ts asks it first).
@@ -24,10 +24,10 @@ import { localAccountName } from '../../utils/gaii.js';
 import { invokeExtensionAction } from '../extension/invoke.js';
 import { enforcePaywall } from '../extension-access/paywall.js';
 import { createRefusalRecorder, refusalText } from '../extension-access/metered-response.js';
-import { principalActor } from '../publish-actors.js';
+import { principalActor } from '../publish-requests/actors.js';
 import { principalKindOf } from '../caller-facts.js';
 import { agentSessionCaller } from '../caller-context.js';
-import { FunctionRunError } from './run-error.js';
+import { FunctionRunError } from '../ai-functions-record/run-error.js';
 import type { ExtensionBodyRunner } from './body-extension-hook.js';
 
 /** Registered at boot (server-bootstrap/ai-functions.ts); run.ts reads it from body-extension-hook.ts. */

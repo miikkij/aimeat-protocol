@@ -28,14 +28,14 @@ vi.mock('../../src/services/extension/system-run.js', async (importOriginal) => 
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 const { loadConfig } = await import('../../src/config.js');
-const { makeReadTrail } = await import('../../src/services/extension/read-trail.js');
+const { makeReadTrail } = await import('../../src/services/datapackage/read-trail.js');
 const { makeExtensionDataPackage } = await import('../../src/services/datapackage/ext-capability.js');
 const { openPackage, publishPackage } = await import('../../src/services/datapackage/store.js');
 const { packageFreshness } = await import('../../src/services/datapackage/freshness-read.js');
 const { audienceOfStored, narrowest } = await import('../../src/services/dataproduct/internal/source-common.js');
 const { runStored } = await import('../../src/services/dataproduct/service.js');
 const { callerFromAuth } = await import('../../src/services/caller-context.js');
-const { dataProductKey } = await import('../../src/services/dataproduct/definition.js');
+const { dataProductKey } = await import('../../src/services/dataproduct-record/definition.js');
 
 const config = loadConfig().config;
 const OWNER = `alice@${config.nodeId}`;

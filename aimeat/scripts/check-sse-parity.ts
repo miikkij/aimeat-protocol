@@ -144,7 +144,7 @@ const DELEGATES: Record<string, string> = {
         + 'open page for something none of them shows. Verified by reading notify() out of '
         + 'agent-v2-tasks-ops.ts. When a view for them is built, this entry becomes an emit.',
     'src/mcp/agent-v2-messaging.ts': 'services/agent/v2-messaging-ops.ts, then '
-        + 'services/agent/v2-messaging.ts, and the announcement it makes is deliberately NOT a '
+        + 'services/agent-messages/v2-messaging.ts, and the announcement it makes is deliberately NOT a '
         + 'change domain. A v2 turn is addressed to a PRINCIPAL, not to a view: the recipient is '
         + 'told on the tunnel socket it is holding (emitDelivery, kind v2.message) or by a POST to '
         + 'the delivery target it registered, and it reads the turn back with the same call either '
@@ -199,7 +199,7 @@ const DELEGATES: Record<string, string> = {
         + 'agreement.',
     'src/mcp/boards.ts': "services/boards/write.ts and services/boards/post.ts, both emitting 'boards'",
     'src/mcp/chat-instances.ts': "services/chat/instance-write.ts, which emits 'chat'",
-    'src/mcp/compliance.ts': "services/compliance/register.ts, whose one write helper emits "
+    'src/mcp/compliance.ts': "services/compliance-record/register.ts, whose one write helper emits "
         + "'compliance' — so the HTTP route, this tool surface and the scheduled monthly job all "
         + 'emit the same domain from the same line, and none of them can be the door that forgets.',
     'src/mcp/commerce.ts': "services/memory/write.ts ('memory') and services/agent/offers-write.ts ('agents')",
@@ -222,8 +222,8 @@ const DELEGATES: Record<string, string> = {
     'src/mcp/feedback.ts': "services/feedback.ts, which emits 'feedback'",
     'src/mcp/flags.ts': "services/moderation-flags.ts, which emits 'flags'",
     'src/mcp/agent-messages.ts': "services/agent/message-send.ts, which emits 'agent-messages' scoped to the owner",
-    'src/mcp/agent-tasks.ts': "services/agent/task-write.ts (create, event, plan and todo) and "
-        + "services/agent/task-fanout.ts (completion and failure), both emitting 'agent-tasks' scoped to the owner",
+    'src/mcp/agent-tasks.ts': "services/task/task-write.ts (create, event, plan and todo) and "
+        + "services/task/task-fanout.ts (completion and failure), both emitting 'agent-tasks' scoped to the owner",
     'src/mcp/agent-telemetry.ts': "services/activity/telemetry-buffer.ts ('agents') and usage-metering.ts ('agent-usage')",
     'src/mcp/core.ts': "services/work/lifecycle.ts ('work' on accept and deliver), routes/work.ts "
         + "createWorkItem ('work'), services/memory/write.ts ('memory') and services/boards/post.ts ('boards')",

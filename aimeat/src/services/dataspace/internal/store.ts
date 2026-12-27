@@ -40,7 +40,7 @@ import {
     ARCHIVE_AFTER_DAYS, MAX_LIVE_PROCESSES, MAX_NEWCOMER_PROCESSES, NEGOTIATIONS_PREFIX, TRANSFERS_PREFIX,
     agreementStands, archiveKey, didWebHost, negotiationKey, transferKey,
     type NegotiationRecord, type TransferRecord,
-} from '../contract.js';
+} from '../../dataspace-record/contract.js';
 
 const asNegotiation = (v: unknown): NegotiationRecord | null =>
     v && typeof v === 'object' && typeof (v as NegotiationRecord).providerPid === 'string' ? v as NegotiationRecord : null;

@@ -2,7 +2,7 @@
  * @file test/unit/workflow-run-store.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/workflow/run-store.ts, the one module every run read and write goes through:
+ * @description services/workflow-authority/run-store.ts, the one module every run read and write goes through:
  *   a new run is a row of the run table and no memory key; a run that only has its memory key is read
  *   from it and written back to it (a run in flight during the upgrade still advances); the table wins
  *   when both have the run; a save over another writer's version reads again and wins, as the memory
@@ -20,7 +20,7 @@ import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import {
   runKey, readRun, readStoredRun, saveRun, listStoredRuns, deleteRun, deleteRunsOf, ownerRunRecords, hasRunTable,
-} from '../../src/services/workflow/run-store.js';
+} from '../../src/services/workflow-authority/run-store.js';
 import { getRun, listRuns } from '../../src/services/workflow/store.js';
 
 const OWNER = 'alice@run-store-test';

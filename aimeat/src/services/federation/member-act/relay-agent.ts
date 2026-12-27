@@ -22,7 +22,7 @@
  *     review portion 58, F-041e263869).
  *   2026-12-24 — ensureRelayAgent takes the description, which a home computer's relay agent has of its own.
  *   2026-12-22 — A removed relay agent is made again when it is all cleared; ensureRelayAgent throws
- *     NameNotReadyError until then (services/agents/free-name.ts; security review portion 31, round 11).
+ *     NameNotReadyError until then (services/agent/free-name.ts; security review portion 31, round 11).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { createHash } from 'node:crypto';
@@ -30,7 +30,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { AgentRecord } from '../../../storage/types/identity.js';
 import { buildGAII, parseGaiiLoose } from '../../../utils/gaii.js';
-import { holdNameFree } from '../../agents/free-name.js';
+import { holdNameFree } from '../../agent/free-name.js';
 import { accountsNow } from '../../account/late-write.js';
 
 /** The local name of the agent that acts here for `homeAgent` (a GAII, or the person's GHII). */

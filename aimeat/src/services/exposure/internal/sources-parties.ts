@@ -27,9 +27,9 @@
  *   v1.1.0 — 2026-11-01 — A named share carries the freshness of the package it shares (plan D6.1).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D3).
  */
-import { closeAs, type ExposureFound, type ExposureItem, type ExposureSource } from '../exposure-types.js';
+import { closeAs, type ExposureFound, type ExposureItem, type ExposureSource } from '../../classification/exposure-types.js';
 import { dataPackageContent } from './sources-records.js';
-import { packageId } from '../../datapackage/contract.js';
+import { packageId } from '../../datapackage-record/contract.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf } from '../../parties/shares.js';
 import { readParties } from '../../parties/store.js';
 import { shareReadStats } from '../../parties/read-stats.js';

@@ -15,7 +15,7 @@
  *   2026-12-26 -- The sweep reads every goal key, page by page (storage/memory-pages.ts
  *     eachMemoryMetaPage), not the first 5000 (security review portion 71, F-adeeedabc0).
  *   v1.6.2 -- 2026-12-23 -- The next round's time is looked for in the next 50 years only
- *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
+ *     (schedule-record/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.6.1 -- 2026-12-12 -- returnStuck fails a stuck task with one conditional write (storage
  *     endAgentTaskUnlessEnded): a task its agent completes at the same moment keeps its result.
  *   v1.6.0 -- 2026-12-12 -- An expiring goal cancels its taken works too and ends their tasks and the
@@ -34,7 +34,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
 import { randomUUID } from 'node:crypto';
-import { cronRuns } from '../schedule/cron-check.js';
+import { cronRuns } from '../schedule-record/cron-check.js';
 import { logger } from '../../utils/logger.js';
 import { LIVE_TASK_STATUSES } from '../../storage/types/agents-messaging.js';
 import { UNCHANGED } from '../record-cas.js';

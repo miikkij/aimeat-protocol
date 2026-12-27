@@ -39,7 +39,7 @@
  *   v1.0.6 — 2026-12-26 — Comment only: the credentials that wait for an approved agent or ecosystem app are not
  *     in the list (security review, decision U3-6).
  *   v1.0.5 — 2026-12-25 — The secrets the node sends to an agent's own receivers are three sources;
- *     services/agent/outbound-secrets.ts is in SEALED_BY (security review portion 61b, F-7edfe092d0).
+ *     services/agent-messages/outbound-secrets.ts is in SEALED_BY (security review portion 61b, F-7edfe092d0).
  *   v1.0.4 — 2026-12-19 — The secrets of the operator's event targets (security.event-targets) are a
  *     source; services/node-admin/event-targets/store.ts is in SEALED_BY.
  *   v1.0.3 — 2026-12-06 — A company's own e-invoice operator key (Company.einvoiceAccountKeyEnc) is a
@@ -55,7 +55,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import type { SealedColumn, SealedColumnRow } from '../../../storage/repositories/sealed-column.repository.js';
 import { decryptBound, keyRingOf } from '../../encryption.js';
-import { secretContext, isEncryptedValue } from '../../extension/secrets.js';
+import { secretContext, isEncryptedValue } from '../../extension-record/secrets.js';
 import { contextFor as transportContext } from '../../mcp-client/transport-secrets.js';
 import { credentialContext as nodeStoreContext, NODE_STORES_KEY } from '../../file-store/node-file-stores.js';
 import { credentialContext as ownerStoreContext, OWNER_STORE_PREFIX } from '../../file-store/owner-file-store.js';
@@ -64,10 +64,10 @@ import { securityOwner } from '../../security-incident.js';
 import { contextOf as mailContext } from '../../email/outbox.js';
 import { HELD_KEY_PREFIX, NS_HELD, heldContext } from '../../owner/key-credentials.js';
 import { contextOf as settingContext, SEALED_SETTING_PREFIX } from '../../config/at-rest.js';
-import { extensionConfigSecrets, sharedBindingName, sharedBindingOwner } from '../../owner/secrets.js';
+import { extensionConfigSecrets, sharedBindingName, sharedBindingOwner } from '../../secret/vault.js';
 import { nodeKeyRowSealedWith, nodeKeySecretsNow, openNodePrivateKey } from '../../../storage/node-key-at-rest.js';
 import { count, emptyTally, resealString, resealTree, type Tally } from './reseal.js';
-import { webhookSecretContext, pushSecretContext } from '../../agent/outbound-secrets.js';
+import { webhookSecretContext, pushSecretContext } from '../../agent-messages/outbound-secrets.js';
 import { logger } from '../../../utils/logger.js';
 
 export interface SourceCtx { storage: Storage; config: AimeatConfig; key: Buffer }
@@ -222,7 +222,7 @@ export const REENCRYPT_SOURCES: readonly ReencryptSource[] = [
   { id: 'secret shares', column: 'secret-share.ciphertext', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
   { id: 'two-step sign-in secrets', column: 'ghii.totp-secret', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
   // What the node sends to an agent's own receivers, each bound to its row. A value still in clear is
-  // not a sealed one: it is left to the start step (services/agent/outbound-secrets.ts).
+  // not a sealed one: it is left to the start step (services/agent-messages/outbound-secrets.ts).
   { id: 'agent webhook secrets', column: 'agent.webhook-secret', planRow: (row, ctx) => boundString(row.value, ctx.key, webhookSecretContext(row.id[0])) },
   { id: 'agent delivery target tokens', column: 'agent-v2-push.token', planRow: (row, ctx) => boundString(row.value, ctx.key, pushSecretContext(row.id[0], 'token')) },
   { id: 'agent delivery target credentials', column: 'agent-v2-push.credentials', planRow: (row, ctx) => boundString(row.value, ctx.key, pushSecretContext(row.id[0], 'credentials')) },
@@ -315,7 +315,7 @@ function sharedMapOf(config: unknown, key: Buffer, extension: string): Record<st
  */
 export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/commerce/psp-secrets.ts': 'payment provider secrets',
-  'src/services/agent/ai-keys.ts': 'OpenRouter keys, decision provider keys',
+  'src/services/ai/agent-keys.ts': 'OpenRouter keys, decision provider keys',
   'src/services/ai/provider-store.ts': 'AI provider keys',
   'src/services/decide/providers.ts': 'decision provider keys',
   'src/services/decide/settings.ts': 'decision provider keys',
@@ -329,12 +329,12 @@ export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/services/mcp-client/transport-secrets.ts': 'MCP server headers and environment',
   'src/services/company/company-smtp.ts': 'company SMTP passwords',
   'src/services/company/company-einvoice-account.ts': 'company e-invoice operator keys',
-  'src/services/owner/secrets.ts': 'secrets vault',
+  'src/services/secret/vault.ts': 'secrets vault',
   'src/services/secret-shares/service.ts': 'secret shares',
   'src/services/sign-in/totp.ts': 'two-step sign-in secrets',
-  'src/services/agent/outbound-secrets.ts': 'agent webhook secrets, agent delivery target tokens, agent delivery target credentials',
+  'src/services/agent-messages/outbound-secrets.ts': 'agent webhook secrets, agent delivery target tokens, agent delivery target credentials',
   'src/services/config/at-rest.ts': 'secret Config settings',
-  'src/services/extension/secrets.ts': 'extension settings, extension instance settings',
+  'src/services/extension-record/secrets.ts': 'extension settings, extension instance settings',
   'src/services/oauth/round-secrets.ts': 'none: a sign-in round lasts 10 to 15 minutes and opens with either key while it lasts',
   'src/utils/app-protect.ts': 'none: the watermark is sealed into the copy a person downloads, not stored here',
 };

@@ -27,21 +27,21 @@
  *     which aimeat_exchange_need_post and aimeat_exchange_bid run too; the answers are unchanged, and a bid's
  *     missing action names the extension (portion 17 coherence remarks 14, 15).
  *   2026-12-16 — The offering detail, its ODPS context and the browse moved as they were to
- *     services/exchange/offering-read.ts, so aimeat_exchange_offerings and aimeat_exchange_offering_get
+ *     services/exchange-read/offering-read.ts, so aimeat_exchange_offerings and aimeat_exchange_offering_get
  *     answer what these routes answer (security review portion 17, coherence C1, C2).
  *   v1.10.1 — 2026-12-07 — POST /v1/exchange/reconcile takes `app_id` without `.html`, as the offerings
  *     route does (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.10.0 — 2026-12-03 — The offering detail says `money_mode` (live, test, none): whether money paid
  *     to the seller now is real, so a listing on a Stripe test key stops reading as real money.
  *   v1.9.1 — 2026-11-20 — POST /v1/exchange/needs and an app-tool offering take `app_id` named without
- *     `.html` (services/app/app-ref-inputs.ts, services/app-tools/manifest-read.ts).
+ *     `.html` (services/app/app-ref-inputs.ts, services/app-tools-record/manifest-read.ts).
  *   v1.9.0 — 2026-11-01 — A datapackage offering's detail and ODPS document name its pinned Table Schemas,
  *     its reads and the purchase address for an outside party; a hand listing of an ext-action carries
  *     `deliversData` (the request's, the action's, else the node's proposal from the output schema), and
  *     the data intermediation gate reads it (plan doc-mvwxcas3dom3, D5.1, D5.4, D5.5).
  *   v1.8.0 — 2026-11-01 — POST /v1/exchange/offerings of an ext-action (which delivers data) answers 403
  *     DATA_INTERMEDIATION_NOT_OFFERED before any write when AIMEAT_DATA_INTERMEDIATION is none, or owners
- *     and the provider declared no notification (services/data-intermediation/gate.ts; plan D7.1).
+ *     and the provider declared no notification (services/data-intermediation-rule/gate.ts; plan D7.1).
  *   v1.7.2 — 2026-10-25 — An ext-action offering and a bid name the provider's own extension through
  *     services/component-address.ts (own first) and keep its stored name (owner namespaces wish,
  *     secaudit2026oct22). The call recipe encodes that name as one path segment and names the
@@ -87,13 +87,13 @@ import { acceptBid } from '../services/exchange/accept-bid.js';
 import { HandListingBody, listByHand } from '../services/exchange/hand-listing.js';
 import { pageOf, readPage } from '../services/exchange/market-limits.js';
 import { postNeed, placeBid, closeNeed } from '../services/exchange/need-bid.js';
-import { offeringContext, offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange/offering-read.js';
+import { offeringContext, offeringDetail, offeringFor, takenDownOffering, browseOfferings } from '../services/exchange-read/offering-read.js';
 import { offeringConsumers } from '../services/exchange/offering-stats.js';
 import { offeringToOdps, odpsToYaml, ODPS_VERSION } from '../services/exchange/odps.js';
 import { reconcileOwnerOfferings } from '../services/exchange/projection.js';
 import { migrateLegacyOfferings } from '../services/exchange/projection-migrate.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
-import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
+import { resolveToolManifestId } from '../services/app-tools-record/manifest-read.js';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const posOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
@@ -153,7 +153,7 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
       if (gone) return res.json(success(config.nodeId, gone));
       return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
     }
-    // The one detail body, which aimeat_exchange_offering_get answers too (services/exchange/offering-read.ts).
+    // The one detail body, which aimeat_exchange_offering_get answers too (services/exchange-read/offering-read.ts).
     return res.json(success(config.nodeId, await offeringDetail({ storage, config }, found.offering)));
   });
 
@@ -200,7 +200,7 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
   /** Browse listed offerings (matching a capability or free text), a page at a time. Public. `?stats=1` folds
    *  in usage/reputation; `?mine=1` answers the caller's own listings (none without a session). */
   router.get('/v1/exchange/offerings', async (req: Request, res: Response) => {
-    // The one browse, which aimeat_exchange_offerings asks too (services/exchange/offering-read.ts):
+    // The one browse, which aimeat_exchange_offerings asks too (services/exchange-read/offering-read.ts):
     // any supplied filter narrows, and the caller's own projections are reconciled first.
     return res.json(success(config.nodeId, await browseOfferings({ storage, config }, {
       reconcileFor: readerOf(req),

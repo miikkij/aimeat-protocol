@@ -45,7 +45,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
-import { reservedUsd, spentUsd, pinCostEstimates } from '../../src/services/workflow/run-cost.js';
+import { reservedUsd, pinCostEstimates } from '../../src/services/workflow/run-cost.js';
+import { spentUsd } from '../../src/services/workflow-record/spent.js';
 import { logger } from '../../src/utils/logger.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord, AgentTaskRecord } from '../../src/storage/interface.js';

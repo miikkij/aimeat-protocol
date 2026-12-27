@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A read receipt from another node, applied to the sender's copy of the message. Both ways
  *   it comes run this: straight from a peer (POST /v1/federation/message/receipt) and through a
- *   network's hub (services/federation/network/relay-receive.ts).
+ *   network's hub (services/federation-intake/relay-receive.ts).
  *
  *   ONLY THE NODE THE MESSAGE WENT TO MAY SAY IT WAS READ. `fromNode` is the node whose signature the
  *   caller verified. It counts when it is the recipient's node, or the node the delivery log says took
@@ -22,7 +22,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { NONCE_WINDOW_MS } from '../request/nonce.js';
-import { emitMailboxChange } from './mailbox-change.js';
+import { emitMailboxChange } from '../message-record/mailbox-change.js';
 
 /** The delivery log keeps this many rows (delivery.ts, the hourly prune). */
 const DELIVERY_LOG_ROWS = 10_000;

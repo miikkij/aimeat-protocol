@@ -62,7 +62,7 @@ const rows = (label: string) => [{ name: 'items', rows: [{ id: 1, label }, { id:
 /**
  * A manifest value as the service writes it, saying public. It also carries what the knowledge
  * manifest schema requires (version, author, entries, synthesis), so a memory write stores it
- * (services/knowledge/manifest-write.ts) and the catalogues' own refusal is what these tests prove.
+ * (services/knowledge-record/manifest-write.ts) and the catalogues' own refusal is what these tests prove.
  */
 function forgedManifest(name: string, contentHash: string): Body {
     const packageId = pkgOf(name);

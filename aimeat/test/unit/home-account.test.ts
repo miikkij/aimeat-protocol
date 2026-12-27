@@ -1,7 +1,7 @@
 /**
  * @file home-account.test.ts
  * @description What a home account may do in the person's account, and when the permission ends
- *   (services/home-link/account-rights.ts, account-contract.ts, store.ts). Two real nodes prove the flow
+ *   (services/home-link-record/account-rights.ts, account-contract.ts, store.ts). Two real nodes prove the flow
  *   in test/e2e-home-account.ts; here are the rules that need a clock or every tool.
  * @structure rights · the words of a call · the signed request · 90 days · no money
  * @usage pnpm exec vitest run test/unit/home-account.test.ts
@@ -10,9 +10,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RIGHTS, homeAccountInput, homeAccountWords, rightOf, wordsOfCall } from '../../src/services/home-link/account-rights.js';
-import { HOME_ACCOUNT_IDLE_DAYS, accountRequestText, decodeAccountRequest, encodeAccountRequest } from '../../src/services/home-link/account-contract.js';
-import { accessView, liveAccess, type HomeAccess } from '../../src/services/home-link/store.js';
+import { DEFAULT_RIGHTS, homeAccountInput, homeAccountWords, rightOf, wordsOfCall } from '../../src/services/home-link-record/account-rights.js';
+import { HOME_ACCOUNT_IDLE_DAYS, accountRequestText, decodeAccountRequest, encodeAccountRequest } from '../../src/services/home-link-record/account-contract.js';
+import { accessView, liveAccess, type HomeAccess } from '../../src/services/home-link-record/store.js';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../../src/tool-catalog/definitions.js';
 import { memberMoneyRefusal, withMemberMoney } from '../../src/services/federation/member-act/money.js';
 

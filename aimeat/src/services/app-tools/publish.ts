@@ -20,7 +20,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { canonicalAppToolsId } from '../app/tools-key.js';
+import { canonicalAppToolsId } from '../app-record/tools-key.js';
 import {
     AppToolsDocSchema, appToolsKey, isToolOffered, isToolPriced, legacyToolPriceRefusal, normalizeToolPacing, toolTollMorsels, type AppTool,
 } from '../../models/app-tool-schemas.js';

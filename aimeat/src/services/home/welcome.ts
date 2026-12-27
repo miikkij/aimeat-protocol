@@ -13,7 +13,7 @@
  *   prompt to copy into an AI that is already connected. The write itself teaches the person that
  *   their AI acts here.
  *
- *   The record is read in owner scope (services/owner/memory.ts getOwnerScopeMemory): the owner's
+ *   The record is read in owner scope (services/owner-scope/memory.ts getOwnerScopeMemory): the owner's
  *   own namespace first, then every agent of theirs, so an agent needs no memory:write-as-owner
  *   scope to write it. Another owner's record is never read.
  *
@@ -30,7 +30,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { getOwnerScopeMemory } from '../owner/memory.js';
+import { getOwnerScopeMemory } from '../owner-scope/memory.js';
 import { logger } from '../../utils/logger.js';
 
 /** The record an AI of the person writes to acknowledge the welcome. */

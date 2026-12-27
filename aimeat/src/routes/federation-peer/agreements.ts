@@ -62,7 +62,7 @@ import { agreementListView } from '../../services/federation/network/agreement.j
 import { AgreementRoleMap, AgreementSettlementInput, AgreementIdInput } from '../../models/network-agreement-schemas.js';
 import { admitByHandover, handOver, receiveHandover, receiveMoved, retireMoved } from '../../services/federation/network/agreement-handover.js';
 import { decideHandover, receiveHandoverAnswer, setHandoverChoice } from '../../services/federation/network/handover-ask.js';
-import { revokeOp } from '../../services/federation/network/operations.js';
+import { revokeOp } from '../../services/federation-admin/network-operations.js';
 import { answerPartnerLookup, relayFromPartner } from '../../services/federation/network/relay-agreement.js';
 import { EnvelopeSchema, HubIdSchema, SignedDocumentSchema } from './relay-schemas.js';
 import type { PeerInfo } from '../../services/federation.js';

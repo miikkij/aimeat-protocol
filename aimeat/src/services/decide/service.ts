@@ -47,7 +47,7 @@
  *   stop), and for an agent whose gate is on, an outcome under `act` becomes an item on the owner's
  *   list and `proceed: false` (services/decide/gate.ts).
  *
- *   THE KEY, STRONGEST FIRST: the agent's own (services/agent/ai-keys.ts), the owner's own, the
+ *   THE KEY, STRONGEST FIRST: the agent's own (services/ai/agent-keys.ts), the owner's own, the
  *   node's. `key_source` and the record's keyScope say which one paid.
  * @structure
  *   DecideInput · DecideCaller · DecideResult · decideForOwner · canonicalJson · ruleCallerKind.
@@ -81,7 +81,7 @@
  *     ACCOUNT_GONE (ai/account-watch.ts), also when the provider refused it. What a call costs is settled in settlement.ts, which the key
  *     test uses too (security review portion 31).
  *   2026-12-16 — A decision is held against the asking agent's daily cap from the call until it is
- *     metered (agent/ai-keys.ts holdAgentCap), so decisions side by side no longer all pass the cap
+ *     metered (ai/agent-keys.ts holdAgentCap), so decisions side by side no longer all pass the cap
  *     (security review portion 19, F-a30c7e0db6).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   2026-10-27 -- The owner is told once when a bare allowlist entry lets another author's app in
@@ -131,7 +131,7 @@ import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import type { UnattendedWork } from '../ai/budget-hold.js';
 import type { AiUseActor } from '../ai/use-reach.js';
 import { assertNodeMayPay, settleDecideCall } from './internal/settlement.js';
-import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
+import { readProgramMap, NODE_READ } from '../compliance/data-map-access.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
@@ -147,14 +147,14 @@ import {
 } from './providers.js';
 import { takeSlot } from './internal/pacer.js';
 import { readDecidePolicy, readOwnDecideKey } from './settings.js';
-import { DecideError } from './errors.js';
-import { agentNameOf, readAgentKey } from '../agent/ai-keys.js';
+import { DecideError } from '../decide-record/errors.js';
+import { agentNameOf, readAgentKey } from '../ai/agent-keys.js';
 import { ruleForCaller, type RuleCallerKind } from './rules.js';
 import { evaluateRule, fieldsOutside, type DecisionRule } from './internal/rule-validate.js';
 import { gateSettingOf, gateApplies, openGateItem } from './gate.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
 import { noticeBareNameMatch } from '../ai/app-name-notice.js';
-import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
+import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app-record/custody-gate.js';
 
 /** How many characters of `subject` and `gates` a record keeps. */
 const MAX_LABEL_CHARS = 500;
@@ -497,7 +497,7 @@ export async function decideForOwner(
   const prefs = (prefsRec?.value as Record<string, unknown>) ?? {};
   assertAppAllowed(prefs, caller.appId, caller.gaii);
   // An app in custody makes no AI call until it is given on, the decision model included
-  // (services/app/transfer/custody-gate.ts, as completion.ts asks it). By the name as given: the budget's
+  // (services/app-record/custody-gate.ts, as completion.ts asks it). By the name as given: the budget's
   // name (canonicalAiAppId) has no `.html`, and the app's identity is kept under its file name.
   const custodyRef = callerIn.appRef ?? callerIn.appId;
   if (custodyRef && await appInCustody(storage, config.nodeId, custodyRef)) throw new DecideError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);

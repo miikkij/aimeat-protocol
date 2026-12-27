@@ -26,7 +26,7 @@ vi.mock('../../src/commerce/payment-handlers.js', async (orig) => ({
 const { createStorage } = await import('../../src/storage/storage-factory.js');
 const { PaymentError } = await import('../../src/commerce/payment-handlers.js');
 const { completeGuestPurchase, NS_PURCHASE } = await import('../../src/commerce/membership-guest.js');
-const { putCarryPlan } = await import('../../src/services/app/members.js');
+const { putCarryPlan } = await import('../../src/services/app-members/members.js');
 type Storage = Awaited<ReturnType<typeof createStorage>>;
 
 const SQLITE_PATH = `./test/.guest-paid-refusal-${process.pid}.db`;

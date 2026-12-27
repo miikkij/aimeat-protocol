@@ -19,7 +19,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { extensionOff } from '../feature-switch/shipped.js';
-import { findExtension } from '../component/address.js';
+import { findExtension } from '../component-address/address.js';
 
 /** Why this job does not run now, or null: extensions are off and the job's extension is not one the node ships. */
 export async function extensionJobOff(storage: Storage, config: AimeatConfig, job: ScheduledJobRecord): Promise<string | null> {

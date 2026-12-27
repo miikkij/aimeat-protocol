@@ -28,7 +28,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import * as proposals from '../../src/services/agent/proposals.js';
-import { listItems } from '../../src/services/goals/open-items.js';
+import { listItems } from '../../src/services/open-items/open-items.js';
 
 const NODE = 'aimeat-proposals';
 let storage: Storage;

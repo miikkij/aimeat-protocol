@@ -40,16 +40,16 @@
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { createHash } from 'node:crypto';
-import type { PackageContent, TableSchema, SchemaField, Descriptor } from '../../datapackage/contract.js';
-import { bare, descriptorKey, resourceKey } from '../../datapackage/contract.js';
+import type { PackageContent, TableSchema, SchemaField, Descriptor } from '../../datapackage-record/contract.js';
+import { bare, descriptorKey, resourceKey } from '../../datapackage-record/contract.js';
 import { fits, fromCsv, inferSchema, toCsv } from '../../datapackage/table.js';
-import { trustedAudienceOf, type HistoryOrigin, type PersonalColumn } from '../../datapackage/audience-record.js';
+import { trustedAudienceOf, type HistoryOrigin, type PersonalColumn } from '../../datapackage-record/audience-record.js';
 import { readPointer } from '../../datapackage/version-audience.js';
-import { versionLabelSources } from '../../datapackage/source-labels.js';
+import { versionLabelSources } from '../../datapackage-record/source-labels.js';
 import { pruneOldVersions } from '../../datapackage/retention.js';
 import type { ContentLabelTarget } from '../../../storage/interface.js';
 import { stableStringify } from '../../../utils/stable-json.js';
-import { DataProductError, type DataProductDefinition, type HistorySpec, type SourceSpec } from '../definition.js';
+import { DataProductError, type DataProductDefinition, type HistorySpec, type SourceSpec } from '../../dataproduct-record/definition.js';
 import { audienceFits, narrowest, type SourceDeps } from './source-common.js';
 import type { Combined } from './combine.js';
 

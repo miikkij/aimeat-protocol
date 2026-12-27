@@ -5,7 +5,7 @@
  * @description A data package sold on EXCHANGE (plan doc-mvwxcas3dom3, D5.1, D5.2, D5.5): the fourth
  *   offering kind, `datapackage`. This file holds what every surface of it shares:
  *
- *     THE SOURCE. The service-owned record `datapkg-exchange.<name>` (datapackage/sale-terms-record.ts)
+ *     THE SOURCE. The service-owned record `datapkg-exchange.<name>` (datapackage-record/sale-terms-record.ts)
  *     carries the sale terms (contract.ts DatapackageExchangeTerms): the switch, the money prices, the
  *     model (`per_month` or `per_read`), the pacing, the usage terms (required) and the ODPS fields.
  *     setPackageExchange writes them, after the same refusals the REST route and the MCP tool ask, and
@@ -20,7 +20,7 @@
  *     metadata is admitted by the contract and not charged.
  *
  *     THE INTERFACE. A package's Table Schemas are its interface. Each schema mints an interface version
- *     (services/app/tool-interfaces.ts, keyed `datapkg:{name}` / `read`), a listing names the current one
+ *     (services/app-record/tool-interfaces.ts, keyed `datapkg:{name}` / `read`), a listing names the current one
  *     and a contract pins the one it was signed on. THE PINNED VERSION RANGE of a contract is every
  *     stored version of the package whose schemas hash to that interface (contractVersionHashes): a read
  *     with no version reads the newest of them, and a version outside them is refused. A schema change
@@ -40,6 +40,10 @@
  *   const coord = datapackageCoordinate('alice', 'budget');   // { ext: 'datapkg:alice/budget', action: 'read' }
  *   const out = await setPackageExchange(deps, caller, 'alice', 'budget', body);
  * @version-history
+ *   2026-12-27 — DATAPACKAGE_ACTION, packageIfaceApp, packageSchemaDef, storedJson moved to
+ *     datapackage-record/contract-hashes.ts (folder boundaries).
+ *   2026-12-27 — contractVersionHashes moved to datapackage-record/contract-hashes.ts (folder
+ *     boundaries).
  *   2026-12-26 — A new ODPS address that is not http or https is refused (INVALID_ODPS); one on sale now stays.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-12-22 — contractVersionHashes reads ./package-versions.ts: it listed every file of the seller and
@@ -57,20 +61,15 @@ import { OdpsExtrasSchema, ProvenanceSchema, odpsAddressesNotWeb, odpsAddressWor
 import {
     descriptorKey, validateName,
     type DatapackageExchangeTerms, type Descriptor, type LatestPointer,
-} from '../datapackage/contract.js';
-import { trustedPackageOf, type TrustedAudience } from '../datapackage/audience-record.js';
-import { saleTermsOf, writeSaleTerms } from '../datapackage/sale-terms-record.js';
+} from '../datapackage-record/contract.js';
+import { trustedPackageOf, type TrustedAudience } from '../datapackage-record/audience-record.js';
+import { saleTermsOf, writeSaleTerms } from '../datapackage-record/sale-terms-record.js';
 import { currentNodeId } from '../../utils/gaii.js';
-import { hashDef, getInterfaceVersion, type InterfaceDef } from '../app/tool-interfaces.js';
 import { resolveActionPricing, type OfferingPlan } from './internal/action-pricing.js';
 import type { EntitlementUnit, PricingSpec, DatapackageSurface } from '../metered/entitlements.js';
-import { packageVersionTable, forgetPackageVersions } from './package-versions.js';
 import { statedUses } from './internal/source-terms.js';
-import { dataListingRefusal } from '../data-intermediation/gate.js';
-import { logger } from '../../utils/logger.js';
-
-/** The action of every data package coordinate: one read. */
-export const DATAPACKAGE_ACTION = 'read';
+import { dataListingRefusal } from '../data-intermediation-rule/gate.js';
+import { DATAPACKAGE_ACTION, storedJson } from '../datapackage-record/contract-hashes.js';
 
 /** The period of a `per_month` contract. */
 export const PER_MONTH_SECONDS = 30 * 86_400;
@@ -88,9 +87,6 @@ export function parseDatapackageCoordinate(ext: string): { ownerName: string; na
     const m = /^datapkg:([^/]+)\/([a-z0-9][a-z0-9-]{0,62}[a-z0-9])$/.exec(ext);
     return m ? { ownerName: m[1]!, name: m[2]! } : null;
 }
-
-/** The interface key a package's schemas are versioned under (services/app/tool-interfaces.ts). */
-export const packageIfaceApp = (name: string): string => `datapkg:${name}`;
 
 /** Does a JSON Schema describe rows or records: an array of objects, or an object whose rows/records/items is one? */
 function returnsRows(schema: unknown, depth = 0): boolean {
@@ -204,25 +200,6 @@ export function plansForTerms(terms: Pick<DatapackageExchangeTerms, 'model' | 'r
     return [{ id: 'per_month', model: 'subscription', periodSeconds: PER_MONTH_SECONDS, periodPrice: amount, callsPerWindow: terms.readsPerMinute ?? 60, windowSeconds: 60 }];
 }
 
-/** The Table Schemas of a version as the interface definition they are versioned and matched by. */
-export function packageSchemaDef(d: Pick<Descriptor, 'resources'>): InterfaceDef {
-    return {
-        inputSchema: {},
-        outputSchema: { resources: d.resources.map(r => ({ name: r.name, schema: r.schema })) },
-        binding: null,
-    };
-}
-
-/** A stored JSON file of the owner, or null. */
-async function storedJson<T>(storage: Storage, ownerGhii: string, key: string): Promise<T | null> {
-    const file = await storage.getStorageFile(ownerGhii, key);
-    if (!file) return null;
-    try { return JSON.parse(file.data.toString('utf8')) as T; } catch (err) {
-        logger.warn('exchange-datapackage: a stored package file is not readable JSON', { key, error: String(err) });
-        return null;
-    }
-}
-
 /**
  * Set (or with `exchange: false` clear) a package's sale terms, then project its listing. The owner in
  * person, or a principal of the owner holding exchange:write. Every refusal comes before the write: the
@@ -242,7 +219,7 @@ export async function setPackageExchange(
     if (nameError) return refuse(400, 'INVALID_INPUT', nameError);
     const ownerGhii = caller.ownerGhii;
     // The version, the withdrawal and the terms now on sale are the service's records, never the
-    // pointer file an app with storage:write rewrites (services/datapackage/audience-record.ts,
+    // pointer file an app with storage:write rewrites (services/datapackage-record/audience-record.ts,
     // sale-terms-record.ts).
     const pkg = await trustedPackageOf(storage, config.nodeId, ownerGhii, name);
     if (!pkg?.trusted.current) return refuse(404, 'NOT_FOUND', `You have no data package called "${name}". Publish a version first.`);
@@ -275,25 +252,6 @@ export function resolveDatapackagePricing(
         payMoney: o.unit === 'money' ? { amount: o.basePrice, currency: o.currency ?? 'EUR' } : undefined,
         plans: o.plans,
     }, plan);
-}
-
-/**
- * THE PINNED VERSION RANGE of a contract on interface `ifaceVersion`: the stored versions of the package
- * whose Table Schemas hash to that interface, newest first. Empty when the interface is unknown or no
- * stored version has its schemas any more. The versions come from the package's table (./package-versions.ts);
- * the newest is looked up in the store, because it is the one a read with no version opens.
- */
-export async function contractVersionHashes(storage: Storage, ownerGhii: string, name: string, ifaceVersion: number): Promise<string[]> {
-    const iface = await getInterfaceVersion(storage, ownerGhii, packageIfaceApp(name), DATAPACKAGE_ACTION, ifaceVersion);
-    if (!iface) return [];
-    const covered = async (): Promise<string[]> => (await packageVersionTable(storage, ownerGhii, name, async hash => {
-        const d = await storedJson<Descriptor>(storage, ownerGhii, descriptorKey(name, hash));
-        return d ? hashDef(packageSchemaDef(d)) : null;
-    })).filter(v => v.schemaHash === iface.schemaHash).map(v => `sha256:${v.hash}`);
-    const versions = await covered();
-    if (!versions.length || await storage.getStorageFileMeta(ownerGhii, descriptorKey(name, versions[0]!))) return versions;
-    forgetPackageVersions(ownerGhii, name);
-    return covered();
 }
 
 /**

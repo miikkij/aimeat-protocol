@@ -25,7 +25,7 @@ import type { AgentV2TaskRecord } from '../../src/storage/interface.js';
 import { agentWebhookRouter } from '../../src/routes/agent-webhook.js';
 import { createWebhookDispatcher } from '../../src/services/webhook-dispatcher.js';
 import { setPushTarget, listPushTargets } from '../../src/services/agent/v2-messaging-ops.js';
-import { deliverToPushTargets } from '../../src/services/agent/v2-messaging.js';
+import { deliverToPushTargets } from '../../src/services/agent-messages/v2-messaging.js';
 import { AimeatA2ARequestHandler } from '../../src/services/a2a/handler.js';
 import { REENCRYPT_SOURCES } from '../../src/services/key-reencrypt/internal/sources.js';
 import { getEncryptionKey } from '../../src/services/encryption.js';
@@ -190,7 +190,7 @@ describe.each(names)('%s: the secrets of an agent\'s own receivers', which => {
     const p = await people(s);
     const id = await clearRows(s, p, '/c1');
     await bothArrive(s, keyed, p, '/c1');
-    const { sealStoredAgentSecrets } = await import('../../src/services/agent/outbound-secrets.js');
+    const { sealStoredAgentSecrets } = await import('../../src/services/agent-messages/outbound-secrets.js');
     expect(await sealStoredAgentSecrets(s, keyed)).toBeGreaterThanOrEqual(3);
     const after = await stored(s, p, id);
     for (const v of Object.values(after)) expect(v).toMatch(SEALED);
@@ -205,7 +205,7 @@ describe.each(names)('%s: the secrets of an agent\'s own receivers', which => {
     await route(s, noKey, p.alice, 'put', '', { url: `${url}/n1-hook`, secret: SECRET });
     const id = await target(s, noKey, p, '/n1-push');
     await bothArrive(s, noKey, p, '/n1');
-    const { sealStoredAgentSecrets } = await import('../../src/services/agent/outbound-secrets.js');
+    const { sealStoredAgentSecrets } = await import('../../src/services/agent-messages/outbound-secrets.js');
     expect(await sealStoredAgentSecrets(s, noKey)).toBe(0);
     expect(await stored(s, p, id)).toEqual({ webhookSecret: SECRET, token: TOKEN, credentials: CREDENTIALS });
   });

@@ -22,20 +22,20 @@
  *   2026-12-26 — The public packages are read without component content (security review portion 63,
  *     F-a0f1331112); an install bundle stays readable, so places and the installed state are as before.
  *   v1.2.0 — 2026-12-23 — `places` are named in the language of the reader's account, as the install
- *     writes them (services/install/set-texts.ts).
+ *     writes them (services/install-set/set-texts.ts).
  *   v1.1.0 — 2026-12-05 — `places` on an entry whose install makes shared places and workspaces
- *     (services/install/set-examples.ts placesOfComponents), the same list GET /v1/packages/tab gives,
+ *     (services/install-set/set-examples.ts placesOfComponents), the same list GET /v1/packages/tab gives,
  *     so Get apps says before the install what it makes.
  *   v1.0.0 — 2026-12-05 — Initial (the Packages page redesign: new packages from Get apps only).
  */
 import type { Storage } from '../../../../storage/interface.js';
 import { catalogueEntryOf, type CatalogueEntry } from '../catalogue-listing.js';
 import { listForSale, purchasesOf } from '../../sale/package-account-sale.js';
-import { bundleOfPackage } from '../../../install/set-spec.js';
-import { placesOfComponents, type BundlePlace } from '../../../install/set-examples.js';
-import { ownerLanguage } from '../../../install/set-texts.js';
-import { appliedRecordKey,RECORD_SPEC } from '../../../install/set-record-key.js';
-import { NS_INSTALL_SETS } from '../../../install/set-trust.js';
+import { bundleOfPackage } from '../../../install-set/set-spec.js';
+import { placesOfComponents, type BundlePlace } from '../../../install-set/set-examples.js';
+import { ownerLanguage } from '../../../install-set/set-texts.js';
+import { appliedRecordKey,RECORD_SPEC } from '../../../install-set/set-record-key.js';
+import { NS_INSTALL_SETS } from '../../../install-set/set-trust.js';
 
 /** How many packages of this node one read lists. */
 const LIMIT = 500;

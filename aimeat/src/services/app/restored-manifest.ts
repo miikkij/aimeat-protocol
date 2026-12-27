@@ -16,23 +16,23 @@
  *   const { manifest, leftOut } = restoredManifest(facts, version, live);
  * @version-history
  *   v1.0.1 — 2026-12-26 — A version handed over without a tags list is stored with an empty one.
- *   v1.0.0 — 2026-12-26 — Initial, with the author and search rules moved from apps-backup-import.ts
+ *   v1.0.0 — 2026-12-26 — Initial, with the author and search rules moved from apps-backup/import.ts
  *     (security review portion 63).
  */
 import type { AppLegalDoc, AppManifest, AppRecord, Storage } from '../../storage/interface.js';
 import { appManifestShape } from '../../storage/app-manifest-shape.js';
 import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
-import { appDataMapId } from './app-ref.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 import { lintAppAiDisclosure } from './ai-posture.js';
 import { designSpecStamp, readAppDesignSpec, type AppDesignSpecStamp } from './design-spec.js';
 import { parseLegalInput } from './legal.js';
-import { accountOf } from './members.js';
+import { accountOf } from '../app-members/members.js';
 import { readAppRoadmap } from './roadmap.js';
 import { parseStatementFacts } from './internal/accessibility-statement.js';
 import { parseAppScopes } from '../subdomain/protected-resource.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { stampFor } from '../data-map/data-map-check.js';
-import type { DataMap } from '../data-map/data-map-types.js';
+import type { DataMap } from '../data-map-record/data-map-types.js';
 
 const FEEDBACK = ['off', 'on', 'hidden'];
 

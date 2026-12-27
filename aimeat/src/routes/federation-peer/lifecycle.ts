@@ -82,13 +82,13 @@ import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { emitChange } from '../../services/event-bus.js';
 import { peerKeyCache } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
-import { deriveTierFlags, coerceTier, isHomePeer, type PeerTier } from '../../services/federation/tiers.js';
+import { deriveTierFlags, coerceTier, isHomePeer, type PeerTier } from '../../services/federation-record/tiers.js';
 import { proveNodeCard } from '../../services/packages/peer/package-peer-register.js';
 import { moveGrantKeys } from '../../services/packages/sale/package-grant-keys.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
 import { z } from 'zod';
-import { removePeerAndMemberships } from '../../services/federation/peer-remove-networks.js';
-import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
+import { removePeerAndMemberships } from '../../services/federation-admin/peer-remove-networks.js';
+import { selfNodeIdMessage } from '../../services/federation-record/peer-gate.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import { mlDsaVerify } from '../../auth/node-pq-key.js';
 import { resolveIdentity } from '../../utils/gaii.js';
@@ -448,7 +448,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
         //
         // The AGENT keys were a roster: every agent's GAII and public key on this node, which names
         // every person here and how many AIs each of them runs. Cross-node delivery signs with the
-        // NODE key alone (services/message/delivery.ts), nothing on the receiving side reads agent
+        // NODE key alone (services/message-delivery/delivery.ts), nothing on the receiving side reads agent
         // keys, and this branch answers a caller that signed nothing when the key is unchanged. So no
         // tier gets the roster; agent_keys stays in the answer as an empty list for older peers that
         // read the field (QA audit S6-04).

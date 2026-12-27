@@ -22,11 +22,11 @@ vi.mock('../../src/services/ai/completion.js', async (orig) => ({
 
 import { heldFromReader } from '../../src/services/content/risk-read.js';
 import { hashText, markText } from '../../src/services/content/internal/risk-core.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
-import { getRiskMarks, putRiskMarks } from '../../src/services/content/risk-store.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
+import { getRiskMarks, putRiskMarks } from '../../src/services/content-record/risk-store.js';
 import { contentRiskAfterWrite, flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { detectRiskRules, markFp } from '../../src/services/content/risk-rules.js';
-import type { RiskMarks } from '../../src/services/content/risk-types.js';
+import { detectRiskRules, markFp } from '../../src/services/content-record/risk-rules.js';
+import type { RiskMarks } from '../../src/services/content-risk/risk-types.js';
 import { INJECTION, PHRASE, ROOT, aiOf, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 let w: RiskWorld;

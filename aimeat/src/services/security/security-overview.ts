@@ -47,7 +47,7 @@
  *     origins are refused when every origin is answered (guidance audit 2026-11-09).
  *   2026-11-02 -- password_lockout.enabled: the lockout is off unless auth.sign_in_lockout turns it on.
  *   2026-11-01 -- `parties`: the outside parties, the stopped ones, the wrong keys and the reads of the
- *     last seven days, for the Security page (services/parties/admin.ts; plan doc-mvwxcas3dom3, D2.9).
+ *     last seven days, for the Security page (services/party-service/admin.ts; plan doc-mvwxcas3dom3, D2.9).
  *   2026-10-16 -- `now.test_switches`: the other test-only settings in force on a non-loopback node,
  *     critical with one sentence each (utils/test-switches.ts; QA audit D8-01).
  *   v1.3.0 -- 2026-10-13 -- `now.test_money_handler` follows the ruling
@@ -77,7 +77,7 @@ import { testMoneyHandlerActive, testMoneyHandlerOnPublicNode } from '../../util
 import { testSwitchesOnPublicNode, x402TestNetworkOnPublicNode } from '../../utils/test-switches.js';
 import { toolPermissionsNotEnforced } from '../../config/posture.js';
 import { settingsOutOfRange, type SettingOutOfRange } from '../config/out-of-range.js';
-import { partySecurityCounts } from '../parties/admin.js';
+import { partySecurityCounts } from '../party-service/admin.js';
 import { buildPostQuantumPosture, type PostQuantumPosture } from './internal/crypto-posture.js';
 
 /** The rolling window the headline counts cover. */
@@ -176,7 +176,7 @@ export interface SecurityOverview {
   /** How apps are kept apart from the sign-in of whoever opens them, and what to set when it can be better. */
   apps: AppIsolationStatus;
   /**
-   * Outside parties (services/parties/admin.ts, plan doc-mvwxcas3dom3 D2.9): how many, how many are
+   * Outside parties (services/party-service/admin.ts, plan doc-mvwxcas3dom3 D2.9): how many, how many are
    * stopped and by the operator, the wrong keys presented, and the reads of the last seven days.
    * The operator stops one with POST /v1/admin/parties/{owner}/{name}/stop.
    */

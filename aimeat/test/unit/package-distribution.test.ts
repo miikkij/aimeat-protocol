@@ -16,7 +16,7 @@ import type { Storage, PackageRecord, DistributionGroupRow, DistributionMemberRo
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { PackageEntitlement } from '../../src/services/packages/sale/package-entitlements.js';
 import { readEntitlements, grantEntitlement, revokeEntitlement, repositoryListing } from '../../src/services/packages/sale/package-entitlements.js';
-import { readGrants, writeGrant } from '../../src/services/packages/sale/package-grant-shards.js';
+import { readGrants, writeGrant } from '../../src/services/package-grants/package-grant-shards.js';
 import { mergeDistributions, reconcileAllGrants } from '../../src/services/packages/distribution/distribution-grants.js';
 import {
   createGroup, addMember, removeMember, distributePackage, stopPackage, deleteGroup, renameGroup, getGroup, listGroups,

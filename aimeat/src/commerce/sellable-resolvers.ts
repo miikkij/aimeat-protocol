@@ -24,7 +24,7 @@
  *     not run (services/feature-switch/shipped.ts; security review portion U8).
  *   2026-12-26 — A tool of an app only its owner opens is a missing one to every buyer.
  *   2026-12-25 — A paid extension call names its extension by every address its call takes, and a tool's
- *     binding is read for its app (services/component/address.ts).
+ *     binding is read for its app (services/component-address/address.ts).
  *   2026-12-25 — SellableRef states the price the buyer read (security review portion 56).
  *   2026-12-23 — The token of a paid extension call says which payment and checkout its share is from, and
  *     whether it was a test payment (security review portion 43, F-52cac75f0b).
@@ -32,11 +32,11 @@
  *     is (requireOneUnit): it was charged that many times and gave one call (security review portion 34,
  *     F-f13c246be9). The choice of a line's price in the checkout's currency is one function, priceLineIn.
  *   2026-12-16 — An app-tool line item of an app the operator hid is refused 404 APP_NOT_FOUND for
- *     another owner (services/app/purchase-gate.ts appSaleRefused), as the catalog and the shopping
+ *     another owner (services/app-access/purchase-gate.ts appSaleRefused), as the catalog and the shopping
  *     feed leave the tool out (security review portion 22, C2).
  *   2026-12-07 — An app-tool line item reads the manifest at the signed-in level on a closed node.
  *   2026-11-20 — An app-tool line item's `app` takes the app named without `.html`
- *     (services/app-tools/manifest-read.ts resolveToolManifestId).
+ *     (services/app-tools-record/manifest-read.ts resolveToolManifestId).
  *   2026-10-31 — The app-tool resolver refuses an `action_id` whose capability the seller does not own
  *     (CAPABILITY_NOT_OWNED_BY_APP) at the session's opening and at the completion re-resolve, before
  *     the collect; it refused only in fulfil, after the collect, and relied on the refund
@@ -97,10 +97,10 @@ import { readSplit } from './beneficiary-split.js';
 import { movedNoMoney } from './seller-money-mode.js';
 import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/extension-access/members-only.js';
-import { findBackingCapability, findExtension, addressSegment } from '../services/component/address.js';
-import { appNameContext } from '../services/component/app-name-context.js';
-import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
-import { appClosureOf } from '../services/app/access.js';
+import { findBackingCapability, findExtension, addressSegment } from '../services/component-address/address.js';
+import { appNameContext } from '../services/component-address/app-name-context.js';
+import { resolveToolManifestId } from '../services/app-tools-record/manifest-read.js';
+import { appClosureOf } from '../services/app-access/access.js';
 import { extensionOff } from '../services/feature-switch/shipped.js';
 
 /** Core 'pacing-pack' kind (pacing-pack.ts), re-exported so the route loader registers every core kind from one module. */
@@ -261,7 +261,7 @@ export function appToolSellableResolver(): SellableResolver {
       }
       const sellerOwner = appRef.slice(0, slash);
       // `alice/shop` names the manifest of `shop.html`, as the tool reads do
-      // (services/app-tools/manifest-read.ts); the session and the completion resolve it alike.
+      // (services/app-tools-record/manifest-read.ts); the session and the completion resolve it alike.
       const appId = await resolveToolManifestId(storage, sellerOwner, `${sellerOwner}@${config.nodeId}`, appRef.slice(slash + 1));
       const toolName = ref.tool ?? ref.offer_id ?? '';
       if (!toolName) throw new CommerceError('INVALID_ITEM', 400, 'App-tool line items need a tool name');
@@ -278,7 +278,7 @@ export function appToolSellableResolver(): SellableResolver {
 
       // An app only its owner opens is a missing one to every buyer, one whose calls the provider
       // carries included. An app the operator hid opens no new sale of its tools, as the catalog and
-      // the shopping feed leave them out (services/app/purchase-gate.ts appSaleRefused); a buyer whose
+      // the shopping feed leave them out (services/app-access/purchase-gate.ts appSaleRefused); a buyer whose
       // calls the provider carries buys nothing and goes on. Both are asked at the session's opening
       // and at the completion re-resolve, before the tools are named, and both answer what an app that
       // is not here answers.
@@ -306,7 +306,7 @@ export function appToolSellableResolver(): SellableResolver {
       // Who the app serves is decided before a session opens, so nothing is collected from somebody
       // the app would refuse. Without this a non-member paid here and the paywall let the call through
       // on the checkout's pass (services/extension-access/members-only.ts).
-      // A bare extension name in a binding means what it means in the app (services/component/app-name-context.ts).
+      // A bare extension name in a binding means what it means in the app (services/component-address/app-name-context.ts).
       const app = appNameContext({ storage, config }, `${sellerOwner}/${appId}`, null);
       if (await membersOnlyRefusalForCapability(storage, tool.action_id, buyerIdentityOf(buyerOwner, config), sellerOwner, app)) {
         throw new CommerceError('MEMBERS_ONLY', 403, MEMBERS_ONLY_MESSAGE);

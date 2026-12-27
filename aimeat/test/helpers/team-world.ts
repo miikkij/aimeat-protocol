@@ -16,7 +16,7 @@ import { agentSessionCaller, callerFromAuth, type CallerContext } from '../../sr
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { proposeToTeam } from '../../src/services/team/proposals.js';
 import { workplaceKey, WORKPLACE_SPEC } from '../../src/services/agent/ties.js';
-import { readTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord } from '../../src/services/team-record/record.js';
 import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { writeWorkspaceDraftsOp } from '../../src/services/workspace/tool-ops.js';

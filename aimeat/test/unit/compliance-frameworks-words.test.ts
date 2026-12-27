@@ -17,8 +17,8 @@ import { COMPLIANCE_DOMAINS, DOMAIN_REQUIRES } from '../../src/data/compliance-d
 import { CLASSIFICATION_PACKS } from '../../src/data/classification-packs.js';
 import { DEFAULT_LABELS } from '../../src/services/classification/defaults.js';
 import { SHIPPED_DESCRIPTIONS, shippedDescriptions } from '../../src/services/classification/internal/label-descriptions.js';
-import { aiEvidenceInLanguage, appAiSignals } from '../../src/services/compliance/app-signals.js';
-import type { DataMap } from '../../src/services/data-map/data-map-types.js';
+import { aiEvidenceInLanguage, appAiSignals } from '../../src/services/data-map-record/app-signals.js';
+import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 const LANGS = ['fi', 'es'] as const;
 

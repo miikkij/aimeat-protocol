@@ -58,7 +58,7 @@ async function route(who: string, path: string, init: RequestInit = {}): Promise
 vi.mock('../../src/services/request/injector.js', () => ({
   withInProcessFetch: (_config: unknown, auth: { forBearer: string }, run: (f: (path: string, init?: RequestInit) => Promise<Response>) => Promise<unknown>) => run((path, init) => route(auth.forBearer, path, init)),
 }));
-vi.mock('../../src/services/app/grant-author.js', () => ({
+vi.mock('../../src/services/app-access/grant-author.js', () => ({
   liveAppGrantFor: async () => ({ revoked: false, scopes: ['memory:read', 'memory:write'] }),
 }));
 
@@ -66,7 +66,7 @@ const { runModelTool } = await import('../../src/services/app-model-tools/run.js
 const { toolsFromModel } = await import('../../src/services/app-model-tools/internal/tools.js');
 const { bindingOf } = await import('../../src/services/app-model-tools/binding.js');
 const { modelCapability } = await import('../../src/services/app-model-tools/capability.js');
-const { modelBlock, parseAppModel } = await import('../../src/services/app/data-model.js');
+const { modelBlock, parseAppModel } = await import('../../src/services/app-model/data-model.js');
 
 const vote = { label: 'Vote', store: 'public', personal: false, why: 'To choose together', title: 'answer', tools: ['list', 'save'], fields: { answer: { type: 'text', label: 'Answer', required: true }, note: { type: 'text', label: 'Note' } } };
 const pageOf = (kind: Json) => `<!doctype html><script type="application/json" id="aimeat-model">${JSON.stringify({ app: 'polls', what: 'Polls of a group.', usedFor: 'To choose together.', kinds: { vote: kind } })}</script>`;

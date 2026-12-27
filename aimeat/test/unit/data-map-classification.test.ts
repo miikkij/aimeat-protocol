@@ -13,7 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { checkMap, FINDING_CODES } from '../../src/services/data-map/data-map-check.js';
-import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map-record/data-map-types.js';
 
 const AT = '2026-09-29T00:00:00.000Z';
 

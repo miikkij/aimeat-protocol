@@ -20,7 +20,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { buildUsagePage } from '../../src/services/usage/page.js';
-import { recordTelemetryUsage } from '../../src/services/usage/metering.js';
+import { recordTelemetryUsage } from '../../src/services/usage-metering/metering.js';
 import { getTodayUsage, recordAiUsage } from '../../src/services/ai/usage-record.js';
 import { getOwnerMonthlyBilling, billingToCsv } from '../../src/services/ledger/billing.js';
 

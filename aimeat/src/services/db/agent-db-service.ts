@@ -16,7 +16,7 @@
  *   v1.0.0 — 2026-07-15 — Phase 3: agent-domain whole-ops (list + owner-scope identities + home overview).
  */
 import type { AgentRecord, Storage } from '../../storage/interface.js';
-import { loadOwnerAgents, loadOwnerEcoApps, resolveOwnerIdentities } from './owner-identity.js';
+import { loadOwnerAgents, loadOwnerEcoApps, resolveOwnerIdentities } from '../owner-scope/owner-identity.js';
 
 /** Counts the profile Home stats bar + Agents card show, derived in-memory from the single agents read. */
 export interface OwnerAgentStats {

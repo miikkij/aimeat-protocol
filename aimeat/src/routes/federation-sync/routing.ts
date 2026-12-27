@@ -18,7 +18,7 @@
  *     held here and the request goes to the provider's server signed. It forwarded an unsigned request no server took
  *     (federation phase 5.3, M3).
  *   2026-11-15 — POST /v1/federation/cross-node/work refuses an input that is not a JSON object before
- *     the peer lookup and the routing fee (services/work/work-payload.ts).
+ *     the peer lookup and the routing fee (services/work-record/work-payload.ts).
  *   2026-10-29 — GET /v1/federation/resolve/:gaii asks no peer for an identity that names this node or
  *     a peer this node knows but does not list (404), and asks at most federation.resolve_max_peers
  *     peers (default 500, 0 no limit) for an identity that names no known node (secaudit2026oct26
@@ -68,7 +68,7 @@ import { requireAuth, requireRole, requireOwnerPrincipal } from '../../auth/midd
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
 import type { PeerInfo } from '../../services/federation.js';
-import { isHomePeer } from '../../services/federation/tiers.js';
+import { isHomePeer } from '../../services/federation-record/tiers.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { addOwnHop, readRouteManifest, relayHopsLeft } from '../../services/federation/relay-route.js';
@@ -77,7 +77,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { buildRelayClaim } from '../../services/federation/relay-claim.js';
 import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
 import { createWorkItem } from '../../services/work/create-work-item.js';
-import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../../services/work/work-payload.js';
+import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../../services/work-record/work-payload.js';
 import { workServerFields } from '../../services/work/work-server.js';
 import { presentWorkCost, routingFee } from '../../services/morsel/morsel.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';

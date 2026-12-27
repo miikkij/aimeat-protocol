@@ -21,8 +21,8 @@
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, F-f37e6fda39).
  */
-import { mintConfirmToken, verifyConfirmToken, stateDigest, ConfirmTokenError } from '../operator/confirm.js';
-import { AiCompletionError } from './errors.js';
+import { mintConfirmToken, verifyConfirmToken, stateDigest, ConfirmTokenError } from '../operator-record/confirm.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 
 /** Who changes a setting: the owner in person, or an agent of theirs proposing and confirming. */
 export type SettingsActor = { kind: 'owner' } | { kind: 'agent'; principal: string; confirmToken?: string };

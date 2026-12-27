@@ -10,7 +10,7 @@
  *
  *   A REQUIRED OPERATOR SERVICE'S AGENT is not narrowed here: the narrowing could drop a word the
  *   entry gave that the agent has not used yet, which is the operator's to decide
- *   (services/operator-services/required.ts). The person can still take back a `*` they added
+ *   (services/operator-services-record/required.ts). The person can still take back a `*` they added
  *   themselves through PATCH /v1/agents/:name/scopes, which keeps the entry's words.
  * @structure narrowOwnAgent(storage, config, owner, name) → NarrowOutcome
  * @usage const out = await narrowOwnAgent(storage, config, req.auth!.owner, req.params.name);
@@ -22,9 +22,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { narrowAgent, type NarrowOutcome } from '../scope/narrowing.js';
-import { requiredAgentRefusal } from '../operator-services/required.js';
+import { requiredAgentRefusal } from '../operator-services-record/required.js';
 
 /** Narrow the agent named `name` among `owner`'s own agents; NOT_FOUND when the account has none by that name. */
 export async function narrowOwnAgent(storage: Storage, config: AimeatConfig, owner: string, name: string):

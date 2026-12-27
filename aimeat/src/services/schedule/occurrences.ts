@@ -22,7 +22,7 @@
  */
 import type { ScheduledJobRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { cronRuns } from './cron-check.js';
+import { cronRuns } from '../schedule-record/cron-check.js';
 
 /** The most runs of one schedule: a year of daily runs. */
 const PER_SCHEDULE = 366;

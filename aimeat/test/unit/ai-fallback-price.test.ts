@@ -17,7 +17,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 
 import { aiUnitNode, jsonAnswer, providerNet, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { generateForOwner } from '../../src/services/ai/image.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { putOwnerAiProvider, setOwnerProviderKey } from '../../src/services/ai/provider-store.js';
 
 const encryptionKey = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20';

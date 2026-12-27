@@ -13,6 +13,8 @@
  *   v1.1.0 — 2026-09-28 — System 2 plan, V5: re-exports the op rule (op.ts) and the AiJobOp type.
  *   v1.0.0 — 2026-08-31 — Initial.
  */
+import type { AiJobService } from './service.js';
+
 export {
     AiJobError,
     type AiJobOp, type AiJobState, type AiJobRecord, type AiJobLogEntry, type AiJobChainStop, type AiJobOnDone,
@@ -21,4 +23,8 @@ export {
 export { AiJobService, setActiveAiJobService } from './service.js';
 export { buildExtensionAi, maybeExtensionAi, type ExtensionAiDeps } from './internal/ext-capability.js';
 export { AI_JOB_KEY_PREFIX, AI_JOB_LOG_PREFIX } from './internal/store.js';
-export { AI_OPS, aiOpOf, aiOpRefusal } from './op.js';
+export { AI_OPS, aiOpOf, aiOpRefusal } from '../ai-record/op.js';
+
+declare module '../node/context.js' {
+  interface NodeContext { readonly aiJobs: AiJobService | null }
+}

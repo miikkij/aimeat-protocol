@@ -90,7 +90,7 @@ import { beginSigning, finishSigning } from '../passkeys.js';
 import { notify } from '../notify.js';
 import { removeStorageFile } from '../stored-files/write.js';
 import { readerFor } from '../classification/reader.js';
-import { storedFileShownTo } from '../datapackage/source-labels.js';
+import { storedFileShownTo } from '../datapackage-record/source-labels.js';
 import { logger } from '../../utils/logger.js';
 import { UNCHANGED } from '../record-cas.js';
 import {
@@ -101,8 +101,9 @@ import { verifyRecordSignatures } from './internal/verify-signatures.js';
 import { companySigningFor, signatureRefusal, CompanySigningRefusal } from './internal/company-signing.js';
 import { emailIdentity, maskEmailSigner } from './email-party.js';
 import {
-  DocsignError, type DocsignCtx, type DocSignRecord, type PasskeyEvidence, type KeyEvidence, type WalletEvidence, type LinkEvidence,
+  type DocSignRecord, type PasskeyEvidence, type KeyEvidence, type WalletEvidence, type LinkEvidence,
 } from './internal/request-types.js';
+import { DocsignError, type DocsignCtx } from '../docsign-record/errors.js';
 import {
   NS, reqKey, hashKey, partyKey, addToIndex, removeFromIndex, readIndex, createRequestRecord, readRequest, loadRequest, changeRequest, takeOpenPlace, purgeRequest,
   identitiesOf, listKeysOf, takeBackEntries,
@@ -114,8 +115,9 @@ const MAX_PARTIES = 10;
 const INTENT_TTL_MS = 5 * 60_000;
 
 export { DocsignError, loadRequest, changeRequest };
+export type { DocsignCtx };
 export type {
-  DocsignCtx, DocSignRecord, DocSignature, PasskeyEvidence, KeyEvidence, WalletEvidence, LinkEvidence, SigningLink,
+  DocSignRecord, DocSignature, PasskeyEvidence, KeyEvidence, WalletEvidence, LinkEvidence, SigningLink,
 } from './internal/request-types.js';
 
 // ── identities ──

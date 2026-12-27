@@ -6,7 +6,7 @@
  *   decisions and the quality numbers (service.ts). One rule for the three.
  *
  *   A run and a decision are kept under the owner whoever started them. The owner in person, an app
- *   grant and an agent holding memory:read-as-owner (owner/scope-read.ts readsAsOwner) see all of them.
+ *   grant and an agent holding memory:read-as-owner (owner-scope/scope-read.ts readsAsOwner) see all of them.
  *   Any other caller sees what it asked for itself, with a count of what was left out and the note that
  *   names the permission. The runs had this rule and the decision list had not, so the results of a
  *   hidden run could be read from the list (security review portion 42, F-0124176a08).

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Whether the tools of an app the operator hid are closed to one caller. The listing, the
  *   catalogue and the manifest record answer for such an app as for one that publishes nothing
- *   (services/app/tools-manifest-reach.ts); the two invoke surfaces ask this, so they answer the same.
+ *   (services/app-rights/tools-manifest-reach.ts); the two invoke surfaces ask this, so they answer the same.
  *
  *   THE RULE. A hidden app's tool runs for the app's own account, for the operator, for a caller with a
  *   live contract or grant for that tool, and for a member of the app: what a person bought or was given
@@ -18,8 +18,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
-import { getMember } from '../app/members.js';
-import { toolsManifestHiddenFrom } from '../app/tools-manifest-reach.js';
+import { getMember } from '../app-members/members.js';
+import { toolsManifestHiddenFrom } from '../app-rights/tools-manifest-reach.js';
 import { readEntitlementForCall } from '../metered/entitlements.js';
 import type { OperatorAuth } from '../operator/override.js';
 

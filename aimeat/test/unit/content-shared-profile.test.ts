@@ -33,18 +33,18 @@ vi.mock('../../src/services/place/access.js', () => ({
   decideWorkspaceRead: async () => ({ member: true, manager: false, canRead: true,
     manRec: { value: { objectTypes: [{ namespace: 'shared.pages' }] } } }),
 }));
-vi.mock('../../src/services/workspace/write.js', () => ({
+vi.mock('../../src/services/place/find-record.js', () => ({
   findWorkspaceRecord: async (_s: unknown, key: string) => ({ key, ownerGaii: 'w@n', value: { title: 'Sivu', markdown: TEXT }, version: 3, updatedAt: '2026-11-03T00:00:00Z' }),
 }));
-vi.mock('../../src/services/workspace/content.js', () => ({ loadWorkspaceContent: vi.fn() }));
+vi.mock('../../src/services/workspace-read/content.js', () => ({ loadWorkspaceContent: vi.fn() }));
 vi.mock('../../src/services/place/namespace-access.js', () => ({ checkOrganismNamespaceAccess: async () => null }));
 vi.mock('../../src/services/classification/reader.js', () => ({
   readerFor: () => ({ show: async <T>(items: T[]) => items, useForAi: async () => undefined }),
   systemReader: () => ({ show: async <T>(items: T[]) => items, useForAi: async () => undefined }),
 }));
 vi.mock('../../src/services/event-bus.js', () => ({ emitWorkspaceChange: () => undefined, emitChange: () => undefined }));
-vi.mock('../../src/services/content/facts-store.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/content/facts-store.js')>();
+vi.mock('../../src/services/content-record/facts-store.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/content-record/facts-store.js')>();
   return {
     ...real,
     getFacts: async (_s: unknown, _o: string, id: string) => ownFacts.get(id) ?? null,
@@ -57,7 +57,7 @@ vi.mock('../../src/services/content/facts-store.js', async (orig) => {
 const TEXT = '# Sivu\n\n## Yksi\nensimmäinen osio';
 const { sharedViewFor } = await import('../../src/services/content/internal/shared-profile.js');
 const { correctSections, keepCorrections } = await import('../../src/services/content/internal/profile.js');
-const { sourceIdOf } = await import('../../src/services/content/facts-store.js');
+const { sourceIdOf } = await import('../../src/services/content-record/facts-store.js');
 
 const axes = { fakta: 0.5, konkr: 0.5, aika: 0, toim: 0, yks: 0.5, varm: 0.5 };
 const sections = [1, 2, 3].map((n) => ({ n, heading: `H${n}`, claim: `C${n}`, words: 100, genre: 'F' as const, mark: '?' as const, certainty: 0.5, topic: n === 3 ? 1 : 0, axes }));

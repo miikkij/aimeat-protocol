@@ -47,7 +47,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { AiCompletionError } from '../services/ai/completion.js';
 import { decideForOwner, decisionStats, decisionStatsFor, ruleCallerKind, DecideError } from '../services/decide/service.js';
 import { runViewerOf } from '../services/decide/viewer.js';
-import { READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
+import { READ_AS_OWNER_NOTE } from '../services/owner-scope/scope-read.js';
 import {
   listRules, getRule, putRule, deleteRule, rulesRunnableBy, useAllows,
   proposeRule, listRuleProposals, approveRuleProposal, declineRuleProposal,

@@ -62,7 +62,7 @@ import {
 } from '../../services/onboarding/funnel.js';
 import { readHomeState } from '../../services/home/state.js';
 import { mergeJourneyProfile, type ProfileField } from '../../services/situation/journey-state.js';
-import { mergePortfolioConfig } from '../../services/portfolio/config.js';
+import { mergePortfolioConfig } from '../../services/portfolio-record/config.js';
 import { allowOwnersOwnPage } from '../../services/portfolio/read-hold.js';
 import {
     portfolioWriteGaii, portfolioStandaloneUrl, writePortfolioHtml,

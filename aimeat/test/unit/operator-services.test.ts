@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import { operatorServiceProblem, MAX_OPERATOR_SERVICES } from '../../src/config/operator-services.js';
 import { decideProvision, ACCOUNT_NOTE, type ProvisionFacts } from '../../src/services/operator-services/eligibility.js';
-import { entryNow } from '../../src/services/operator-services/entries.js';
+import { entryNow } from '../../src/services/operator-services-record/entries.js';
 import { SCOPE_VOCABULARY } from '../../src/utils/scope-vocabulary.js';
 
 const entry = (over: Record<string, unknown> = {}) => ({

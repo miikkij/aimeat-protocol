@@ -45,7 +45,7 @@ import { BUILTIN_RULES } from './internal/rules-builtin.js';
 import {
   CLASSES, SEVERITIES, SEVERITY_RANK, type EvidenceLine, type Matcher, type WatchClass, type WatchEvent,
   type WatchRule, type WatchRuleSetting, type WatchSeverity,
-} from './types.js';
+} from '../usage-watch-record/types.js';
 
 /** Groups one rule keeps at once; the group not seen for the longest goes first. */
 const MAX_GROUPS = 5000;

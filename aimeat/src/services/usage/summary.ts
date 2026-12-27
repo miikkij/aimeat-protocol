@@ -37,7 +37,7 @@ import { cached, invalidateKey, TTL } from '../cache.js';
 import { readAllowance, remainingOf } from '../ai/allowance.js';
 import { allowanceShown } from '../ai/node-key-balance.js';
 import { hasOwnAiKey } from '../own-key-coverage.js';
-import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
+import { loadOwnerAgents, loadOwnerEcoApps } from '../owner-scope/owner-identity.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 
 /** How long a computed summary stays fresh. A minute of staleness is fine for a dashboard and keeps

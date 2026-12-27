@@ -106,7 +106,7 @@
  *   v1.4.1 — 2026-09-28 — install takes `config`, each part's config (services/packages/compose/package-config.ts).
  *   v1.4.0 — 2026-09-28 — install takes `mode` (managed | editable); aimeat_package_instances lists
  *     the owner's installed copies and aimeat_package_fork releases a managed one
- *     (services/packages/install/package-managed.ts).
+ *     (services/managed-install/package-managed.ts).
  *   v1.3.1 — 2026-09-26 — The caller's account name comes from localAccountName (utils/gaii.ts),
  *     which keeps a visitor from another node whole (secaudit 2026-09, F-1).
  *   v1.3.0 — 2026-09-25 — install and update go through installOrRequest / updateOrRequest: without
@@ -131,7 +131,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { installOrRequest, updateOrRequest, requestedBody } from '../services/packages/install/package-install-requests.js';
 import { listPackagesFor, getPackageFor, listInstancesFor } from '../services/packages/compose/package-read.js';
-import { forkPackageInstance, setPackageInstance } from '../services/packages/install/package-managed.js';
+import { forkPackageInstance, setPackageInstance } from '../services/managed-install/package-managed.js';
 import { refreshInstalledPackages, hasPackageSource, NO_PACKAGE_SOURCE } from '../services/packages/peer/package-upstream-refresh.js';
 import { listEntitlements, grantEntitlement, revokeEntitlement } from '../services/packages/sale/package-entitlements.js';
 import { rebindNodeGrants } from '../services/packages/sale/package-grant-keys.js';
@@ -162,9 +162,9 @@ import { setAccountPrice, saleView, salesOf, refundPurchase, purchasesOf, listFo
 import { readAccountSale } from '../services/packages/sale/package-account-entitlement.js';
 import { PACKAGE_ACCOUNT_KIND } from '../services/packages/sale/package-account-checkout.js';
 import { bundleInstallOf, installSetForOwner } from '../services/install/bundle-owner.js';
-import { ownerLanguage } from '../services/install/set-texts.js';
+import { ownerLanguage } from '../services/install-set/set-texts.js';
 import { withdrawVersion } from '../services/packages/compose/package-withdrawals.js';
-import { INSTALL_CODE_SCOPE } from '../services/packages/install/package-approvals.js';
+import { INSTALL_CODE_SCOPE } from '../services/managed-install/scope.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';

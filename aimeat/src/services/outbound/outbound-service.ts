@@ -64,7 +64,7 @@
  *     watch, with no subject, body or address (services/usage-watch/watch.ts; kind 6).
  *   2026-12-06 — An invoice's PDF travels under the name a download of it gets (finance/invoice-pdf.ts
  *     invoiceSaveName), not "lasku-<n>.pdf".
- *   2026-11-15 — sendOutbound asks the team approval gate before the send turn (services/team/action-gate.ts, T7).
+ *   2026-11-15 — sendOutbound asks the team approval gate before the send turn (services/team-record/action-gate.ts, T7).
  *   2026-11-04 — The mail service is read from nodeContext() (services/node-context.ts; codebase analysis 2026-11-03, item D-i).
  *   2026-11-04 — The send allowance is counted in the node's storage (takeMailSendOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   2026-11-04 — The node transport sends through mail-gate.ts sendMail with the account turn (codebase analysis 2026-11-03, item B3).
@@ -130,7 +130,7 @@ import { checkedTags, normalizeLinks, normalizeRelation } from './internal/conta
 import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './internal/daily-limit.js';
 import { invoiceMailed } from '../finance/invoice-service.js';
 import { FinanceError } from '../finance/errors.js';
-import { CompanyError } from '../company/company-service.js';
+import { CompanyError } from '../company-record/own-company.js';
 import { resolveCompanySender, sendAsCompany } from '../company/company-smtp.js';
 import { buildOutboundProviders } from '../connections/providers.js';
 import { requireEncryptionKey } from '../connections/credential.js';
@@ -141,7 +141,7 @@ import {
 import { resolveSendingCompany } from './company-sender-access.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { MAIL_PREFIX } from '../local-identity.js';
+import { MAIL_PREFIX } from '../account-name/local-identity.js';
 import { getStream } from '../signals/signal-service.js';
 import { SUBJECT_CODE_PARAM, normalSubject, subjectCode } from '../signals/subject-code.js';
 import { renderCampaignEmail, listUnsubscribeHeaders } from './internal/campaign-email.js';
@@ -149,11 +149,11 @@ import { safeHttpsUrl } from './internal/campaign-markup.js';
 import { loadSenderIdentity } from './sender-identity.js';
 import { resolveTheme, isThemeId, themeKey } from './email-theme.js';
 import { disclosureHeaders, isDeclared, type AiDisclosure } from './ai-disclosure.js';
-import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import { mailHeld, mailRefusalStatus, takeMailSendOnNode } from '../account/limits.js';
 import { sendMail } from '../mail-gate.js';
-import { teamAgentGate } from '../team/action-gate.js';
+import { teamAgentGate } from '../team-record/action-gate.js';
 import { watchSignal } from '../usage-watch/watch.js';
 
 export { OutboundError, sendFailedError, type SendAttemptDetails } from './outbound-error.js';
@@ -559,7 +559,7 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
   // The account's send allowance, here rather than on a route, so POST /v1/outbound/send, the MCP
   // tool aimeat_mail_send and a contact message draw on one count for the owner and all their agents
   // (services/account/limits.ts; secaudit 2026-10, C5). Asked before anything is written.
-  // A mail sent by an agent that works for a team waits for a lead first (services/team/action-gate.ts,
+  // A mail sent by an agent that works for a team waits for a lead first (services/team-record/action-gate.ts,
   // T7): the principal decides, so a person's own send is never held, and a held one takes no turn.
   if (input.principal) {
     const teamHeld = await teamAgentGate({ storage, config }, input.principal, 'send',

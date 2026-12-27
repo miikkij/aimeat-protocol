@@ -9,6 +9,7 @@
  *   SkillAccessor · SkillAccessError
  * @usage import { type SkillSummary, SkillAccessError } from '../skills.js';   // through the re-export
  * @version-history
+ *   2026-12-27 — SkillAccessError moved to skill-record/errors.ts (folder boundaries).
  *   2026-12-26 — A skill's versions carry the level each is read at, and the answer of a level change
  *     names them (version-levels.ts; security review portion 62).
  *   2026-11-21 — SkillSummary.ownerScopeIssues: where a bound skill writes the app's keys without
@@ -173,9 +174,3 @@ export function skillFeatureOff(config: object, metadata: Record<string, unknown
   return (config as Record<string, unknown>)[key] === false;
 }
 
-export class SkillAccessError extends Error {
-  constructor(public readonly code: 'CHANGED' | 'NOT_FOUND' | 'FILE_NOT_FOUND' | 'FORBIDDEN' | 'BAD_REF' | 'BAD_VISIBILITY' | 'NOT_ORGANISM_MEMBER' | 'FEATURE_OFF', message: string) {
-    super(message);
-    this.name = 'SkillAccessError';
-  }
-}

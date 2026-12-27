@@ -96,7 +96,7 @@ copy(
   'dist/src/storage/providers/postgres-kysely/migrations',
   { recursive: true },
 );
-// The model catalogue's seed (src/services/ai/catalog/store.ts reads it beside its compiled module):
+// The model catalogue's seed (src/services/ai-catalog/store.ts reads it beside its compiled module):
 // a fresh node, and one without network, prices and lists models from it.
 copy('src/data/ai-catalog', 'dist/src/data/ai-catalog', { recursive: true });
 

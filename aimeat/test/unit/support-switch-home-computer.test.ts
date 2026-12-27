@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A person's home computer (tier `home`) never answers this node's support@operators.
  *   PUT /v1/federation/peers/:nodeId refuses `support_upstream: true` for one (409 HOME_COMPUTER); the
- *   route and the MCP tool that change only the support setting (services/federation/support-switch.ts)
+ *   route and the MCP tool that change only the support setting (services/federation-admin/support-switch.ts)
  *   give the same answer.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/support-switch-home-computer.test.ts
  * @version-history
@@ -20,13 +20,13 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 import { registerPeersRoutes } from '../../src/routes/federation-peer/peers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { resolveSupportRoute } from '../../src/services/message/alias.js';
+import { resolveSupportRoute } from '../../src/services/message-record/support-route.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT, generateSessionId } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const HOME = 'aimeat-bob-home';

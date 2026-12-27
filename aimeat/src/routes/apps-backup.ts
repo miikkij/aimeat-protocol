@@ -48,11 +48,11 @@ import { resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { ZipSecurityError } from '../services/compression/safe-zip.js';
 import { recordSecurityIncident } from '../services/security-incident.js';
-import { exportAppsBackup, exportAppsBackupToStorage } from '../services/apps-backup-export.js';
+import { exportAppsBackup, exportAppsBackupToStorage } from '../services/apps-backup/export.js';
 import {
   parseAppsBackup, inspectAppsBackup, restoreAppsBackup,
   type AppSelection, type ExtSelection,
-} from '../services/apps-backup-import.js';
+} from '../services/apps-backup/import.js';
 import { dropExpired, holdArchive, oneAtATime, type HeldArchive } from '../services/app/backup-held.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { randomBytes } from 'node:crypto';

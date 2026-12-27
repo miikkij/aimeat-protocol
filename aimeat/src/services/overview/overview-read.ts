@@ -14,7 +14,7 @@
  *   - the apps that show an agent's work, and the workspace its work goes to: services/agent/ties.ts;
  *   - the owner's apps and their use: the app listing and the usage cut `call.app`;
  *   - where an app keeps its data: its data map and the workspaces its install recorded
- *     (services/data-map/app-places.ts appPlaces);
+ *     (services/data-map-record/app-places.ts appPlaces);
  *   - the organisms and workspaces the owner belongs to: services/agent/ties.ts readTieChoices;
  *   - writes per workspace and by which agent: storage.listKeyActivity;
  *   - offerings: the app tool manifests, the agent offers and the EXCHANGE listings.
@@ -30,7 +30,7 @@
  *
  *   NOT YET COUNTED: how much an agent used each app. The usage roll-up has no cut keyed by agent
  *   and app together, and such a cut would also hold people's app visits, which the visit retention
- *   rule (services/usage/visit-retention.ts) has to decide first. The line from an agent to an app is
+ *   rule (services/app/visit-retention.ts) has to decide first. The line from an agent to an app is
  *   the tie the app's data map states, with weight 0, and `partial` says so.
  * @structure readOverview · trimOverview · OverviewCaller · overviewCallerOf
  * @usage const view = await readOverview({ config, storage }, caller, '7d');
@@ -38,7 +38,7 @@
  *   2026-12-26 — The answer follows the principal that asks: no organism that does not admit it, and no
  *     write counts of a workspace it may not read; overviewCallerOf for both surfaces (security review,
  *     F-6a098e3305 and F-2a3bcb0c06).
- *   2026-12-22 — An app's places come from services/data-map/app-places.ts, so a workspace an install
+ *   2026-12-22 — An app's places come from services/data-map-record/app-places.ts, so a workspace an install
  *     recorded counts as one too.
  *   v1.2.0 — 2026-12-17 — An app's last_at is when its newest day's count was written, never later than now; the day's end read as an open in the future.
  *   v1.1.0 — 2026-12-16 — An offering names the other servers its calls came from (`from_servers`, federation phase A.4).
@@ -53,10 +53,10 @@ import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
 import { listConnectors, wantedInstalls } from '../connector/registry.js';
 import { readAgentTies, readTieChoices } from '../agent/ties.js';
-import { resolveAppUrls } from '../app/urls.js';
+import { resolveAppUrls } from '../app-address/urls.js';
 import { logger } from '../../utils/logger.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { agentPageHref } from '../home/agents.js';
 import {
   RANGE_HOURS, QUIET_DAYS,
@@ -66,7 +66,7 @@ import {
   dayOf, usageByActor, appUse, providerUse, workspaceActivity, organismsOf, dropUnreadable, ownOfferings, type ActivityReader,
 } from './internal/overview-sources.js';
 import type { CallerContext } from '../caller-context.js';
-import { appPlaces } from '../data-map/app-places.js';
+import { appPlaces } from '../data-map-record/app-places.js';
 import { usesFromIn } from '../federation/member-act/use-from.js';
 
 /** Who reads the overview: always an owner's account, the principal that asks, and whether workspace names may be shown. */

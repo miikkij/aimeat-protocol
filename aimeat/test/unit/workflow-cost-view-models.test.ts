@@ -26,7 +26,7 @@ import { workflowUnit, aiStep } from '../helpers/workflow-engine-unit.js';
 import { costGuardAtSave } from '../../src/services/workflow/internal/cost-save.js';
 import { costViewOf, priceOfCall, ANSWER_TOKENS, NO_PRICE_NOTE, type CostView } from '../../src/services/workflow/internal/cost-estimate.js';
 import { paidSteps, structureOf } from '../../src/services/workflow/internal/cost-paid.js';
-import { writeCatalog } from '../../src/services/ai/catalog/store.js';
+import { writeCatalog } from '../../src/services/ai-catalog/store.js';
 import type { WorkflowDefInput, WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 
 const ROUNDS = 30;

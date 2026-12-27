@@ -32,7 +32,7 @@
  *   2026-12-25 — A call that finds the node's run slots all taken waits its turn, at most ten seconds,
  *     and is refused 503 only then (run-slots.ts requestExtensionRunSlot; Jouni, 2026-12-25).
  *   2026-12-25 — A plain extension name called from a published app is read for the app's owner, with the
- *     caller as its visitor; it was read for the caller alone (component/app-name-context.ts).
+ *     caller as its visitor; it was read for the caller alone (component-address/app-name-context.ts).
  *   2026-12-26 — ctx.person for an extension whose manifest declares `person_data` (person-data.ts).
  *   2026-12-25 — ctx.files.read of a file that is not public asks storage:read, and ctx.datapackage.publish
  *     and fail ask storage:write and memory:write, of the calling app, agent or ecosystem app, as the
@@ -88,7 +88,7 @@
  *     `.html` gates the app's roster (services/extension-access/members-only.ts).
  *   2026-11-15 — ctx.files.write of an agent caller without storage:write is refused with the
  *     permission ask (services/permission-ask.ts), as POST /v1/storage refuses it (E2E audit M253).
- *   2026-11-09 — ctx.changed for the caller's run (services/extension-live/changed.ts).
+ *   2026-11-09 — ctx.changed for the caller's run (services/extension/live-changed.ts).
  *   2026-11-08 — One label trail per run, shared by ctx.workspace, ctx.files and ctx.datapackage, so a
  *     package the run publishes keeps the labels of what it read (secaudit2026nov08b round 15).
  *   2026-11-08 — A named refusal answers EXTENSION_REFUSED with the script's code as `reason`, never
@@ -140,15 +140,15 @@ import { emitChange } from '../event-bus.js';
 import { makeExtensionFiles } from './internal/files.js';
 import { makeExtensionDataPackage, callerPackageReader } from '../datapackage/ext-capability.js';
 import { makeLabelTrail } from '../datapackage/label-trail.js';
-import { invokingActor } from '../publish-actors.js';
+import { invokingActor } from '../publish-requests/actors.js';
 import { logger } from '../../utils/logger.js';
 import { redactCredentialText } from '../../utils/redact-credentials.js';
-import { getMember, accountOf } from '../app/members.js';
+import { getMember, accountOf } from '../app-members/members.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { resolveGatedAppRef } from '../extension-access/members-only.js';
 import { buildExtensionCtx, buildExtensionWallet, buildExtensionNotify, buildExtensionEmail, unavailableEmail, sandboxLimits } from './internal/ctx.js';
-import { buildExtensionChanged } from '../extension-live/changed.js';
-import { capabilitiesOfRecord } from './capability-declaration.js';
+import { buildExtensionChanged } from './live-changed.js';
+import { capabilitiesOfRecord } from '../extension-record/capability-declaration.js';
 import { attachExtensionWorkspace, workspaceRefusalFor, type ExtensionWorkspaceCapability } from './internal/workspace.js';
 import { maybeExtensionAi } from '../ai-jobs/index.js';
 import { nodeContext } from '../node/context.js';
@@ -157,15 +157,15 @@ import { takeDesignations } from '../../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../telemetry/call-timing.js';
 import { countCapabilityCall } from '../capabilities/record.js';
 import { getEncryptionKey } from '../encryption.js';
-import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from './secrets.js';
-import { resolveExtensionForCall } from '../component/versions.js';
+import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from '../extension-record/secrets.js';
+import { resolveExtensionForCall } from '../component-address/versions.js';
 import { readAdult, NOT_VERIFIED } from '../account-facts/adult-assurance.js';
 import { activeSubscriptions } from '../../commerce/subscriptions.js';
-import { requestExtensionRunSlot, occupyExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from './run-slots.js';
+import { requestExtensionRunSlot, occupyExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from '../extension-record/run-slots.js';
 import { scriptRefusal, EXTENSION_REFUSED } from '../extension-access/script-refusal.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { permissionAskText } from '../permission-ask.js';
-import { isPersonDecision, waitsForPerson, personDecidesText, PERSON_DECIDES } from './decision-mark.js';
+import { isPersonDecision, waitsForPerson, personDecidesText, PERSON_DECIDES } from '../extension-record/decision-mark.js';
 import { askPersonToDecide } from './internal/person-decision.js';
 import { wherePersonDecides } from './internal/decision-where.js';
 import { purchasesForCall } from '../../commerce/product-sale.js';
@@ -174,7 +174,7 @@ import { appFilesWriteAsk } from './files-write-keep.js';
 import { callerScopeAsks, callsOwnCode } from './internal/caller-scope-ask.js';
 import { attachExtensionPerson } from './internal/person-data.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
-import { appNameContext, appOfGrant } from '../component/app-name-context.js';
+import { appNameContext, appOfGrant } from '../component-address/app-name-context.js';
 import { extensionOff } from '../feature-switch/shipped.js';
 
 /**
@@ -245,7 +245,7 @@ export interface ExtensionInvokeArgs {
   actionId: string;
   /**
    * The published app the request's page is, `owner/file.html`, from its Origin or Referer
-   * (services/component/app-name-context.ts). It only says whose name a plain `extRef` is, and only when
+   * (services/component-address/app-name-context.ts). It only says whose name a plain `extRef` is, and only when
    * the session names no app of its own; nothing is allowed because of it.
    */
   fromApp?: string | null;
@@ -260,7 +260,7 @@ export interface ExtensionInvokeArgs {
    *  with none makes ctx.email answer false and log why. */
   emailService?: EmailService;
   /**
-   * Whose share of the node's run slots this run takes (services/extension/run-slots.ts): the
+   * Whose share of the node's run slots this run takes (services/extension-record/run-slots.ts): the
    * caller's account by default, `visitor:<address>` for a visitor. 'inherited' for a run started
    * inside another run (ctx.buy's seller action), which runs within the slot its buyer holds.
    */
@@ -346,7 +346,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   const party = caller.kind === 'party' ? args.party ?? null : null;
   if (caller.kind === 'party' && (!party || instanceId)) return PARTY_NOT_FOR_EXTENSION;
   // A plain name is read for the caller, or for the app whose code wrote it, with the caller as its
-  // visitor (services/component/address.ts). A party has no extensions of its own and signed in to one app.
+  // visitor (services/component-address/address.ts). A party has no extensions of its own and signed in to one app.
   const callingApp = await callingAppOf(storage, caller, args.admission);
   const writtenIn = party ? party.appId : callingApp ?? args.fromApp ?? null;
   const account = party || caller.kind === 'anonymous' ? null : caller.owner;
@@ -444,7 +444,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     return { kind: 'refused', status: 404, code: 'NOT_FOUND', message: `Action "${actionId}" not found in extension "${extName}"` };
   }
   // The definition a caller checked before it asked for this run (a person's approved decision,
-  // publish-requests/internal/apply-extension-decision.ts): the run uses this very record, so a definition
+  // publish-decisions/internal/apply-extension-decision.ts): the run uses this very record, so a definition
   // that no longer passes the check runs nothing.
   if (args.expectAction && !args.expectAction(action)) {
     return { kind: 'refused', status: 409, code: 'ACTION_CHANGED', message: `Action "${actionId}" of extension "${extName}" changed after it was checked; nothing ran.` };
@@ -558,7 +558,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
       logPrefix: instanceId ? `[ext:${ext.name}:${instanceId}]` : `[ext:${ext.name}]`,
       wallet: buildExtensionWallet({ config, storage, callerGaii: caller.gaii, extName: ext.name, ...(instanceId ? { trackingScope: instanceId } : {}) }),
       // A public file or package asks the node's publish gate about the caller, as the upload and
-      // data package routes do (services/publish-actors.ts; secaudit 2026-10, v68 and v69).
+      // data package routes do (services/publish-requests/actors.ts; secaudit 2026-10, v68 and v69).
       files: makeExtensionFiles({ config, storage, callerGaii: caller.gaii, callerOwner: caller.owner, callerRoles: [...caller.roles], callerScopes: [...caller.scopes], extName: ext.name,
         publishers: [invokingActor(storage, config.nodeId, account)], trail,
         // A file write asks storage:write, as POST /v1/storage does. An agent without it is refused

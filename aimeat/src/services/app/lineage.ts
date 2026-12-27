@@ -11,7 +11,7 @@
  *   nodes/edges shape so a client can render it as a tree/Mermaid diagram.
  *
  *   WHO READS THEM. The forks list and the lineage answer only a caller the app's own read admits
- *   (services/app/stranger-gate.ts appReadRefusal): an app the operator hid answers as a missing one, an
+ *   (services/app-rights/stranger-gate.ts appReadRefusal): an app the operator hid answers as a missing one, an
  *   app that needs a sign-in answers 401 or 403. GET .../forks, GET .../lineage and the MCP action
  *   lineage call appForksView and appLineageView, so the two surfaces answer alike.
  *
@@ -44,8 +44,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import type { AppReader } from './read-gate.js';
-import { appReadRefusal } from './stranger-gate.js';
+import type { AppReader } from '../app-access/read-gate.js';
+import { appReadRefusal } from '../app-rights/stranger-gate.js';
 
 export type AppStatus = 'public' | 'parked' | 'hidden' | 'deleted';
 

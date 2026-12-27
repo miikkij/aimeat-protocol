@@ -25,7 +25,7 @@
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { crewKeysFor, readCrewState, publishCrewDef } from './def-store.js';
-import { unwrapEnvelope } from './def-envelope.js';
+import { unwrapEnvelope } from '../crews-record/def-envelope.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
 

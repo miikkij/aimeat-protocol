@@ -44,8 +44,8 @@ import { sendMail, type MailOutcome } from '../mail-gate.js';
 import { nodeContext } from '../node/context.js';
 import { notifWords, recipientLocale } from '../notifications/recipient-words.js';
 import { notify } from '../notify.js';
-import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
-import { isErasureReservation } from './erasure-reservation.js';
+import { operatorActor, recordOperatorAction } from '../operator-record/access-audit.js';
+import { isErasureReservation } from '../account/erasure-reservation.js';
 
 /** The parts of a profile an operator can clear, by the names GET /v1/ghii/:ghii gives them. */
 export const PROFILE_PARTS = ['display_name', 'bio', 'avatar'] as const;

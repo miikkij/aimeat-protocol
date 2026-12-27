@@ -5637,7 +5637,7 @@ components:
       type: object
       description: >-
         An envelope one member of a network sends another through the hub (federation phase 5.1,
-        services/federation/network/internal/relay-envelope.ts). The outside is readable to the hub; `box` is
+        services/federation/network/relay-envelope.ts). The outside is readable to the hub; `box` is
         sealed for the receiving node (X25519 and ML-KEM-768, AES-256-GCM, its associated data naming
         the envelope's id, type, sender, receiver and network). `signature` is the sender node's Ed25519
         signature over the envelope's fields in a fixed order. An envelope for a member of the partner
@@ -7475,7 +7475,7 @@ components:
     ContentRisk:
       type: object
       description: >
-        The content risk marks beside an item an AI reads (src/services/content/risk-types.ts
+        The content risk marks beside an item an AI reads (src/services/content-risk/risk-types.ts
         ContentRisk), in the `content_risk` field of every read answer that returns content to an AI:
         GET /v1/memory/{key}, GET /v1/memory/search, the workspace read, row reads, GET
         /v1/storage/{key}?mode=inline, the comment, board, direct message and agent message reads, the
@@ -7609,7 +7609,7 @@ components:
     ContentFacts:
       type: object
       description: >
-        What the content class pipeline keeps about one item (src/services/content/types.ts). The
+        What the content class pipeline keeps about one item (src/services/content-record/types.ts). The
         technical facts need no model; description, classes and entities are there only when the
         owner turned those steps on.
       required: [source, sourceId, technical, stages, readFrom, updatedAt]
@@ -8949,7 +8949,7 @@ components:
     DataProductDefinitionInput:
       type: object
       description: >
-        A data product definition (services/dataproduct/definition.ts): how to build a data package
+        A data product definition (services/dataproduct-record/definition.ts): how to build a data package
         version from material. The name is the path parameter and the package name.
       properties:
         title: { type: string, maxLength: 500 }
@@ -29298,7 +29298,7 @@ paths:
             schema:
               type: object
               properties:
-                capability: { type: string, enum: [text, vision, files, image, speech, transcription, embed], description: 'An AiCapability (services/ai/types.ts); speech and embed make one small call each.' }
+                capability: { type: string, enum: [text, vision, files, image, speech, transcription, embed], description: 'An AiCapability (services/ai-record/types.ts); speech and embed make one small call each.' }
                 accept_cost: { type: boolean }
       responses:
         '200':
@@ -62545,7 +62545,7 @@ paths:
         lock the organism holds on a workspace its owner manages when it holds
         `organism:write`; the lock keeps its holder (services/schema-lock/write.ts). Without
         the permission: 403 SCOPE_DENIED, which names it. Within these limits
-        (services/schema-lock-rule.ts):
+        (services/schema-lock/rule.ts):
           - a pattern that starts with a wildcard, or a trailing-star pattern that
             is not a `name:*` key family, reaches every key, the ones the node keeps in
             an account included: operator only

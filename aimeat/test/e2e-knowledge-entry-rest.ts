@@ -9,7 +9,7 @@
  *   it. POST /v1/knowledge/:id/entries now calls the same service. And a knowledge package manifest
  *   written with POST /v1/memory, the bulk write or a PATCH was stored whatever it held, and the
  *   knowledge list showed it as a package; it is now checked against the import's schema
- *   (services/knowledge/manifest-write.ts).
+ *   (services/knowledge-record/manifest-write.ts).
  *
  *   1. Happy path: an agent creates a package, adds an entry over REST; the manifest indexes it and
  *      the package read shows it.

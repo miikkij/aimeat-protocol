@@ -51,7 +51,7 @@ const WORDS: Record<Locale, Words> = {
  * resubmits the same URL as a plain GET, every non-code query param preserved as hidden inputs.
  * Minimal inline style (the global CSP allows 'unsafe-inline' styles). In en, fi or es by
  * Accept-Language; `wrongCode` distinguishes a bad code from a missing one, and `'too-many'` says the
- * caller sent too many wrong codes and must wait (services/app/access-code.ts).
+ * caller sent too many wrong codes and must wait (services/app-access/access-code.ts).
  *
  * The code is typed hidden, and an eye inside the field shows and hides it (Jouni, 2026-09-26),
  * the same control the old App Catalog used for the code. The eye needs

@@ -15,7 +15,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MemoryRecord, PendingApprovalRecord, AgentTaskRecord } from '../../src/storage/interface.js';
-import { recordTaskEvent } from '../../src/services/agent/task-write.js';
+import { recordTaskEvent } from '../../src/services/task/task-write.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { readerFor, readerForAgent } from '../../src/services/classification/reader.js';
 import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
@@ -27,7 +27,7 @@ import { librarianSearch } from '../../src/services/discovery/librarian.js';
 import { describeApprovals } from '../../src/services/organism/operations/approval-context.js';
 import { buildOrganismOverview, buildWorkspaceOverview } from '../../src/services/structure/overview.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
-import { TEAM_RECORD_TYPE, writeTeamRecord } from '../../src/services/team/record.js';
+import { TEAM_RECORD_TYPE, writeTeamRecord } from '../../src/services/team-record/record.js';
 import { shareTeamDecision } from '../../src/services/team/share-decision.js';
 import { teamStatusFor } from '../../src/services/team/status.js';
 import { teamWaitingFor } from '../../src/services/team/waiting.js';
@@ -352,7 +352,7 @@ describe('a team', () => {
     expect(await prompt({ ai: 'dave' })).toContain(TITLE);
   });
   it('the team\'s context is held as any document is', async () => {
-    const { teamContextKey } = await import('../../src/services/team/record.js');
+    const { teamContextKey } = await import('../../src/services/team-record/record.js');
     await w.put(ghii('bob'), teamContextKey(ORG, 'ws-s'), { summary: TITLE, core: INJECTION });
     const context = async (who: Who) => (await teamStatusFor(w.storage, w.config, readerOf(who), nameOf(who), 'en', ORG))![0]!.context;
     expect(await context(CAROL_AI)).toMatchObject({ summary: '', core: '', held: true });

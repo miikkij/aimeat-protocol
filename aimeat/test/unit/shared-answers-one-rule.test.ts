@@ -25,7 +25,7 @@ import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
 import { putMcpGrant, resolveMcpAccess, type McpGrant } from '../../src/services/mcp-client/grants.js';
 import { callAuthority } from '../../src/auth/effective-scopes.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { listPublishRequestsFor, readPublishRequestFor } from '../../src/services/publish-requests/decide.js';
+import { listPublishRequestsFor, readPublishRequestFor } from '../../src/services/publish-decisions/decide.js';
 import { putRequest, readPublishRequest } from '../../src/services/publish-requests/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { isKeyShared, validateSharePattern } from '../../src/services/sharing-groups/group-shares.js';

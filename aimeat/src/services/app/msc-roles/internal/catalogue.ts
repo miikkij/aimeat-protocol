@@ -17,8 +17,8 @@ import type { AimeatConfig } from '../../../../config.js';
 import type { Storage } from '../../../../storage/interface.js';
 import { safeFetch } from '../../../../utils/url-validator.js';
 import { readTextCapped } from '../../../../utils/read-capped.js';
-import { centralOf } from './central.js';
-import type { MscServiceLink } from '../records.js';
+import { centralOf } from '../../../app-msc-roles/central.js';
+import type { MscServiceLink } from '../../../app-record/msc-roles-records.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

@@ -24,8 +24,8 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, AgentTaskRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { completeTask, failTask, declineTask } from '../../src/services/agent/task-fanout.js';
-import { applyProposedPlan, recordTaskEvent, setTodoStatus } from '../../src/services/agent/task-write.js';
+import { completeTask, failTask, declineTask } from '../../src/services/task/task-fanout.js';
+import { applyProposedPlan, recordTaskEvent, setTodoStatus } from '../../src/services/task/task-write.js';
 import { detectStalledTasks } from '../../src/services/task/stall-detector.js';
 import { startWaitingTask } from '../../src/services/task/start-op.js';
 import { releaseWaitingTasks } from '../../src/services/agent/stop.js';

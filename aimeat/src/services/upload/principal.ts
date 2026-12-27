@@ -150,7 +150,7 @@ export async function uploadPrincipalRefusal(
     const words = space ? SPACE_WORDS : UPLOAD_WORDS[verified.utype];
     if (verified.actorIsAgent && words && !(await agentHoldsWordNow(storage, actor, words))) return wordGone(words);
     // The PUT carries no bearer, so the request is told which app asked for the URL: what the app may
-    // state about the bytes is asked of its grant as it is now (services/ai/provenance-rights.ts).
+    // state about the bytes is asked of its grant as it is now (services/ai-provenance/provenance-rights.ts).
     const grant = verified.credential?.app_grant ? await storage.getAppGrant(verified.credential.app_grant) : null;
     if (grant) noteAppGrant({ owner: grant.owner, scopes: grant.scopes, app: grant.app });
     return null;

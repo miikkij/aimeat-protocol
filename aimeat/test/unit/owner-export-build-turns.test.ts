@@ -20,8 +20,8 @@ import yauzl from 'yauzl';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig } from '../../src/config.js';
 import { buildExport } from '../../src/services/owner-export/build.js';
-import { ensureExportFolder, exportFolderPath } from '../../src/services/owner-export/folders.js';
-import type { ExportJob } from '../../src/services/owner-export/job-store.js';
+import { ensureExportFolder, exportFolderPath } from '../../src/services/export-files/folders.js';
+import type { ExportJob } from '../../src/services/export-files/job-store.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 
 const SQLITE_PATH = `./test/.owner-export-build-turns-${process.pid}.db`;

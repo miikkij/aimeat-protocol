@@ -29,7 +29,7 @@
  *   app.use(adminUsageRouter(config, storage));
  * @version-history
  *   v1.6.2 — 2026-12-22 — /house: a call an agent reports is under `own`, never under `node`
- *     (services/usage/key-scope.ts; security review portion 31).
+ *     (services/usage-read/key-scope.ts; security review portion 31).
  *   v1.7.0 — 2026-12-23 — The audit row of /calls names the person behind ?actor=, a summary of one person
  *     writes the same row, and the archive prune and the rollup rebuild write who ran them (security
  *     review portion 45, F-1639105c76, F-6e1a27491e).
@@ -37,7 +37,7 @@
  *   v1.6.0 — 2026-12-06 — GET /v1/admin/usage/calls takes ?days=, reads its rows through
  *     services/usage/calls-read.ts, and with surface=mcp-remote answers the gateway's view as
  *     `gateway`, made of the same one read (it replaces GET /v1/mcp-servers/node/calls).
- *   v1.5.0 — 2026-11-14 — The summary route's argument handling moved to services/usage/usage-summary.ts,
+ *   v1.5.0 — 2026-11-14 — The summary route's argument handling moved to services/value/usage-summary.ts,
  *     unchanged, so aimeat_admin_usage reads the same reports with the same validation.
  *   v1.4.1 — 2026-11-01 — free_fallback_model is null in eu-only (ai.region_mode), where the free router does not run.
  *   v1.4.0 — 2026-10-25 — The hot window and the hour-rollup window come from the config
@@ -59,10 +59,10 @@ import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import {
   NODE_REPORTS, OWNER_REPORTS, usageComputedThrough, dayNDaysAgo,
 } from '../../services/usage/usage-read.js';
-import { readUsageSummary } from '../../services/usage/usage-summary.js';
+import { readUsageSummary } from '../../services/value/usage-summary.js';
 import { rebuildUsageRollup } from '../../services/usage/rollup-engine.js';
 import { readUsageCalls, recordOperatorCallsRead } from '../../services/usage/calls-read.js';
-import { resolveOwnerAppRef } from '../../services/app/app-ref.js';
+import { resolveOwnerAppRef } from '../../services/app-record/app-ref.js';
 import { nodeGatewayView, type NodeGatewayView } from '../../services/mcp-client/gateway-view.js';
 import { buildUsagePage } from '../../services/usage/page.js';
 import { chatUsesSharedKey } from '../../services/goose/env.js';
@@ -85,7 +85,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
   router.get('/v1/admin/usage/summary',
     requireAuth(), requireOperator(storage),
     async (req: Request, res: Response) => {
-      // The argument handling is services/usage/usage-summary.ts, which aimeat_admin_usage calls too.
+      // The argument handling is services/value/usage-summary.ts, which aimeat_admin_usage calls too.
       const q = (name: string) => typeof req.query[name] === 'string' ? req.query[name] as string : undefined;
       const result = await readUsageSummary(storage, config.nodeId, resolveIdentity(req.auth!, config.nodeId), {
         report: q('report'), owner: q('owner'), from: q('from'), to: q('to'),
@@ -122,7 +122,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
         ownerGhii,
         actorGaii: typeof req.query.actor === 'string' ? req.query.actor : undefined,
         surface: typeof req.query.surface === 'string' ? req.query.surface as UsageSurface : undefined,
-        // The rows carry the stored `owner/filename`; `alice/shop` finds `alice/shop.html` (services/app/app-ref.ts).
+        // The rows carry the stored `owner/filename`; `alice/shop` finds `alice/shop.html` (services/app-record/app-ref.ts).
         appId: typeof req.query.app_id === 'string' ? await resolveOwnerAppRef(storage, req.query.app_id) : undefined,
         outcome: typeof req.query.outcome === 'string' ? req.query.outcome as UsageOutcome : undefined,
         from: typeof req.query.from === 'string' ? req.query.from : undefined,
@@ -208,7 +208,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
   //
   // The split is `apiKeyScope`, the same field the monthly billing rollup splits on: `own` is the
   // person's own OpenRouter account and costs the operator nothing, `node` is the house key. A call an
-  // agent reports is never under `node`, whatever its report says (services/usage/key-scope.ts). The
+  // agent reports is never under `node`, whatever its report says (services/usage-read/key-scope.ts). The
   // chat agent is reported beside them and deliberately NOT summed with them: it is a `goose acp`
   // child with one process-wide provider key, so its turns never pass prepareAiCall, never land in
   // the ledger, and are invisible to every figure on this page. Stating that plainly here is the

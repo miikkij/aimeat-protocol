@@ -21,9 +21,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { buildCatalog, type BuiltCatalog } from '../../src/services/ai/catalog/refresh.js';
-import { writeCatalog } from '../../src/services/ai/catalog/store.js';
-import { callCost } from '../../src/services/ai/catalog/price.js';
-import type { CatalogModel } from '../../src/services/ai/catalog/types.js';
+import { writeCatalog } from '../../src/services/ai-catalog/store.js';
+import { callCost } from '../../src/services/ai-catalog/price.js';
+import type { CatalogModel } from '../../src/services/ai-catalog/types.js';
 
 type Json = Record<string, unknown>;
 type SourceKey = 'modelsDev' | 'openRouter' | 'liteLlm';

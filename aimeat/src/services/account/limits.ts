@@ -9,7 +9,7 @@
  *   send, an emailed invitation and an AI call each had a path limiter, and the MCP tools that do the
  *   same work never pass the path, so an agent sent without one. The path limiter also counts per
  *   principal, so an owner with N agents had N allowances. Counted here, per owner GHII, an owner and
- *   every agent and app acting for them share one allowance. The pattern is services/message/send-limit.ts.
+ *   every agent and app acting for them share one allowance. The pattern is services/message-record/send-limit.ts.
  *
  *   WHAT IS NOT COUNTED. Work the node does itself (an install set inviting the people it names)
  *   passes `exempt`; the caller says why.
@@ -30,7 +30,7 @@
  *   storage registered both count in one place. The services call the `OnNode` forms, so N processes of
  *   one node allow each limit once, not N times (codebase analysis 2026-11-03, high-availability
  *   report section 2d).
- *   A BLOCK OF MAIL SENDING. The usage watch can block an account's mail (usage-watch/steps-enforce.ts
+ *   A BLOCK OF MAIL SENDING. The usage watch can block an account's mail (usage-watch-record/steps-enforce.ts
  *   mailHold). A mail turn and an emailed-invitation turn are refused with ACTION_BLOCKED while it
  *   holds, before anything is counted, so every sender that takes a turn is held by the same block.
  * @structure MailHeldRefusal · MailTurn · mailRefusalStatus · AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
@@ -64,10 +64,10 @@
 import type { RateLimitTier } from '../../config-types.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { rateTakeOf, type RateTake } from '../rate-buckets.js';
-import { AiCompletionError } from '../ai/errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { USAGE_LIMIT_DEFAULTS, usageLimit } from '../../config/usage-limits.js';
-import { holdMessage, mailHold } from '../usage-watch/steps-enforce.js';
+import { holdMessage, mailHold } from '../usage-watch-record/steps-enforce.js';
 
 /** The answer when the account has used its allowance for this window. */
 export interface AccountLimitRefusal {

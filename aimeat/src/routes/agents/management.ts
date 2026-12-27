@@ -18,9 +18,9 @@
  *   2026-12-23 — A change of one agent's scopes is noted in the owner's "Allow always" record
  *     (services/ai-standing/settings.ts changeAgentScopesByHand; security review portion 38).
  *   2026-12-22 — POST /v1/agents/import waits until a removed agent of the name is cleared
- *     (services/agents/free-name.ts; security review portion 31, round 11).
+ *     (services/agent/free-name.ts; security review portion 31, round 11).
  *   2026-12-21 — PATCH /v1/agents/:name/scopes refuses a connector's anchor 409 AGENT_IS_ANCHOR: it keeps
- *     the two words it was made with (services/agent/anchor.ts).
+ *     the two words it was made with (services/agent-record/anchor.ts).
  *   2026-12-16 — POST /v1/agents/import caps the trust score a bundle carries at 50, a new agent's
  *     start, in place of 65 (Lifecycle Central decision of 2026-12-16; security review portion 19).
  *   2026-12-16 — PATCH /v1/agents/:name/scopes takes its list through the normaliser the configure
@@ -45,11 +45,11 @@
  *   2026-12-05 — PATCH /v1/agents/:name/scopes refuses, for an agent an organisation's identity provider
  *     connected, a list with a permission its groups do not give: 403 ORGANISATION_MANAGED.
  *   2026-11-27 — POST /v1/agents/import refuses an operator service entry's id with 403 OPERATOR_SERVICE_KEY.
- *   2026-11-26 — A required operator service's agent (services/operator-services/required.ts): PATCH scopes
+ *   2026-11-26 — A required operator service's agent (services/operator-services-record/required.ts): PATCH scopes
  *     and DELETE read-through refuse a list without a word its entry gives, scope-narrowing and port refuse
  *     it, each with 403 OPERATOR_SERVICE_REQUIRED.
  *   2026-11-26 — PATCH /v1/agents/:name/scopes: an agent an operator service made never adds permissions
- *     to another agent (services/operator-services/agent-check.ts).
+ *     to another agent (services/operator-services-record/agent-check.ts).
  *   2026-11-13 — POST /v1/agents/:name/scope-narrowing runs services/agent/narrow-own-agent.ts, the lookup
  *     and narrowing aimeat_agent_scope_narrow runs (structure programme 2026-11, unit 2b).
  *   2026-11-12 — DELETE /v1/agents/:name runs services/agents/remove-agent.ts (extracted unchanged), which
@@ -151,11 +151,11 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { normaliseScopeList, agentScopeListRefusal } from '../../services/agent/profile-write.js';
 import { checkScopeAddition, recordScopeAddition, type ScopeAdditionCheck } from '../../services/agent/scope-add.js';
 import { changeAgentScopesByHand } from '../../services/ai-standing/settings.js';
-import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
-import { requiredAgentRefusal, requiredScopeRefusal } from '../../services/operator-services/required.js';
-import { organisationManagedRefusal } from '../../services/sso/ema/scopes.js';
-import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
-import { READ_THROUGH_SCOPE } from '../../services/app/grant-scopes.js';
+import { isOperatorServiceAgent } from '../../services/operator-services-record/agent-check.js';
+import { requiredAgentRefusal, requiredScopeRefusal } from '../../services/operator-services-record/required.js';
+import { organisationManagedRefusal } from '../../services/sso-record/scopes.js';
+import { serviceNameRefusal } from '../../services/operator-services-record/service-key.js';
+import { READ_THROUGH_SCOPE } from '../../services/app-record/grant-scopes.js';
 import { calculateTrustScore } from '../../services/trust/trust.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { executeHooks } from '../../services/hooks/hooks.js';
@@ -165,15 +165,16 @@ import { announceScopes } from './announce-scopes.js';
 import { registerRekeyRoute } from './rekey.js';
 import { presentMemories } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { leaveMemories } from '../../services/classification-exits.js';
+import { leaveMemories } from '../../services/classification-answer/exits.js';
 import { importActions } from '../../services/catalogue/action-publish.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
-import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
-import { isAnchor, anchorPermissionsMessage } from '../../services/agent/anchor.js';
-import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { isAnchor, anchorPermissionsMessage } from '../../services/agent-record/anchor.js';
+import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { originListRefusal } from '../../utils/origin-list.js';
 
@@ -290,7 +291,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Agent "${agentData.name}" already exists on this node`));
       return;
     }
-    // An operator service's name is its service's while the entry exists (services/operator-services/service-key.ts).
+    // An operator service's name is its service's while the entry exists (services/operator-services-record/service-key.ts).
     const reservedName = serviceNameRefusal(config, agentData.name);
     if (reservedName) {
       res.status(reservedName.status).json(error(config.nodeId, reservedName.code, reservedName.message));
@@ -549,7 +550,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent "${agentName}" not found under owner "${ownerName}"`));
       return;
     }
-    // A connector's anchor holds exactly its two words (services/agent/anchor.ts): a wider one would
+    // A connector's anchor holds exactly its two words (services/agent-record/anchor.ts): a wider one would
     // make it a working agent the agent list does not show.
     if (isAnchor(agent)) {
       res.status(409).json(error(config.nodeId, 'AGENT_IS_ANCHOR', anchorPermissionsMessage(agent.name)));
@@ -639,7 +640,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       return res.status(400).json(error(config.nodeId, 'INVALID_SCOPES', 'This server does not let agents read what is in connected accounts. Ask whoever runs it.'));
     }
     // An agent the person's organisation manages gets no permission its groups do not give, as PATCH
-    // scopes and POST /allow ask (services/sso/ema/scopes.ts; security review portion 18, remark 6).
+    // scopes and POST /allow ask (services/sso-record/scopes.ts; security review portion 18, remark 6).
     const managed = await organisationManagedRefusal(storage, config, agent, [READ_THROUGH_SCOPE]);
     if (managed) {
       return res.status(403).json(error(config.nodeId, managed.code, managed.message, 403, { withheld: managed.withheld }));

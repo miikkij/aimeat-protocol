@@ -41,7 +41,7 @@
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { queryUsageRollupLive, dayNDaysAgo } from '../../usage/usage-read.js';
-import { DesignBookReasons } from '../../design-book/reasons.js';
+import { DesignBookReasons } from '../../design-book-record/reasons.js';
 import type { CultivarDeps } from './store.js';
 
 export const SIGN_RULES = {

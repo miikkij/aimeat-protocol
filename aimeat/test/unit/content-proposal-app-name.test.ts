@@ -19,11 +19,11 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 
 import { aiUnitNode, chatAnswer, jsonAnswer, onNodeKey, providerNet, type AiUnitNode, type SentCall } from '../helpers/ai-unit-node.js';
 import { correctFor, inspectFor } from '../../src/services/content/service.js';
-import { listProposals } from '../../src/services/content/internal/classes.js';
+import { listProposals } from '../../src/services/content-record/classes.js';
 import { putRule } from '../../src/services/decide/rules.js';
 import { getDecision, reviewDecision } from '../../src/services/decide/service.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 import type { AiDecisionRow } from '../../src/storage/interface.js';
 
 const NODE = 'aimeat-proposal-app';

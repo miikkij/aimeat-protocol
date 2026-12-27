@@ -39,11 +39,11 @@ import { aiCallerOfPrincipal } from '../../ai/caller-context.js';
 import { watchAccount, type AccountWatch } from '../../ai/account-watch.js';
 import { accountsNow, type AccountsNow } from '../../account/late-write.js';
 import { serviceRecords } from '../../service-records.js';
-import { readEvalSet } from '../../evals/eval-sets.js';
+import { readEvalSet } from '../../evals-record/eval-sets.js';
 // grade.ts, not eval-run.ts: the eval runner runs functions, and importing it closed a cycle back here.
-import { gradeAnswer } from '../../evals/grade.js';
-import { functionRef, grantedAtOf, type AiFunctionDefinition, type AiFunctionRecord } from '../definition.js';
-import { publishFunctionVersion, rowFor, upsertRow } from '../store.js';
+import { gradeAnswer } from '../../evals-record/grade.js';
+import { functionRef, grantedAtOf, type AiFunctionDefinition, type AiFunctionRecord } from '../../ai-functions-record/definition.js';
+import { publishFunctionVersion, rowFor, upsertRow } from '../../ai-functions-record/store.js';
 import { dependentsOf } from './references.js';
 import { runAiFunction, FunctionRunError } from '../run.js';
 

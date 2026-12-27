@@ -42,11 +42,11 @@ import { logger } from '../../utils/logger.js';
 import { listSkillsByBinding, resolveSkillRef } from '../skills.js';
 import { skillToolFieldIssues } from '../skill/tool-fields.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { buildTargetFor } from './dev-grant.js';
+import { buildTargetFor } from '../app-rights/dev-grant.js';
 import { readAppDesignSpec, isDesignSpecStale } from './design-spec.js';
 import { acceptanceOf, criteriaCounts } from './acceptance-criteria.js';
-import { appDataMapId, appNotFoundMessage } from './app-ref.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
+import { appDataMapId, appNotFoundMessage } from '../app-record/app-ref.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome } from '../app-record/op-outcome.js';
 
 
 export interface BoundSkillFreshness {

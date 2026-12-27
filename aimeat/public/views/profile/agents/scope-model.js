@@ -428,7 +428,7 @@ export const SCOPE_DOMAINS = [
   // party:manage — make outside parties (people and programs with no account here), give them keys,
   //   and share a data package with one (plan doc-mvwxcas3dom3, D2.7). Outside every wildcard.
   { key: 'party',    permissions: ['manage'] },
-  // csm:write — make, change and delete the account's data descriptions (CSM, services/csm-service.ts)
+  // csm:write — make, change and delete the account's data descriptions (CSM, services/csm/csm-service.ts)
   //   and choose who reads each one. Inside the wildcard: "Full access" carries it (Jouni, 2026-11-07).
   { key: 'csm',      permissions: ['write'] },
   // receivers:read — see the owner's receivers and their deliveries, and propose one the owner

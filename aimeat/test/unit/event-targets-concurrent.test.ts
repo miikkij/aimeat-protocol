@@ -18,10 +18,10 @@ import type { Storage } from '../../src/storage/interface.js';
 
 vi.mock('../../src/utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('../../src/services/usage-watch/watch.js', () => ({ watchSignal: () => {} }));
-vi.mock('../../src/services/operator/access-audit.js', () => ({ recordOperatorNodeAct: () => {} }));
+vi.mock('../../src/services/operator-record/access-audit.js', () => ({ recordOperatorNodeAct: () => {} }));
 
 const { createStorage } = await import('../../src/storage/storage-factory.js');
-const { configureSiem, setListedTargets } = await import('../../src/services/node-admin/siem-export.js');
+const { configureSiem, setListedTargets } = await import('../../src/services/siem/siem-export.js');
 const { setEventTarget } = await import('../../src/services/node-admin/event-targets/service.js');
 const { readTargets, stopEventTargetsSync } = await import('../../src/services/node-admin/event-targets/store.js');
 const { isLinkLocalHost, validateOutboundUrl } = await import('../../src/utils/url-validator.js');

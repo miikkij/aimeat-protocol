@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A schema lock on an organism's records belongs to the place, not to the person who set
- *   it (services/schema-lock-rule.ts keepsPlaceLock): an admin who left, was removed or became a plain
+ *   it (services/schema-lock/rule.ts keepsPlaceLock): an admin who left, was removed or became a plain
  *   member no longer removes it, with DELETE or by taking a cortex down, and the people who manage the
  *   place now do. A holder who still manages the place, the operator and a person's own keys are as
  *   before. On both storage providers, through the real removal, demotion and lock services.

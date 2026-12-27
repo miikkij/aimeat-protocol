@@ -41,9 +41,9 @@
  *   v1.0.1 — 2026-12-13 — An extension instance's encrypted settings show as the mask (change-prover).
  */
 import type { Storage, FlagRecord, OwnerUsagePage } from '../../../storage/interface.js';
-import { isEncryptedValue, SECRET_MASK, SECRET_KEYS_FIELD } from '../../extension/secrets.js';
+import { isEncryptedValue, SECRET_MASK, SECRET_KEYS_FIELD } from '../../extension-record/secrets.js';
 import { toPublicMcpServer } from '../../../models/mcp-server-schemas.js';
-import { PERSON_PERMISSION_PURPOSE } from '../../extension/person-space-key.js';
+import { PERSON_PERMISSION_PURPOSE } from '../../extension-record/person-space-key.js';
 import { listMcpGrants } from '../../mcp-client/grants.js';
 import { draftBindingOf } from '../../place/draft-binding.js';
 import { ExportList } from './export-list.js';

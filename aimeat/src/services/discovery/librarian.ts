@@ -20,7 +20,7 @@
  *     to signed-in accounts only finds what was published there at 'members' (security review U5, decision 8).
  *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
  *   2026-12-26 — The public scope has no hit from the records of an app that is closed to the searcher
- *     (services/app/tools-manifest-reach.ts); `session` says who searches.
+ *     (services/app-rights/tools-manifest-reach.ts); `session` says who searches.
  *   2026-12-26 — A document's first heading is read by utils/markdown-heading.ts, in time in proportion
  *     to the line; the answers are the same (security review portion 63, F-8e0cbc9f81).
  *   2026-12-24 — The hits given to an operator service's agent are one line on the person's feed
@@ -67,13 +67,13 @@ import { ownDoorRefusal } from '../../utils/own-door-keys.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
 import { firstHeading } from '../../utils/markdown-heading.js';
 import { organismKeysCarried } from '../classification/group-shares-classification.js';
-import { ownerScopeView } from '../owner/scope-read.js';
+import { ownerScopeView } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { organismReadableRecords, type OrganismListCaller } from '../place/namespace-access.js';
 import { withoutFlagHiddenMemory } from '../moderation-flags.js';
 import { riskReaderOfContent, type RiskReader } from '../content/risk-read.js';
 import { heldRecords, keyHasQuery } from '../content/risk-titles.js';
-import { withoutHiddenToolManifests, type ManifestReader } from '../app/tools-manifest-reach.js';
+import { withoutHiddenToolManifests, type ManifestReader } from '../app-rights/tools-manifest-reach.js';
 import { publicLevelsServed } from '../closed-node-level.js';
 
 export interface LibrarianHit {
@@ -249,7 +249,7 @@ export async function librarianSearch(
   // THE OWN SCOPE IS THE OWNER'S WHOLE IDENTITY SET, AND NOT EVERY CALLER READS ALL OF IT. The owner
   // in person, an app grant and an agent holding memory:read-as-owner read every record; any other
   // same-owner caller reads its own plus the owner-, members- and public-visibility ones
-  // (services/owner/scope-read.ts, 2026-10-15). Until 2026-10-20 the fan-out was chosen on
+  // (services/owner-scope/scope-read.ts, 2026-10-15). Until 2026-10-20 the fan-out was chosen on
   // memory:read alone and nothing filtered the hits, so a default-approved agent read the owner's
   // and every sibling agent's private records as snippets (secaudit 2026-10).
   // THE ORGANISM RULE, AS GET /v1/memory/:key ASKS IT. An organism record in the own scope is read

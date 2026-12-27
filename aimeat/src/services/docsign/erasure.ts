@@ -35,7 +35,8 @@
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { removeStorageFile } from '../stored-files/write.js';
-import { DocsignError, type DocsignCtx, type DocSignature, type DocSignRecord } from './internal/request-types.js';
+import { type DocSignature, type DocSignRecord } from './internal/request-types.js';
+import { DocsignError, type DocsignCtx } from '../docsign-record/errors.js';
 import { accountRequests, binnedRequestsBy, forgetIndexes, identitiesOf, purgeRequest } from './internal/request-store.js';
 import { predatesAccount, removeUnsigned } from './records.js';
 import { closeWalletSessionsOf } from './eudi.js';

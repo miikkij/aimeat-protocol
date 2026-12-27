@@ -31,20 +31,20 @@
  *   product run cannot confirm on their own: their confirmed publish of a package with no recorded
  *   confirmation is published below public, and one datapackage publish request asks the owner
  *   (publish-ask.ts fileDatapackageAsk, `personal`). The approval records the confirmation on the
- *   service's record (publish-requests/internal/apply-datapackage.ts), so the package's later versions pass.
+ *   service's record (publish-decisions/internal/apply-datapackage.ts), so the package's later versions pass.
  * @structure personalRowsFor · AskedPlacement · placementWhileAsked · personalPublicGuard · PERSONAL_DATA_PUBLIC
  * @usage
  *   const guard = await personalPublicGuard(deps, ownerGhii, name, visibility, producer, input.confirmPersonalPublic, trusted.personalPublicConfirmed);
  *   if (!guard.ok) return refusal;
  *   if (guard.askOwner) → publish below public, and the caller files the request
  * @version-history
- *   2026-12-22 — namesExtension moved to services/data-map/app-places.ts.
+ *   2026-12-22 — namesExtension moved to services/data-map-record/app-places.ts.
  *   v1.2.0 — 2026-12-15 — The confirmation is the owner's: an app, an extension or an unattended run
  *     that sends it gets `askOwner`, and the publish files one publish request instead of going public;
  *     a data product run's personal columns are checked here too (finding F-13af3a5d43, the
  *     developer's decision of 2026-12-15, portion 10 decision 1). placementWhileAsked: a public
  *     package keeps its public version while the new one waits, stored only.
- *   v1.1.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.1.1 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.1.0 — 2026-11-01 — Decides on the confirmation the service recorded, not the pointer's
  *     `personalPublicConfirmed`, which an app with storage:write rewrites (WP9e).
@@ -52,12 +52,12 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { appDataMapKey, DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../data-map-record/data-map-types.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import type { PublicConfirmation } from './audience-record.js';
-import { appDataMapId } from '../app/app-ref.js';
-import { namesExtension } from '../data-map/app-places.js';
+import type { PublicConfirmation } from '../datapackage-record/audience-record.js';
+import { appDataMapId } from '../app-record/app-ref.js';
+import { namesExtension } from '../data-map-record/app-places.js';
 
 export const PERSONAL_DATA_PUBLIC = 'PERSONAL_DATA_PUBLIC' as const;
 

@@ -32,7 +32,7 @@
  *     moves their named agents onto a key, when agents.operator_anchors is on.
  *   2026-12-15 -- The setup token's "TOTP armed" test is twoStepArmed (services/passkeys.ts), not written inline (coherence R13).
  *   2026-12-13 -- GET /v1/admin/owners answers `home_ghii` for a member account of a person of another node
- *     (services/federation/member-account/account.ts), read in one query and only when the list holds one.
+ *     (services/federation-accounts/account.ts), read in one query and only when the list holds one.
  *   2026-12-13 -- DELETE /v1/admin/owners/:name: the operator erases an account that is already
  *     deactivated (services/owner/operator-erase.ts); an active account answers 409 ACCOUNT_ACTIVE.
  *   2026-12-02 -- The dashboard's burn-mint ratio is not applicable (`applicable: false`, no warning, no
@@ -100,7 +100,7 @@
  */
 import { Router } from 'express';
 import { z } from 'zod';
-import { FEDERATION_PROVIDER } from '../services/federation/member-account/lookup.js';
+import { FEDERATION_PROVIDER } from '../services/member-account/lookup.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { TransactionTypeSum } from '../storage/repositories/wallet.repository.js';

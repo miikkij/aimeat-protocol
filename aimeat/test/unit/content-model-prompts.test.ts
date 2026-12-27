@@ -33,7 +33,7 @@ let transcript = '';
 const { classifyItem, describeItem, extractClass, proposeClass, redactedStart, startOf } = await import('../../src/services/content/internal/ai-stages.js');
 const { detectRiskModel } = await import('../../src/services/content/internal/risk-model.js');
 const { profileItem, MAX_PROFILE_CHARS } = await import('../../src/services/content/internal/profile.js');
-const { DEFAULT_SETTINGS } = await import('../../src/services/content/types.js');
+const { DEFAULT_SETTINGS } = await import('../../src/services/content-record/types.js');
 
 const ctx = {
   deps: { storage: {}, config: { decideEnabled: false, contentClassProfileLabels: 'model' } }, ownerGhii: 'alice@n', principal: 'alice@n', isOwner: true,

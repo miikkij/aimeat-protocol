@@ -80,7 +80,7 @@ export async function manifestsAcrossOwners(
  * the list is. The question is about the PERSON, so the probe caller carries the owner role: the
  * same owner's agent gets the owner's answer, which is what a user-level workspace role means
  * (Core 2026-11 COL-09). The probe key is the skills prefix of this workspace, which is what every
- * key here shares (the form services/schema-lock-rule.ts uses).
+ * key here shares (the form services/schema-lock/rule.ts uses).
  */
 export async function writtenByWsWriters<R extends { ownerGaii: string }>(
   deps: { storage: Storage; config: AimeatConfig }, org: string, ws: string, records: R[],

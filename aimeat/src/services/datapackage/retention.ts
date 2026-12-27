@@ -21,7 +21,7 @@
  * @version-history
  *   2026-12-23 — pruneOldVersions takes `since`, so a data product's collected history trims only the
  *     versions made since it began (dataproduct/internal/history.ts).
- *   2026-12-22 — The contract range is read again after versions were removed (services/exchange/package-versions.ts
+ *   2026-12-22 — The contract range is read again after versions were removed (services/datapackage-record/package-versions.ts
  *     forgetPackageVersions; security review portion 36, F-2ca78e7b0d).
  *   v1.2.0 — 2026-11-01 — A pin of a share to a person on another AIMEAT node is kept too (isNamedShare; WP9c).
  *   v1.1.0 — 2026-11-01 — The newest version of each interface a live EXCHANGE contract pins is kept too,
@@ -30,13 +30,14 @@
  *     the pure half, shared with the versions list; a version a live named share pins is kept (D6.4).
  */
 import type { Storage } from '../../storage/interface.js';
-import { bare, packageKeyRoot, type PublishInput } from './contract.js';
+import { bare, packageKeyRoot, type PublishInput } from '../datapackage-record/contract.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf } from '../parties/shares.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { listEntitlementsByProvider } from '../metered/entitlements.js';
-import { contractVersionHashes, datapackageCoordinate } from '../exchange/datapackage.js';
-import { forgetPackageVersions } from '../exchange/package-versions.js';
+import { datapackageCoordinate } from '../exchange/datapackage.js';
+import { contractVersionHashes } from '../datapackage-record/contract-hashes.js';
+import { forgetPackageVersions } from '../datapackage-record/package-versions.js';
 
 export type RetentionPolicy = NonNullable<PublishInput['retentionPolicy']>;
 

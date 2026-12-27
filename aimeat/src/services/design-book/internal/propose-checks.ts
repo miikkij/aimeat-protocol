@@ -24,7 +24,7 @@ import type { Storage } from '../../../storage/interface.js';
 import { getAppTemplateIndex } from '../../../data/app-templates.js';
 import type { PartInput } from '../validate.js';
 import { isGrownGenreBody } from '../grown-genre.js';
-import { DesignBookReasons } from '../reasons.js';
+import { DesignBookReasons } from '../../design-book-record/reasons.js';
 import { DesignBookError } from './errors.js';
 import type { ComponentBody } from '../component.js';
 import { assertAgentAdmitted, isActiveMember, type KitBody } from '../kit.js';

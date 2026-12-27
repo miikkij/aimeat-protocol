@@ -3,7 +3,7 @@
   @file home-computer.html
   @description The page where a person allows a computer of theirs to join this AIMEAT as their home
     computer. The AIMEAT on that computer makes the address: `r` is its request, signed with its own
-    key (services/home-link/contract.ts). This page shows the name and the identifier the request
+    key (services/home-link-record/contract.ts). This page shows the name and the identifier the request
     names and what joining means; Allow sends the request to POST /v1/home-computers, which checks the
     signature, the time and whom it is for. Nothing goes back to the computer from here: it learns the
     answer through the connection it opens. A person with no session signs in on the front page first

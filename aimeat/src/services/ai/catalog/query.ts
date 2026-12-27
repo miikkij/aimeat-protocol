@@ -10,7 +10,7 @@
  *   serves the capability, and a model the caller's policy allows.
  * @structure MODEL_CAPABILITIES · MAX_MODEL_ROWS · ModelQuery · modelView() · queryModels()
  * @version-history
- *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
+ *   2026-12-25 — The chat agent's name comes from agent-record/chat-agent-name.ts, which ends an import cycle.
  *   2026-12-23 — A model of a type no provider has is listed without `ref` and with `reached_as`
  *     (security review portion 38, coherence C5).
  *   2026-12-22 — `allowed=true` in the node's own chat reads the chat agent's own model list (security
@@ -21,16 +21,16 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { AiCompletionError } from '../errors.js';
-import { catalogMeta, catalogModels } from './store.js';
-import { servesCapability } from './price.js';
-import { CATALOG_TYPES, type CatalogModel, type CatalogType } from './types.js';
+import { AiCompletionError } from '../../ai-record/errors.js';
+import { catalogMeta, catalogModels } from '../../ai-catalog/store.js';
+import { servesCapability } from '../../ai-catalog/price.js';
+import { CATALOG_TYPES, type CatalogModel, type CatalogType } from '../../ai-catalog/types.js';
 import { providersForOwner } from '../provider-store.js';
 import { TYPE_CAPABILITIES } from '../providers.js';
 import { loadPolicyDecision } from '../policy-gate.js';
 import { isAllowed, isModelRef, refOf, type CallerClass } from '../policy.js';
-import type { AiCapability } from '../types.js';
-import { CHAT_AGENT_NAME } from '../../chat/agent-name.js';
+import type { AiCapability } from '../../ai-record/types.js';
+import { CHAT_AGENT_NAME } from '../../agent-record/chat-agent-name.js';
 import { imagePromptLimitFor, promptLimitView } from './internal/image-prompt-limits.js';
 
 export const MODEL_CAPABILITIES: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];

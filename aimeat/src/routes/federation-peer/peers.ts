@@ -9,9 +9,9 @@
  *     it is not eligible, `policy_unreadable`, and `force` still promotes it (security review portion 66, F-b3dace63b9).
  *   2026-12-24 — A home computer's address, key and tier come from its joining: the edit and the promotion refuse them (HOME_COMPUTER).
  *   2026-12-24 — A change of the support server answers how many messages still wait for another one, and
- *     PUT /v1/federation/peers/:nodeId/support is the change on its own (services/federation/support-switch.ts;
+ *     PUT /v1/federation/peers/:nodeId/support is the change on its own (services/federation-admin/support-switch.ts;
  *     Jouni, 2026-12-24).
- *   2026-12-23 — The decision of a peering request moved to services/peer/decide-request.ts: an approval
+ *   2026-12-23 — The decision of a peering request moved to services/federation/decide-request.ts: an approval
  *     that would replace a peer held under another key asks for `replace_key`, and the list shows both keys.
  *     The presence answer says how many entries were left out. The decision is on the operator trail
  *     (security review portion 47).
@@ -88,7 +88,7 @@
 
 import type { Router, RequestHandler } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import { decidePeeringRequest, peeringRequestView } from '../../services/peer/decide-request.js';
+import { decidePeeringRequest, peeringRequestView } from '../../services/federation/decide-request.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -100,8 +100,8 @@ import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationP
 import { emitChange } from '../../services/event-bus.js';
 import { performKeyExchange } from '../../services/federation/helpers.js';
 import { presence, presenceSignString, type PresenceUpdate } from '../../services/contact/presence.js';
-import { deriveTierFlags, coerceTier, clampFlagsToTier, isHomePeer } from '../../services/federation/tiers.js';
-import { gatePeer, selfNodeIdMessage } from '../../services/federation/peer-gate.js';
+import { deriveTierFlags, coerceTier, clampFlagsToTier, isHomePeer } from '../../services/federation-record/tiers.js';
+import { gatePeer, selfNodeIdMessage } from '../../services/federation-record/peer-gate.js';
 import { readPolicyOrNull, evaluatePromotion } from '../../services/federation/network-policy.js';
 import { parsePeerRelayClaim, setPeerRelayClaim, peerRelayClaimView } from '../../services/federation/relay-claim-policy.js';
 import {
@@ -116,8 +116,8 @@ import { sweepExpiredPeeringRequests } from '../../services/peer/peering-request
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
 import { noteSupportUpstreamChoice } from '../../services/federation/support-upstream.js';
-import { recordSupportMove, setSupportUpstream, supportStanding, supportUpstreamRefusal, takeSupportFromOthers } from '../../services/federation/support-switch.js';
-import { recordPeeringDecision } from '../../services/operator/access-audit.js';
+import { recordSupportMove, setSupportUpstream, supportStanding, supportUpstreamRefusal, takeSupportFromOthers } from '../../services/federation-admin/support-switch.js';
+import { recordPeeringDecision } from '../../services/operator-record/access-audit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 
 export function registerPeersRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
@@ -135,7 +135,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
                 status: r.status,
                 message: r.message,
                 created_at: r.createdAt,
-                // The key it brings, and the peer an approval would replace (services/peer/decide-request.ts).
+                // The key it brings, and the peer an approval would replace (services/federation/decide-request.ts).
                 ...peeringRequestView(r, requests, peers),
             })),
             total: requests.length,
@@ -144,7 +144,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
 
     // PUT /v1/admin/peering/requests/:id — approve/reject peering request (operator). The same
     // decision as POST …/:id/decision, the form a notice's Allow and Don't allow buttons call, and as the
-    // MCP tool aimeat_admin_federation_request_decide (services/peer/decide-request.ts).
+    // MCP tool aimeat_admin_federation_request_decide (services/federation/decide-request.ts).
     const decidePeering: RequestHandler = async (req, res) => {
         const out = await decidePeeringRequest({ storage, config, peers }, req.params.id as string, req.body, req.auth?.owner ?? null);
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
@@ -564,7 +564,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         Object.assign(next, clampFlagsToTier(effectiveTier, next));
 
         // Where this node's `support@operators` is answered: one peer at most, and one that may deliver
-        // messages here (services/federation/support-switch.ts, which the /support route below calls too).
+        // messages here (services/federation-admin/support-switch.ts, which the /support route below calls too).
         if (typeof support_upstream === 'boolean') {
             const refused = support_upstream ? supportUpstreamRefusal(peers, nodeId, next.allowMessaging) : null;
             if (refused) {
@@ -653,7 +653,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
 
     // PUT /v1/federation/peers/:nodeId/support — point this node's support at this peer, or take it back
     // to this node's own operators (operator only). aimeat_admin_federation_support_set does the same;
-    // services/federation/support-switch.ts does the work for both and for the PUT above.
+    // services/federation-admin/support-switch.ts does the work for both and for the PUT above.
     router.put('/v1/federation/peers/:nodeId/support', requireAuth(), requireOperator(storage), validateBody(PeerSupportSchema, config.nodeId), async (req, res) => {
         const out = await setSupportUpstream({ config, storage, peers }, req.params.nodeId as string, req.body?.support);
         if (!out.ok) {

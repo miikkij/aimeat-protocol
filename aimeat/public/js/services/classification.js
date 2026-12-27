@@ -320,7 +320,7 @@ function exceptionPurposeWords(p) {
 }
 
 /**
- * True for an audit row that records a change of the node's switch (services/classification-run/switch.ts):
+ * True for an audit row that records a change of the node's switch (services/config/classification-switch.ts):
  * key `classification.mode`, the new mode as its label, `<from> → <to>` as its purpose.
  * @param {any} row
  * @returns {boolean}

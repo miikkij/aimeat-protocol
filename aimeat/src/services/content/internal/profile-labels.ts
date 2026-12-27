@@ -26,7 +26,7 @@
 import { decideForOwner } from '../../decide/service.js';
 import { estimateTokens, type JevQuestion } from '../../decide/limits.js';
 import type { StageCtx } from './ai-stages.js';
-import type { ProfileAxis, ProfileGenre, ProfileMark, TextSection } from '../types.js';
+import type { ProfileAxis, ProfileGenre, ProfileMark, TextSection } from '../../content-record/types.js';
 
 export const LABEL_QUESTIONS_PER_SECTION = 9;
 const MAX_QUESTIONS = 200;

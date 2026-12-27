@@ -100,7 +100,7 @@ import {
   isObj, isLoopbackHost as LOOPBACK, PROVIDER_ID_RE, PROVIDER_ID_PROBLEM as ID_PROBLEM, providerIdOf, egressOriginsOf,
   isProviderKeyEnvName, PROVIDER_KEY_ENV_RULE,
 } from '../ai/provider-common.js';
-import { DecideError } from './errors.js';
+import { DecideError } from '../decide-record/errors.js';
 import { estimateTokens, type JevQuestion, type LimitViolation } from './limits.js';
 import { SYSTEMONE_ADAPTERS } from './internal/systemone-client.js';
 

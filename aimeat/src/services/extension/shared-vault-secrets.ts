@@ -42,7 +42,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
-import { SECRET_NAME_RE } from '../owner/secrets.js';
+import { SECRET_NAME_RE } from '../secret-record/names.js';
 import { emitChange } from '../event-bus.js';
 import { writeExtensionConfig } from './config-write.js';
 

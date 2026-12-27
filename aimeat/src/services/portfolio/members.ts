@@ -23,7 +23,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { portfolioSeoIndexable, type PortfolioSeoConfig } from './seo.js';
-import { configInForce, PORTFOLIO_CONFIG_KEY } from './config.js';
+import { configInForce, PORTFOLIO_CONFIG_KEY } from '../portfolio-record/config.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { mayOpenPage, pageNeedsSignIn } from '../page/access.js';
 

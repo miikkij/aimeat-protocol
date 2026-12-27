@@ -32,7 +32,7 @@
  * @structure deliverPaidMembership · notGivenWords · recordPaidNotGiven · mailDueInvitations
  * @usage const out = await deliverPaidMembership(storage, config, { appId, role, email, paid });
  * @version-history
- *   2026-12-25 — appDeepLink is imported from services/app/deep-link.ts, where it moved; no change in behaviour.
+ *   2026-12-25 — appDeepLink is imported from services/app-record/deep-link.ts, where it moved; no change in behaviour.
  *   2026-12-23 — The membership and its subscription are one transaction, decided on what the person holds in
  *     it, and one whose answer was lost after the commit counts as given. A payment that meets an invitation
  *     being applied or refunded makes one of its own, and an owed mail goes only for one that is still there
@@ -45,17 +45,17 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { inviteEmailHash } from '../services/invitations.js';
-import { getMember, getCarryPlan, accountOf, type AppMemberRecord } from '../services/app/members.js';
-import { appDeepLink } from '../services/app/deep-link.js';
+import { getMember, getCarryPlan, accountOf, type AppMemberRecord } from '../services/app-members/members.js';
+import { appDeepLink } from '../services/app-record/deep-link.js';
 import { approveMember, appStem, memberAddress, takeRosterLock } from '../services/app/member-approve.js';
 import {
   decideInvite, mailAppInvite, listInvites, removeInvite, joinPaid, joinPaidTerm, memberPaidOf,
   NS_INVITE, INVITE_PREFIX, INVITE_DAYS, MAX_OPEN_INVITES_PER_APP, type AppMemberInvite, type InviteMail, type PaidInvite,
 } from '../services/app/member-invites.js';
-import { listAppRecords } from '../services/app/record-keys.js';
+import { listAppRecords } from '../services/app-record/record-keys.js';
 import { UNCHANGED } from '../services/record-cas.js';
 import { noticeLang, sendMemberNotice } from '../services/app/member-notices.js';
-import { resolveAppUrls } from '../services/app/urls.js';
+import { resolveAppUrls } from '../services/app-address/urls.js';
 import { displayPrefsFor } from '../services/display-prefs.js';
 import { takeInviteEmailOnNode } from '../services/account/limits.js';
 import { deactivatedSince } from '../services/account/deactivated.js';

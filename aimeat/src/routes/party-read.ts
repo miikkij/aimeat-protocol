@@ -37,7 +37,7 @@ import { error } from '../middleware/envelope.js';
 import { partyCredentialOf, verifyParty } from '../services/parties/verify.js';
 import { partyReadVerdict } from '../services/parties/read-gate.js';
 import { logPartyRead } from '../services/parties/activity.js';
-import type { DatapackageReader } from '../services/datapackage/audience.js';
+import type { DatapackageReader } from '../services/datapackage-record/audience.js';
 import { meterPackageRead } from '../services/datapackage/contract-read.js';
 import type { MeteredOutcome } from '../services/metered/access.js';
 import { meteredRefusalText } from '../services/extension-access/metered-response.js';

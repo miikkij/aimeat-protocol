@@ -39,8 +39,8 @@ import type { McpServerRecord } from '../../models/mcp-server-schemas.js';
 import { callRemoteTool, statusForRemoteRefusal } from '../mcp-client/invoke.js';
 import { nodeWideAdmits } from '../mcp-client/registry.js';
 import { takesPersonalSignIn } from '../../models/mcp-server-schemas.js';
-import { FUNCTION_NAME_RE } from './definition.js';
-import { FunctionRunError } from './run-error.js';
+import { FUNCTION_NAME_RE } from '../ai-functions-record/definition.js';
+import { FunctionRunError } from '../ai-functions-record/run-error.js';
 import type { CallerContext } from '../caller-context.js';
 
 /** An AI function on another node, as its full id names it. */

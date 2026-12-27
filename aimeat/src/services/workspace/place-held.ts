@@ -60,7 +60,7 @@
  *   2026-12-23 — A name that takes the pseudonym does not end a release of the record's content risk marks
  *     (place-files.ts keepDecisions; security review portion 41).
  *   2026-12-23 — A moved record takes its content risk entry along, which is kept per holder
- *     (content/risk-holder.ts; security review portion 41).
+ *     (content-record/risk-holder.ts; security review portion 41).
  *   2026-12-13 — The move's writer-tag rewrite and scrubPlaceWriter write each row on the version they
  *     read, and again on the row as it is when another write came first (place-files.ts
  *     rewriteRowOnVersion); both wrote the value they had read over a member's edit made meanwhile
@@ -90,10 +90,10 @@ import { erasedPartyPseudonym, isPartyIdentity } from '../../storage/erased-part
 import { ACCOUNT_NAME_FIELDS, mapJsonStrings } from '../../storage/erased-names.js';
 import { logger } from '../../utils/logger.js';
 import { readOrganismMetaCopy } from '../place/record-helpers.js';
-import { readTeamRecordWithVersion } from '../team/record.js';
+import { readTeamRecordWithVersion } from '../team-record/record.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
-import { carryRiskEntries } from '../content/risk-holder.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { carryRiskEntries } from '../content-record/risk-holder.js';
 import {
   organismNamespace, isOrganismNamespace, isAnOrganismNamespace, writtenByTag, withoutWriterTag, workspaceHolder,
 } from '../place/own-namespace.js';
@@ -461,7 +461,7 @@ async function reassignToOrganism(storage: Storage, identity: string, ns: string
 
 /**
  * Whether `identity`'s copy of an organism-level meta record is the one its reader takes: the team
- * record by an owner's copy first (services/team/record.ts), its onboarding record where the team
+ * record by an owner's copy first (services/team-record/record.ts), its onboarding record where the team
  * record is held (services/team/onboarding.ts), every other one by readOrganismMetaCopy's default. In an
  * archived organism it is the archived copy, which its reader takes again when the organism is brought back.
  */

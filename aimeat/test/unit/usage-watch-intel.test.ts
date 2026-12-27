@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import { BUILTIN_RULES } from '../../src/services/usage-watch/internal/rules-builtin.js';
 import { fromSigma, toSigma } from '../../src/services/usage-watch/sigma.js';
 import { stixBundle } from '../../src/services/usage-watch/stix.js';
-import type { WatchFinding } from '../../src/services/usage-watch/types.js';
+import type { WatchFinding } from '../../src/services/usage-watch-record/types.js';
 
 describe('Sigma', () => {
   it('every built-in rule goes out as Sigma and comes back as the same rule', () => {

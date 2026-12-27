@@ -34,7 +34,7 @@
  *   v1.1.0 — 2026-09-28 — firstAllowed() takes `serves`: a custom list's model is a source for the
  *     capability the model catalogue says it serves, not only for text (V4).
  */
-import type { AiCapability } from './types.js';
+import type { AiCapability } from '../ai-record/types.js';
 
 /** Every provider type a model reference can name (04, section 1). V2 serves the first three kinds
  *  through the owner's single legacy provider; the others arrive with provider records in V3. */

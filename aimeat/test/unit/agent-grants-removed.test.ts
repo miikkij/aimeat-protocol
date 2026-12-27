@@ -30,14 +30,14 @@ import { livingSpendHoldKey } from '../../src/services/living/pulse-spend.js';
 import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, updateGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
 import { WORKFLOW_CONSENT_PREFIX } from '../../src/services/workflow/team-consent.js';
-import { readMscRoles, updateMscRoles } from '../../src/services/app/msc-roles/records.js';
+import { readMscRoles, updateMscRoles } from '../../src/services/app-record/msc-roles-records.js';
 import { listMcpGrants, putMcpGrant } from '../../src/services/mcp-client/grants.js';
 import { applyPlaceDefault, placeAgentScopes, undoPlaceDefault } from '../../src/services/agent/place-agent-scopes.js';
 import { CONNECTORS_KEY } from '../../src/services/connector/registry.js';
 import { changeStopState, loadStopState } from '../../src/services/agent/stop-state.js';
-import { NO_STOPS, bindStopState } from '../../src/services/agent/stop-rules.js';
-import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';
-import { checkDefinition, type AiFunctionRecord } from '../../src/services/ai-functions/definition.js';
+import { NO_STOPS, bindStopState } from '../../src/services/agent-record/stop-rules.js';
+import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions-record/store.js';
+import { checkDefinition, type AiFunctionRecord } from '../../src/services/ai-functions-record/definition.js';
 import { activateEngagement, listByWorkspace, retireEngagement } from '../../src/services/workspace/engagements.js';
 
 const NODE = 'node-test';

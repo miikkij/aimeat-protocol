@@ -16,7 +16,7 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { FILE_KINDS, type FileStoreConfig } from '../../../config/file-store.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 
 /** A short single-line value, or empty. */

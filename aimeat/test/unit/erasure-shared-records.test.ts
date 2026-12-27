@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { listGroupInvitations, readGroupFor } from '../../src/services/conversation/group-manage.js';
-import { readMscRoles, updateMscRoles } from '../../src/services/app/msc-roles/records.js';
+import { readMscRoles, updateMscRoles } from '../../src/services/app-record/msc-roles-records.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { NODE, now, people, twoProviders, type People } from './erasure-test-kit.js';
 

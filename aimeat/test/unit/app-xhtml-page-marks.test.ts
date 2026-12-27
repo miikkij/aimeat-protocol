@@ -25,7 +25,7 @@ import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { registerReadRoutes } from '../../src/routes/apps/read.js';
 import { initDraftTokenKeys, generateDraftToken } from '../../src/services/app/draft-token.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
-import { mintProvenance } from '../../src/services/ai/provenance.js';
+import { mintProvenance } from '../../src/services/ai-provenance/provenance.js';
 import { appContentType, appPageContentType, isHtmlApp } from '../../src/utils/app-content-type.js';
 import { hostRequest } from '../helpers/host-request.js';
 

@@ -72,34 +72,34 @@ import { dropCachesForChange } from '../services/process/cache-invalidation.js';
 import { runAsNode } from '../utils/gaii.js';
 import { initStats } from '../services/stats.js';
 import { configureAuthAudit } from '../services/security/auth-audit.js';
-import { configureSiem } from '../services/node-admin/siem-export.js';
+import { configureSiem } from '../services/siem/siem-export.js';
 import { startEventTargetsSync } from '../services/node-admin/event-targets/store.js';
 import { startOperatorAlertSources } from '../services/notifications/operator-alert-sources.js';
-import { startNodeStateWatch } from '../services/node-admin/node-state-watch.js';
+import { startNodeStateWatch } from '../services/notifications/node-state-watch.js';
 import { configureUsageWatch } from '../services/usage-watch/watch.js';
 import { setAgentStopped } from '../services/agent/stop.js';
 import { watchAgentLifecycle } from '../services/agent/lifecycle-events.js';
 import { initTelemetryBuffer } from '../services/activity/telemetry-buffer.js';
 import { initUsageBuffer } from '../services/usage/usage-buffer.js';
 import { bindUsageSettings } from '../services/usage/usage-settings.js';
-import { initWriteTallyBuffer } from '../services/data-map/write-tally-buffer.js';
+import { initWriteTallyBuffer } from '../services/value/write-tally-buffer.js';
 import { initValueSignals } from '../services/value/signal-buffer.js';
 import { initDataCounts } from '../services/value/data-buffer.js';
-import { initConsentAuditBuffer } from '../services/consent/audit-buffer.js';
+import { initConsentAuditBuffer } from '../services/consent-audit/audit-buffer.js';
 import { initClassificationAudit } from '../services/classification/audit.js';
 // Loaded for what it does when it loads: it gives the write paths the question whether an item is held from
-// its writer (services/content/risk-echo.ts setHeldFromWriter). Without it a held item that comes back
+// its writer (services/content-risk/risk-echo.ts setHeldFromWriter). Without it a held item that comes back
 // without its words is written over the original, and the write paths do not import it themselves.
 import '../services/content/risk-read.js';
 import { registerRegulatedSource } from '../services/compliance/regulated-ai.js';
-import { initAgentRefusals } from '../services/agent/refusals.js';
+import { initAgentRefusals } from '../services/agent-record/refusals.js';
 import { sendPermissionAsk } from '../services/permission/permission-ask-notice.js';
 import { initScopeUse } from '../services/scope/use.js';
 import { initStandingUse } from '../services/ai-standing/use.js';
 import { initServiceReadLog } from '../services/operator-services/read-log.js';
 import { startBuildWithYou } from '../services/builder/with-you.js';
 import { startNodeTotalsLive } from '../services/live/node-totals.js';
-import { useComponentNaming } from '../services/component/name-context.js';
+import { useComponentNaming } from '../services/component-address/name-context.js';
 import { logger } from '../utils/logger.js';
 
 export interface ProcessBuffers {
@@ -118,17 +118,17 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // address is refuse somebody, and the point of this file is that those refusals are not lost.
   configureAuthAudit(config);
   // How a new extension or cortex is named, read from the live config by the name resolver
-  // (services/component/name-context.ts).
+  // (services/component-address/name-context.ts).
   useComponentNaming(() => config.extensionComponentNames);
   // The same refusals, and the other security events, to the organisation's monitoring when the
-  // operator named a syslog or OTLP target (services/node-admin/siem-export.ts).
+  // operator named a syslog or OTLP target (services/siem/siem-export.ts).
   configureSiem(config);
   // The operator's list of further targets, read now and every five seconds
   // (services/node-admin/event-targets/store.ts).
   startEventTargetsSync(storage, config);
   // The operators' alerts for a recorded incident and a target that stopped taking events
   // (services/notifications/operator-alert-sources.ts), and the node's own state read once a minute
-  // (services/node-admin/node-state-watch.ts).
+  // (services/notifications/node-state-watch.ts).
   startOperatorAlertSources(storage, config);
   startNodeStateWatch(storage, config);
   // The usage watch: it reads the usage stream and the refusal log above and judges each act; while
@@ -181,7 +181,7 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // an AI model outside this server gets (services/compliance/regulated-ai.ts). Before any route reads.
   registerRegulatedSource();
   // The agent refusal notes: a scope refusal of an agent goes on its card and its open tasks
-  // (services/agent/refusals.ts). Armed with the refusal log, before any route can refuse. A newly
+  // (services/agent-record/refusals.ts). Armed with the refusal log, before any route can refuse. A newly
   // opened refusal the person can allow with one press asks them in the bell and by email
   // (services/permission/permission-ask-notice.ts).
   initAgentRefusals(storage, (owner, agent, words, call) => sendPermissionAsk({ storage, config }, owner, agent, words, call));
@@ -224,15 +224,15 @@ export async function flushProcessBuffers(): Promise<void> {
   await shutdownUsageBuffer();
   const { stopFindingsFlush } = await import('../services/usage-watch/findings-store.js');
   await stopFindingsFlush();
-  const { stopStepsSync } = await import('../services/usage-watch/steps-store.js');
+  const { stopStepsSync } = await import('../services/usage-watch-record/steps-store.js');
   stopStepsSync();
   // One last send of what the event targets' queues hold, after the usage buffer above handed its
   // last calls over. A receiver that is down keeps its events only in memory, so they end with the process.
-  const { flushSiem } = await import('../services/node-admin/siem-export.js');
+  const { flushSiem } = await import('../services/siem/siem-export.js');
   await flushSiem().catch(err => logger.warn('process-buffers: the last send to the event targets failed', { error: String(err) }));
   const { stopEventTargetsSync } = await import('../services/node-admin/event-targets/store.js');
   stopEventTargetsSync();
-  const { stopNodeStateWatch } = await import('../services/node-admin/node-state-watch.js');
+  const { stopNodeStateWatch } = await import('../services/notifications/node-state-watch.js');
   stopNodeStateWatch();
   const { shutdownScopeUse } = await import('../services/scope/use.js');
   await shutdownScopeUse();
@@ -240,17 +240,17 @@ export async function flushProcessBuffers(): Promise<void> {
   await shutdownStandingUse();
   const { shutdownServiceReadLog } = await import('../services/operator-services/read-log.js');
   await shutdownServiceReadLog();
-  const { shutdownWriteTallyBuffer } = await import('../services/data-map/write-tally-buffer.js');
+  const { shutdownWriteTallyBuffer } = await import('../services/value/write-tally-buffer.js');
   await shutdownWriteTallyBuffer();
   const { shutdownValueSignals } = await import('../services/value/signal-buffer.js');
   await shutdownValueSignals();
   const { shutdownDataCounts } = await import('../services/value/data-buffer.js');
   await shutdownDataCounts();
-  const { shutdownConsentAuditBuffer } = await import('../services/consent/audit-buffer.js');
+  const { shutdownConsentAuditBuffer } = await import('../services/consent-audit/audit-buffer.js');
   await shutdownConsentAuditBuffer();
   const { shutdownClassificationAudit } = await import('../services/classification/audit.js');
   await shutdownClassificationAudit();
-  const { flushAgentRefusals } = await import('../services/agent/refusals.js');
+  const { flushAgentRefusals } = await import('../services/agent-record/refusals.js');
   await flushAgentRefusals();
   // The visibility and behaviour counts merge on a ten-second timer; without these a stop lost the
   // counts of its last ten seconds (review in portions, unit M3, item M3-14).

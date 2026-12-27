@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The data export removes its own folders and no others, in every folder it ever used
- *   (services/owner-export/folders.ts, export-roots.ts, runner.ts), on real storage and real files in a
+ *   (services/export-files/folders.ts, export-roots.ts, runner.ts), on real storage and real files in a
  *   temporary folder this test makes:
  *   - the chosen folder also holds other people's data (a database, home folders, a folder named as a
  *     job, a plain file): the hourly sweep and the erasure of an account leave all of it;
@@ -27,9 +27,9 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { scheduleOwnerExports, sweepExports } from '../../src/services/owner-export/runner.js';
 import { resolveDownload } from '../../src/services/owner-export/ops.js';
-import { EXPORT_MARKER, ensureExportFolder, exportDiskUse } from '../../src/services/owner-export/folders.js';
-import { exportRoots } from '../../src/services/owner-export/export-roots.js';
-import { claimExportJob, readExportJob, type ExportJob } from '../../src/services/owner-export/job-store.js';
+import { EXPORT_MARKER, ensureExportFolder, exportDiskUse } from '../../src/services/export-files/folders.js';
+import { exportRoots } from '../../src/services/export-files/export-roots.js';
+import { claimExportJob, readExportJob, type ExportJob } from '../../src/services/export-files/job-store.js';
 import { generateDownloadToken, initDownloadTokenKeys } from '../../src/services/stored-files/download-token.js';
 import { emitAccountErased } from '../../src/services/event-bus.js';
 

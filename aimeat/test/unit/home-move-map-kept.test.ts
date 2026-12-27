@@ -19,8 +19,8 @@ const hub = vi.hoisted(() => ({
   fn: null as null | ((...a: unknown[]) => Promise<unknown>),
   notice: null as null | ((init: { headers: Record<string, string>; body: string }) => Promise<unknown>),
 }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 vi.mock('../../src/utils/peer-fetch.js', async (orig) => {
@@ -31,11 +31,12 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => {
 import { moveWorld, type MovePerson, type MoveWorld } from '../helpers/home-move-nodes.js';
 import { confirmMoveOut } from '../../src/services/identity/move-home.js';
 import { startMoveIn } from '../../src/services/identity/move-new.js';
-import { getMoveIn } from '../../src/services/identity/move-store.js';
-import { hasNodeAuthConsent } from '../../src/services/federation/internal/auth-consent-read.js';
+import { getMoveIn } from '../../src/services/identity-record/move-store.js';
+import { hasNodeAuthConsent } from '../../src/services/federation/auth-consent-read.js';
 import {
-  MEMBERSHIPS_KEY, membershipNoticeRefusal, nodeOfOrganism, readMemberships, recordMemberships, registerMembershipNotices,
+  membershipNoticeRefusal, nodeOfOrganism, recordMemberships, registerMembershipNotices,
 } from '../../src/services/federation/member-act/memberships.js';
+import { MEMBERSHIPS_KEY, readMemberships } from '../../src/services/member-account/memberships.js';
 
 const V = 'aimeat-third-node';
 const V_ORG = 'org-on-the-third-node';

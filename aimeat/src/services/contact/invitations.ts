@@ -42,7 +42,7 @@ import { sendMail } from '../mail-gate.js';
 import { contactInviteEmail } from '../email/templates.js';
 import { takeEmailLookup } from '../email/lookup-limit.js';
 import { isValidEmail } from '../../utils/email-validator.js';
-import { RunLock } from '../workflow/engine-lock.js';
+import { RunLock } from '../process/run-lock.js';
 
 /** How many invitations with no organism one person may have open at once. */
 export const CONTACT_INVITE_MAX_PENDING_PER_INVITER = 50;

@@ -28,7 +28,7 @@ import { runAiFunction } from '../../src/services/ai-functions/run.js';
 import { topChain } from '../../src/services/ai-functions/chain.js';
 import { aiCallerOfPrincipal } from '../../src/services/ai/caller-context.js';
 import { pastRuns } from '../../src/services/workflow/internal/cost-save.js';
-import { spentUsd } from '../../src/services/workflow/run-cost.js';
+import { spentUsd } from '../../src/services/workflow-record/spent.js';
 
 beforeEach(() => { model.calls = 0; model.onCall = null; model.answer = '{"upper":"HI"}'; model.costUsd = 0.01; });
 

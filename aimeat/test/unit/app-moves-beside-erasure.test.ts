@@ -21,7 +21,7 @@ import { acceptTransfer } from '../../src/services/app/transfer/service.js';
 import { listOffersTo, readOffer, writeOffer } from '../../src/services/app/transfer/internal/offers.js';
 import { publishAppDraft, deleteOwnedApp, forkApp, stageAppDraft } from '../../src/services/app/lifecycle.js';
 import { publishApp } from '../../src/services/app/publish.js';
-import { mintProvenance } from '../../src/services/ai/provenance.js';
+import { mintProvenance } from '../../src/services/ai-provenance/provenance.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 
 requirePostgresWhenAsked('app-moves-beside-erasure');

@@ -33,16 +33,16 @@
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { createHash } from 'node:crypto';
-import type { FieldType, SchemaField, TableSchema } from '../../datapackage/contract.js';
+import type { FieldType, SchemaField, TableSchema } from '../../datapackage-record/contract.js';
 import { fits, inferSchema } from '../../datapackage/table.js';
 import type { CurrentTables } from '../../datapackage/current-tables.js';
 import { atPath } from '../../workflow/engine-step-rows.js';
 import { coerceTo, type Combined, type SourceTable } from './combine.js';
 import {
     aggregatedColumns, DataProductError, type DataProductDefinition, type ShapeChange, type SourceColumns, type SourceShape, type SourceSpec,
-} from '../definition.js';
+} from '../../dataproduct-record/definition.js';
 
-export type { ShapeChange, SourceShape } from '../definition.js';
+export type { ShapeChange, SourceShape } from '../../dataproduct-record/definition.js';
 
 /** Which definition of a source a remembered shape belongs to: every field that decides what it reads. */
 export function specKeyOf(spec: SourceSpec): string {

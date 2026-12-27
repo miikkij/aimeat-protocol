@@ -26,7 +26,7 @@
  *     it named also when the recipient's copy goes to the pair's thread: the answer named the pair's
  *     thread then, and so said that the recipient holds a thread under the id (consumer accounts phase 3).
  *   v1.1.2 — 2026-12-23 — The rows an agent holds are the ones newer than itself: a thread of a removed
- *     agent of its name is not its thread (services/agent/dm-since.ts; security review portion 31, D6).
+ *     agent of its name is not its thread (services/agent-record/dm-since.ts; security review portion 31, D6).
  *   v1.1.1 — 2026-12-12 — The recipient's mailbox is asked before the sender's own rows. A sender who
  *     first sent the computed id of two others' thread to a third person held a row under it, and the
  *     next send with that id landed inside the two others' thread (unit review 2026-12-10, F-ee85392514).
@@ -42,8 +42,8 @@
 import type { Storage } from '../../../storage/interface.js';
 import { conversationIdFor, deliveryTargetFor } from '../../../utils/messaging.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
-import { SUPPORT_LOCAL_PART } from '../alias.js';
-import { agentSince, reachedSince } from '../../agent/dm-since.js';
+import { SUPPORT_LOCAL_PART } from '../../message-record/support-route.js';
+import { agentSince, reachedSince } from '../../agent-record/dm-since.js';
 
 type ThreadStorage = Pick<Storage, 'listConversation' | 'listAgentDmThread'>;
 

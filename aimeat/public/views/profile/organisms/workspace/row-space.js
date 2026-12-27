@@ -122,7 +122,7 @@ function factRows(obj, wsT, ns, depth = 0) {
  * The rows of one row space. `ot` is the space as the manifest declares it; `wsT` the manifest's
  * own words, for the fields' labels.
  */
-/** The apps the organism named on this row space (`owner/filename`), as the server normalises them (services/workspace-rows/row-space.ts). */
+/** The apps the organism named on this row space (`owner/filename`), as the server normalises them (services/place/row-space.ts). */
 function appsOf(ot) {
   return Array.isArray(ot.apps) ? ot.apps.filter((a) => typeof a === 'string' && a.includes('/')).map((a) => a.trim().toLowerCase()) : [];
 }

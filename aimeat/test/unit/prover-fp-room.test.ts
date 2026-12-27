@@ -24,7 +24,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
-import { MAX_LIVE_PROCESSES, MAX_NEWCOMER_PROCESSES, datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { MAX_LIVE_PROCESSES, MAX_NEWCOMER_PROCESSES, datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { createNegotiation, readArchive, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import type { Participant } from '../../src/services/dataspace/verifier.js';

@@ -53,7 +53,7 @@
  *     another node carries the local part of its home GHII as `owner`, so the address book each door
  *     reached was the local account sharing that name, invitations included. Same fix, same reason
  *     and same suite as routes/messages.ts v1.12.0.
- *   v1.2.1 — 2026-09-06 — `contactKind` is `identityKind` and comes from services/local-identity.ts,
+ *   v1.2.1 — 2026-09-06 — `contactKind` is `identityKind` and comes from services/account-name/local-identity.ts,
  *     which the DM send path now shares. No behaviour.
  *   v1.2.0 — 2026-08-30 — The Contacts page in the poster face: GET takes ?include=together,invites
  *     (shared organisms per person; the owner's open invitation per person without an account);
@@ -82,12 +82,12 @@ import {
   ContactsError, listContactsMerged, listContactsFor, addContact, updatePersonContact, removeContact, resolveContactEmail,
   sendToContact, type AddContactInput,
 } from '../services/contacts.js';
-import { identityKind } from '../services/local-identity.js';
+import { identityKind } from '../services/account-name/local-identity.js';
 import { contactTogether } from '../services/contact/contacts-together.js';
 import { createContactInvitation, cancelContactInvitation, ContactInvitationError } from '../services/contact/invitations.js';
 import { invitePublic } from '../services/invitations.js';
 import { mintContactHandle, resolveContactHandle } from '../services/contact/handles.js';
-import { resolveAppOriginTarget } from '../services/app/origin-target.js';
+import { resolveAppOriginTarget } from '../services/app-address/origin-target.js';
 
 /** Links as the caller sent them. Shape only — what is ACCEPTABLE (http(s), caps, count) is the
  *  service's decision, made once in normalizeLinks rather than again per surface. */

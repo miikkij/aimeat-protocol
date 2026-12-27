@@ -25,7 +25,7 @@
 import type { AppGrantRecord, Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
-import { appClosedNow } from './access.js';
+import { appClosedNow } from '../app-access/access.js';
 
 /** Is the app at this grant target (`owner/filename`) closed to this account, because an operator hid it or
  *  only its owner opens it (./access.ts appClosedNow)? Never to its owner. */

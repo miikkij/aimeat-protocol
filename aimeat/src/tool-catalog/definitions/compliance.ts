@@ -31,7 +31,7 @@
  *     inside value (F-48c9ec2d49, F-83690b617c, F-275ec2aeaf); `digest` with a test's approval (F-21a5d03c9a);
  *     `callers` in the draft (F-5726d50de2).
  *   2026-12-23 — aimeat_compliance_snapshot also keeps the report's mailing list: mail_list, mail_set,
- *     mail_remove and mail_test (services/compliance/report-mail.ts).
+ *     mail_remove and mail_test (services/compliance-report/report-mail.ts).
  *   2026-12-17 — The balancing test at scope "node": part "lia_draft" and "lias" read, write and approve
  *     the test of one of the node's own registers (services/compliance/lia-ops.ts).
  *   2026-12-16 — aimeat_compliance_register_write: item_id with set on part "usecases" changes one use
@@ -40,9 +40,9 @@
  *     (services/compliance/ai-act-status.ts).
  *   2026-12-05 — aimeat_compliance_report takes organism_id with approvals_export start: one organism of the whole node's export.
  *   2026-12-05 — aimeat_compliance_report takes approvals_export, from, to, max_rows and lang: the whole
- *     node's approvals export (services/approvals-export/ops.ts).
+ *     node's approvals export (services/owner-export/approvals-export-ops.ts).
  *   2026-11-21 — A register's `aiMode` (with drop) and the report's `regulated_ai` section (feature audit item 1.3).
- *   2026-11-20 — `app` is the app's name without `.html` (services/app/app-ref.ts).
+ *   2026-11-20 — `app` is the app's name without `.html` (services/app-record/app-ref.ts).
  *   2026-11-14 — The server's balancing test mode, and an agent approves a test unless its owner keeps the approval.
  *   2026-12-10 — The parts `tias` (transfer impact assessments) and `anonymisations` (anonymisation
  *     assessments), and a dpias item's `usecaseId` and `fria` (EU AI Act art. 27), with their shapes.
@@ -71,7 +71,7 @@ import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
 /**
- * The scoped compliance documents, as services/compliance/docs-schemas.ts COMPLIANCE_DOC_KINDS names
+ * The scoped compliance documents, as services/compliance-record/docs-schemas.ts COMPLIANCE_DOC_KINDS names
  * them. Written here because the catalog imports nothing above utils/ (.dependency-cruiser.cjs,
  * tool-catalog-is-a-bottom-layer); test/unit/compliance-docs.test.ts holds the two lists equal.
  */

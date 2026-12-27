@@ -61,8 +61,8 @@ import type { Storage, MemoryRecord, SiteChangeLogEntry } from '../../storage/in
 import type { MemoryVersionRecord } from '../../storage/repositories/memory.repository.js';
 import { emitChange } from '../event-bus.js';
 import { CAS_ATTEMPTS, UNCHANGED, casPause, updateMemoryRecord } from '../record-cas.js';
-import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
-import type { DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai-provenance/provenance.js';
+import type { DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { SITE_OWNER_GAII, SiteError } from '../site.js';
 import { defaultLayout } from './registry.js';
 import type { ResolvedLayout, SurfaceBlockInstance, SurfaceId, SurfaceLayout } from './types.js';

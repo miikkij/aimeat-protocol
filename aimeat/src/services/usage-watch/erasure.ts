@@ -22,10 +22,10 @@
 import type { Storage } from '../../storage/interface.js';
 import { UNCHANGED } from '../record-cas.js';
 import { changeEveryFinding, flushFindings } from './findings-store.js';
-import { readSteps, writeSteps } from './steps-store.js';
+import { readSteps, writeSteps } from '../usage-watch-record/steps-store.js';
 import { watchRenamer, type Person } from './person-names.js';
 import { forgetPersonInCounters } from './watch.js';
-import type { WatchStep } from './types.js';
+import type { WatchStep } from '../usage-watch-record/types.js';
 
 /** Take the person out of every step and finding. Answers how many changed; throws when one could not. */
 export async function forgetPersonInWatch(

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The fourth EXCHANGE source (plan doc-mvwxcas3dom3, D5.1): an owner's data packages
- *   whose sale terms record (services/datapackage/sale-terms-record.ts) says `exchange: true`, listed
+ *   whose sale terms record (services/datapackage-record/sale-terms-record.ts) says `exchange: true`, listed
  *   on the version and withdrawal the service recorded (packageForSale), never on the `latest.json`
  *   pointer's own word, which an app with storage:write rewrites. Each one projects one listing
  *   per money currency (or one free listing with pacing), kind `datapackage`, coordinate
@@ -15,7 +15,7 @@
  *   terms without usage terms (USAGE_TERMS_REQUIRED) and terms without a price or pacing (NOT_PRICED).
  *
  *   THE INTERFACE. A pass that writes pins the package's current schemas as an interface version
- *   (services/app/tool-interfaces.ts, `datapkg:{name}` / `read`): unchanged schemas reuse the version,
+ *   (services/app-record/tool-interfaces.ts, `datapkg:{name}` / `read`): unchanged schemas reuse the version,
  *   changed ones mint the next. The listing's surface names it and its sourceHash carries it, so a
  *   schema change updates the same listing and a contract signed earlier keeps its own version.
  *
@@ -32,11 +32,11 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { ReconcileChange, DesiredListing } from './projection-types.js';
 import { usageTermsOf, provenanceOf, moneyPricesOf, contentHash, listingTerms } from './source-terms.js';
-import { ensureInterfaceVersion, getLatestInterface } from '../../app/tool-interfaces.js';
+import { ensureInterfaceVersion, getLatestInterface } from '../../app-record/tool-interfaces.js';
 import {
-    datapackageCoordinate, packageIfaceApp, packageForSale, packageDescriptor, packageSchemaDef, plansForTerms,
-    proposeDeliversData, DATAPACKAGE_ACTION,
+  datapackageCoordinate, packageForSale, packageDescriptor, plansForTerms, proposeDeliversData,
 } from '../datapackage.js';
+import { packageIfaceApp, packageSchemaDef, DATAPACKAGE_ACTION } from '../../datapackage-record/contract-hashes.js';
 import type { OdpsExtras, Provenance } from '../../../models/odps-schemas.js';
 
 const POINTER_RE = /^datapkg\/([a-z0-9][a-z0-9-]{0,62}[a-z0-9])\/latest\.json$/;

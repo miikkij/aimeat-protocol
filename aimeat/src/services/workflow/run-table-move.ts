@@ -69,7 +69,7 @@ import {
 } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
 import { isValidGHII } from '../../utils/gaii.js';
-import { RUN_KEY_PREFIX, hasRunTable, runRow } from './run-store.js';
+import { RUN_KEY_PREFIX, hasRunTable, runRow } from '../workflow-authority/run-store.js';
 
 /** The record under `system@<nodeId>` that keeps the keys already named on the Security page. */
 export const RUN_MOVE_KEY = 'migrations.workflow-runs-to-table';

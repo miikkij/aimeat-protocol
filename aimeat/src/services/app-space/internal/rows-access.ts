@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Who may read, append and remove the rows of one row space of an app's own space: the
  *   one decision the row routes, the MCP tools and the CLI (through REST) ask. The row space is
- *   declared in the app's data map (data-map/app-space-rows.ts); a space the map does not declare
+ *   declared in the app's data map (data-map-record/app-space-rows.ts); a space the map does not declare
  *   takes no rows and shows none.
  *
  *   READERS. The live side: the audience the declaration names (public, signed-in, members, builders),
@@ -37,11 +37,11 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { builderRung, readerAudiences, spaceCaller, spaceRefusalFor, writesSide, type AppSpaceSide, type SpaceCaller } from '../access.js';
-import { getMember } from '../../app/members.js';
-import { appDataMapId } from '../../app/app-ref.js';
+import { getMember } from '../../app-members/members.js';
+import { appDataMapId } from '../../app-record/app-ref.js';
 import { readAppDataMap } from '../../data-map/data-map-store.js';
-import type { AppSpaceAudience } from '../../data-map/app-space-parts.js';
-import { rowSpaceNames, rowSpaceOf, type AppRowSpaceDecl } from '../../data-map/app-space-rows.js';
+import type { AppSpaceAudience } from '../../data-map-record/app-space-parts.js';
+import { rowSpaceNames, rowSpaceOf, type AppRowSpaceDecl } from '../../data-map-record/app-space-rows.js';
 import { touchSpace } from './touch.js';
 
 export type AppRowsAct = 'read' | 'append' | 'delete';

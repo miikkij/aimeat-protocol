@@ -24,7 +24,7 @@ import { BUILTIN_CLASSES, builtinClass } from '../../src/data/content-classes.js
 import {
   ContentClassError, addProposal, decideProposal, entityFor, getClass, listClasses, listProposals, owlOntology,
   removeOwnerClass, setOwnerClass, validateProperties, type ContentWriter,
-} from '../../src/services/content/internal/classes.js';
+} from '../../src/services/content-record/classes.js';
 import { aiStagesOn, readSettings, writeSettings } from '../../src/services/content/internal/settings.js';
 
 type TestStorage = Storage & { close(): void | Promise<void> };

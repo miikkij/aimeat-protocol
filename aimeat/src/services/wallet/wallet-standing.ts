@@ -28,7 +28,7 @@
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
 import { calculateEscrowMany } from '../morsel/morsel.js';
 import { cached, TTL } from '../cache.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 
 export interface WalletStanding {
     ghii: GHIIRecord;

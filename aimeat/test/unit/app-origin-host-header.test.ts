@@ -18,7 +18,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { subdomainMiddleware } from '../../src/middleware/subdomain.js';
 import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { ensureAppSubdomain } from '../../src/services/subdomain/names.js';
-import { setServedDomainsForTest } from '../../src/services/app-domains/registry.js';
+import { setServedDomainsForTest } from '../../src/services/app-domains-record/registry.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';

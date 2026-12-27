@@ -16,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { sweepTeamEnds } from '../../src/services/team/expiry.js';
-import { readTeamRecordWithVersion, writeTeamRecord, TEAM_RECORD_TYPE, type TeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecordWithVersion, writeTeamRecord, TEAM_RECORD_TYPE, type TeamRecord } from '../../src/services/team-record/record.js';
 
 const SALES = '0a1b2c3d-1111-4222-8333-944455556666';
 const ATLAS = '0a1b2c3d-2222-4222-8333-944455556666';

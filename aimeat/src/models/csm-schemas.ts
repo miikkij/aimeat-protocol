@@ -5,7 +5,7 @@
  * @description The zod shapes of the CSM request bodies (routes/csm.ts): validateBody bounds every
  *   field before the handler runs, and a form gets each field's error back. What the fields mean (the
  *   definition, the visibility words, the expected version) is checked once more by
- *   services/csm-service.ts, for the route and the MCP tool alike.
+ *   services/csm/csm-service.ts, for the route and the MCP tool alike.
  * @structure CSM_TEXT_MAX · CsmWriteBodySchema · CsmVisibilityBodySchema · CsmDraftBodySchema
  * @usage router.put('/v1/csm/:name', ..., validateBody(CsmWriteBodySchema, config.nodeId), handler)
  * @version-history

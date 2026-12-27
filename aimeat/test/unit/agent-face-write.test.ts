@@ -18,7 +18,7 @@ import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { writeAgentFace, faceSetAnswer } from '../../src/services/app/agent-face-write.js';
-import { loadPublicAgentFace } from '../../src/services/agent/face.js';
+import { loadPublicAgentFace } from '../../src/services/app/agent-face.js';
 
 const NODE = 'aimeat-agent-face-write-test';
 const ALICE = `alice@${NODE}`;

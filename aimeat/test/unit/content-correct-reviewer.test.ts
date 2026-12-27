@@ -12,11 +12,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { correctFor } from '../../src/services/content/service.js';
-import { getFacts, putFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
+import { getFacts, putFacts, sourceIdOf } from '../../src/services/content-record/facts-store.js';
 import { reviewDecision } from '../../src/services/decide/service.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import type { AiDecisionRow } from '../../src/storage/interface.js';
-import type { ContentFacts } from '../../src/services/content/types.js';
+import type { ContentFacts } from '../../src/services/content-record/types.js';
 import { makeRiskWorld, ghii, NODE, type RiskWorld } from '../helpers/content-risk-world.js';
 
 const ALICE = ghii('alice');

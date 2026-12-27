@@ -25,14 +25,17 @@ import { sign } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
-import { cleanOrganisms, forgetMemberNode, recordMembershipsWhile, sameAccount, type MemberOrganism } from '../federation/member-act/memberships.js';
+import {
+  cleanOrganisms, forgetMemberNode, recordMembershipsWhile, sameAccount,
+} from '../federation/member-act/memberships.js';
+import { type MemberOrganism } from '../member-account/memberships.js';
 import { signNodeRequest } from '../signed-node-request.js';
 import {
   accountAskFields, accountRequestText, encodeAccountRequest, HOME_ACCOUNT_ASK_PATH, HOME_ACCOUNT_PAGE,
   type AccountAsk, type AccountStanding,
-} from './account-contract.js';
-import { JOIN_WINDOW_MS } from './contract.js';
-import { changeAccountLink, forgetAccountLink, readAccountLink, readLink, type HomeAccountLink, type StoreDeps } from './link-store.js';
+} from '../home-link-record/account-contract.js';
+import { JOIN_WINDOW_MS } from '../home-link-record/contract.js';
+import { changeAccountLink, forgetAccountLink, readAccountLink, readLink, type HomeAccountLink, type StoreDeps } from '../home-link-record/link-store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 type Out = { ok: true; status?: number; data: Record<string, unknown> } | Refusal;

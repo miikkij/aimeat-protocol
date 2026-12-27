@@ -1,6 +1,6 @@
 /**
  * @file test/unit/app-tool-interface-versions.test.ts
- * @description The frozen versions of a sold app tool (services/app/tool-interfaces.ts) against real
+ * @description The frozen versions of a sold app tool (services/app-record/tool-interfaces.ts) against real
  *   SQLite. The version list is the provider's own: a record another account writes under the same key
  *   in its own namespace is not on it (F-f3f1bab4ba). Two concurrent snapshots of different interfaces
  *   get two numbers, and each number holds the snapshot its caller was given (F-21bf3e0d18). A granted
@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import {
   ensureInterfaceVersion, getInterfaceVersion, ifaceKeyBase, listInterfaceVersions,
-} from '../../src/services/app/tool-interfaces.js';
+} from '../../src/services/app-record/tool-interfaces.js';
 import { appMayWriteKey } from '../../src/utils/reserved-keys.js';
 
 const stores: SqliteStorage[] = [];

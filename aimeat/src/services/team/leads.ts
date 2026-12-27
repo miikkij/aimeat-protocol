@@ -27,7 +27,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { addOrganismOwner } from '../organism/ownership.js';
 import { isOrganismOwner } from '../place/owners.js';
-import { readTeamRecordWithVersion, writeTeamRecord } from './record.js';
+import { readTeamRecordWithVersion, writeTeamRecord } from '../team-record/record.js';
 
 /** One invitation: its key in the team record, who stands behind it now, and the role it gives. */
 export interface LeadInvitation { key: string; sender?: string | null; role: string }

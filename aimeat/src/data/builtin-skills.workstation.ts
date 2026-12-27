@@ -34,7 +34,7 @@
  *   v1.0.4 — 2026-11-27 — "When you have finished a change" names the node's own browser first: the
  *     scenarios and the audit with the playtest, which answers a picture per run.
  *   v1.0.3 — 2026-11-25 — "When you have finished a change" names the one size matrix of the Atelier
- *     specification (services/app/publish-finish.ts); it named three of its four sizes.
+ *     specification (services/app-record/publish-finish.ts); it named three of its four sizes.
  *   v1.0.2 — 2026-11-19 — "What does NOT change" names the Atelier spec and guide only, and section
  *     from-classic for an app built on the retired Classic track.
  *   v1.0.1 — 2026-09-19 — "What does NOT change" names the Atelier spec and guide beside the
@@ -46,7 +46,7 @@
  *     pipelines that already keep four apps in aimeat-apps small.
  */
 import type { BuiltinSkill } from './builtin-skills.js';
-import { ATELIER_SIZE_MATRIX } from '../services/app/publish-finish.js';
+import { ATELIER_SIZE_MATRIX } from '../services/app-record/publish-finish.js';
 
 export const WORKSTATION_SKILL_ENTRY: BuiltinSkill =
 {

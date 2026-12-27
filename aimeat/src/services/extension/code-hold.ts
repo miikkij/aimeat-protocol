@@ -19,7 +19,7 @@
  *   (services/permission/approval-standard.ts): the operators get a notice with Allow and Don't allow, the account
  *   hears that it was asked, and the one who installed hears the answer either way. The activate doors
  *   refuse a held extension to anyone but an operator (codeHoldRefusal). Allow takes the key away and
- *   switches the extension on (publish-requests/internal/apply-extension-code.ts). Don't allow leaves it switched
+ *   switches the extension on (publish-decisions/internal/apply-extension-code.ts). Don't allow leaves it switched
  *   off; the account may remove it.
  *
  *   WHAT AN APPROVAL CONFIRMS. That extension, installed by that account, at that version and with those

@@ -9,7 +9,7 @@
  *   agent or app of the same person included, sees what the public directory already lists to anyone
  *   (services/catalogue/catalogue-read.ts listedAgents), so this source opens nothing. An entry
  *   carries the name, the description and what the agent says it can do, never its permissions.
- *   A connector's anchor does no work and is never listed (services/agent/anchor.ts).
+ *   A connector's anchor does no work and is never listed (services/agent-record/anchor.ts).
  * @structure createAgentsSource(storage, config) → DiscoverySource · AGENTS_SOURCE_ID
  * @usage registry.register(createAgentsSource(storage, config));
  * @version-history
@@ -22,10 +22,10 @@ import type { AgentRecord, Storage } from '../../../../storage/interface.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../../types.js';
 import { normalizeTags } from '../../normalize.js';
 import { listedAgents, listListedAgents } from '../../../catalogue/catalogue-read.js';
-import { loadOwnerAgents } from '../../../db/owner-identity.js';
-import { isAnchor } from '../../../agent/anchor.js';
+import { loadOwnerAgents } from '../../../owner-scope/owner-identity.js';
+import { isAnchor } from '../../../agent-record/anchor.js';
 import { presence } from '../../../contact/presence.js';
-import { pickByPurpose, type PurposeText } from '../../purpose-match.js';
+import { pickByPurpose, type PurposeText } from '../../../text-match/purpose-match.js';
 
 export const AGENTS_SOURCE_ID = 'agents';
 const MAX_LIMIT = 100;

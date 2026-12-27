@@ -43,7 +43,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { principalCaller, type CallerContext } from '../services/caller-context.js';
-import { AiCompletionError } from '../services/ai/errors.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
 import { aiProvidersView, confirmProviderKeyHosts, knownProviderIds } from '../services/ai/provider-store.js';
 import { testProvider } from '../services/ai/provider-test.js';
 import { setRouting } from '../services/ai/routing.js';
@@ -51,7 +51,7 @@ import { setProviderModel } from '../services/ai/provider-model.js';
 import { modelsLocked } from '../services/ai/node-model-rules.js';
 import { setRoles } from '../services/ai/roles.js';
 import { aiRolesView, knownRoleProviders } from '../services/ai/roles-view.js';
-import type { AiCapability } from '../services/ai/types.js';
+import type { AiCapability } from '../services/ai-record/types.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 

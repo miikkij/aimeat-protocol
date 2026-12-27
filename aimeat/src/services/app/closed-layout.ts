@@ -26,10 +26,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { AppRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { isSameAccount } from '../../utils/same-account.js';
-import { AppUiService } from '../app-ui/service.js';
+import { AppUiService } from '../app-ui-service/ui-service.js';
 import type { CallerContext } from '../caller-context.js';
-import { appNeedsSignIn } from './access.js';
-import { hiddenFromReader, mayPassAppCode, readerOfCaller, signInGateOf } from './read-gate.js';
+import { appNeedsSignIn } from '../app-access/access.js';
+import { hiddenFromReader, mayPassAppCode, readerOfCaller, signInGateOf } from '../app-access/read-gate.js';
 
 /**
  * The layout for the served page of an app whose layout address does not answer everybody: null when the

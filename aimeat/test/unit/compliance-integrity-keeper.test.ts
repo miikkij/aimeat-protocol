@@ -15,7 +15,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gapsOp, patchItemOp, readDocOp, writeDocOp } from '../../src/services/compliance/docs-ops.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 import { regulatedOf, resetRegulatedIndex } from '../../src/services/compliance/regulated-ai.js';
 import { regulatedGate, regulatedRefusalMessage, setRegulatedSource } from '../../src/services/classification/regulated-gate.js';
 import { organismTarget } from '../../src/services/classification/containers.js';

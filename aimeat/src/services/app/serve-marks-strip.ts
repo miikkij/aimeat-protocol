@@ -95,7 +95,7 @@ import { APP_REF_MARK, DISCOVERY_MARK } from '../../utils/app-agent-discovery.js
 import { PROVENANCE_HTML_MARK } from '../ai/provenance-marks.js';
 import { FRAME_SUPPORT_MARK } from '../../utils/app-frame-assets.js';
 import { BEHAVIOUR_MARK } from '../visibility/behaviour-script.js';
-import { ERRORS_MARK } from './error-report-script.js';
+import { ERRORS_MARK } from '../app-record/error-report-script.js';
 import { APP_BODY_MARK } from '../../utils/app-page-body.js';
 import { RAW_TEXT_ELEMENTS } from '../../utils/html-blocks.js';
 import { findDocumentElement } from '../../utils/html-document-element.js';

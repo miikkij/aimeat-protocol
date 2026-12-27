@@ -21,7 +21,7 @@ import type { CheckoutSessionRecord } from '../../src/commerce/types.js';
 import { fiscalYearForDate } from '../../src/services/finance/fiscal-years.js';
 import { createDraft, send } from '../../src/services/finance/invoice-service.js';
 import { resetVatSeedCache } from '../../src/services/finance/vat-codes.js';
-import { appKeySegment } from '../../src/services/app/record-keys.js';
+import { appKeySegment } from '../../src/services/app-record/record-keys.js';
 import { noticesOf } from '../helpers/checkout-fixture.js';
 import { stripeWebhook } from '../helpers/stripe-webhook.js';
 

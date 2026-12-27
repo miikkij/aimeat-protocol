@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E of the usage watch's findings leaving the node through the one security export
- *   (services/usage-watch/internal/export.ts, services/node-admin/siem-export.ts), on a node of the suite's own
+ *   (services/usage-watch/internal/export.ts, services/siem/siem-export.ts), on a node of the suite's own
  *   with a syslog receiver over UDP and a webhook receiver over HTTP on loopback. Brief
  *   doc-mxrekv1s9tr8, requirements F1 to F3 and H2; acceptance criterion 5 for the shapes.
  *   - A simulated attack's finding arrives as a `finding` event on syslog and on the webhook, with

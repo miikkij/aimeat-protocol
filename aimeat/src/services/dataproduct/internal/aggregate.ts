@@ -19,10 +19,10 @@
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
  */
-import type { FieldType, TableSchema } from '../../datapackage/contract.js';
+import type { FieldType, TableSchema } from '../../datapackage-record/contract.js';
 import {
     DataProductError, type AggregateSpec, type DatePart, type FilterSpec, type GroupSpec, type MeasureSpec,
-} from '../definition.js';
+} from '../../dataproduct-record/definition.js';
 
 type Row = Record<string, unknown>;
 

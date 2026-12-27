@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description E2E for a crew's model choice written as a memory record (`crews.llm.<agent>`): every
  *   memory write path applies the check PUT /v1/agents/:name/crew/llm applies
- *   (services/crews/llm-guard.ts; security review portion 31, D5).
+ *   (services/crews-record/llm-guard.ts; security review portion 31, D5).
  *   - failure: an address that is not public https, a key variable that is not a provider key and a
  *     credential in the record are refused on POST, PUT, PATCH, both bulk writes and MCP, with the crew
  *     route's own code, and a read after each shows the record is as it was;

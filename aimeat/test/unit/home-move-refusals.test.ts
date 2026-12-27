@@ -24,11 +24,11 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { createMoveKey, homeLogOf } from '../../src/services/identity/person-store.js';
-import { PERSON_LOG_KIND, entryHash, verifyPersonLog, type PersonLog } from '../../src/services/identity/internal/person-log.js';
+import { createMoveKey, homeLogOf } from '../../src/services/identity-record/person-store.js';
+import { PERSON_LOG_KIND, entryHash, verifyPersonLog, type PersonLog } from '../../src/services/identity-record/person-log.js';
 import { confirmMoveOut, receiveMoveRequest } from '../../src/services/identity/move-home.js';
-import { getMoveOut, movedAgent } from '../../src/services/identity/move-store.js';
-import { receivePersonMoved } from '../../src/services/identity/moved-notice.js';
+import { getMoveOut, movedAgent } from '../../src/services/identity-record/move-store.js';
+import { receivePersonMoved } from '../../src/services/federation-accounts/moved-notice.js';
 
 const SQLITE_PATH = `./test/.home-move-refusals-${process.pid}.db`;
 const HOME = 'aimeat-unit-old-home';
@@ -115,7 +115,7 @@ describe('a home move refuses', () => {
     const h2 = await generateKeyPair();
     const e0 = { kind: PERSON_LOG_KIND, op: 'inception', seq: 0, prev: null, at: '2026-12-14T00:00:00.000Z', home: { node_id: 'aimeat-h-one', url: 'https://h1.test', key: h1.publicKey }, ghii: 'carol@aimeat-h-one' };
     const t0 = JSON.stringify(e0);
-    const { personIdOf } = await import('../../src/services/identity/internal/person-log.js');
+    const { personIdOf } = await import('../../src/services/identity-record/person-log.js');
     const e1 = { kind: PERSON_LOG_KIND, op: 'move', seq: 1, prev: entryHash(t0), at: '2026-12-14T01:00:00.000Z', home: { node_id: 'aimeat-h-two', url: 'https://h2.test', key: h2.publicKey }, ghii: 'carol@aimeat-h-two' };
     const t1 = JSON.stringify(e1);
     const log: PersonLog = { id: personIdOf(t0), entries: [{ text: t0, signature: await sign(h1.privateKey, t0), signer: 'home' }, { text: t1, signature: await sign(h1.privateKey, t1), signer: 'home' }] };

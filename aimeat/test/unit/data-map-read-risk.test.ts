@@ -18,7 +18,7 @@ import { registerDataMapTools } from '../../src/mcp/data-map.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { contentRiskTextOf, flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { markText } from '../../src/services/content/internal/risk-core.js';
-import { DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 import type { AppRecord } from '../../src/storage/interface.js';
 import { ghii, INJECTION, makeRiskWorld, NODE, PHRASE, type RiskWorld } from '../helpers/content-risk-world.js';
 

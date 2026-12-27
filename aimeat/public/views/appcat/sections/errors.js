@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The detail section "Errors": the errors that happened in the owner's app in people's
- *   browsers, as the node's reporter sent them (services/app/error-report-script.ts). Each distinct
+ *   browsers, as the node's reporter sent them (services/app-record/error-report-script.ts). Each distinct
  *   error is one row: what it said, where in the app, how often, when, and in which versions. The
  *   owner empties the list after a fix.
  *

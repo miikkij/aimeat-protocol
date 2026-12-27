@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
  */
 import type { SupportUpstreamConfig } from '../../../config/support-upstream.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 /** An https address, or http on this machine for a local pair of nodes; empty for none. */
 const address = (v: unknown): boolean => v === '' || (typeof v === 'string' && v.length <= 300

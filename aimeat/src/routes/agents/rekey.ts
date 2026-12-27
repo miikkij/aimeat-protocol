@@ -24,7 +24,7 @@
  *     security review M3).
  *   2026-12-03 — The rekey clears the agent's ML-DSA-65 pin with its old Ed25519 key (Core 2026-12 PQ-10).
  *   2026-11-26 — An agent an operator service made, required or not, is not rekeyed by the person: 403
- *     OPERATOR_SERVICE_KEY (services/operator-services/service-key.ts).
+ *     OPERATOR_SERVICE_KEY (services/operator-services-record/service-key.ts).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   2026-10-25 — Moved out of ./management.ts (max-file-lines). The rotation now ends the agent's MCP
@@ -41,8 +41,9 @@ import { success, error } from '../../middleware/envelope.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { emitChange } from '../../services/event-bus.js';
 import { endAgentCredentials } from '../../services/agent/credential-cut.js';
-import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
-import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { serviceKeyRefusal } from '../../services/operator-services-record/service-key.js';
+import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 
 /** What the answer tells the owner, in plain words. */
@@ -64,7 +65,7 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
       return;
     }
     // The key of any agent an operator service made is the service's, required or not: a rekey would
-    // make it the person's own and break the service's proof (services/operator-services/service-key.ts).
+    // make it the person's own and break the service's proof (services/operator-services-record/service-key.ts).
     const serviceKey = await serviceKeyRefusal(storage, config, gaii, 'rotating its key');
     if (serviceKey) {
       res.status(403).json(error(config.nodeId, serviceKey.code, serviceKey.message));

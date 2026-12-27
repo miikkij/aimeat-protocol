@@ -31,7 +31,7 @@
  *   v1.0.0 — 2026-12-21 — Initial: the limit per image model replaces the one 4 000-character bound
  *     for every model (wish-image-prompt-limit-per-model-not-one-4-000-character-cap-for).
  */
-import { AiCompletionError } from '../../errors.js';
+import { AiCompletionError } from '../../../ai-record/errors.js';
 
 /** Characters per token when a maker documents a limit in tokens. English averages about 4. */
 export const CHARS_PER_TOKEN = 3;
@@ -117,7 +117,7 @@ export function imagePromptLimitFor(type: string | undefined, modelId: string | 
 
 /**
  * The route a prompt of `promptChars` characters can take. `rulesChars` is what the generation rules
- * add after the caller's prompt (services/ai/gen-rules.ts directiveText, with its separator): the model
+ * add after the caller's prompt (services/ai-record/gen-rules.ts directiveText, with its separator): the model
  * receives both, so both count against its limit. The first candidate is the model the call chose and
  * decides: a prompt over its limit is refused 400 PROMPT_TOO_LONG, naming the model and the limit,
  * rather than moved to another model. A fallback whose limit is shorter than the prompt is left out,

@@ -30,7 +30,7 @@ import { setRegulatedSource, type RegulatedFact } from '../../src/services/class
 import { addException } from '../../src/services/classification/exceptions.js';
 import { pendingClassificationAudit, resetClassificationAudit } from '../../src/services/classification/audit.js';
 import { protectValue } from '../../src/services/classification/internal/pseudonymise.js';
-import { hiddenByLabelSources, storedFileShownTo, storedFilesShownTo } from '../../src/services/datapackage/source-labels.js';
+import { hiddenByLabelSources, storedFileShownTo, storedFilesShownTo } from '../../src/services/datapackage-record/source-labels.js';
 import { publishPackage, readAllRows } from '../../src/services/datapackage/store.js';
 import { loadConfig } from '../../src/config.js';
 

@@ -25,10 +25,10 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { createMoveKey, homeLogOf, storedHomeLog } from '../../src/services/identity/person-store.js';
+import { createMoveKey, homeLogOf, storedHomeLog } from '../../src/services/identity-record/person-store.js';
 import { moveWithKey } from '../../src/services/identity/move-key.js';
-import { receivePersonMoved } from '../../src/services/identity/moved-notice.js';
-import { movedAddress, movedAgent } from '../../src/services/identity/move-store.js';
+import { receivePersonMoved } from '../../src/services/federation-accounts/moved-notice.js';
+import { movedAddress, movedAgent } from '../../src/services/identity-record/move-store.js';
 
 const H = 'aimeat-unit-key-old';
 const N = 'aimeat-unit-key-new';

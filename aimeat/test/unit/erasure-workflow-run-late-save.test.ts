@@ -22,7 +22,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 import { randomUUID } from 'node:crypto';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { saveRun, readRun, listStoredRuns, runRow } from '../../src/services/workflow/run-store.js';
+import { saveRun, readRun, listStoredRuns, runRow } from '../../src/services/workflow-authority/run-store.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

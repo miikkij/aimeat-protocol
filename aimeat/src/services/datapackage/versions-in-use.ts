@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D6.4).
  */
 import type { StoreDeps, VersionEntry } from './store.js';
-import { bare, descriptorKey, type Descriptor } from './contract.js';
+import { bare, descriptorKey, type Descriptor } from '../datapackage-record/contract.js';
 import { doomedVersions, pinnedVersionsOf } from './retention.js';
 import { readLogsOf } from '../parties/read-stats.js';
 import { logger } from '../../utils/logger.js';

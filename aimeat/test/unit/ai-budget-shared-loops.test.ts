@@ -34,7 +34,7 @@ import { pause, sentWith } from '../helpers/budget-busy.js';
 import { holdBudget } from '../../src/services/ai/budget-hold.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { pulseInstanceServer } from '../../src/services/living/pulse.js';
-import { runBehaviourFix } from '../../src/services/visibility/behaviour-fixer.js';
+import { runBehaviourFix } from '../../src/services/app/behaviour-fixer.js';
 import { runBatch, type RunState } from '../../src/services/refinery/pipeline.js';
 import { BEHAVIOUR_SETTINGS_KEY, behaviourAppKey, emptyBehaviourDay } from '../../src/models/behaviour-schemas.js';
 import { dayOf } from '../../src/models/signal-schemas.js';

@@ -41,11 +41,11 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord, InstalledComponent } from '../../../storage/interface.js';
-import { bundleOfPackage } from '../../install/set-spec.js';
+import { bundleOfPackage } from '../../install-set/set-spec.js';
 import { planPackageConfig, configPreview, splitBundleHostDefaults } from './package-config.js';
 import { packageVisibleTo } from './package-read.js';
 import { ownCopyGroupId, isCopyFrom } from '../peer/package-own-copy.js';
-import type { NetworkHostField } from '../../extension/network-hosts.js';
+import type { NetworkHostField } from '../../extension-record/network-hosts.js';
 import { pullPackage } from '../peer/package-pull.js';
 import { defaultRepository } from '../catalogue/default-repository.js';
 

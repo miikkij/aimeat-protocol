@@ -58,7 +58,7 @@
  *     (F-80bfd9c132, F-f1025f0931, F-53b220ffae, F-1236f8fbfc). subscribeToBoard moved to subscriptions.ts.
  *   2026-12-13 -- boardVisibleTo: the person sees a board their own agent keeps, in the list and when
  *     subscribing, as boardReadRefusal now reads it (security review M3, decision 4).
- *   2026-11-21 -- A deleted board's posts' content risk marks go with it (content/risk-keys.ts).
+ *   2026-11-21 -- A deleted board's posts' content risk marks go with it (content-risk/risk-keys.ts).
  *   2026-11-13 -- A comment names services/cortex/activation.ts, where the cortex activation moved
  *     (structure programme 2026-11, unit 4).
  *   v1.10.0 -- 2026-10-20 -- setBoardMembers() deletes the subscription of an identity it takes off
@@ -101,15 +101,15 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardPostRecord, BoardRecord, BoardRules } from '../../storage/interface.js';
 import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
-import { dropPersonRiskPrefix } from '../content/risk-keys.js';
+import { dropPersonRiskPrefix } from '../content-risk/risk-keys.js';
 import { logger } from '../../utils/logger.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { parseAudience, audienceAllows, formatAudience } from '../audience.js';
-import { keepsBoard, managesBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
-import { boardOrganismAudience, organismBoardAdmits } from './read-access.js';
-import { knowsBoard } from './known-to.js';
-import { isOpenBoard } from './read-scope.js';
+import { keepsBoard, managesBoard, operatorActsOnBoard, type BoardSessionAuth } from '../boards-read/keeper.js';
+import { boardOrganismAudience, organismBoardAdmits } from '../boards-read/read-access.js';
+import { knowsBoard } from '../boards-read/known-to.js';
+import { isOpenBoard } from '../boards-read/read-scope.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
@@ -702,7 +702,7 @@ export async function deleteBoardById(
     }
 
     await storage.deleteBoard(boardId);
-    // Its posts' content risk marks go with it (content/risk-keys.ts).
+    // Its posts' content risk marks go with it (content-risk/risk-keys.ts).
     await dropPersonRiskPrefix(storage, ownerGhiiOf(board.ownerGaii), `board:${boardId}:`);
     emitChange('boards');
     return { ok: true, boardId };

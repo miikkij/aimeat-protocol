@@ -5,8 +5,8 @@
  * @description The app-roster part of erasing an account: one step of eraseOwner
  *   (services/owner/erasure.ts).
  *
- *   WHY IT EXISTS. The roster records of services/app/members.ts and the blanket development rights
- *   of services/app/dev-grant.ts live in platform-owned namespaces (`app-member`, ...), keyed by the
+ *   WHY IT EXISTS. The roster records of services/app-members/members.ts and the blanket development rights
+ *   of services/app-rights/dev-grant.ts live in platform-owned namespaces (`app-member`, ...), keyed by the
  *   bare, lowercased account name. The storage cascade deletes by owner identity and never sees
  *   them, and an erased username is released for reuse. So without this step the next person to
  *   register the name inherited the previous person's memberships, roles, development rights,
@@ -24,7 +24,7 @@
  *   bulkDeleteMemory (a hard delete on both providers) and also takes rows that an earlier removal
  *   already put in the bin.
  *
- *   NOT HERE: the zero-priced exchange grants an approval issued (services/grant-sync.ts). They live
+ *   NOT HERE: the zero-priced exchange grants an approval issued (services/app/grant-sync.ts). They live
  *   in the metered-grant namespace, keyed by a hash of the consumer's GHII; the step in
  *   services/entitlement/erasure.ts revokes them, together with the paid contracts.
  * @structure eraseAppMembership(storage, account) → AppMembershipErasure · appMembershipOf(storage, account)
@@ -45,11 +45,11 @@
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { MEMORY_PAGE_SIZE, deletedMemoryPages, listAllMemoryPages } from '../../storage/memory-pages.js';
-import { accountOf, bareOwner, NS_MEMBER, NS_REQUEST, NS_PLAN, NS_SEEN } from './members.js';
+import { accountOf, bareOwner, NS_MEMBER, NS_REQUEST, NS_PLAN, NS_SEEN } from '../app-members/members.js';
 import { NS_INVITE, INVITE_PREFIX } from './member-invites.js';
 
 /**
- * The development rights' own namespace, as services/app/dev-grant.ts writes it. That module keeps the
+ * The development rights' own namespace, as services/app-rights/dev-grant.ts writes it. That module keeps the
  * constant private, so it is repeated here; a rename there that is not made here leaves the records
  * behind, which test/unit/app-member-erasure.test.ts detects.
  */

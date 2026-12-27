@@ -19,7 +19,7 @@
  *
  *   What stays as it was: the backlog still carries every pending message on every connect, so a
  *   connector that was offline, or an older connector that ignores this kind, still gets it there.
- *   A stopped agent's socket takes no `agent.message` (services/agent/stop-rules.ts isWakeDelivery).
+ *   A stopped agent's socket takes no `agent.message` (services/agent-record/stop-rules.ts isWakeDelivery).
  * @structure AGENT_MESSAGE_DELIVERY · agentMessageNotice(record) · pushAgentMessage(record)
  * @usage if (created.direction === 'inbound' && created.status === 'pending') pushAgentMessage(created);
  * @version-history

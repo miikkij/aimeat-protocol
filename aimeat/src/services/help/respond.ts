@@ -31,13 +31,13 @@ import type { HelpQuestionRecord } from '../../storage/types/help.js';
 import type { CallerContext } from '../caller-context.js';
 import { HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
-import { effectiveParticipant, participationRefusal } from './participants.js';
+import { effectiveParticipant, participationRefusal } from '../help-record/participants.js';
 import { findCandidates } from './internal/routing.js';
 import { sendAnswer, sendQuestion } from './internal/delivery.js';
-import { decidesForHelper, decideRefusal } from './internal/decide.js';
-import { emitHelpChange } from './internal/events.js';
-import { updateQuestion, recordAnswer, holdAsDraft } from './thread-reply.js';
-import { agentMaySend, refuse, text, MAX_ANSWER, type HelpDeps, type HelpResult } from './rules.js';
+import { decidesForHelper, decideRefusal } from '../help-record/decide.js';
+import { emitHelpChange } from '../help-record/events.js';
+import { updateQuestion, recordAnswer, holdAsDraft } from '../help-record/thread-reply.js';
+import { agentMaySend, refuse, text, MAX_ANSWER, type HelpDeps, type HelpResult } from '../help-record/rules.js';
 
 type Action = 'answer' | 'approve' | 'pass' | 'refer' | 'confirm_kept';
 const ACTIONS: readonly Action[] = ['answer', 'approve', 'pass', 'refer', 'confirm_kept'];

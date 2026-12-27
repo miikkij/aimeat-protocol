@@ -12,7 +12,7 @@
  *
  *   So the address is the capability: write to `support@operators` and every operator gets it, in
  *   ONE thread, in the same Messages surface where they already answer people. What each operator
- *   sees is a group conversation (services/conversation/group.ts), not a new inbox and not a
+ *   sees is a group conversation (services/message-group/group.ts), not a new inbox and not a
  *   dashboard tab — that distinction is the whole lesson of the feedback channel it replaces, which
  *   collected seven genuine reports that nobody ever opened.
  *
@@ -26,6 +26,8 @@
  * @usage
  *   if (isAliasAddress(to, config.nodeId)) { const t = await openSupportThread(ctx, sender, subject); }
  * @version-history
+ *   2026-12-27 — SUPPORT_LOCAL_PART, SupportRoute, resolveSupportRoute, SupportRoutablePeer moved to
+ *     message-record/support-route.ts (folder boundaries).
  *   2026-12-26 — An answer to a structured question opens no new support thread (security review portion 83).
  *   v1.0.0 — 2026-08-11 — Initial: support@operators over group conversations.
  *   v1.1.0 — 2026-08-23 — soleParticipantNote(): on a one-operator node the operator's own support
@@ -54,15 +56,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { ConversationRecord, DirectMessageAttachment } from '../../storage/interface.js';
-import type { DeliveryCtx } from './delivery.js';
-import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
+import type { DeliveryCtx } from '../message-delivery/delivery.js';
 import { listOperatorGhiis } from '../operators.js';
-import { createGroupConversation, setParticipants, fanOutToParticipants, knowsGroup } from '../conversation/group.js';
+import { createGroupConversation, setParticipants, fanOutToParticipants, knowsGroup } from '../message-group/group.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { conversationIdFor, deliveryTargetFor, LOCAL_TICKET_PREFIX } from '../../utils/messaging.js';
-
-/** The local part. Reserved in utils/gaii.ts so nobody registers an owner by this name. */
-export const SUPPORT_LOCAL_PART = 'support';
+import { SUPPORT_LOCAL_PART, resolveSupportRoute } from '../message-record/support-route.js';
 
 /**
  * The host part of the short form: `support@operators`.
@@ -99,58 +98,10 @@ export function isLocalSupportAddress(to: string, nodeId: string): boolean {
   return to.trim().toLowerCase() === `${SUPPORT_LOCAL_PART}@${nodeId.toLowerCase()}`;
 }
 
-/** Where `support@operators` is answered on this node. */
-export type SupportRoute =
-  | { kind: 'local' }
-  /** `away`: the support server does not answer now, so a message waits in the retry (supportWaitNote). */
-  | { kind: 'upstream'; nodeId: string; address: string; away?: true };
-
-/**
- * Who answers support here: this node's own operators, or a peer that agreed to.
- *
- * A managed instance makes its buyer the local operator, so the address every agent is told to use
- * resolves to the customer rather than to the people who actually run the node. `supportUpstream` on
- * a peer row is the answer, and it lives THERE rather than in config so that the routing cannot
- * outlive the link: a config key can name a peer that was removed, and every ticket then queues into
- * a black hole for a week before it is declared undeliverable.
- *
- * A peer that may not deliver messages here cannot answer support either, so it is not a candidate.
- * The PUT route refuses that combination up front; this is the second half of the same rule, for a
- * flag turned off after the routing was set.
- *
- * A support server that is only down (degraded, offline, unreachable) still answers support here: the
- * message waits in the retry job and goes to it when it answers. A peer the operator parked or has not
- * admitted does not (Jouni, 2026-12-23). When more than one peer has the flag, one that answers now is
- * taken before one that is down, so a message never waits for a server while another can take it.
- */
-export function resolveSupportRoute(peers: Iterable<SupportRoutablePeer>): SupportRoute {
-  const candidates = [...peers].filter(p =>
-    p.supportUpstream === true && LIVENESS_RECOVERABLE.has(p.status) && p.allowMessaging !== false);
-  const answers = (p: SupportRoutablePeer): boolean => p.status === 'active' || p.status === 'degraded';
-  const upstream = candidates.find(p => p.status === 'active') ?? candidates.find(answers) ?? candidates[0];
-  if (!upstream) return { kind: 'local' };
-  const away = !answers(upstream);
-  return { kind: 'upstream', nodeId: upstream.nodeId, address: `${SUPPORT_LOCAL_PART}@${upstream.nodeId}`, ...(away ? { away: true as const } : {}) };
-}
-
 /** What the sender is told when the support server does not answer now: the message waits, and until when. */
 export function supportWaitNote(config: Pick<AimeatConfig, 'messageRetryTtlHours'>, nodeId: string): string {
   return `The server that answers support here, ${nodeId}, does not answer right now. Your message is kept and is sent to it when it answers again; you do not need to send it a second time. `
     + `If it does not answer within ${config.messageRetryTtlHours} hours, the message is marked "undeliverable" in this conversation and is not sent any more.`;
-}
-
-/**
- * The four fields the question actually turns on, so both sources answer it with the same function.
- *
- * The send path holds the live peer MAP; the MCP handshake has storage and no map, and reads the
- * ROWS. Those are the same peers, and "who answers support here" must not have two implementations
- * that can disagree — one of them would eventually be the one a customer's agent believed.
- */
-export interface SupportRoutablePeer {
-  nodeId: string;
-  status: string;
-  supportUpstream?: boolean;
-  allowMessaging?: boolean;
 }
 
 export type OpenSupportResult =
@@ -248,7 +199,7 @@ export async function resolveGroupTarget(
     const existing = await ctx.storage.getConversation(input.conversationId);
     if (existing) {
       const fresh = await refreshSupportParticipants(ctx, config, existing);
-      // To a sender with no relation to the group the id is one nobody has (conversation/group.ts knowsGroup).
+      // To a sender with no relation to the group the id is one nobody has (message-group/group.ts knowsGroup).
       if (await knowsGroup(ctx.storage, fresh, senderGhii)) return { kind: 'group', conversation: fresh };
     }
     // No record means a PAIR thread, which is what an upstream ticket is on this side. Continuing it

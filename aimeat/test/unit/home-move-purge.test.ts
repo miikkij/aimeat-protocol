@@ -24,7 +24,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { homeLogOf } from '../../src/services/identity/person-store.js';
+import { homeLogOf } from '../../src/services/identity-record/person-store.js';
 import { confirmMoveOut, moveDone, receiveMoveRequest } from '../../src/services/identity/move-home.js';
 
 const SQLITE_PATH = `./test/.home-move-purge-${process.pid}.db`;

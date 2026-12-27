@@ -14,8 +14,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { moveApp } from '../../src/services/app/transfer/service.js';
 import { deleteOwnedApp } from '../../src/services/app/lifecycle.js';
-import { getMemberRow, NS_MEMBER, type AppMemberRecord } from '../../src/services/app/members.js';
-import { legacyAppSegment } from '../../src/services/app/record-keys.js';
+import { getMemberRow, NS_MEMBER, type AppMemberRecord } from '../../src/services/app-members/members.js';
+import { legacyAppSegment } from '../../src/services/app-record/record-keys.js';
 
 const stores: SqliteStorage[] = [];
 afterEach(() => { for (const s of stores.splice(0)) s.close(); });

@@ -7,7 +7,7 @@
  *   morsels on both servers.
  *
  *   A REFUND ON TWO SERVERS. No transaction spans two servers, so the server that asks writes first what it
- *   asks for (`asked`, disputes/across-records.ts). Until the other server answers, nothing else ends the
+ *   asks for (`asked`, disputes-record/across-records.ts). Until the other server answers, nothing else ends the
  *   dispute here: when an answer was lost after the other server had taken the morsels back, the
  *   requester could withdraw and never got them. The timeout job asks again with the same shares, and a
  *   server that has made that refund already answers that it is made. A refusal, or a first step that never
@@ -40,9 +40,9 @@ import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { disputedAmount, RefundHasNoReceiver, takeBackFromProvider } from '../../morsel/morsel.js';
-import { ACTIVE_DISPUTE, appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from '../../disputes/audit.js';
-import { askedRefund, beginCall, dropAsked, endCall, dropOwed, keepAsked, keepOwed, owedRefund, type AskedRefund, type OwedRefund } from '../../disputes/across-records.js';
-import { tellOperators } from '../../disputes/notices.js';
+import { ACTIVE_DISPUTE, appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from '../../disputes-record/audit.js';
+import { askedRefund, beginCall, dropAsked, endCall, dropOwed, keepAsked, keepOwed, owedRefund, type AskedRefund, type OwedRefund } from '../../disputes-record/across-records.js';
+import { tellOperators } from '../../disputes-record/notices.js';
 import { signWorkStep, type WorkDisputeEvent } from './wire.js';
 import { errorOf, sendWorkStep, stepOutcome } from './send.js';
 import { enqueueWorkStep, waitsInOutbox } from './outbox.js';

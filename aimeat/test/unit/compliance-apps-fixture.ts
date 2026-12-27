@@ -12,8 +12,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { systemGhiiFor } from '../../src/services/compliance/register.js';
-import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
+import { systemGhiiFor } from '../../src/services/compliance-record/register.js';
+import { appDataMapKey } from '../../src/services/data-map-record/data-map-types.js';
 
 export const NODE = 'compliance-reads';
 export const ghii = (name: string): string => `${name}@${NODE}`;

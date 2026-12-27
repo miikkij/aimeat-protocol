@@ -20,7 +20,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
-import { ownerActRefusal, type OwnerActRefusal } from './acts-for-owner.js';
+import { ownerActRefusal, type OwnerActRefusal } from '../permission/acts-for-owner.js';
 
 export type SiblingActRefusal = OwnerActRefusal;
 

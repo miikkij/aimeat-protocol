@@ -43,11 +43,11 @@ import {
   type ProposalRefusal, type SettingsActor,
 } from './settings-proposal.js';
 import { isObj } from './provider-common.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
 import { FALLBACK_CLASSES, type FailureClass } from './internal/health.js';
 import { isValidAgentName } from '../../utils/gaii.js';
-import type { AiCapability } from './types.js';
+import type { AiCapability } from '../ai-record/types.js';
 
 export const ROUTING_KEY = 'ai.routing.owner';
 export const agentRoutingKey = (agent: string): string => `ai.routing.agent.${agent}`;

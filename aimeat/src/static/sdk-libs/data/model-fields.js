@@ -5,7 +5,7 @@
  *   the smallest patch between two versions of a record, one field as a person reads it, and what is
  *   wrong with a record before it is stored.
  *
- *   The node checks the same block on every draft write (src/services/app/data-model.ts), so this
+ *   The node checks the same block on every draft write (src/services/app-model/data-model.ts), so this
  *   file reads it as declared and does not check its shape again.
  *
  *   A FIELD MAY HOLD FIELDS OF ITS OWN: an `object` holds one value of each, and `lines` is a list of

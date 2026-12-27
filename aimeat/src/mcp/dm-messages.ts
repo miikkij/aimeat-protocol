@@ -37,7 +37,7 @@
  *     message's words out (services/content/risk-read.ts).
  *   2026-11-19 — aimeat_dm_broadcast_summary: the results of a broadcast the agent sent (feature audit 2026-11-19, 4.4 item 5).
  *   2026-11-15 — aimeat_dm_send, aimeat_dm_ask and aimeat_dm_send_as_owner ask the team approval gate
- *     before the send turn (services/team/action-gate.ts, T7).
+ *     before the send turn (services/team-record/action-gate.ts, T7).
  *   2026-10-27 — aimeat_dm_send and aimeat_dm_ask bind a named conversation_id to the sender
  *     (services/message-thread-binding.ts); aimeat_dm_thread merges the owner's rows that do not involve
  *     the agent only with messages:read-as-owner, and names the ask otherwise (secaudit2026oct26).
@@ -109,8 +109,8 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
 import { sendDirectMessage, mapMessageAttachments } from '../services/message/send.js';
-import { takeSendTurn } from '../services/message/send-limit.js';
-import { sendAsOwner } from '../services/message/send-as-owner.js';
+import { takeSendTurn } from '../services/message-record/send-limit.js';
+import { sendAsOwner } from '../services/conversation/send-as-owner.js';
 import { toolError } from './tool-error.js';
 import { resolveGroupTarget, soleParticipantNote } from '../services/message/alias.js';
 import { readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
@@ -118,9 +118,9 @@ import { readAgentDmInboxForReader, dmRiskFor, DM_CONTENT_FIELDS } from '../serv
 import { deleteOwnerMessage } from '../services/message/direct-message-delete.js';
 import { delegateReaderFor, readOwnerOverview, readOwnerThread, riskWarningField, MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reads.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { sendGroupMessage } from '../services/conversation/group.js';
+import { sendGroupMessage } from '../services/message-group/group.js';
 import { broadcastFromPrincipal, broadcastProvenanceStamp, broadcastSummary } from '../services/message/broadcast.js';
-import type { DeliveryCtx } from '../services/message/delivery.js';
+import type { DeliveryCtx } from '../services/message-delivery/delivery.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 // ownerGhiiOf: the GHII whose mailbox holds an agent's DMs (a message to `agent#alice@node` lands under `alice@node`).
@@ -128,7 +128,7 @@ import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { throughServer } from '../utils/messaging.js';
 import { fileRefFor } from '../services/file-refs.js';
 import type { DirectMessageAttachment, DirectMessageRecord } from '../storage/interface.js';
-import type { ContentRisk } from '../services/content/risk-types.js';
+import type { ContentRisk } from '../services/content-risk/risk-types.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../services/ai/provenance-result.js';
 import { mintMessageProvenance } from '../services/message/provenance.js';
@@ -137,7 +137,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { MandateError } from '../services/mandate/types.js';
 import { mandateForMessage } from '../services/mandate/present.js';
-import { teamAgentGate } from '../services/team/action-gate.js';
+import { teamAgentGate } from '../services/team-record/action-gate.js';
 import { withRisk } from '../services/content/risk-read.js';
 import { conversationAddress } from '../services/message/address.js';
 
@@ -190,7 +190,7 @@ function threadRow(
         url: conversationAddress(baseUrl, conversationId, m.id),
         direction: m.direction,
         from: m.senderGhii,
-        // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
+        // The agent that sent it in the sender's name (services/conversation/send-as-owner.ts).
         ...(m.sentByAgent ? { sent_by_agent: m.sentByAgent, sent_by_agent_name: m.sentByAgentName ?? null } : {}),
         ...throughField(m),
         to: m.recipientGhii,
@@ -218,7 +218,7 @@ export function registerDmMessageTools(
 ): void {
     const ctx: DeliveryCtx = { config, storage, peers };
 
-    /** The account has sent as many messages as it may this minute (services/message/send-limit.ts).
+    /** The account has sent as many messages as it may this minute (services/message-record/send-limit.ts).
      *  The same limit, and the same code, as POST /v1/messages. */
     const sendLimitRefused = (wait: { message?: string }) => ({
         ...toolError('RATE_LIMITED', wait.message ?? 'This account has sent as many messages as it may this minute.'),
@@ -271,7 +271,7 @@ export function registerDmMessageTools(
                     throw err;
                 }
             }
-            // A send by an agent that works for a team waits for a lead (services/team/action-gate.ts,
+            // A send by an agent that works for a team waits for a lead (services/team-record/action-gate.ts,
             // T7), asked as POST /v1/messages asks it: before the send turn, with the same input.
             const teamHeld = await teamAgentGate({ storage, config }, senderGhii, 'send',
                 { to: recipientGhii, conversation: conversation_id ?? '', subject: subject ?? '', body: body ?? '' },
@@ -485,7 +485,7 @@ export function registerDmMessageTools(
             annotations: annotationsFor('aimeat_dm_send_as_owner'),
         },
         async ({ to, body, reply_to, subject, conversation_id, attachments, ai_provenance, ai_provenance_id }) => {
-            // One implementation with POST /v1/messages/as-owner (services/message/send-as-owner.ts): the
+            // One implementation with POST /v1/messages/as-owner (services/conversation/send-as-owner.ts): the
             // owner derived from this session's agent, the address resolved as POST /v1/messages does
             // (a group thread included), the provenance naming the agent, and the agent on the message.
             const result = await sendAsOwner(ctx, {
@@ -658,7 +658,7 @@ export function registerDmMessageTools(
             if (recipientGhii === senderGhii) {
                 return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: 'Cannot send a message to yourself.' }) }] };
             }
-            // A send by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7).
+            // A send by an agent that works for a team waits for a lead (services/team-record/action-gate.ts, T7).
             const teamHeld = await teamAgentGate({ storage, config }, senderGhii, 'send',
                 { to: recipientGhii, conversation: conversation_id ?? '', subject: subject ?? '', body: body ?? '', questions }, `ask ${recipientGhii} a question`);
             if (teamHeld) return toolError(teamHeld.code, teamHeld.message);
@@ -734,7 +734,7 @@ export function registerDmMessageTools(
                             ...(m.conversationId ? { url: conversationAddress(config.baseUrl, m.conversationId, m.id) } : {}),
                             subject: m.subject ?? null,
                             from: m.senderGhii,
-                            // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
+                            // The agent that sent it in the sender's name (services/conversation/send-as-owner.ts).
                             ...(m.sentByAgent ? { sent_by_agent: m.sentByAgent, sent_by_agent_name: m.sentByAgentName ?? null } : {}),
                             ...throughField(m),
                             body: m.body,

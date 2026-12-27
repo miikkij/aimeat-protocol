@@ -27,7 +27,7 @@ Three principal types act on a node: people (GHII, a human identity such as `ali
 | Not included | Implication | Source |
 |---|---|---|
 | A hosted service | You install, run, back up and update it. The project runs one demo node; nothing in this package makes claims about it | `.github/SECURITY.md` |
-| An AI model | AI features need an AI provider key or a local model server that you choose. Without one, the node stores and serves data, and AI features stay off | [06 AI and models](06-ai-and-models.md), `aimeat/src/services/ai/types.ts` |
+| An AI model | AI features need an AI provider key or a local model server that you choose. Without one, the node stores and serves data, and AI features stay off | [06 AI and models](06-ai-and-models.md), `aimeat/src/services/ai-record/types.ts` |
 | A TLS terminator | The node speaks plain HTTP. A reverse proxy holds the certificates | [Production deployment](../operations/production-deployment.md) |
 | A data processing platform | A node keeps refined knowledge and the state apps show. High-volume processing runs in separate services that read from and write to the node | [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#what-a-node-is-for) |
 | A cluster manager | A node runs as one process, or as several processes on one PostgreSQL database, active or standby; page 18 lists what stays per process. Growth beyond one node is more nodes, each with its own database, connected by federation | [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md) |

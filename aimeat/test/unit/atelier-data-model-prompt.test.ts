@@ -13,7 +13,7 @@ import { ATELIER_DATA_MODEL_SECTION, ATELIER_MODEL_EXAMPLE, ATELIER_RECORD_COMPO
 import { atelierPiece, ATELIER_PARTS } from '../../src/services/builder/atelier-layers.js';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';
 import { KIT_REFERENCE } from '../../src/services/builder/atelier-kit-reference.generated.js';
-import { FIELD_TYPES, MODEL_STORES, parseAppModel } from '../../src/services/app/data-model.js';
+import { FIELD_TYPES, MODEL_STORES, parseAppModel } from '../../src/services/app-model/data-model.js';
 import { modelReport } from '../../src/services/app/data-model-report.js';
 
 const config = { baseUrl: 'https://node.example', nodeId: 'node-test' } as unknown as AimeatConfig;

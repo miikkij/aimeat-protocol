@@ -27,7 +27,7 @@ import { withInProcessFetch } from '../../request/injector.js';
 import { signNodeRequest } from '../../signed-node-request.js';
 import {
   CHUNK_BYTES, HOME_SOCKET_PATH, HOME_SOCKET_PURPOSE, homeAnswers, MAX_IN_FLIGHT, MAX_REQUEST_BYTES, PING_MS, requestHeaders, SILENT_MS,
-} from '../contract.js';
+} from '../../home-link-record/contract.js';
 import { decodeFrame, encodeFrame, pairsOf, type HomeFrame } from './frames.js';
 
 /** The address the app sees such a request come from: of the benchmark range, so it is nobody's and not loopback. */

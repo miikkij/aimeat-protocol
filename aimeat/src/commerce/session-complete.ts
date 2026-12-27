@@ -72,7 +72,7 @@ import {
   claimSessionForCompletion, releaseSessionClaim, releaseAfterRefund, refundedPaymentRefusal, recordCollected, invoiceRailRefusal, expireOverdueSession,
 } from './session-claim.js';
 import { completedUnder, completionMark, type CompletionMark } from './checkout-key.js';
-import { teamAgentGate } from '../services/team/action-gate.js';
+import { teamAgentGate } from '../services/team-record/action-gate.js';
 import { watchSignal } from '../services/usage-watch/watch.js';
 import { AccountGoneError } from '../services/account/late-write.js';
 import { paymentAccounts } from './payment-accounts.js';
@@ -235,7 +235,7 @@ async function completeSessionInner(
   const agentRefusal = await agentPurchaseRefusal(storage, config, asked, caller);
   if (agentRefusal) throw agentRefusal;
   // An agent that works for a team pays only after a lead approved this checkout
-  // (services/team/action-gate.ts, T7). The ask is the session: one approval pays this one checkout.
+  // (services/team-record/action-gate.ts, T7). The ask is the session: one approval pays this one checkout.
   if (caller?.sub) {
     const teamHeld = await teamAgentGate({ storage, config }, caller.sub, 'pay',
       { session: asked.id }, `pay checkout ${asked.id} to ${asked.sellerOwner}`);

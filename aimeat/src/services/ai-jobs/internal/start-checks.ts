@@ -14,8 +14,8 @@
 import type { Storage } from '../../../storage/interface.js';
 import { aiJobKeyRefusal } from '../../ai/job-keys.js';
 import { localAccountName } from '../../../utils/gaii.js';
-import { findExtension } from '../../component/address.js';
-import { aiOpRefusal } from '../op.js';
+import { findExtension } from '../../component-address/address.js';
+import { aiOpRefusal } from '../../ai-record/op.js';
 import { AiJobError, type AiJobRecord, type StartAiJobInput } from '../types.js';
 
 /**
@@ -67,7 +67,7 @@ export async function assertCallbackAllowed(storage: Storage, ownerGhii: string,
             `on_done names an extension action this account cannot call: ${extensionName}/${actionId}.`);
     };
     if (!extensionName || !actionId) refuse();
-    // The account's own first (services/component/address.ts), as the unattended run reads it.
+    // The account's own first (services/component-address/address.ts), as the unattended run reads it.
     const ext = await findExtension(storage, extensionName, ownerName, 'manage');
     if (!ext) refuse();
     if (ext!.installedBy !== ownerName) refuse();

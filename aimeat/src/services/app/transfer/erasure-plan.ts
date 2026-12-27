@@ -35,13 +35,13 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
-import { listAppRecords } from '../record-keys.js';
-import { NS_MEMBER } from '../members.js';
+import { listAppRecords } from '../../app-record/record-keys.js';
+import { NS_MEMBER } from '../../app-members/members.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../../usage/usage-read.js';
 import { interimHolderOf } from '../organism-binding/hooks.js';
 import { readAppDataMap } from '../../data-map/data-map-store.js';
-import type { DataMap } from '../../data-map/data-map-types.js';
-import { appDataMapId } from '../app-ref.js';
+import type { DataMap } from '../../data-map-record/data-map-types.js';
+import { appDataMapId } from '../../app-record/app-ref.js';
 
 /** One app's choice: delete it, leave it to the operator, or give it to a named account. */
 export type ErasureChoice = 'delete' | 'operator' | { give: string };

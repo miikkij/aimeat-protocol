@@ -33,7 +33,7 @@
  *   2026-12-24 — A text parameter given twice to the list or the export answers 400 and names it, and a
  *     `limit` or `offset` that is no number is the default; both answered 500 (Jouni, 2026-12-24).
  *   2026-12-23 — `places` and the sheet name what an install makes in the language of the reader's
- *     account, as the install writes it (services/install/set-texts.ts).
+ *     account, as the install writes it (services/install-set/set-texts.ts).
  *   2026-12-22 — A buyer whose purchase was a test payment reads in the 402 why it opens nothing now
  *     (security review portion 34, C4).
  *   2026-12-11 — The selling node's place purchase routes (routes/packages/place-purchases.ts).
@@ -99,7 +99,7 @@
  *   v2.4.0 — 2026-09-29 — The sale routes are registered here too (routes/package-sales.ts): seller
  *     nodes and their signed requests, with no token.
  *   v2.5.0 — 2026-09-30 — POST /v1/packages/compose takes `include_skills`: the composer's own skills
- *     bound to the apps travel as skill components (services/packages/install/package-skill-component.ts).
+ *     bound to the apps travel as skill components (services/component/package-skill-component.ts).
  *   v2.6.0 — 2026-10-02 — POST /v1/packages/:groupId/versions asks packages:write and the create role,
  *     as POST /v1/packages does (it asked app:write and no role).
  *   v2.7.0 — 2026-12-05 — The publishing routes (create, version, withdraw, compose, compose-set,
@@ -153,7 +153,7 @@ import { isOperatorCaller } from '../services/operator/override.js';
 import { readRemoteTemplates } from '../services/federation/remote-templates.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 import { packageListRow, packageListRows } from '../services/packages/compose/package-list-rows.js';
-import { ownerLanguage } from '../services/install/set-texts.js';
+import { ownerLanguage } from '../services/install-set/set-texts.js';
 import { ownerSetInstalls } from '../services/install/set-view.js';
 
 // The version generator, the content hash and the per-author ceiling used to live here, one copy
@@ -212,7 +212,7 @@ export function packagesRouter(
     // package on sale with it (commerce/test-money-handler.ts; the Security page warns about it).
     // `places` on a package: the shared places and workspaces its install makes for the person, when it
     // carries an install bundle. `sets`: the caller's own set installs as they stand now, with what
-    // each made and what its removal would take (services/install/set-examples.ts, set-view.ts).
+    // each made and what its removal would take (services/install-set/set-examples.ts, set-view.ts).
     const lang = await readerLanguage(req);
     const withPlaces = (list: unknown[]) => packageListRows(list as PackageRecord[], lang);
     res.json(success(config.nodeId, {

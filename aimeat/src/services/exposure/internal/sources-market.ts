@@ -24,7 +24,7 @@ import { listAllOfferings, listNeeds } from '../../exchange/market.js';
 import {
   type ExposureItem, type ExposureLevel, type ExposureSource, LEVELS,
   levelOfVisibility, ownerIdentities, closeAs,
-} from '../exposure-types.js';
+} from '../../classification/exposure-types.js';
 
 const enc = encodeURIComponent;
 

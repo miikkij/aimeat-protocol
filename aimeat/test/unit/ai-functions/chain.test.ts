@@ -9,7 +9,7 @@
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import { describe, it, expect } from 'vitest';
-import { checkDefinition, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
+import { checkDefinition, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions-record/definition.js';
 import { addSpend, bodyChainOf, chainFromRef, chainRef, enterCall, registerChain, releaseChain, topChain } from '../../../src/services/ai-functions/chain.js';
 import { functionOptionsOf } from '../../../src/services/ai-functions/invoke-options.js';
 import { checkFunctionOutput, FunctionRunError } from '../../../src/services/ai-functions/run.js';

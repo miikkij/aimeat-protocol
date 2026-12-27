@@ -17,7 +17,7 @@ import { HomeConnection } from '../../src/services/home-link/internal/connection
 import {
   computerNameOk, decodeJoinRequest, encodeJoinRequest, homeAnswers, JOIN_WINDOW_MS, joinRequestText, MAX_IN_FLIGHT, MAX_REQUEST_BYTES,
   MAX_UNREAD_BYTES, requestHeaders, SILENT_MS,
-} from '../../src/services/home-link/contract.js';
+} from '../../src/services/home-link-record/contract.js';
 import { decodeFrame, encodeFrame, pairsOf } from '../../src/services/home-link/internal/frames.js';
 import { readJoinRequest } from '../../src/services/home-link/ops.js';
 import { federationBaseUrl, homeFetch, homeHostOf, homeIdOf, homeUrlOf, setHomeTransport, setOwnHomeLink } from '../../src/utils/home-route.js';

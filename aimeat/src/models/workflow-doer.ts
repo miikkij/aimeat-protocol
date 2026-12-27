@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Who does a step of a workspace workflow: its type and its schema. Moved out of
  *   workflow-schemas.ts (max-file-lines), which re-exports the type, when a doer could also name a
- *   group of the organism (services/organism/groups.ts).
+ *   group of the organism (services/organism-groups/groups.ts).
  * @structure StepDoer · StepDoerSchema · GROUP_ID_RE
  * @usage import { StepDoerSchema, type StepDoer } from './workflow-doer.js';
  * @version-history

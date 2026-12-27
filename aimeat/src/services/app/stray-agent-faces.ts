@@ -8,7 +8,7 @@
  *   changed until the operator decides.
  *
  *   WHY. An app's agent face is one public memory record, `apps.<filename>.agentface`
- *   (services/agent/face.ts agentFaceKey), and the node serves it from the app owner's record and the
+ *   (services/app/agent-face.ts agentFaceKey), and the node serves it from the app owner's record and the
  *   records of the owner's agents and ecosystem apps only. Until 2026-11-26 the library wrote the face
  *   as whoever was signed in, so an app that publishes its face at sign-in left a public copy in the
  *   own memory of every signed-in visitor. Nothing reads such a copy; it shows anyone that the account
@@ -61,7 +61,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf, localAccountOf, runAsNode } from '../../utils/gaii.js';
-import { agentFaceKey } from '../agent/face.js';
+import { agentFaceKey } from './agent-face.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';

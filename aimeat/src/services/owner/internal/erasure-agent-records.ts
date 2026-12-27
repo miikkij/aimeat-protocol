@@ -19,7 +19,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { clearLeftOfAccount } from '../../agent/clear-removed-agent-grants-once.js';
-import type { ReachStop, StopState } from '../../agent/stop-rules.js';
+import type { ReachStop, StopState } from '../../agent-record/stop-rules.js';
 import { changeStopState, loadStopState } from '../../agent/stop-state.js';
 import { forgetPlaceDefaults } from '../../agent/place-agent-scopes.js';
 

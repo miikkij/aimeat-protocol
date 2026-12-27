@@ -7,7 +7,7 @@
  *   2026-12-25 — POST /v1/agents stores the agent while its account stands (services/account/
  *     late-write.ts; security review portion 58, F-041e263869).
  *   2026-12-22 — POST /v1/agents waits until a removed agent of the name is cleared
- *     (services/agents/free-name.ts; security review portion 31, round 11).
+ *     (services/agent/free-name.ts; security review portion 31, round 11).
  *   2026-12-13 — POST /v1/agents by a session on a personal access token records that token on the agent,
  *     and revoking the token ends the agent's credentials; a token revoked while the agent is written
  *     answers 401 and ends what it gave (services/owner/pat-approvals.ts; security review M3).
@@ -64,7 +64,7 @@ import { fireHook } from '../../utils/fire-hook.js';
 import { AgentRegistrationSchema, validateBody } from '../../models/schemas.js';
 import { emitChange } from '../../services/event-bus.js';
 import { createDefaultSteps } from '../../models/agent-onboarding-schemas.js';
-import { createOnboardingTestTask } from '../../services/onboarding/test-task.js';
+import { createOnboardingTestTask } from '../../services/agent-tasks/onboarding-test-task.js';
 import { detectPlatform } from '../../services/agent/platform-detector.js';
 import { exceedsCeiling } from '../../utils/scope-coverage.js';
 import { agentListingTags } from '../../services/content-defaults.js';
@@ -74,13 +74,14 @@ import { standingWorkOf, noticeStandingWork } from '../../services/agent/standin
 import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { logger } from '../../utils/logger.js';
 import { offeredPending } from '../../services/operator-services/pending.js';
-import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
+import { serviceNameRefusal } from '../../services/operator-services-record/service-key.js';
 import { callerOf } from '../../middleware/caller.js';
 import { riskForRead, withRisk } from '../../services/content/risk-read.js';
 import { signInRiskItems } from '../../services/agent/sign-in-text.js';
-import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
-import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
 
 export function registerRegistrationRoutes(
@@ -128,7 +129,7 @@ export function registerRegistrationRoutes(
       res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Agent "${name}" already exists under owner "${owner}"`));
       return;
     }
-    // An operator service's name is its service's while the entry exists (services/operator-services/service-key.ts).
+    // An operator service's name is its service's while the entry exists (services/operator-services-record/service-key.ts).
     const reserved = serviceNameRefusal(config, name);
     if (reserved) {
       res.status(reserved.status).json(error(config.nodeId, reserved.code, reserved.message));

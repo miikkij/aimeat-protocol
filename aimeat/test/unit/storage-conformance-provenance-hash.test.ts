@@ -21,7 +21,7 @@ import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { provenanceByHash, shareOpenedProvenanceIds } from '../../src/services/share/provenance.js';
+import { provenanceByHash, shareOpenedProvenanceIds } from '../../src/services/workspace/shared-provenance.js';
 
 const SQLITE_PATH = `./test/.conformance-prov-hash-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The bin sweep removes a workspace document's comment thread only when no copy of that
- *   document is left, live or in the bin (services/workspace/operations/document-purge.ts).
+ *   document is left, live or in the bin (services/place/document-purge.ts).
  *   1. A copy still in the bin keeps the thread, also when more than 100 newer bin rows share the
  *      document's key prefix.
  *   2. A purged key that names another document's id before a dot does not take the thread of the
@@ -22,7 +22,7 @@ import type pg from 'pg';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { sweepMemoryBin } from '../../src/services/memory-bin-sweep.js';
+import { sweepMemoryBin } from '../../src/services/memory-bin/sweep.js';
 import { organismNamespace } from '../../src/services/place/own-namespace.js';
 
 requirePostgresWhenAsked('document-purge-thread-guard');

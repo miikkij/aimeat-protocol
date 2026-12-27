@@ -16,7 +16,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { markText } from '../../src/services/content/internal/risk-core.js';
-import { getRiskMarks } from '../../src/services/content/risk-store.js';
+import { getRiskMarks } from '../../src/services/content-record/risk-store.js';
 
 const SQLITE_PATH = `./test/.riskrace-${process.pid}.db`;
 const NODE = 'aimeat-risk-race';

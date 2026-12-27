@@ -10,7 +10,7 @@
  *   mcp/index.ts, and nothing outside that file could reach it. The credential on that session is
  *   refused from the next request on (auth/agent-alive.ts), so the hole is closed either way; this
  *   takes the socket down at once instead of waiting for the client's next call, which is what the
- *   connect tunnel already does (services/connect-tunnel.ts closeForGaii).
+ *   connect tunnel already does (services/connect-tunnel/manager.ts closeForGaii).
  *
  *   IT IS A LEAF ON PURPOSE, for the reason mcp/resource-events.ts is one: a route reaching the
  *   registry mcp/index.ts assembles would drag every tool group, and every service those import,

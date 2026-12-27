@@ -20,8 +20,8 @@
  *   v1.0.1 — 2026-12-23 — The stricter openness of the two versions counts (change prover, portion 33).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33).
  */
-import type { AiFunctionDefinition } from '../definition.js';
-import type { FunctionOpenness, FunctionRunAs } from './contract.js';
+import type { AiFunctionDefinition } from '../../ai-functions-record/definition.js';
+import type { FunctionOpenness, FunctionRunAs } from '../../ai-functions-record/contract.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 
 /** The words both lists give: `memory:*` beside `memory:read` gives `memory:read`. */

@@ -35,8 +35,8 @@ import {
 import { decideForOwner } from '../../src/services/decide/service.js';
 import { recordAiUsage } from '../../src/services/ai/usage-record.js';
 import { getTodayUsage } from '../../src/services/ai/completion.js';
-import { writeAgentKey } from '../../src/services/agent/ai-keys.js';
-import { bindDecisionModelKeysOnce } from '../../src/services/ai/bind-stored-keys-once.js';
+import { writeAgentKey } from '../../src/services/ai/agent-keys.js';
+import { bindDecisionModelKeysOnce } from '../../src/services/decide/bind-stored-keys-once.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 let node: AiUnitNode;

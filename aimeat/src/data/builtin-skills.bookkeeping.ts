@@ -25,7 +25,7 @@
  *   delivery), services/finance/invoice-requests.ts and buyer-lookup.ts (the draft body, buyer_name,
  *   delivery), tool-catalog/definitions/finance.ts (the tools' actions), routes/outbound.ts (emailing an invoice), routes/commerce-webhooks.ts (Stripe marks an
  *   invoice paid), tool-catalog/definitions/companies.ts, routes/odata.ts and
- *   services/datapackage/odata.ts (the feed and its query options).
+ *   services/datapackage-record/odata.ts (the feed and its query options).
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history

@@ -24,7 +24,7 @@
  *   v1.0.0 — 2026-09-28 — Initial, with the gateway (V1 of the System 2 plan).
  */
 import type { ImageModelV4, ImageModelV4File } from '@ai-sdk/provider';
-import type { AiTarget } from '../../types.js';
+import type { AiTarget } from '../../../ai-record/types.js';
 import { generateImage } from '../../openrouter.js';
 
 /** Filed under `providerMetadata.aimeat.images[0]` for the one image a call makes. */
@@ -39,7 +39,7 @@ export interface AimeatImageMetadata {
 
 /**
  * One input picture as the AI SDK hands it over, as bytes. The gateway passes bytes it read itself
- * (services/ai/call-files.ts readImageInputs), so a URL part never reaches here; one that did would
+ * (services/ai-inputs/call-files.ts readImageInputs), so a URL part never reaches here; one that did would
  * be a provider fetching an address a caller chose, and is refused.
  */
 function pictureOf(file: ImageModelV4File): { data: Buffer; mime: string } {

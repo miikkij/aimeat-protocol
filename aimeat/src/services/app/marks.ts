@@ -62,12 +62,12 @@ import type {
 import { AUTHORSHIP_LOG_MAX } from '../../storage/types/apps.js';
 import { resolveAppOwnerScope } from './lifecycle.js';
 import { emitChange } from '../event-bus.js';
-import { recordAppAudit, type AppAuditAction } from './audit.js';
+import { recordAppAudit, type AppAuditAction } from '../app-audit/audit.js';
 import { appAiUseOn } from '../../utils/app-ai-use-badge.js';
 import { appInfoMarkOn, appMarksTucked } from '../../utils/app-info-badge.js';
 import { appInstallReadiness, type AppInstallReadiness } from './install-readiness.js';
 import { appFeedbackMode, FEEDBACK_MODES, type FeedbackMode } from './feedback.js';
-import { appErrorReportsOn, servedErrorReportsOn } from './error-report-script.js';
+import { appErrorReportsOn, servedErrorReportsOn } from '../app-record/error-report-script.js';
 import { appAnalyticsOn } from '../visibility/analytics-tags.js';
 
 export const AUTHOR_NAME_MAX = 120;
@@ -302,7 +302,7 @@ export async function applyOwnerMarksUpdate(
 
   if (update.marks || update.authorship !== undefined) {
     await storage.updateAppMeta(target.ownerGaii, target.filename, update);
-    // The app's audit log (services/app/audit.ts): the reviewer entries land there as well as on
+    // The app's audit log (services/app-audit/audit.ts): the reviewer entries land there as well as on
     // the manifest's own log, so one place answers "what happened to this app".
     const audit = (action: AppAuditAction, detail?: Record<string, string | number | boolean | null>) =>
       recordAppAudit(storage, { ownerGhii: target.ownerGaii, filename: target.filename, by: input.actor.ghii, action, detail });

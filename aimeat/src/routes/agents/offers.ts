@@ -76,7 +76,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { isSelfAgentTarget } from '../../auth/self-or-scope.js';
 import { logger } from '../../utils/logger.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { capabilityHiddenFrom } from '../../services/capabilities/reach.js';
+import { capabilityHiddenFrom } from '../../services/capabilities-record/reach.js';
 
 export function registerOffersRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   // ── Agent OFFERS — the "what can I do with my agents" surface ──
@@ -253,7 +253,7 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     const cap = await storage.getCapability(actionId);
     // An offer names a capability; it does not confer one. A capability the OFFER's owner cannot reach
     // by id (another owner's private one, or one never published) answers as a missing one, before
-    // any pacing (services/capabilities/reach.ts; secaudit2026oct26, offer-invoke:action-id-not-owned-by-offer-owner).
+    // any pacing (services/capabilities-record/reach.ts; secaudit2026oct26, offer-invoke:action-id-not-owned-by-offer-owner).
     if (!cap || capabilityHiddenFrom(cap, `${agent.owner}@${config.nodeId}`)) {
       res.status(404).json(error(config.nodeId, 'CAPABILITY_NOT_FOUND', `Backing capability not found: ${actionId}`)); return;
     }

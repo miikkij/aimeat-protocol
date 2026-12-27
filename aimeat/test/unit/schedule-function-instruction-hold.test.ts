@@ -28,9 +28,9 @@ vi.mock('../../src/services/ai/completion.js', async (original) => ({
 }));
 
 import { functionNode, defOf, NODE, type FunctionNode } from './ai-functions/function-node.js';
-import { runFunctionScheduleJob } from '../../src/services/ai-functions/schedule-job.js';
+import { runFunctionScheduleJob } from '../../src/services/schedule/function-job.js';
 import { createScheduleRecord, updateScheduleRecord, type ScheduleWriteCaller } from '../../src/services/schedule/write.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 
 const ALICE = `alice@${NODE}`;

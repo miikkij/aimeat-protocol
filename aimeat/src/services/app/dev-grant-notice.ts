@@ -16,7 +16,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { accountLimiter } from '../account/limits.js';
-import { blockedSenderAccount } from '../contact/same-account.js';
+import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { notify, type NotifyInput } from '../notify.js';
 
 /** Notices one account may cause one person by giving them build rights: as many as the grant notices (membership-notify.ts). */

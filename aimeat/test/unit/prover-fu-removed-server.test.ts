@@ -20,7 +20,7 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';
 import { cleanupPackagePeers } from '../../src/services/packages/peer/package-peer-limits.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

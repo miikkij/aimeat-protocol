@@ -81,7 +81,7 @@ import {
 } from './def-store.js';
 import { logger } from '../../utils/logger.js';
 import { crewDefWarnings, type CrewDefWarning } from './def-warnings.js';
-import { isStopped } from '../agent/stop-rules.js';
+import { isStopped } from '../agent-record/stop-rules.js';
 import { knownAgent } from '../known/agent.js';
 import { emitChange } from '../event-bus.js';
 import {

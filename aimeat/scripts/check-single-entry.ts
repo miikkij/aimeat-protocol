@@ -193,7 +193,7 @@ export const RULES: Rule[] = [
   },
   {
     id: 'verification-level-gate',
-    label: 'Whether an owner\'s address is proven is asked with provenOwnerAddress (services/owner/mail-address.ts), which compares the flag and the hash; the account\'s verificationLevel stays when the address changes, so a mail gate that compares it mails an unproven address (codebase analysis 2026-11-03, A9)',
+    label: 'Whether an owner\'s address is proven is asked with provenOwnerAddress (services/email/owner-mail-address.ts), which compares the flag and the hash; the account\'s verificationLevel stays when the address changes, so a mail gate that compares it mails an unproven address (codebase analysis 2026-11-03, A9)',
     // A comparison of the level with a number: `g.verificationLevel<1`, `(r.verificationLevel??0)>=1`.
     pattern: /verificationLevel(\?\?\d+\))?(<|>|<=|>=|===|!==|==|!=)\d/,
   },
@@ -252,7 +252,7 @@ export const RULES: Rule[] = [
     pattern: /\b(aiPayerOf|payerOfPrincipal)\(/,
     // caller-facts.ts holds the rule; agent-ai-keys.ts keeps aiPayerOf as its one-line read for the
     // tests that import it. services/ai/caller-context.ts maps the payer onto the planner's caller class.
-    skipDirs: ['src/services/caller-facts.ts', 'src/services/agent/ai-keys.ts'],
+    skipDirs: ['src/services/caller-facts.ts', 'src/services/ai/agent-keys.ts'],
   },
   {
     id: 'scope-widen-at-mint',
@@ -298,9 +298,9 @@ export const RULES: Rule[] = [
   // label carries what the entry explained. ──
   {
     id: 'task-create',
-    label: 'An agent task is created through createTask (services/agent/task-write.ts), which validates the body, dedupes, and then wakes the agent (webhook, connector tunnel, live view); a second writer that calls storage.createAgentTask itself inherits none of that, and a nightly workflow ran 0 of 6 steps with everything reporting healthy (docs/pitfalls.md §58). A file listed here sends its own wake',
+    label: 'An agent task is created through createTask (services/task/task-write.ts), which validates the body, dedupes, and then wakes the agent (webhook, connector tunnel, live view); a second writer that calls storage.createAgentTask itself inherits none of that, and a nightly workflow ran 0 of 6 steps with everything reporting healthy (docs/pitfalls.md §58). A file listed here sends its own wake',
     pattern: /\.createAgentTask\(/,
-    skipDirs: ['src/storage/', 'src/services/agent/task-write.ts'],
+    skipDirs: ['src/storage/', 'src/services/task/task-write.ts'],
   },
   {
     id: 'flag-mount',
@@ -312,9 +312,9 @@ export const RULES: Rule[] = [
   },
   {
     id: 'app-record-key',
-    label: 'A record beside an app is addressed by its own store\'s key builder: appToolsKey(filename) (models/app-tool-schemas.ts) for the tool list, which keeps `.html`, and appDataMapKey(appId) (services/data-map/data-map-types.ts) for the data map, which does not. A hand-built `apps.${…}.tools` or `.datamap` key with the other name reads nothing, and a missing record looks like an app without one (docs/pitfalls.md §107)',
+    label: 'A record beside an app is addressed by its own store\'s key builder: appToolsKey(filename) (models/app-tool-schemas.ts) for the tool list, which keeps `.html`, and appDataMapKey(appId) (services/data-map-record/data-map-types.ts) for the data map, which does not. A hand-built `apps.${…}.tools` or `.datamap` key with the other name reads nothing, and a missing record looks like an app without one (docs/pitfalls.md §107)',
     pattern: /`apps\.\$\{[^`]*\}\.(tools|datamap)`/,
-    skipDirs: ['src/models/app-tool-schemas.ts', 'src/services/data-map/data-map-types.ts'],
+    skipDirs: ['src/models/app-tool-schemas.ts', 'src/services/data-map-record/data-map-types.ts'],
   },
   {
     id: 'child-env',

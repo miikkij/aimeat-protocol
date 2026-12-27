@@ -33,7 +33,7 @@
  * @version-history
  *   v1.0.0 — 2026-09-19 — Initial (wish-kolme-l-ht-tasoa-sovelluksen-rakentamiseen-nopea-proto-taval).
  */
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { ownClassNames, OWN_PARTS_MIN } from './genre-fork.js';
 
 import { declaredLevel } from './build-level-meta.js';

@@ -15,6 +15,7 @@
  *   const caller = workspaceCallerOf({ principal: agentGaii, ownerName, roles: ['agent'] }, config);
  *   const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
  * @version-history
+ *   2026-12-27 — WorkspaceOpRefusal, refuse moved to place/op-refusal.ts (folder boundaries).
  *   v1.4.0 — 2026-11-21 — fencedOpRefusal hands the account name over too: the same call now asks the
  *     space's writeRole for that account (services/place/write-role.ts; ruling 2026-11-21).
  *   v1.3.0 — 2026-11-13 — memberRoleOf asks services/workspace-share.ts memberRoleOf, the rule the REST
@@ -35,6 +36,7 @@ import type { Storage } from '../../storage/interface.js';
 import { parseGAII } from '../../utils/gaii.js';
 import { fencedSpaceRefusal, type FenceTarget } from '../place/fenced-space.js';
 import { memberRoleOf as organismMemberRoleOf } from './share.js';
+import { type WorkspaceOpRefusal, refuse } from '../place/op-refusal.js';
 
 export interface WorkspaceOpsDeps { storage: Storage; config: AimeatConfig }
 
@@ -67,12 +69,7 @@ export interface WorkspaceOpsCaller {
     extension?: string;
 }
 
-/** A refusal, with the status and code the HTTP doors send for the same thing. */
-export interface WorkspaceOpRefusal { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> }
 export type WorkspaceOpResult<T> = { ok: true; data: T } | WorkspaceOpRefusal;
-
-export const refuse = (status: number, code: string, message: string, details?: Record<string, unknown>): WorkspaceOpRefusal =>
-    ({ ok: false, status, code, message, ...(details ? { details } : {}) });
 
 /**
  * Build the caller from a principal. The owner name is the door's to give: the session knows it (an

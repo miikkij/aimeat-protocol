@@ -13,7 +13,7 @@
  *
  *   AFTER THE WRITE. filePackageAsks() files one request per group that was kept back, naming the
  *   group and its newest version, so an approval of a group that has a newer version since is settled
- *   outdated (services/publish-requests/internal/apply-package.ts). A filing that fails (too many waiting) is
+ *   outdated (services/publish-decisions/internal/apply-package.ts). A filing that fails (too many waiting) is
  *   a warning on the success answer, never a failure of the write.
  * @structure PackageGate · packagePublishGate · filePackageAsks · packageGateWarnings ·
  *   composeWithPublishGate · composeSetWithPublishGate

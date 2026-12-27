@@ -22,7 +22,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { appForksView, appLineageView } from '../../src/services/app/lineage.js';
-import type { AppReader } from '../../src/services/app/read-gate.js';
+import type { AppReader } from '../../src/services/app-access/read-gate.js';
 
 requirePostgresWhenAsked('app-forks-erased-account');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

@@ -22,7 +22,7 @@
  *   choice about the law, so it holds with classification off too.
  *
  *   COST. Nothing is stored for it: the index is built in this process from the stored registers
- *   (compliance/docs.ts listDocs, one read, and one read of the memberships of each register's keeper),
+ *   (compliance-record/docs.ts listDocs, one read, and one read of the memberships of each register's keeper),
  *   kept, and built again when a register changes (the 'compliance' change event) and after
  *   INDEX_TTL_MS, which also covers a change of who manages an organism. One build runs at a time. With
  *   no register naming a domain the index is empty, and a reader asks nothing more.
@@ -41,7 +41,7 @@
  *   was held back; `exception` for an attempt on block content while an exception was in force,
  *   which marks the attempt as exceptional and opens nothing. The compliance report lists them.
  *
- *   THE DATA MAP. appDomainModes() answers an app's data map read (data-map/data-map-access.ts) with
+ *   THE DATA MAP. appDomainModes() answers an app's data map read (compliance/data-map-access.ts) with
  *   the mode of each domain its rows name, and says whether a register puts it in force yet.
  * @structure RegulatedFact · regulatedOf() · modeOfDomains() · appDomainModes() · registerRegulatedSource() · resetRegulatedIndex()
  * @usage
@@ -63,8 +63,8 @@ import { aiModesOf, stricterAiMode, type RegulatedAiMode } from '../../data/comp
 import { appTarget, containersOf, isContainerKind } from '../classification/containers.js';
 import { targetId } from '../classification/label-rows.js';
 import { setRegulatedSource, type RegulatedFact } from '../classification/regulated-gate.js';
-import { listDocs } from './docs.js';
-import { containersInForce, managerLookup } from './internal/domain-floor.js';
+import { listDocs } from '../compliance-record/docs.js';
+import { containersInForce, managerLookup } from './domain-floor.js';
 
 export interface RegulatedDeps {
   storage: Storage;

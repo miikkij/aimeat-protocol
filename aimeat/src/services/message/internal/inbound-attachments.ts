@@ -23,7 +23,7 @@ import type { DirectMessageAttachment } from '../../../storage/interface.js';
  * thing to a client's claim on the way out, for the same reason.
  *
  * Believing them let a peer set originNodeId to THIS node and ownerGhii to a local owner, which
- * sends the duplicator down its same-node branch (services/attachment-duplication.ts:45) to read
+ * sends the duplicator down its same-node branch (services/message-attachments/duplication.ts:45) to read
  * that owner's private file and write the bytes into the recipient's own storage.
  */
 export function normalizeInboundAttachments(
@@ -33,7 +33,7 @@ export function normalizeInboundAttachments(
 ): DirectMessageAttachment[] | undefined {
     if (!attachments?.length) return undefined;
     // `mode` and `localKey` say that THIS node copied the bytes, and under which key in the recipient's
-    // own storage. Only the copy made here may say so (attachment-duplication.ts), never the peer.
+    // own storage. Only the copy made here may say so (message-attachments/duplication.ts), never the peer.
     // `expired` says that this node stopped trying to copy it, so it is this node's to say as well.
     return attachments.map(({ localKey: _claimed, expired: _ended, ...a }) => ({ ...a, mode: 'reference', ownerGhii: senderGhii, originNodeId: sourceNode }));
 }

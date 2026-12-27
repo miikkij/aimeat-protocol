@@ -603,7 +603,7 @@ export default function AgentsTab({ session, showToast, onStats }) {
 
   function handleDeleteAgent(name) {
     // An agent an operator service set up: removing it turns the service off for this person, and the
-    // confirmation says so and where it is turned on again (services/operator-services/agent-removed.ts).
+    // confirmation says so and where it is turned on again (services/operator-services-record/agent-removed.ts).
     const by = (agents || []).find(a => a.name === name)?.set_by_operator;
     const words = by
       ? { message: t('profile.agents.operatorService.removeConfirm', { service: by.display_name }),

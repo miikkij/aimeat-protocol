@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who a CSM (Community Service Manifest) belongs to and who may read it, for every code
- *   path that decides on a CSM record: the CSM service (services/csm-service.ts), the schema-lock rule
- *   (services/schema-lock-rule.ts), the memory write's lock check (services/schema-validator.ts) and the
+ *   path that decides on a CSM record: the CSM service (services/csm/csm-service.ts), the schema-lock rule
+ *   (services/schema-lock/rule.ts), the memory write's lock check (services/schema-validator.ts) and the
  *   AI job's pre-check. It imports only the audience test and the storage types, so the low layers ask
  *   the same question the CSM routes ask without importing the CSM service.
  *
@@ -17,7 +17,7 @@
  *   if (await csmLockHiddenFromWriter(storage, key, lock.keyPattern, writerAudienceAuth(principal, targetGaii))) … // no lock for this writer
  * @version-history
  *   2026-12-25 — isRegisteringAccount serves an MSM too; unchanged (security review portion 60, C3).
- *   v1.0.0 — 2026-11-08 — Initial: isRegisteringAccount and the read test moved here from csm-service.ts,
+ *   v1.0.0 — 2026-11-08 — Initial: isRegisteringAccount and the read test moved here from csm/csm-service.ts,
  *     unchanged, plus the lock test for a writer (secaudit2026nov08b round 15,
  *     csm-family-decided-by-name-not-registering-account, memory-write-violations-describe-unreadable-csm-lock).
  */

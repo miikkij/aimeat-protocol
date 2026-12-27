@@ -17,10 +17,10 @@ import { agentSessionCaller, callerFromAuth, type CallerContext } from '../../sr
 import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
 import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
-import { readTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord } from '../../src/services/team-record/record.js';
 import { answeringProposal, proposeToTeam } from '../../src/services/team/proposals.js';
 import { pickExample, runWeeklyStartMessages, sendStartMessages, setWeeklyStart } from '../../src/services/team/start-message.js';
-import { startRecordOf } from '../../src/services/team/start-store.js';
+import { startRecordOf } from '../../src/services/team-record/start-store.js';
 import { startMail, type StartFacts } from '../../src/services/team/internal/start-text.js';
 
 const DAY = 86_400_000;

@@ -11,7 +11,7 @@
  */
 import { isIP } from 'node:net';
 import type { AppDomainsConfig } from '../../../config/app-domains.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 
 /** A list of addresses of one IP family; empty is allowed (no record of that kind is shown). */

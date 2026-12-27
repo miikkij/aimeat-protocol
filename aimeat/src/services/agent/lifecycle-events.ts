@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The life of an agent as security events of the kind `agent`
- *   (services/node-admin/siem-export.ts): created, approved, permissions_changed, stopped, started,
+ *   (services/siem/siem-export.ts): created, approved, permissions_changed, stopped, started,
  *   deleted. An organisation's security team reads them in its own monitoring beside the events of
  *   its other systems.
  *
@@ -43,11 +43,11 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
-import { siemEmit, siemFormatNow, syslogLine } from '../node-admin/siem-export.js';
+import { siemEmit, siemFormatNow, syslogLine } from '../siem/siem-export.js';
 import { requestContext } from '../../utils/request-context.js';
 import { ownerGhiiOf, parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 
 export type AgentLifecycleEvent = 'created' | 'approved' | 'permissions_changed' | 'stopped' | 'started' | 'deleted';
 

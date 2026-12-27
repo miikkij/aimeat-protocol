@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description How many schema locks one account holds on its own records at most, and the refusal of a
- *   change that would go over it (rule 6 of services/schema-lock-rule.ts).
+ *   change that would go over it (rule 6 of services/schema-lock/rule.ts).
  *
  *   ASKED TWICE. accountLockLimitRefusal() asks before anything is written, for ALL the locks a change
  *   adds together: a cortex or a package brings many, and asking per lock compares each one with the
@@ -31,7 +31,7 @@
  *     services/place/lock-room.ts (security review portion 72, F-8b85baf2ef).
  *   v1.2.0 — 2026-12-25 — The limit is 5000, not 500 (Jouni, 2026-12-25).
  *   v1.1.0 — 2026-12-25 — accountLockMax(): an account over the limit from before it keeps its number.
- *   v1.0.0 — 2026-12-25 — Initial; the limit and its message moved from services/schema-lock-rule.ts.
+ *   v1.0.0 — 2026-12-25 — Initial; the limit and its message moved from services/schema-lock/rule.ts.
  */
 import type { SchemaRecord, Storage } from '../../storage/interface.js';
 import { lockLimitHit, lockRowKey } from '../../storage/schema-lock-size.js';

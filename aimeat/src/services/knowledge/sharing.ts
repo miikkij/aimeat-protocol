@@ -5,11 +5,11 @@
  * @description Who reads a knowledge package and each of its entries: the two writes behind PATCH
  *   /v1/knowledge/:id/sharing and PATCH /v1/knowledge/:id/entries/:entryKey/visibility, moved out of
  *   routes/knowledge/sharing.ts so an approved publish request makes a package or an entry public
- *   through the same code (services/publish-requests/internal/apply-knowledge.ts; plan doc-mvcn6c7e4e5q, V4).
+ *   through the same code (services/publish-decisions/internal/apply-knowledge.ts; plan doc-mvcn6c7e4e5q, V4).
  *
  *   The callers validate first (services/publishing/audience-write.ts); these functions write. The manifest is
  *   the record the knowledge views read, and its memory tier follows the package's audience
- *   (services/knowledge/audience.ts); an entry's own record follows the entry's visibility.
+ *   (services/knowledge-record/audience.ts); an entry's own record follows the entry's visibility.
  * @structure KnowledgeManifestRow · KnowledgeSharingChange · KnowledgeWriteBinding · setKnowledgeSharing ·
  *   setKnowledgeEntryVisibility · findKnowledgeEntry · knowledgeEntryKey
  * @usage
@@ -32,9 +32,9 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, KnowledgeManifest, MemoryRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
-import { recordPublicActivity } from '../public-activity.js';
+import { recordPublicActivity } from '../activity/public-activity.js';
 import { presentKnowledgeManifest } from '../morsel/toll-morsels-names.js';
-import { manifestRecordVisibility, entryRecordVisibility } from './audience.js';
+import { manifestRecordVisibility, entryRecordVisibility } from '../knowledge-record/audience.js';
 import { logger } from '../../utils/logger.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { writeMemoryRecord, type MemoryWriteCaller } from '../memory/write.js';

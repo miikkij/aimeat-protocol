@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The rules of a library the operator adds to the running node
- *   (src/services/cortex/library.ts): what a file is served as, how its size is counted, what a
+ *   (src/services/cortex-record/library.ts): what a file is served as, how its size is counted, what a
  *   manifest may say about the node's shelf and who may say it, and that the shelf holds only while
  *   the account that installed the library is an operator. The last one is read on every use, so it
  *   is tested against a store whose answer changes.
@@ -16,8 +16,8 @@ import {
   libFileType, listedFileType, libFileSizeKb, binaryRefusal, libFileBody, libraryFactsOfManifest,
   libraryFactsOf, licenceStatusOf, shelfAsked, shelfRefusal, libFileLimitKb, libraryZipLimitBytes,
   isNodeShelfLibrary, mainLibOf, libraryFilesOf,
-} from '../../src/services/cortex/library.js';
-import { parseCortexManifest } from '../../src/services/cortex/manifest.js';
+} from '../../src/services/cortex-record/library.js';
+import { parseCortexManifest } from '../../src/services/cortex-record/manifest.js';
 import { strangerMayLoadCortexLib } from '../../src/services/cortex/lib-open.js';
 import type { CortexExtensionRecord, Storage } from '../../src/storage/interface.js';
 

@@ -22,7 +22,7 @@ import { computeSplit, listSplitsByProvider, putSplit, readSplit } from '../../s
 import { settleCommerceOfOlderErasuresOnce } from '../../src/commerce/commerce-erasure.js';
 import { PLANS_KEY } from '../../src/commerce/subscriptions.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { appendRequest } from '../../src/services/compliance/docs.js';
+import { appendRequest } from '../../src/services/compliance-record/docs.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';
 

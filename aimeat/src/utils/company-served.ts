@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Whether a company's address ({slug}.co.<apex>) has a company behind it. Each path that
  *   answers for the address asks this one function: the page itself (routes/subdomains.ts), the sign-in
- *   target of its origin (services/app/origin-target.ts), the open route (routes/companies.ts) and the
+ *   target of its origin (services/app-address/origin-target.ts), the open route (routes/companies.ts) and the
  *   access request (services/organism-join-requests/access-targets.ts). They answer "not found" for the
  *   same companies.
  *

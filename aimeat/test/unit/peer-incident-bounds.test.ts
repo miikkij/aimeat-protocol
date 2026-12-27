@@ -22,7 +22,7 @@ import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { createBusRelay, storedRegistryVersions } from '../../src/services/process/bus-relay.js';
 import { refreshOpenings } from '../../src/services/internet-opening/opening-registry.js';
-import { refreshAppDomains } from '../../src/services/app-domains/registry.js';
+import { refreshAppDomains } from '../../src/services/app-domains-record/registry.js';
 import { reportPeerIncident, type PeerIncident } from '../../src/services/peer/incidents.js';
 import { listSecurityIncidents, resolveSecurityIncident } from '../../src/services/security-incident.js';
 import { NS_PEER_ORIGIN } from '../../src/services/peer/origin.js';

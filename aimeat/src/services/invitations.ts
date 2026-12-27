@@ -35,7 +35,7 @@
  *     published that it has stopped (workflow/team-holder.ts; security review portion 40, F-37fd79ebfb).
  *   2026-12-23 — The sender's notice of a named accept is invitation/sender-notice.ts's.
  *   2026-12-22 — Security review portion 37. The named accept and the direct add seat the person through
- *     invitation/join.ts, which refuses a blocked person and an invitation whose sender may no longer
+ *     organism/join-by-invitation.ts, which refuses a blocked person and an invitation whose sender may no longer
  *     invite (F-7e7ef5d457); an accept, a withdrawal, a decline and an edit of one named invitation run
  *     one at a time, so a withdrawn one is not accepted (F-9ff56a7b23). The write of an emailed one's
  *     cancel is withdrawInvitation (invitation/use.ts), which a contact invitation's cancel uses too. An edit makes the editor the
@@ -127,23 +127,23 @@ import { organismLink } from './notifications/links.js';
 import { revokeWorkspaceRole } from './place/roles.js';
 import { findPendingInvitation, membershipOwner } from './invitation-lookup.js';
 import { isOrganismOwner } from './place/owners.js';
-import { inMemberListOrder } from './organism/member-list-lock.js';
+import { inMemberListOrder } from './organism-record/member-list-lock.js';
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { workspaceRegistrations } from './place/meta-read.js';
-import { findMemberAccount } from './federation/member-account/lookup.js';
+import { findMemberAccount } from './member-account/lookup.js';
 import { takeInviteNameOnNode } from './account/limits.js';
-import { blockedSenderAccount } from './contact/same-account.js';
+import { blockedSenderAccount } from './contact-record/same-account.js';
 import { findWorkspaceEntry } from './invitation/grants.js';
-import { joinByInvitation } from './invitation/join.js';
+import { joinByInvitation } from './organism/join-by-invitation.js';
 import { renewedBy, sentByName } from './invitation/standing.js';
 import { tellInvitationSender } from './invitation/sender-notice.js';
 import { withdrawInvitation } from './invitation/use.js';
 import { tellHolderLeft } from './workflow/team-holder.js';
 import { withdrawDepartedApprovals } from './team/departed-approvals.js';
 import type { CallerContext } from './caller-context.js';
-import { ownerActRefusal } from './agent/acts-for-owner.js';
-import { recordAgentAct } from './agent/act-feed.js';
+import { ownerActRefusal } from './permission/acts-for-owner.js';
+import { recordAgentAct } from './agent-record/act-feed.js';
 import { readAccountName } from '../utils/login-identifier.js';
 
 export { applyInvitationWorkspaceGrants, findWorkspaceEntry } from './invitation/grants.js';
@@ -399,7 +399,7 @@ async function resolveInvitee(
   let invitee = normalizeInviteeName(inviteeRaw, config.nodeId);
   if (!invitee) {
     // A person of another node is invited by their home GHII: the invitation goes to their member
-    // account here (services/federation/member-account/account.ts). One who never signed in here has
+    // account here (services/federation-accounts/account.ts). One who never signed in here has
     // none yet, and the answer says how they get one.
     const account = await findMemberAccount(storage, inviteeRaw.trim().toLowerCase());
     // A node that gives no member accounts answers as it always did: a person of another node is

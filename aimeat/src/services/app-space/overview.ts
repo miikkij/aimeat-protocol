@@ -24,11 +24,11 @@ import type { AppSpaceGroup } from '../../storage/types/app-space-stats.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk, type AppSpaceSide } from './access.js';
 import { spaceUsageView } from './usage.js';
-import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
-import { rowSpaceOf } from '../data-map/app-space-rows.js';
+import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map-record/app-space-parts.js';
+import { rowSpaceOf } from '../data-map-record/app-space-rows.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { appDataMapId } from '../app/app-ref.js';
-import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from './prefixes.js';
+import { appDataMapId } from '../app-record/app-ref.js';
+import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from '../app-space-record/prefixes.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

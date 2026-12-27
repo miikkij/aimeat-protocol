@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The public activity feed as a reader with no sign-in gets it: the stored events
- *   (services/public-activity.ts) whose thing anyone may still open. An event is written while its thing
+ *   (services/activity/public-activity.ts) whose thing anyone may still open. An event is written while its thing
  *   is public and stays for a month, and in that time the operator hides an app, an owner makes an
  *   organism private, closes a share or deletes the thing.
  *
@@ -12,12 +12,12 @@
  *   - an organism: its visibility is public (services/organism/lifecycle.ts announces no other);
  *   - a workspace: its share opens something to anyone (services/workspace/share.ts);
  *   - a record: its visibility is public;
- *   - a knowledge package: the first copy on this node is public (services/knowledge/package-copy.ts).
+ *   - a knowledge package: the first copy on this node is public (services/knowledge-record/package-copy.ts).
  *   A link to anything else is shown as it is. The event itself stays stored, so a thing that opens again
  *   is in the feed again and is not announced a second time.
  *
  *   A file of its own because services/app/announce.ts and services/workspace/share.ts write events and so
- *   import public-activity.ts, which therefore cannot import them.
+ *   import activity/public-activity.ts, which therefore cannot import them.
  * @structure openPublicActivity(storage, config, opts)
  * @usage items = await openPublicActivity(storage, config, { category, limit: 200 });
  * @version-history
@@ -26,10 +26,10 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PublicActivityEvent } from '../event-bus.js';
-import { memoryOfLink, readPublicActivity, type PublicActivityCategory } from '../public-activity.js';
+import { memoryOfLink, readPublicActivity, type PublicActivityCategory } from '../activity/public-activity.js';
 import { isAnnounceable } from '../app/announce.js';
 import { readShareMetaOf, shareOpensSomething } from '../workspace/share.js';
-import { firstPackageCopies } from '../knowledge/package-copy.js';
+import { firstPackageCopies } from '../knowledge-record/package-copy.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 
 /** How many apps one read of an owner's list asks for; the storage's listing default is a page. */

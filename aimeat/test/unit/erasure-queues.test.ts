@@ -48,7 +48,7 @@ import { installWriteClassifier } from '../../src/services/core-jobs/internal/cl
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { drainQueue, enqueue, readQueue } from '../../src/services/classification-run/classifier.js';
 import { contentAfterStore, flushContentIntake } from '../../src/services/content/intake.js';
-import { getFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
+import { getFacts, sourceIdOf } from '../../src/services/content-record/facts-store.js';
 import { writeStorageFile } from '../../src/services/stored-files/write.js';
 import { initTelemetryBuffer, recordTelemetryActivity, flushTelemetryBuffer } from '../../src/services/activity/telemetry-buffer.js';
 import type { AimeatConfig } from '../../src/config.js';

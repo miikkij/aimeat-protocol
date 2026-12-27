@@ -27,7 +27,7 @@ The seven templates in `aimeat/docs/csm-examples` are the ones the node loads at
 ## Registering a CSM on a node: name, visibility, versions
 
 The node keeps these beside the YAML; none of them is a key of the YAML itself
-([routes](../aimeat/src/routes/csm.ts), [service](../aimeat/src/services/csm-service.ts)).
+([routes](../aimeat/src/routes/csm.ts), [service](../aimeat/src/services/csm/csm-service.ts)).
 
 - **Who may register.** The account holder, or an agent or app holding the
   permission `csm:write` (inside the wildcard: `*` and `csm:*` include it). An

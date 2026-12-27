@@ -112,9 +112,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
 import { isSyntheticMedia, type AiProvenance, type AiDisclosureBlock } from '../../models/ai-provenance-schemas.js';
 import { toIetfHeader, toW3cHtml, toIptc, toEuIcon } from './provenance-adapters.js';
-import { projectForDetail, buildDisclosure, publiclyResolvable } from './provenance.js';
-import type { SurfaceContext } from './disclosure.js';
-import { servedContext, type ServedSurface } from './internal/disclosure-served.js';
+import { projectForDetail, buildDisclosure, publiclyResolvable } from '../ai-provenance/provenance.js';
+import type { SurfaceContext } from '../ai-provenance/disclosure.js';
+import { servedContext, type ServedSurface } from '../ai-provenance/disclosure-served.js';
 import { authorDisclosure, traceAuthorDisclosure } from './internal/disclosure-author.js';
 
 export type { ServedSurface };

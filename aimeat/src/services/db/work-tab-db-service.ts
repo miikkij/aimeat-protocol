@@ -27,12 +27,12 @@
 import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { workServerFields } from '../work/work-server.js';
-import { identitiesActingFor } from './owner-identity.js';
+import { identitiesActingFor } from '../owner-scope/owner-identity.js';
 
 const OPEN_INBOX_STATUSES = ['pending', 'accepted', 'in_progress'];
 /**
  * The statuses of work that was delivered: delivered, then rated by the requester (routes/work.ts
- * rate), or disputed and settled by a ruling (services/disputes/audit.ts DISPUTED_WORK, settled).
+ * rate), or disputed and settled by a ruling (services/disputes-record/audit.ts DISPUTED_WORK, settled).
  */
 const DELIVERED_STATUSES = ['delivered', 'rated', 'disputed', 'contested', 'escalated', 'settled'];
 

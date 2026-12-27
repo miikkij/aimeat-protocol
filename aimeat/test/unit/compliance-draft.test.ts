@@ -30,11 +30,11 @@
  *   v1.0.0 — 2026-08-23 — BR-02.
  */
 import { describe, it, expect } from 'vitest';
-import { draftRegisterFromActivity } from '../../src/services/compliance/internal/draft.js';
-import { UseCaseSchema } from '../../src/services/compliance/register.js';
+import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
+import { UseCaseSchema } from '../../src/services/compliance-record/register.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
-import type { DataMap } from '../../src/services/data-map/data-map-types.js';
+import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 const CONFIG = { nodeId: 'test-node', consentAuditRetentionDays: 90, aiProvenance: true } as unknown as AimeatConfig;
 
@@ -82,7 +82,7 @@ function storageWith(opts: {
         })),
       ],
     }),
-    // The draft reads every data map in one batch (services/compliance/internal/report-reads.ts).
+    // The draft reads every data map in one batch (services/compliance/report-reads.ts).
     getMemoryByKeysAnyOwner: async (keys: string[]) => keys.flatMap(key => {
       const m = /^apps\.(.+)\.datamap$/.exec(key);
       return Object.entries(opts.maps ?? {})

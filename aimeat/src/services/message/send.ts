@@ -13,7 +13,7 @@
  * @version-history
  *   2026-12-26 -- The recipient's copy can land in another thread than the sender's (thread-binding.ts), so a
  *     sender is not told that the recipient holds a thread under the id they named.
- *   2026-12-26 -- The question-thread check (help/thread-reply.ts) is a plain import; it was loaded on use to
+ *   2026-12-26 -- The question-thread check (help-record/thread-reply.ts) is a plain import; it was loaded on use to
  *     avoid an import cycle that is gone. Same behaviour.
  *   2026-12-25 -- With visibility.hide_unlisted_agents, a message to an unlisted agent the sender has no
  *     relation to answers RECIPIENT_NOT_FOUND (known/agent.ts; consumer accounts phase 1, row 7).
@@ -32,7 +32,7 @@
  *   2026-12-16 -- The dm.inbound wake is built by ./dm-inbound.ts, the one builder of that delivery (security
  *     review portion 21, remark 3). Same payload.
  *   2026-12-15 -- A message to a member account of this node sends the person's home a copy (federation/member-account/forward-home.ts; federation phase 5.3, V5).
- *   2026-12-14 -- A recipient of this node who moved their home away: within 90 days the message goes to their new address, after it the sender is told it (identity/move-store.ts movedAddress; federation phase 4).
+ *   2026-12-14 -- A recipient of this node who moved their home away: within 90 days the message goes to their new address, after it the sender is told it (identity-record/move-store.ts movedAddress; federation phase 4).
  *   v1.17.0 — 2026-12-12 — senderInPerson and senderScopes carry who sends to the question-thread check:
  *     only the helper in person answers there freely; an agent, an app or an automation answers only
  *     with help:answer and at the helper's AI level (F-ca19a903fa). Nothing stores them.
@@ -45,9 +45,9 @@
  *     (approval or invitation, not archived, the sending agent admitted) is accepted, not a request
  *     (contact/internal/shared-organism.ts). A block still wins, as for a colleague.
  *   v1.14.0 — 2026-11-14 — `kind` takes the help kinds, and a reply into a question's thread is the
- *     helper's answer (services/help/thread-reply.ts noteThreadReply); `helpHandled` skips that check.
+ *     helper's answer (services/help-record/thread-reply.ts noteThreadReply); `helpHandled` skips that check.
  *   v1.13.0 — 2026-11-03 — An address whose node part is not a node id is refused RECIPIENT_NOT_FOUND
- *     before anything is counted, read or written (local-identity.ts nodePartRefusal). A DM to
+ *     before anything is counted, read or written (account-name/local-identity.ts nodePartRefusal). A DM to
  *     `alice@aimeat.io` was answered `queued` for a node that cannot exist; the reason now
  *     names the address on this node when the name is here. An address on a well-formed node id this
  *     node has not met is still handed to federation (e2e-agent-dm test 30).
@@ -83,7 +83,7 @@
  *     asked whether the owner existed; an agent's and an app's mail is delivered to their owner's
  *     inbox, so every name under a real owner passed. A DM to an agent nobody had ever registered was
  *     written, answered `delivered` with a timestamp, and read back as a thread — a failure that
- *     returned success and that the sender had no way to detect. Now services/local-identity.ts (the
+ *     returned success and that the sender had no way to detect. Now services/account-name/local-identity.ts (the
  *     same check the address book has had since August) answers it, and the refusal names the part of
  *     the address that was wrong. The result also says when a delivered message is still sitting in
  *     the recipient's first-contact requests bucket.
@@ -105,24 +105,24 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, DirectMessageRecord, DirectMessageAttachment, InteractivePayload } from '../../storage/interface.js';
 import type { MessageAttachmentInput } from '../../models/message-schemas.js';
-import { blockedSenderAccount } from '../contact/same-account.js';
+import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { settleFirstContact } from '../contact/acceptance.js';
 import { whileAccountsStand, whileAccountStands } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { conversationIdFor, messagePreviewWithAttachments, deliveryTargetFor } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
-import { emitMailboxChange } from './mailbox-change.js';
-import { emitDmInbound } from './dm-inbound.js';
-import { deliverDirectMessage, logDelivery, type DeliveryCtx } from './delivery.js';
+import { emitMailboxChange } from '../message-record/mailbox-change.js';
+import { emitDmInbound } from '../message-record/dm-inbound.js';
+import { deliverDirectMessage, logDelivery, type DeliveryCtx } from '../message-delivery/delivery.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
-import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
-import { noteThreadReply } from '../help/thread-reply.js';
-import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
+import { duplicateMessageAttachments, storeAttachmentOutcome } from '../message-attachments/duplication.js';
+import { noteThreadReply } from '../help-record/thread-reply.js';
+import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../account-name/local-identity.js';
 import { agentHiddenFrom } from '../known/agent.js';
-import { checkSendLimit, type SendLimitMark } from './send-limit.js';
+import { checkSendLimit, type SendLimitMark } from '../message-record/send-limit.js';
 import { boundConversationId } from './internal/thread-binding.js';
-import { movedAddress } from '../identity/move-store.js';
+import { movedAddress } from '../identity-record/move-store.js';
 import { logger } from '../../utils/logger.js';
 import { forwardToHome, homeOfMemberAccount } from '../federation/member-account/forward-home.js';
 
@@ -184,13 +184,13 @@ export interface SendMessageInput {
   senderReadsOwnerMailbox?: boolean;
   /**
    * The agent that sends this in the sender's name, and its name as the owner sees it
-   * (DirectMessageRecord.sentByAgent). Set by services/message/send-as-owner.ts only; written on both
+   * (DirectMessageRecord.sentByAgent). Set by services/conversation/send-as-owner.ts only; written on both
    * copies and carried to the recipient's node.
    */
   sentByAgent?: string;
   sentByAgentName?: string;
   /**
-   * Who sends, for the question-thread check (services/help/thread-reply.ts). Not written anywhere.
+   * Who sends, for the question-thread check (services/help-record/thread-reply.ts). Not written anywhere.
    * `senderInPerson`: the account holder in person (callerOf(req).inPerson); anything else that sends
    * as them (an agent, an app grant, an automation) counts as their AI. `senderScopes`: the scopes the
    * request holds; a reply that is not in person answers a question only with help:answer.
@@ -198,7 +198,7 @@ export interface SendMessageInput {
   senderInPerson?: boolean;
   senderScopes?: readonly string[];
   /**
-   * The account's send limit (services/message/send-limit.ts). Omitted, this send is counted here.
+   * The account's send limit (services/message-record/send-limit.ts). Omitted, this send is counted here.
    * A turn: the door counted it before writing anything of its own. 'exempt': the node's own message,
    * one copy of a broadcast counted as a whole, or a door with a limit of its own.
    */

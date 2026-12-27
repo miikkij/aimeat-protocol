@@ -65,7 +65,7 @@ export async function sendCopyHome(
     if (link) {
       if (link.allowMessaging === false) {
         // The operator of this server turned messages off on the link. A copy kept for later would go out
-        // days after, when the switch is turned on again (message/delivery.ts has the same rule).
+        // days after, when the switch is turned on again (message-delivery/delivery.ts has the same rule).
         logger.warn('A copy for a member account\'s home was not sent: this server\'s link with it carries no messages', { home: homeNode });
         return 'refused';
       }

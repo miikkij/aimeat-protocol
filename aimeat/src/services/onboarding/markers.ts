@@ -6,7 +6,7 @@
  *   ONBOARDING_KEYS, the track, branch and room types, writeMarkerOnce() and recordOnboardingEvent()
  *   with the home-feed line a marker writes.
  *
- *   WHY A MODULE OF ITS OWN. services/home/state.ts and services/inactivity-nudge.ts read these keys,
+ *   WHY A MODULE OF ITS OWN. services/home/state.ts and services/onboarding/inactivity-nudge.ts read these keys,
  *   and services/onboarding/funnel.ts loads both of them in its rescue pass. While the keys lived in
  *   onboarding-funnel.ts the files imported each other, two run-time import cycles. They moved here
  *   unchanged; onboarding-funnel.ts re-exports every name, so no other importer changed.
@@ -14,12 +14,13 @@
  *   recordOnboardingEvent (with FEED_KIND_FOR_MARKER, FEED_LINK_FOR_MARKER, feedDataFor)
  * @usage await recordOnboardingEvent(storage, config, owner, ONBOARDING_KEYS.roomEntered, { room });
  * @version-history
+ *   2026-12-27 — MCP_RESCUE_SENT_KEY moved here from onboarding/funnel.ts, unchanged.
  *   v1.2.0 — 2026-12-26 — A marker is written only while its account stands. The markers are written after
  *     the answer, so one could land after the account was erased and stay under a name that is free again.
  *   v1.1.0 — 2026-11-30 — ONBOARDING_KEYS.firstMcpCall: home/state.ts reads the first-MCP-call marker
  *     with the others, and funnel.ts's FIRST_MCP_CALL_KEY is this value.
  *   v1.0.0 — 2026-11-13 — Moved unchanged from services/onboarding-funnel.ts (its history stays there),
- *     which ends the import cycles with home-state.ts and inactivity-nudge.ts (structure programme
+ *     which ends the import cycles with home-state.ts and onboarding/inactivity-nudge.ts (structure programme
  *     2026-11, unit 4).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -193,3 +194,6 @@ function feedDataFor(key: string, value: Record<string, unknown>): Record<string
     if (key === ONBOARDING_KEYS.roomEntered) return { room: pick('room') };
     return {};
 }
+
+/** Written once, when the rescue email for a silent account has been sent (or attempted). */
+export const MCP_RESCUE_SENT_KEY = 'onboarding.mcp_rescue_sent';

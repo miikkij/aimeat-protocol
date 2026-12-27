@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The home log and the next holder of an erased name (services/owner/erasure.ts, the sweep
- *   after the commit; services/identity/person-store.ts homeLogOf, forgetEarlierHomeLog).
+ *   after the commit; services/identity-record/person-store.ts homeLogOf, forgetEarlierHomeLog).
  *   A: a person registers the freed name during the sweep, before the home log is swept; the sweep
  *      must leave the new person's home log alone.
  *   B: a first homeLogOf of the erased person writes after the whole erasure, when a new person already
@@ -21,7 +21,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 }));
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { homeLogOf, storedHomeLog, PERSON_GAII } from '../../src/services/identity/person-store.js';
+import { homeLogOf, storedHomeLog, PERSON_GAII } from '../../src/services/identity-record/person-store.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

@@ -6,7 +6,7 @@
  *   off the Host (middleware/subdomain.ts).
  *
  *   AN APP'S OWN DOMAIN stands in for the app's label, and which label that is comes from a copy the
- *   process holds (services/app-domains/registry.ts), read again after a change and by the sweep. When an
+ *   process holds (services/app-domains-record/registry.ts), read again after a change and by the sweep. When an
  *   operator points the label at another app, that copy may still name it, and the domain of one owner
  *   would run another app. So on an own domain the row counts only while it serves that domain's app.
  *   Every reader of a request's mapping asks here.

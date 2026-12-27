@@ -10,7 +10,7 @@
  *   THREE CALLERS. A publish (services/app/publish.ts) and a fork (services/app/lifecycle.ts forkApp)
  *   ask isAnnounceable with the stored app and announce only when it holds. A settings change
  *   (services/app/settings.ts applyOwnerSettingsUpdate, which PATCH /v1/apps/:filename,
- *   aimeat_app_manage and an approved publish request through publish-requests/internal/apply-app.ts all run)
+ *   aimeat_app_manage and an approved publish request through publish-decisions/internal/apply-app.ts all run)
  *   calls announceAppBecamePublic with the app before and after the change: an app that was not
  *   public and is now is announced then, once. "Once": an app whose link is in the retained feed
  *   already is not announced again, so taking an app off the list and back does not repeat it.
@@ -31,8 +31,8 @@
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord, AppSummaryRecord } from '../../storage/interface.js';
-import { recordPublicActivity, readPublicActivity } from '../public-activity.js';
-import { provenanceForWrite } from '../ai/provenance.js';
+import { recordPublicActivity, readPublicActivity } from '../activity/public-activity.js';
+import { provenanceForWrite } from '../ai-provenance/provenance.js';
 import { appIsPublic } from './publish-gate.js';
 import { logger } from '../../utils/logger.js';
 

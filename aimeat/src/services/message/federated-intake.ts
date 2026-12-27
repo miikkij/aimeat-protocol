@@ -42,24 +42,24 @@ import type { InteractivePayload } from '../../storage/types/direct-messages.js'
 import type { PeerInfo } from '../federation.js';
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
-import { emitMailboxChange } from './mailbox-change.js';
-import { emitDmInbound } from './dm-inbound.js';
+import { emitMailboxChange } from '../message-record/mailbox-change.js';
+import { emitDmInbound } from '../message-record/dm-inbound.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { notify } from '../notify.js';
 import { parseGaiiLoose, isSameOwner, localAccountName } from '../../utils/gaii.js';
-import { blockedSenderAccount } from '../contact/same-account.js';
+import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { settleFirstContact } from '../contact/acceptance.js';
 import { whileAccountStands } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
 import { messagePreviewWithAttachments, conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
 import { isAliasAddress, receiveRemoteSupportMessage } from './alias.js';
 import { listOperatorGhiis } from '../operators.js';
-import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
+import { duplicateMessageAttachments, storeAttachmentOutcome } from '../message-attachments/duplication.js';
 import { boundInboundConversationId } from './internal/thread-binding.js';
 import { normalizeInboundAttachments } from './internal/inbound-attachments.js';
 import { readInboundFields } from './inbound-fields.js';
 import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
-import { movedAddress } from '../identity/move-store.js';
+import { movedAddress } from '../identity-record/move-store.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { forwardToHome, homeOfMemberAccount, memberAccountCopyAccepted } from '../federation/member-account/forward-home.js';
 
@@ -177,7 +177,7 @@ export async function receiveFederatedMessage(
         return { status: 404, body: error(config.nodeId, 'NOT_FOUND', 'Recipient is not hosted on this node') };
     }
     // A person or agent of this node who moved their home away (federation phase 4): the sending
-    // node is told the new address, and while `forward` holds it delivers there (message/delivery.ts).
+    // node is told the new address, and while `forward` holds it delivers there (message-delivery/delivery.ts).
     const moved = await movedAddress(storage, recipientGhii);
     if (moved) {
         return { status: 410, body: error(config.nodeId, 'RECIPIENT_MOVED', `${recipientGhii} moved to ${moved.to}.`, undefined, { moved_to: moved.to, forward: moved.forward }) };

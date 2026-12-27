@@ -39,15 +39,16 @@ import { memoryCeilings } from '../../memory/ceilings.js';
 import { memoryRoom, writeInRoom } from '../../quota/room.js';
 import { contentRiskAfterWrite } from '../../content/risk-intake.js';
 import { ONBOARDING_KEYS } from '../../onboarding/markers.js';
-import { MEMBERSHIPS_KEY, mergeMovedMemberships } from '../../federation/member-act/memberships.js';
-import type { PersonLog, PersonLogEntry } from './person-log.js';
-import { storedHomeLog } from '../person-store.js';
-import { COPY_STALE_MS, KEPT_BACK_MAX, NOT_MOVED_SHOWN, MoveStoppedError, assertMoving, getMoveIn, listMoveIns, putMoveIn, type KeptBack, type MoveDeps, type MoveIn, type NotMoved, type PeerTold } from '../move-store.js';
-import { sendMove } from '../move-wire.js';
+import { mergeMovedMemberships } from '../../federation/member-act/memberships.js';
+import { MEMBERSHIPS_KEY } from '../../member-account/memberships.js';
+import type { PersonLog, PersonLogEntry } from '../../identity-record/person-log.js';
+import { storedHomeLog } from '../../identity-record/person-store.js';
+import { COPY_STALE_MS, KEPT_BACK_MAX, NOT_MOVED_SHOWN, MoveStoppedError, assertMoving, getMoveIn, listMoveIns, putMoveIn, type KeptBack, type MoveDeps, type MoveIn, type NotMoved, type PeerTold } from '../../identity-record/move-store.js';
+import { sendMove } from '../../identity-record/move-wire.js';
 import { pageBudget, pullFiles, staysOf } from './move-files.js';
 import { movedRecordFields, movedRecordRefusal } from './moved-record.js';
 import { isMadeByPerson, takeMade, type MadeThing } from './moved-made.js';
-import { leftFrom } from './move-left.js';
+import { leftFrom } from '../../identity-record/move-left.js';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 

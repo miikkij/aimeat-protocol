@@ -44,7 +44,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { placeKeepsDepartedContent } from '../workspace/place-held.js';
 import { onResponsibleDeparted } from '../app/organism-binding/hooks.js';
-import { inMemberListOrder } from './member-list-lock.js';
+import { inMemberListOrder } from '../organism-record/member-list-lock.js';
 
 /** A refusal with the status and code the HTTP door has always sent, so no door invents its own. */
 export class MemberRemoveError extends Error {

@@ -24,7 +24,7 @@ vi.mock('../../src/services/basic-agents.js', async (importOriginal) => ({
   connectedDaemons: () => live.map(d => ({ installId: d.id, principals: d.agents.map(gaii), target: gaii(d.agents[0]!), runModes: null, name: d.id, features: null })),
 }));
 const { CONNECTORS_KEY } = await import('../../src/services/connector/registry.js');
-const { reportAgentPrograms } = await import('../../src/services/connector/programs.js');
+const { reportAgentPrograms } = await import('../../src/services/connector-programs/programs.js');
 const { agentSessionCaller } = await import('../../src/services/caller-context.js');
 const { onChangeEvent, offChangeEvent } = await import('../../src/services/event-bus.js');
 

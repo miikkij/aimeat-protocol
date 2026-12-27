@@ -38,7 +38,7 @@ vi.mock('../../src/services/metered/access.js', async (orig) => {
         return out;
     } };
 });
-vi.mock('../../src/services/ai/provenance.js', async (orig) => ({
+vi.mock('../../src/services/ai-provenance/provenance.js', async (orig) => ({
     ...(await orig<Record<string, unknown>>()),
     provenanceForWrite: async () => { await reach('stamp'); return undefined; },
 }));

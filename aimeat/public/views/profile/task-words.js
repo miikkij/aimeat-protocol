@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A task the server makes itself, said in the reader's language. The onboarding test
- *   task (services/onboarding/test-task.ts) is stored with English words, because agents find it by
+ *   task (services/agent-tasks/onboarding-test-task.ts) is stored with English words, because agents find it by
  *   its English title ("Onboarding verification": the Hello Integration prompt and the capability
  *   test name it), so the stored words cannot change. A page that shows a task's title, its
  *   description or its expected outcome passes it through these, and the onboarding task reads in
@@ -16,7 +16,7 @@
  */
 import { t } from '/js/i18n.js';
 
-/** The stored English of the onboarding test task, as services/onboarding/test-task.ts writes it. */
+/** The stored English of the onboarding test task, as services/agent-tasks/onboarding-test-task.ts writes it. */
 const ONBOARDING = {
   title: 'Onboarding verification',
   description: 'This is a test task created during Hello Integration. Propose todos, get approval, execute, and complete.',
@@ -40,7 +40,7 @@ export function taskExpects(expects) {
 
 /**
  * The line of a task event the server wrote itself, in the reader's language, or null for any
- * other event. The onboarding start (services/onboarding/test-task.ts) and the stall detector
+ * other event. The onboarding start (services/agent-tasks/onboarding-test-task.ts) and the stall detector
  * (services/task/stall-detector.ts) store English messages.
  */
 export function taskEventLine(ev) {

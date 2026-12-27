@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The confirmation of an outside sign-in names the address the person is sent to. A
  *   service such as Mastodon runs on many servers, and an agent that starts the round chooses one:
- *   the round as the page reads it (services/oauth/rounds.ts describeRound) carries that server and the
+ *   the round as the page reads it (services/connections/oauth-rounds.ts describeRound) carries that server and the
  *   host of the sign-in page, for an account and for a remote MCP server. Over in-memory SQLite.
  * @structure round helper · the cases
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/oauth-round-address.test.ts
@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { findOwnersRound, describeRound, type RoundView } from '../../src/services/oauth/rounds.js';
+import { findOwnersRound, describeRound, type RoundView } from '../../src/services/connections/oauth-rounds.js';
 import { buildOutboundProviders } from '../../src/services/connections/providers.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';

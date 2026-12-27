@@ -55,10 +55,10 @@ import type { AgentRecord } from '../../storage/interface.js';
 import { listConnectors, type ConnectorView, type RegistryContext } from '../connector/registry.js';
 import { connectedDaemons } from '../basic-agents.js';
 import { nodeContext } from '../node/context.js';
-import { runsCrews } from './crew-features.js';
+import { runsCrews } from '../crews-record/crew-features.js';
 
 // The decision on a computer's features lives in crew-features.ts; re-exported for the callers here.
-export { CREW_DEF_FEATURE, runsCrews } from './crew-features.js';
+export { CREW_DEF_FEATURE, runsCrews } from '../crews-record/crew-features.js';
 
 /**
  * Why the answer is what it is:

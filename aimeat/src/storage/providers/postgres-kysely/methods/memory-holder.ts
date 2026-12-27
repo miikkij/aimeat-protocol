@@ -18,7 +18,7 @@
  *   v1.5.1 — 2026-12-26 — reassignMemoryOwner moves the rows and their versions in one transaction.
  *   v1.5.0 — 2026-12-26 — archivedMemoryBytes, for the operator's limit on archived memory (Jouni, 2026-12-26).
  *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
- *     read past the first page with `skip` (services/memory/bin-room.ts).
+ *     read past the first page with `skip` (services/quota/bin-room.ts).
  *   v1.3.0 — 2026-12-22 — binnedMemoryBytes and memoryTotalsOver: how much a holder holds, for the quota
  *     (services/quota.ts, services/quota/over-quota.ts).
  *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page: LIMIT and a keyset after (holder, key).

@@ -19,7 +19,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { memoryRoom, reserveRoom, valueBytesOf, type RoomWriter } from '../quota/room.js';
 import { storedSkillFile } from './files.js';
-import { SkillValidationError } from './md.js';
+import { SkillValidationError } from '../skill-record/errors.js';
 import type { SkillManifestValue } from './types.js';
 
 export interface SkillRoomAsk {

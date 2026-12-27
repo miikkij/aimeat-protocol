@@ -69,7 +69,7 @@ import { heldSince, madeByEarlierHolder } from '../metered/holder.js';
 import { changeTerms, readContractForCall, type EntitlementUnit, type MeteredEntitlement } from '../metered/entitlements.js';
 import { asItStands, givenUp, type GivenUp } from '../metered/meter.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { teamAgentGate } from '../team/action-gate.js';
+import { teamAgentGate } from '../team-record/action-gate.js';
 import { givenUpView, givenUpWords, moneyPriceOf } from './accept.js';
 
 const NS = 'exchange-proposal';

@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_IMAGE_PROMPT_CHARS, MAX_IMAGE_PROMPT_CHARS, imagePromptLimitFor, fitImagePrompt,
 } from '../../src/services/ai/catalog/internal/image-prompt-limits.js';
-import { AiCompletionError } from '../../src/services/ai/errors.js';
+import { AiCompletionError } from '../../src/services/ai-record/errors.js';
 
 const cand = (type: string, model: string) => ({ provider: { type }, model });
 

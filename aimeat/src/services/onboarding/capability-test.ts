@@ -45,7 +45,7 @@ import type { AgentOnboardingRecord, AgentTaskRecord } from '../../storage/types
 import { emitChange } from '../event-bus.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import type { AimeatConfig } from '../../config.js';
-import { createTask } from '../agent/task-write.js';
+import { createTask } from '../task/task-write.js';
 import { readerForCaller } from '../classification/reader.js';
 import { logger } from '../../utils/logger.js';
 import { withKeyLock } from '../signals/signal-service.js';

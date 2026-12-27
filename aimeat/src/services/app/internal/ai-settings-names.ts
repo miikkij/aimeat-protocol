@@ -31,11 +31,11 @@
  *     generation rules added (security review portion 38, coherence C2).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { GEN_RULES_KEY } from '../../ai/gen-rules-store.js';
+import { GEN_RULES_KEY } from '../../ai-provenance/arrival-rules.js';
 import { POLICY_KEY } from '../../ai/policy-store.js';
 import { ROLES_KEY } from '../../ai/roles.js';
 import { updateMemoryRecord, UNCHANGED } from '../../record-cas.js';
-import { equalAppId } from '../record-keys.js';
+import { equalAppId } from '../../app-record/record-keys.js';
 
 type Value = Record<string, unknown>;
 /** What becomes of an app name a record holds: another name, the same one, or null when its entry goes. */

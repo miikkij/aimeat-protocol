@@ -38,25 +38,27 @@ import { agentActHold } from '../../place/agent-policy.js';
 import { archivedRefusal } from './write-guards.js';
 import { emitChange } from '../../event-bus.js';
 import { updateOrganismStructure } from '../../structure/snapshot.js';
-import { resolveSpaceNamespace, readPublishSpace } from '../write-items.js';
-import { workflowSpaceRefusal, workflowKeyRefusal } from './workflow-space.js';
-import { findWorkspaceRecord } from '../write.js';
+import { resolveSpaceNamespace } from '../write-items.js';
+import { readPublishSpace } from '../../place/undeclared-space.js';
+import { workflowSpaceRefusal, workflowKeyRefusal } from '../../place/workflow-space.js';
+import { findWorkspaceRecord } from '../../place/find-record.js';
 import { closedNodeLevel } from '../../closed-node-level.js';
 import { isRaiseToPublic } from '../../publishing/publish-gate.js';
-import { memoryCapRefusal, memoryWriterAsk, fileMemoryPublishRequest } from '../../memory/publish-gate.js';
+import { memoryCapRefusal, memoryWriterAsk, fileMemoryPublishRequest } from '../../memory-gate/publish-gate.js';
 import type { PublishAsk } from '../../publish-requests/ask.js';
 import { memoryCeilings, type PlannedWrite } from '../../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../../quota/room.js';
 import { memoryTarget } from '../../classification/label-rows.js';
-import { heldEchoRefusal, withoutRiskMark } from '../../content/risk-echo.js';
+import { heldEchoRefusal, withoutRiskMark } from '../../content-risk/risk-echo.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { type AiProvenanceLevel, type AiProvenanceMethod } from '../../../models/ai-provenance-schemas.js';
 import { directValueProvenance, type DeclarationParser } from '../internal/direct-provenance.js';
 import { logger } from '../../../utils/logger.js';
 import {
-    refuse, denyReason, memberRoleOf, fencedOpRefusal,
-    type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpResult, type WorkspaceOpRefusal,
+  denyReason, memberRoleOf, fencedOpRefusal, type WorkspaceOpsDeps, type WorkspaceOpsCaller,
+  type WorkspaceOpResult,
 } from '../ops-caller.js';
+import { refuse, type WorkspaceOpRefusal } from '../../place/op-refusal.js';
 
 // ── Batch operations: publish many, delete many ──
 // The bodies of POST /v1/organisms/:id/workspace/records/publish and .../records/delete, which those
@@ -234,7 +236,7 @@ export async function publishRecordsBatchOp(
                 continue;
             }
             const asked = r.visibility as MemoryRecord['visibility'] | undefined;
-            // An item held from this caller, sent back without its words, fails alone (content/risk-echo.ts).
+            // An item held from this caller, sent back without its words, fails alone (content-risk/risk-echo.ts).
             const echo = await heldEchoRefusal(deps, caller, [{ key: `${rootOf(organismId, ws)}.${namespace}.${r.id}.latest`, value: r.value }]);
             if (echo) { early.push({ instance: r.id, ok: false, code: echo.code, violations: [{ message: echo.message, path: `/records/${i}/value` }] }); continue; }
             const own = provenance.declarationOf(r, i);

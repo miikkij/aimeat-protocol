@@ -180,7 +180,7 @@ operating guide for every app it installed. The installed skill has `fromPackage
 (`{ groupId, instanceId }`). The installer's own skill always wins: when they already have a skill
 of that name that the package did not publish, the install leaves it as it is and names it in
 `warnings`. An update replaces, and an uninstall with `removeComponents` removes, only a skill that
-install published. Code: `services/packages/install/package-skill-component.ts`.
+install published. Code: `services/component/package-skill-component.ts`.
 
 **A skill for the members of the set's place.** A skill component's `meta` may ask that the members
 of the organism its install set makes read the skill, for a set whose shared place tells every

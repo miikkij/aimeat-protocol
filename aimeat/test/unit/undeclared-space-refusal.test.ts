@@ -29,7 +29,9 @@ import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { workspaceCallerOf, writeWorkspaceDraftsOp } from '../../src/services/workspace/tool-ops.js';
 import { appendToDocument, WorkspaceDocError } from '../../src/services/workspace/operations/doc-edit.js';
 import { createOrganismHelpers } from '../../src/routes/organisms/shared.js';
-import { undeclaredSpaceRefusal, undeclaredSpaceForKey, isPlatformWorkspaceNamespace } from '../../src/services/workspace/write-items.js';
+import {
+  undeclaredSpaceRefusal, undeclaredSpaceForKey, isPlatformWorkspaceNamespace,
+} from '../../src/services/place/undeclared-space.js';
 
 const ORG = '5e1f0c2a-7b3d-4e8f-9a10-2b3c4d5e6f70';
 const WS = 'ws-undeclared1';

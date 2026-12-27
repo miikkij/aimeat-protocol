@@ -12,7 +12,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair, verify } from '../../src/auth/keypair.js';
 import { signNodeRequest, checkNodeRequest } from '../../src/services/signed-node-request.js';
 import { signedPackageHeaders } from '../../src/services/packages/peer/package-node-auth.js';
-import { signedSaleHeaders, bodyDigest } from '../../src/services/packages/sale/package-sale-auth.js';
+import { signedSaleHeaders, bodyDigest } from '../../src/services/package-grants/package-sale-auth.js';
 
 let keys: { publicKey: string; privateKey: string };
 let storage: Storage;

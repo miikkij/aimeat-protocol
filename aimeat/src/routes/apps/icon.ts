@@ -26,7 +26,7 @@
  *     operator (hiddenFromReader, as the app read and the app origin decide it), sent `private` to
  *     them (security review portion 22, C1); the filename test is utils/unsafe-app-filename.ts, and a
  *     name that does not decode answers 400 instead of 500.
- *   v1.4.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
+ *   v1.4.1 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-15 — POST stores through services/app/icon-store.ts, shared with the
  *     aimeat_app_manage action icon_upload, and takes `storage_key` in place of `icon`: a PNG the
@@ -48,9 +48,9 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, optionalAuth } from '../../auth/middleware.js';
-import { appIsOwnerOnly } from '../../services/app/access.js';
-import { hiddenFromReader, signInGateOf } from '../../services/app/read-gate.js';
-import { keptFromStranger } from '../../services/app/stranger-gate.js';
+import { appIsOwnerOnly } from '../../services/app-access/access.js';
+import { hiddenFromReader, signInGateOf } from '../../services/app-access/read-gate.js';
+import { keptFromStranger } from '../../services/app-rights/stranger-gate.js';
 import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
 import { appReaderOf } from './open.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -59,7 +59,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { setStoredImageHeaders } from '../../utils/file-download-headers.js';
 import { appIconKey } from '../../services/app/seo.js';
 import { storeAppIcon } from '../../services/app/icon-store.js';
-import { appDisplayName } from '../../services/app/app-ref.js';
+import { appDisplayName } from '../../services/app-record/app-ref.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { AppTargetFor, CanonicalOwner } from './helpers.js';

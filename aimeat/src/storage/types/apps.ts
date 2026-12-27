@@ -60,7 +60,7 @@
  *   v1.11.0 — 2026-09-28 — The package, template-listing and package-instance types moved unchanged
  *     to src/storage/types/packages.ts (max-file-lines).
  *   v1.10.0 — 2026-09-11 — AppSeo gains `announcedAt`: when IndexNow was last told about the app,
- *     server-stamped by services/indexnow.ts and never taken from the owner's update door.
+ *     server-stamped by services/search-announce/indexnow.ts and never taken from the owner's update door.
  *   v1.9.0 — 2026-08-29 — AppManifest gains `legal`: the app's own legal pages by kind (terms,
  *     privacy, imprint, refunds, accessibility, cookies, support), each markdown, HTML or a URL.
  *   v1.8.0 — 2026-08-29 — AppManifest gains `marks` (the badge and install-chip switches),
@@ -86,8 +86,8 @@
  *     omitted rather than emptied so a caller needing content fails to compile.
  */
 import type { SemanticAnnotation } from './common.js';
-import type { AppAiPosture } from '../../services/app/ai-posture.js';
-import type { DataMapStamp } from '../../services/data-map/data-map-types.js';
+import type { AppAiPosture } from '../../services/app-record/ai-posture-types.js';
+import type { DataMapStamp } from '../../services/data-map-record/data-map-types.js';
 
 /**
  * The `cortex` section of an app manifest. `agents` carries the DECLARATIVE crew-defs
@@ -123,7 +123,7 @@ export interface AppMarks {
    */
   feedback?: 'off' | 'on' | 'hidden';
   /**
-   * The error reporter (services/app/error-report-script.ts): false serves the app without it and
+   * The error reporter (services/app-record/error-report-script.ts): false serves the app without it and
    * the node records no report for it. Absent = on, while the node's AIMEAT_APP_ERRORS is on.
    */
   errorReports?: boolean;
@@ -333,7 +333,7 @@ export interface AppManifest {
   /**
    * The public intake forms this version submits to, read from its
    * `<meta name="aimeat-intake" content="org/ws/formId ...">` at every publish and never carried
-   * forward (services/app/intake-forms.ts). An app opened to the internet on a closed node opens
+   * forward (services/internet-opening/intake-forms.ts). An app opened to the internet on a closed node opens
    * these forms with it (services/internet-opening/).
    */
   intake?: Array<{ org: string; ws: string; formId: string }>;
@@ -342,7 +342,7 @@ export interface AppManifest {
    * 0 or absent = unpaced. A morsel is pacing, never a price, and an app has no money price yet. A
    * manifest stored before 2026-10-11 under the old key `priceMorsels` is read as this field by both
    * storage providers (storage/app-manifest-pacing.ts); responses mirror it as the deprecated
-   * `priceMorsels` until 4.0.0 (services/app/pacing.ts).
+   * `priceMorsels` until 4.0.0 (services/app-record/pacing.ts).
    */
   tollMorsels?: number;
   licenseType?: 'single' | 'lifetime';
@@ -355,7 +355,7 @@ export interface AppManifest {
     version: number;            // source version that was forked
     node?: string;              // source node id (reserved for cross-node forks)
     /** An owner's copy of their own app: the date the source's plain extension and cortex names are
-     *  judged by (services/component/app-name-context.ts), so the copy calls what the source calls. */
+     *  judged by (services/component-address/app-name-context.ts), so the copy calls what the source calls. */
     namesSince?: string | null;
   };
   /**
@@ -493,7 +493,7 @@ export interface AppSeo {
   /** Overrides the derived `<html lang>`. Empty reads the app's own `aimeat-locales` meta. */
   lang?: string;
   /**
-   * When the search engines were last told about this app through IndexNow (services/indexnow.ts).
+   * When the search engines were last told about this app through IndexNow (services/search-announce/indexnow.ts).
    * Server-stamped after an accepted notice; never taken from the owner's update door.
    */
   announcedAt?: string;

@@ -11,7 +11,7 @@
  *   1. past runs: the most one attempt of the ai step cost in the workflow's last ten finished runs that ran
  *      it with the same action, as a run's own estimate is read (run-cost.ts pastCallUsd);
  *   2. the model's price: the model the step names, else its role's or provider's, else the owner's chat model, priced by
- *      the node's model catalogue or its price table (services/ai/catalog/price.ts), for a token count read from the prompt:
+ *      the node's model catalogue or its price table (services/ai-catalog/price.ts), for a token count read from the prompt:
  *      about four characters a token, and ANSWER_TOKENS for the answer. The records an ai step reads
  *      (prompt_key, input_keys) are not counted, and `note` says so. A judge call of an `llm` leaf counts
  *      its question and the most content the judge is sent (JUDGE_CONTENT_CHARS);
@@ -44,8 +44,8 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { ResolvedStepSignals, WorkflowRun, WorkflowStep } from '../../../models/workflow-schemas.js';
 import type { WorkflowLoop } from '../../../models/workflow-loop.js';
-import { catalogModels } from '../../ai/catalog/store.js';
-import { priceUsd } from '../../ai/llm-pricing.js';
+import { catalogModels } from '../../ai-catalog/store.js';
+import { priceUsd } from '../../ai-catalog/llm-pricing.js';
 import { resolveModelFor } from '../../ai/model-defaults.js';
 import { modelsLocked } from '../../ai/node-model-rules.js';
 import { capUsd, pastCallUsd } from '../run-cost.js';

@@ -2,7 +2,7 @@
  * @file test/unit/csm-service.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/csm-service.ts on an in-memory SQLite node: the owner prefix, the visibility a
+ * @description services/csm/csm-service.ts on an in-memory SQLite node: the owner prefix, the visibility a
  *   read is filtered by, the versions a PUT keeps (and a stale version refused), csm:write for an agent,
  *   getCsmCompiled and its hash, and the in-use refusal registerCsmUseCheck adds to delete. The E2E
  *   suite (test/e2e-csm.ts) proves the routes; this file proves the parts a suite cannot reach, the
@@ -18,7 +18,7 @@ import { callerFromAuth } from '../../src/services/caller-context.js';
 import {
     createCsmAs, updateCsmAs, setCsmVisibilityAs, deleteCsmAs, getCsmFor, listCsmsFor, listCsmVersionsFor,
     getCsmVersionFor, getCsmCompiled, registerCsmUseCheck, draftCsmFromSample, ownerPrefixed,
-} from '../../src/services/csm-service.js';
+} from '../../src/services/csm/csm-service.js';
 
 const NODE = 'node-test';
 const config = { nodeId: NODE, baseUrl: 'https://node.test' } as unknown as AimeatConfig;

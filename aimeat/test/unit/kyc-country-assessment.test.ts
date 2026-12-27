@@ -15,8 +15,8 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { putDocItem, readDoc, writeDoc } from '../../src/services/compliance/docs.js';
-import type { ComplianceDocs } from '../../src/services/compliance/docs-schemas.js';
+import { putDocItem, readDoc, writeDoc } from '../../src/services/compliance-record/docs.js';
+import type { ComplianceDocs } from '../../src/services/compliance-record/docs-schemas.js';
 import { dpiaDraft, riskAssessmentDraft, storeDpiaDraft } from '../../src/services/kyc/assessment.js';
 import { openCustomer, updateSettings } from '../../src/services/kyc/cards.js';
 import { countryCode } from '../../src/services/kyc/internal/country.js';

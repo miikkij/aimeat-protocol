@@ -20,7 +20,7 @@ import { APP_SWEEP_STEPS } from '../../src/services/app/delete-sweep.js';
 import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/internal/steps.js';
 import { ROLES_KEY } from '../../src/services/ai/roles.js';
 import { POLICY_KEY } from '../../src/services/ai/policy-store.js';
-import { GEN_RULES_KEY, readOwnerGenRulesRecord } from '../../src/services/ai/gen-rules-store.js';
+import { GEN_RULES_KEY, readOwnerGenRulesRecord } from '../../src/services/ai-provenance/arrival-rules.js';
 
 const NODE = 'names-node';
 const config = { nodeId: NODE } as AimeatConfig;

@@ -14,7 +14,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../src/services/ai/completion.js', () => ({ completeForOwner: vi.fn() }));
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { assessFinding, parseView, promptFor } from '../../src/services/usage-watch/internal/model-assist.js';
-import type { WatchFinding } from '../../src/services/usage-watch/types.js';
+import type { WatchFinding } from '../../src/services/usage-watch-record/types.js';
 
 const f: WatchFinding = {
   id: 'uwf-20261217-aaaa', rule: 'uw-cross-access-probing', kind: 3, title: 'Probing other people\'s data', class: 'attack', severity: 'high',

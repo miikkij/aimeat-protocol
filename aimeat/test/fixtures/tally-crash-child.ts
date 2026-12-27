@@ -6,7 +6,7 @@
  * @version-history 1.0.0 2026-09-27 Deterministic crash window fixture.
  */
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { initWriteTallyBuffer, recordMemoryTouch } from '../../src/services/data-map/write-tally-buffer.js';
+import { initWriteTallyBuffer, recordMemoryTouch } from '../../src/services/value/write-tally-buffer.js';
 const storage = new SqliteStorage(process.argv[2]);
 const now = new Date().toISOString();
 await storage.setMemory({ ownerGaii: 'owner@crash-test', key: 'crash.persisted', value: 'durable',

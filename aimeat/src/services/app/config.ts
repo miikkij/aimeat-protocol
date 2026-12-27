@@ -36,7 +36,7 @@
  *     read does. The values are written on the version read and a patch is merged into the values
  *     stored at the write (security review portion 23, F-f697b8fc2a, F-b9802553ae).
  *   2026-12-16 — A wrong access code is counted per caller (`reader.guesser`) and per app
- *     (services/app/access-code.ts); past ten in fifteen minutes the caller reads the config without
+ *     (services/app-access/access-code.ts); past ten in fifteen minutes the caller reads the config without
  *     the workspace ids, the right code included (security review portion 22, F-b23b94a075).
  *   2026-12-16 — The reader's `passesCode` decides the access code apart from the hide: the REST
  *     route and the MCP action ask read-gate.ts mayPassAppCode, so a token that only acts in the
@@ -57,9 +57,9 @@ import { validateValueAgainstSchema, validateSchemaItself } from '../schema-vali
 import { emitChange } from '../event-bus.js';
 import { readAppWorkspaceLinks, type AppWorkspaceLink } from './workspaces.js';
 import { appAccessGranted } from './access-token.js';
-import { appCodeMatches, type AppCodeGuesser } from './access-code.js';
+import { appCodeMatches, type AppCodeGuesser } from '../app-access/access-code.js';
 import { scriptBlockById } from '../../utils/html-blocks.js';
-import { signInGateOf, signInRefusalOf, type AppReader } from './read-gate.js';
+import { signInGateOf, signInRefusalOf, type AppReader } from '../app-access/read-gate.js';
 import type { AimeatConfig } from '../../config.js';
 
 /** The declaration an app makes: a flat JSON Schema object of scalar fields. */
@@ -261,7 +261,7 @@ export interface AppConfigReader {
     /** The app's owner, anything acting in their name, or an operator: sees an app the operator hid, as the app read's hide gate decides. */
     ownerOrOperator: boolean;
     /**
-     * Passes the access code: a caller who could set it (services/app/read-gate.ts mayPassAppCode, the
+     * Passes the access code: a caller who could set it (services/app-access/read-gate.ts mayPassAppCode, the
      * app read's own test), or an operator. Asked apart from `ownerOrOperator`, because a token that
      * only acts in the owner's name, such as another author's app the owner signed into, sees the app
      * but brings the code like anybody else (security review portion 22, F-8ab61269ac). Left out, it is
@@ -316,7 +316,7 @@ export async function getAppConfig(
     }
     const schema = (app.manifest.configSchema as AppConfigSchema | undefined) ?? null;
     const { values, updatedAt } = await readAppConfigValues(storage, app.ownerGaii, filename);
-    // The code itself is asked last and counted per caller and per app (services/app/access-code.ts):
+    // The code itself is asked last and counted per caller and per app (services/app-access/access-code.ts):
     // a caller past its limit gets the config without the workspace ids, as for a wrong code.
     const unlocked = !app.accessCode || (reader.passesCode ?? reader.ownerOrOperator)
         || (!!reader.accessToken && await appAccessGranted(reader.accessToken, app.ownerName, filename, app))

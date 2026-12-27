@@ -123,7 +123,7 @@ function when(iso) {
 }
 
 /**
- * What an agent of the owner did in the owner's place (services/agent/act-feed.ts), one sentence for
+ * What an agent of the owner did in the owner's place (services/agent-record/act-feed.ts), one sentence for
  * each `act`: which agent, to what. A function each, so the language is the one the page has now.
  */
 const AGENT_ACTS = {
@@ -514,7 +514,7 @@ function aiKeyLine(d) {
   // person added themselves.
   const own = /^decide:(.+)$/.exec(d.provider);
   // The provider's title as the person wrote it; the id in a row written before the title was kept.
-  // `openrouter` is also an agent's own OpenRouter key (services/agent/ai-keys.ts), which has no record.
+  // `openrouter` is also an agent's own OpenRouter key (services/ai/agent-keys.ts), which has no record.
   const name = d.title || (own ? own[1] : d.provider === 'openrouter' ? 'OpenRouter' : d.provider);
   const provider = d.provider === 'decide' ? 'TypeSafe'
     : own ? tr('home.feed.aiKeyDecisionProvider', '{provider} (decision model)').replace('{provider}', name) : name;

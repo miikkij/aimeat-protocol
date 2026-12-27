@@ -47,7 +47,7 @@
  */
 import type { AgentRecord } from '../../storage/types/identity.js';
 import type { AgentOnboardingRecord } from '../../storage/types/agents-messaging.js';
-import { isStopped } from './stop-rules.js';
+import { isStopped } from '../agent-record/stop-rules.js';
 
 /**
  * `lastSeen` within this ⇒ reachable now.

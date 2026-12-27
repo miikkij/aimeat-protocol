@@ -158,7 +158,7 @@ await test('aimeat_memory_restore: owner_scope on the owner\'s own binned record
     const d = await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(A) });
     assert(d.status === 200, `owner delete: ${d.status}`);
     // The bin answers the same refusal for "never deleted", "not yours to reach" and "gone for good"
-    // (services/memory/bin.ts restoreMemoryRecord), as POST /v1/memory/:key/restore answers 404.
+    // (services/memory-bin/bin.ts restoreMemoryRecord), as POST /v1/memory/:key/restore answers 404.
     const refused = await callTool(aS, 'aimeat_memory_restore', { key, owner_scope: true });
     assert(refused.isError && refused.data.error === 'NOT_RESTORABLE', `the agent restored the owner's record without the word: ${refused.text}`);
     const still = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(A) });
@@ -172,7 +172,7 @@ await test('aimeat_memory_hands: A\'s agent sees who wrote its key; B\'s agent s
         assert(!w.isError, `write ${i}: ${w.text}`);
     }
     // The first sighting of a (key, writer) pair is written through at once as a floating promise,
-    // and the counts after it are buffered for up to 15 s (services/data-map/write-tally-buffer.ts),
+    // and the counts after it are buffered for up to 15 s (services/value/write-tally-buffer.ts),
     // so this waits for the hand to exist and asserts the hand, not the count.
     let r = await callTool(aS, 'aimeat_memory_hands', { key });
     for (let i = 0; i < 20 && !r.isError && !(r.data.hands ?? []).some((h: any) => h.writer === aAgent.gaii); i++) {

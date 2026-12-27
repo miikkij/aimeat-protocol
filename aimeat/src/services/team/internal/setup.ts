@@ -61,7 +61,7 @@ import { createNameInvitation, InvitationError, inviteEmailHash } from '../../in
 import { createEmailInvitation } from '../../invitation/email.js';
 import { publishSkill } from '../../skills.js';
 import type { RoomWriter } from '../../quota/room.js';
-import { parseDay } from '../expiry.js';
+import { parseDay } from '../../team-record/day.js';
 import { parseDependsOn, applyTeamChanges, untilKeyOf, type TeamChanges } from './changes.js';
 import { holderOfAddress } from '../end-day.js';
 import {
@@ -70,7 +70,7 @@ import {
 import {
     TEAM_RECORD_TYPE, readTeamRecordWithVersion, teamContextKey, teamDisplayName, updateTeamRecord, writeTeamRecord,
     type PendingLead, type TeamRecord,
-} from '../record.js';
+} from '../../team-record/record.js';
 
 export const MAX_TEAMS = 30;
 export const MAX_PEOPLE = 200;

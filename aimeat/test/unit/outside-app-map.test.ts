@@ -13,9 +13,9 @@ import { Router } from 'express';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { dataMapRouter } from '../../src/routes/data-map.js';
-import { DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 import { readOutsideAppMap } from '../../src/services/data-map/outside-app-map.js';
-import { stateProgramMap } from '../../src/services/data-map/data-map-access.js';
+import { stateProgramMap } from '../../src/services/compliance/data-map-access.js';
 import { revokeOwnerEcosystemApp } from '../../src/services/ecosystem/owner-apps.js';
 import type { Storage } from '../../src/storage/interface.js';
 

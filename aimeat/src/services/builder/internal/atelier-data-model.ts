@@ -12,7 +12,7 @@
  *   grew, and the data map was written after the publish, from finished code. So the model comes
  *   first, and the components are bound to it instead of being fed by hand.
  *
- *   The block's shape is checked by services/app/data-model.ts; the example here is read by it in
+ *   The block's shape is checked by services/app-model/data-model.ts; the example here is read by it in
  *   test/unit/atelier-data-model-prompt.test.ts, so the two cannot part.
  *   Every example call is read against the example block by the same test.
  * @structure ATELIER_MODEL_EXAMPLE · ATELIER_DATA_MODEL_SECTION · ATELIER_DATA_MODEL_LINE (in "Data, in

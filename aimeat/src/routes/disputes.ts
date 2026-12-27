@@ -11,7 +11,7 @@
  * @structure
  *   - disputesRouter(config, storage): mounts POST /v1/work/:tc/dispute and related endpoints, and the
  *     operator's GET /v1/admin/disputes, GET /v1/admin/disputes/:id and POST /v1/admin/disputes/:id/rule
- *   - the audit chain and resolveDisputeOnce: services/disputes/audit.ts
+ *   - the audit chain and resolveDisputeOnce: services/disputes-record/audit.ts
  *
  * @version-history
  *   2026-12-23 — The parties' moves moved to services/disputes/moves.ts, which aimeat_work_dispute calls too. A person
@@ -25,10 +25,10 @@
  *     moves, sent to the requester's home first), and accepting or rejecting them at home; an accepted partial
  *     refund is taken back on the provider's server first (federation phase 5.4).
  *   2026-11-15 — POST /v1/work/:tc/redeliver refuses an output that is not a JSON object, as /deliver
- *     does (services/work/work-payload.ts).
+ *     does (services/work-record/work-payload.ts).
  *   2026-11-15 — GET /v1/admin/disputes and GET /v1/admin/disputes/:id: what waits for the operator and
  *     one dispute with its trail. The audit chain and resolveDisputeOnce moved unchanged to
- *     services/disputes/audit.ts and the ruling to services/disputes/operator.ts, which
+ *     services/disputes-record/audit.ts and the ruling to services/disputes/operator.ts, which
  *     aimeat_admin_disputes and aimeat_admin_dispute_rule call too
  *     (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-10-25 — A dispute is resolved once: every resolution (accept-fault, accept-partial,

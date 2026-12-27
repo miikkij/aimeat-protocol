@@ -25,8 +25,8 @@ vi.mock('../../src/services/extension/runtime.js', async (importOriginal) => {
 // The second resolution of the extension (the one inside the invoke) runs `between` first.
 let between: (() => Promise<void>) | null = null;
 let resolutions = 0;
-vi.mock('../../src/services/component/versions.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/services/component/versions.js')>();
+vi.mock('../../src/services/component-address/versions.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/component-address/versions.js')>();
   return {
     ...real,
     resolveExtensionForCall: async (...args: Parameters<typeof real.resolveExtensionForCall>) => {
@@ -38,7 +38,7 @@ vi.mock('../../src/services/component/versions.js', async (importOriginal) => {
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 const { loadConfig } = await import('../../src/config.js');
-const { applyExtensionDecision } = await import('../../src/services/publish-requests/internal/apply-extension-decision.js');
+const { applyExtensionDecision } = await import('../../src/services/publish-decisions/internal/apply-extension-decision.js');
 const { memoryValueDigest } = await import('../../src/services/publish-requests/store.js');
 
 const config = { ...loadConfig().config, nodeId: 'n' };

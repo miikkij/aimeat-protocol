@@ -69,13 +69,13 @@ import { ownerGhiiOf } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
 import { allowAddressFor } from '../services/permission-ask.js';
 import { servedDisclosure } from '../services/ai/provenance-marks.js';
-import { publiclyResolvableWithShares } from '../services/share/provenance.js';
+import { publiclyResolvableWithShares } from '../services/workspace/shared-provenance.js';
 import { LOCALES } from '../i18n.js';
 import { regionDeclaration } from '../services/ai/openrouter-region.js';
 import { AI_PROVENANCE_SPEC_V1, AI_PROVENANCE_SCHEMA_PATH } from '../models/ai-provenance-schemas.js';
 import {
   buildAiTransparencyReport, listUnlabelledPublic, provenancePopulations, DEFAULT_TREND_DAYS,
-} from '../services/ai/transparency-report.js';
+} from '../services/transparency/transparency-report.js';
 
 /** Official section titles, quoted verbatim from the Code of Practice signature form. A section
  *  whose title is not held here is published by number alone — a paraphrased title in a compliance

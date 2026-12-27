@@ -24,7 +24,7 @@ import { sharedOrganisms } from '../../contact/contacts-together.js';
 import { runExtensionActionAsSystem } from '../../extension/system-run.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
-import { addDays, matchCount, topicsInText, topicsMatch, type HelpDeps } from '../rules.js';
+import { addDays, matchCount, topicsInText, topicsMatch, type HelpDeps } from '../../help-record/rules.js';
 
 export interface HelpCandidate {
   ghii: string;

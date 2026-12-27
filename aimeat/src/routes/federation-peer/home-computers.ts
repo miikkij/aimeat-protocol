@@ -40,11 +40,11 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { validateBody } from '../../models/schemas.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { answerAccountAsk, approveHomeAccount, endHomeAccount, setHomeAccountRights } from '../../services/home-link/account-access.js';
-import { accountAskSchema } from '../../services/home-link/account-contract.js';
+import { accountAskSchema } from '../../services/home-link-record/account-contract.js';
 import { endAccountLink, startAccountLink } from '../../services/home-link/home-account.js';
 import { homeLinkStatus, leaveHomeLink, startHomeLink } from '../../services/home-link/join.js';
 import { approveHomeComputer, listHomeComputers, removeHomeComputer } from '../../services/home-link/ops.js';
-import { recordFederationJoin } from '../../services/operator/access-audit.js';
+import { recordFederationJoin } from '../../services/operator-record/access-audit.js';
 import { injectCspNonce } from '../../utils/csp-nonce.js';
 
 const here = dirname(fileURLToPath(import.meta.url));

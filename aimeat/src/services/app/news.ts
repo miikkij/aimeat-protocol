@@ -9,7 +9,7 @@
  *   (routes/sse.ts) all read it here.
  *
  *   WHO SEES THE DRAFT. The owner, the owner's own agents and apps, and every person holding a
- *   development right on the app (services/app/dev-grant.ts, any rung). A visitor never does: "luonnos
+ *   development right on the app (services/app-rights/dev-grant.ts, any rung). A visitor never does: "luonnos
  *   ei näy vierailijalle, ainoastaan omistajalle ja mukana oleville" (Jouni, 2026-10-18). A visitor
  *   gets the version and the public roadmap lines, which the app catalogue already shows anyone.
  *
@@ -49,10 +49,10 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord, AppDraftNotice } from '../../storage/interface.js';
 import { readAppRoadmap } from './roadmap.js';
-import { equalAppId } from './record-keys.js';
-import { effectiveDevLevel } from './dev-grant.js';
+import { equalAppId } from '../app-record/record-keys.js';
+import { effectiveDevLevel } from '../app-rights/dev-grant.js';
 import { appHiddenFromPublicSurfaces } from './ai-use.js';
-import { appNeedsSignIn, mayOpenApp } from './access.js';
+import { appNeedsSignIn, mayOpenApp } from '../app-access/access.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { appInfoMarkOn, appMarksTucked } from '../../utils/app-info-badge.js';
 import { signedInOnly } from '../../config/visibility.js';
@@ -60,7 +60,7 @@ import type { Locale } from '../../i18n.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { resolveOwnerAppRef } from './app-ref.js';
+import { resolveOwnerAppRef } from '../app-record/app-ref.js';
 
 /** A notice is one sentence: what the draft changes, in the writer's own words. */
 export const DRAFT_NOTICE_MAX = 280;
@@ -180,7 +180,7 @@ export async function appStreamTopic(
   if (typeof raw !== 'string' || raw.length > 300) return null;
   const slash = raw.indexOf('/');
   if (slash <= 0 || slash === raw.length - 1 || raw.indexOf('/', slash + 1) >= 0) return null;
-  // `alice/shop` follows `alice/shop.html` (services/app/app-ref.ts). The standing check below is the
+  // `alice/shop` follows `alice/shop.html` (services/app-record/app-ref.ts). The standing check below is the
   // same for either spelling, so the bare name tells a stranger nothing the full one does not.
   const ref = await resolveOwnerAppRef(storage, raw);
   const at = ref.indexOf('/');

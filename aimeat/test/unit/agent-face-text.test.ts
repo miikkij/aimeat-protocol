@@ -9,7 +9,7 @@
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { faceText } from '../../src/services/agent/face.js';
+import { faceText } from '../../src/services/app/agent-face.js';
 
 describe('faceText', () => {
   it('decodes a JSON-encoded face once', () => {

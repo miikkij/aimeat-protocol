@@ -54,7 +54,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { acceptFaultAcross, resolveAcross } from '../../src/services/federation/work/dispute.js';
 import { runWorkOutbox } from '../../src/services/federation/work/outbox.js';
 import { runDisputeTimeoutJob } from '../../src/services/core-jobs/core-jobs.js';
-import { resolveDisputeOnce } from '../../src/services/disputes/audit.js';
+import { resolveDisputeOnce } from '../../src/services/disputes-record/audit.js';
 
 const DAY = 86_400_000;
 let home: Storage; let prov: Storage;

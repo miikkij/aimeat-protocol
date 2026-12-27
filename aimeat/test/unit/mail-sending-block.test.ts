@@ -25,12 +25,12 @@ import { provideNodeService } from '../../src/services/node/context.js';
 import { ensureContact, sendOutbound } from '../../src/services/outbound/outbound-service.js';
 import { insertParty } from '../../src/services/parties/store.js';
 import type { PartyRecord } from '../../src/services/parties/contract.js';
-import { configureEnforce, mailHold } from '../../src/services/usage-watch/steps-enforce.js';
+import { configureEnforce, mailHold } from '../../src/services/usage-watch-record/steps-enforce.js';
 import { DEFAULT_STEP_POLICY, stepPolicyOf } from '../../src/services/usage-watch/steps-policy.js';
 import { configureSteps, decideStep, takeStep } from '../../src/services/usage-watch/steps.js';
-import { stopStepsSync } from '../../src/services/usage-watch/steps-store.js';
+import { stopStepsSync } from '../../src/services/usage-watch-record/steps-store.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
-import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
+import { bindStopState, NO_STOPS } from '../../src/services/agent-record/stop-rules.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 
 const NODE = 'mblk-node';

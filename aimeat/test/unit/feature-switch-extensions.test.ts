@@ -34,7 +34,7 @@ import { registerComponent } from '../../src/services/component/registrar.js';
 import { registerExtensionsTools } from '../../src/mcp/extensions.js';
 import { registerCortexTools } from '../../src/mcp/cortex.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
-import { restoreAppsBackup, type ParsedAppsBackup } from '../../src/services/apps-backup-import.js';
+import { restoreAppsBackup, type ParsedAppsBackup } from '../../src/services/apps-backup/import.js';
 import { extCallSellableResolver } from '../../src/commerce/sellable-resolvers.js';
 import { subscriptionSellableResolver } from '../../src/commerce/subscriptions.js';
 import { initUploadTokenKeys } from '../../src/services/upload/token.js';

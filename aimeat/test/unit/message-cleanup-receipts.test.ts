@@ -24,7 +24,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { blockContact, MAX_BLOCKED_CONTACTS } from '../../src/services/contact/block.js';
 import { deleteOwnerMessage } from '../../src/services/message/direct-message-delete.js';
 import { broadcastSummary } from '../../src/services/message/broadcast.js';
-import { sendReadReceipts, type DeliveryCtx } from '../../src/services/message/delivery.js';
+import { sendReadReceipts, type DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
 import type { PeerInfo } from '../../src/services/federation.js';

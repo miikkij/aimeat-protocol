@@ -66,8 +66,8 @@ import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { organismOwners } from '../place/owners.js';
-import { inMemberListOrder } from './member-list-lock.js';
-import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
+import { inMemberListOrder } from '../organism-record/member-list-lock.js';
+import { operatorActor, recordOperatorAction } from '../operator-record/access-audit.js';
 import { logger } from '../../utils/logger.js';
 
 export type OwnershipOutcome =

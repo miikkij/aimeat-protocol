@@ -32,8 +32,8 @@ import PDFDocument from 'pdfkit';
 import { LIA_LABELS, LIA_SECTIONS, type LiaLang } from '../../data/compliance-lia.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { renderXlsx, type XlsxCell } from '../../utils/xlsx.js';
-import { aiEvidenceInLanguage } from './app-signals.js';
-import type { ComplianceLia } from './internal/lia-schemas.js';
+import { aiEvidenceInLanguage } from '../data-map-record/app-signals.js';
+import type { ComplianceLia } from '../compliance-record/lia-schemas.js';
 
 export interface LiaRenderContext {
   /** The app, or for a test of the node's own register the server's name. */

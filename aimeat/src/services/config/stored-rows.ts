@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What this process knows of the stored setting rows it runs with, and the order in which
  *   it saves one and reads them all. A save (services/config/apply.ts, services/hooks/internal/stored-row.ts)
- *   stores the row and then lets the running config take it, and a reload (services/config/reload.ts)
+ *   stores the row and then lets the running config take it, and a reload (services/hooks/settings-reload.ts)
  *   reads the rows another process changed and applies them. The two never overlap: a reload that read
  *   the rows before a save and applied them after it took the older value back into use, and a save
  *   whose answer came after a newer row was applied did the same the other way round.

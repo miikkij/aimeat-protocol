@@ -73,12 +73,12 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppSeo, AppSummaryRecord } from '../../storage/types/apps.js';
-import { announceApp } from '../indexnow.js';
-import { resolveAppOwnerScope } from './owner-scope.js';
+import { announceApp } from '../search-announce/indexnow.js';
+import { resolveAppOwnerScope } from '../app-rights/owner-scope.js';
 import { emitChange } from '../event-bus.js';
-import { appToll } from './pacing.js';
+import { appToll } from '../app-record/pacing.js';
 import { signedInOnly } from '../../config/visibility.js';
-import { appAccessOf } from './access.js';
+import { appAccessOf } from '../app-record/access-facts.js';
 
 /**
  * Why an app is or is not search-visible, in terms an operator can act on. `appSeoIndexable` is the

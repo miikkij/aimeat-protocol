@@ -16,9 +16,9 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { encodeJoinRequest, joinRequestText } from '../../src/services/home-link/contract.js';
+import { encodeJoinRequest, joinRequestText } from '../../src/services/home-link-record/contract.js';
 import { approveHomeComputer, listHomeComputers } from '../../src/services/home-link/ops.js';
-import { homeComputers } from '../../src/services/home-link/store.js';
+import { homeComputers } from '../../src/services/home-link-record/store.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 

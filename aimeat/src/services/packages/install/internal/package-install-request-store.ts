@@ -36,7 +36,7 @@
  *   2026-12-26 — `options.setInstall`: the set install a waiting package belongs to (coherence review of
  *     portion 73, C1).
  *   2026-12-25 — The turn to the asking agent takes the node's config: the secrets of its delivery targets
- *     are stored sealed (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
+ *     are stored sealed (services/agent-messages/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-21 — Only the approval that holds the claim settles through it; a decline, outdated or
  *     expired settle carries no token and is refused while another process approves (change proof,
  *     portion 28).
@@ -63,10 +63,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, PackageRecord } from '../../../../storage/interface.js';
 import type { MigrationRequest } from './package-migrate.js';
-import { addItem, closeItem, getItem } from '../../../goals/open-items.js';
+import { addItem, closeItem, getItem } from '../../../open-items/open-items.js';
 import { notify } from '../../../notify.js';
 import { packageLink } from '../../../notifications/links.js';
-import { sendAgentV2Message } from '../../../agent/v2-messaging.js';
+import { sendAgentV2Message } from '../../../agent-messages/v2-messaging.js';
 import { emitChange } from '../../../event-bus.js';
 import { stableStringify } from '../../../../utils/stable-json.js';
 import { serialByKey } from '../../../../utils/serial-by-key.js';
@@ -74,7 +74,7 @@ import { CAS_ATTEMPTS } from '../../../record-cas.js';
 import { localAccountName } from '../../../../utils/gaii.js';
 import { logger } from '../../../../utils/logger.js';
 import { INSTALL_REQUEST_DAYS, requestExpired } from './package-install-request-policy.js';
-import { INSTALL_CODE_SCOPE } from '../package-approvals.js';
+import { INSTALL_CODE_SCOPE } from '../../../managed-install/scope.js';
 
 /** Where one request lives. The prefix is listable, so the owner's list finds them all. */
 export const INSTALL_REQUEST_PREFIX = 'packages.install-requests.';

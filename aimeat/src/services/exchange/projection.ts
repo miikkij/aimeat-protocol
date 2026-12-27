@@ -42,7 +42,7 @@
  *   2026-12-26 — The tools of an app only its owner opens are skipped with APP_OWNER_ONLY and their
  *     listings are taken down, one made by hand included.
  *   2026-12-24 — A datapackage listing keeps no freshness, so the hourly check no longer reconciles it.
- *   2026-12-23 — onLatestWritten comes from datapackage/latest-hooks.ts, so this file loads in any order.
+ *   2026-12-23 — onLatestWritten comes from datapackage-record/latest-hooks.ts, so this file loads in any order.
  *   2026-12-22 — offeringKey is exported: a listing by hand is found by the key the projection keeps
  *     (security review portion 36, coherence C11).
  *   2026-12-17 — The extension actions flagged for sale are read from the owner's own extensions, lean
@@ -90,8 +90,8 @@
 import type { Storage } from '../../storage/interface.js';
 import { AppToolsDocSchema, appToolsKey } from '../../models/app-tool-schemas.js';
 import { OffersDocSchema, normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
-import { ensureInterfaceVersion, getLatestInterface } from '../app/tool-interfaces.js';
-import { ownerOnlyAppsAmong } from '../app/access.js';
+import { ensureInterfaceVersion, getLatestInterface } from '../app-record/tool-interfaces.js';
+import { ownerOnlyAppsAmong } from '../app-access/access.js';
 import {
   appToolCoordinate, agentWorkCoordinate, listAllOfferings, newOfferingId, putOffering,
   type Offering, type OfferingPlan,
@@ -100,12 +100,12 @@ import { mergeOdpsExtras, mergeProvenance, inheritAiProvenance, offeringOdpsOver
 import { hasSchema, usageTermsOf, provenanceOf, moneyPricesOf, contentHash, listingTerms } from './internal/source-terms.js';
 import type { ReconcileChange, ReconcileReport, DesiredListing } from './internal/projection-types.js';
 import { logger } from '../../utils/logger.js';
-import { findExtension } from '../component/address.js';
-import { dataListingRefusal } from '../data-intermediation/gate.js';
+import { findExtension } from '../component-address/address.js';
+import { dataListingRefusal } from '../data-intermediation-rule/gate.js';
 import { desiredFromDataPackages } from './internal/projection-datapackage.js';
 import { desiredFromAiFunctions } from './internal/projection-ai-function.js';
 import { proposeDeliversData } from './datapackage.js';
-import { onLatestWritten } from '../datapackage/latest-hooks.js';
+import { onLatestWritten } from '../datapackage-record/latest-hooks.js';
 
 /** The app a manifest key `apps.<filename>.tools` names. */
 const appIdOf = (key: string): string => key.replace(/^apps\./, '').replace(/\.tools$/, '');
@@ -169,7 +169,7 @@ export async function desiredFromAppTools(
   const records = only
     ? [await storage.getMemory(ownerGhii, appToolsKey(only))].filter(Boolean)
     : (await storage.listMemory(ownerGhii, { prefix: 'apps.' })).filter(r => /^apps\..+\.tools$/.test(r.key));
-  // An app only its owner opens sells nothing to others (services/app/purchase-gate.ts), so its tools are
+  // An app only its owner opens sells nothing to others (services/app-access/purchase-gate.ts), so its tools are
   // not listed, and a listing they had is taken down until the app opens for more people again.
   const ownerOnly = await ownerOnlyAppsAmong(storage, ownerName, records.flatMap(r => (r ? [appIdOf(r.key)] : [])));
   for (const rec of records) {

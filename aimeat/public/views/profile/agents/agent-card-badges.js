@@ -66,7 +66,7 @@ export function renderModelBadge(agent) {
 
 /**
  * The tag an agent wears when an operator service set it up for the person (GET /v1/agents
- * `set_by_operator`, services/operator-services/marks.ts): who set it, and in its title how to turn
+ * `set_by_operator`, services/operator-services-record/marks.ts): who set it, and in its title how to turn
  * it off. Nothing for any other agent.
  */
 export function renderOperatorBadge(agent) {
@@ -100,7 +100,7 @@ export function managedPermissions(by) {
 
 /**
  * The tag an agent wears when the person's organisation connected it through its identity provider
- * (GET /v1/agents `managed_by`, services/sso/ema/marks.ts): "Managed by your organisation", with the
+ * (GET /v1/agents `managed_by`, services/sso-record/marks.ts): "Managed by your organisation", with the
  * explanation behind it (explain.agent.managed_by_organisation) and, in the dialog, the organisation's
  * name and the most the agent may do. Nothing for any other agent.
  */

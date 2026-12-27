@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A workspace workflow's group doer and its named owner. A question step may be put to a
- *   group of the organism (services/organism/groups.ts): it then goes to the members of the group who
+ *   group of the organism (services/organism-groups/groups.ts): it then goes to the members of the group who
  *   are active members of the organism AND read the workflow's workspace, the people `groupAskees`
  *   answers. The save (store.ts validateWorkflow) refuses a group the organism does not hold and an
  *   owner who is no active member reading the workspace. Also whom the notice that a step waits for
@@ -22,7 +22,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowDefInput, WorkflowScope } from '../../../models/workflow-schemas.js';
 import { decideWorkspaceRead } from '../../access-guard.js';
-import { groupMembersNow, storedGroupIds } from '../../organism/groups.js';
+import { groupMembersNow, storedGroupIds } from '../../organism-groups/groups.js';
 import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import type { TeamWhere } from '../team-rules.js';

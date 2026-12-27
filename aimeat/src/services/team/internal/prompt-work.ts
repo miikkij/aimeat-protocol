@@ -25,12 +25,12 @@ import type { AimeatConfig } from '../../../config.js';
 import type { TeamLang } from '../../../data/team-kit.js';
 import type { CallerContext } from '../../caller-context.js';
 import { chatRule, type ChatRule } from '../../ai-permission/in-short.js';
-import { namesProgram } from '../../ai-permission/record.js';
+import { namesProgram } from '../../ai-permission-record/record.js';
 import { readerFor } from '../../classification/reader.js';
 import { missingIn, waitingWork } from '../handover-view.js';
 import { sentItem, teamHandoverPath, workOf } from '../handovers.js';
 import { forAiOf, identityOf, mayReadPlace, type TeamMatter } from './matters-read.js';
-import { oneLine, teamDisplayName } from '../record.js';
+import { oneLine, teamDisplayName } from '../../team-record/record.js';
 
 const WORDS: Record<TeamLang, { sent: (team: string) => string; returned: (team: string) => string; missing: string; reason: string; onPage: string; untitled: string; page: (url: string) => string }> = {
   fi: {

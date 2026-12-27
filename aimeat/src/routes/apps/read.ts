@@ -14,7 +14,7 @@
  *     parameter's name (security review, decision U3-9).
  *   2026-12-26 — Whether an app is a page, and the type of the page, come from utils/app-content-type.ts,
  *     as on the app's own address; XHTML opens as `text/html`, and a raw download keeps its type.
- *   2026-12-26 — An app only its owner opens answers another account as a missing app (services/app/read-gate.ts).
+ *   2026-12-26 — An app only its owner opens answers another account as a missing app (services/app-access/read-gate.ts).
  *   2026-12-26 — Copy protection is awaited: an app's scripts are obfuscated outside this thread.
  *   2026-12-25 — The JSON answer for an unlisted app behind a code is the missing app's 404 for a caller
  *     with no relation to it, and so is the refusal of its screenshot's writes; a browser at the address
@@ -33,7 +33,7 @@
  *     portion 23, F-a87dd6fd14).
  *   2026-12-16 — Security review portion 22, F-b23b94a075 and remark 7: the app's audience is asked
  *     before its access code, so a caller the audience refuses learns nothing about the code; a wrong
- *     code is counted per caller and per app (services/app/access-code.ts), and past ten in fifteen
+ *     code is counted per caller and per app (services/app-access/access-code.ts), and past ten in fifteen
  *     minutes the caller gets 429 TOO_MANY_TRIES (a browser: the code page saying so); an opening
  *     grant (?access=) passes the code, as it does on the config read.
  *   2026-12-16 — Security review portion 22: the forks list and the lineage ask the app read's gates
@@ -55,7 +55,7 @@
  *     draft's badge is no longer English on a Finnish page.
  *   2026-11-22 — The served app's #aimeat-app-ref carries `tour_invite: false` when the owner switched
  *     the guided tour's invitation off.
- *   2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead of a regex of
+ *   2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead of a regex of
  *     this file's own; no change in behaviour.
  *   2026-11-15 — The app, its draft and its screenshot answer a browser's navigation to a missing or
  *     hidden one with the not-found page (middleware/not-found-page.ts); every other caller gets the
@@ -179,7 +179,7 @@ import { storeAppScreenshot, clearAppScreenshot, type AppScreenshotGate } from '
 import { listAppVersionsView } from '../../services/app/versions.js';
 import { verifyDraftToken, DraftTokenError } from '../../services/app/draft-token.js';
 import { generateAppAccessToken, appAccessGranted } from '../../services/app/access-token.js';
-import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
+import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app-access/access-code.js';
 import { setStoredImageHeaders, attachmentDisposition } from '../../utils/file-download-headers.js';
 import { ownerCoordinate, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
@@ -192,7 +192,7 @@ import { appInfoMarkFor } from '../../services/app/news.js';
 import { feedbackMarkFor } from '../../services/app/feedback-notice.js';
 import { internetOpenMarkFor } from '../../services/internet-opening/opening-mark.js';
 import { wantsWebmcpBridge } from '../../utils/app-agent-discovery.js';
-import { appOfRequestOrigin } from '../../services/app/origin-target.js';
+import { appOfRequestOrigin } from '../../services/app-address/origin-target.js';
 import { appCsp } from '../../utils/app-csp.js';
 import { appContentType, appPageContentType, isHtmlApp } from '../../utils/app-content-type.js';
 import { servedPageLocale } from '../../i18n.js';
@@ -202,7 +202,7 @@ import { applyAppProtection, hasAnyProtection } from '../../utils/app-protect.js
 import { currentAppRow } from '../../services/app/served-protection.js';
 import { prefersMarkdown } from '../../services/node-docs/markdown-negotiation.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
-import { serveAppAgentFace } from '../../services/agent/face.js';
+import { serveAppAgentFace } from '../../services/app/agent-face.js';
 import { formatMdLang } from '../../services/app/format-md.js';
 import { appOriginUrl, withForwardedQuery, type AppTargetFor, type CanonicalOwner } from './helpers.js';
 import { runnableAnswer, sendFrameHost, sandboxedCsp, withFrameShim, type RunnableAnswer } from './inline-frame.js';
@@ -216,19 +216,19 @@ import { ownerTagsFor, withOwnerTags } from '../../services/visibility/analytics
 import { isOperatorCaller, operatorOverride } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
-import { appIsPaced, appToll } from '../../services/app/pacing.js';
-import { appIsOwnerOnly, appNeedsSignIn } from '../../services/app/access.js';
+import { appIsPaced, appToll } from '../../services/app-record/pacing.js';
+import { appIsOwnerOnly, appNeedsSignIn } from '../../services/app-access/access.js';
 import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appReaderOf } from './open.js';
-import { hiddenFromReader, mayPassAppCode } from '../../services/app/read-gate.js';
-import { keptFromStranger } from '../../services/app/stranger-gate.js';
+import { hiddenFromReader, mayPassAppCode } from '../../services/app-access/read-gate.js';
+import { keptFromStranger } from '../../services/app-rights/stranger-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';
-import { appDisplayName } from '../../services/app/app-ref.js';
-import { stableIdOfApp } from '../../services/app-space/identity.js';
+import { appDisplayName } from '../../services/app-record/app-ref.js';
+import { stableIdOfApp } from '../../services/app-record/app-space-identity.js';
 import { pageLayoutOf } from '../../services/app/closed-layout.js';
 import {
     loadServedProvenance, envelopeMeta, setProvenanceHeaders,
 } from '../../services/ai/provenance-marks.js';
-import { hasLicenseUnderAnyName } from '../../services/app/transfer/former-names.js';
+import { hasLicenseUnderAnyName } from '../../services/app-rights/former-names.js';
 
 export function registerReadRoutes(
     router: Router,
@@ -252,7 +252,7 @@ export function registerReadRoutes(
     // GET /v1/apps/:owner/:filename/versions — List all versions
     // The owner segment, the lookup, the gates and the list are services/app/versions.ts, shared with
     // MCP. The caller is read (optionalAuth) so the app's owner, an account the app opens for and an
-    // operator pass the gates the app read asks (services/app/read-gate.ts).
+    // operator pass the gates the app read asks (services/app-access/read-gate.ts).
     router.get('/v1/apps/:owner/:filename/versions', optionalAuth(), async (req, res) => {
         const filename = req.params.filename as string;
         let operatorRead: boolean | undefined;
@@ -574,7 +574,7 @@ export function registerReadRoutes(
             // The owner's exemption belongs to a caller who could set the code (app:write, or the
             // owner in person): a token that merely acts in the owner's name, such as another
             // person's app the owner signed into, read protected apps here (secrets audit 2026-10-09, 1.5).
-            // The test is services/app/read-gate.ts mayPassAppCode, shared with the raw download, the
+            // The test is services/app-access/read-gate.ts mayPassAppCode, shared with the raw download, the
             // catalogue's code column and the config read (security review portion 22, C5).
             // The anonymous identity is nobody's owner, and callerOf refuses to build it.
             const ownerPass = !!req.auth && !isAnonymousPrincipal(req.auth)
@@ -582,7 +582,7 @@ export function registerReadRoutes(
             // A grant from POST .../open or from this route's own redirect was minted after the code
             // was given, as the config read takes it (services/app/config.ts).
             const granted = ownerPass || await appAccessGranted(req.query.access, app.ownerName, app.filename, current);
-            // Counted per caller and per app (services/app/access-code.ts), after the owner's pass.
+            // Counted per caller and per app (services/app-access/access-code.ts), after the owner's pass.
             const answer = granted ? 'match' : await appCodeMatches(current, code, limitCallerOf(req));
             if (answer !== 'match' && !(req.auth && await operatorReads())) {
                 const tooMany = answer === 'too-many';
@@ -593,7 +593,7 @@ export function registerReadRoutes(
                     return;
                 }
                 // An app its owner keeps out of every listing is not named to a stranger here: the
-                // missing app's answer, with and without a wrong code (services/app/read-gate.ts).
+                // missing app's answer, with and without a wrong code (services/app-access/read-gate.ts).
                 if (await keptFromStranger(storage, app, current, appReaderOf(req, canonicalOwner, operatorReads))) {
                     sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"${version ? ` (version ${version})` : ''}`));
                     return;

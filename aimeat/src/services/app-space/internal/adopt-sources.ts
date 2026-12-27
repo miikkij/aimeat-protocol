@@ -33,7 +33,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, StorageFileRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
-import { appDisplayName } from '../../app/app-ref.js';
+import { appDisplayName } from '../../app-record/app-ref.js';
 import { isSpacePath } from '../files.js';
 import type { AdoptReader } from './adopt-access.js';
 

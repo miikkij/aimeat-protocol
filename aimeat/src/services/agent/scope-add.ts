@@ -58,7 +58,7 @@ export interface ScopeAdditionCaller {
   /** The account holder in person, who sets any list the ceiling allows. */
   inPerson: boolean;
   /**
-   * The caller is an agent an operator service made (services/operator-services/agent-check.ts). Such
+   * The caller is an agent an operator service made (services/operator-services-record/agent-check.ts). Such
    * an agent never adds permissions to another agent: it is never an approver.
    */
   operatorService?: boolean;

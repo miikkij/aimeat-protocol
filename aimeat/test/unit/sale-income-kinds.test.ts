@@ -24,7 +24,7 @@ const { ALICE, BOB } = await import('../helpers/checkout-fixture.js');
 const { resetVatSeedCache } = await import('../../src/services/finance/vat-codes.js');
 const { runSubscriptionRenewals } = await import('../../src/commerce/subscriptions.js');
 const { openProductPurchase, completeProductPurchase } = await import('../../src/commerce/product-sale.js');
-const { writeAppProducts } = await import('../../src/services/app/products.js');
+const { writeAppProducts } = await import('../../src/services/app-record/products.js');
 const { createHold, captureHold } = await import('../../src/commerce/hold-book.js');
 type Shop = Awaited<ReturnType<typeof membershipShop>>;
 

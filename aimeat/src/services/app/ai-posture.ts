@@ -34,6 +34,9 @@
  *   const { posture, hints } = lintAppAiDisclosure(html, previous?.manifest.aiPosture);
  *   if (posture) manifest.aiPosture = posture;
  * @version-history
+ *   2026-12-27 — AI_GENERATES_KINDS moved to app-record/ai-posture-types.ts (folder boundaries).
+ *   2026-12-27 — AiGeneratesKind moved to app-record/ai-posture-types.ts (folder boundaries).
+ *   2026-12-27 — AppAiPosture moved to app-record/ai-posture-types.ts (folder boundaries).
  *   2026-12-16 — parseAiPosture finds the meta tags in one pass (tagAttributes), not with a pattern
  *     that was quadratic on a head of openers with no `>` (secaudit 2026-12, portion 23). Same answers.
  *   v1.6.0 — 2026-10-02 — DISCLOSURE_CALL also reads the Atelier components that call disclose() or
@@ -58,60 +61,13 @@
 import { parseAppScopes } from '../subdomain/protected-resource.js';
 import { lintAppDecideUse } from './internal/decide-posture.js';
 import { isModelRef } from '../ai/policy.js';
-import type { AiCapability } from '../ai/types.js';
+import type { AiCapability } from '../ai-record/types.js';
 import { lintAppAiCapabilityUse } from './internal/ai-capability-hints.js';
-import { parseAppAiRoles, type AppAiRole } from './ai-roles.js';
+import { parseAppAiRoles } from '../app-record/ai-roles.js';
 import { tagAttributes } from '../../utils/html-tag-scan.js';
+import { type AppAiPosture, type AiGeneratesKind, AI_GENERATES_KINDS } from '../app-record/ai-posture-types.js';
 
 type DeclaredPart = 'generates' | 'discloses' | 'publicInterest' | 'models' | 'prefer' | 'local' | 'roles';
-
-/** The modalities Article 50(2) names. Frozen here so the meta and the catalogue agree. */
-export const AI_GENERATES_KINDS = ['text', 'image', 'audio', 'video'] as const;
-export type AiGeneratesKind = (typeof AI_GENERATES_KINDS)[number];
-
-/**
- * An app's transparency posture — its own statement, plus what the node observed at publish time.
- *
- * Stored on the MANIFEST rather than as a column: the manifest is already a JSON blob on both
- * storage providers, so this needs no migration and no second place to keep in sync, and it rides
- * along with every mechanism that already copies a manifest (update, fork, backup, purchase
- * snapshot).
- */
-export interface AppAiPosture {
-  /** What the app says it generates. Empty = it says it generates nothing. */
-  generates: AiGeneratesKind[];
-  /** Does it show the user a label? */
-  discloses: boolean;
-  /** Does it publish on matters of public interest (which raises the labelling duty)? */
-  publicInterest: boolean;
-  /** `declared` = the app carries `<meta name="aimeat-ai">`; `observed` = the node worked it out. */
-  source: 'declared' | 'observed';
-  /** Did the published source actually contain a disclosure call? The observed half. */
-  disclosureCallFound: boolean;
-  /** Does the app request `ai:use`? */
-  usesAi: boolean;
-  /** The publish check's finding, when there is one. OWNER-ONLY — publicPosture() strips it. */
-  gap?: { code: string; message: string; at: string };
-  /**
-   * The models the app allows ITSELF to use, from `models=` in its meta, as `<type>:<model id>`
-   * references (services/ai/policy.ts). The node applies it to every AI call the app makes, beside
-   * the owner's policy; it can only tighten. Absent means the app states no list.
-   */
-  models?: string[];
-  /**
-   * The app's order of preference per capability, from `prefer.<capability>=` in its meta: a provider
-   * type (`anthropic`) or a model reference (`openrouter:black-forest-labs/flux.2-pro`), in order.
-   * It orders the owner's candidates and never adds one or loosens a rule (plan 11, section 9).
-   */
-  prefer?: Partial<Record<AiCapability, string[]>>;
-  /** The capabilities the app wants answered only on this machine, from `local.<capability>=yes`. */
-  local?: AiCapability[];
-  /**
-   * The AI roles the app declares, from `role.<name>=` in its meta (app-ai-roles.ts): what each is for
-   * and what it needs. The owner binds each one to a role of theirs before it runs (ai/roles.ts).
-   */
-  roles?: AppAiRole[];
-}
 
 /** The capabilities `prefer.` and `local.` may name. */
 const META_CAPABILITIES: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];

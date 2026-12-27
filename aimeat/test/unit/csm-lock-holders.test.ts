@@ -5,7 +5,7 @@
  * @description The locks under `csm.` that an account other than the CSM's registering account held
  *   from before round 15 (secaudit2026nov08b round 15, D1), with the real store (PostgreSQL too when
  *   DATABASE_URL is set): the once-only boot step (services/csm/csm-lock-holders.ts) and the DELETE half
- *   of rule 5 (services/schema-lock-rule.ts csmLockRemovalRefusal).
+ *   of rule 5 (services/schema-lock/rule.ts csmLockRemovalRefusal).
  *
  *   Attack: another account holds the lock at a CSM's own key, an exact row and a wildcard row under its
  *   keys, the lock of a package CSM that has no row of its own, a template's lock, a pattern over every
@@ -34,7 +34,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { moveCsmLockHoldersOnce } from '../../src/services/csm/csm-lock-holders.js';
-import { csmLockRemovalRefusal } from '../../src/services/schema-lock-rule.js';
+import { csmLockRemovalRefusal } from '../../src/services/schema-lock/rule.js';
 import type { SchemaRecord, Storage } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('csm-lock-holders');

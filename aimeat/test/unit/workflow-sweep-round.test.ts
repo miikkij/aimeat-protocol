@@ -31,7 +31,7 @@ vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undef
 import { notify } from '../../src/services/notify.js';
 import { workflowUnit, agentStep, aiStep, has, llm, until, pause, NODE } from '../helpers/workflow-engine-unit.js';
 import { preflightWorkflow } from '../../src/services/workflow/preflight.js';
-import { saveRun } from '../../src/services/workflow/run-store.js';
+import { saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { workflowEvent } from '../../src/services/workflow/internal/workflow-event.js';
 import { holdEvent, readWaitingEvents } from '../../src/services/workflow/internal/engine-coalesce.js';
 

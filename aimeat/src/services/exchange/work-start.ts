@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The consumer starting EXCHANGE agent work, written once for POST /v1/exchange/work and
  *   aimeat_exchange_work: find the agent-work offering, refuse work between two principals of
- *   one owner (services/work/parties.ts), require an active contract for the offering's coordinate,
+ *   one owner (services/work-record/parties.ts), require an active contract for the offering's coordinate,
  *   and store the open work item. Nothing is charged here; the per-task price settles on delivery
  *   (services/exchange/work-deliver.ts), so what would refuse that settlement is asked here, before the
  *   agent does the work. Each surface sends its own notice to the provider.
@@ -36,7 +36,7 @@ import { tasksFit } from '../metered/meter.js';
 import { getOffering } from './market.js';
 import { type AgentWork, newWorkId, putWork } from './work.js';
 import { OPEN_WORK_MAX, takeOpenPlace } from './internal/work-open.js';
-import { refuseWorkBetween } from '../work/parties.js';
+import { refuseWorkBetween } from '../work-record/parties.js';
 
 /** The longest note a consumer leaves the provider. */
 export const WORK_NOTE_MAX = 2000;
@@ -89,7 +89,7 @@ export async function startWork(deps: { storage: Storage; config: AimeatConfig }
   const o = await getOffering(storage, i.offeringId);
   if (!o || o.kind !== 'agent-work' || !o.surface || o.surface.kind !== 'agent-work') return unlisted;
   // The provider of agent work is the agent that does it. No work with yourself and none between two
-  // principals of one owner: the rule for every endpoint that creates work (services/work/parties.ts).
+  // principals of one owner: the rule for every endpoint that creates work (services/work-record/parties.ts).
   const s = o.surface;
   const agentGaii = `${s.agentName}#${o.providerOwner}@${config.nodeId}`;
   const parties = refuseWorkBetween(i.consumerGaii, agentGaii);

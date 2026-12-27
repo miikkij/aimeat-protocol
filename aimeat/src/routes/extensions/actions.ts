@@ -8,7 +8,7 @@
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-25 — A plain extension name called from a published app's page is read for the app's owner,
- *     signed in or not (services/component/app-name-context.ts).
+ *     signed in or not (services/component-address/app-name-context.ts).
  *   2026-12-17 — The visitor and party runs start through startDetached: an error thrown in the run
  *     reaches the node's error handler and the request is answered; it was an unhandled rejection and
  *     the request stayed open (security review portion 27, F-a3db809c0f). The three runs answer
@@ -98,12 +98,12 @@ import type { EmailService } from '../../services/email.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { invokeExtensionAction, type ExtensionInvokeOutcome } from '../../services/extension/invoke.js';
 import { logger } from '../../utils/logger.js';
-import { resolveExtensionForCall } from '../../services/component/versions.js';
-import { extensionCallTarget, addressSegment } from '../../services/component/address.js';
-import { appNameContext, appOfNamingRequest } from '../../services/component/app-name-context.js';
-import type { NameReader } from '../../services/component/name-context.js';
+import { resolveExtensionForCall } from '../../services/component-address/versions.js';
+import { extensionCallTarget, addressSegment } from '../../services/component-address/address.js';
+import { appNameContext, appOfNamingRequest } from '../../services/component-address/app-name-context.js';
+import type { NameReader } from '../../services/component-address/name-context.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
-import { visitorRunShareKey } from '../../services/extension/run-slots.js';
+import { visitorRunShareKey } from '../../services/extension-record/run-slots.js';
 import { appPartyForExtensionCall, partyBearer } from '../../services/app-parties/iam-gate.js';
 import type { AppPartyCtx } from '../../services/app-parties/service.js';
 
@@ -210,7 +210,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
   };
 
   /**
-   * Which extension and instance a path names (services/component/address.ts). Two segments: the
+   * Which extension and instance a path names (services/component-address/address.ts). Two segments: the
    * extension (a namespaced name arrives as one encoded segment, `alice%2Fweather`) and the action.
    * Three: the instance form (an encoded namespaced name in the first segment) and the literal
    * `<owner>/<name>/<action>` share it, and extensionCallTarget reads it in an order where a bare
@@ -224,7 +224,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
 
   /**
    * The published app this call comes from, `owner/file.html`, or null: the app grant's of an app
-   * session, else the page the browser names (services/component/app-name-context.ts). Whose name a
+   * session, else the page the browser names (services/component-address/app-name-context.ts). Whose name a
    * plain extension name is; an exact address asks nobody.
    */
   const callingPage = async (req: Request): Promise<string | null> =>

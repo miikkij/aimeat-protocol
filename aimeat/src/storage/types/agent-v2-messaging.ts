@@ -90,7 +90,7 @@ export interface AgentV2MessageRecord {
  * Authorization header to the URL that was registered for it.
  *
  * BOTH SECRETS ARE STORED SEALED with the node's data key, so `token` and `authCredentials` here are
- * the stored form. services/agent/outbound-secrets.ts seals and opens them.
+ * the stored form. services/agent-messages/outbound-secrets.ts seals and opens them.
  */
 export interface AgentV2PushConfigRecord {
   /** Server-assigned config id. A principal may register more than one target. */

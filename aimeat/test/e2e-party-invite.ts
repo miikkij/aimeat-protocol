@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E for the one-time share link (WP9b; canvas boards Jako and Vastaanottaja,
- *   services/parties/invite.ts). The suite runs its own node with mail on, pointed at a fake SMTP
+ *   services/party-service/invite.ts). The suite runs its own node with mail on, pointed at a fake SMTP
  *   server in this process, because the link reaches the recipient by mail and the runner's node sends
  *   none.
  *   - The owner shares with a person and an e-mail in one call: the mail arrives in the language asked

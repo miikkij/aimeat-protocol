@@ -14,7 +14,7 @@ vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undef
 import { collectApprovalRows } from '../../src/services/approvals-export/internal/sources.js';
 import { setTeamEntry } from '../../src/services/workflow/team-registry.js';
 import { appendRunLog } from '../../src/services/workflow/internal/run-log.js';
-import { saveRun } from '../../src/services/workflow/run-store.js';
+import { saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { workflowUnit } from '../helpers/workflow-engine-unit.js';
 import { loadConfig } from '../../src/config.js';

@@ -256,7 +256,7 @@ try {
     await setConfig('home_computers.max_per_account', 1);
     // A second computer: a request signed with another key, as a second home AIMEAT makes it.
     const { generateKeyPair, sign } = await import('../src/auth/keypair.js');
-    const { encodeJoinRequest, joinRequestText } = await import('../src/services/home-link/contract.js');
+    const { encodeJoinRequest, joinRequestText } = await import('../src/services/home-link-record/contract.js');
     const second = async (id: string) => {
       const keys = await generateKeyPair();
       const r = { to: O_ID, node_id: id, public_key: keys.publicKey, name: id, at: new Date().toISOString() };

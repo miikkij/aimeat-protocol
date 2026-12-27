@@ -18,7 +18,7 @@
  *     signer_role; plan doc-mvmr4i2wdk0p D1.4).
  */
 import type { OperatorConfig } from '../../../config/types-operator.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 import { isSecurityContactSetting, isSecurityPolicySetting } from '../../operator/security-txt.js';
 

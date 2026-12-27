@@ -58,13 +58,13 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { callerFromAuth } from '../caller-context.js';
 import { inspectSource } from './internal/pipeline.js';
-import { entryFor, hasPhraseOf, releaseCovers } from './internal/risk-entry.js';
-import { riskTextOf } from './internal/risk-text.js';
+import { entryFor, hasPhraseOf, releaseCovers } from '../content-record/risk-entry.js';
+import { riskTextOf } from '../content-risk/risk-text.js';
 import { emitRiskChange, hashText, markText, isApprover, openMarks, resolveForHome, type MarkInput } from './internal/risk-core.js';
 import { wordsOf } from './internal/risk-excerpts.js';
-import { detectRiskRules } from './risk-rules.js';
-import { entryIdOf, getRiskMarks, homeOf, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
-import type { ResolvedRisk, RiskMarks, RiskPoint } from './risk-types.js';
+import { detectRiskRules } from '../content-record/risk-rules.js';
+import { entryIdOf, getRiskMarks, homeOf, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from '../content-record/risk-store.js';
+import type { ResolvedRisk, RiskMarks, RiskPoint } from '../content-risk/risk-types.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

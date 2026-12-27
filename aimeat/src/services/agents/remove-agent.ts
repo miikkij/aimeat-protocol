@@ -56,10 +56,10 @@
  *     its address goes (services/notifications/agent-gone.ts;
  *     wish-agentin-poisto-merkitsee-sen-avoimet-lupakysymykset-vastatui).
  *   v1.2.0 — 2026-11-26 — An ordinary removal of an agent the operator requires answers 403
- *     OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts).
+ *     OPERATOR_SERVICE_REQUIRED (services/operator-services-record/required.ts).
  *   v1.1.0 — 2026-11-26 — Removing the agent an operator service made for the person marks the
  *     service `removed` for them, before the delete, and a ledger failure fails the removal
- *     (services/operator-services/agent-removed.ts); `opts.operatorServiceLine: 'leave'` for the
+ *     (services/operator-services-record/agent-removed.ts); `opts.operatorServiceLine: 'leave'` for the
  *     callers that write the line themselves.
  *   v1.0.0 — 2026-11-12 — Extracted from routes/agents/management.ts
  *     (wish-the-owner-s-ai-can-remove-an-agent-end-its-task-and-delete-a), with one addition: the
@@ -70,7 +70,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { standingWorkOf, noticeStandingWork } from '../agent/standing-work.js';
 import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
 import { confirmRemoval, dropRemovals, openRemoval, runRemoval } from '../agent/removal-entries.js';
@@ -78,8 +78,8 @@ import type { ScheduleTurnedOff } from '../agent/stop-removed-agent.js';
 import { evictAgentTelemetry } from '../activity/telemetry-buffer.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
-import { noteAgentRemoved } from '../operator-services/agent-removed.js';
-import { requiredAgentRefusal } from '../operator-services/required.js';
+import { noteAgentRemoved } from '../operator-services-record/agent-removed.js';
+import { requiredAgentRefusal } from '../operator-services-record/required.js';
 import { placeKeepsRemovedAgentContent } from '../workspace/place-held.js';
 import { keepPageOfRemovedAgent } from '../portfolio/one-page.js';
 import { announceTasksCancelled } from '../agent/v2-tasks-ops.js';
@@ -166,9 +166,9 @@ export async function removeAgent(
     // First of all: the agent an operator service made for this person. Removing it is the person
     // turning the service off, remembered until they turn it on, and the line is written BEFORE the
     // delete; a ledger that cannot be written fails the removal here, with nothing changed
-    // (services/operator-services/agent-removed.ts).
+    // (services/operator-services-record/agent-removed.ts).
     if ((opts.operatorServiceLine ?? 'mark') === 'mark') {
-        // An agent the operator requires is removed only by the operator (services/operator-services/required.ts).
+        // An agent the operator requires is removed only by the operator (services/operator-services-record/required.ts).
         const required = await requiredAgentRefusal(storage, deps.config, agent.gaii, 'removing it');
         if (required) return required;
         await noteAgentRemoved(storage, deps.config, agent);
@@ -257,7 +257,7 @@ export async function removeAgent(
     evictAgentTelemetry(agent.gaii);
 
     // Its sessions, the schedules that gave it work, its questions in the bell and all that names it
-    // (services/agent/clearing.ts). The agent is removed whatever happens here: a step that failed stays on
+    // (services/agent-record/clearing.ts). The agent is removed whatever happens here: a step that failed stays on
     // the entry, and the next start or the next agent of the name runs it.
     try {
         entry = await confirmRemoval(storage, nodeId, entry);

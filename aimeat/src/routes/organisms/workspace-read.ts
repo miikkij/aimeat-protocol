@@ -131,22 +131,22 @@ import { scanOrganismDanglingRefs } from '../../services/workspace/dangling-refs
 import { canAccessWorkspaceComments, addComment, CommentRefused, listComments, type WorkspaceComment } from '../../services/organism/operations/comments.js';
 import { commentPrefix } from '../../services/place/comment-thread.js';
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
-import { withoutRiskMark } from '../../services/content/risk-echo.js';
+import { withoutRiskMark } from '../../services/content-risk/risk-echo.js';
 import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/comments.js';
 import { buildOrganismOverview, buildWorkspaceOverview, collectWorkspaceSummary } from '../../services/structure/overview.js';
-import { listWorkspaces } from '../../services/structure/workspace-list.js';
+import { listWorkspaces } from '../../services/place/workspace-list.js';
 import { buildInstructionBlocks } from '../../services/node-docs/hello-mcp.js';
 import { collectOrganismGraph, collectWorkspaceGraph } from '../../services/structure/graph.js';
 import { updateOrganismStructure, structureKey, readStructureRecord } from '../../services/structure/snapshot.js';
 import { structureTimelineFor } from '../../services/structure/history-view.js';
 import { canReadWorkspace as canReadWorkspaceOf, isOrgManager } from '../../services/access-guard.js';
 import { loadServedProvenanceMany } from '../../services/ai/provenance-marks.js';
-import { provenanceForWrite, ProvenanceScopeError } from '../../services/ai/provenance.js';
+import { provenanceForWrite, ProvenanceScopeError } from '../../services/ai-provenance/provenance.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { provenanceWriteEcho } from '../../services/ai/provenance-echo.js';
 import { fresherRec } from './shared.js';
-import { sharedPublishedProvenanceIds } from '../../services/share/provenance.js';
-import { loadWorkspaceContent } from '../../services/workspace/content.js';
+import { sharedPublishedProvenanceIds } from '../../services/workspace/shared-provenance.js';
+import { loadWorkspaceContent } from '../../services/workspace-read/content.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
@@ -183,7 +183,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // A workspace is SHARED: authorization is at the workspace level, not per record. If the caller can
     // read the manifest (they created it, are a same-owner agent, hold a viewer/contributor grant, or
     // manage the organism), they see ALL of the workspace's content, whoever wrote it. If not, they see
-    // nothing (org membership alone is discovery-only). The one loader (services/workspace/content.ts)
+    // nothing (org membership alone is discovery-only). The one loader (services/workspace-read/content.ts)
     // loads, decides (decideWorkspaceRead) and passes the classification reader; this route shapes.
     const contentReader = readerFor({ storage, config }, req.auth);
     const got = await loadWorkspaceContent({ storage, config }, contentReader, {
@@ -375,7 +375,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       ...(rules ? { rules, sections } : {}),
       ...(Object.keys(schemas).length ? { schemas } : {}),
       ...(Object.keys(rowSpaces).length ? { row_spaces: rowSpaces } : {}),
-      // More rows than one read loads: `objects` is not the whole workspace (services/workspace/content.ts).
+      // More rows than one read loads: `objects` is not the whole workspace (services/workspace-read/content.ts).
       ...(got.truncated ? { truncated: true } : {}),
     }, [
       { description: 'Read the manifest directly', method: 'GET', url: `/v1/memory/${encodeURIComponent(`${nsRoot}meta.manifest`)}` },

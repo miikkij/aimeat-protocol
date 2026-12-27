@@ -50,7 +50,7 @@ import type { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { DspMessageSchema } from '../../models/dataspace-schemas.js';
-import { DSP_PATH, DSP_VERSION, catalogError, negotiationError, transferError } from '../../services/dataspace/contract.js';
+import { DSP_PATH, DSP_VERSION, catalogError, negotiationError, transferError } from '../../services/dataspace-record/contract.js';
 import type { Participant } from '../../services/dataspace/verifier.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { CATALOG_PAGE, catalogJson, catalogPage, datasetFor, datasetJson } from '../../services/dataspace/catalog.js';

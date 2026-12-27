@@ -29,7 +29,7 @@
  *   v1.1.1 — 2026-11-22 — Comment only: the old catalogue at /app-catalog.html is removed; appcat is
  *     the one reader. The assertions are unchanged.
  *   v1.1.0 — 2026-11-20 — Test 8 asserted that an invoke by the name without `.html` is refused; that
- *     was the old design. A caller may now name the app without it (services/app/app-ref.ts,
+ *     was the old design. A caller may now name the app without it (services/app-record/app-ref.ts,
  *     wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla), so 8 asserts the call goes through and 8b
  *     asserts the refusal of an unknown name and its hint, nearest first and without `.html`.
  *   v1.0.2 — 2026-10-12 — The tool carries its morsel amount as tollMorsels instead of price.morsels,
@@ -244,7 +244,7 @@ await test('7. An id that names no app of the owner stays as given (a manifest m
     assert((r.body.data?.value ?? r.body.data?.record?.value)?.tools?.[0]?.name === 'audit', `the catalogue read under the id as given: ${r.status}`);
 });
 
-await test('8. Invoking by the name without the extension calls the same tool (services/app/app-ref.ts)', async () => {
+await test('8. Invoking by the name without the extension calls the same tool (services/app-record/app-ref.ts)', async () => {
     const out = await callTool(session, 'aimeat_app_tool_invoke', { owner: seller.owner, app: APP, tool: 'audit', input: { q: 'bare' } });
     assert(!out.isError, `invoke by the bare name refused: ${out.text.slice(0, 300)}`);
     assert(out.text.includes('bare'), `the action's echo comes back: ${out.text.slice(0, 300)}`);

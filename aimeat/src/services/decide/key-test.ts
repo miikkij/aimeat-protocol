@@ -35,8 +35,8 @@ import { assertNodeMayPay, settleDecideCall } from './internal/settlement.js';
 import { logger } from '../../utils/logger.js';
 import { callSystemOne, SystemOneError, type SystemOnePaid } from './internal/systemone-client.js';
 import { readOwnDecideKey } from './settings.js';
-import { readAgentKey } from '../agent/ai-keys.js';
-import { DecideError } from './errors.js';
+import { readAgentKey } from '../ai/agent-keys.js';
+import { DecideError } from '../decide-record/errors.js';
 
 const PROBE = {
   state: 'The sky over the harbour was clear and blue all afternoon.',

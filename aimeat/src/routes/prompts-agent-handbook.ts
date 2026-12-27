@@ -8,7 +8,7 @@
  *
  *   THE TASK QUEUE IS THE CALLER'S OWN, AND A STOPPED AGENT'S HAS NOTHING THAT WAITS. The handbook
  *   is an agent's first read, so it is one of the reads a stopped agent is held on
- *   (services/agent/stop-rules.ts): the queued list is empty and `agent_stopped: true` says why.
+ *   (services/agent-record/stop-rules.ts): the queued list is empty and `agent_stopped: true` says why.
  *   The tasks it is already doing are listed.
  *
  *   AN APP READS WHAT ITS OWN WORDS READ. The route is open, because the prompt is public; the owner's
@@ -41,7 +41,7 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
 import { parseGaiiLoose, resolveIdentity } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { isStopped } from '../services/agent/stop-rules.js';
+import { isStopped } from '../services/agent-record/stop-rules.js';
 import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
 import { handbookFill } from '../services/prompts/handbook-fill.js';
 import { agentRuleLayers } from '../services/agent/directive-rules.js';

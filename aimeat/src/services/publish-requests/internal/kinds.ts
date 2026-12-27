@@ -32,7 +32,7 @@ export type PublishKind =
   | 'schedule-instruction'
   // AIMEAT's model reading private records an agent named in a goal (services/goals/goals-model-reach.ts).
   | 'goal-model-read'
-  // Where a mail refinery reads and files mail, changed by a writer that may not run it (refinery/definition-ask.ts).
+  // Where a mail refinery reads and files mail, changed by a writer that may not run it (refinery-record/definition-ask.ts).
   | 'refinery-definition'
   // An app by another author publishing through a delegation that names its app by file name alone
   // (services/connections/delegation-caller.ts).
@@ -49,7 +49,7 @@ export type PublishKind =
   | 'card-adult-confirm'
   // The owner's welcome page reading their memory, when a writer without memory:read wrote it (services/portfolio/read-hold.ts).
   | 'portfolio-memory-read'
-  // A program a computer holds for an agent, allowed by the owner (services/connector/programs.ts).
+  // A program a computer holds for an agent, allowed by the owner (services/connector-programs/programs.ts).
   | 'connector-program'
   // A living document refreshing itself with the owner's AI, set up by a writer without ai:use (services/living/pulse-spend.ts).
   | 'living-ai-spend'

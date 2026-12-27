@@ -18,11 +18,11 @@
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep } from '../../../models/workflow-schemas.js';
-import { listStoredRuns, createRunOnce, saveRun } from '../run-store.js';
+import { listStoredRuns, createRunOnce, saveRun } from '../../workflow-authority/run-store.js';
 import { emitChange } from '../../event-bus.js';
 import { notify } from '../../notify.js';
 import { openItemLink } from '../../notifications/links.js';
-import { loc } from '../engine-util.js';
+import { loc } from '../../workflow-authority/engine-util.js';
 import { logger } from '../../../utils/logger.js';
 
 /**

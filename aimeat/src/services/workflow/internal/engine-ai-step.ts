@@ -8,7 +8,7 @@
  * @usage  imported by engine-steps.ts dispatchStep() for `action.kind === 'ai'`
  * @version-history
  *   2026-12-24 — An input held for its content risk marks is left out: the prompt and the step name it
- *     (AnswerInfo.heldInputs), and a held prompt_key ends the step with CONTENT_HELD (ai/inputs.ts).
+ *     (AnswerInfo.heldInputs), and a held prompt_key ends the step with CONTENT_HELD (ai-inputs/inputs.ts).
  *   2026-12-09 — In a run whose cost cap is never passed the call is sent with the output limit its upper bound
  *     counted (WorkflowRunStep.boundTokens, call-bound.ts); JSON_RETRIES is exported for that bound (review of L5).
  *   v1.0.0 — 2026-08-28 — A step that only turns text into text needed an agent, because there was
@@ -63,7 +63,7 @@
  *     so an agent's clearance and a label's audience apply as on the agent's own read; the owner's run
  *     reads as before (run-reader.ts; secaudit2026oct26, step-reads-use-system-reader-not-run-principal).
  *   v1.15.1 — 2026-11-08 — The audio file of op 'transcribe' asks the labels a data package version keeps
- *     of a package file (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *     of a package file (services/ai-inputs/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   v1.16.0 — 2026-12-05 — A workspace workflow's ai step runs on the AI account of the member the step
  *     names, reads its inputs from the workspace and writes its result as a workspace record in that
  *     member's name (team-data.ts). A text call only: the save refuses the other ops there.
@@ -87,13 +87,13 @@ import type { WorkflowRun, WorkflowStep } from '../../../models/workflow-schemas
 import { completeForOwner } from '../../ai/completion.js';
 import { generateForOwner } from '../../ai/image.js';
 import { transcribeForOwner } from '../../ai/transcription.js';
-import { aiOpOf, aiOpRefusal } from '../../ai-jobs/op.js';
-import { template } from '../engine-util.js';
+import { aiOpOf, aiOpRefusal } from '../../ai-record/op.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { failureOf, type AnswerInfo } from './step-outcome.js';
 import { logger } from '../../../utils/logger.js';
-import { readAiRecords, readAiFile, AiInputHeldError, HELD_LEFT_OUT } from '../../ai/inputs.js';
-import { assertStoredAudioSize } from '../../ai/call-files.js';
+import { readAiRecords, readAiFile, AiInputHeldError, HELD_LEFT_OUT } from '../../ai-inputs/inputs.js';
+import { assertStoredAudioSize } from '../../ai-inputs/call-files.js';
 import { runReader } from './run-reader.js';
 import { withAiContentRank } from '../../classification/ai-use-rank.js';
 import { workflowAiCaller } from './ai-caller.js';
@@ -236,7 +236,7 @@ function dispatchAiStepNow(
     await assertStoredAudioSize(deps, ownerGhii, audioKey);
     const caller = await who();
     const r = await inBudgetTurn(work, async () => {
-      // The one loader of what a model reads (services/ai/inputs.ts). Read for each attempt, so a call
+      // The one loader of what a model reads (services/ai-inputs/inputs.ts). Read for each attempt, so a call
       // that waits for the budget keeps no recording in memory.
       const file = await readAiFile(deps, reader, ownerGhii, audioKey, { capability: 'transcription' });
       if (!file) throw new Error(`audio_key "${audioKey}" is not a file in the owner's storage`);

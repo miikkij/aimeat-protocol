@@ -21,6 +21,8 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-27 — CompanyError, requireOwnCompany moved to company-record/own-company.ts (folder
+ *     boundaries).
  *   2026-12-26 — createCompany refuses a new company past companies.max_per_owner (409 COMPANY_LIMIT;
  *     security review portion 79, F-848f8aaf49).
  *   2026-12-26 — planCompanyUpdate(): updateCompany's checks without the write (security review portion 78).
@@ -41,7 +43,7 @@
  *     puts a page there (sixth chat walk: a chat registered a company and left the person an empty address).
  *   2026-12-05 — peppolId: a company's Peppol participant id, checked before the write (utils/peppol-id.ts;
  *     400 INVALID_PEPPOL_ID).
- *   2026-11-20 — An app front page takes the app named without `.html` (services/app/app-ref.ts).
+ *   2026-11-20 — An app front page takes the app named without `.html` (services/app-record/app-ref.ts).
  *   2026-11-13 — listOwnCompanies: the page read GET /v1/companies and aimeat_company_list both call
  *     (structure programme unit 2, pure extraction).
  *   2026-10-18 — setFrontPage also writes `frontPageAccess`, who may open the front page, and keeps what
@@ -71,16 +73,10 @@ import { isValidEmail } from '../../utils/email-validator.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
 import { AccountGoneError, accountsNow } from '../account/late-write.js';
 import { takeLock } from '../ephemeral-claims.js';
-import { resolveAppFilename } from '../app/app-ref.js';
+import { resolveAppFilename } from '../app-record/app-ref.js';
 import { tellSignatoriesShown } from '../company-verification/signatory-lookup.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
-
-export class CompanyError extends Error {
-  constructor(public readonly code: string, public readonly statusCode: number, message: string) {
-    super(message);
-    this.name = 'CompanyError';
-  }
-}
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 
 /** Trade name → address label. Same shape rules as an app subdomain. */
 export function slugify(name: string): string {
@@ -141,13 +137,6 @@ export function companyAddressNextStep(config: AimeatConfig, company: CompanyRec
     next_step: 'Ask the person what the page should show, then publish it with aimeat_company_portfolio_publish (one whole HTML page; '
       + 'it also points the address at the page), or point the address at one of their own published apps with aimeat_company_front_page kind "app".',
   };
-}
-
-/** Fetch + assert ownership. Absent and not-yours answer identically (404). */
-export async function requireOwnCompany(storage: Storage, ownerGhii: string, id: string): Promise<CompanyRecord> {
-  const company = await storage.getCompany(id);
-  if (!company || company.ownerGhii !== ownerGhii) throw new CompanyError('NOT_FOUND', 404, 'Company not found');
-  return company;
 }
 
 /**
@@ -450,7 +439,7 @@ export async function resolveFrontPage(
     if (targetOwner !== ownerBare) {
       throw new CompanyError('FRONT_PAGE_NOT_YOURS', 403, 'The front page must be an app you published');
     }
-    // `alice/shop` names `shop.html` (services/app/app-ref.ts); the stored target names the file.
+    // `alice/shop` names `shop.html` (services/app-record/app-ref.ts); the stored target names the file.
     const filename = await resolveAppFilename(storage, { ownerName: ownerBare }, target.slice(slash + 1));
     const app = await storage.getAppByOwnerName(ownerBare, filename);
     if (!app) throw new CompanyError('APP_NOT_FOUND', 404, `No published app "${filename}"`);

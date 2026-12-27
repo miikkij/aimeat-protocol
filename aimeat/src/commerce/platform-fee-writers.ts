@@ -19,7 +19,7 @@
  *   ['commerce'], no TTL, no AI provenance, and the value { fee, currency, mode, handler, sellerGhii,
  *   buyerGhii, trackingCode, at } with a positive fee, mode 'receivable' or 'connect' and the key's own
  *   tracking code. It writes straight to storage, so it leaves no row in the memory write tally, while
- *   every memory route records its writer there (services/data-map/write-tally-buffer.ts). A record is
+ *   every memory route records its writer there (services/value/write-tally-buffer.ts). A record is
  *   marked when one of these shows another writer: its namespace is not a person's, its metadata or its
  *   value is not what the node writes, or the tally names a principal whose last write is not older
  *   than the record's last change.
@@ -54,7 +54,7 @@ import { logger } from '../utils/logger.js';
 import { claimOnceOnlyStep } from '../services/once-only-step.js';
 import { recordRequiredIncident, type IncidentEntry } from '../services/security-incident.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
-import { settleWriteTally } from '../services/data-map/write-tally-buffer.js';
+import { settleWriteTally } from '../services/value/write-tally-buffer.js';
 
 /** The record under `system@<nodeId>` that says the step has run. */
 export const PLATFORM_FEE_WRITERS_STEP_KEY = 'migrations.secaudit2026oct26.platform-fee-writers';

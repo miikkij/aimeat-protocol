@@ -33,7 +33,7 @@
  *   2026-12-20 — app-version-retention: the published versions of every app past the operator's keep
  *     count or age limit are removed (services/app/version-retention.ts).
  *   2026-12-22 — capability-log-prune: the capability call log past its retention (services/capabilities/log-prune.ts).
- *   2026-12-23 — compliance-report-mail: the compliance report by email (services/compliance/report-mail.ts).
+ *   2026-12-23 — compliance-report-mail: the compliance report by email (services/compliance-report/report-mail.ts).
  *   2026-12-15 — federation-work-outbox and federation-work-settlement: moves of work between two servers sent again, and the
  *     daily settlement with each other server (federation phase 5.4).
  *   2026-12-15 — The dispute timeout leaves a copy of another server's dispute to that server, and resolves a
@@ -147,7 +147,7 @@ import { installWriteClassifier, runClassificationQueueJob } from './internal/cl
 import { installContentIntake } from '../content/intake.js';
 import { refreshTrustScore } from '../trust/trust.js';
 import { claimedBefore } from '../invitation/use.js';
-import { setIntermediationConfig } from '../data-intermediation/gate.js';
+import { setIntermediationConfig } from '../data-intermediation-rule/gate.js';
 import { runDisputeTimeoutJob } from '../disputes/timeout.js';
 
 export { runDisputeTimeoutJob };
@@ -243,7 +243,7 @@ export function registerCoreHandlers(
   // other heavy handlers.
   scheduler.registerCoreHandler('ai-catalog-refresh', async () => {
     const { refreshCatalog, refreshDue } = await import('../ai/catalog/refresh.js');
-    const { catalogMeta } = await import('../ai/catalog/store.js');
+    const { catalogMeta } = await import('../ai-catalog/store.js');
     if (refreshDue(config, catalogMeta())) await refreshCatalog(storage, config);
   });
   if (config.consentEnabled) {
@@ -287,7 +287,7 @@ export function registerCoreHandlers(
   // The privacy notice's thirteen months: an app open older than that keeps its count and loses the
   // visitor's account, in the hot table, the archive and the rollups. Visit records only.
   scheduler.registerCoreHandler('usage-visit-retention', async () => {
-    const { runVisitRetentionJob } = await import('../usage/visit-retention.js');
+    const { runVisitRetentionJob } = await import('../app/visit-retention.js');
     await runVisitRetentionJob(storage);
   });
   // The order webhooks of the UCP guest checkout that did not reach the platform yet: each is tried
@@ -301,7 +301,7 @@ export function registerCoreHandlers(
   // The fixing agent of on-page behaviour (AI visibility, layer D), for the owners who switched it
   // on: findings and a corrected draft per app, never a publish. Dynamic import for the same reason.
   scheduler.registerCoreHandler('behaviour-fixer', async () => {
-    const { runWeeklyBehaviourFixer } = await import('../visibility/behaviour-fixer.js');
+    const { runWeeklyBehaviourFixer } = await import('../app/behaviour-fixer.js');
     await runWeeklyBehaviourFixer(storage, config);
   });
   // The visibility answer test, for the owners who switched it on and have no result for this month
@@ -338,12 +338,12 @@ export function registerCoreHandlers(
   // compliance.report.<YYYY-MM>. Dynamic import for the same reason as the two above: a node whose
   // operator never looks at this never loads it.
   scheduler.registerCoreHandler('compliance-report-monthly', async () => {
-    const { runComplianceMonthlyReport } = await import('../compliance/monthly-job.js');
+    const { runComplianceMonthlyReport } = await import('../compliance-report/monthly-job.js');
     await runComplianceMonthlyReport(config, storage);
   });
   // The same report by email, to the addresses the operator chose, each weekly or monthly.
   scheduler.registerCoreHandler('compliance-report-mail', async () => {
-    const { runReportMail } = await import('../compliance/report-mail.js');
+    const { runReportMail } = await import('../compliance-report/report-mail.js');
     await runReportMail({ storage, config });
   });
 
@@ -560,13 +560,13 @@ export function registerCoreHandlers(
   // Onboarding funnel rescue: one email to a day-old account with a verified email and no MCP
   // session yet (UX-remake v3, P3). The handler no-ops when the email service is disabled.
   scheduler.registerCoreHandler('mcp-onboarding-rescue', async () => {
-    const { runMcpOnboardingRescueJob } = await import('../onboarding/funnel.js');
+    const { runMcpOnboardingRescueJob } = await import('../home/onboarding-rescue.js');
     await runMcpOnboardingRescueJob(config, storage);
   });
   // One friendly email to an account nobody has been seen on for a fortnight, with a prompt in it.
   // No-ops unless AIMEAT_INACTIVITY_NUDGE is on — unsolicited mail is never a deploy side effect.
   scheduler.registerCoreHandler('inactivity-nudge', async () => {
-    const { runInactivityNudgeJob } = await import('../inactivity-nudge.js');
+    const { runInactivityNudgeJob } = await import('../onboarding/inactivity-nudge.js');
     await runInactivityNudgeJob(config, storage);
   });
   // Operator storage-growth telemetry: hourly per-table row-count snapshot (admin DB tab).
@@ -638,7 +638,7 @@ export async function runWorkTimeoutJob(config: AimeatConfig, storage: Storage):
           // job runs on the node's own timer with nobody watching. fireWebhook already does that,
           // and it also retries with backoff and records the delivery in the webhook log that the
           // admin surface reads. The hand-rolled copy that stood here did none of the three.
-          const { fireWebhook } = await import('../work/lifecycle.js');
+          const { fireWebhook } = await import('../work-record/fire-webhook.js');
           fireWebhook(work.callbackUrl, {
             event: 'work.expired',
             tracking_code: work.trackingCode,

@@ -107,7 +107,7 @@ try {
 
     const OWNER = `ph${Date.now() % 100000}`;
     const owner = await register(OWNER);
-    // The first agent is the one the page is stored under (services/portfolio/config.ts portfolioWriteGaii).
+    // The first agent is the one the page is stored under (services/portfolio-record/config.ts portfolioWriteGaii).
     const writer = await agent(OWNER, owner.token, 'page-writer', ['storage:write', 'storage:read', 'memory:write']);
     const reader = await agent(OWNER, owner.token, 'page-reader', ['storage:write', 'memory:read', 'memory:write']);
     let earlierRefresh = '';

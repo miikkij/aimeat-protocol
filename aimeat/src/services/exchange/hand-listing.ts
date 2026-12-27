@@ -36,12 +36,12 @@ import { AppToolsDocSchema, appToolsKey, toolMoneyPrices } from '../../models/ap
 import { ProvenanceSchema, OdpsExtrasSchema, odpsAddressesNotWeb, odpsAddressWords, type Provenance, type OdpsExtras } from '../../models/odps-schemas.js';
 import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { ensureInterfaceVersion } from '../app/tool-interfaces.js';
-import { ownerOnlyAppsAmong } from '../app/access.js';
-import { resolveToolManifestId } from '../app-tools/manifest-read.js';
-import { findExtension } from '../component/address.js';
-import { offeringDeliversData } from '../data-intermediation/contract.js';
-import { dataListingRefusal } from '../data-intermediation/gate.js';
+import { ensureInterfaceVersion } from '../app-record/tool-interfaces.js';
+import { ownerOnlyAppsAmong } from '../app-access/access.js';
+import { resolveToolManifestId } from '../app-tools-record/manifest-read.js';
+import { findExtension } from '../component-address/address.js';
+import { offeringDeliversData } from '../data-intermediation-rule/contract.js';
+import { dataListingRefusal } from '../data-intermediation-rule/gate.js';
 import {
   type Offering, type ActionCommercial, type OfferingPlan, type UsageTerms,
   agentWorkCoordinate, appToolCoordinate, listAllOfferings, moveOffering, newOfferingId, putOffering,
@@ -143,7 +143,7 @@ type Drafted = { ok: true; draft: Draft } | HandListingRefusal;
 async function appToolDraft({ storage }: Deps, owner: string, sellerGhii: string, b: Body): Promise<Drafted> {
   const namedApp = str(b.app_id), toolName = str(b.tool);
   if (!namedApp || !toolName) return refuse(400, 'BAD_REQUEST', 'app_id and tool are required for an app-tool offering');
-  // `shop` names the manifest of `shop.html`, as the tool reads do (services/app-tools/manifest-read.ts). The
+  // `shop` names the manifest of `shop.html`, as the tool reads do (services/app-tools-record/manifest-read.ts). The
   // manifest is the owner's, whoever asks: a call reads it there, and an agent's own copy sells nothing.
   const appId = await resolveToolManifestId(storage, owner, sellerGhii, namedApp);
   if ((await ownerOnlyAppsAmong(storage, owner, [appId])).has(appId)) {
@@ -252,7 +252,7 @@ async function agentWorkDraft({ storage, config }: Deps, owner: string, b: Body)
 async function extActionDraft({ storage }: Deps, owner: string, b: Body): Promise<Drafted> {
   const extAddress = str(b.ext), action = str(b.action);
   if (!extAddress || !action) return refuse(400, 'BAD_REQUEST', 'ext and action are required');
-  // The provider's own first (services/component/address.ts); the listing keeps the stored name.
+  // The provider's own first (services/component-address/address.ts); the listing keeps the stored name.
   const extRec = await findExtension(storage, extAddress, owner, 'manage');
   if (!extRec) return refuse(404, 'NOT_FOUND', `Extension "${extAddress}" not found`);
   if (extRec.installedBy !== owner) return refuse(403, 'FORBIDDEN', 'Only the extension owner may list it');

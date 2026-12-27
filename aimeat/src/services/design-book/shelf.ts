@@ -21,7 +21,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { resolveAppOwnerScope } from '../app/owner-scope.js';
+import { resolveAppOwnerScope } from '../app-rights/owner-scope.js';
 import { DesignBookError } from './internal/errors.js';
 import { componentBench } from './component.js';
 import { genreReaderOf, grownGenreAdmits, isGrownGenreBody, type GenreReader } from './grown-genre.js';

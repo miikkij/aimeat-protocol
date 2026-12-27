@@ -44,7 +44,7 @@ import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiSettingsActor } from '../middleware/ai-settings-caller.js';
-import { AiCompletionError } from '../services/ai/errors.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
 import { policyView, recommendedModelsOf, setOwnerAiPolicy } from '../services/ai/policy-store.js';
 import type { CallerClass, OwnerAiPolicy } from '../services/ai/policy.js';
 import { aiCallerFromCredential } from '../services/ai/caller-context.js';

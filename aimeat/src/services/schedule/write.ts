@@ -19,7 +19,7 @@
  *       one message for both.
  *
  *   Step 3 of the August 2026 audit moved the GATE (kind, per-kind scope, cron) into
- *   services/schedule/gate.ts. This is the other half: the per-kind input checks, the record build,
+ *   services/schedule-record/gate.ts. This is the other half: the per-kind input checks, the record build,
  *   the write, and the two side effects a schedule has beyond its row — registering it with the
  *   running Scheduler so it actually fires, and the `scheduler` change event the UI listens on.
  *
@@ -58,14 +58,14 @@
  *     permission (ai-read.ts aiScheduleInputRefusal; security review portion 33, F-2ab1206f01).
  *   2026-12-22 — A `function` schedule an app starts by hand runs through that app's binding (security review portion 33, C1).
  *   2026-12-12 — Kind `function`: an AI function on a clock, its input checked against the version it runs
- *     (services/ai-functions/schedule-job.ts; AI functions phase 2).
+ *     (services/schedule/function-job.ts; AI functions phase 2).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
  *   2026-11-02 — An agent_task schedule takes `deliver`: "owner" on create and edit ("none" on edit takes
  *     it off), and the node then hands each finished task's result to the owner
  *     (services/task-result-delivery.ts).
  *   2026-11-01 — The `dataproduct` kind: create and edit check that input.name names a data product
- *     definition of the owner (services/dataproduct/schedule-input.ts); only the name is stored (plan
+ *     definition of the owner (services/dataproduct-record/schedule-input.ts); only the name is stored (plan
  *     doc-mvwxcas3dom3, D9.5).
  *   2026-10-31 — Create asks schedules.min_interval_seconds and schedules.max_per_owner, and an edit
  *     that gives a new time asks the first (services/schedule-load-limits.ts; secaudit2026oct31w2
@@ -102,7 +102,7 @@
  *   2026-10-05 — An app's schedule records its grant (`createdByApp`), so it fires as that app and
  *     stops with the grant (services/schedule-actor.ts; secaudit 2026-10, AI-2).
  *   2026-09-29 — The `refinery` kind: create and edit check input.prefix, the definition, and that its
- *     mailbox is the runner's own (services/refinery/schedule-input.ts); only the prefix is stored.
+ *     mailbox is the runner's own (services/refinery-record/schedule-input.ts); only the prefix is stored.
  *   2026-09-27 — An edit takes `prompt` and puts it where the kind keeps it (services/schedule-prompt.ts):
  *     an ai schedule's prompt, an agent_task schedule's task description. Other kinds refuse NO_PROMPT.
  *   v1.2.0 — 2026-09-26 — An `ai` schedule reads no record the node keeps for itself and writes its
@@ -121,11 +121,11 @@ import type { Storage, ScheduledJobRecord, ScheduleConstraint, AgentRecord } fro
 import { buildGAII, isGEAI } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { mergeConstraintDefaults, knownConstraintTypes } from './constraints.js';
-import { checkScheduleGate, scheduleKindScopeRefusal, type ScheduleKind } from './gate.js';
-import { cronProblem } from './cron-check.js';
-import { scheduleIntervalRefusal, scheduleCountRefusal, scheduleSizeRefusal, inScheduleCountOrder } from './load-limits.js';
+import { checkScheduleGate, scheduleKindScopeRefusal, type ScheduleKind } from '../schedule-record/gate.js';
+import { cronProblem } from '../schedule-record/cron-check.js';
+import { scheduleIntervalRefusal, scheduleCountRefusal, scheduleSizeRefusal, inScheduleCountOrder } from '../schedule-record/load-limits.js';
 import { isKeptExtensionSchedule } from './extension-keep.js';
-import { findExtension } from '../component/address.js';
+import { findExtension } from '../component-address/address.js';
 import { HELD_KINDS, instructionHoldNeeded, holdInstruction, clearInstructionHold } from './instruction-hold.js';
 import { forgetSchedule } from './forget.js';
 import { knownSchedule } from './internal/known-to.js';
@@ -230,13 +230,13 @@ export function canManageSchedule(caller: ScheduleWriteCaller, ownerScope: strin
 export async function newScheduleRefusal(
     deps: ScheduleWriteDeps, caller: ScheduleWriteCaller, want: { kind: ScheduleKind; cron: string; timezone?: string }, replaces?: readonly string[],
 ): Promise<ScheduleWriteRefusal | null> {
-    // The gate (services/schedule/gate.ts): a schedule keeps acting after the call that made it, so
+    // The gate (services/schedule-record/gate.ts): a schedule keeps acting after the call that made it, so
     // the caller has to hold the scope for the capability it DRIVES — a memory:write-only app must
     // not be able to cron the owner's AI budget. Owner sessions bypass, exactly as requireScope lets
     // them.
     const gateRefusal = checkScheduleGate(want, { isOwnerSession: caller.isOwnerSession, scopes: caller.scopes });
     if (gateRefusal) return { ok: false, ...gateRefusal };
-    // What one owner may load the shared scheduler with (services/schedule/load-limits.ts).
+    // What one owner may load the shared scheduler with (services/schedule-record/load-limits.ts).
     const loadRefusal = scheduleIntervalRefusal(want.cron, want.timezone, deps.config)
         ?? await scheduleCountRefusal(deps.storage, `${caller.owner}@${deps.config.nodeId}`, deps.config, replaces);
     return loadRefusal ? { ok: false, ...loadRefusal } : null;
@@ -326,7 +326,7 @@ export async function createScheduleRecord(
         if (!extensionName || !actionId) {
             return { ok: false, status: 400, code: 'INVALID_EXTENSION_JOB', message: 'extension_name and action_id are required for extension schedules' };
         }
-        // The caller's own first (services/component/address.ts); the job keeps the stored name.
+        // The caller's own first (services/component-address/address.ts); the job keeps the stored name.
         const ext = await findExtension(storage, extensionName, caller.owner, 'manage');
         if (!ext) return { ok: false, status: 404, code: 'EXTENSION_NOT_FOUND', message: `Extension "${extensionName}" not found` };
         // Only the extension's own owner may put its actions on a clock. The scheduler runs an action as

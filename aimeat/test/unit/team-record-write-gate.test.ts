@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A write of a team's own record through memory that turns the team's approval gate off
- *   (services/team/gate-hold.ts teamRecordWriteGate) waits for a lead, as the team tool's change does,
+ *   (services/team-record/gate-hold.ts teamRecordWriteGate) waits for a lead, as the team tool's change does,
  *   through the single write, the patch, the restore from the bin and a batch entry.
  *
  *   Usage: the lead in person is immediate; an agent's write that leaves the gate on lands; an agent's
@@ -23,14 +23,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { batchWriteAsks } from '../../src/routes/memory/batch-guards.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { readerFor } from '../../src/services/classification/reader.js';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
 import { patchMemoryRecord, type MemoryPatchInput } from '../../src/services/memory-patch/patch.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
 import { deleteOrganismOp } from '../../src/services/organism/operations/delete-op.js';
-import { teamDeleteGate } from '../../src/services/team/action-gate.js';
+import { teamDeleteGate } from '../../src/services/team-record/action-gate.js';
 import { addOrganismOwner } from '../../src/services/organism/ownership.js';
-import { readTeamRecord, teamRecordKey } from '../../src/services/team/record.js';
+import { readTeamRecord, teamRecordKey } from '../../src/services/team-record/record.js';
 import { makeTeamWorld, type TeamWorld } from '../helpers/team-world.js';
 
 const SCOPES = ['organism:read', 'organism:write', 'organism:direct', 'memory:read', 'memory:write', 'memory:delete', 'memory:write-as-owner', 'memory:write-reserved'];

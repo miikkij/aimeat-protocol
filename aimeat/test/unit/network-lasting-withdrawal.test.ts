@@ -23,7 +23,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { createNetwork, getHubNetwork, issueCredential, isLiveMember, publishRoles, renewCredential } from '../../src/services/federation/network/store.js';
 import { admitToNetwork, newCodeRefusal, openJoinInvite } from '../../src/services/federation/network/admission.js';
-import { networkStatus, revokeOp, type NetworkDeps } from '../../src/services/federation/network/operations.js';
+import { networkStatus, revokeOp, type NetworkDeps } from '../../src/services/federation-admin/network-operations.js';
 import { defaultRoles } from '../../src/services/federation/network/documents.js';
 
 const SQLITE_PATH = `./test/.network-lasting-${process.pid}.db`;

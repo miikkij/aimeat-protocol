@@ -32,8 +32,8 @@ import { validateBody } from '../../models/schemas.js';
 import {
   deleteEventTarget, listEventTargets, setEventTarget, testEventTarget, type Actor, type EventTargetResult,
 } from '../../services/node-admin/event-targets/service.js';
-import { SIEM_FORMATS } from '../../services/node-admin/siem-formats.js';
-import { SIEM_KINDS } from '../../services/node-admin/siem-wire.js';
+import { SIEM_FORMATS } from '../../services/siem/siem-formats.js';
+import { SIEM_KINDS } from '../../services/siem/siem-wire.js';
 import {
   ALERT_CHANNELS, OPERATOR_ALERTS, operatorAlertsView, setOperatorAlerts, testOperatorAlert,
 } from '../../services/notifications/operator-alerts.js';

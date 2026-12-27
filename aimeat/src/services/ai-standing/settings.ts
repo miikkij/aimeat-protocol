@@ -58,7 +58,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { mayStand, standingRefusal } from './words.js';
-import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
+import { isOperatorServiceAgent } from '../operator-services-record/agent-check.js';
 
 export const STANDING_PREFIX = 'ai-standing.';
 export const STANDING_KEY = `${STANDING_PREFIX}settings`;

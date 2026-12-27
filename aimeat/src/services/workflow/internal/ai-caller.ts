@@ -24,8 +24,8 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowDef, WorkflowRun, WorkflowSaver } from '../../../models/workflow-schemas.js';
-import type { WorkflowCaller } from '../step-authority.js';
-import { saverOfDef } from '../trigger-authority.js';
+import type { WorkflowCaller } from '../../workflow-authority/step-authority.js';
+import { saverOfDef } from '../../workflow-authority/trigger-authority.js';
 import { aiCallerOfPrincipal, OWNER_CALLER, type AiCallerContext } from '../../ai/caller-context.js';
 
 /** The AI caller of a saver: an app by its grant's app, an agent or an ecosystem app by its identity, else the owner. */

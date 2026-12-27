@@ -20,9 +20,9 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 });
 import { jsonAnswer, providerNet, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { addBob, answered, busyNode, longCall, pause, sentWith, until, LONG, type BusyNode } from '../helpers/budget-busy.js';
-import { checkDefinition, functionRef } from '../../src/services/ai-functions/definition.js';
+import { checkDefinition, functionRef } from '../../src/services/ai-functions-record/definition.js';
 import { quotaUsed } from '../../src/services/ai-functions/internal/quota.js';
-import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';
+import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions-record/store.js';
 import { AiJobService } from '../../src/services/ai-jobs/service.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 

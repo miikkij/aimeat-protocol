@@ -212,7 +212,7 @@ import { readerForAgent } from '../services/classification/reader.js';
 import { registerManagedPrompts } from './prompts-managed.js';
 import { registerOAuthRoutes } from './oauth.js';
 import { registerJwtBearerGrant } from './oauth-jwt-bearer.js';
-import { wordsOrganisationWithholds } from '../services/sso/ema/scopes.js';
+import { wordsOrganisationWithholds } from '../services/sso-record/scopes.js';
 import { mcpAudienceRefusal } from './oauth-binding.js';
 import { MCP_VIA_HEADER, parseVia, viaRefusal, runWithVia } from '../services/mcp-client/hops.js';
 import { verifyJWT, type VerifiedToken } from '../auth/jwt.js';

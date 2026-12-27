@@ -32,8 +32,8 @@
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import { randomUUID } from 'node:crypto';
-import { FunctionRunError } from './run-error.js';
-import type { AiFunctionDefinition } from './definition.js';
+import { FunctionRunError } from '../ai-functions-record/run-error.js';
+import type { AiFunctionDefinition } from '../ai-functions-record/definition.js';
 import type { WorkflowRunFunctionChain } from '../../models/workflow-function-step.js';
 
 /** One line of a run's trace: one function of the chain. */

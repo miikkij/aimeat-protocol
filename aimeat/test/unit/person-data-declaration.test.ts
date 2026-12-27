@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { areaCovers, areasOf, mayReadKey, parsePersonData, personDataOf } from '../../src/services/extension/person-data-declaration.js';
 import { AGENT_KEY_PREFIXES, SECRET_RECORD_KEYS } from '../../src/services/secret/records.js';
-import { parseSpaceKey,spacePart, spaceRoot } from '../../src/services/extension/person-space-key.js';
+import { parseSpaceKey,spacePart, spaceRoot } from '../../src/services/extension-record/person-space-key.js';
 
 const reads = (kind: 'memory' | 'file', pattern: string) => parsePersonData({ reads: [{ kind, pattern, purpose: 'Reads it' }] });
 

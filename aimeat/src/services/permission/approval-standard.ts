@@ -34,7 +34,7 @@
  *   await tellAsker({ storage, config }, { accountGhii, asker, outcome: 'declined', sentence, decidedBy, contextId, what });
  * @version-history
  *   2026-12-25 — The turn to an asking agent takes the node's config: the secrets of its delivery targets
- *     are stored sealed (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
+ *     are stored sealed (services/agent-messages/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   v1.2.0 — 2026-11-04 — askerKind reads principalKindOf (services/caller-facts.ts), the one test of a
  *     stored identity's shape; the same answer for every principal (codebase analysis 2026-11-03, B1).
  *   v1.1.0 — 2026-10-25 — closeQuestion(): a decided question's notices show the answer and lose their
@@ -45,7 +45,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { notify } from '../notify.js';
 import { listOperatorGhiis } from '../operators.js';
-import { sendAgentV2Message } from '../agent/v2-messaging.js';
+import { sendAgentV2Message } from '../agent-messages/v2-messaging.js';
 import { emitChange } from '../event-bus.js';
 import { answerNotifications, type AnswerOutcome } from '../notifications/answers.js';
 import { localAccountName } from '../../utils/gaii.js';

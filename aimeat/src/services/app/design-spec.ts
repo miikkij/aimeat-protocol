@@ -25,7 +25,7 @@
  *   publish refused over a document is a publish worked around, and the app then ships with less
  *   care rather than more (the same reasoning as services/app/internal/spec-gate.ts).
  *
- *   WHO READS IT. The owner and everybody holding a development right (services/app/dev-grant.ts,
+ *   WHO READS IT. The owner and everybody holding a development right (services/app-rights/dev-grant.ts,
  *   any rung). It is a builder's document: it names data keys, decisions and open questions, which
  *   are not a shop window. Opening it to readers outside the build is a later decision.
  *
@@ -65,7 +65,7 @@
  *   v1.0.0 — 2026-10-02 — Initial (wish-sovelluksen-design-speksi-sovelluksen-l-helle-settings-contr).
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId } from './record-keys.js';
+import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId } from '../app-record/record-keys.js';
 import type { AppCriterion } from './acceptance-criteria.js';
 
 export const APP_DESIGN_SPEC_SPEC = 'aimeat.appdesignspec/1' as const;

@@ -39,7 +39,7 @@ import type { FederationPeerRecord, Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { forgetPublic, knownPublic } from '../../utils/public-origin.js';
-import { isHomePeer } from './tiers.js';
+import { isHomePeer } from '../federation-record/tiers.js';
 
 /** One stored peer row as the in-memory peer. A row written before a column existed keeps what it could already do. */
 export function peerInfoFromRow(sp: FederationPeerRecord): PeerInfo {

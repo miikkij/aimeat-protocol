@@ -26,7 +26,7 @@ import { accountMark } from '../../account/mark.js';
 import { sendDirectMessage, mapMessageAttachments } from '../../message/send.js';
 import { createT, toLocale } from '../../../i18n.js';
 import { localAccountName } from '../../../utils/gaii.js';
-import { newRouteId, type HelpDeps, type HelpResult, refuse } from '../rules.js';
+import { newRouteId, type HelpDeps, type HelpResult, refuse } from '../../help-record/rules.js';
 
 /**
  * The recipient's language, for the few words the node adds around the other person's own text. A

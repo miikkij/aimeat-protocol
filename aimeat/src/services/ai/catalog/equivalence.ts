@@ -17,8 +17,8 @@
  *     38, F-53615d6e54).
  *   v1.0.0 — 2026-09-28 — Initial (V4 of the System 2 plan).
  */
-import { catalogModels } from './store.js';
-import type { CatalogModel } from './types.js';
+import { catalogModels } from '../../ai-catalog/store.js';
+import type { CatalogModel } from '../../ai-catalog/types.js';
 
 /** `anthropic/claude-opus-5.5` and `claude-opus-5-5` → `claude-opus-5-5`; `…-20260921` loses the date. */
 export function canonicalModelKey(id: string): string {

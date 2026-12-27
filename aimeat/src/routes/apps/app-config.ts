@@ -16,7 +16,7 @@
  * @version-history
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The read asks the app read's sign-in gate (security review portion 23, F-f697b8fc2a).
- *   2026-12-16 — A wrong ?code= counts against the request's address (services/app/access-code.ts;
+ *   2026-12-16 — A wrong ?code= counts against the request's address (services/app-access/access-code.ts;
  *     security review portion 22, F-b23b94a075).
  *   2026-12-16 — The access code is passed by read-gate.ts mayPassAppCode or an operator, the test the
  *     app read asks, and no longer by every token in the owner's name: an access-coded app's workspace
@@ -41,7 +41,7 @@ import { resolveIdentity, ownerGhiiOf, localAccountName } from '../../utils/gaii
 import { isSameAccount } from '../../utils/same-account.js';
 import { getAppConfig, setAppConfig } from '../../services/app/config.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
-import { mayPassAppCode } from '../../services/app/read-gate.js';
+import { mayPassAppCode } from '../../services/app-access/read-gate.js';
 import { callerOf } from '../../middleware/caller.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
 
@@ -71,7 +71,7 @@ export function registerAppConfigRoutes(router: Router, config: AimeatConfig, st
             },
             code: typeof req.query.code === 'string' ? req.query.code : header('x-access-code'),
             accessToken: typeof req.query.access === 'string' ? req.query.access : undefined,
-            // A wrong code counts against this address, or this account on a call through invoke (services/app/access-code.ts).
+            // A wrong code counts against this address, or this account on a call through invoke (services/app-access/access-code.ts).
             guesser: limitCallerOf(req),
         }, config);
         if (!out.ok) {

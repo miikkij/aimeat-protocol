@@ -29,7 +29,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { webmcpRouter } from '../../src/routes/webmcp.js';
 import { registerExchangeRunTools } from '../../src/mcp/exchange-run.js';
 import { createEntitlement } from '../../src/services/metered/entitlements.js';
-import { putMember } from '../../src/services/app/members.js';
+import { putMember } from '../../src/services/app-members/members.js';
 
 let storage: Storage;
 let config: AimeatConfig;

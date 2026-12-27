@@ -15,13 +15,13 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { patchItemOp, readDocOp, writeDocOp } from '../../src/services/compliance/docs-ops.js';
-import { appendRequest, writeDoc } from '../../src/services/compliance/docs.js';
-import { readUseCases, writeUseCases } from '../../src/services/compliance/register.js';
+import { appendRequest, writeDoc } from '../../src/services/compliance-record/docs.js';
+import { readUseCases, writeUseCases } from '../../src/services/compliance-record/register.js';
 import { patchUseCase } from '../../src/services/compliance/usecase-patch.js';
 import { replaceUseCases } from '../../src/services/compliance/usecase-write.js';
 import { liaMarkdown } from '../../src/services/compliance/lia-render.js';
 import { LIA_QUESTION_IDS } from '../../src/data/compliance-lia.js';
-import type { ComplianceLia } from '../../src/services/compliance/internal/lia-schemas.js';
+import type { ComplianceLia } from '../../src/services/compliance-record/lia-schemas.js';
 import { approveLiaAs } from '../../src/services/compliance/lia-write.js';
 import { NODE, addApp, agentOf, dataMap, node, person, putMap, row, type TestNode } from './compliance-integrity-fixture.js';
 
@@ -155,7 +155,7 @@ describe('the source of an answer in the AI register (F-fdc741c9cb)', () => {
   it('an entry taken from the node\'s draft keeps its evidence as evidence', async () => {
     await addApp(n.storage, 'alice', 'shop.html', { operatorHidden: true }, { aiPosture: { usesAi: true, generates: ['text'] } });
     await putMap(n.storage, 'alice', 'shop', dataMap([row({ personalData: 'no' })], { machinery: ['ai-generation'] }));
-    const { draftRegisterFromActivity } = await import('../../src/services/compliance/internal/draft.js');
+    const { draftRegisterFromActivity } = await import('../../src/services/compliance/draft.js');
     const drafted = (await draftRegisterFromActivity(n.storage, n.config)).usecases.find(u => u.apps?.includes('alice/shop.html'))!;
     expect(Object.values(drafted.answerSources ?? {})).toContain('evidence');
     await patchUseCase(n.storage, n.config, { id: drafted.id, by: opAgent.sub, set: { title: 'The shop' } });

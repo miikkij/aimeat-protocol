@@ -22,7 +22,7 @@
  *   WHOSE READ AUTHORITY. The pulse gathers with the authority of the principal that holds the config
  *   (holderReadsAsOwner): the owner's GHII, or an agent whose stored scopes cover memory:read-as-owner,
  *   reads the owner's whole identity set; any other holder reads its own records plus the owner-,
- *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
+ *   members- and public-visibility ones (services/owner-scope/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
  *   2026-12-26 — A pulse asks the holder's memory limits before it writes: refused, it stops with QUOTA_EXCEEDED
@@ -115,7 +115,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName, isGEAI, ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { agentScopesNow } from '../../auth/effective-scopes.js';
-import { readsAsOwner, ownerScopeView } from '../owner/scope-read.js';
+import { readsAsOwner, ownerScopeView } from '../owner-scope/scope-read.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../caller-context.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { completeForOwner, AiCompletionError } from '../ai/completion.js';
@@ -125,13 +125,13 @@ import { memoryTarget } from '../classification/labels.js';
 import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
 import { inheritSourceLabels, type SourceCopy } from './internal/source-labels.js';
 import type { PushService } from '../notifications/push.js';
-import { provenOwnerAddress } from '../owner/mail-address.js';
+import { provenOwnerAddress } from '../email/owner-mail-address.js';
 import { sendMail } from '../mail-gate.js';
 import type { EmailService } from '../email.js';
 import { emitDelivery } from '../event-bus.js';
 import { OWNER_CALLER } from '../ai/caller-context.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
-import { settleWriteTally } from '../data-map/write-tally-buffer.js';
+import { settleWriteTally } from '../value/write-tally-buffer.js';
 import { livingSpendHold, pulseSpender, spenderOfOtherAccount } from './pulse-spend.js';
 import {
   addLedger, addRefusalNote, addSrc, appendHistory, checkFit, configKey, pendingKey, plannedPulseWrites, PulseQuotaStop, slotKey, swapTaskState,
@@ -307,7 +307,7 @@ async function pulseReader(storage: Storage, config: AimeatConfig, holder: strin
   const owner = localAccountName(holder);
   const rows = (await storage.listMemoryWriteTally({ ownerGaii: holder, key })).filter((r) => {
     if (r.writerPrincipal === holder) return true;
-    // An app grant of this owner, recorded as the app since 2026-10-31 (data-map/tally-writer.ts): its
+    // An app grant of this owner, recorded as the app since 2026-10-31 (value/tally-writer.ts): its
     // writes are the owner's identity, so it reads as the holder, as it did when it was recorded so.
     if (isGEAI(r.writerPrincipal)) return localAccountName(r.writerPrincipal) === owner;
     const agent = parseGAII(r.writerPrincipal);
@@ -566,7 +566,7 @@ async function pulseSections(
       try {
         const { hits } = await librarianSearch(storage, config, {
           // The pulse is the node's own work for the config's holder, so it reads the owner's
-          // identity set as that holder may (holderReadsAsOwner; services/owner/scope-read.ts): all of
+          // identity set as that holder may (holderReadsAsOwner; services/owner-scope/scope-read.ts): all of
           // it for the owner, the visible part for an agent without memory:read-as-owner.
           ownerName, fanOutOwner: true, readsAll, viewerGaii: reader,
           query: `${sec.section} ${charter.scope || ''}`.trim(), limit: 5, scope: 'own',

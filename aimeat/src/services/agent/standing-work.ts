@@ -8,7 +8,7 @@
  *
  *   WHY (secaudit2026oct26, saverAuthority:deleted-agent-authority-revived-by-same-name-agent).
  *   Deleting an agent leaves its schedules and saved workflows in place: at each fire their maker is
- *   asked again (workflow/trigger-authority.ts saverAuthority), and with no agent of that identity
+ *   asked again (workflow-authority/trigger-authority.ts saverAuthority), and with no agent of that identity
  *   they do not run, with the sentence "Approve it again, or delete this schedule". An agent name is
  *   reusable, so a new agent approved under it is that maker again and the work runs as it, with the
  *   permissions the new agent was given. That is the designed recovery, and the approval is the

@@ -39,7 +39,7 @@ import { globToRegExp } from '../workflow/signal-eval.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { ecoAppMayReadKey } from './access.js';
+import { ecoAppMayReadKey } from '../ecosystem-record/access.js';
 
 /** The node-wide record every account's subscriptions lived in before 2026-11-01; read only by the boot move. */
 export const LEGACY_SUBSCRIPTIONS_KEY = 'ecosystem.subscriptions';

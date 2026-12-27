@@ -10,12 +10,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { combineSources, applyFilter, coerceTo } from '../../src/services/dataproduct/internal/combine.js';
-import { normaliseDefinition, DataProductError, type DataProductDefinition } from '../../src/services/dataproduct/definition.js';
+import { normaliseDefinition, DataProductError, type DataProductDefinition } from '../../src/services/dataproduct-record/definition.js';
 import { audienceFits, narrowest, tableOf } from '../../src/services/dataproduct/internal/source-common.js';
-import { familyMatches } from '../../src/services/data-map/app-places.js';
+import { familyMatches } from '../../src/services/data-map-record/app-places.js';
 import { typedFromStrings } from '../../src/services/dataproduct/internal/sources-io.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
-import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map-record/data-map-types.js';
 
 function def(body: Record<string, unknown>): DataProductDefinition {
     const n = normaliseDefinition('kunnat', body);

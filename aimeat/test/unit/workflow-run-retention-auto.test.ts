@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import { foldRuns, readRunSummary, type RetentionPolicy } from '../../src/services/workflow/run-retention.js';
-import { listStoredRuns, saveRun } from '../../src/services/workflow/run-store.js';
+import { listStoredRuns, saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { workflowUnit, aiStep } from '../helpers/workflow-engine-unit.js';
 
 const policy: RetentionPolicy = { keepRuns: 2, keepFailedDays: 90, keepChecks: 2, autoFoldMax: 3, summaryMax: 50 };

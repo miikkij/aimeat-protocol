@@ -25,8 +25,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { PRIVATE_READ_WORD } from '../../config/operator-services.js';
-import { serviceLineOf } from './agent-check.js';
-import { entriesNow, inAudience, privateReadGranted } from './entries.js';
+import { serviceLineOf } from '../operator-services-record/agent-check.js';
+import { entriesNow, inAudience, privateReadGranted } from '../operator-services-record/entries.js';
 
 /** False when `agent` holds the private read from an operator service entry that does not grant it now. */
 export async function privateReadHolds(storage: Storage, config: AimeatConfig, agent: AgentRecord): Promise<boolean> {

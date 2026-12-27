@@ -27,7 +27,7 @@
  *                               against these enums rather than a second copy of them
  *   - aiProvenanceInput      — the optional zod fragment, spread into a write tool's input shape
  *   - aiProvenanceIdInput    — the sibling `ai_provenance_id` fragment (attach an existing record)
- *   - toDeclaredProvenance() — the snake→camel mapping into services/ai/provenance.ts's input type
+ *   - toDeclaredProvenance() — the snake→camel mapping into services/ai-provenance/provenance.ts's input type
  *   - parseDeclaredProvenanceInput() — validate + map for a surface with no zod layer (a REST body,
  *                               a presigned token's meta)
  * @usage
@@ -65,7 +65,7 @@
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { AiProvenanceBlockSchema } from '../../tool-catalog/ai-provenance-schema.js';
-import type { DeclaredProvenance } from './provenance.js';
+import type { DeclaredProvenance } from '../ai-provenance/provenance.js';
 
 // The sentence appended to every write tool's description lives in the catalog and is re-exported
 // here so there is exactly one copy of it.

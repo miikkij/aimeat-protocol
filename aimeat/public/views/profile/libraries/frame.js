@@ -23,7 +23,7 @@ export const x = (key, vars) => t('libspage.' + key, vars);
 export function shelfOf(p) {
   if (p.kind === 'sdk') return 'base';
   // A third-party library the operator added to the running node is installed as a cortex pack
-  // (src/services/cortex/library.ts), and it stands with the other third-party libraries.
+  // (src/services/cortex-record/library.ts), and it stands with the other third-party libraries.
   if (p.added) return 'third';
   if (p.kind === 'cortex') return 'ui';
   return 'third';

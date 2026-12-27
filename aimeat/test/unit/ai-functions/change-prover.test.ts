@@ -28,7 +28,7 @@ vi.mock('../../../src/services/ai/completion.js', () => ({
 }));
 
 import { createCapability, updateCapability, deleteCapability } from '../../../src/services/capabilities/record.js';
-import { readFunction } from '../../../src/services/ai-functions/store.js';
+import { readFunction } from '../../../src/services/ai-functions-record/store.js';
 import { runAiFunction } from '../../../src/services/ai-functions/run.js';
 import type { CallerContext } from '../../../src/services/caller-context.js';
 import type { AiCallerContext } from '../../../src/services/ai/caller-context.js';

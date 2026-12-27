@@ -202,7 +202,7 @@ export const DOMAIN_SCOPE: Readonly<Record<string, string>> = Object.freeze({
   // The name alone is still timing metadata about this account's integrations, which is why it is
   // gated at all rather than left to deny-by-default.
   'mcp-servers': 'mcp:read',
-  // The data an installed extension serves changed for this owner (services/extension-live/changed.ts).
+  // The data an installed extension serves changed for this owner (services/extension/live-changed.ts).
   // This row stands for every `ext:<installer>/<name>` domain (filterDomains): the word is the one
   // a page needs to call an extension, so a page that cannot call it is not told about it either.
   'extension-data': 'ext:invoke',

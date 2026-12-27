@@ -22,7 +22,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { EXTERNAL_GAII, externalMarkOf, markExternal } from '../../src/services/account/external.js';
-import { closeEndedExternals } from '../../src/services/account/external-round.js';
+import { closeEndedExternals } from '../../src/services/owner/external-round.js';
 import { reactivateOwnerByOperator } from '../../src/services/owner/lifecycle.js';
 
 const SQLITE_PATH = `./test/.external-account-round-${process.pid}.db`;

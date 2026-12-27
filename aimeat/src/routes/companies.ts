@@ -83,9 +83,10 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { usageLimitOptions } from '../config/usage-limits.js';
 import { emitChange } from '../services/event-bus.js';
 import {
-  CompanyError, createCompany, updateCompany, deleteCompany,
-  requireOwnCompany, checkSlugAvailable, companyAddress, companyAddressNextStep, slugify, listOwnCompanies, type CompanyProvenanceInput,
+  createCompany, updateCompany, deleteCompany, checkSlugAvailable, companyAddress, companyAddressNextStep, slugify,
+  listOwnCompanies, type CompanyProvenanceInput,
 } from '../services/company/company-service.js';
+import { CompanyError, requireOwnCompany } from '../services/company-record/own-company.js';
 import { setCompanyFrontPageGated, publishCompanyPortfolioGated } from '../services/company/company-publish-gate.js';
 import { publishAskedFields, askedStatus } from '../services/app/publish-gate.js';
 import { callerOf } from '../middleware/caller.js';

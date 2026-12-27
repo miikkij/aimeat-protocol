@@ -26,11 +26,11 @@ import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { agentBarred } from '../place/agent-access.js';
 import { organismOwners } from '../place/owners.js';
-import { listWorkspaces } from '../structure/workspace-list.js';
-import { parseDay } from '../team/expiry.js';
-import { ProposalRefusal } from '../team/proposals.js';
+import { listWorkspaces } from '../place/workspace-list.js';
+import { parseDay } from '../team-record/day.js';
+import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import { LOG_KEY, PERMISSION_LABEL, programOfAgent } from '../classification/permission-gate.js';
-import { AI_ALLOW, changeAiPermission, namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionRule, type LiveRule } from './record.js';
+import { AI_ALLOW, changeAiPermission, namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionRule, type LiveRule } from '../ai-permission-record/record.js';
 import { RESULT_LABEL } from './results.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

@@ -7,7 +7,7 @@
  *   and on the node MCP tool alike (secaudit 2026-10 last items, F3).
  * @usage pnpm test -- template-proposal-ceilings
  * @version-history
- *   v1.0.1 — 2026-11-20 — The stub answers appFilenamesAmong, which proposeTemplate asks (services/app/app-ref.ts).
+ *   v1.0.1 — 2026-11-20 — The stub answers appFilenamesAmong, which proposeTemplate asks (services/app-record/app-ref.ts).
  *   v1.0.0 — 2026-10-06 — Initial (secaudit 2026-10 last items, F3).
  */
 import { describe, it, expect } from 'vitest';

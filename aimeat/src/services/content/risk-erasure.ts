@@ -31,10 +31,10 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { memoryPartsOf, updateRiskRecord } from './risk-holder.js';
-import { personRiskKey } from './risk-keys.js';
-import { systemOwnerOf } from './shared-profile-key.js';
-import type { RiskMarks } from './risk-types.js';
+import { memoryPartsOf, updateRiskRecord } from '../content-record/risk-holder.js';
+import { personRiskKey } from '../content-risk/risk-keys.js';
+import { systemOwnerOf } from '../place/shared-profile-key.js';
+import type { RiskMarks } from '../content-risk/risk-types.js';
 
 /** How many record names one page of the workspaces' risk records carries. */
 const PAGE = 1000;

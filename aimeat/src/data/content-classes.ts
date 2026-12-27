@@ -5,7 +5,7 @@
  * @description The built-in content classes: the kinds of item the content class pipeline files a
  *   stored file or a memory record under, each with the properties it extracts (wish
  *   wish-sis-ll-n-purku-luokittelu-ja-owl, 2026-10-20). An owner's ontology starts from this list and
- *   adds its own classes on top (services/content/internal/classes.ts).
+ *   adds its own classes on top (services/content-record/classes.ts).
  *
  *   The refinery's class packs (data/refinery-classes.ts) come first and keep their ids, so a
  *   receipt the mail refinery filed and a receipt found in a stored PDF are the same OWL class. Their
@@ -32,7 +32,7 @@
  *     states beside its tax.
  */
 import { CLASS_PACKS, type RefineryClass } from './refinery-classes.js';
-import type { ClassProperty, ContentClass, ContentKind } from '../services/content/types.js';
+import type { ClassProperty, ContentClass, ContentKind } from '../services/content-record/types.js';
 
 type PropertyLabel = NonNullable<ClassProperty['label']>;
 

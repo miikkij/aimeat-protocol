@@ -43,7 +43,7 @@ import { classifyText, drainQueue, enqueue, type QueuedItem } from '../../classi
 import { scopeOrganism } from '../../classification/policy.js';
 import { documentContentKeys } from '../../classification/labels.js';
 import { contentText, setWriteClassifier } from '../../classification/classify-on-write.js';
-import { findWorkspaceRecord } from '../../workspace/write.js';
+import { findWorkspaceRecord } from '../../place/find-record.js';
 
 /** How many queued items one run judges at most. */
 export const QUEUE_BATCH = 200;

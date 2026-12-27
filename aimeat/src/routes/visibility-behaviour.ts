@@ -34,7 +34,7 @@ import { readBehaviour } from '../services/visibility/behaviour-report.js';
 import {
   behaviourOnFor, setBehaviourSettings, nodeWatchesBehaviour, BehaviourSettingsError,
 } from '../services/visibility/behaviour-settings.js';
-import { runBehaviourFix, behaviourSettingsView, BehaviourFixError } from '../services/visibility/behaviour-fixer.js';
+import { runBehaviourFix, behaviourSettingsView, BehaviourFixError } from '../services/app/behaviour-fixer.js';
 import { localAccountOf, localAccountName } from '../utils/gaii.js';
 import { appRefCtxFor, refFilename } from '../services/app/app-ref-inputs.js';
 

@@ -14,7 +14,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { RunChain } from './chain.js';
-import type { AiFunctionDefinition } from './definition.js';
+import type { AiFunctionDefinition } from '../ai-functions-record/definition.js';
 
 export type ExtensionBody = Extract<AiFunctionDefinition['body'], { kind: 'extension' }>;
 

@@ -27,11 +27,11 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageComponent } from '../../../storage/interface.js';
-import type { InstallBundle } from '../set-spec.js';
+import type { InstallBundle } from '../../install-set/set-spec.js';
 import type { CreatedOrganisms } from './set-people.js';
 import type { SkillManifestValue } from '../../skill/types.js';
-import { SkillAccessError } from '../../skill/types.js';
-import { skillOrganismRequestOf, skillComponentName } from '../../packages/install/package-skill-component.js';
+import { SkillAccessError } from '../../skill-record/errors.js';
+import { skillOrganismRequestOf, skillComponentName } from '../../component/package-skill-component.js';
 import { setSkillVisibility } from '../../skills.js';
 import { manifestKey } from '../../skill/refs.js';
 import { skillVisibilityOf } from '../../skill/audience.js';

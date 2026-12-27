@@ -23,7 +23,7 @@
  *   WHO ANSWERS. The owner signed in, and an agent of theirs holding secrets:manage, alone (Jouni,
  *   2026-12-25). The agent whose call caused the question, and the agent that wrote the code of the
  *   extension that asks, never answer it: a question its asker answers is no question. An app and an
- *   operator service's agent do not answer (services/agent/acts-for-owner.ts).
+ *   operator service's agent do not answer (services/permission/acts-for-owner.ts).
  *
  *   THE LIST IS SHORT AND IS WRITTEN BY COMPARE-AND-SWAP (storage.swapSecretApprovals): at most
  *   MAX_PENDING requests wait at once, the oldest dropped first, so a script that tries a hundred
@@ -55,11 +55,11 @@ import type { Storage } from '../../storage/interface.js';
 import type { SecretApproval, SecretRecord } from '../../storage/types/secrets.js';
 import { notify, type NotifyInput } from '../notify.js';
 import { emitChange } from '../event-bus.js';
-import { declaredHostsFor, declaresHost, usesSecretsOf } from '../extension/secret-uses.js';
-import { listOwnerSecrets, purposeText, type SecretSummary } from '../owner/secrets.js';
+import { declaredHostsFor, declaresHost, usesSecretsOf } from '../extension-record/secret-uses.js';
+import { listOwnerSecrets, purposeText, type SecretSummary } from './vault.js';
 import { tellAsker, closeQuestion } from '../permission/approval-standard.js';
-import { ownerActRefusal } from '../agent/acts-for-owner.js';
-import { recordAgentAct } from '../agent/act-feed.js';
+import { ownerActRefusal } from '../permission/acts-for-owner.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
 import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName, parseGAII } from '../../utils/gaii.js';

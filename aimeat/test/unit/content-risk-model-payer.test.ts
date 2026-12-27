@@ -9,7 +9,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-model-payer.test.ts
  * @version-history
  *   v1.0.1 — 2026-12-23 — The row is labelled at its space's namespace, the address a row's label has since
- *     2026-12-22 (classification/internal/row-address.ts); the setup still used the space's display name.
+ *     2026-12-22 (classification/row-address.ts); the setup still used the space's display name.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,13 +28,13 @@ vi.mock('../../src/services/ai/completion.js', async (orig) => ({
 const { markText } = await import('../../src/services/content/internal/risk-core.js');
 const { sharedSettingsFor } = await import('../../src/services/content/internal/shared-profile-settings.js');
 const { flushContentRisk } = await import('../../src/services/content/risk-intake.js');
-const { getRiskMarks, putRiskMarks } = await import('../../src/services/content/risk-store.js');
+const { getRiskMarks, putRiskMarks } = await import('../../src/services/content-record/risk-store.js');
 const { commentRiskItems, riskForRead } = await import('../../src/services/content/risk-read.js');
 const { fileTarget, memoryTarget, rowTarget, setLabel } = await import('../../src/services/classification/labels.js');
 const { appendRows } = await import('../../src/services/workspace-rows/row-service.js');
 const { hideFromAiOnNode, HIDDEN_LABEL } = await import('./classification-fixtures.js');
 const { INJECTION, NODE, ORG, PHRASE, WS, aiOf, ghii, makeRiskWorld } = await import('../helpers/content-risk-world.js');
-type RiskSubject = import('../../src/services/content/risk-store.js').RiskSubject;
+type RiskSubject = import('../../src/services/content-record/risk-store.js').RiskSubject;
 type World = import('../helpers/content-risk-world.js').RiskWorld;
 
 const PREFIX = `organism.${ORG}.w.${WS}.meta.comments.notes~n1.`;

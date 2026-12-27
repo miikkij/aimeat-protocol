@@ -41,7 +41,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { registerExtensionInstanceRoutes } from '../../src/routes/extensions/instances.js';
 import { getEncryptionKey } from '../../src/services/encryption.js';
-import { encryptSecretFields, decryptSecretFields, SECRET_MASK } from '../../src/services/extension/secrets.js';
+import { encryptSecretFields, decryptSecretFields, SECRET_MASK } from '../../src/services/extension-record/secrets.js';
 
 const NODE_ID = 'aimeat-instances-manage-test';
 let storage: Storage;

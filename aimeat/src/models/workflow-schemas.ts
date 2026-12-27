@@ -219,7 +219,7 @@ export type WorkflowStepAction =
   //
   // `result_to_key` IS HOW THE STEP IS GATED, and it is not optional decoration. An extension's own
   // memory lives in the `ext:{name}` namespace, and a workflow's signals read OWNER SCOPE (the owner
-  // GHII plus their agents and ecosystem apps — see services/owner/memory.ts). Those two never
+  // GHII plus their agents and ecosystem apps — see services/owner-scope/memory.ts). Those two never
   // intersect, so a signal pointed at what the extension wrote for itself can only ever read
   // nothing. The engine therefore writes the action's RETURN VALUE to this key, in the owner's
   // namespace, templated and keyPrefix-honouring — exactly what `answer_to_key` does for a
@@ -533,7 +533,7 @@ export interface WorkflowDef {
   /**
    * Who saved this definition last, set by the save itself and never read from the body. A run the
    * workflow's own trigger starts has nobody at the screen, so it answers to this principal: it must
-   * still exist and still hold the words the steps need (services/workflow/trigger-authority.ts).
+   * still exist and still hold the words the steps need (services/workflow-authority/trigger-authority.ts).
    * The owner in person is `owner` and is not checked. Absent on a definition saved before
    * 2026-09-25; the trigger then asks `createdBy`, its first author.
    */
@@ -630,7 +630,7 @@ export interface WorkflowRunStep {
   callModel?: string;
   /** The keys the step wrote in the round before, when a loop ran its block again (engine-loops.ts). */
   previousWrites?: string[];
-  /** The input keys whose records the model did not get, because they are held for their content risk marks (ai/inputs.ts). */
+  /** The input keys whose records the model did not get, because they are held for their content risk marks (ai-inputs/inputs.ts). */
   heldInputs?: string[];
   /**
    * Added to the attempt to name a call (run-cost.ts callIdOf), set when the step was reset (a loop's next
@@ -901,7 +901,7 @@ export const WorkflowHumanAnswerSchema = z.object({
 });
 export type WorkflowHumanAnswer = z.infer<typeof WorkflowHumanAnswerSchema>;
 
-/** POST body of a member's decision on a workspace workflow step given to them (services/workflow/team-ops.ts). */
+/** POST body of a member's decision on a workspace workflow step given to them (services/workflow-team/team-ops.ts). */
 export const WorkflowStepConsentSchema = z.object({
   decision: z.enum(['allow', 'decline', 'withdraw']),
   days: z.number().int().min(1).max(3650).optional(),

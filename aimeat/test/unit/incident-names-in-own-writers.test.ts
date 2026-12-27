@@ -30,7 +30,7 @@ import { stopReach } from '../../src/services/agent/stop-all.js';
 import { verifyReceiverRequest, WRONG_KEY_INCIDENT_AT } from '../../src/services/receivers/verify.js';
 import { createReceiverRecord } from '../../src/services/receivers/store.js';
 import { FILES_NODE_BYTES } from '../../src/services/incident/files.js';
-import { renamer } from '../../src/services/incident/person-names.js';
+import { renamer } from '../../src/services/incident-record/person-names.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

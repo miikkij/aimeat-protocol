@@ -2,7 +2,7 @@
  * @file test/unit/datapackage-audience-record.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The audience record of a data package (services/datapackage/audience-record.ts,
+ * @description The audience record of a data package (services/datapackage-record/audience-record.ts,
  *   secaudit2026oct31w2 round 10, W2-14). The boot step keeps every package that existed at the update
  *   open to exactly the readers it had: a package stored before the pointer carried a visibility, a
  *   members package, an earlier version tagged with its audience and an earlier version written before
@@ -19,8 +19,8 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { openPackage } from '../../src/services/datapackage/store.js';
-import { withAudienceTag } from '../../src/services/datapackage/audience.js';
-import { recordDatapackageAudiencesOnce, audienceRecordKey } from '../../src/services/datapackage/audience-record.js';
+import { withAudienceTag } from '../../src/services/datapackage-record/audience.js';
+import { recordDatapackageAudiencesOnce, audienceRecordKey } from '../../src/services/datapackage-record/audience-record.js';
 import { isServiceOwnedKey } from '../../src/utils/reserved-keys.js';
 
 const SQLITE_PATH = `./test/.dpaudience-${process.pid}.db`;

@@ -1,5 +1,5 @@
 {
-  "note": "Storage list methods with nothing to bound what they return, and the calls outside src/storage that read a whole table through one (scripts/check-unbounded-lists.ts). Seeded 2026-10-20 from the QA audit of 2026-10-16 (P7-10). An entry under methods is DEBT, a known unbounded read nobody has judged yet, or the reason the list cannot grow. Answering one means giving the method a limit and a cursor, or replacing DEBT with that reason. wholeTableCalls counts calls with no arguments per file; a count may only fall, and the gate fails until a fallen count is lowered here. The counts of services/account/event-task-keep.ts, services/app/tool-invoke-keep.ts, services/knowledge/link-owner-keep.ts, services/datapackage/audience-record.ts, services/portfolio/read-hold-keep.ts services/agent/clear-removed-agent-grants-once.ts and services/app-space/id-migration.ts are once-only start steps (server-bootstrap/once-only-keep-steps.ts): each reads those tables whole once per node, before the node serves, and never in a request. The count of services/agent/place-agent-scopes.ts (givePlaceDefaultToEveryAgent, decision 8b of 2026-11-05) reads the agent table whole only on a store place: at each start, before the node serves, and in the one request that sets site.purchase_plan, which the store's fleet service makes once per node; off a store place it reads nothing. Re-seeding forgives every entry, so it is a decision to ask about, never maintenance. On 2026-11-04 the gate began to decide a bound from the parameter's TYPE (an options type with a limit, cursor or page field, or a scalar named limit, since, after and the like) instead of from its name, which had counted any parameter called opts, query or filter as a bound (codebase analysis 2026-11-03, item C1). The 27 entries added that day are not new debt: they are lists the old name test could not see, entered as DEBT. The count went from 69 to 96.",
+  "note": "Storage list methods with nothing to bound what they return, and the calls outside src/storage that read a whole table through one (scripts/check-unbounded-lists.ts). Seeded 2026-10-20 from the QA audit of 2026-10-16 (P7-10). An entry under methods is DEBT, a known unbounded read nobody has judged yet, or the reason the list cannot grow. Answering one means giving the method a limit and a cursor, or replacing DEBT with that reason. wholeTableCalls counts calls with no arguments per file; a count may only fall, and the gate fails until a fallen count is lowered here. The counts of services/account/event-task-keep.ts, services/app/tool-invoke-keep.ts, services/knowledge/link-owner-keep.ts, services/datapackage-record/audience-record.ts, services/portfolio/read-hold-keep.ts services/agent/clear-removed-agent-grants-once.ts and services/app-space/id-migration.ts are once-only start steps (server-bootstrap/once-only-keep-steps.ts): each reads those tables whole once per node, before the node serves, and never in a request. The count of services/agent/place-agent-scopes.ts (givePlaceDefaultToEveryAgent, decision 8b of 2026-11-05) reads the agent table whole only on a store place: at each start, before the node serves, and in the one request that sets site.purchase_plan, which the store's fleet service makes once per node; off a store place it reads nothing. Re-seeding forgives every entry, so it is a decision to ask about, never maintenance. On 2026-11-04 the gate began to decide a bound from the parameter's TYPE (an options type with a limit, cursor or page field, or a scalar named limit, since, after and the like) instead of from its name, which had counted any parameter called opts, query or filter as a bound (codebase analysis 2026-11-03, item C1). The 27 entries added that day are not new debt: they are lists the old name test could not see, entered as DEBT. The count went from 69 to 96.",
   "methods": {
     "listAppFormerNames": "BOUNDED IN SQL: AppMoveRepository.listAppFormerNames(appId) reads the names one app had, with LIMIT 100 in both providers; an app moves to another owner a handful of times in its life (services/app/transfer/).",
     "getAllConfigValues": "DEBT: ConfigRepository.getAllConfigValues() reads the whole table, with no limit or cursor",
@@ -39,7 +39,7 @@
     "listDelegations": "DEBT: ConnectionRepository.listDelegations(connectionId) returns every match for its scope, with no limit or cursor",
     "listDeletedMemory": "DEBT: MemoryRepository.listDeletedMemory(ownerGaii) returns every match for its scope, with no limit or cursor",
     "listDependencyEdges": "DEBT: DependencyRepository.listDependencyEdges(filter) returns every match for its scope, with no limit or cursor",
-    "listDirectMessageCopies": "Cannot grow with the data: the copies of ONE message on this node, one per mailbox it was delivered to. A 1:1 message has two at most; a group thread at most one per participant, and a group holds at most 64 (MAX_GROUP_PARTICIPANTS, services/conversation/group.ts). Written 2026-10-26 (cc-jouni-inbox-speed).",
+    "listDirectMessageCopies": "Cannot grow with the data: the copies of ONE message on this node, one per mailbox it was delivered to. A 1:1 message has two at most; a group thread at most one per participant, and a group holds at most 64 (MAX_GROUP_PARTICIPANTS, services/message-group/group.ts). Written 2026-10-26 (cc-jouni-inbox-speed).",
     "listDisputesByProvider": "DEBT: DisputeRepository.listDisputesByProvider(gaii) returns every match for its scope, with no limit or cursor",
     "listDmsByBroadcast": "DEBT: DirectMessageRepository.listDmsByBroadcast(broadcastId, ownerGhii) returns every match for its scope, with no limit or cursor",
     "listExtensionInstances": "DEBT: ExtensionInstanceRepository.listExtensionInstances(extensionName) returns every match for its scope, with no limit or cursor",
@@ -88,7 +88,7 @@
     "listSharingGroups": "DEBT: SharingGroupRepository.listSharingGroups(ownerGaii) returns every match for its scope, with no limit or cursor",
     "listSharingGroupsByMember": "DEBT: SharingGroupRepository.listSharingGroupsByMember(identifier) returns every match for its scope, with no limit or cursor",
     "listSsoConnections": "DEBT: SsoConnectionRepository.listSsoConnections() reads the whole table, with no limit or cursor",
-    "listSsoConnectionsOfOrganism": "Bounded by its argument: the SSO connections bound to ONE organism, each one an identity provider an operator connected and bound by hand (one per organisation, in practice one). It replaced a read of the whole table (services/sso/directory-groups.ts boundConnections). Written 2026-12-05 (cc-jouni-workflow-team).",
+    "listSsoConnectionsOfOrganism": "Bounded by its argument: the SSO connections bound to ONE organism, each one an identity provider an operator connected and bound by hand (one per organisation, in practice one). It replaced a read of the whole table (services/sso-record/directory-groups.ts boundConnections). Written 2026-12-05 (cc-jouni-workflow-team).",
     "listStorageFiles": "DEBT: FileRepository.listStorageFiles(ownerGaii) returns every match for its scope, with no limit or cursor",
     "listStorageFilesForOwners": "DEBT: FileRepository.listStorageFilesForOwners(ownerGaiis) returns every match for its scope, with no limit or cursor",
     "listSubdomainSites": "DEBT: SubdomainSiteRepository.listSubdomainSites() reads the whole table, with no limit or cursor",
@@ -218,13 +218,13 @@
     "src/services/app/tools-key.ts": {
       "listOwners": 1
     },
-    "src/services/app/urls.ts": {
+    "src/services/app-address/urls.ts": {
       "listSubdomainSites": 1
     },
     "src/services/app-space/id-migration.ts": {
       "listAppGrants": 1
     },
-    "src/services/apps-backup-export.ts": {
+    "src/services/apps-backup/export.ts": {
       "listSubdomainSites": 1
     },
     "src/services/catalogue/catalogue-read.ts": {
@@ -237,10 +237,10 @@
     "src/services/classification/default-caps.ts": {
       "listOwners": 1
     },
-    "src/services/compliance/internal/draft.ts": {
+    "src/services/compliance/draft.ts": {
       "listAgents": 1
     },
-    "src/services/compliance/monthly-job.ts": {
+    "src/services/compliance-report/monthly-job.ts": {
       "listOwners": 1
     },
     "src/services/config/at-rest-rows.ts": {
@@ -249,7 +249,7 @@
     "src/services/config/consul-watch.ts": {
       "getAllConfigValues": 1
     },
-    "src/services/config/reload.ts": {
+    "src/services/hooks/settings-reload.ts": {
       "getAllConfigValues": 1
     },
     "src/services/node-admin/cors-overview.ts": {
@@ -258,7 +258,7 @@
     "src/services/morsel/daily-allowance.ts": {
       "listOwners": 1
     },
-    "src/services/datapackage/audience-record.ts": {
+    "src/services/datapackage-record/audience-record.ts": {
       "listOwners": 1,
       "listAgents": 1
     },
@@ -277,7 +277,7 @@
     "src/services/federation/book.ts": {
       "listOwners": 1
     },
-    "src/services/federation/overview.ts": {
+    "src/services/federation-admin/overview.ts": {
       "listAgents": 1
     },
     "src/services/federation/peer-reload.ts": {
@@ -308,7 +308,7 @@
     "src/services/seo/indexnow-site.ts": {
       "listSubdomainSites": 1
     },
-    "src/services/install/set-grants.ts": {
+    "src/services/install-set/set-grants.ts": {
       "listSubdomainSites": 1
     },
     "src/services/knowledge/link-owner-keep.ts": {
@@ -316,7 +316,7 @@
       "listOwners": 1,
       "listAgents": 1
     },
-    "src/services/knowledge/package-copy.ts": {
+    "src/services/knowledge-record/package-copy.ts": {
       "listOwners": 1,
       "listAgents": 1
     },
@@ -418,9 +418,9 @@
   },
   "contentLists": {
     "listAppsWithContent": "Reads the latest version of each app WITH its bytes, by design: the operator's copy scan compares apps' content (routes/apps/catalogue-admin.ts) and the one-time app scope allowance reads each app's code (services/app/scope-allowance.ts). Operator-only and boot-time callers, paged by limit; listApps is the catalogue's door without the bytes.",
-    "listAppVersions": "Reads every version of one app WITH its bytes, by design: the owner's backup export writes each version's content into the archive (services/apps-backup-export.ts). The version list reads listAppVersionSummaries and the import preview listAppVersionSizes (codebase analysis 2026-11-03, item A1)."
+    "listAppVersions": "Reads every version of one app WITH its bytes, by design: the owner's backup export writes each version's content into the archive (services/apps-backup/export.ts). The version list reads listAppVersionSummaries and the import preview listAppVersionSizes (codebase analysis 2026-11-03, item A1)."
   },
   "extensionCodeLists": {
-    "src/services/component/versions.ts": "backfillComponentVersions snapshots each extension's CURRENT code as its first kept version, so it needs every action script. It runs once at each start, before the node serves, and never in a request (security review portion 27, C5)."
+    "src/services/component-address/versions.ts": "backfillComponentVersions snapshots each extension's CURRENT code as its first kept version, so it needs every action script. It runs once at each start, before the node serves, and never in a request (security review portion 27, C5)."
   }
 }

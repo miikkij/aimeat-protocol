@@ -23,7 +23,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { notify } from '../notify.js';
 import { readInvitations, type ToolInvitation } from '../ai-tools-inventory/invite.js';
-import { readTeamRecord, teamDisplayName, TEAM_ORGANISM_TYPES } from './record.js';
+import { readTeamRecord, teamDisplayName, TEAM_ORGANISM_TYPES } from '../team-record/record.js';
 import { readTeamToolAnswers, toolAnswerSummary } from './onboarding.js';
 import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 

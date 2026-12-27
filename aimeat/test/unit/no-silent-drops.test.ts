@@ -19,7 +19,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { validateMemoryWrite, explainStrictClose } from '../../src/services/schema-validator.js';
-import { ignoredCreateFields } from '../../src/services/agent/task-write.js';
+import { ignoredCreateFields } from '../../src/services/task/task-write.js';
 import { ignoredProvisionFields } from '../../src/services/workspace/provision.js';
 
 describe('a task create names the fields it does not take', () => {

@@ -21,7 +21,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { ConnectTunnelManager } from '../../src/services/connect-tunnel.js';
+import { ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { VerifiedToken } from '../../src/auth/jwt.js';

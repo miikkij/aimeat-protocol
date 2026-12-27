@@ -46,7 +46,7 @@ import type { ContentReader } from '../../classification/reader.js';
 import { recordRowAt, isNodeReservedPart } from '../../place/record-key.js';
 import { recordsForReader, riskReaderOfContent } from '../../content/risk-read.js';
 import { heldRecords, keyHasQuery } from '../../content/risk-titles.js';
-import type { ContentRisk } from '../../content/risk-types.js';
+import type { ContentRisk } from '../../content-risk/risk-types.js';
 
 export interface OrganismSearchHit {
   ws: string;

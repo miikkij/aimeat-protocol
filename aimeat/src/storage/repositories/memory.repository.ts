@@ -320,7 +320,7 @@ export interface MemoryRepository {
    * List memory across MANY owner identities in ONE query (ownerGaii IN …) — the owner-scope union in
    * a single round-trip instead of one {@link listMemory} per identity (an owner with ~100 agents was
    * ~65 serial reads). Rows may contain the same key under several identities; the caller
-   * (services/owner/memory.ts) dedups GHII-first. `*Meta` is the value-free variant for ?include=meta.
+   * (services/owner-scope/memory.ts) dedups GHII-first. `*Meta` is the value-free variant for ?include=meta.
    */
   listMemoryForOwners(ownerGaiis: string[], opts?: MemoryListOpts): Promise<MemoryRecord[]>;
   listMemoryMetaForOwners(ownerGaiis: string[], opts?: MemoryListOpts): Promise<MemoryMetaRow[]>;
@@ -408,7 +408,7 @@ export interface MemoryRepository {
   /** Out of the bin, whole. False when nothing of that key is in it — including after the sweeper
    *  has been past, which is the honest answer to "can I have it back". With `visibility`, the record
    *  comes back at that level in the same UPDATE (version + 1, groupId cleared), so it is never
-   *  readable at the level it went in at (services/memory/bin.ts, a closed node's lowering). An
+   *  readable at the level it went in at (services/memory-bin/bin.ts, a closed node's lowering). An
    *  archived record comes back archived; `unarchive` clears that too, for a writer that is about to
    *  store a new value over it. */
   restoreMemory(ownerGaii: string, key: string, visibility?: string, opts?: { unarchive?: boolean }): Promise<boolean>;

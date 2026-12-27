@@ -12,9 +12,9 @@
  */
 import type { AiProvenanceRecordRow } from '../../../storage/interface.js';
 import type { AiGenRuleMark, AiMediaKind, AiProvenanceMethod } from '../../../models/ai-provenance-schemas.js';
-import type { SurfaceContext } from '../disclosure.js';
+import type { SurfaceContext } from '../../ai-provenance/disclosure.js';
 import type { UsageRecord } from '../usage-record.js';
-import type { CostSource } from '../types.js';
+import type { CostSource } from '../../ai-record/types.js';
 
 export interface AiCallOutcome {
   /** The model that actually answered, which is not always the one that was asked for. */
@@ -36,12 +36,12 @@ export interface AiCallOutcome {
    *  type, a method other than fully-generated (`transcribed`), and the surface it lands on. */
   media?: {
     mediaKind?: AiMediaKind; mediaType?: string; method?: AiProvenanceMethod; surface?: SurfaceContext;
-    /** What the generation rules did for this call (services/ai/gen-rules.ts), for the record. */
+    /** What the generation rules did for this call (services/ai-record/gen-rules.ts), for the record. */
     genRules?: AiGenRuleMark[];
   };
-  /** Where `costUsd` came from (services/ai/types.ts). Logged with the settlement. */
+  /** Where `costUsd` came from (services/ai-record/types.ts). Logged with the settlement. */
   costSource?: CostSource;
-  /** What the ledger cites for the price: the catalogue snapshot, `estimate`, … (services/ai/catalog/price.ts). */
+  /** What the ledger cites for the price: the catalogue snapshot, `estimate`, … (services/ai-catalog/price.ts). */
   priceRef?: string;
 }
 

@@ -16,7 +16,7 @@
  *     limit is held to 1-100; aimeat_board_post takes max_cost (security review portion 32,
  *     F-ea477821ed, F-c533ab8e8f, F-b74aa5bba3).
  *   2026-11-21 — aimeat_board_read carries each post's content_risk and leaves a held post's words out.
- *   2026-11-13 — aimeat_board_read calls services/boards/posts-page.ts, the board read, the gate and
+ *   2026-11-13 — aimeat_board_read calls services/boards-read/posts-page.ts, the board read, the gate and
  *     the page GET /v1/boards/:boardId/posts runs (structure programme 2026-11, unit 2b).
  *   2026-11-13 — aimeat_board_post hands ttl_hours to createBoardPost, as the route does (unit 3b).
  *   2026-11-01 — aimeat_board_read asks boardReadRefusal with no reader for the shared anonymous
@@ -41,7 +41,7 @@ import { annotationsFor } from './annotations.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../services/ai/provenance-result.js';
 import { createBoardPost } from '../services/boards/post.js';
-import { boardPostsPage, boardRepliesPage } from '../services/boards/posts-page.js';
+import { boardPostsPage, boardRepliesPage } from '../services/boards-read/posts-page.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -88,7 +88,7 @@ mcp.registerTool(
         }
         // The board read, its gate (boardReadRefusal), the page, the hiding rule (a post flags have
         // hidden is left out for everyone but its author and the board's owner) and the board's
-        // classification are services/boards/posts-page.ts, which GET /v1/boards/:id/posts calls.
+        // classification are services/boards-read/posts-page.ts, which GET /v1/boards/:id/posts calls.
         const read = await boardPostsPage({ storage, config }, who, board_id, { category, cursor, limit });
         if ('missing' in read) return { content: [{ type: 'text' as const, text: `Board not found: ${board_id}` }], isError: true };
         if ('refusal' in read) return { content: [{ type: 'text' as const, text: `${read.refusal.code}: ${read.refusal.message}` }], isError: true };

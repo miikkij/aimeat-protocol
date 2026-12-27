@@ -18,7 +18,7 @@
  *   v1.1.0 — 2026-11-01 — `license` is the licence deed's URL for a licence this node knows (WP10e A3).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D1.4).
  */
-import { bare, type Descriptor } from '../contract.js';
+import { bare, type Descriptor } from '../../datapackage-record/contract.js';
 import { csvUrlOf } from '../catalogue-facts.js';
 import { datasetDescriptionOf } from '../dcat.js';
 import { licenseOf } from '../version-audience.js';

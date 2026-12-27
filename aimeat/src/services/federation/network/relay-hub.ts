@@ -35,10 +35,10 @@ import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
 import { updateRecord } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
-import { takeInboundMessage } from '../../message/inbound-limits.js';
+import { takeInboundMessage } from '../../message-record/inbound-limits.js';
 import { MEMBERSHIP_KIND, readSignedDocument, relationBetween, signDocument, type MembershipCredential, type NetworkRules, type SignedDocument } from './documents.js';
 import { NETWORK_GAII, type HubMember, type HubNetwork } from './store.js';
-import { RELAY_KIND, relayFlagOf } from './internal/relay-envelope.js';
+import { RELAY_KIND, relayFlagOf } from './relay-envelope.js';
 import { holdEnvelope, HOLD_DAYS } from './relay-hold.js';
 
 /** Where a member's node takes a relayed envelope. */

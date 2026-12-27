@@ -24,7 +24,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { FederationPeerRecord, Storage } from '../../storage/interface.js';
 import { LIVENESS_RECOVERABLE } from '../federation.js';
-import { coerceTier, tierCeiling } from './tiers.js';
+import { coerceTier, tierCeiling } from '../federation-record/tiers.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident, securityOwner } from '../security-incident.js';
 import { logger } from '../../utils/logger.js';

@@ -16,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { EXTERNAL_GAII, markExternal } from '../../src/services/account/external.js';
-import { closeEndedExternals } from '../../src/services/account/external-round.js';
+import { closeEndedExternals } from '../../src/services/owner/external-round.js';
 import { EXTERNAL_OPEN_KEY, reportOpenExternalsOnce } from '../../src/services/account/external-open-once.js';
 import { reactivateOwner } from '../../src/services/owner/lifecycle.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';

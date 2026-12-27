@@ -9,7 +9,7 @@
  *   NOTHING COULD READ THIS BEFORE. The federation surface has doors for peers, settlements and
  *   genesis peering, and no tool at all for the operator's own view of it — so an operator asking
  *   their AI "is our federation healthy, does anything need me" got nothing, and the answer was on
- *   a screen. It calls services/federation/overview.ts, the one implementation
+ *   a screen. It calls services/federation-admin/overview.ts, the one implementation
  *   GET /v1/admin/federation/overview calls.
  *
  *   THE PEERS MAP IS PASSED IN, not read from storage. It is the live map the federation routes and
@@ -21,7 +21,7 @@
  *   PUT /v1/federation/peers/:nodeId/relay-claim calls too.
  *
  *   NETWORKS: aimeat_federation_network creates and runs networks of nodes on the hub and joins and
- *   connects them on a member, through services/federation/network/operations.ts, the functions the
+ *   connects them on a member, through services/federation-admin/network-operations.ts, the functions the
  *   routes in routes/federation-peer/network.ts call too.
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, six writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
@@ -29,7 +29,7 @@
  *   2026-12-24 — aimeat_admin_federation_join: tier home_account and end.
  *   2026-12-24 — aimeat_admin_federation_join takes tier home: this AIMEAT joins another as a person's home computer.
  *   2026-12-24 — aimeat_admin_federation_support_set: which server answers support here, and how many
- *     messages still wait for another one (services/federation/support-switch.ts; Jouni, 2026-12-24).
+ *     messages still wait for another one (services/federation-admin/support-switch.ts; Jouni, 2026-12-24).
  *   2026-12-23 — aimeat_admin_federation_request_decide: approve or reject a waiting peering request, through
  *     the service PUT /v1/admin/peering/requests/:id calls (security review portion 47).
  *   2026-12-23 — aimeat_admin_federation_peer_remove takes `close_member_accounts` (security review portion 46).
@@ -71,23 +71,23 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
-import { buildFederationOverview } from '../services/federation/overview.js';
+import { buildFederationOverview } from '../services/federation-admin/overview.js';
 import { setPeerRelayClaim, peerRelayClaimView } from '../services/federation/relay-claim-policy.js';
 import { emitChange } from '../services/event-bus.js';
-import { removePeerAndMemberships } from '../services/federation/peer-remove-networks.js';
+import { removePeerAndMemberships } from '../services/federation-admin/peer-remove-networks.js';
 import { joinAnyTier } from '../services/home-link/join-tier.js';
-import { decidePeeringRequest } from '../services/peer/decide-request.js';
-import { recordFederationJoin, recordPeeringDecision } from '../services/operator/access-audit.js';
+import { decidePeeringRequest } from '../services/federation/decide-request.js';
+import { recordFederationJoin, recordPeeringDecision } from '../services/operator-record/access-audit.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
-import { setSupportUpstream } from '../services/federation/support-switch.js';
+import { setSupportUpstream } from '../services/federation-admin/support-switch.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {
   connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, previewRulesOp, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
-} from '../services/federation/network/operations.js';
+} from '../services/federation-admin/network-operations.js';
 import type { NetworkRole } from '../services/federation/network/documents.js';
 import { anchorStatus, revokeVouch, syncAnchors, trustAnchor, untrustAnchor, vouchForAnchor, vouchForNetwork } from '../services/federation/anchor/operations.js';
-import { heldReceiver } from '../services/federation/network/relay-receive.js';
-import { setHubOwnNodesOp } from '../services/federation/network/own-nodes.js';
+import { heldReceiver } from '../services/federation-intake/relay-receive.js';
+import { setHubOwnNodesOp } from '../services/federation-admin/own-nodes.js';
 import type { OwnNodesRule } from '../services/federation/network/documents.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });

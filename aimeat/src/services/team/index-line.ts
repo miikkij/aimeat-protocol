@@ -24,7 +24,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { listTeamsOf } from './status.js';
-import { oneLine, teamDisplayName } from './record.js';
+import { oneLine, teamDisplayName } from '../team-record/record.js';
 
 /** At most this many teams are named; the rest are in aimeat_team_status. */
 export const TEAM_INDEX_MAX = 12;

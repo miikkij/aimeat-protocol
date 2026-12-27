@@ -4,7 +4,7 @@
  *   on both): the sweep removes a binned record older than the window and nothing else, and a record
  *   past the window cannot be restored even before the sweep has removed it.
  *
- *   WHY THIS SUITE. sweepMemoryBin (services/memory-bin-sweep.ts) is the only caller of
+ *   WHY THIS SUITE. sweepMemoryBin (services/memory-bin/sweep.ts) is the only caller of
  *   purgeDeletedMemory, the one timed call that deletes memory rows across every account, and the
  *   two providers implement it differently (SQLite compares an ISO string, PostgreSQL a TIMESTAMPTZ).
  *   No test called either, so a purge that matched nothing would leave every delete restorable for
@@ -33,7 +33,7 @@
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import type { Storage } from '../src/storage/interface.js';
 import type { AimeatConfig } from '../src/config.js';
-import { sweepMemoryBin } from '../src/services/memory-bin-sweep.js';
+import { sweepMemoryBin } from '../src/services/memory-bin/sweep.js';
 import { serverSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
@@ -138,7 +138,7 @@ await test('The record inside the window is restored whole', async () => {
 // ── A workspace document's comment thread ────────────────────────────────────
 // The thread stays while any copy of the document is live or in the bin, so a restore brings it back
 // with its comments; when the sweep purges the last copy, the thread goes
-// (services/workspace/operations/document-purge.ts, wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
+// (services/place/document-purge.ts, wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
 
 console.log('\nA workspace document\'s comment thread');
 let orgId = '';

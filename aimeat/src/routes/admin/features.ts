@@ -35,7 +35,7 @@
  *   2026-11-10 — The operator's test push uses the same calm words as /v1/push/test, in their language.
  *   v1.7.0 — 2026-11-07 — GET /v1/admin/csm carries each CSM's visibility and version (the operator sees
  *     every CSM whatever its visibility), and DELETE /v1/admin/csm/:name goes through
- *     services/csm-service.ts deleteCsmAs: 409 IN_USE while a module uses the CSM, its kept versions go too.
+ *     services/csm/csm-service.ts deleteCsmAs: 409 IN_USE while a module uses the CSM, its kept versions go too.
  *   v1.6.0 — 2026-11-05 — The group mail goes to verified addresses only: GET /v1/admin/email/status
  *     adds recipients.unverified and recipients.operators_unverified, and POST
  *     /v1/admin/email/send-group answers skipped_unverified (codebase analysis 2026-11-03, decision 14a
@@ -87,7 +87,7 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { validateBody } from '../../models/schemas.js';
 import { ProfileClearBody } from '../../models/write-body-schemas.js';
 import { clearProfileContent, deleteLeftoverProfile, readProfileContent } from '../../services/owner/operator-profile.js';
-import { deleteCsmAs } from '../../services/csm-service.js';
+import { deleteCsmAs } from '../../services/csm/csm-service.js';
 import { callerOf } from '../../middleware/caller.js';
 import { recordVerification } from '../../services/account/verification-history.js';
 
@@ -129,7 +129,7 @@ export function adminFeaturesRouter(
     }));
 
     // The operator trail for an act in another person's identity record: a line on their account feed
-    // and a usage row for the operator (services/operator/access-audit.ts). An act on the operator's
+    // and a usage row for the operator (services/operator-record/access-audit.ts). An act on the operator's
     // own record writes none (secaudit2026oct22, operator-cross-account-writes).
     const trail = operatorTrail(config, storage);
     const identityTrail = (req: Request, ghii: string, action: string, data?: Record<string, string>): Promise<void> =>

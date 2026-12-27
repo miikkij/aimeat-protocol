@@ -26,7 +26,7 @@
  *   v1.1.1 — 2026-12-24 — holdsComplianceWord(), taken out of complianceDocAccess unchanged, so the app
  *     compliance check asks the same question (security review portion 52, F-e0c20c7be6).
  *   v1.1.0 — 2026-11-20 — An app scope named without `.html` is resolved to the stored filename and
- *     written back onto the scope before the lookup (services/app/app-ref.ts).
+ *     written back onto the scope before the lookup (services/app-record/app-ref.ts).
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/compliance-docs-access.ts to src/services/compliance/docs-access.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C1).
  */
@@ -36,8 +36,8 @@ import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, scopeIsCovered } from '.
 import { actsForSomeone, askOperator, type OperatorCaller } from '../operator/principal.js';
 import { agentBarred } from '../place/agent-access.js';
 import { isOrgManager } from '../place/access.js';
-import type { ComplianceScope } from './docs.js';
-import { resolveAppFilename } from '../app/app-ref.js';
+import type { ComplianceScope } from '../compliance-record/docs.js';
+import { resolveAppFilename } from '../app-record/app-ref.js';
 
 export type DocAccess =
   | { ok: true; by: string; operator: boolean; ownerName: string }
@@ -91,7 +91,7 @@ export async function complianceDocAccess(
   // An app: its owner's, or read by the operator.
   const mine = scope.ownerName === ownerName;
   if (!mine && !(operator && mode === 'read')) return NOT_FOUND('app');
-  // `crm` names `crm.html` (services/app/app-ref.ts). The scope is the one every compliance call
+  // `crm` names `crm.html` (services/app-record/app-ref.ts). The scope is the one every compliance call
   // reads after this check, so the stored filename is written back onto it here, once, and the
   // documents are kept under the same app whichever way it was named.
   scope.app = await resolveAppFilename(storage, { ownerName: scope.ownerName }, scope.app);

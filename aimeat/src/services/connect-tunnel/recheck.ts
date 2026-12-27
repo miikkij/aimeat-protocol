@@ -43,7 +43,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { tokenIdOf, type VerifiedToken } from '../../auth/jwt.js';
-import { isStopped } from '../agent/stop-rules.js';
+import { isStopped } from '../agent-record/stop-rules.js';
 import { REGISTRY_RESYNC_MS } from '../process/bus-relay.js';
 import { logger } from '../../utils/logger.js';
 
@@ -74,7 +74,7 @@ export async function recheckHeldIdentities(
 ): Promise<{ detached: number; stopChanged: number }> {
   let detached = 0;
   let stopChanged = 0;
-  // Imported when used, as the manager's attach does (connect-tunnel.ts handleAttach).
+  // Imported when used, as the manager's attach does (connect-tunnel/manager.ts handleAttach).
   const { credentialRevoked } = await import('../../auth/credential-revoked.js');
   for (const conn of held) {
     try {

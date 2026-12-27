@@ -88,7 +88,7 @@ import { sendMail } from './mail-gate.js';
 import { appendMailLog } from './notifications/settings.js';
 import { welcomeEmail } from './email/template-welcome.js';
 import { registrationAttemptEmail } from './email/template-registration-attempt.js';
-import { resolveAppOriginTarget } from './app/origin-target.js';
+import { resolveAppOriginTarget } from './app-address/origin-target.js';
 import { isSameOriginPath } from '../utils/same-origin-path.js';
 import { takeSignInLinkMail } from './email/sign-in-mail-limit.js';
 import { signInHomeOf } from './owner/session.js';

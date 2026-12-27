@@ -52,7 +52,7 @@ import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, StorageFileRecord } from '../storage/interface.js';
 import { verifyPageFrameToken, PageFrameTokenError, type PageFrameClaims } from '../services/page/frame-token.js';
-import { findWorkspaceRecord } from '../services/workspace/write.js';
+import { findWorkspaceRecord } from '../services/place/find-record.js';
 import { listVersionRefs } from '../services/workspace/versions.js';
 import { readShareMetaOf, isDocPublicAt, publicViewerPath, shareIsOpen } from '../services/workspace/share.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../services/ai/provenance-marks.js';

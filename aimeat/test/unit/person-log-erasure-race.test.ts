@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A home log made by a request in flight while the person is erased
- *   (services/identity/person-store.ts homeLogOf, services/owner/erasure.ts step person_log). The
+ *   (services/identity-record/person-store.ts homeLogOf, services/owner/erasure.ts step person_log). The
  *   request read "no log" before the erasure and writes the inception after it; the log must not
  *   outlive the erasure, or the next person under the freed name inherits it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/person-log-erasure-race.test.ts
@@ -19,7 +19,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 }));
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { homeLogOf, storedHomeLog, PERSON_GAII } from '../../src/services/identity/person-store.js';
+import { homeLogOf, storedHomeLog, PERSON_GAII } from '../../src/services/identity-record/person-store.js';
 import { twoProviders, people, holdFirst, eraseDuring, NODE } from './erasure-test-kit.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

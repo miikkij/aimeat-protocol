@@ -46,7 +46,7 @@
  *     the stored name. The contract view moved there as it was (security review portion 17, coherence C4, C6).
  *   2026-11-20 — The app labels (`app_id`, `reason.app_id`, `?app_id`) take the app named without
  *     `.html` and are kept with its file name (services/app/app-ref-inputs.ts).
- *   2026-11-15 — POST /v1/exchange/entitlements asks the team approval gate before it mints (services/team/action-gate.ts, T7).
+ *   2026-11-15 — POST /v1/exchange/entitlements asks the team approval gate before it mints (services/team-record/action-gate.ts, T7).
  *   2026-10-27 — Accepting a proposal on a revoked contract answers 409 CONTRACT_ENDED; a consumer's pause
  *     stands when the provider accepts (secaudit2026oct26, exchange-proposals:accept-reactivates-ended-contract).
  *   v1.10.0 — 2026-10-12 — Accepting an extension action prices it with resolveExtActionPricing, so an
@@ -588,7 +588,7 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
   /**
    * GET /v1/exchange/earnings — the money the caller has EARNED and not yet been paid.
    *
-   * A money-priced call settles through the accrual rail (services/entitlement/money.ts): no per-call
+   * A money-priced call settles through the accrual rail (services/metered/entitlement-money.ts): no per-call
    * PSP charge, no custodial escrow — each metered call books the seller's net (price − rake) as a
    * `pending` payable (commerce/payable-book.ts). Both halves of that were already true and only one
    * of them was readable: a seller could see they had been USED (offering stats, consumer lineage)

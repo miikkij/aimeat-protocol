@@ -40,7 +40,7 @@ export interface FederationPeeringConfig {
   /**
    * A person from a member-tier peer that may carry a sign-in gets a MEMBER ACCOUNT here at their first
    * sign-in through their home node: a local account found by their home GHII, which may join
-   * organisms and own data (services/federation/member-account/account.ts). Off: the sign-in is a one-hour
+   * organisms and own data (services/federation-accounts/account.ts). Off: the sign-in is a one-hour
    * visitor session, as before.
    */
   federationMemberAccounts: boolean;

@@ -15,7 +15,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { stagesToRun } from '../../src/services/content/internal/pipeline.js';
 import { contentAfterStore, flushContentIntake, pendingContentIntake } from '../../src/services/content/intake.js';
-import { DEFAULT_SETTINGS, type ContentSettings } from '../../src/services/content/types.js';
+import { DEFAULT_SETTINGS, type ContentSettings } from '../../src/services/content-record/types.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

@@ -51,6 +51,7 @@
  *   endApprovalsOfPats
  * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/agents/pat-approval-hooks.ts
  * @version-history
+ *   2026-12-27 — PAT_GONE moved to credentials/pat-gone.ts (folder boundaries).
  *   2026-12-25 — A stopped ecosystem app loses its push targets too, through endEcosystemAppCredentials
  *     (security review portion 54, coherence C4).
  *   2026-12-22 — An ended grant takes the app's push devices, an ended outside app the ones it
@@ -66,16 +67,16 @@
  *     claim). What such a session approves records that token, so revoking it ends the agents, app
  *     grants and ecosystem apps an approved agent approved, at any depth (F-376f2cf883).
  *   v1.0.1 — 2026-12-13 — Moved from src/services/ into owner/ (check:services-flat); the owner's agents
- *     are read through loadOwnerAgents (services/db/owner-identity.ts; check:owner-agent-reads).
+ *     are read through loadOwnerAgents (services/owner-scope/owner-identity.ts; check:owner-agent-reads).
  *   v1.0.0 — 2026-12-13 — Initial. Before, an agent, an app grant or an ecosystem app a Full token's
  *     session approved kept working after the person revoked that token (security review M3).
  */
 import type { Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
-import { endAppGrant } from '../app/grant-end.js';
+import { endAppGrant } from '../app-access/grant-end.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { credentialKind } from '../caller-facts.js';
 import { endAgentCredentials, endEcosystemAppCredentials } from '../agent/credential-cut.js';
 
@@ -86,9 +87,6 @@ import { endAgentCredentials, endEcosystemAppCredentials } from '../agent/creden
  * access-token.ts.
  */
 export interface PatApprovalHooks { closeConnections?: (principal: string) => void }
-
-/** The refusal when the access token an approving session runs on is revoked or expired. */
-export const PAT_GONE = 'The access token this session runs on is revoked or expired';
 
 /** Close `principal`'s live connections through the hook, best effort: the credential already ended. */
 function closeConnections(hooks: PatApprovalHooks, principal: string): void {

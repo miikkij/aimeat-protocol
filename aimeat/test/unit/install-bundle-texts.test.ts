@@ -2,7 +2,7 @@
  * @file test/unit/install-bundle-texts.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The `texts` block of an install bundle (services/install/set-texts.ts): what it may
+ * @description The `texts` block of an install bundle (services/install-set/set-texts.ts): what it may
  *   name, what is refused and with which sentence, and the bundle it gives in each language. The
  *   seeded package business-starter: Finnish and Spanish have every text a person reads, only texts
  *   differ between the languages, and each row fits its own schema.
@@ -12,9 +12,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { bundleOfComponents, parseInstallBundle, type InstallBundle } from '../../src/services/install/set-spec.js';
-import { bundleForOwner, bundleInLanguage, MAX_TEXTS_BYTES } from '../../src/services/install/set-texts.js';
-import { placesOfComponents } from '../../src/services/install/set-examples.js';
+import { bundleOfComponents, parseInstallBundle, type InstallBundle } from '../../src/services/install-set/set-spec.js';
+import { bundleForOwner, bundleInLanguage, MAX_TEXTS_BYTES } from '../../src/services/install-set/set-texts.js';
+import { placesOfComponents } from '../../src/services/install-set/set-examples.js';
 import { businessStarterPackage } from '../../src/data/business-starter-package.js';
 import type { Storage } from '../../src/storage/interface.js';
 

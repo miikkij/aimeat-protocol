@@ -39,7 +39,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { offerEnrolment, enrolCandidateOf } from '../../services/agent/enrolment-offer.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { approvingPat, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { approvingPat } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 
 export function registerAgentAttachRoute(router: Router, config: AimeatConfig, storage: Storage): void {
   router.post('/v1/agents/v2/agents/:name/attach', requireAuth(), requireOwnerPrincipal(), async (req, res) => {

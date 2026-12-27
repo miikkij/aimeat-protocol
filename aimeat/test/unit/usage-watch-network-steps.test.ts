@@ -16,7 +16,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { decideStep, sweepSteps, takeStep } from '../../src/services/usage-watch/steps.js';
-import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch/steps-store.js';
+import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch-record/steps-store.js';
 import { configureUsageWatch } from '../../src/services/usage-watch/watch.js';
 
 const NODE = 'uwd-node';

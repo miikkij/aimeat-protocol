@@ -26,7 +26,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 const daysTo = (iso: string | null | undefined): number => Math.round((Date.parse(iso ?? '') - Date.now()) / DAY);
 const { runSubscriptionRenewals } = await import('../../src/commerce/subscriptions.js');
 const { membershipExt } = await import('../../src/commerce/membership-sale.js');
-const { updateMemberRow } = await import('../../src/services/app/members.js');
+const { updateMemberRow } = await import('../../src/services/app-members/members.js');
 
 describe('a payment for a member and the renewal of the membership', () => {
   it.each([['the renewal first, then the payment (control)', false], ['the renewal while the payment is being written', true]])('%s: both add their period', async (_what, crossing) => {

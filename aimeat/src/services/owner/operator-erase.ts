@@ -36,8 +36,8 @@ import { eraseOwner } from './erasure.js';
 import { LastOperatorError } from '../operators.js';
 import { LegalRecordsConsentRequired } from '../app/transfer/erasure-apps.js';
 import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
-import { recordOperatorAction } from '../operator/access-audit.js';
-import { announceOperatorServices } from '../operator-services/events.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
+import { announceOperatorServices } from '../operator-services-record/events.js';
 import { withoutAccounts } from '../connections/end-at-provider.js';
 
 export type OperatorEraseResult =

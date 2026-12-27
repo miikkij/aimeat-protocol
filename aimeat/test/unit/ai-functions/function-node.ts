@@ -12,8 +12,8 @@
  */
 import { SqliteStorage } from '../../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../../src/config.js';
-import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions/store.js';
-import { checkDefinition, functionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
+import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions-record/store.js';
+import { checkDefinition, functionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions-record/definition.js';
 import { FunctionRunError } from '../../../src/services/ai-functions/run.js';
 import { WorkflowEngine } from '../../../src/services/workflow/engine.js';
 import { saveWorkflow } from '../../../src/services/workflow/store.js';

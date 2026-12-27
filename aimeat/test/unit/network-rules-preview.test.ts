@@ -27,8 +27,8 @@ import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { getHubNetwork, issueCredential, publishRoles } from '../../src/services/federation/network/store.js';
-import { createNetworkOp, previewRulesOp, publishRolesOp, publishRulesOp, type NetworkDeps } from '../../src/services/federation/network/operations.js';
-import { writeRoleRows } from '../../src/services/federation/network/internal/roles-organism.js';
+import { createNetworkOp, previewRulesOp, publishRolesOp, publishRulesOp, type NetworkDeps } from '../../src/services/federation-admin/network-operations.js';
+import { writeRoleRows } from '../../src/services/federation-admin/internal/roles-organism.js';
 import { defaultRoles, type NetworkRole } from '../../src/services/federation/network/documents.js';
 import { PUBLISH_WITHOUT_DIGEST_REMOVED_IN } from '../../src/config/federation.js';
 

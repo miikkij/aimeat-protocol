@@ -19,8 +19,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { MemoryRecord } from '../../src/storage/interface.js';
 import type { AiProvenance } from '../../src/models/ai-provenance-schemas.js';
 import { aiTransparencyRouter } from '../../src/routes/ai-transparency.js';
-import { buildAiTransparencyReport, listUnlabelledPublic } from '../../src/services/ai/transparency-report.js';
-import { sweepUndisclosedPublicContent } from '../../src/services/ai/disclosure-sweep.js';
+import { buildAiTransparencyReport, listUnlabelledPublic } from '../../src/services/transparency/transparency-report.js';
+import { sweepUndisclosedPublicContent } from '../../src/services/transparency/disclosure-sweep.js';
 import { provenanceUnitNode, ghiiOf, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';
 
 let node: ProvenanceUnitNode;

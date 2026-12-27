@@ -49,19 +49,19 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { removeAgent } from '../agents/remove-agent.js';
 import { changeScopeList } from '../scope/list-swap.js';
-import { recordOperatorNodeAct } from '../operator/access-audit.js';
+import { recordOperatorNodeAct } from '../operator-record/access-audit.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { emitToolListChanged } from '../resource-events.js';
 import { nodeContext } from '../node/context.js';
 import { endAgentCredentials } from '../agent/credential-cut.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from './entries.js';
-import { ledgerIds, readLedger, markEnded, markRemoved, setGiven, RESERVATION_TTL_MS, type LedgerLine } from './ledger.js';
-import { matchesProof } from './proof.js';
+import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from '../operator-services-record/entries.js';
+import { ledgerIds, readLedger, markEnded, markRemoved, setGiven, RESERVATION_TTL_MS, type LedgerLine } from '../operator-services-record/ledger.js';
+import { matchesProof } from '../operator-services-record/proof.js';
 import { restoreRequiredControls } from './required-restore.js';
 import { tellTermsNow } from './notice.js';
-import { announceOperatorServices } from './events.js';
+import { announceOperatorServices } from '../operator-services-record/events.js';
 
 /** The settings whose change runs the sweep. */
 export const SWEEP_PATHS: readonly string[] = ['agents.operator_services', 'scopes.max_agent_scopes'];

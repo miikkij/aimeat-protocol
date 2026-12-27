@@ -60,7 +60,7 @@
  *   2026-11-08 — The `mcpSessionsClose` channel: an agent deleted, rekeyed or approved again closes its
  *     open MCP sessions on the node's other processes too (secaudit2026nov08b round 15b).
  *   2026-11-09 — extensionDomain: an installed extension's own live domain, `ext:<installer>/<name>`,
- *     which its ctx.changed() sends to named owners (services/extension-live/changed.ts).
+ *     which its ctx.changed() sends to named owners (services/extension/live-changed.ts).
  *   2026-12-08 — appSpaceDomain and emitAppSpaceChange: a row space of an app's own space changed,
  *     told only to the streams that read it (ChangeEvent.appSpace, services/app-space/live.ts).
  *   2026-12-09 — appSpacePartDomain and emitAppSpacePartChange: a key or a file of an app's own space
@@ -76,7 +76,7 @@
  *     an erasure does (F-bca2930d95).
  */
 import { EventEmitter } from 'node:events';
-import { workspaceDocOfKey } from './content/shared-profile-key.js';
+import { workspaceDocOfKey } from './place/shared-profile-key.js';
 
 const bus = new EventEmitter();
 bus.setMaxListeners(0); // unlimited — each SSE client adds a listener
@@ -217,7 +217,7 @@ export const EXTENSION_DOMAIN_PREFIX = 'ext:';
 
 /**
  * The live domain of one installed extension's data: what a page subscribes to with AIMEAT.live, and
- * what the extension's `ctx.changed()` sends to named owners (services/extension-live/changed.ts).
+ * what the extension's `ctx.changed()` sends to named owners (services/extension/live-changed.ts).
  */
 export function extensionDomain(installer: string, name: string): string {
   return `${EXTENSION_DOMAIN_PREFIX}${installer}/${name}`;
@@ -265,7 +265,7 @@ export function emitAppSpaceChange(appId: string, space: string, side: 'live' | 
 /**
  * The live domain of one key or one file of an app's own space: `appspace:<appId>/keys:<key>` or
  * `appspace:<appId>/files:<path>` (`<appId>~draft` on the draft side). A row space's name holds no
- * `:` (data-map/app-space-rows.ts), so a part's domain never equals a row space's.
+ * `:` (data-map-record/app-space-rows.ts), so a part's domain never equals a row space's.
  */
 export function appSpacePartDomain(appId: string, side: 'live' | 'draft', kind: 'keys' | 'files', path: string): string {
   return `${APP_SPACE_DOMAIN_PREFIX}${appId}${side === 'draft' ? '~draft' : ''}/${kind}:${path}`;
@@ -425,7 +425,7 @@ export function offTaskMoved(handler: (evt: TaskMovedEvent) => void): void {
 // summary, link) pushed to every connected public SSE client — unlike the coarse
 // `change` channel (a marker the UI uses only to trigger a re-fetch). This is a
 // broadcast (no `target`, unlike `delivery`): every public viewer sees the same
-// public events. Producers call `recordPublicActivity` (services/public-activity.ts)
+// public events. Producers call `recordPublicActivity` (services/activity/public-activity.ts)
 // which persists the event, then emits here.
 
 export interface PublicActivityEvent {
@@ -539,7 +539,7 @@ export function offRowsAppendedEvent(handler: (evt: RowsAppendedEvent) => void):
 // draft is seen by the owner and the people holding a development right (Jouni, 2026-10-18).
 
 export interface AppChangeEvent {
-  /** `owner/filename` with the bare owner name (services/app/record-keys.ts canonicalAppId form). */
+  /** `owner/filename` with the bare owner name (services/app-record/record-keys.ts canonicalAppId form). */
   appId: string;
   /** `version`: a new version is live. `draft`: the draft slot was written, discarded or promoted. */
   kind: 'version' | 'draft';

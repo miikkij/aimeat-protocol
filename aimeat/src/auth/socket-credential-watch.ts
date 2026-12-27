@@ -14,7 +14,7 @@
  *   The MCP notification streams of both eras use this timer through mcp/listen-credential-watch.ts.
  *
  *   EXPIRY. A socket is not closed when its token passes its own `exp`: a connector holds a long-lived
- *   agent token (services/connect-tunnel.ts), and the question asked here is whether the node still
+ *   agent token (services/connect-tunnel/manager.ts), and the question asked here is whether the node still
  *   honours the credential. The event stream and the MCP notification streams do end at expiry
  *   (./stream-credential.ts streamCredentialEnd), because their client reopens with a current token.
  *

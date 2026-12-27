@@ -40,8 +40,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
-import { toolsReadableByAccount } from '../app/tools-readable.js';
-import { loadPublicToolManifest } from '../app-tools/manifest-read.js';
+import { toolsReadableByAccount } from '../app-record/tools-readable.js';
+import { loadPublicToolManifest } from '../app-tools-record/manifest-read.js';
 import { logger } from '../../utils/logger.js';
 
 /** One field a skill writes in a call that the bound app's tool does not accept. */
@@ -142,12 +142,12 @@ export async function skillToolFieldIssues(
   if (!m) return [];
   const [, owner, filename] = m;
   // The manifest the tools are called against: the public one aimeat_app_tool_invoke reads
-  // (services/app-tools/manifest-read.ts), so the check holds the skill to what a caller meets.
+  // (services/app-tools-record/manifest-read.ts), so the check holds the skill to what a caller meets.
   let tools: Array<{ name?: unknown; inputSchema?: Record<string, unknown> }> = [];
   try {
     const manifest = await loadPublicToolManifest(storage, config, owner, filename, reader);
     // An issue names the fields a tool accepts, so it is written only about the tools the publisher may
-    // read the description of (services/app/tools-readable.ts).
+    // read the description of (services/app-record/tools-readable.ts).
     if (manifest.state === 'ok') {
       tools = await toolsReadableByAccount(storage, config, { ownerName: owner, filename }, manifest.tools as typeof tools, reader && localAccountOf(reader));
     }

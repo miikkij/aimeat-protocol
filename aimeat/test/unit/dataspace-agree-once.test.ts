@@ -37,7 +37,7 @@ import { readContractForCall } from '../../src/services/metered/entitlements.js'
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
-import { negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { createNegotiation, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { providerAgree } from '../../src/services/dataspace/negotiation.js';
 import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';

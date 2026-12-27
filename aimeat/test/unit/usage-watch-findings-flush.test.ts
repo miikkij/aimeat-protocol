@@ -19,7 +19,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import {
   flushFindings, getFinding, listFindings, queueFinding, resetFindingsStoreForTest, startFindingsFlush, stopFindingsFlush, storeStatus,
 } from '../../src/services/usage-watch/findings-store.js';
-import type { WatchFinding } from '../../src/services/usage-watch/types.js';
+import type { WatchFinding } from '../../src/services/usage-watch-record/types.js';
 
 const NODE = 'node-flush';
 const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');

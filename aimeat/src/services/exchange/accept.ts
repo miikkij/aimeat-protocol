@@ -8,7 +8,7 @@
  *   the provider's source (the offering, or the extension action), so a consumer can neither undercut the
  *   provider nor be charged terms they did not accept. The consumer is always the caller.
  *
- *   A raw extension action is found by the namespace rule (services/component/address.ts): a bare name
+ *   A raw extension action is found by the namespace rule (services/component-address/address.ts): a bare name
  *   finds the bare record, then the caller's own `<caller>/<name>`, then the one account holding the
  *   name, and the contract is keyed by the stored name, the name a settled call carries. The route
  *   read the exact key only, so since the owner namespaces (2026-10-25) a short name answered 404 on
@@ -47,8 +47,8 @@ import { paidLeft, type GivenUp } from '../metered/meter.js';
 import {
   resolveExtActionPricing, resolveOfferingPricing, getOffering, budgetFloorText, presentContractTerms,
 } from './market.js';
-import { teamAgentGate } from '../team/action-gate.js';
-import { findExtension } from '../component/address.js';
+import { teamAgentGate } from '../team-record/action-gate.js';
+import { findExtension } from '../component-address/address.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -234,7 +234,7 @@ export async function signContract({ storage, config }: Deps, s: Signing): Promi
   // An agent with no daily purchase limit holds no contract that costs money (services/metered/agent-contract-limit.ts).
   const noLimit = await agentAcceptRefusal({ storage, config }, { consumerGaii, unit: terms.unit, currency: terms.currency, charge });
   if (noLimit) return { ok: false, ...noLimit };
-  // A paying contract made by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7).
+  // A paying contract made by an agent that works for a team waits for a lead (services/team-record/action-gate.ts, T7).
   // The price is part of what the lead approves: an approval at one price is not one at another.
   const teamHeld = await teamAgentGate({ storage, config }, consumerGaii, 'pay',
     costsMoney ? { ...s.team.parts, price: charge, currency: terms.currency ?? 'EUR' } : s.team.parts,

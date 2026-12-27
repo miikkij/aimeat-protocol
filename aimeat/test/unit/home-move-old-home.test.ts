@@ -17,8 +17,8 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const hub = vi.hoisted(() => ({ fn: null as null | ((...a: unknown[]) => Promise<unknown>) }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 
@@ -27,8 +27,8 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { cancelMoveOut, confirmMoveOut, filesOfMove, moveDone, moveRound, receiveMoveRequest, recordsPage } from '../../src/services/identity/move-home.js';
 import { confirmArrived, moveStatus, startMoveIn } from '../../src/services/identity/move-new.js';
-import { getMoveOut } from '../../src/services/identity/move-store.js';
-import { forgetHomeLog } from '../../src/services/identity/person-store.js';
+import { getMoveOut } from '../../src/services/identity-record/move-store.js';
+import { forgetHomeLog } from '../../src/services/identity-record/person-store.js';
 
 const M = 'aimeat-stays-third';
 let w: MoveWorld;

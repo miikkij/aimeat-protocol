@@ -29,10 +29,10 @@ import { emitChange } from '../event-bus.js';
 import { disputedAmount, takeBackFromProvider } from '../morsel/morsel.js';
 import { resolveAcross, tellDisputeAcross } from '../federation/work/dispute.js';
 import { finishAskedRefund, takeOwedRefund } from '../federation/work/dispute-refund.js';
-import { ACTIVE_DISPUTE, DISPUTED_WORK, appendAuditEntry, resolveDisputeOnce } from './audit.js';
-import { listAcross } from './across-records.js';
-import { escalateDispute } from './statements.js';
-import { tellOperators, tellProvider } from './notices.js';
+import { ACTIVE_DISPUTE, DISPUTED_WORK, appendAuditEntry, resolveDisputeOnce } from '../disputes-record/audit.js';
+import { listAcross } from '../disputes-record/across-records.js';
+import { escalateDispute } from '../disputes-record/statements.js';
+import { tellOperators, tellProvider } from '../disputes-record/notices.js';
 
 const DAY = 24 * 3_600_000;
 const ESCALATE_AFTER = 7 * DAY;

@@ -18,7 +18,7 @@ import type { Storage } from '../../storage/interface.js';
 import { verifyJWT } from '../../auth/jwt.js';
 import { credentialRevoked } from '../../auth/credential-revoked.js';
 import { isForeignPrincipal, isOwnerInPerson } from '../../utils/gaii.js';
-import { resolveAppOriginTarget } from './origin-target.js';
+import { resolveAppOriginTarget } from '../app-address/origin-target.js';
 
 /** What the bridge sends: the address that frames it, and the token the app there holds. */
 export interface ForApp { origin?: unknown; token?: unknown }

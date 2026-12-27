@@ -17,7 +17,7 @@
  *   GHII, because that is what makes "how many different people" answerable. This file reads those
  *   rows and hands out a number. An author learns that four signed-in people opened the app and
  *   never which four: visiting somebody's app is not consent to be named to them. After thirteen
- *   months even the node forgets which four (services/usage/visit-retention.ts), and the day keeps
+ *   months even the node forgets which four (services/app/visit-retention.ts), and the day keeps
  *   its counts.
  *
  *   THE STREAM ID IS A CONVENTION OWNED IN ONE PLACE. `pageStreamId(filename)` decides it, the serve
@@ -177,7 +177,7 @@ export async function readAppVisitors(storage: Storage, args: {
 
   const byDay = new Map<string, { signed_in: number; anonymous: number }>();
   const people = new Set<string>();
-  // A day older than thirteen months names nobody (services/usage/visit-retention.ts): its signed-in
+  // A day older than thirteen months names nobody (services/app/visit-retention.ts): its signed-in
   // opens sit on one row whose actorsSeen says how many people were folded into it. Those are added
   // day by day, because after the fold nobody can tell whether two days saw the same person.
   let foldedPeople = 0;

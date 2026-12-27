@@ -67,7 +67,7 @@
  *   2026-12-03 — One organism per key: a set whose organism key an earlier set already made joins that
  *     organism and adds only its own workspaces, when the installer is its creator or admin (decision 10
  *     of the app catalogue plan; wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B8).
- *   2026-11-20 — An app component's file name comes from htmlFilenameOf (services/app/app-ref.ts): an id
+ *   2026-11-20 — An app component's file name comes from htmlFilenameOf (services/app-record/app-ref.ts): an id
  *     that already ends in `.html` no longer becomes `x.html.html`.
  *   2026-11-15 — linkRepository refuses a repository public_key that is not an Ed25519 public key, or
  *     is a small-order one, with 400 INVALID_PEER_KEY before the card read; a repository already
@@ -129,13 +129,13 @@ import { featureOff } from '../feature-switch/switch.js';
 import type { Storage, PackageRecord, PackageComponent, InstalledComponent, PackageInstanceRecord } from '../../storage/interface.js';
 import type { Scheduler } from '../scheduler.js';
 import type { PeerInfo } from '../federation.js';
-import { parseInstallSet, parseGroupConfig, bundleOfComponents, type InstallSet, type InstallBundle, type BundlePackage } from './set-spec.js';
-import { bundleForOwner } from './set-texts.js';
-import { registerSkillComponent } from '../packages/install/package-skill-component.js';
+import { parseInstallSet, parseGroupConfig, bundleOfComponents, type InstallSet, type InstallBundle, type BundlePackage } from '../install-set/set-spec.js';
+import { bundleForOwner } from '../install-set/set-texts.js';
+import { registerSkillComponent } from '../component/package-skill-component.js';
 import { checkOwner, ensureOwner, joinMember, ownerToWelcome, welcomeCreated, type MemberOutcome, type CreatedOrganisms } from './internal/set-people.js';
 import { installPackage, type PackageInstallCaller, type PackageInstallPreview } from '../packages/install/package-install.js';
 import { pullPackage } from '../packages/peer/package-pull.js';
-import { RECORD_SPEC, appliedRecordKey, ownerRecordPrefix } from './set-record-key.js';
+import { RECORD_SPEC, appliedRecordKey, ownerRecordPrefix } from '../install-set/set-record-key.js';
 import { getPackageFor } from '../packages/compose/package-read.js';
 import { planPackageConfig, missingConfigMessage, splitBundleHostDefaults, openHostOffers, hostOfferProblem } from '../packages/compose/package-config.js';
 import { ownCopyGroupId, isCopyFrom } from '../packages/peer/package-own-copy.js';
@@ -145,20 +145,20 @@ import { createOrganismRecord } from '../organism/lifecycle.js';
 import { provisionWorkspace, checkWorkspaceManifest, type ProvisionWorkspaceInput } from '../workspace/provision.js';
 import { deployAppAgent } from '../app/agent-deploy.js';
 import { readProposal, settleProposal } from '../agent/proposals.js';
-import { deriveTierFlags } from '../federation/tiers.js';
-import { selfNodeIdMessage } from '../federation/peer-gate.js';
+import { deriveTierFlags } from '../federation-record/tiers.js';
+import { selfNodeIdMessage } from '../federation-record/peer-gate.js';
 import { proveNodeCard } from '../packages/peer/package-peer-register.js';
 import { recordPeerOrigin } from '../peer/origin.js';
 import { ed25519PublicKeyProblem } from '../../auth/keypair.js';
-import { NS_INSTALL_SETS, rememberStartupRecord } from './set-trust.js';
+import { NS_INSTALL_SETS, rememberStartupRecord } from '../install-set/set-trust.js';
 import { claimRun, finishRun, releaseRun, type RunClaim } from './internal/set-run.js';
 import { writeAppWorkspaceLinks, type AppWorkspaceLink } from '../app/workspaces.js';
-import { grantInstalledApps, landingPath, type AppGrantStep } from './set-grants.js';
-import { recordOperatorAction } from '../operator/access-audit.js';
+import { grantInstalledApps, landingPath, type AppGrantStep } from '../install-set/set-grants.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { accountsNow } from '../account/late-write.js';
-import { htmlFilenameOf } from '../app/app-ref.js';
-import { exampleRowProblems, writeExampleRows, rowHash, type ExampleRows } from './set-examples.js';
+import { htmlFilenameOf } from '../app-record/app-ref.js';
+import { exampleRowProblems, writeExampleRows, rowHash, type ExampleRows } from '../install-set/set-examples.js';
 import { shareSetSkills, skillsForMembers, type SkillShareStep, type SkillForMembers } from './internal/set-skills.js';
 
 // The namespace lives with the trust check (install-set-trust.ts), which package-pull.ts reads

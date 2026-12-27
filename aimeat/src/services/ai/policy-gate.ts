@@ -27,16 +27,16 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { AiAdapterType, AiCapability } from './types.js';
-import { AiCompletionError } from './errors.js';
+import type { AiAdapterType, AiCapability } from '../ai-record/types.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import {
   effectivePolicy, isAllowed, blockingLayer, firstAllowed, parseModelRef, refOf,
   type CallerClass, type PolicyDecision, type RecommendedModels,
 } from './policy.js';
 import { readOwnerAiPolicy, appModelsOf, recommendedModelsOf } from './policy-store.js';
 import { allowedModelsOf } from './node-model-rules.js';
-import { catalogModel } from './catalog/store.js';
-import { servesCapability } from './catalog/price.js';
+import { catalogModel } from '../ai-catalog/store.js';
+import { servesCapability } from '../ai-catalog/price.js';
 
 export interface PolicyCallContext {
   capability: AiCapability;

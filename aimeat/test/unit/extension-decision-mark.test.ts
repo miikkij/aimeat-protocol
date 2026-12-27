@@ -1,13 +1,13 @@
 /**
  * @file test/unit/extension-decision-mark.test.ts
- * @description The `decision: person` mark on an extension action (src/services/extension/decision-mark.ts):
+ * @description The `decision: person` mark on an extension action (src/services/extension-record/decision-mark.ts):
  *   the manifest check, which callers wait for the person, and the manifest builder keeping the mark
  *   (incident mwqdmtk8). The routes are proven by test/e2e-ext-person-decision.ts.
  * @version-history
  *   v1.0.0 — 2026-11-21 — Initial (incident mwqdmtk8).
  */
 import { describe, it, expect } from 'vitest';
-import { actionDecisionRefusal, isPersonDecision, waitsForPerson } from '../../src/services/extension/decision-mark.js';
+import { actionDecisionRefusal, isPersonDecision, waitsForPerson } from '../../src/services/extension-record/decision-mark.js';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import type { AimeatConfig } from '../../src/config.js';
 

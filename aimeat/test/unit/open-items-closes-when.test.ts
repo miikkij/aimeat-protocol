@@ -19,7 +19,7 @@
  *     with no card is not a working agent, and the third case here is what says so.
  */
 import { describe, it, expect } from 'vitest';
-import { evaluateCloses, CLOSES_CHECKS } from '../../src/services/goals/open-items.js';
+import { evaluateCloses, CLOSES_CHECKS } from '../../src/services/open-items/open-items.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

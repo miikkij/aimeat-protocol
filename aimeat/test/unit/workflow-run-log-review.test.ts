@@ -26,7 +26,7 @@ import type { WorkflowDef, WorkflowRun } from '../../src/models/workflow-schemas
 import { appendRunLog } from '../../src/services/workflow/internal/run-log.js';
 import { verifyChain } from '../../src/services/workflow/internal/run-log-chain.js';
 import { readRunLog } from '../../src/services/workflow/run-log-export.js';
-import { saveRun, readRun, runKey, keepLogOnly } from '../../src/services/workflow/run-store.js';
+import { saveRun, readRun, runKey, keepLogOnly } from '../../src/services/workflow-authority/run-store.js';
 import { sweepExpiredLogs } from '../../src/services/workflow/run-retention.js';
 import { agentStepReport } from '../../src/services/workflow/internal/agent-step-report.js';
 import * as meta from '../../src/services/workspace/meta.js';

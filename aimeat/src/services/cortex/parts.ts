@@ -47,9 +47,9 @@ import type { Storage, CortexExtensionRecord, MemoryRecord } from '../../storage
 import { localAccountName } from '../../utils/gaii.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { logger } from '../../utils/logger.js';
-import { idStemOf } from '../component/address.js';
+import { idStemOf } from '../component-address/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
-import { accountPrincipals } from '../db/owner-identity.js';
+import { accountPrincipals } from '../owner-scope/owner-identity.js';
 import { emitChange } from '../event-bus.js';
 import { CAS_ATTEMPTS, casPause } from '../record-cas.js';
 

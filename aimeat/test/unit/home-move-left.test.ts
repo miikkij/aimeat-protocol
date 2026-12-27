@@ -18,8 +18,8 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const hub = vi.hoisted(() => ({ fn: null as null | ((...a: unknown[]) => Promise<unknown>) }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 
@@ -29,15 +29,15 @@ import { callerFromAuth } from '../../src/services/caller-context.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
 import { approveHomeAccount, homeAccountFor } from '../../src/services/home-link/account-access.js';
-import { accountRequestText, encodeAccountRequest } from '../../src/services/home-link/account-contract.js';
-import { homeComputers } from '../../src/services/home-link/store.js';
+import { accountRequestText, encodeAccountRequest } from '../../src/services/home-link-record/account-contract.js';
+import { homeComputers } from '../../src/services/home-link-record/store.js';
 import { homeUrlOf } from '../../src/utils/home-route.js';
 import { confirmMoveOut } from '../../src/services/identity/move-home.js';
 import { confirmArrived, moveStatus, startMoveIn } from '../../src/services/identity/move-new.js';
 import { moveWithKey } from '../../src/services/identity/move-key.js';
-import { receivePersonMoved } from '../../src/services/identity/moved-notice.js';
-import { createMoveKey, storedHomeLog } from '../../src/services/identity/person-store.js';
-import { getMoveIn, getMoveOut } from '../../src/services/identity/move-store.js';
+import { receivePersonMoved } from '../../src/services/federation-accounts/moved-notice.js';
+import { createMoveKey, storedHomeLog } from '../../src/services/identity-record/person-store.js';
+import { getMoveIn, getMoveOut } from '../../src/services/identity-record/move-store.js';
 import { deactivateOwner, reactivateOwner } from '../../src/services/owner/lifecycle.js';
 
 let w: MoveWorld;

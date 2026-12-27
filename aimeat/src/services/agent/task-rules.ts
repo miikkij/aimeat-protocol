@@ -92,7 +92,7 @@
 import type { AgentTaskRecord, AgentRecord, AgentTaskTodo } from '../../storage/interface.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isValidGAII, isSameOwner } from '../../utils/gaii.js';
-import { isStopped } from './stop-rules.js';
+import { isStopped } from '../agent-record/stop-rules.js';
 
 /** Starts on its own, or waits for the owner's OK. */
 export type TaskStartPolicy = 'automatic' | 'confirm';
@@ -334,7 +334,7 @@ export function startedOnItsOwn(events: ReadonlyArray<{ type: string; details?: 
  * The delivery id of one "this task is runnable now" push.
  *
  * NOT THE TASK ID. The connector tunnel remembers every delivery id the agent acknowledged and skips
- * a later delivery with the same id (services/connect-tunnel.ts, onDelivery). The create push used
+ * a later delivery with the same id (services/connect-tunnel/manager.ts, onDelivery). The create push used
  * the task id, so the Start push that followed it carried an id the agent had already acknowledged
  * and was dropped: the agent woke on its runtime's own re-list about 90 s later. The connector reads
  * the task id from the payload, never from the frame id, so a per-transition id changes nothing else.
@@ -345,7 +345,7 @@ export function taskWakeId(taskId: string, status: string, at: string): string {
 
 /**
  * The classic task's status machine: from which statuses each move may start. One table, read by
- * every writer and by the conditional write that makes the move (services/task/move.ts), which
+ * every writer and by the conditional write that makes the move (services/agent-tasks/move.ts), which
  * writes only while the task is still in the status its writer read. Until 2026-12-16 each writer
  * kept its own literal list in five files and wrote over whatever the task had become meanwhile
  * (security review portion 19, C3 and remark 5).

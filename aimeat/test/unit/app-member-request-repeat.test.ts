@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { requestMembership } from '../../src/services/app/roster-ops.js';
-import { getRequest } from '../../src/services/app/members.js';
+import { getRequest } from '../../src/services/app-members/members.js';
 
 const stores: SqliteStorage[] = [];
 afterEach(() => { for (const s of stores.splice(0)) s.close(); });

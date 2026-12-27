@@ -31,7 +31,7 @@ import { createCompany } from '../../src/services/company/company-service.js';
 import { companyFactsWriteRefusal } from '../../src/services/company/company-facts-key.js';
 import { companyPageWriteRefusal } from '../../src/services/company/company-page-key.js';
 import { publicFactsKey } from '../../src/services/company-public/facts.js';
-import { decidePublishRequest, listPublishRequestsFor } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest, listPublishRequestsFor } from '../../src/services/publish-decisions/decide.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import type { ConnectionRecord } from '../../src/models/connection-schemas.js';
@@ -39,7 +39,7 @@ import { bindDelegationApp, delegationView, noteDeclined, readDelegationApp } fr
 import { delegationCallerDecision, publisherRefusal } from '../../src/services/connections/delegation-caller.js';
 import { appFilesWriteAsk, keepExtensionFilesWriteOnce } from '../../src/services/extension/files-write-keep.js';
 import { heldForRequest, HOLDER_CHANGE_KEY, type CortexHolderChange } from '../../src/services/cortex/holder-change.js';
-import { applyCortexHolder } from '../../src/services/publish-requests/internal/apply-cortex-holder.js';
+import { applyCortexHolder } from '../../src/services/publish-decisions/internal/apply-cortex-holder.js';
 import { readNotificationSettings, updateNotificationSettings } from '../../src/services/notifications/settings.js';
 import { moveApp } from '../../src/services/app/transfer/service.js';
 import { renameAppInItsPermissions } from '../../src/services/app-rename/kept-permissions.js';

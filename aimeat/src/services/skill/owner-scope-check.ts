@@ -11,7 +11,7 @@
  *   where its author hears about it.
  *
  *   WHAT IT READS. Each Markdown file in paragraphs (text between blank lines). A paragraph that names
- *   aimeat_memory_write and one of the app's key prefixes (services/app/declared-key-prefixes.ts:
+ *   aimeat_memory_write and one of the app's key prefixes (services/data-map-record/declared-key-prefixes.ts:
  *   `apps.<id>.` and the data map rows kept in the owner's memory) and does not say owner_scope is a
  *   finding. A file that says owner_scope in a paragraph of its own, with no write call in it, states
  *   the rule once for the whole file, and its calls are not named.
@@ -25,7 +25,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { appKeyPrefixes } from '../app/declared-key-prefixes.js';
+import { appKeyPrefixes } from '../data-map-record/declared-key-prefixes.js';
 import { logger } from '../../utils/logger.js';
 
 /** One place a bound skill writes the app's keys with aimeat_memory_write and no owner_scope. */

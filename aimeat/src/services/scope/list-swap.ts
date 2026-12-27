@@ -18,7 +18,7 @@
  *   const next = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes,
  *     held => { const missing = wordsFor(held); return missing.length ? [...held, ...missing] : null; });
  * @version-history
- *   2026-12-25 — A personal access token's list (setPatScopesIf), for services/extension/caller-scope-keep.ts.
+ *   2026-12-25 — A personal access token's list (setPatScopesIf), for services/scope-keep/caller-scope-keep.ts.
  *   2026-12-24 — changeAppGrant: a sign-in, a refresh and the owner's narrowing decide again when the
  *     grant changed under them (security review portion 53, F-008447ee23).
  *   2026-11-04 — No unconditional update for a storage without the conditional scope writes: all

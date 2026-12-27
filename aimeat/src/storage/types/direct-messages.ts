@@ -54,7 +54,7 @@ export interface DirectMessageAttachment {
    * The sent file's `createdAt` at the send, stamped by the sending node from its own storage: the
    * one version a copy or a storage grant may serve. Every write under a key rewrites createdAt, so a
    * file replaced after the send no longer matches. Absent on attachments stored before 2026-10-22,
-   * which are bound to the message's own createdAt instead (attachment-duplication.ts isSentVersion).
+   * which are bound to the message's own createdAt instead (message-attachments/duplication.ts isSentVersion).
    */
   version?: string;
   mime: string;

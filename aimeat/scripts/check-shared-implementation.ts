@@ -124,7 +124,7 @@ const NOT_A_TOOL_SURFACE = new Set<string>([
  * 43 after aimeat_memory_write moved onto services/memory/write.ts — the capability whose same
  * defect had been fixed three separate times. Lower this line with every tool that follows.
  *
- * 44 on 2026-08-11 after mcp/apps-fork.ts moved its quota onto services/install/quotas.ts.
+ * 44 on 2026-08-11 after mcp/apps-fork.ts moved its quota onto services/quota/install-quotas.ts.
  * 45 earlier that day, and the two extra files were NOT new offenders: apps-fork.ts and
  * workspace-create.ts are pure extractions out of apps.ts and workspaces.ts, which grew past
  * max-file-lines while their gates were being fixed. The same code, counted in two places instead
@@ -204,7 +204,7 @@ const LINT_RULE = join(ROOT, 'eslint-rules', 'no-storage-in-mcp.js');
  * could not report the work it finished, which is the same narrowing agent-task-fanout.ts was written
  * to close on the failure path. REST took a deliverable_key and the tool had no way to send one, so
  * an MCP completion never reached the public feed. And the provenance stamp depended on which door
- * was used rather than on who was writing. completeTask() in services/agent/task-fanout.ts is the
+ * was used rather than on who was writing. completeTask() in services/task/task-fanout.ts is the
  * shared home, beside the failTask() of the same shape, and both doors call it.
  *
  * ZERO IS NOT THE END OF THE RULE. 38 tool-surface files still READ through storage directly. A read

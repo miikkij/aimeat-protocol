@@ -2,7 +2,7 @@
  * @file src/services/app-model-tools/internal/marks.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The content risk marks of the records one app tool call reads (services/content/risk-types.ts
+ * @description The content risk marks of the records one app tool call reads (services/content-risk/risk-types.ts
  *   ContentRisk). The routes give an AI reader the mark beside each item; the stores of the data library
  *   take the item's own fields only. So the mark is kept here as the answer comes, and found again for a
  *   record by where its kind keeps it.
@@ -18,7 +18,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 72, F-48be549d0d).
  */
-import type { AppModel, ModelKind } from '../../app/data-model.js';
+import type { AppModel, ModelKind } from '../../app-model/data-model.js';
 import type { ModelRecord } from './lib.js';
 
 type Json = Record<string, unknown>;

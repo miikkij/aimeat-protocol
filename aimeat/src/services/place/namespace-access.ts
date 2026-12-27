@@ -138,7 +138,7 @@ import { readOrganismMetaValue } from './record-helpers.js';
 import { actOfKey, agentActHold, type AgentAct } from './agent-policy.js';
 import { readDraftBinding } from './draft-binding.js';
 import { describeManifestChange, manifestChangeSummary, valueDigest } from './manifest-change.js';
-import { placeStopOf } from '../agent/stop-rules.js';
+import { placeStopOf } from '../agent-record/stop-rules.js';
 
 /** The session asking, in the terms this rule decides on. */
 export interface OrganismAccessCaller {
@@ -175,7 +175,7 @@ export interface OrganismAccessRefusal {
 
 /**
  * The place stop's refusal of a write into this organism, or null when its agents' work is not
- * stopped (services/agent/stop-rules.ts, point 10). The one answer every code path gives: the
+ * stopped (services/agent-record/stop-rules.ts, point 10). The one answer every code path gives: the
  * namespace rule below for a caller that is not a person signed in, and the code paths that decide
  * as the owner in person but are not that person, which ask it themselves: an incoming webhook's
  * row write (services/workspace-rows/row-service.ts authorizeReceiver) and its record write
@@ -255,7 +255,7 @@ export async function checkOrganismNamespaceAccess(
         return { status: 403, code: 'ACCESS_DENIED', message: agentBarredMessage(organism, caller.principal) };
     }
 
-    // THE AGENTS' WORK IN THIS PLACE IS STOPPED (services/agent/stop-rules.ts, point 10). The place's
+    // THE AGENTS' WORK IN THIS PLACE IS STOPPED (services/agent-record/stop-rules.ts, point 10). The place's
     // lead stopped it, or a drill holds it for its agreed time: a write from any caller that is not a
     // person signed in is refused until a lead starts the work again. The agents go on elsewhere,
     // and a person writes here as before.
@@ -488,7 +488,7 @@ export type OrganismListCaller = Pick<CallerContext, 'kind' | 'inPerson' | 'prin
  * 2026-10, v57). The owner-scope read and list paths ask this.
  *
  * WHO IS EXEMPT. The owner in person and an app grant of the owner: both read the owner's records as
- * the owner does (services/owner/scope-read.ts readsAsOwner), and an organism the owner left, or one
+ * the owner does (services/owner-scope/scope-read.ts readsAsOwner), and an organism the owner left, or one
  * that was deleted, must not hide the owner's own records from their own listing.
  *
  * AN ORGANISM THAT NO LONGER EXISTS has no rule to apply, so its records stay in the listing, as they

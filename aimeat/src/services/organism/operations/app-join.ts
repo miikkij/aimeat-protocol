@@ -28,9 +28,9 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import type { JoinRequestVia } from '../../../storage/types/organisms-federation.js';
 import { appAccessTarget } from '../../organism-join-requests/access-targets.js';
-import { resolveOwnerAppRef } from '../../app/app-ref.js';
+import { resolveOwnerAppRef } from '../../app-record/app-ref.js';
 
-/** The word an app grant holds to join and remove its person (services/app/grant-vocabulary.ts). */
+/** The word an app grant holds to join and remove its person (services/app-record/grant-vocabulary.ts). */
 export const APP_JOIN_SCOPE = 'organism:join';
 
 /** How many apps one organism may name. */

@@ -24,7 +24,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
-import { createExposureContext } from '../services/exposure/exposure-types.js';
+import { createExposureContext } from '../services/classification/exposure-types.js';
 import { buildExposureReport, buildNodeExposureReport, exposureUnreadable, EXPOSURE_UNREADABLE_MESSAGE } from '../services/exposure/exposure-report.js';
 import { readerFor } from '../services/classification/reader.js';
 

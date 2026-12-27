@@ -25,7 +25,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT, generateSessionId } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 import {
   coercePolicy, evaluateAutoAdmit, evaluatePromotion, NETWORK_POLICY_GAII, NETWORK_POLICY_KEY, type PromotionMetrics,

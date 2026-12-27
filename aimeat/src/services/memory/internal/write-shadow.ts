@@ -5,7 +5,7 @@
  * @description The two warnings an agent's memory write carries when it lands in the agent's own
  *   namespace and an owner-scope reader looks elsewhere: SHADOWED_BY_OWNER_COPY (the owner already
  *   holds the key) and APP_READS_OWNER_NAMESPACE (the key is under a prefix one of the owner's apps
- *   reads from the owner's namespace, services/app/declared-key-prefixes.ts). Moved out of
+ *   reads from the owner's namespace, services/data-map-record/declared-key-prefixes.ts). Moved out of
  *   services/memory/write.ts (max-file-lines), which re-exports shadowWarning for its importers.
  * @structure OWNER_SCOPE_FIX · shadowWarning · appPrefixWarning
  * @usage if (shadowedBy) warnings.push(shadowWarning(key, targetGaii, shadowedBy));

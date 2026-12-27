@@ -69,6 +69,7 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   2026-12-27 — amount, spentUsd, ownSpentUsd moved to workflow-record/spent.ts (folder boundaries).
  *   v1.11.1 — 2026-12-23 — A run stopped at its cap skips a step that waits for its doer and a fan-out's open branches
  *     too (join-rule.ts closeOpenSteps; security review portion 39, coherence C1).
  *   v1.11.0 — 2026-12-22 — pastEveryCall: a loop's next round numbers its calls past every earlier one, answered
@@ -121,6 +122,7 @@ import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '..
 import { stableStringify } from '../../utils/stable-json.js';
 import { paidSteps, paidRepetitions, repeated } from './internal/cost-paid.js';
 import { closeOpenSteps } from './internal/join-rule.js';
+import { amount, spentUsd } from '../workflow-record/spent.js';
 
 /** How many of the workflow's latest finished runs an ai step's estimate is read from. */
 export const COST_HISTORY_RUNS = 10;
@@ -135,9 +137,6 @@ const EPSILON_USD = 1e-9;
 export function spendsAi(step: Pick<WorkflowStep, 'action'>): boolean {
   return step.action?.kind === 'ai' || step.action?.kind === 'function';
 }
-
-/** A recorded cost that is an amount, else nothing. */
-const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /** The workflow's cap in US dollars, or null when it sets none. */
 export function capUsd(def: Pick<WorkflowDef, 'maxCostUsd'>): number | null {
@@ -164,22 +163,6 @@ export function runCapUsd(run: Pick<WorkflowRun, 'defSnapshot' | 'costGuard'> & 
 export function ownCapUsd(run: Pick<WorkflowRun, 'defSnapshot' | 'costGuard'>): number | null {
   const cap = capUsd(run.defSnapshot);
   return cap === null ? null : cap + amount(run.costGuard?.raisedUsd);
-}
-
-/**
- * What the run has spent on the owner's AI, in US dollars: what its steps recorded as their own model
- * calls, and what the node's model cost judging the run's `llm` signals. A run in a tree of sub-workflows
- * counts what the rest of its tree spent and holds as well (treeCost), so its admission sees the tree.
- */
-export function spentUsd(run: Pick<WorkflowRun, 'steps' | 'signalCostUsd'> & Partial<Pick<WorkflowRun, 'treeCost'>>): number {
-  return ownSpentUsd(run) + amount(run.treeCost?.extraUsd);
-}
-
-/** What the run itself spent, its tree left out: a run's summary and its row report this. */
-export function ownSpentUsd(run: Pick<WorkflowRun, 'steps' | 'signalCostUsd'>): number {
-  let sum = amount(run.signalCostUsd);
-  for (const rs of Object.values(run.steps)) sum += amount(rs.costUsd);
-  return sum;
 }
 
 /**

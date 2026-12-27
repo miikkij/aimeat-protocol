@@ -83,7 +83,7 @@ import { getAppdevPitfalls, getAppdevPitfallIndex, getAppdevPitfallFacets } from
 import { filterPitfalls, listLearnedPitfalls, listOwnerScopeShown, type OwnerScopeViewer } from './kb.js';
 import { needsRecheck, STALE_MINOR_WINDOW } from './internal/kb-quality.js';
 import { getSoftwareVersion } from '../../utils/version.js';
-import { ownerScopeView } from '../owner/scope-read.js';
+import { ownerScopeView } from '../owner-scope/scope-read.js';
 import type { ContentReader } from '../classification/reader.js';
 import { listSkills, type SkillAccessor } from '../skills.js';
 import { dependencyIndex, appRef as depAppRef } from '../dependency-map.js';
@@ -122,7 +122,7 @@ export interface AppdevOverviewOpts {
     needs?: string;
     /**
      * Who reads the owner-scope sections, for ownerScopeView: the caller's principal and whether it
-     * reads as the owner (services/owner/scope-read.ts readsAsOwner). Without it the caller is read
+     * reads as the owner (services/owner-scope/scope-read.ts readsAsOwner). Without it the caller is read
      * as not reading as the owner, so a surface that forgets it shows less, never more.
      */
     view?: OwnerScopeViewer;

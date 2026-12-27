@@ -5,7 +5,7 @@
  * @description An app's version of a public package made from personal data waits, stored only,
  *   while the package stays on its public version (`target.previous`); the owner's approval moves
  *   `latest` to it, and is refused as outdated when the package got a new version after the request
- *   (services/publish-requests/internal/apply-datapackage.ts, 2026-12-15). Here the owner publishes a newer
+ *   (services/publish-decisions/internal/apply-datapackage.ts, 2026-12-15). Here the owner publishes a newer
  *   version by hand while the approval runs: after the approval's check and before it writes the
  *   pointer. Expected: the owner's newer version stays `latest`. SqliteStorage(':memory:').
  * @usage cd aimeat && pnpm exec vitest run test/unit/datapackage-approval-race.test.ts
@@ -17,14 +17,14 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { publishPackage, openPackage, type ProducedBy } from '../../src/services/datapackage/store.js';
-import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
+import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage-record/audience-record.js';
 import { askAfterPublish } from '../../src/services/datapackage/publish-ask.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
-import { appDataMapId } from '../../src/services/app/app-ref.js';
-import { descriptorKey } from '../../src/services/datapackage/contract.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
+import { appDataMapId } from '../../src/services/app-record/app-ref.js';
+import { descriptorKey } from '../../src/services/datapackage-record/contract.js';
 
 const N = 'dp-race-node';
 const ALICE = `alice@${N}`;

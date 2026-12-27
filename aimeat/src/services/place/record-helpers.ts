@@ -234,7 +234,7 @@ async function countingCopy(
         return null;
     }
     // A record only an owner decides (the team record): an owner's own copy, then the organism's own
-    // (secaudit2026nov23, services/team/record.ts:findRecord). An admin's copy never decides it: an
+    // (secaudit2026nov23, services/team-record/record.ts:findRecord). An admin's copy never decides it: an
     // admin of an organism with no team record could write one and make another person an owner
     // (change-prover, 2026-12-11).
     for (const rank of [owners, held]) if (rank.length) return rank.sort(newestFirst)[0]!;

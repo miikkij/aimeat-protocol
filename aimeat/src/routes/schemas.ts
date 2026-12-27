@@ -44,7 +44,7 @@
  *   2026-10-20 — PUT and DELETE take a lock as the caller's own when it names the token's `sub` or the
  *     resolved identity (isCallersLock): an owner was refused on a lock their own package installed
  *     under the GHII.
- *   2026-10-16 — PUT asks services/schema-lock-rule.ts who may lock which pattern (a node-wide or
+ *   2026-10-16 — PUT asks services/schema-lock/rule.ts who may lock which pattern (a node-wide or
  *     another organism's pattern, a lock beside or under another account's lock are refused), and
  *     DELETE removes one row, (key, apply_to), with ?apply_to= to name it; it removed every row of
  *     the pattern, another principal's included. Both write a log line (QA audit S2-04, F05a-01).

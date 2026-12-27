@@ -57,7 +57,7 @@ import { buildAppdevOverview } from '../services/appdev/overview.js';
 import { NEED_MAX_CHARS } from '../services/appdev/library-need.js';
 import { readerFor } from '../services/classification/reader.js';
 import { callerOf } from '../middleware/caller.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner } from '../services/owner-scope/scope-read.js';
 import {
   listTemplateProposals, getTemplateProposal, deleteTemplateProposal, proposeTemplate, setTemplateRecipe,
   type ProposeTemplateInput,

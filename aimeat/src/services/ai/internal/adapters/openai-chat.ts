@@ -37,7 +37,7 @@
  *   v1.0.0 — 2026-09-28 — Initial (V3 of the System 2 plan).
  */
 import { APICallError, getErrorMessage } from '@ai-sdk/provider';
-import { markMadeHere } from '../../errors.js';
+import { markMadeHere } from '../../../ai-record/errors.js';
 import type {
   LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4FilePart, LanguageModelV4FinishReason,
   LanguageModelV4FunctionTool, LanguageModelV4GenerateResult, LanguageModelV4Message,

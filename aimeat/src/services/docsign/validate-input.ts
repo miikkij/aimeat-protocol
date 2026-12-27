@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 import type { CallerContext } from '../caller-context.js';
 import { validatePdf, validateCmsFile, ValidationInputError, type ValidationReport } from './validate.js';
 import { findByHash, DocsignError, type DocsignCtx, type PublicRequestView } from './records.js';
-import { readOwnFile } from './files.js';
+import { readOwnFile } from '../docsign-record/files.js';
 import { docsignMaxBytes } from '../../config/docsign.js';
 
 export interface ValidateInput {

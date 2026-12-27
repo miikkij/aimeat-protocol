@@ -17,9 +17,9 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { registerAccountNoticePeers } from '../../src/services/federation/member-account/notice.js';
-import { applyAccountNotice } from '../../src/services/federation/member-account/apply-notice.js';
-import { followMemberAccount } from '../../src/services/federation/member-account/account.js';
-import { FEDERATION_FORMER_KEY, FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, findMemberAccount } from '../../src/services/federation/member-account/lookup.js';
+import { applyAccountNotice } from '../../src/services/federation-accounts/apply-notice.js';
+import { followMemberAccount } from '../../src/services/federation-accounts/account.js';
+import { FEDERATION_FORMER_KEY, FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, findMemberAccount } from '../../src/services/member-account/lookup.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { deactivateOwner, reactivateOwner } from '../../src/services/owner/lifecycle.js';
 

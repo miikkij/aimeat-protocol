@@ -12,7 +12,7 @@
  *   A manifest the owner keeps private stays private.
  *
  *   A tool bound to an action that the extension marks as the person's own decision is refused by the write
- *   (services/app-tools/decision-binding.ts). Such a tool is left out and named, and the others are stored.
+ *   (services/app-tools-record/decision-binding.ts). Such a tool is left out and named, and the others are stored.
  * @structure storeModelTools(deps, caller, app, pipeline) → { tools, shadowed, refused?, code? } ·
  *   publishModelTools(deps, caller, app, report)
  * @usage const made = await storeModelTools({ storage, config }, caller, { filename, html }, 'publish');
@@ -24,9 +24,9 @@ import { isDeepStrictEqual } from 'node:util';
 import type { MemoryWriteCaller, MemoryWriteFanout } from '../memory/write.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { AppToolsDocSchema, appToolsKey, type AppTool } from '../../models/app-tool-schemas.js';
-import { modelBlock, parseAppModel } from '../app/data-model.js';
+import { modelBlock, parseAppModel } from '../app-model/data-model.js';
 import { logger } from '../../utils/logger.js';
-import { PERSON_DECIDES } from '../extension/decision-mark.js';
+import { PERSON_DECIDES } from '../extension-record/decision-mark.js';
 import { isModelTool } from './binding.js';
 import { toolsFromModel } from './internal/tools.js';
 

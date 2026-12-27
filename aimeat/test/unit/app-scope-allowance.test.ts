@@ -33,10 +33,10 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { migrateRestScopeKeepWorkingOnce, APP_SCOPE_KEEP_WORKING_KEY, REST_SCOPE_KEEP_WORKING_KEY } from '../../src/services/app/rest-scope-keep-working-migration.js';
 import { migrateRestScopeGatesOnce, migrateAgentReadGrantOnce } from '../../src/services/scope/rest-scope-gates-migration.js';
 import { readAppScopeAllowance, readScopeAllowanceFor, removeScopeAllowanceFor } from '../../src/services/app/scope-allowance.js';
-import { APP_SCOPE_ALLOWANCE_SPEC, writeAppScopeAllowance } from '../../src/services/app/scope-allowance-store.js';
-import { narrowToDeclared } from '../../src/services/app/grant-scopes.js';
+import { APP_SCOPE_ALLOWANCE_SPEC, writeAppScopeAllowance } from '../../src/services/app-record/scope-allowance-store.js';
+import { narrowToDeclared } from '../../src/services/app-record/grant-scopes.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
-import { readAppAudit } from '../../src/services/app/audit.js';
+import { readAppAudit } from '../../src/services/app-audit/audit.js';
 
 const NODE_ID = 'aimeat-app-scope-allowance';
 const OWNER = 'allowowner';

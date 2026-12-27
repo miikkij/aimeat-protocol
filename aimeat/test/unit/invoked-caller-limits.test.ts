@@ -25,7 +25,7 @@ import { initNodeKeys, initRevocationStorage, issueJWT } from '../../src/auth/jw
 import { initSessionAuth, optionalAuth } from '../../src/auth/middleware.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { createShare } from '../../src/services/secret-shares/service.js';
-import { appCodeMatches } from '../../src/services/app/access-code.js';
+import { appCodeMatches } from '../../src/services/app-access/access-code.js';
 import { secretSharesRouter } from '../../src/routes/vault/secret-shares.js';
 import { registerAppConfigRoutes } from '../../src/routes/apps/app-config.js';
 import { rateLimit } from '../../src/middleware/rate-limit.js';

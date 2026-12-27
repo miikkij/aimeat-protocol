@@ -13,9 +13,9 @@
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1).
  */
 import { describe, it, expect } from 'vitest';
-import { toCsdl, parseQuery, applyQuery, applyQueryPaged, edmName, ROW_KEY, ODATA_MAX_ORDERBY } from '../../src/services/datapackage/odata.js';
+import { toCsdl, parseQuery, applyQuery, applyQueryPaged, edmName, ROW_KEY, ODATA_MAX_ORDERBY } from '../../src/services/datapackage-record/odata.js';
 import { inferSchema } from '../../src/services/datapackage/table.js';
-import type { Descriptor, TableSchema } from '../../src/services/datapackage/contract.js';
+import type { Descriptor, TableSchema } from '../../src/services/datapackage-record/contract.js';
 
 const ROWS = [
     { vnr: '001000', name: 'Burana', shortage: true, reported: '2026-08-10', packages: 12 },

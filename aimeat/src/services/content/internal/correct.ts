@@ -54,12 +54,12 @@ import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { callerPrincipal } from '../../../utils/gaii.js';
 import { allowAddressFor } from '../../permission-ask.js';
-import { getFacts, changeFacts, ownWriter, getProfileDetail, putProfileDetail, sourceIdOf } from '../facts-store.js';
-import { listClasses, entityFor } from './classes.js';
+import { getFacts, changeFacts, ownWriter, getProfileDetail, putProfileDetail, sourceIdOf } from '../../content-record/facts-store.js';
+import { listClasses, entityFor } from '../../content-record/classes.js';
 import { ContentError } from './pipeline.js';
 import { fieldsOf } from './correct-fields.js';
 import { correctSections, withSections } from './profile.js';
-import type { ContentFacts, ContentProfile, ContentSource, ContentClass, ClassMembership, ProfileSection } from '../types.js';
+import type { ContentFacts, ContentProfile, ContentSource, ContentClass, ClassMembership, ProfileSection } from '../../content-record/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type FieldValue = string | number | boolean | null;

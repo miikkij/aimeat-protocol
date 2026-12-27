@@ -36,18 +36,18 @@
  *   2026-12-22 — POST /v1/ai/transcribe finishes and settles its call when the client leaves, as
  *     POST /v1/ai/image does: the provider bills the recording either way (security review portion 31).
  *   2026-12-14 — POST /v1/ai/config: the owner's AI budget and model choices, propose-then-confirm,
- *     through services/ai/operator-ai-config.ts, the node MCP tool's function, for the CLI and connector tool.
+ *     through services/operator-ai/operator-ai-config.ts, the node MCP tool's function, for the CLI and connector tool.
  *   2026-11-26 — POST /v1/ai/settings refuses an operator service's agent (operator-services/write-fence.ts).
  *   2026-11-14 — GET /v1/ai/settings admits the caller POST /v1/ai/settings admits, through the same gate:
  *     the owner's agent holding memory:write-reserved and memory:write-as-owner reads its owner's
  *     settings, as aimeat_operator_ai_config shows them (structure programme 2026-11, unit 2b, B17).
- *   2026-11-08 — The files, the audio and the input pictures of a call are read with { storage, config }, so a package file asks the labels its version keeps, as GET /v1/pub does (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *   2026-11-08 — The files, the audio and the input pictures of a call are read with { storage, config }, so a package file asks the labels its version keeps, as GET /v1/pub does (services/ai-inputs/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   2026-11-04 — The payer is the request's caller's (`callerOf(req).payer`), the answer aiPayerOf gave
  *     (codebase analysis 2026-11-03, item B1).
  *   2026-11-02 — An ecosystem app's call is paid by its owner as the owner's app (aiPayerOf); its
  *     picture stays in its own namespace (secaudit2026nov02d round 13).
  *   2026-10-31 — POST /v1/ai/image takes gen_rules_bypass (the owner in person only) and answers
- *     gen_rules: what each generation rule did (services/ai/gen-rules.ts).
+ *     gen_rules: what each generation rule did (services/ai-record/gen-rules.ts).
  *   2026-10-21 — POST /v1/ai/image with public: true asks the node's publish gate as POST /v1/storage
  *     does: a caller the owner is asked about gets the picture stored private (with its download_url)
  *     and a file request, answered 202 with `publish_request`; the owner's approval makes it public.
@@ -85,7 +85,7 @@
  *     classification reader (TARGET-082).
  *   v1.x — 2026-09-28 — AI roles: /complete, /transcribe and /image take `role` (1 to 300 characters,
  *     readCallRole), the AI role the call runs as; a named model or provider wins over it.
- *   v1.x — 2026-09-28 — Capabilities (System 2, V5): /complete takes `files` (services/ai/call-files.ts);
+ *   v1.x — 2026-09-28 — Capabilities (System 2, V5): /complete takes `files` (services/ai-inputs/call-files.ts);
  *     GET /v1/ai/available asks the gate a text call runs, instead of the old OpenRouter setting;
  *     POST /v1/ai/image answers a signed download_url for a private picture, so an app with only
  *     ai:use can show it (found by the V5 browser check).
@@ -148,14 +148,14 @@ import {
   completeForOwner, prepareAiCall, AiCompletionError, getTodayUsage, getDailyBudgetUsd,
   DEFAULT_DAILY_BUDGET_USD,
 } from '../services/ai/completion.js';
-import { nodeFailureOf } from '../services/ai/errors.js';
-import { getAdminAiUsage } from '../services/ai/usage-admin.js';
+import { nodeFailureOf } from '../services/ai-record/errors.js';
+import { getAdminAiUsage } from '../services/usage/ai-usage-admin.js';
 import { getUsageHistory } from '../services/ai/usage-history.js';
 import { aiSettingsBodyProblem, aiSettingsProblems, aiSettingsVersion, repairedAiSettings, type RepairableSetting } from '../services/ai/app-limits.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { registerVoiceRoutes, voiceAppId } from './ai-voice.js';
 import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
-import { assertStoredAudioSize, countCallBeforeFiles, readCallFiles, readCallerAudio, readImageInputs } from '../services/ai/call-files.js';
+import { assertStoredAudioSize, countCallBeforeFiles, readCallFiles, readCallerAudio, readImageInputs } from '../services/ai-inputs/call-files.js';
 import { aiReadViewerOf } from '../services/ai/read-viewer.js';
 import { startedByOf } from '../services/ai-jobs/starter.js';
 import { readCallRole } from '../services/ai/call-guards.js';
@@ -171,11 +171,11 @@ import { ClassificationError } from '../services/classification/labels.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { resolveWriteTarget } from '../services/record/write-target.js';
 import { operatorServiceWriteRefusal } from '../services/operator-services/write-fence.js';
-import { parseGenRulesBypass } from '../services/ai/gen-rules.js';
+import { parseGenRulesBypass } from '../services/ai-record/gen-rules.js';
 import { z } from 'zod';
 import { validateBody } from '../models/schemas.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { operatorAiConfig } from '../services/ai/operator-ai-config.js';
+import { operatorAiConfig } from '../services/operator-ai/operator-ai-config.js';
 
 /** The body POST /v1/ai/config takes: the MCP tool's input, from its catalog entry. */
 const AiConfigBody = z.object(zodShapeFor('aimeat_operator_ai_config')).strict();
@@ -202,7 +202,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
     if (s !== undefined) res.setHeader('Retry-After', String(s));
   };
   /** The answer for a failed AI call: the service's typed refusal as it is (a provider's status mapped
-   *  in services/ai/errors.ts), anything else the node's 500 (nodeFailureOf), never 502 for it. */
+   *  in services/ai-record/errors.ts), anything else the node's 500 (nodeFailureOf), never 502 for it. */
   const sendAiFailure = (res: Response, e: unknown, where: string) => {
     const f = nodeFailureOf(e, where);
     setAiRetryAfter(res, f);
@@ -262,7 +262,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         // The AI role the call runs as (services/ai/roles.ts), refused before anything is read.
         const role = readCallRole(roleField);
         // Files for a model that reads them itself (the files capability), from the caller's own
-        // storage or a data: URL (services/ai/call-files.ts).
+        // storage or a data: URL (services/ai-inputs/call-files.ts).
         const reader = readerFor({ storage, config }, req.auth);
         const fileList = files !== undefined ? await readCallFiles({ storage, config }, reader, resolve(req), files, viewerOf(req)) : undefined;
         const r = await completeForOwner(storage, config, gaii, {
@@ -469,7 +469,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       try {
         const role = readCallRole(roleField);
         // The pictures the model works from, read under the caller's classification reader before
-        // anything is spent (services/ai/call-files.ts readImageInputs) and after the call is counted,
+        // anything is spent (services/ai-inputs/call-files.ts readImageInputs) and after the call is counted,
         // so a call over the account's limit loads none of them.
         const hasInputs = reference_images !== undefined || mask !== undefined;
         if (hasInputs) readImagePrompt(prompt);
@@ -719,7 +719,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
   // ── POST /v1/ai/config ── the owner's AI budget, model choices and app list, PROPOSE-THEN-CONFIRM:
-  // services/ai/operator-ai-config.ts, the node MCP tool aimeat_operator_ai_config's function, with its
+  // services/operator-ai/operator-ai-config.ts, the node MCP tool aimeat_operator_ai_config's function, with its
   // catalog schema and its word. With no fields it answers the current settings; with fields and no
   // confirm_token it changes nothing and answers the diff and a token bound to exactly that change;
   // with the token it applies. The CLI and connector tool call it for the model choices, which no

@@ -29,7 +29,7 @@
  */
 import type { ConnectionRecord, PublishAttempt, WaitingPost } from '../../models/connection-schemas.js';
 import { logger } from '../../utils/logger.js';
-import { recordAgentAct } from '../agent/act-feed.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
 import { requireEncryptionKey } from './credential.js';
 import { announceConnectionChange } from './live.js';

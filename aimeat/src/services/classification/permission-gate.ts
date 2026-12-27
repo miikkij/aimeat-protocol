@@ -2,7 +2,7 @@
  * @file src/services/classification/permission-gate.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What the permission to use AI on an organism's material (ai-permission/record.ts)
+ * @description What the permission to use AI on an organism's material (ai-permission-record/record.ts)
  *   holds back, asked by the one classification reader (reader.ts) for whatever its label let through.
  *
  *   - barred(): what an AI reads or sends out. A person on their own screen is never asked about: the
@@ -35,8 +35,8 @@ import { isGEAI, isValidGAII, parseGaiiLoose } from '../../utils/gaii.js';
 import { noteBarredByPermission } from '../../utils/request-context.js';
 import { programApproved } from '../ai-tools-inventory/approved-clients.js';
 import { programIdOf } from '../ai-tools-inventory/program-id.js';
-import { namesProgram, readAiPermission, ruleAt, type AiPermissionRecord, type LiveRule } from '../ai-permission/record.js';
-import { barredText, whyBarred, type Barred } from '../ai-permission/words.js';
+import { namesProgram, readAiPermission, ruleAt, type AiPermissionRecord, type LiveRule } from '../ai-permission-record/record.js';
+import { barredText, whyBarred, type Barred } from '../ai-permission-record/words.js';
 import { organismOwners } from '../place/owners.js';
 import { recordClassificationAudit } from './audit.js';
 import { containersOf } from './containers.js';

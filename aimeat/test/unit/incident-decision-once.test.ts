@@ -20,7 +20,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
     return { ...real, logger: quiet };
 });
 const trail: Array<{ kind: string } & Record<string, unknown>> = [];
-vi.mock('../../src/services/node-admin/siem-export.js', async (importOriginal) => ({
+vi.mock('../../src/services/siem/siem-export.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     siemEmit: (kind: string, data: Record<string, unknown>) => { trail.push({ kind, ...data }); },
 }));

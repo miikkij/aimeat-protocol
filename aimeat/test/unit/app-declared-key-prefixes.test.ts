@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The key prefixes an owner's apps keep in the owner's memory
- *   (services/app/declared-key-prefixes.ts), and the bound skill's owner_scope check built on them
+ *   (services/data-map-record/declared-key-prefixes.ts), and the bound skill's owner_scope check built on them
  *   (services/skill/owner-scope-check.ts): which data map rows count, how a key family is read, and
  *   which paragraphs of a skill are named.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-declared-key-prefixes.test.ts
@@ -11,9 +11,9 @@
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { rowKeyPrefix, keyUnderPrefix, prefixesOfMap } from '../../src/services/app/declared-key-prefixes.js';
+import { rowKeyPrefix, keyUnderPrefix, prefixesOfMap } from '../../src/services/data-map-record/declared-key-prefixes.js';
 import { ownerScopeIssuesIn } from '../../src/services/skill/owner-scope-check.js';
-import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map-record/data-map-types.js';
 
 const row = (what: string, where: string, extra: Partial<DataMapRow> = {}): DataMapRow => ({
   what, holds: 'x', kind: 'user-written', usedFor: 'shown-as-a-list', where: where as DataMapRow['where'],

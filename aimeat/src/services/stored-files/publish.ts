@@ -5,7 +5,7 @@
  * @description The publish gate for a stored file (plan doc-mvcn6c7e4e5q, V4): an upload or a
  *   visibility change that makes a file public, by a caller the node asks the owner about, stores the
  *   file at the level it had (a new one: private) and files a request of kind 'file', which
- *   services/publish-requests/internal/apply-file.ts applies on approval. The decision is
+ *   services/publish-decisions/internal/apply-file.ts applies on approval. The decision is
  *   services/publishing/publish-gate.ts; this file maps a stored file onto it.
  *
  *   TWO SHAPES OF CALLER. A route or an MCP tool hands its caller object and the gate asks now. A

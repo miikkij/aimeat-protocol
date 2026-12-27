@@ -19,7 +19,7 @@ import { closeServers, link, makeServer, person, type Server } from './federatio
 const DAY = 86_400_000;
 /** A period of 30 days ends at the start of this day. */
 const END = 20_460;
-/** What services/federation/overview.ts asks for: the only list an operator gets. */
+/** What services/federation-admin/overview.ts asks for: the only list an operator gets. */
 const OVERVIEW = 30;
 let n = 0;
 let home: Server; let other: Server;

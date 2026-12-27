@@ -48,7 +48,7 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { coerceTier, tierCeiling } from '../federation/tiers.js';
+import { coerceTier, tierCeiling } from '../federation-record/tiers.js';
 import { readBook, updateBook, standingOf, madeAfter } from './book.js';
 import { readPresentation, type Presentation } from './internal/presentation-token.js';
 import {

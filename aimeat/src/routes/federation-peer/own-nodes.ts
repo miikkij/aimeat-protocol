@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A person's own nodes in the networks this node runs as hub (federation phase C.1,
- *   decisions P10 and P14; services/federation/network/own-nodes.ts):
+ *   decisions P10 and P14; services/federation-admin/own-nodes.ts):
  *     GET    /v1/federation/own-nodes                              the person's own nodes, and what each network allows
  *     POST   /v1/federation/networks/:id/own-nodes                 a one-time code for an own node, nobody approving it
  *     DELETE /v1/federation/networks/:id/own-nodes/:nodeId         withdraw one of the person's own nodes
@@ -28,9 +28,9 @@ import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
 import { validateBody } from '../../models/schemas.js';
 import { OwnNodesRuleInput } from '../../models/own-nodes-schemas.js';
-import { listOwnNodes, ownNodeCode, removeOwnNode, setHubOwnNodesOp } from '../../services/federation/network/own-nodes.js';
+import { listOwnNodes, ownNodeCode, removeOwnNode, setHubOwnNodesOp } from '../../services/federation-admin/own-nodes.js';
 import { OWN_NODE_KINDS, type OwnNodesRule } from '../../services/federation/network/documents.js';
-import type { NetworkDeps } from '../../services/federation/network/operations.js';
+import type { NetworkDeps } from '../../services/federation-admin/network-operations.js';
 import { listHomeComputers } from '../../services/home-link/ops.js';
 
 const CodeBody = z.object({

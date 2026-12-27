@@ -25,7 +25,7 @@
  * @usage const prompt = await assembleJobPrompt({ storage, config }, reader, ownerGhii, job, jobReadViewer(job));
  * @version-history
  *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out, and a held
- *     prompt_key is refused 409 CONTENT_HELD (ai/inputs.ts).
+ *     prompt_key is refused 409 CONTENT_HELD (ai-inputs/inputs.ts).
  *   v1.4.0 -- 2026-12-22 -- The size cap is asked while the records are read, and a key named twice is read
  *     and given once (security review portion 33, F-588f132b4b).
  *   v1.3.0 -- 2026-10-22 -- `viewer`: a prompt_key or input key naming a record the owner or a
@@ -44,7 +44,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { aiJobKeyRefusal } from '../../ai/job-keys.js';
-import { readAiRecords, AiInputHeldError, HELD_LEFT_OUT, type AiInputRecord } from '../../ai/inputs.js';
+import { readAiRecords, AiInputHeldError, HELD_LEFT_OUT, type AiInputRecord } from '../../ai-inputs/inputs.js';
 import { AiInputHiddenError, type AiReadViewer } from '../../ai/read-viewer.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { AiJobError } from '../types.js';
@@ -77,7 +77,7 @@ export async function assembleJobPrompt(
     const kept = aiJobKeyRefusal({ promptKey: spec.prompt_key, inputKeys: spec.input_keys });
     if (kept) throw new AiJobError(kept.code, kept.status, kept.message);
 
-    // The one loader of what a model reads (services/ai/inputs.ts): owner scope, the credential mask
+    // The one loader of what a model reads (services/ai-inputs/inputs.ts): owner scope, the credential mask
     // and the classification check, before the model is called. With a viewer (starter.ts
     // jobReadViewer), a same-owner record it may not read refuses the job here, with the permission
     // that would admit it, instead of reaching the model.

@@ -488,7 +488,7 @@ export function applySchemaTables4(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_usage_rollup_owner ON usage_rollup(cut, ownerGhii, grain, bucket);
 
     -- The app opens that still name an account: what the thirteen-month visit fold looks for
-    -- (services/usage/visit-retention.ts). Partial, so each holds only those rows and a folded one,
+    -- (services/app/visit-retention.ts). Partial, so each holds only those rows and a folded one,
     -- which carries '(signed-in)', leaves it. Literals, because a partial index is used only when
     -- the query writes the same terms. Mirrors Postgres 0082.
     CREATE INDEX IF NOT EXISTS idx_usage_calls_named_visit ON usage_calls(ts)

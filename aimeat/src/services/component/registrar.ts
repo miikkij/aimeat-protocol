@@ -28,7 +28,7 @@
  *   2026-12-25 — The lock limit a refusal names is the account's own number (accountLockMax).
  *   2026-12-26 — The prompts of a package's cortex part are public, or with cortex.private_parts on the
  *     installing account's alone; an update keeps what the replaced cortex had (services/cortex/parts.ts).
- *   2026-12-25 — A cortex part past the account's own limit answers 429 CORTEX_LIMIT (install/quotas.ts).
+ *   2026-12-25 — A cortex part past the account's own limit answers 429 CORTEX_LIMIT (quota/install-quotas.ts).
  *   2026-12-25 — An app, extension, cortex or function part is stored only while the installing account
  *     stands: `refusal` 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-25 — A cortex part whose account was erased while the install ran sets no schema lock and is
@@ -42,11 +42,11 @@
  *   2026-12-21 — An extension part asks extensionInstallRefusal (node-wide and per-owner, with the
  *     installer's operator standing) and a cortex part cortexInstallRefusal, the ceilings a direct
  *     install asks, for a new name only, before the first write and on a dry run (security review
- *     portion 29, F-3a2878c7f4). The real run reserves the name it writes (install/quotas.ts
+ *     portion 29, F-3a2878c7f4). The real run reserves the name it writes (quota/install-quotas.ts
  *     `reserve`, F-5b86eef8f8), and a failed write or a rollback (deleteComponent) frees it.
  *   2026-12-19 — A cortex part whose manifest asks for the node's own shelf of libraries
  *     (`spec.shelf: node`) is refused to anyone but an operator, before the first write and on a dry
- *     run, as installCortex refuses it (services/cortex/library.ts).
+ *     run, as installCortex refuses it (services/cortex-record/library.ts).
  *   2026-12-12 — A `function` component: an AI function made in the installer's account, removed only when this package made it (AI functions phase 5).
  *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
  *   2026-11-08 — A cortex component's schema parts ask the schema lock rule (package-schema-lock.ts)
@@ -133,8 +133,8 @@ import { bindExtensionProviderKeys } from '../ai/key-binding.js';
 import { parseBundledCrews } from '../app/bundled-crews.js';
 import { validateCortexAgents } from '../../models/crew-def-schemas.js';
 import { publishApp } from '../app/publish.js';
-import { putProgramMap } from '../data-map/data-map-access.js';
-import { installPackageAppTools } from '../packages/install/package-app-tools.js';
+import { putProgramMap } from '../compliance/data-map-access.js';
+import { installPackageAppTools } from './package-app-tools.js';
 import { forgetDependencies, appRef } from '../dependency-map.js';
 import { removeCortex } from '../cortex/lifecycle.js';
 import { newCortexMark, partsPlace, storePackagePrompts } from '../cortex/parts.js';
@@ -144,24 +144,24 @@ import { accountLockLimit, accountLockMax, SchemaLockLimitError } from '../schem
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { storeCortexPartLocks } from './internal/cortex-part-locks.js';
 import { deleteMemoryPart, type MayRemove } from './internal/memory-part-removal.js';
-import { shelfRefusal } from '../cortex/library.js';
+import { shelfRefusal } from '../cortex-record/library.js';
 import { holdAppLabels } from '../subdomain/held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
-import { memoryComponentEntries, reservedKeysInComponent, reservedComponentMessage } from '../packages/install/package-memory-component.js';
+import { memoryComponentEntries, reservedKeysInComponent, reservedComponentMessage } from '../component-memory/package-memory-component.js';
 import { writeAppConfigValues, type AppConfigValues } from '../app/config.js';
-import { mergeExtensionConfig } from '../packages/compose/package-config.js';
-import { registerSkillComponent, deleteSkillComponent } from '../packages/install/package-skill-component.js';
+import { mergeExtensionConfig } from './extension-config.js';
+import { registerSkillComponent, deleteSkillComponent } from './package-skill-component.js';
 import type { RoomWriter } from '../quota/room.js';
-import { registerFunctionComponent, deleteFunctionComponent } from '../packages/install/package-function-component.js';
-import { componentCollision, cortexComponentsOf, packageTag } from '../packages/compose/package-component-collisions.js';
-import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from '../packages/install/package-schema-lock.js';
-import type { SchemaLockCaller } from '../schema-lock-rule.js';
+import { registerFunctionComponent, deleteFunctionComponent } from './package-function-component.js';
+import { componentCollision, cortexComponentsOf, packageTag } from '../component-memory/package-component-collisions.js';
+import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from './package-schema-lock.js';
+import type { SchemaLockCaller } from '../schema-lock/rule.js';
 import { rewriteComponentRefs } from './internal/ref-rewrite.js';
-import { releaseName } from './address.js';
-import { installRoleRefusal } from '../extension/install-role.js';
+import { releaseName } from '../component-address/address.js';
+import { installRoleRefusal } from '../extension-record/install-role.js';
 import { EXTENSION_CODE_HOLD_KEY, askOperatorsForExtensionCode, requesterFromPrincipal } from '../extension/code-hold.js';
 import { csmVisibilityDefault } from '../content-defaults.js';
-import { extensionInstallRefusal, cortexInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
+import { extensionInstallRefusal, cortexInstallRefusal, releaseInstallReservation } from '../quota/install-quotas.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { componentTypeOff } from '../feature-switch/switch.js';
 
@@ -180,13 +180,13 @@ export interface ComponentRegistrationResult {
   awaitingOperator?: { extension: string; request_id: string | null };
   /**
    * A refusal the caller answers with its own status and code, as the direct install answers the
-   * same rule: an install ceiling (install/quotas.ts). Without it a ceiling read as a failed install
+   * same rule: an install ceiling (quota/install-quotas.ts). Without it a ceiling read as a failed install
    * (500 INSTALL_FAILED), which an agent retries.
    */
   refusal?: { status: number; code: string; message: string };
 }
 
-/** The setting an operator raises for each install ceiling (install/quotas.ts codes). */
+/** The setting an operator raises for each install ceiling (quota/install-quotas.ts codes). */
 const CEILING_SETTING: Record<string, string> = {
   LIMIT_EXCEEDED: 'extensions.max_installed (AIMEAT_EXT_MAX_INSTALLED)',
   EXTENSION_LIMIT: 'extensions.max_per_owner (AIMEAT_MAX_EXTENSIONS_PER_OWNER)',
@@ -421,14 +421,14 @@ export async function registerComponent(
         const odps = odpsWriteRefusal(extensionOdpsKey(registeredAs), built.record, input.odpsFrom?.replaced ?? null, { restoring: input.odpsFrom?.stored });
         if (odps) return { success: false, componentId, registeredAs, error: `${odps.code}: ${odps.message}` };
 
-        // The node-wide and per-owner extension ceilings a direct install asks (install/quotas.ts),
+        // The node-wide and per-owner extension ceilings a direct install asks (quota/install-quotas.ts),
         // before the first write and on a dry run. Only a new name counts, as at the direct install:
         // a migration's replacement of the owner's own component adds nothing. A package install
         // created extensions past both ceilings, and the node's ceiling then refused every other
         // account's ordinary install (security review portion 29, F-3a2878c7f4).
         if (!(await storage.getExtension(registeredAs))) {
           // The real run reserves the name it writes, so two installs at the last place cannot both
-          // take it (install/quotas.ts, F-5b86eef8f8); a dry run reserves nothing.
+          // take it (quota/install-quotas.ts, F-5b86eef8f8); a dry run reserves nothing.
           const overQuota = await extensionInstallRefusal({ storage, config }, owner, (input.lockCaller ?? ownerLockCaller(owner, ownerGaii)).isOperator,
             input.dryRun ? {} : { reserve: registeredAs });
           if (overQuota) return ceilingRefused(componentId, registeredAs, overQuota);
@@ -505,7 +505,7 @@ export async function registerComponent(
           ({ success: false, componentId, registeredAs, error: `${q.code}: ${q.message}`, refusal: { status: q.status, code: q.code, message: q.message } });
         const overLimit = await packageLockLimitRefusal({ storage, config: input.config }, lockCaller, [content], leaves, stays);
         if (overLimit) return noRoom(overLimit);
-        // The node's own shelf of libraries is the operator's to fill (services/cortex/library.ts). This
+        // The node's own shelf of libraries is the operator's to fill (services/cortex-record/library.ts). This
         // registration stores the manifest as installCortex does, so it asks the same question of the
         // same caller, before the first write and on a dry run: a package part whose manifest says
         // `spec.shelf: node` is refused to anyone but the operator in person or the operator's agent
@@ -513,7 +513,7 @@ export async function registerComponent(
         // on the shelf by installing it as a package (change-prover run of 2026-12-19).
         const shelf = shelfRefusal(manifestStr, lockCaller.isOperator);
         if (shelf) return { success: false, componentId, registeredAs, error: `${shelf.code}: ${shelf.message}` };
-        // The node-wide and per-owner cortex ceilings a direct install asks (install/quotas.ts), for a
+        // The node-wide and per-owner cortex ceilings a direct install asks (quota/install-quotas.ts), for a
         // new name only (security review portion 29, F-3a2878c7f4).
         const cortexQuota = await cortexInstallRefusal({ storage, config }, !(await storage.getCortexExtension(registeredAs)),
           { owner, isOperator: lockCaller.isOperator }, input.dryRun ? {} : { reserve: registeredAs });
@@ -867,7 +867,7 @@ export async function deleteComponent(
         if (nodeId) await bindExtensionProviderKeys(storage, nodeId, installed ?? null);
         const deleted = await storage.deleteExtension(registeredAs);
         if (deleted && holder) await releaseName(storage, 'extension', registeredAs, holder, installed?.nameSince);
-        // A rolled-back install frees the place its name reserved (install/quotas.ts).
+        // A rolled-back install frees the place its name reserved (quota/install-quotas.ts).
         await releaseInstallReservation(storage, 'extension', registeredAs);
         return deleted;
       }

@@ -142,7 +142,7 @@ vi.mock('../../src/server-bootstrap/service-init.js', () => ({
         const node = config.nodeId;
         h.every(node, 'a sweep service-init starts');
         void h.later(node, 'a job service-init starts and does not wait for');
-        const { ConnectTunnelManager } = await import('../../src/services/connect-tunnel.js');
+        const { ConnectTunnelManager } = await import('../../src/services/connect-tunnel/manager.js');
         const { TunnelManager } = await import('../../src/services/personal-node/personal-tunnel.js');
         const connectTunnelManager = new ConnectTunnelManager(config as never, storage as never);
         h.tunnels.set(node, connectTunnelManager);
@@ -251,10 +251,10 @@ vi.mock('../../src/services/activity/telemetry-buffer.js', async (importOriginal
 vi.mock('../../src/services/usage/usage-buffer.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), initUsageBuffer: () => {},
 }));
-vi.mock('../../src/services/data-map/write-tally-buffer.js', async (importOriginal) => ({
+vi.mock('../../src/services/value/write-tally-buffer.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), initWriteTallyBuffer: () => {},
 }));
-vi.mock('../../src/services/consent/audit-buffer.js', async (importOriginal) => ({
+vi.mock('../../src/services/consent-audit/audit-buffer.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), initConsentAuditBuffer: () => {},
 }));
 vi.mock('../../src/services/cache.js', async (importOriginal) => {
@@ -267,7 +267,7 @@ vi.mock('../../src/services/core-jobs/job-seeding.js', async (importOriginal) =>
     ...(await importOriginal<Record<string, unknown>>()),
     seedCoreScheduledJobs: (config: { nodeId: string }) => h.later(config.nodeId, 'the core job seeding'),
 }));
-vi.mock('../../src/services/message/delivery.js', async (importOriginal) => ({
+vi.mock('../../src/services/message-delivery/delivery.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     startMessageRetryJob: (config: { nodeId: string }) => h.every(config.nodeId, 'the message retry'),
 }));
@@ -299,7 +299,7 @@ vi.mock('../../src/services/extension/schedules.js', async (importOriginal) => (
 vi.mock('../../src/services/dependency-map.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), backfillDependencyMap: async () => {},
 }));
-vi.mock('../../src/services/component/versions.js', async (importOriginal) => ({
+vi.mock('../../src/services/component-address/versions.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), backfillComponentVersions: async () => {},
 }));
 

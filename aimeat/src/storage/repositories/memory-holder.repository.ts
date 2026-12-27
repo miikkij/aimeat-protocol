@@ -20,7 +20,7 @@
  *   v1.4.0 — 2026-12-27 — rewriteBinnedMemory: an erased account's name leaves a record in the bin, and the
  *     record stays there (security review portion 80).
  *   v1.3.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
- *     read past the first page with `skip` (services/memory/bin-room.ts).
+ *     read past the first page with `skip` (services/quota/bin-room.ts).
  *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page (limit, after): a departing writer's
  *     rows across every organism can be many.
  *   v1.1.0 — 2026-12-06 — listOrganismHeldKeysTagged: the organism-held rows carrying a writer tag, in
@@ -87,7 +87,7 @@ export interface MemoryHolderRepository {
 
   /**
    * Remove these keys of one holder for good, each with its archived earlier versions. Only what is in the
-   * bin goes: a key put back meanwhile stays. The caller is services/memory/bin-room.ts, which ends the
+   * bin goes: a key put back meanwhile stays. The caller is services/quota/bin-room.ts, which ends the
    * grace window of the oldest deletes when the bin is full. Returns how many went.
    */
   purgeBinnedMemory(ownerGaii: string, keys: string[]): Promise<number>;

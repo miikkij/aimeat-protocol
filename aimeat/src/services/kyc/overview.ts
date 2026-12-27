@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import type { CallerContext } from '../caller-context.js';
-import { amlMode, readAmlDeclarations } from '../aml/gate.js';
+import { amlMode, readAmlDeclarations } from '../aml-record/gate.js';
 import { assuranceOf, readDisclosures, readVerificationHistory, withoutHash } from '../account/verification-history.js';
 import { KycError, reachesOldRecords, serverDoesKyc, type KycDeps } from './access.js';
 import { DEFAULT_MAX_AGE_DAYS, listGaps, listMetas, sanctionsSources } from './screening/store.js';

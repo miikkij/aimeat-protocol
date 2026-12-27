@@ -83,7 +83,7 @@ import { shareAccessDefault } from '../content-defaults.js';
 import { newIcsKey } from '../calendar/calendar-feed.js';
 import { emitChange } from '../event-bus.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
-import { recordPublicActivity } from '../public-activity.js';
+import { recordPublicActivity } from '../activity/public-activity.js';
 import { isHtmlPageValue, HTML_PAGE_SHARE_DAYS } from '../page/html-page.js';
 import { logger } from '../../utils/logger.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
@@ -139,7 +139,7 @@ export function isDocPublicAt(share: ResolvedShare, typeName: string, docId: str
 /**
  * Does this share serve its pages to anyone who has the link? An open share does; a password or a
  * sign-in narrows who may read. The same rule GET /v1/provenance/:id and the hash lookup use
- * (services/share/provenance.ts), so a page's label, its record and the compliance counts
+ * (services/workspace/shared-provenance.ts), so a page's label, its record and the compliance counts
  * agree about one page.
  */
 export function shareIsOpen(share: Pick<ResolvedShare, 'access'>): boolean {
@@ -416,7 +416,7 @@ async function setWorkspaceShareOnce(
     // while the access is 'organism', 'password' or 'account'. A flag edge alone is not the test: a
     // share at one of those levels hands nothing to an anonymous reader, and announcing it on the
     // public feed named the organism, the workspace and both ids to readers who cannot open either
-    // (secaudit 2026-10). services/public-activity.ts: a caller emits only when the underlying thing
+    // (secaudit 2026-10). services/activity/public-activity.ts: a caller emits only when the underlying thing
     // is genuinely public, with already-public fields. End dates are not read here (null), as before:
     // a target opened again after its end is not announced a second time.
     if (newlyOpened(prev, next, null).length > 0) {

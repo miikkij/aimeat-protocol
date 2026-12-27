@@ -16,8 +16,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { publishPackage, listPackages } from '../../src/services/datapackage/store.js';
-import { audienceRecordKey, recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
-import { contentHashOf, descriptorKey, latestKey, type Descriptor, type PublishInput } from '../../src/services/datapackage/contract.js';
+import { audienceRecordKey, recordDatapackageAudiencesOnce } from '../../src/services/datapackage-record/audience-record.js';
+import { contentHashOf, descriptorKey, latestKey, type Descriptor, type PublishInput } from '../../src/services/datapackage-record/contract.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'dp-text-node';

@@ -36,7 +36,7 @@
  *     published document opened again as a draft gives the draft its content risk entry (security review
  *     portion 41).
  *   2026-12-23 — The draft's content risk entry stays with the draft while it is in the bin
- *     (content/risk-holder.ts), and the published copy's goes with it when a publish gives the copy another
+ *     (content-record/risk-holder.ts), and the published copy's goes with it when a publish gives the copy another
  *     holder (security review portion 41).
  *   2026-12-16 — A publish that consumes a draft removes the draft's content risk entry from the
  *     workspace's record (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -182,13 +182,13 @@ import { isGEAI, localAccountName } from '../../../utils/gaii.js';
 import { readsAsWorkspaceCreator } from '../../place/meta-read.js';
 import { isNodeAccount, isOrganismMember } from '../../audience.js';
 import { authorizeRead, grantOwnerOf } from '../../access-guard.js';
-import { ecoMayReadKey } from '../../ecosystem/access.js';
+import { ecoMayReadKey } from '../../ecosystem-record/access.js';
 import { validateMemoryWrite, validateValueAgainstSchema, effectiveSchemaOf, explainStrictClose } from '../../schema-validator.js';
 import { validateArchiveTarget } from '../../place/archive-target.js';
 import { archivedRecords, isRecordArchived, RECORD_ARCHIVED } from '../../archive.js';
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, listWorkspaceMemberRoles, type WsRole, type WsGrantSource, type WsMemberRole } from '../../place/roles.js';
 import { listVersionRefs, versionRefsByBase, maxVersionOf, pruneVersionsAfterPublish, effectiveMaxVersions, versionRefsToPrune } from '../versions.js';
-import { readPublishSpace, type UndeclaredSpaceRefusal } from '../write-items.js';
+import { readPublishSpace, type UndeclaredSpaceRefusal } from '../../place/undeclared-space.js';
 import { noteResultApproved } from '../../ai-permission/results.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader, workspaceRegistrations } from '../../place/meta-read.js';
 import { createPublicCollectors } from './public-collectors.js';
@@ -201,12 +201,12 @@ import { fresherRec, ownerGhiiOf, canWriteNamespaceRule, reopenRefusalOf, revert
 import type { ResolvedShare } from '../../../routes/organisms/share-types.js';
 import { readShareMetaOf, redactShareOf, memberRoleOf } from '../share.js';
 import { htmlPageRetention, isHtmlPageValue, schemaViewOfDocument } from '../../page/html-page.js';
-import { recordMemoryTouch } from '../../data-map/write-tally-buffer.js';
+import { recordMemoryTouch } from '../../value/write-tally-buffer.js';
 import { checkMemoryQuotaAlarmFromTotals } from '../../quota-alarm.js';
 import { valueBytes } from '../../value/signal-buffer.js';
 import { holderLivingStatus } from '../../living/config-publish.js';
 import { contentRiskAfterWrite } from '../../content/risk-intake.js';
-import { binGoneRiskEntries, carryRiskEntries, copyRiskEntry, type HolderChange } from '../../content/risk-holder.js';
+import { binGoneRiskEntries, carryRiskEntries, copyRiskEntry, type HolderChange } from '../../content-record/risk-holder.js';
 import { checkPublished, publishRiskEntries, type DraftPublish } from '../../content/risk-publish.js';
 import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from '../../place/draft-binding.js';
 import { decisionLogPrefix, gateDecisionId, pruneDecisionLog } from './decision-archive.js';
@@ -224,7 +224,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   // ── Gate primitive helpers ──
 
   // A consumed draft, and a published copy the publish removed under another holder, takes its content risk
-  // entry with it into the bin: the workspace's record keeps the marks of each copy (content/risk-store.ts
+  // entry with it into the bin: the workspace's record keeps the marks of each copy (content-record/risk-store.ts
   // homeOf). Housekeeping after the publish stood, so it never throws.
   const dropConsumedDraftMarks = async (goneKeys: string[]): Promise<void> => {
     if (!goneKeys.length) return;

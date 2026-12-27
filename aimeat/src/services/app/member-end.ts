@@ -20,9 +20,9 @@
  *   v1.0.0 — 2026-12-17 — Initial (security review portion 24, coherence C3 and remark 12).
  */
 import type { Storage } from '../../storage/interface.js';
-import { removeMember, accountOf, type AppMemberRecord } from './members.js';
+import { removeMember, accountOf, type AppMemberRecord } from '../app-members/members.js';
 import { memberAddress } from './member-approve.js';
-import { syncGrantsForMember, type GrantSyncResult } from '../grant-sync.js';
+import { syncGrantsForMember, type GrantSyncResult } from './grant-sync.js';
 
 export interface EndedMembership {
   /** The row as it was before it went. */

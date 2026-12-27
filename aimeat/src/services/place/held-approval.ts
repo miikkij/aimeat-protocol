@@ -9,7 +9,7 @@
  *   a decision files no second approval. An approval unused for seven days lapses, and a declined one
  *   is told back for a day.
  *
- *   Two gates use it: a team's approval gate (services/team/action-gate.ts) and the agent policy of an
+ *   Two gates use it: a team's approval gate (services/team-record/action-gate.ts) and the agent policy of an
  *   organism and a workspace (services/place/agent-policy.ts). Moved here from the team gate
  *   unchanged in behaviour, so a team approval filed before the move still matches its fingerprint.
  * @structure HeldRefusal · HoldSpec · fingerprintOf · holdForApproval
@@ -21,7 +21,7 @@
  *     when it changed, it is read again (security review portion 59, F-cb62d9abe3).
  *   v1.1.0 — 2026-12-07 — `note`: the requester's note to the approver, stored on the approval and
  *     replaced when the same ask comes again with another (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
- *   v1.0.0 — 2026-12-03 — Moved out of services/team/action-gate.ts (gateIn) for the agent policy
+ *   v1.0.0 — 2026-12-03 — Moved out of services/team-record/action-gate.ts (gateIn) for the agent policy
  *     (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
 import { createHash } from 'node:crypto';

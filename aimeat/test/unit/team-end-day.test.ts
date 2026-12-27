@@ -35,7 +35,7 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { sweepTeamEnds } from '../../src/services/team/expiry.js';
 import { previewTransfer, teamTransferOf } from '../../src/services/team/transfer.js';
-import { readTeamRecord, updateTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord, updateTeamRecord } from '../../src/services/team-record/record.js';
 
 requirePostgresWhenAsked('team-end-day');
 

@@ -27,16 +27,16 @@ import { aiUnitNode, chatAnswer, jsonAnswer, onNodeKey, providerNet, type AiUnit
 import * as relay from '../../src/server-bootstrap/bus-relay-start.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { equivalentModels } from '../../src/services/ai/catalog/equivalence.js';
-import { callCost } from '../../src/services/ai/catalog/price.js';
+import { callCost } from '../../src/services/ai-catalog/price.js';
 import { modelView } from '../../src/services/ai/catalog/query.js';
-import { catalogKey, catalogMeta, catalogModel, catalogModels, catalogSnapshot, loadCatalog, writeCatalog } from '../../src/services/ai/catalog/store.js';
-import type { CatalogModel } from '../../src/services/ai/catalog/types.js';
+import { catalogKey, catalogMeta, catalogModel, catalogModels, catalogSnapshot, loadCatalog, writeCatalog } from '../../src/services/ai-catalog/store.js';
+import type { CatalogModel } from '../../src/services/ai-catalog/types.js';
 import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { isModelRef } from '../../src/services/ai/policy.js';
 import { NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';
 import { putOwnerAiProvider, setOwnerProviderKey } from '../../src/services/ai/provider-store.js';
 import { writeLlmChoice } from '../../src/services/crews/menu.js';
-import { recordUsageEvent } from '../../src/services/usage/metering.js';
+import { recordUsageEvent } from '../../src/services/usage-metering/metering.js';
 
 const encryptionKey = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20';
 let node: AiUnitNode;

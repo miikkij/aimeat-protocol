@@ -79,7 +79,7 @@ import { DecideProviderKeyBody } from '../models/write-body-schemas.js';
 import { resolveIdentity, isForeignPrincipal, callerPrincipal } from '../utils/gaii.js';
 import { isOwnerInPerson } from '../auth/effective-scopes.js';
 import { AiCompletionError } from '../services/ai/completion.js';
-import { agentNameOf } from '../services/agent/ai-keys.js';
+import { agentNameOf } from '../services/ai/agent-keys.js';
 import {
   decideForOwner, listDecisions, getDecision, reviewDecision, DecideError,
   type DecideCaller, type DecideInput,
@@ -94,7 +94,7 @@ import {
 } from '../services/decide/runs.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiSettingsOwner } from '../middleware/ai-settings-caller.js';
-import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
+import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner-scope/scope-read.js';
 import {
   providersView, putOwnerProvider, deleteOwnerProvider, setOwnerProviderKey, confirmOwnerProviderKeyHosts,
 } from '../services/decide/providers.js';

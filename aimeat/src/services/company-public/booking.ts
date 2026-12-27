@@ -75,7 +75,7 @@ import { calendarLib } from '../calendar/calendar-lib.js';
 import { readerForCaller } from '../classification/reader.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 import { placeStopRefusal } from '../place/namespace-access.js';
 import { receiverPrincipalOf } from '../receivers/contract.js';
 import { appendRows, readRows, readRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';

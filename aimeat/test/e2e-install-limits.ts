@@ -2,7 +2,7 @@
  * @file test/e2e-install-limits.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description How many cortexes and extensions one account and one node hold (services/install/quotas.ts).
+ * @description How many cortexes and extensions one account and one node hold (services/quota/install-quotas.ts).
  *   That five full accounts leave room for a sixth extension account, and that an account with 100
  *   cortexes installs the next one on a node set to 500, is held at the real numbers by
  *   test/unit/install-limits.test.ts.

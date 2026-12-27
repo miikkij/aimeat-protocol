@@ -12,7 +12,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { complianceStore, ghii, NODE, personalRow, type ComplianceStore } from './compliance-apps-fixture.js';
 import { readAppComplianceOp, readOwnComplianceOp } from '../../src/services/app/compliance-ops.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const SUBJECT = 'erin the customer';

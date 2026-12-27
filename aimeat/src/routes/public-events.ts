@@ -7,7 +7,7 @@
  *   load of recent public activity (cached + rate-limited, like public-stats.ts);
  *   GET /v1/public/events — a PUBLIC Server-Sent Events stream (no auth, no ticket)
  *   that pushes each public activity event live as a full JSON payload. Both serve
- *   ONLY events recorded by services/public-activity.ts, which already enforces the
+ *   ONLY events recorded by services/activity/public-activity.ts, which already enforces the
  *   public-only privacy contract. Modeled on routes/sse.ts (keepalive, flush,
  *   cleanup) but ticket-free and broadcasting the full payload (not a marker).
  * @structure publicEventsRouter(config, storage) -> Router
@@ -33,9 +33,9 @@ import { streamPlaces, streamClientLeft } from '../services/live/stream-places.j
 import { onPublicActivityEvent, offPublicActivityEvent } from '../services/event-bus.js';
 import type { PublicActivityEvent } from '../services/event-bus.js';
 import { cached, invalidateTag, TTL } from '../services/cache.js';
-import { PUBLIC_ACTIVITY_CACHE_TAG } from '../services/public-activity.js';
+import { PUBLIC_ACTIVITY_CACHE_TAG } from '../services/activity/public-activity.js';
 import { openPublicActivity } from '../services/public-activity/open-now.js';
-import type { PublicActivityCategory } from '../services/public-activity.js';
+import type { PublicActivityCategory } from '../services/activity/public-activity.js';
 import { logger } from '../utils/logger.js';
 import { endOnDrain } from '../services/node/lifecycle.js';
 

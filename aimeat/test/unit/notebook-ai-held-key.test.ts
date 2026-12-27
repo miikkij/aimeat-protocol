@@ -26,7 +26,7 @@ import { librarianRouter } from '../../src/routes/librarian.js';
 import { livingRouter } from '../../src/routes/living.js';
 import { trackedResponsesRouter } from '../../src/routes/tracked-responses.js';
 import { putOwnerAiProvider, setOwnerProviderKey } from '../../src/services/ai/provider-store.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { resolveOwnerModel } from '../../src/services/notebook/ai.js';
 
 let node: AiUnitNode;

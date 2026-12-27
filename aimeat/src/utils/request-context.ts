@@ -84,7 +84,7 @@ export interface RequestContext {
   /**
    * The app grant this request carries, read from req.auth when asked, undefined for every other
    * credential. An app grant's principal is the owner's own GHII, so a service that holds only the
-   * principal cannot tell the app from the person (services/ai/provenance-rights.ts reads this).
+   * principal cannot tell the app from the person (services/ai-provenance/provenance-rights.ts reads this).
    */
   readonly appGrant?: RequestAppGrant;
   /** The app grant a presigned upload URL was minted under: its PUT carries no bearer (noteAppGrant). */

@@ -29,7 +29,7 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { runAsNode } from '../../utils/gaii.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
-import { isHomePeer } from '../federation/tiers.js';
+import { isHomePeer } from '../federation-record/tiers.js';
 import { cached } from '../cache.js';
 import { rateBuckets } from '../rate-buckets.js';
 import type { RealtimeMessage } from './internal/types.js';

@@ -129,12 +129,12 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, ContentLabelTarget } from '../../storage/interface.js';
-import { recordVersionLabelSource, hiddenBySourceLabel, protectedRows, versionLabelSources, storedFileShownTo } from './source-labels.js';
+import { recordVersionLabelSource, hiddenBySourceLabel, protectedRows, versionLabelSources, storedFileShownTo } from '../datapackage-record/source-labels.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import {
     provenanceForWrite, storeHeldProvenance, contentHashOf as recordHashOf, type DeclaredProvenance,
-} from '../ai/provenance.js';
+} from '../ai-provenance/provenance.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -142,9 +142,9 @@ import {
     type Descriptor, type DescriptorResource, type LatestPointer, type PackageContent, type PublishInput, type TableSchema,
     bare, bytesHash, contentHashOf, descriptorKey, latestKey, packageId, packageKeyRoot,
     publicUrl, resourceKey, resourcePath, validateName, RESOURCE_NAME_RE,
-} from './contract.js';
+} from '../datapackage-record/contract.js';
 import { inferSchema, toCsv, fromCsv, validateRows, type ValidationIssue } from './table.js';
-import { checkContent, periodOf, readContent, timeColumnOf } from './content.js';
+import { checkContent, periodOf, readContent, timeColumnOf } from '../datapackage-record/content.js';
 import { frictionlessLicence } from './licences.js';
 import { recordVersionReturn, readVersionReturns } from './internal/version-returns.js';
 import { linkSourceImages } from './internal/images.js';
@@ -152,12 +152,12 @@ import { longTextRefusal } from './internal/text-limits.js';
 import { checkAudienceWrite } from '../publishing/audience-write.js';
 import {
     DATAPACKAGE_LEVELS, fileVisibilityOf, datapackageReadable, versionOpenTo, withAudienceTag, type DatapackageReader,
-} from './audience.js';
+} from '../datapackage-record/audience.js';
 import {
     writeLatest, upsertCatalogueEntry, setVersionAudience, readPointer, readTrustedVisibility,
     PACKAGE_WITHDRAWN, withdrawnPublishMessage, versionFactsOf,
 } from './version-audience.js';
-import { recordStoredHistory, trustedAudienceOf, type HistoryOrigin } from './audience-record.js';
+import { recordStoredHistory, trustedAudienceOf, type HistoryOrigin } from '../datapackage-record/audience-record.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { signedInOnly } from '../../config/visibility.js';
@@ -167,8 +167,8 @@ import { personalPublicGuard, placementWhileAsked, PERSONAL_DATA_PUBLIC, type As
 import { type ProducedBy, restoresWithdrawn } from './internal/produced-by.js';
 import { pruneOldVersions } from './retention.js';
 import { noticeSuperseded } from './share-notices.js';
-import { emitPackageChange } from './contract.js';
-import { normaliseI18n } from '../dataproduct/definition.js';
+import { emitPackageChange } from '../datapackage-record/contract.js';
+import { normaliseI18n } from '../dataproduct-record/definition.js';
 
 export interface StoreDeps { storage: Storage; config: AimeatConfig }
 
@@ -248,7 +248,7 @@ export async function publishPackage(
         return { ok: false, code: 'INVALID_INPUT', message: 'a package needs at least one resource', issues: [] };
     }
     // Who to credit and the words per language go into the content hash, so they are checked here,
-    // on every caller, with the data product's own rule (dataproduct/definition.ts normaliseI18n).
+    // on every caller, with the data product's own rule (dataproduct-record/definition.ts normaliseI18n).
     const i18n = normaliseI18n(input.provenance?.i18n);
     if (typeof i18n === 'string') return { ok: false, code: 'INVALID_INPUT', message: i18n, issues: [] };
     const attribution: unknown = input.provenance?.attribution;

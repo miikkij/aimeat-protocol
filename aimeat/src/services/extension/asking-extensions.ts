@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description Which installed extensions run code that services/extension/internal/caller-scope-ask.ts asks the
  *   calling credential a permission word for, and which principals called them, read once by the
- *   once-only step services/extension/caller-scope-keep.ts.
+ *   once-only step services/scope-keep/caller-scope-keep.ts.
  *
  *   WHAT A SCRIPT ASKS is read from its text: ctx.files.read, ctx.datapackage.open / rows and
  *   ctx.datapackage.publish / fail, also when `ctx.files` or `ctx.datapackage` is held in a variable first.
  *   A call pinned to a kept version (`name@1.2.0`) is read from that version's scripts.
  *
- *   A NAME IS RESOLVED AS THE CALL RESOLVES IT (services/component/address.ts): `<owner>/<name>` or the
+ *   A NAME IS RESOLVED AS THE CALL RESOLVES IT (services/component-address/address.ts): `<owner>/<name>` or the
  *   bare record its holder holds; a bare name is the bare record, then the caller's own. Where neither
  *   exists the call takes the one account that holds the name, or refuses two; here every holder is taken,
  *   because which one a caller meant is not recorded.
@@ -44,12 +44,12 @@
  */
 import type { ExtensionRecord, Storage } from '../../storage/interface.js';
 import type { UsageCallRecord } from '../../storage/types/usage.js';
-import { heldBy, namespacedName, shortNameOf, splitComponentAddress } from '../component/address.js';
-import { splitPinnedName } from '../component/versions.js';
+import { heldBy, namespacedName, shortNameOf, splitComponentAddress } from '../component-address/address.js';
+import { splitPinnedName } from '../component-address/versions.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { resolveGatedAppRef } from '../extension-access/members-only.js';
-import { getCarryPlan } from '../app/members.js';
+import { getCarryPlan } from '../app-members/members.js';
 import { readUsageRollup } from '../usage/usage-read.js';
 
 /** What the scripts of an extension ask the caller for. */

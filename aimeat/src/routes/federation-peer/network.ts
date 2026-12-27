@@ -6,7 +6,7 @@
  *
  *   The operator's routes (requireOperator): the networks this node runs and belongs to, a new
  *   network, its roles, a one-time code with a role, withdrawing a member, joining a hub with a code,
- *   connecting to another member. Each calls services/federation/network/operations.ts, which the MCP
+ *   connecting to another member. Each calls services/federation-admin/network-operations.ts, which the MCP
  *   tool aimeat_federation_network calls too.
  *
  *   The node-to-node routes, each with its declared credential (auth/credential-kinds.ts):
@@ -55,8 +55,8 @@ import { acceptCredential, credentialOf } from '../../auth/credential-strategies
 import {
   connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, previewRulesOp, publishRolesOp, publishRulesOp, revokeOp, syncOp,
   type NetworkDeps, type RejoinChoice,
-} from '../../services/federation/network/operations.js';
-import { noteMemberSync } from '../../services/federation/network/member-status.js';
+} from '../../services/federation-admin/network-operations.js';
+import { noteMemberSync } from '../../services/federation-admin/member-status.js';
 import { logger } from '../../utils/logger.js';
 import { acceptConnection } from '../../services/federation/network/member.js';
 import { getHubNetwork, renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
@@ -66,7 +66,7 @@ import { signDocument, STATUS_KIND, type NetworkRole } from '../../services/fede
 import { lookupMember, relayEnvelope } from '../../services/federation/network/relay-hub.js';
 import { lookupAcross, relayAcross } from '../../services/federation/network/relay-agreement.js';
 import { EnvelopeSchema, HubIdSchema, SignedDocumentSchema } from './relay-schemas.js';
-import { heldReceiver, receiveRelayed } from '../../services/federation/network/relay-receive.js';
+import { heldReceiver, receiveRelayed } from '../../services/federation-intake/relay-receive.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
 import { heldFor, dropHeld, HAND_OVER_AT_ONCE } from '../../services/federation/network/relay-hold.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
@@ -107,7 +107,7 @@ const HeldAckBody = z.object({
   ids: z.array(z.string().min(8).max(64).regex(/^[A-Za-z0-9-]+$/)).max(HAND_OVER_AT_ONCE),
 }).strict();
 const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
-/** An envelope one member sends another through the hub (services/federation/network/internal/relay-envelope.ts). */
+/** An envelope one member sends another through the hub (services/federation/network/relay-envelope.ts). */
 const RelayBody = z.object({ envelope: EnvelopeSchema }).strict();
 const MemberGrantBody = z.object({
   network: z.string().min(2).max(48), hub: HubId, credential: SignedDocumentSchema,

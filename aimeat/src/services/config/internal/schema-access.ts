@@ -52,7 +52,7 @@
  */
 // Typed by the keys alone, not AimeatConfig, which would close an import cycle through
 // config-types.ts; config-schema.ts checks each key against AimeatConfig where it spreads the rows.
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { isEmptyOrHttpUrl, oneOf } from '../schema-validators.js';
 import { TWO_STEP_REQUIRED_VALUES, PASSWORD_SIGN_IN_VALUES, SIGN_IN_LOCKOUT_VALUES, BAND_COLOR_RE, BAND_IMAGE_RE } from '../../../config/types-account-security.js';
 import { MCP_CAPABILITY_USE_APPROVAL_VALUES } from '../../../config/types-agent-access.js';

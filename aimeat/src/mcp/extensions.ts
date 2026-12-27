@@ -22,7 +22,7 @@
  *     `script` in place of `script_content`), inside the answer limit; `script` and `offset` read one
  *     that did not fit (services/extension/source-answer.ts).
  *   2026-12-25 — aimeat_extension_install under a plain name another account holds stores the extension
- *     as `<owner>/<name>` in place of a refusal, and `warnings` says so (component/address.ts).
+ *     as `<owner>/<name>` in place of a refusal, and `warnings` says so (component-address/address.ts).
  *   2026-12-26 — aimeat_extension_get answers person_data (services/extension/person-data-declaration.ts).
  *   2026-12-24 — The users of an extension count also when they name it by its full address (usersOf).
  *   2026-12-17 — aimeat_extension_list and the extension resource list read the active extensions lean,
@@ -129,18 +129,18 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
 import { buildExtensionRecordFromManifest } from '../services/extension/manifest.js';
-import { getExtSecretKeys, maskSecretFields } from '../services/extension/secrets.js';
-import { usesSecretsOf } from '../services/extension/secret-uses.js';
+import { getExtSecretKeys, maskSecretFields } from '../services/extension-record/secrets.js';
+import { usesSecretsOf } from '../services/extension-record/secret-uses.js';
 import { personDataOf } from '../services/extension/person-data-declaration.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { enforcePaywall } from '../services/extension-access/paywall.js';
 import { createRefusalRecorder, refusalText } from '../services/extension-access/metered-response.js';
 import { invokeExtensionAction } from '../services/extension/invoke.js';
-import { capabilitiesOfRecord } from '../services/extension/capability-declaration.js';
+import { capabilitiesOfRecord } from '../services/extension-record/capability-declaration.js';
 import { canManageExtensionAs, type ExtensionCaller } from '../services/extension-access/manage.js';
-import { installRoleRefusal } from '../services/extension/install-role.js';
-import { findExtension, placeExtensionInstall } from '../services/component/address.js';
+import { installRoleRefusal } from '../services/extension-record/install-role.js';
+import { findExtension, placeExtensionInstall } from '../services/component-address/address.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { codeHoldRefusal, takeHoldOff } from '../services/extension/code-hold.js';
 import {
@@ -458,7 +458,7 @@ export function registerExtensionsTools(
             const record = built.record;
             const scheduler = nodeContext().scheduler;
 
-            // Where it lands (services/component/address.ts): the record the caller holds under the name (an
+            // Where it lands (services/component-address/address.ts): the record the caller holds under the name (an
             // operator's update also takes another account's), else a new one, under the plain name while
             // it is free and `<owner>/<name>` otherwise.
             const { existing: existingExt, notice } = await placeExtensionInstall(storage,
@@ -839,7 +839,7 @@ export function registerExtensionsTools(
                 // Which principal wrote the code (the person, or which of their agents): public
                 // provenance, as GET /v1/extensions/:name answers it (Jouni, 2026-10-25).
                 installed_by_principal: ext.installedByPrincipal ?? null,
-                // Which vault secrets the scripts send where, and why (services/extension/secret-uses.ts).
+                // Which vault secrets the scripts send where, and why (services/extension-record/secret-uses.ts).
                 uses_secrets: usesSecretsOf(ext.config),
                 // What it keeps about and reads from the person it runs for; null: it declares nothing.
                 person_data: personDataOf(ext.config),

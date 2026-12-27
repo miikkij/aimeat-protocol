@@ -6,7 +6,7 @@
  *   /v1/organisms/:id/groups), aimeat_organism_groups_settings (PATCH /v1/organisms/:id/groups),
  *   aimeat_organism_group_save (PUT /v1/organisms/:id/groups/:groupId) and
  *   aimeat_organism_group_delete (DELETE /v1/organisms/:id/groups/:groupId). Each calls the service
- *   function its route calls (services/organism/groups.ts) with the session's caller; this file
+ *   function its route calls (services/organism-groups/groups.ts) with the session's caller; this file
  *   decides nothing and reads no storage.
  * @structure registerOrganismGroupTools()
  * @usage registerOrganismGroupTools(mcp, storage, config, caller) — from mcp/register-all.ts
@@ -25,7 +25,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { emitChange } from '../services/event-bus.js';
-import { listOrganismGroups, saveOrganismGroup, deleteOrganismGroup, setGroupsDirectorySettings } from '../services/organism/groups.js';
+import { listOrganismGroups, saveOrganismGroup, deleteOrganismGroup, setGroupsDirectorySettings } from '../services/organism-groups/groups.js';
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 

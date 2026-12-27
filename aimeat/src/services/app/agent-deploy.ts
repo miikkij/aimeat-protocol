@@ -92,9 +92,9 @@ import { withDefaultOffer } from '../agent/default-offer.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { decideTaskStart, resolveAutoActivation, autoStartEvent, taskWakeId, type TaskStartDecision } from '../agent/task-rules.js';
 import { notifyTaskWaiting, waitReason } from '../task/start-notice.js';
-import { signInGateOf, accountAppReader } from './read-gate.js';
+import { signInGateOf, accountAppReader } from '../app-access/read-gate.js';
 import type { AudienceAuth } from '../audience.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 
 /** The most deployed instances of one bundled agent the instances read lists (storage's own ceiling). */
 const APP_AGENT_INSTANCES_MAX = 500;

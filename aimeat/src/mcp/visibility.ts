@@ -36,7 +36,7 @@ import {
 } from '../services/visibility/merchant-feed-settings.js';
 import { readBehaviour } from '../services/visibility/behaviour-report.js';
 import { setBehaviourSettings, BehaviourSettingsError } from '../services/visibility/behaviour-settings.js';
-import { runBehaviourFix, behaviourSettingsView, BehaviourFixError } from '../services/visibility/behaviour-fixer.js';
+import { runBehaviourFix, behaviourSettingsView, BehaviourFixError } from '../services/app/behaviour-fixer.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 

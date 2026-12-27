@@ -9,7 +9,7 @@
  *   (middleware/relay-gate.ts noteRelay). The record is kept, because the operator's question "has
  *   this peer updated?" needs it, but the name on it is the sender's own word. With the real SQLite
  *   store: noteRelay writes the two records, they are read back from storage as the overview reads
- *   them (services/federation/overview.ts, GET /v1/admin/federation/overview and the MCP tool
+ *   them (services/federation-admin/overview.ts, GET /v1/admin/federation/overview and the MCP tool
  *   aimeat_admin_federation), and the view marks them.
  *
  *   Seen red on the source before the change: the view showed the unproven record with no mark.

@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, now } from './erasure-test-kit.js';
-import { resolveCortexLib, snapshotCortexVersion } from '../../src/services/component/versions.js';
+import { resolveCortexLib, snapshotCortexVersion } from '../../src/services/component-address/versions.js';
 import type { CortexExtensionRecord } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('cortex-delete-lib-files');

@@ -21,10 +21,10 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { NS_INSTALL_SETS } from '../../install/set-trust.js';
-import { RECORD_SPEC } from '../../install/set-record-key.js';
+import { NS_INSTALL_SETS } from '../../install-set/set-trust.js';
+import { RECORD_SPEC } from '../../install-set/set-record-key.js';
 import { appDisplayName } from '../../app/agent-surfaces.js';
-import { resolveAppUrls } from '../../app/urls.js';
+import { resolveAppUrls } from '../../app-address/urls.js';
 import { logger } from '../../../utils/logger.js';
 
 export interface PackageStart {

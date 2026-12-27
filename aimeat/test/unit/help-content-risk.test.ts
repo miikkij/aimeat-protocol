@@ -15,7 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { HelpQuestionRecord, HelpRouteRecord } from '../../src/storage/types/help.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { setParticipation } from '../../src/services/help/participants.js';
+import { setParticipation } from '../../src/services/help-record/participants.js';
 import { findHelp, listInbox, threadView } from '../../src/services/help/questions.js';
 import { INJECTION, NODE, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 

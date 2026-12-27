@@ -16,8 +16,8 @@
   {
     "type": "dependency",
     "from": "src/services/access-guard.ts",
-    "to": "src/services/ecosystem/access.ts",
-    "unresolvedTo": "./ecosystem/access.js",
+    "to": "src/services/ecosystem-record/access.ts",
+    "unresolvedTo": "./ecosystem-record/access.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -156,8 +156,8 @@
   {
     "type": "dependency",
     "from": "src/services/dependency-map.ts",
-    "to": "src/services/component/address.ts",
-    "unresolvedTo": "./component/address.js",
+    "to": "src/services/component-address/address.ts",
+    "unresolvedTo": "./component-address/address.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -170,8 +170,8 @@
   {
     "type": "dependency",
     "from": "src/services/dependency-map.ts",
-    "to": "src/services/component/app-name-context.ts",
-    "unresolvedTo": "./component/app-name-context.js",
+    "to": "src/services/component-address/app-name-context.ts",
+    "unresolvedTo": "./component-address/app-name-context.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -184,8 +184,8 @@
   {
     "type": "dependency",
     "from": "src/services/dependency-map.ts",
-    "to": "src/services/component/name-context.ts",
-    "unresolvedTo": "./component/name-context.js",
+    "to": "src/services/component-address/name-context.ts",
+    "unresolvedTo": "./component-address/name-context.js",
     "dependencyTypes": [
       "local",
       "type-only",
@@ -213,8 +213,22 @@
   {
     "type": "dependency",
     "from": "src/services/event-bus.ts",
-    "to": "src/services/content/shared-profile-key.ts",
-    "unresolvedTo": "./content/shared-profile-key.js",
+    "to": "src/services/place/shared-profile-key.ts",
+    "unresolvedTo": "./place/shared-profile-key.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "foundation-imports-no-area-folder"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/federation.ts",
+    "to": "src/services/federation-record/tiers.ts",
+    "unresolvedTo": "./federation-record/tiers.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -243,20 +257,6 @@
     "from": "src/services/federation.ts",
     "to": "src/services/federation/peer-end.ts",
     "unresolvedTo": "./federation/peer-end.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/federation.ts",
-    "to": "src/services/federation/tiers.ts",
-    "unresolvedTo": "./federation/tiers.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -311,8 +311,8 @@
   {
     "type": "dependency",
     "from": "src/services/invitations.ts",
-    "to": "src/services/agent/act-feed.ts",
-    "unresolvedTo": "./agent/act-feed.js",
+    "to": "src/services/agent-record/act-feed.ts",
+    "unresolvedTo": "./agent-record/act-feed.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -325,36 +325,8 @@
   {
     "type": "dependency",
     "from": "src/services/invitations.ts",
-    "to": "src/services/agent/acts-for-owner.ts",
-    "unresolvedTo": "./agent/acts-for-owner.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/invitations.ts",
-    "to": "src/services/contact/same-account.ts",
-    "unresolvedTo": "./contact/same-account.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/invitations.ts",
-    "to": "src/services/federation/member-account/lookup.ts",
-    "unresolvedTo": "./federation/member-account/lookup.js",
+    "to": "src/services/contact-record/same-account.ts",
+    "unresolvedTo": "./contact-record/same-account.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -369,20 +341,6 @@
     "from": "src/services/invitations.ts",
     "to": "src/services/invitation/grants.ts",
     "unresolvedTo": "./invitation/grants.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/invitations.ts",
-    "to": "src/services/invitation/join.ts",
-    "unresolvedTo": "./invitation/join.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -437,8 +395,50 @@
   {
     "type": "dependency",
     "from": "src/services/invitations.ts",
-    "to": "src/services/organism/member-list-lock.ts",
-    "unresolvedTo": "./organism/member-list-lock.js",
+    "to": "src/services/member-account/lookup.ts",
+    "unresolvedTo": "./member-account/lookup.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "foundation-imports-no-area-folder"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/invitations.ts",
+    "to": "src/services/organism-record/member-list-lock.ts",
+    "unresolvedTo": "./organism-record/member-list-lock.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "foundation-imports-no-area-folder"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/invitations.ts",
+    "to": "src/services/organism/join-by-invitation.ts",
+    "unresolvedTo": "./organism/join-by-invitation.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "foundation-imports-no-area-folder"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/invitations.ts",
+    "to": "src/services/permission/acts-for-owner.ts",
+    "unresolvedTo": "./permission/acts-for-owner.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -536,22 +536,8 @@
   {
     "type": "dependency",
     "from": "src/services/mail-gate.ts",
-    "to": "src/services/owner/mail-address.ts",
-    "unresolvedTo": "./owner/mail-address.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/mail-gate.ts",
-    "to": "src/services/usage-watch/steps-enforce.ts",
-    "unresolvedTo": "./usage-watch/steps-enforce.js",
+    "to": "src/services/usage-watch-record/steps-enforce.ts",
+    "unresolvedTo": "./usage-watch-record/steps-enforce.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -663,6 +649,20 @@
   {
     "type": "dependency",
     "from": "src/services/scheduler.ts",
+    "to": "src/services/schedule-record/cron-check.ts",
+    "unresolvedTo": "./schedule-record/cron-check.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "foundation-imports-no-area-folder"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/scheduler.ts",
     "to": "src/services/schedule/agent-task.ts",
     "unresolvedTo": "./schedule/agent-task.js",
     "dependencyTypes": [
@@ -693,20 +693,6 @@
     "from": "src/services/scheduler.ts",
     "to": "src/services/schedule/constraints.ts",
     "unresolvedTo": "./schedule/constraints.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/scheduler.ts",
-    "to": "src/services/schedule/cron-check.ts",
-    "unresolvedTo": "./schedule/cron-check.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -902,22 +888,8 @@
   {
     "type": "dependency",
     "from": "src/services/security-incident.ts",
-    "to": "src/services/node-admin/siem-export.ts",
-    "unresolvedTo": "./node-admin/siem-export.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/security-incident.ts",
-    "to": "src/services/operator/access-audit.ts",
-    "unresolvedTo": "./operator/access-audit.js",
+    "to": "src/services/operator-record/access-audit.ts",
+    "unresolvedTo": "./operator-record/access-audit.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -944,6 +916,20 @@
   {
     "type": "dependency",
     "from": "src/services/security-incident.ts",
+    "to": "src/services/siem/siem-export.ts",
+    "unresolvedTo": "./siem/siem-export.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "foundation-imports-no-area-folder"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/security-incident.ts",
     "to": "src/services/usage-watch/person-names.ts",
     "unresolvedTo": "./usage-watch/person-names.js",
     "dependencyTypes": [
@@ -958,8 +944,8 @@
   {
     "type": "dependency",
     "from": "src/services/skills.ts",
-    "to": "src/services/app/app-ref.ts",
-    "unresolvedTo": "./app/app-ref.js",
+    "to": "src/services/app-record/app-ref.ts",
+    "unresolvedTo": "./app-record/app-ref.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1210,8 +1196,8 @@
   {
     "type": "dependency",
     "from": "src/services/webhook-dispatcher.ts",
-    "to": "src/services/agent/outbound-secrets.ts",
-    "unresolvedTo": "./agent/outbound-secrets.js",
+    "to": "src/services/agent-messages/outbound-secrets.ts",
+    "unresolvedTo": "./agent-messages/outbound-secrets.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1224,8 +1210,8 @@
   {
     "type": "dependency",
     "from": "src/services/webhook-dispatcher.ts",
-    "to": "src/services/agent/stop-rules.ts",
-    "unresolvedTo": "./agent/stop-rules.js",
+    "to": "src/services/agent-record/stop-rules.ts",
+    "unresolvedTo": "./agent-record/stop-rules.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1268,20 +1254,6 @@
     "from": "src/services/approvals-export/internal/sources.ts",
     "to": "src/services/workspace/operations/decision-archive.ts",
     "unresolvedTo": "../../workspace/operations/decision-archive.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "operations-are-for-the-surfaces"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/approvals-export/ops.ts",
-    "to": "src/services/workspace/operations/decision-archive.ts",
-    "unresolvedTo": "../workspace/operations/decision-archive.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1377,48 +1349,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/memory-bin-sweep.ts",
-    "to": "src/services/workspace/operations/document-purge.ts",
-    "unresolvedTo": "./workspace/operations/document-purge.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "operations-are-for-the-surfaces"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/memory/bin-room.ts",
-    "to": "src/services/workspace/operations/document-purge.ts",
-    "unresolvedTo": "../workspace/operations/document-purge.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "operations-are-for-the-surfaces"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/memory/bin.ts",
-    "to": "src/services/workspace/operations/workflow-space.ts",
-    "unresolvedTo": "../workspace/operations/workflow-space.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "operations-are-for-the-surfaces"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/services/organism-read/comments.ts",
     "to": "src/services/organism/operations/comments.ts",
     "unresolvedTo": "../organism/operations/comments.js",
@@ -1475,6 +1405,20 @@
   },
   {
     "type": "dependency",
+    "from": "src/services/owner-export/approvals-export-ops.ts",
+    "to": "src/services/workspace/operations/decision-archive.ts",
+    "unresolvedTo": "../workspace/operations/decision-archive.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
     "from": "src/services/owner/erasure.ts",
     "to": "src/services/organism/operations/groups-erasure.ts",
     "unresolvedTo": "../organism/operations/groups-erasure.js",
@@ -1489,9 +1433,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/publish-requests/cap-recheck.ts",
-    "to": "src/services/workspace/operations/share-gate.ts",
-    "unresolvedTo": "../workspace/operations/share-gate.js",
+    "from": "src/services/publish-decisions/internal/apply-organism.ts",
+    "to": "src/services/organism/operations/privacy.ts",
+    "unresolvedTo": "../../organism/operations/privacy.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1503,9 +1447,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/publish-requests/internal/apply-organism.ts",
-    "to": "src/services/organism/operations/privacy.ts",
-    "unresolvedTo": "../../organism/operations/privacy.js",
+    "from": "src/services/publish-decisions/cap-recheck.ts",
+    "to": "src/services/workspace/operations/share-gate.ts",
+    "unresolvedTo": "../../workspace/operations/share-gate.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -1545,22 +1489,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/share/provenance.ts",
-    "to": "src/services/workspace/operations/public-collectors.ts",
-    "unresolvedTo": "../workspace/operations/public-collectors.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "operations-are-for-the-surfaces"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/services/sso/internal/scim-groups.ts",
-    "to": "src/services/organism/operations/groups-directory.ts",
+    "to": "src/services/organism-groups/groups-directory.ts",
     "unresolvedTo": "../../organism/operations/groups-directory.js",
     "dependencyTypes": [
       "local",
@@ -2098,8 +2028,8 @@
   {
     "type": "cycle",
     "from": "src/data/compliance-questionnaire.ts",
-    "to": "src/services/compliance/register.ts",
-    "unresolvedTo": "../services/compliance/register.js",
+    "to": "src/services/compliance-record/register.ts",
+    "unresolvedTo": "../services/compliance-record/register.js",
     "dependencyTypes": [
       "local",
       "type-only",
@@ -2111,7 +2041,7 @@
     },
     "cycle": [
       {
-        "name": "src/services/compliance/register.ts",
+        "name": "src/services/compliance-record/register.ts",
         "dependencyTypes": [
           "local",
           "type-only",
@@ -4799,52 +4729,6 @@
         "dependencyTypes": [
           "local",
           "type-only",
-          "import"
-        ]
-      },
-      {
-        "name": "src/storage/interface.ts",
-        "dependencyTypes": [
-          "local",
-          "type-only",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
-    "from": "src/storage/interface.ts",
-    "to": "src/storage/types/apps.ts",
-    "unresolvedTo": "./types/apps.js",
-    "dependencyTypes": [
-      "local",
-      "export"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "no-circular-type-only"
-    },
-    "cycle": [
-      {
-        "name": "src/storage/types/apps.ts",
-        "dependencyTypes": [
-          "local",
-          "export"
-        ]
-      },
-      {
-        "name": "src/services/app/ai-posture.ts",
-        "dependencyTypes": [
-          "local",
-          "type-only",
-          "import"
-        ]
-      },
-      {
-        "name": "src/services/subdomain/protected-resource.ts",
-        "dependencyTypes": [
-          "local",
           "import"
         ]
       },

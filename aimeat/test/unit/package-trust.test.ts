@@ -22,13 +22,13 @@ import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js'
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import {
     capabilitiesOfRecord, CAPABILITY_DECLARATION_KEY, type ExtensionCapabilitySet,
-} from '../../src/services/extension/capability-declaration.js';
+} from '../../src/services/extension-record/capability-declaration.js';
 import { packageCapabilities } from '../../src/services/packages/install/package-capabilities.js';
 import { appScopesOf, parseAppScopes } from '../../src/services/subdomain/protected-resource.js';
 import { grantEntitlement, readEntitlements } from '../../src/services/packages/sale/package-entitlements.js';
 import { createClaim, redeemClaim } from '../../src/services/packages/sale/package-claims.js';
 import { isOwnPackage } from '../../src/services/packages/install/package-approvals.js';
-import { installSetRepositories } from '../../src/services/install/set-trust.js';
+import { installSetRepositories } from '../../src/services/install-set/set-trust.js';
 import { peerCarriesAgents } from '../../src/services/federation.js';
 import { signedPackageHeaders, verifyPackageNode } from '../../src/services/packages/peer/package-node-auth.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';

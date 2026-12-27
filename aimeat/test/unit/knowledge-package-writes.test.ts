@@ -22,7 +22,7 @@ import type { MemoryRecord, OrganismRecord, OrganismMembershipRecord } from '../
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { knowledgeRouter } from '../../src/routes/knowledge.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { knowledgeManifestWriteRefusal } from '../../src/services/knowledge/manifest-write.js';
+import { knowledgeManifestWriteRefusal } from '../../src/services/knowledge-record/manifest-write.js';
 import * as library from '../../src/routes/catalogue-library.js';
 import type { ManifestRow } from '../../src/routes/catalogue-library.js';
 

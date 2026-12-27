@@ -20,7 +20,7 @@
  *     services/app/new-app-name.ts) on filename and new_filename; the display name is English.
  *   2026-12-02 — aimeat_image_generate names the AI models page for the image model, not "Profile > OpenRouter".
  *   2026-11-27 — aimeat_app_draft_seed takes `template`: a genre or a shell the node ships as the source.
- *   2026-11-20 — The app is named without `.html` in every example (services/app/app-ref.ts).
+ *   2026-11-20 — The app is named without `.html` in every example (services/app-record/app-ref.ts).
  *   2026-11-19 — spec_token names the Atelier specification only; the Classic one is retired.
  *   2026-11-15 — aimeat_app_fork takes access_code, the code of a source app behind one (E2E audit M093).
  *   2026-11-14 — aimeat_app_list's `search` says it reads the file name too, as both storages do.
@@ -55,7 +55,7 @@ import { agentEverywhere } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 import { AI_ROLE_PARAM } from './ai-models.js';
 
-/** One input picture of an image call: a stored file by key, or a data: URL (services/ai/call-files.ts). */
+/** One input picture of an image call: a stored file by key, or a data: URL (services/ai-inputs/call-files.ts). */
 const imageInputShape = z.object({
     storage_key: z.string().min(1).max(512).optional().describe('A picture in your storage, or one you made with aimeat_image_generate.'),
     data_url: z.string().max(60_000_000).optional().describe('data:<mime>;base64,<bytes>. Prefer storage_key: a data URL goes through your context.'),

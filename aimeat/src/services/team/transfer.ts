@@ -47,8 +47,8 @@ import { localAccountOf } from '../../utils/gaii.js';
 import { createNameInvitation, InvitationError } from '../invitations.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
 import { accountEndKey, holderOfDay, tieEndDay } from './end-day.js';
-import { parseDay } from './expiry.js';
-import { readTeamRecord, updateTeamRecord, writeTeamRecord, TEAM_RECORD_TYPE, teamGateOn, type TeamRecord, type PendingLead } from './record.js';
+import { parseDay } from '../team-record/day.js';
+import { readTeamRecord, updateTeamRecord, writeTeamRecord, TEAM_RECORD_TYPE, teamGateOn, type TeamRecord, type PendingLead } from '../team-record/record.js';
 import { publishTeamSkill, grantsOf } from './internal/setup.js';
 import type { RoomWriter } from '../quota/room.js';
 

@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { takeAiCall, requireAiCallTurn, retryAfterOf } from '../../src/services/account/limits.js';
-import { AiCompletionError } from '../../src/services/ai/errors.js';
+import { AiCompletionError } from '../../src/services/ai-record/errors.js';
 import { embedForOwner } from '../../src/services/ai/embed.js';
 import { generateForOwner } from '../../src/services/ai/image.js';
 import { transcribeForOwner } from '../../src/services/ai/transcription.js';

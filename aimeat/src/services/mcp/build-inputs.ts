@@ -35,13 +35,13 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { proactiveGuidance } from './proactive-mode.js';
-import { resolveSupportRoute } from '../message/alias.js';
+import { resolveSupportRoute } from '../message-record/support-route.js';
 import { contextIndexLine } from '../context/index-line.js';
 import { teamIndexLine } from '../team/index-line.js';
 import { situationIndexLine } from '../situation/index-line.js';
 import { learnedRulesLine } from '../learned-rules/index-line.js';
 import type { ContentReader } from '../classification/reader.js';
-import type { SameOwnerReader } from '../owner/scope-read.js';
+import type { SameOwnerReader } from '../owner-scope/scope-read.js';
 
 export interface BuildInputs { guidance: string | null; supportAnsweredBy: string | null; contexts: string | null; rules: string | null }
 
@@ -64,7 +64,7 @@ export interface BuildReader {
     readsAll?: boolean;
 }
 
-/** The reader the two index lines ask the visibility rule for (services/owner/scope-read.ts sameOwnerReaderView). */
+/** The reader the two index lines ask the visibility rule for (services/owner-scope/scope-read.ts sameOwnerReaderView). */
 function sameOwnerReaderOf(reader: BuildReader): SameOwnerReader {
     if (!reader.agentSession) return false;
     return reader.identity ? { principal: reader.identity, readsAll: reader.readsAll === true } : true;

@@ -60,7 +60,7 @@ import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../../models
 import { BRANCH_VALUE_MAX, branchVars, branchRunView, joinNeed, type WorkflowRunBranch } from '../../../models/workflow-fanout.js';
 import { isKeyPattern, type MemoryValue, type SignalEvalCtx } from '../signal-eval.js';
 import { evalSignal, type Observed } from './engine-observe.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { atPath } from '../engine-step-rows.js';
 import { collectSignalKeys, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from '../store.js';
 import { setFailure, checkFailure, noteAnswer, cleanFailureMessage, failureOf, type AnswerInfo, type StepFailureInput } from './step-outcome.js';

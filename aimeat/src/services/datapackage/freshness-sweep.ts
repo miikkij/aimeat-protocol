@@ -30,7 +30,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { allDatasetFacts, type DatasetFacts } from './catalogue-facts.js';
 import { packageFreshness } from './freshness-read.js';
-import { SCHEDULED_BY_NATURE } from './freshness.js';
+import { SCHEDULED_BY_NATURE } from '../datapackage-record/freshness.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';

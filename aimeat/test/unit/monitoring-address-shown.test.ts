@@ -20,7 +20,7 @@ import { startAdminNode, type AdminNode } from './admin-node-harness.js';
 import { adminConfigRouter } from '../../src/routes/admin/config.js';
 import { ConfigProvenance, bindConfigProvenance } from '../../src/services/config/provenance.js';
 import { resetUsageBuffer } from '../../src/services/usage/usage-buffer.js';
-import { configureSiem, eventTargetsStatus, sendTestEvent, settingsTarget, siemStatus } from '../../src/services/node-admin/siem-export.js';
+import { configureSiem, eventTargetsStatus, sendTestEvent, settingsTarget, siemStatus } from '../../src/services/siem/siem-export.js';
 
 const TOKEN = 'zq-path-token-zq';
 let node: AdminNode;

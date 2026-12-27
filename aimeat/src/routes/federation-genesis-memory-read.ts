@@ -26,7 +26,7 @@ import { error, success } from '../middleware/envelope.js';
 import { checkNodeRequest } from '../services/signed-node-request.js';
 import { answerGenesisRead, genesisMemoryReadFields } from '../services/genesis/memory-read.js';
 import { crossFederationOff } from '../services/genesis/peering.js';
-import { leaveMemoriesToPeer } from '../services/classification-exits.js';
+import { leaveMemoriesToPeer } from '../services/classification-answer/exits.js';
 import { carryError } from '../middleware/internal-error-text.js';
 
 export function registerGenesisMemoryReadAnswer(router: Router, config: AimeatConfig, storage: Storage): void {

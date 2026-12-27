@@ -37,7 +37,7 @@ import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { parseGEAI, buildGEAI } from '../utils/gaii.js';
 import { nodeContext } from '../services/node/context.js';
-import { getOwnerScopeMemory } from '../services/owner/memory.js';
+import { getOwnerScopeMemory } from '../services/owner-scope/memory.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemory } from '../services/classification/present-memory.js';
 import { ECOSYSTEM_EVENT_VERSION } from '../models/ecosystem-event-schemas.js';

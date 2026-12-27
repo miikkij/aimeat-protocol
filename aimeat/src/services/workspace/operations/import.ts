@@ -65,7 +65,7 @@ import type { WorkspaceExportJson, ExportObject, ExportImage } from './export.js
 import { WS_EXPORT_VERSION } from './export.js';
 import { safeUnzip, BACKUP_ZIP_LIMITS } from '../../compression/safe-zip.js';
 import { logger } from '../../../utils/logger.js';
-import { undeclaredSpaceRefusal, isPlatformWorkspaceNamespace, type WriteObjectType } from '../write-items.js';
+import { undeclaredSpaceRefusal, isPlatformWorkspaceNamespace, type WriteObjectType } from '../../place/undeclared-space.js';
 import { prepareRowRestore, writeRestoredRows } from '../internal/transfer-rows.js';
 import { updateRecord } from '../../record-cas.js';
 import { AccountGoneError, accountsNow } from '../../account/late-write.js';

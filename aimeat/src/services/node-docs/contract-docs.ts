@@ -15,7 +15,7 @@
  *
  * @version-history
  *   v1.2.0 — 2026-10-11 — datamap.md, the public spec of aimeat.datamap/2, the record an app's data
- *     map is (services/data-map/data-map-types.ts).
+ *     map is (services/data-map-record/data-map-types.ts).
  *   v1.1.0 — 2026-10-11 — package-sale.md, the node-to-node contract of a package sale. The design it
  *     came from is in the development organism (docs audit, phase 3).
  *   v1.0.0 — 2026-10-11 — signals.* and visibility records named /docs/specs/…, which no route served

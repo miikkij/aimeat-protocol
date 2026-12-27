@@ -25,7 +25,7 @@ import { contentKindOf } from '../../src/services/content/internal/kind.js';
 import { readTechnicalFacts } from '../../src/services/content/internal/technical.js';
 import { readC2pa } from '../../src/services/content/internal/extract-c2pa.js';
 import { probeVideo, videoAudio, videoFrames } from '../../src/services/content/internal/extract-video.js';
-import { aiMarksOf } from '../../src/services/content/internal/provenance-read.js';
+import { aiMarksOf } from '../../src/services/content-record/provenance-read.js';
 import { measureText } from '../../src/services/content/internal/extract-text.js';
 
 const IPTC = 'http://cv.iptc.org/newscodes/digitalsourcetype/';

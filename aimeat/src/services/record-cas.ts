@@ -14,7 +14,7 @@
  *   await updateMemoryRecord(storage, owner, key, rec => rec ? { tags: [...rec.tags, 't'] } : UNCHANGED);
  * @version-history
  *   2026-12-26 — storeAgain(): a listed record stored again unchanged, on the version read; deleteFrom() from
- *     services/agent/clearing.ts (portion 77).
+ *     services/agent-record/clearing.ts (portion 77).
  *   2026-12-26 — updateMemoryRecord leaves the flag count to storage, so a flag raised between its read and
  *     its write is kept (security review portion 72, C2).
  *   2026-12-23 — updateRecord and updateMemoryRecord wait a short random time between tries and take more of

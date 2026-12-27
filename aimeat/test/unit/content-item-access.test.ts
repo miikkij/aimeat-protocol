@@ -18,16 +18,17 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { ContentLabelRow, Storage } from '../../src/storage/interface.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { fileTarget, memoryTarget } from '../../src/services/classification/labels.js';
-import { putFacts, putText, sourceIdOf } from '../../src/services/content/facts-store.js';
-import { addProposal } from '../../src/services/content/internal/classes.js';
+import { putFacts, putText, sourceIdOf } from '../../src/services/content-record/facts-store.js';
+import { addProposal } from '../../src/services/content-record/classes.js';
 import { hashText } from '../../src/services/content/internal/risk-core.js';
-import { detectRiskRules } from '../../src/services/content/risk-rules.js';
-import { RISK_KINDS } from '../../src/services/content/risk-types.js';
+import { detectRiskRules } from '../../src/services/content-record/risk-rules.js';
+import { RISK_KINDS } from '../../src/services/content-risk/risk-types.js';
 import {
   factsViewFor, textFor, listFactsFor, correctFor, riskItemsFor, acceptFor, proposalsFor, decideProposalFor, overviewFor, scanFor, scanStatusFor,
 } from '../../src/services/content/service.js';
-import type { ContentFacts, ContentSource } from '../../src/services/content/types.js';
+import type { ContentFacts, ContentSource } from '../../src/services/content-record/types.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';
+import { loadWorkspaceContent } from '../../src/services/workspace-read/content.js';
 
 const N = 'node-1';
 const ALICE = `alice@${N}`;
@@ -91,7 +92,7 @@ describe('what is known of an item is read under the item\'s own rule', () => {
       const who = agent('storage:read', 'memory:write');
       expect((await factsViewFor(deps(), who, { key })).facts.description?.text).toBe(`about ${key}`);
       expect((await textFor(deps(), who, { key })).text).toBe('the full kept text');
-      expect((await listFactsFor(deps(), who, {})).items).toHaveLength(1);
+      expect((await listFactsFor(deps(), who, {}, loadWorkspaceContent)).items).toHaveLength(1);
     });
 
     it('refuses the facts, the text and a correction of an item hidden from AI, and leaves it out of the list', async () => {
@@ -100,8 +101,8 @@ describe('what is known of an item is read under the item\'s own rule', () => {
       await expect(factsViewFor(deps(), who, { key })).rejects.toMatchObject(notFound);
       await expect(textFor(deps(), who, { key })).rejects.toMatchObject(notFound);
       await expect(correctFor(deps(), who, { source: { key }, classes: [] })).rejects.toMatchObject(notFound);
-      expect((await listFactsFor(deps(), who, {})).items).toEqual([]);
-      expect((await listFactsFor(deps(), who, { prefix: 'docs/' })).items).toEqual([]);
+      expect((await listFactsFor(deps(), who, {}, loadWorkspaceContent)).items).toEqual([]);
+      expect((await listFactsFor(deps(), who, { prefix: 'docs/' }, loadWorkspaceContent)).items).toEqual([]);
     });
 
     it('use kept: the person in the browser reads the hidden item\'s facts and text', async () => {
@@ -109,14 +110,14 @@ describe('what is known of an item is read under the item\'s own rule', () => {
       const s = { key, owner: AGENT };
       expect((await factsViewFor(deps(), alice(), s)).facts.sourceId).toBe(sourceIdOf(source));
       expect((await textFor(deps(), alice(), s)).text).toBe('the full kept text');
-      expect((await listFactsFor(deps(), alice(), {})).items).toHaveLength(1);
+      expect((await listFactsFor(deps(), alice(), {}, loadWorkspaceContent)).items).toHaveLength(1);
     });
   });
 
   it('F-d52d69b5cf: the facts of an item that is no longer stored are not answered', async () => {
     await facts({ kind: 'memory', owner: ALICE, key: 'notes.gone' });
     await expect(factsViewFor(deps(), alice(), { kind: 'memory', key: 'notes.gone' })).rejects.toMatchObject(notFound);
-    expect((await listFactsFor(deps(), alice(), {})).items).toEqual([]);
+    expect((await listFactsFor(deps(), alice(), {}, loadWorkspaceContent)).items).toEqual([]);
   });
 
   describe('the list of facts asks each kind\'s word (F-311bc316f7)', () => {
@@ -128,13 +129,13 @@ describe('what is known of an item is read under the item\'s own rule', () => {
     });
 
     it('leaves the memory records out for an app without memory:read, and says how many and which word', async () => {
-      const page = await listFactsFor(deps(), app('storage:read'), {});
+      const page = await listFactsFor(deps(), app('storage:read'), {}, loadWorkspaceContent);
       expect((page.items as ContentFacts[]).map((f) => f.source.key)).toEqual(['a.txt']);
       expect(page.left_out).toEqual({ count: 1, needs: 'memory:read' });
     });
 
     it('use kept: with both words the app gets both', async () => {
-      const page = await listFactsFor(deps(), app('storage:read', 'memory:read'), {});
+      const page = await listFactsFor(deps(), app('storage:read', 'memory:read'), {}, loadWorkspaceContent);
       expect((page.items as ContentFacts[]).map((f) => f.source.key).sort()).toEqual(['a.txt', 'notes.private']);
       expect(page.left_out).toBeUndefined();
     });

@@ -16,8 +16,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 // A plain list, not vi.fn(): the call is made while the module loads, and a mock's calls are cleared before the test.
 const given = vi.hoisted((): unknown[] => []);
-vi.mock('../../src/services/content/risk-echo.js', async (original) => ({
-  ...await original<typeof import('../../src/services/content/risk-echo.js')>(),
+vi.mock('../../src/services/content-risk/risk-echo.js', async (original) => ({
+  ...await original<typeof import('../../src/services/content-risk/risk-echo.js')>(),
   setHeldFromWriter: (ask: unknown) => { given.push(ask); },
 }));
 

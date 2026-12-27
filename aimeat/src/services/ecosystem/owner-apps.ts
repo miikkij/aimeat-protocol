@@ -42,10 +42,10 @@ import { announceConnectionChange } from '../connections/live.js';
 import { endWaitsOfMaker } from '../connections/waiting-send.js';
 import { emitEcosystemBindingRevoked, removeSubscriptions } from './events.js';
 import { outboxPrefix, pendingPrefix } from './automation-advisories.js';
-import { approvableDataAreas } from './access.js';
+import { approvableDataAreas } from '../ecosystem-record/access.js';
 import { noteRemoval, type KeptData } from './earlier-data.js';
 import { forgetOutsideAppMap, readOutsideAppMap } from '../data-map/outside-app-map.js';
-import type { DataMap } from '../data-map/data-map-types.js';
+import type { DataMap } from '../data-map-record/data-map-types.js';
 import { logger } from '../../utils/logger.js';
 
 /** One connected outside app as the owner reads it. */

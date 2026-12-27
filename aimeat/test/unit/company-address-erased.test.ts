@@ -25,7 +25,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { subdomainMiddleware } from '../../src/middleware/subdomain.js';
 import { subdomainServeRouter } from '../../src/routes/subdomains.js';
 import { createCompany, setFrontPage } from '../../src/services/company/company-service.js';
-import { resolveAppOriginTarget } from '../../src/services/app/origin-target.js';
+import { resolveAppOriginTarget } from '../../src/services/app-address/origin-target.js';
 import { companyAccessTarget } from '../../src/services/organism-join-requests/access-targets.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { isErasedPartyPseudonym } from '../../src/storage/erased-party.js';

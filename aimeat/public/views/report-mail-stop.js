@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The page the stop link of a mailed compliance report opens, at
- *   /v1/report-mail-stop?token=<token> (services/compliance/report-mail.ts writes the address). The
+ *   /v1/report-mail-stop?token=<token> (services/compliance-report/report-mail.ts writes the address). The
  *   reader may have no account, so the page asks for no sign-in: the token is the only credential.
  *
  *   Opening the page stops nothing, because mail scanners open every link. The button sends the token

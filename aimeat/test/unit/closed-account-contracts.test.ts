@@ -21,8 +21,8 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { closeOwnerByOperator } from '../../src/services/owner/operator-close.js';
 import { deactivateOwner, reactivateOwner, reactivateOwnerByOperator } from '../../src/services/owner/lifecycle.js';
 import { paidContractsStopped, stoppedClosings } from '../../src/services/account/contracts-stopped.js';
-import { productPage } from '../../src/services/account/product-page.js';
-import { appDeepLink } from '../../src/services/app/deep-link.js';
+import { productPage } from '../../src/services/exchange/product-page.js';
+import { appDeepLink } from '../../src/services/app-record/deep-link.js';
 import { persistEntitlement, type MeteredEntitlement } from '../../src/services/metered/entitlements.js';
 
 const NODE = 'close-node';

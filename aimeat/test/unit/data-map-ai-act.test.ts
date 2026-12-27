@@ -14,9 +14,9 @@
  *   v1.0.0 — 2026-10-28 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { readAiAct } from '../../src/services/data-map/data-map-access.js';
+import { readAiAct } from '../../src/services/compliance/data-map-access.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
-import type { DataMap } from '../../src/services/data-map/data-map-types.js';
+import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 const AT = '2026-10-28T00:00:00.000Z';
 const map = (over: Partial<DataMap>): DataMap => ({

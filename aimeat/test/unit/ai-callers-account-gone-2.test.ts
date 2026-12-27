@@ -33,17 +33,17 @@ import { AgreementSchema } from '../../src/services/compliance/internal/agreemen
 import { inspectSource } from '../../src/services/content/internal/pipeline.js';
 import { makeSharedProfile } from '../../src/services/content/internal/shared-profile.js';
 import { describeItem } from '../../src/services/content/internal/ai-stages.js';
-import { checkDefinition, functionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../src/services/ai-functions/definition.js';
-import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';
+import { checkDefinition, functionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../src/services/ai-functions-record/definition.js';
+import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions-record/store.js';
 import { runAiFunction } from '../../src/services/ai-functions/run.js';
 import { plansFor, startUpdatePlans } from '../../src/services/ai-functions/internal/plan.js';
-import { runFunctionScheduleJob } from '../../src/services/ai-functions/schedule-job.js';
-import { readEvalSet, writeEvalSet } from '../../src/services/evals/eval-sets.js';
+import { runFunctionScheduleJob } from '../../src/services/schedule/function-job.js';
+import { readEvalSet, writeEvalSet } from '../../src/services/evals-record/eval-sets.js';
 import { startEvalRun } from '../../src/services/evals/internal/eval-run.js';
 import { invokeCapability } from '../../src/services/capabilities/invoke.js';
 import { dispatchAiStep } from '../../src/services/workflow/internal/engine-ai-step.js';
 import { buildEvalCtx } from '../../src/services/workflow/internal/eval-context.js';
-import { saveRun } from '../../src/services/workflow/run-store.js';
+import { saveRun } from '../../src/services/workflow-authority/run-store.js';
 
 let node: AiUnitNode;
 let n = 0;

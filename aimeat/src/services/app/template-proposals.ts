@@ -20,7 +20,7 @@
  *     with one replaces it, an upsert without one keeps the stored one, and setTemplateRecipe() replaces
  *     or removes it alone, on the record's version and under the same memory ceilings
  *     (wish-omistaja-tekee-omia-sovelluspohjia-ja-aloittaa-seuraavan-app).
- *   v1.1.1 — 2026-11-20 — `derived_from.filename` takes the app named without `.html` (services/app/app-ref.ts).
+ *   v1.1.1 — 2026-11-20 — `derived_from.filename` takes the app named without `.html` (services/app-record/app-ref.ts).
  *   v1.1.0 — 2026-11-19 — `tier` is optional: the retired Classic track's T1/T2/T3, kept on older
  *     proposals and tagged only when given. Atelier has no tiers.
  *   v1.0.0 — 2026-07-19 — initial (AppDev KB Phase 6).
@@ -40,7 +40,7 @@ import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom, type RoomWriter } from '../quota/room.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import type { ContributionProof } from '../../models/contribution-proof.js';
-import { resolveAppFilename } from './app-ref.js';
+import { resolveAppFilename } from '../app-record/app-ref.js';
 import type { TemplateRecipe } from '../../models/template-recipe.js';
 
 const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -124,7 +124,7 @@ export async function proposeTemplate(
         return { error: 'derived_from.owner must be your own owner name' };
     }
     const sourceOwnerGhii = `${input.derived_from.owner}@${config.nodeId}`;
-    // `shop` names `shop.html` (services/app/app-ref.ts); the proposal records the file name.
+    // `shop` names `shop.html` (services/app-record/app-ref.ts); the proposal records the file name.
     input.derived_from.filename = await resolveAppFilename(storage, { ownerName: input.derived_from.owner }, input.derived_from.filename);
     const app = await storage.getApp(sourceOwnerGhii, input.derived_from.filename);
     if (!app) return { error: `derived_from app not found: ${input.derived_from.owner}/${input.derived_from.filename}` };

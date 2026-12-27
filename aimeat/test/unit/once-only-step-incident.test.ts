@@ -36,7 +36,7 @@ import { EXTERNAL_OPEN_KEY, reportOpenExternalsOnce } from '../../src/services/a
 import { nameClosedSignInPeersOnce, FED16_SIGNIN_STEP_KEY } from '../../src/services/federation/signin-permission-step.js';
 import { placeKnowledgeLinkOwnersOnce, KNOWLEDGE_LINK_OWNER_STEP_KEY } from '../../src/services/knowledge/link-owner-keep.js';
 import { bindPackageGrantKeysOnce, PACKAGE_GRANT_KEYS_KEY } from '../../src/services/packages/sale/package-grant-key-migration.js';
-import { writeGrant } from '../../src/services/packages/sale/package-grant-shards.js';
+import { writeGrant } from '../../src/services/package-grants/package-grant-shards.js';
 import { classifySubdomainSiteOriginsOnce, SUBDOMAIN_SITE_ORIGIN_STEP_KEY } from '../../src/services/subdomain/site-origin-keep.js';
 import { reportLostWorkspacesOnce, LOST_WORKSPACES_STEP_KEY } from '../../src/services/workspace/operations/lost-workspaces.js';
 import { moveAppPartiesToTablesOnce, APP_PARTIES_MOVED_KEY } from '../../src/services/app-parties/move-to-tables.js';

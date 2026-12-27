@@ -14,7 +14,7 @@
  * @version-history
  *   2026-12-26 — aimeat_admin_internet_opening_decide takes `requested_at` (security review portion 72).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
- *   v1.0.1 — 2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
+ *   v1.0.1 — 2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app-record/app-ref.ts).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';

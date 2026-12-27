@@ -62,7 +62,7 @@
  *     bars made of plain elements and for any genre that draws in SVG or canvas itself.
  *   v1.0.0 — 2026-09-19 — Initial.
  */
-import type { AppArtifactFinding } from './artifact-lint.js';
+import type { AppArtifactFinding } from '../app-record/artifact-finding.js';
 import { GENRE_BODIES } from '../../data/app-templates/genres.js';
 import { elementBodies, withoutBlockComments } from '../../utils/html-blocks.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';

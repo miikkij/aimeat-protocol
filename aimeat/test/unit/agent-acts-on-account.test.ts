@@ -18,12 +18,12 @@ import type { AimeatConfig } from '../../src/config.js';
 
 const NODE = 'node';
 const SERVICE = `helpdesk#alice@${NODE}`;
-vi.mock('../../src/services/operator-services/agent-check.js', () => ({
+vi.mock('../../src/services/operator-services-record/agent-check.js', () => ({
   isOperatorServiceAgent: async (_s: unknown, _c: unknown, gaii: string) => gaii === SERVICE,
 }));
 
 const { callerFromAuth } = await import('../../src/services/caller-context.js');
-const { ownerActRefusal } = await import('../../src/services/agent/acts-for-owner.js');
+const { ownerActRefusal } = await import('../../src/services/permission/acts-for-owner.js');
 const { setAgentPurchaseLimit } = await import('../../src/services/agent/purchase-limit.js');
 const { readPurchaseLimit, setPurchaseLimit } = await import('../../src/commerce/agent-purchase-limit.js');
 

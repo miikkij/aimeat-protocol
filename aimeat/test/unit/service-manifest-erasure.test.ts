@@ -23,7 +23,7 @@ import { errorHandler } from '../../src/middleware/fallback-handlers.js';
 import { msmRouter } from '../../src/routes/msm.js';
 import { csmRouter } from '../../src/routes/csm.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { createCsmAs, updateCsmAs } from '../../src/services/csm-service.js';
+import { createCsmAs, updateCsmAs } from '../../src/services/csm/csm-service.js';
 import { registerComponent } from '../../src/services/component/registrar.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 

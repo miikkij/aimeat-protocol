@@ -42,7 +42,7 @@ import { readAdult } from '../../src/services/account-facts/adult-assurance.js';
 import { readVerifiedName } from '../../src/services/account-facts/verified-name.js';
 import { readVerificationHistory } from '../../src/services/account/verification-history.js';
 import { finishPendingProof, keepPendingProof, writeIdentityProof, type IdentityProof } from '../../src/services/account/identity-proof.js';
-import { applyCardAdultConfirm } from '../../src/services/publish-requests/internal/apply-card-adult.js';
+import { applyCardAdultConfirm } from '../../src/services/publish-decisions/internal/apply-card-adult.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import type { AimeatConfig } from '../../src/config.js';
 

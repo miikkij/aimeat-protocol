@@ -23,6 +23,9 @@
  *   cd aimeat && pnpm deps:graph          # the same graph as an SVG, to look at
  *   cd aimeat && pnpm deps:baseline:shrink   # remove the baseline entries a fix made stale
  * @version-history
+ *   v1.6.0 — 2026-12-27 — The paths of phase 4 of the folder boundaries: services/data-map-record/,
+ *     services/organism-transfer/, and two technical folders the foundation may import, consent-audit/ (the
+ *     audit line and its buffer) and skill-record/ (the errors of a skill read or write).
  *   v1.5.0 — 2026-12-27 — foundation-imports-no-area-folder: the 32 files that stay directly in
  *     services/ import no area folder. Today's imports are in the baseline.
  *   v1.4.1 — 2026-12-26 — internal-files-stay-in-their-folder reads internal/ of a sub-folder too.
@@ -155,10 +158,11 @@ module.exports = {
                 'A file under operations/ of services/organism/ or services/workspace/ is one whole '
                 + 'operation for a route, an MCP tool or the CLI: it checks the caller and then acts. '
                 + 'Another service imports the public files in the folder\'s root. An organism operation '
-                + 'may run a workspace operation, because an organism holds workspaces. Today\'s other '
+                + 'may run a workspace operation, because an organism holds workspaces; its export and '
+                + 'import are in services/organism-transfer/. Today\'s other '
                 + 'imports are in the known-violations baseline, which may only shrink.',
             severity: 'error',
-            from: { path: '^src/services/([^/]+)', pathNot: '^src/services/organism/' },
+            from: { path: '^src/services/([^/]+)', pathNot: '^src/services/organism(-transfer)?/' },
             to: { path: '^src/services/(organism|workspace)/operations/', pathNot: '^src/services/$1/' },
         },
         {
@@ -184,9 +188,10 @@ module.exports = {
             to: {
                 path: '^src/services/[^/]+/',
                 pathNot: '^src/services/('
-                    + 'compression|config|db|email|erasure|file-store|file-text|headless|hooks|isolation|'
+                    + 'compression|config|consent-audit|db|email|erasure|file-store|file-text|headless|hooks|isolation|'
                     + 'key-reencrypt|ledger|live|mailbox|mcp|node|notifications|page|process|quota|realtime|'
                     + 'record|request|schema-lock|scope|secret|secret-shares|seed|seo|signals|site|'
+                    + 'skill-record|'
                     + 'stored-files|table-file|upload'
                     + ')/',
             },
@@ -288,7 +293,7 @@ module.exports = {
             to: {
                 path: '^src/(routes|services|mcp|cli|storage|auth|tool-dispatch|commerce|middleware)/',
                 // The data map's spec string: a leaf that imports one type and nothing else.
-                pathNot: '^src/services/data-map/data-map-types[.]ts$',
+                pathNot: '^src/services/data-map-record/data-map-types[.]ts$',
                 dependencyTypesNot: ['type-only'],
             },
         },

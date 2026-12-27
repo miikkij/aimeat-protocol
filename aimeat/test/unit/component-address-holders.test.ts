@@ -16,7 +16,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, ExtensionRecord, CortexExtensionRecord } from '../../src/storage/interface.js';
-import { findExtension, findCortex } from '../../src/services/component/address.js';
+import { findExtension, findCortex } from '../../src/services/component-address/address.js';
 
 const SQLITE_PATH = `./test/.address-holders-${process.pid}.db`;
 let storage: Storage;

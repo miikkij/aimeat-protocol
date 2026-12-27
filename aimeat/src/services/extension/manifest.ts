@@ -5,6 +5,7 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — EXT_ADDRESS_PATTERN moved to extension-record/address-pattern.ts (folder boundaries).
  *   2026-12-25 — commercial.payMorsels above 0 is refused without asking the node's version, and its
  *     ceiling check, which no value could reach after that refusal, is gone.
  *   2026-12-26 — `person_data: { space, reads }`: what the scripts keep and read of the person they run
@@ -88,24 +89,24 @@
 import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord } from '../../storage/interface.js';
 import { parse as parseYaml } from 'yaml';
-import { SECRET_KEYS_FIELD, computeManifestSecretKeys, stripClientEncryptedValues } from './secrets.js';
+import { SECRET_KEYS_FIELD, computeManifestSecretKeys, stripClientEncryptedValues } from '../extension-record/secrets.js';
 import { MONEY_CURRENCIES } from '../../commerce/money.js';
 import { WORKSPACE_DECLARATION_KEY, type WorkspaceDeclaration } from './workspace-declaration.js';
-import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY, parseCapabilityDeclaration } from './capability-declaration.js';
-import { NETWORK_HOST_FIELDS_KEY, hostRefusal, parseNetworkDeclaration } from './network-hosts.js';
-import { USES_SECRETS_KEY, parseUsesSecrets } from './secret-uses.js';
+import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY, parseCapabilityDeclaration } from '../extension-record/capability-declaration.js';
+import { NETWORK_HOST_FIELDS_KEY, hostRefusal, parseNetworkDeclaration } from '../extension-record/network-hosts.js';
+import { USES_SECRETS_KEY, parseUsesSecrets } from '../extension-record/secret-uses.js';
 import { PERSON_DATA_KEY, parsePersonData } from './person-data-declaration.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { actionsBoundRefusal, manifestSchedulesRefusal, EXT_VERSION_MAX_LENGTH } from './manifest-bounds.js';
+import { actionsBoundRefusal, manifestSchedulesRefusal, EXT_VERSION_MAX_LENGTH } from '../extension-record/manifest-bounds.js';
 import { normalizeScriptPaths } from './internal/script-paths.js';
-import { PERSON_DECISION, actionDecisionRefusal } from './decision-mark.js';
+import { PERSON_DECISION, actionDecisionRefusal } from '../extension-record/decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { TRIAL_MAX_CALLS, TRIAL_MAX_PER_DAY } from '../extension-access/trial.js';
 import {
   AI_PROVIDER_DECLARATION_KEY, AI_OP_ACTION_PREFIX, EXTENSION_AI_OPS,
   type ExtensionAiOp, type ExtensionAiProviderDeclaration,
-} from './ai-provider-declaration.js';
+} from '../extension-record/ai-provider-declaration.js';
 
 /** Discriminated result of validating an extension install/upsert payload. */
 export type ExtBuildResult =
@@ -511,13 +512,6 @@ export const NODE_OWNED_CONFIG_KEYS: readonly string[] = ['emailPolicy'];
  */
 export const EXT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/;
 
-/**
- * An extension's address: the name, or `<owner>/<name>`, which is how an install is stored since
- * names live in the owner's namespace (services/component/address.ts). The slash is the one
- * separator the address adds; `.` and `:` stay out, so the memory namespace keeps its meaning.
- */
-export const EXT_ADDRESS_PATTERN = /^(?:[a-z0-9][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/;
-
 /** Strip the keys an installer must not set. Operator installs keep `emailPolicy`, which is what
  *  "operator-granted" meant; everything `__`-prefixed goes regardless of who is installing. */
 export function stripNodeOwnedConfig(
@@ -676,7 +670,7 @@ export function buildExtensionRecordFromManifest(
 
   // `capabilities: [network, ai, email, payments]` is what the sandbox lets the scripts do beyond
   // their own memory, and what the package approval shows. Without it the node infers the list from
-  // the scripts' text (services/extension/capability-declaration.ts).
+  // the scripts' text (services/extension-record/capability-declaration.ts).
   const capabilityDecl = parseCapabilityDeclaration(manifest.capabilities);
   if (!capabilityDecl.ok) return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: capabilityDecl.message };
   // `uses_secrets: [{ name, hosts, why }]`: which vault secrets the scripts send where (extension-secret-uses.ts).
@@ -833,7 +827,7 @@ export function buildExtensionRecordFromManifest(
       ...(personData.decl ? { [PERSON_DATA_KEY]: personData.decl } : {}),
       // Record which config fields are `type: 'secret'` so the route can encrypt their values
       // at rest and the runtime can decrypt before the VM (the descriptor type is otherwise
-      // lost by the flatten above). See services/extension/secrets.ts.
+      // lost by the flatten above). See services/extension-record/secrets.ts.
       ...(manifestSecretKeys.length ? { [SECRET_KEYS_FIELD]: manifestSecretKeys } : {}),
     },
     limits: {

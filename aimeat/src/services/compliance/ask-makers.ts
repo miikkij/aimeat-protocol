@@ -33,7 +33,7 @@
  *     an erased account's go with it (F-ffec79c2ee); every app is read, and one that cannot be read does
  *     not stop the others (F-1b810a1210, F-69c6e23fb5); which app an entry names comes from app-scan.ts
  *     (coherence C6), and what is open from register.ts openQuestions (C4; security review portion 52).
- *   v1.1.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead of a regex of this file's own; no change in behaviour.
+ *   v1.1.2 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead of a regex of this file's own; no change in behaviour.
  *   v1.1.1 — 2026-11-05 — Moved unchanged from src/services/compliance-ask-makers.ts to src/services/compliance/ask-makers.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.1.0 — 2026-10-29 — Only the questions the node asks of an app count as open (askedWhen); an
  *     app whose data map cannot say who sees its data is asked to fix it in the same message.
@@ -41,18 +41,18 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { appAiSignals } from './app-signals.js';
-import { appReach } from './internal/app-reach.js';
-import { effectiveQuestionnaire, openQuestions, readUseCases, systemGhiiFor } from './register.js';
+import { appAiSignals } from '../data-map-record/app-signals.js';
+import { appReach } from './app-reach.js';
+import { effectiveQuestionnaire, openQuestions, readUseCases, systemGhiiFor } from '../compliance-record/register.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { aiAnswersOf } from '../data-map/map-read.js';
+import { aiAnswersOf } from '../data-map-record/map-read.js';
 import { findOperatorGhii } from '../operators.js';
 import { sendDirectMessage } from '../message/send.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
-import { appsNamed, eachApp, scanApps, type ScannedApp } from './internal/app-scan.js';
+import { appsNamed, eachApp, scanApps, type ScannedApp } from './app-scan.js';
 import { createT, toLocale } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
-import { appDataMapId } from '../app/app-ref.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 
 /** Days before the same app is asked again. */
 export const REASK_DAYS = 14;

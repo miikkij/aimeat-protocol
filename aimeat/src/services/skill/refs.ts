@@ -18,7 +18,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { SKILL_NAME_RE, SkillValidationError } from './md.js';
+import { SKILL_NAME_RE } from './md.js';
+import { SkillValidationError } from '../skill-record/errors.js';
 
 // ── Refs & scopes ──
 

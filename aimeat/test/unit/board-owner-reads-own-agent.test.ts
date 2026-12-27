@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { boardReadRefusal } from '../../src/services/boards/read-access.js';
+import { boardReadRefusal } from '../../src/services/boards-read/read-access.js';
 import { boardVisibleTo } from '../../src/services/boards/write.js';
 
 const NODE = 'board-own-node';

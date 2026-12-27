@@ -44,7 +44,7 @@ import {
 } from '../../src/services/workspace/operations/write-role-hold.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
-import { readWorkspaceManifest } from '../../src/services/workspace/meta.js';
+import { readWorkspaceManifest } from '../../src/services/place/meta-read.js';
 
 requirePostgresWhenAsked('workspace-write-role-hold');
 

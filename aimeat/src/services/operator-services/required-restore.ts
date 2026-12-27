@@ -32,10 +32,10 @@ import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { ownerGhiiOf, isValidGAII } from '../../utils/gaii.js';
 import { newAgentClearance, clearanceBoundByApprover } from '../agent/clearance.js';
 import { leaveToStopStep, wakeStartedAgent } from '../agent/stop.js';
-import { stopIsOwners } from '../agent/stop-rules.js';
+import { stopIsOwners } from '../agent-record/stop-rules.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import type { LedgerLine } from './ledger.js';
+import type { LedgerLine } from '../operator-services-record/ledger.js';
 
 /** Put back the start, the clearance and the budget limits of a required service's agent. Answers whether anything changed. Never throws. */
 export async function restoreRequiredControls(

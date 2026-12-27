@@ -58,7 +58,8 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { Signal, StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, WorkflowRunStep } from '../../../models/workflow-schemas.js';
 import { COST_RAISE_MAX_USD, COST_WARN_SHARE } from '../../../models/workflow-cost.js';
-import { capUsd, runCapUsd, spentUsd, reservedUsd, usd, noRoomComes, stopWhenNoRoomComes, stopAtCostCap } from '../run-cost.js';
+import { capUsd, runCapUsd, reservedUsd, usd, noRoomComes, stopWhenNoRoomComes, stopAtCostCap } from '../run-cost.js';
+import { spentUsd } from '../../workflow-record/spent.js';
 import { closeOpenSteps, LIVE_RUN_STATES } from './join-rule.js';
 import { recordRefusedStart, refusedRunId } from './refused-start.js';
 import { paidSteps, paidRepetitions } from './cost-paid.js';
@@ -71,7 +72,7 @@ import { localAccountName } from '../../../utils/gaii.js';
 import { tellAskees } from './team-doer.js';
 import { notify } from '../../notify.js';
 import { openItemLink } from '../../notifications/links.js';
-import { loc } from '../engine-util.js';
+import { loc } from '../../workflow-authority/engine-util.js';
 import { logger } from '../../../utils/logger.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

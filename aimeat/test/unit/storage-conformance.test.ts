@@ -866,7 +866,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     }, 60_000);
 
     // The unlabelled list reads its rows by the fact combinations the facets counted
-    // (services/ai/transparency-report.ts): `facts` names them as a facet does, with `unstated` for
+    // (services/transparency/transparency-report.ts): `facts` names them as a facet does, with `unstated` for
     // an absent involvement and null for an absent medium or reason, and `noTotal` skips the count.
     it('listAiProvenance returns the rows of the named fact combinations, and no count with noTotal', async () => {
         for (const { name, storage } of provs) {
@@ -912,7 +912,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     }, 60_000);
 
     // The register draft reads who generated, who published and which app ran which model as counts
-    // over the whole period (services/compliance/internal/draft.ts readActivity).
+    // over the whole period (services/compliance/draft.ts readActivity).
     it('aiProvenanceActivity groups by principal, pipeline, model, public and reviewed', async () => {
         for (const { name, storage } of provs) {
             const tag = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -959,7 +959,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     }, 60_000);
 
     // A report's share scan asks for candidates in the workspaces whose share is open
-    // (services/share/provenance.ts sharePublicInScope): `keyPrefixes` narrows the scan to them.
+    // (services/workspace/shared-provenance.ts sharePublicInScope): `keyPrefixes` narrows the scan to them.
     it('workspaceProvenanceLinks scans the named workspaces only, and nothing for an empty list', async () => {
         for (const { name, storage } of provs) {
             const tag = `${Date.now()}${Math.floor(Math.random() * 1000)}`;

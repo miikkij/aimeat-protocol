@@ -7,7 +7,7 @@
  *
  *   WHY. An app with workflow:write alone could save a workflow whose `fresh` deleted any record of the
  *   person by a pattern, and one whose `for_each.from_key` or loop `while` read any record. Both now ask
- *   the permission the record's own route asks (services/workflow/step-authority.ts). An app whose sign-in
+ *   the permission the record's own route asks (services/workflow-authority/step-authority.ts). An app whose sign-in
  *   does not ask for it, and whose code saves such a workflow, would stop working at the update.
  *
  *   WHAT IT DOES. Each such app gets the words its code needs, on its scope allowance and its live grants
@@ -15,7 +15,7 @@
  *   memory:delete, and no other. A word its owner removed is not given back, and a grant its holder
  *   narrowed by hand stays as it is. Each app's owner is told in the account feed, and the operator with
  *   one row on the Security page. An agent needs no step: its workflow stops at the start with the owner's
- *   one-press answers (services/workflow/trigger-authority.ts).
+ *   one-press answers (services/workflow-authority/trigger-authority.ts).
  * @structure APP_WORKFLOW_KEEP_KEY · keepWorkflowRecordsForAppsOnce(storage, config, opts?)
  * @usage
  *   await keepWorkflowRecordsForAppsOnce(storage, config, { existedBefore: before });   // once-only-keep-steps.ts

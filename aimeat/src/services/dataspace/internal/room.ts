@@ -33,7 +33,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { takeLock } from '../../ephemeral-claims.js';
 import { clearUnfinished } from './agreement.js';
-import { MAX_LIVE_PROCESSES, MAX_NEWCOMER_PROCESSES, UNANSWERED_AFTER_DAYS, didWebHost, negotiationKey, locatePid, type NegotiationRecord } from '../contract.js';
+import { MAX_LIVE_PROCESSES, MAX_NEWCOMER_PROCESSES, UNANSWERED_AFTER_DAYS, didWebHost, negotiationKey, locatePid, type NegotiationRecord } from '../../dataspace-record/contract.js';
 import { later } from './callbacks.js';
 import { maxProcessesPerParticipant } from '../settings.js';
 import { agreeingNow, move, sendTermination } from './steps.js';

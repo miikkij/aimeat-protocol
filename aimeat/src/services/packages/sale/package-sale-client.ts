@@ -40,12 +40,12 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import { signedSaleHeaders, CLAIM_PURPOSE } from './package-sale-auth.js';
+import { signedSaleHeaders, CLAIM_PURPOSE } from '../../package-grants/package-sale-auth.js';
 import { linkPackagePeer } from '../peer/package-peer-register.js';
 import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { pqRequestHeaders } from '../../../auth/pq-request.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
-import { rememberClaimedRepository } from '../../install/set-trust.js';
+import { rememberClaimedRepository } from '../../install-set/set-trust.js';
 
 export type SaleRepositoryRef = string | { node_id?: unknown; url?: unknown; public_key?: unknown };
 

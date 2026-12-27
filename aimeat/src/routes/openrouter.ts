@@ -29,7 +29,7 @@
  *     is counted and logged once a day (deprecated_use: ai_legacy_settings_routes; Core 2026-11 HTTP-07,
  *     HTTP-08).
  *   v1.19.0 -- 2026-10-08 -- The model list answers a provider's status through the one table
- *     (services/ai/errors.ts): a permanent 4xx is 422 PROVIDER_REJECTED, a 5xx OPENROUTER_ERROR 502,
+ *     (services/ai-record/errors.ts): a permanent 4xx is 422 PROVIDER_REJECTED, a 5xx OPENROUTER_ERROR 502,
  *     a refused key 424. /test and /complete answer a failure that is not the provider's as 500
  *     INTERNAL_ERROR, not 502 OPENROUTER_ERROR, and pass the refusal's details (aiprov plan, A1, A8).
  *   v1.18.0 -- 2026-10-07 -- The model list answers a provider's key refusal with 424 INVALID_API_KEY, not 401.
@@ -110,7 +110,7 @@ import { aiCallLimit } from '../middleware/ai-call-limit.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { completeForOwner, AiCompletionError } from '../services/ai/completion.js';
-import { nodeFailureOf } from '../services/ai/errors.js';
+import { nodeFailureOf } from '../services/ai-record/errors.js';
 import { servedProvenanceOf, envelopeMeta, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
 import { aiCallerOf } from './ai-policy.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../config-ai-models.js';

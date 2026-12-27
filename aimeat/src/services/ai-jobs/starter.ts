@@ -151,7 +151,7 @@ export function unattendedReader(deps: ReaderDeps, ownerGaii: string): ContentRe
 }
 
 /**
- * Which same-owner records and files the job may hand its model (services/ai/inputs.ts): the
+ * Which same-owner records and files the job may hand its model (services/ai-inputs/inputs.ts): the
  * principal an extension's code reads as when one is recorded (`read_as`), else the starter. No
  * starter and no `read_as` (ctx.ai.start on the owner's reach, a chain, a job stored before
  * starters) is no viewer, which reads the owner scope as before.

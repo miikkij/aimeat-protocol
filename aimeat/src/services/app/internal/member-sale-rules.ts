@@ -2,7 +2,7 @@
  * @file src/services/app/internal/member-sale-rules.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The checks on a carry plan's `sale`, the roles an owner sells (services/app/members.ts
+ * @description The checks on a carry plan's `sale`, the roles an owner sells (services/app-members/members.ts
  *   RoleSale), made when the owner sets the plan (PUT /v1/apps/:owner/:filename/members/plan and the
  *   aimeat_app_manage action member_plan_set, both through roster-write.ts setCarryPlan).
  *
@@ -16,8 +16,8 @@
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { listOwnerSalePlans, sameApp, type AppCarryPlan, type RoleSale } from '../members.js';
-import { ROLE_RE } from '../member-rules.js';
+import { listOwnerSalePlans, sameApp, type AppCarryPlan, type RoleSale } from '../../app-members/members.js';
+import { ROLE_RE } from '../../app-rights/member-rules.js';
 
 export interface SaleRuleError { code: string; message: string }
 

@@ -25,7 +25,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { changeNodeSettings } from '../../src/services/config/admin-view.js';
 import { applyConfigChanges, resetConfigValue } from '../../src/services/config/apply.js';
-import { setClassificationSwitch, type SwitchCaller } from '../../src/services/classification-run/switch.js';
+import { setClassificationSwitch, type SwitchCaller } from '../../src/services/config/classification-switch.js';
 
 const BEFORE = JSON.parse(readFileSync(new URL('./fixtures/config-operator-answers.json', import.meta.url), 'utf-8')) as Record<string, unknown>;
 const NODE_ID = 'aimeat-local-001-dev';

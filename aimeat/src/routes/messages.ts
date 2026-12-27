@@ -28,7 +28,7 @@
  *   2026-12-25 — A transcript is stored on the message as it is then (coherence review portion 59, C5).
  *   2026-12-25 — The accept of a contact is services/contact/accept.ts: a name whose account is gone is
  *     not accepted (security review, item E2).
- *   2026-12-23 — An agent answers only a question newer than itself (services/agent/dm-since.ts; security
+ *   2026-12-23 — An agent answers only a question newer than itself (services/agent-record/dm-since.ts; security
  *     review portion 31, D6).
  *   2026-12-22 — A voice message's transcription checks the recording's stored size and counts the AI call
  *     before it reads the bytes (security review portion 31, F-6e0370d5a2).
@@ -59,10 +59,10 @@
  *   2026-11-19 — GET /v1/messages/broadcast/:id also answers an agent holding messages:read about a
  *     broadcast it sent itself, through broadcastSummary (services/message/broadcast.ts), which
  *     aimeat_dm_broadcast_summary reads too (feature audit 2026-11-19, 4.4 item 5).
- *   2026-11-15 — POST /v1/messages asks the team approval gate before the send turn (services/team/action-gate.ts, T7).
+ *   2026-11-15 — POST /v1/messages asks the team approval gate before the send turn (services/team-record/action-gate.ts, T7).
  *   2026-11-10 — GET /v1/messages/conversations takes waiting, since, limit and preview (additive), with
  *     `total`: the Home's waiting band reads the five threads it shows, not the whole list.
- *   2026-11-08 — An attachment's transcription read asks the labels a data package version keeps of a package file (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *   2026-11-08 — An attachment's transcription read asks the labels a data package version keeps of a package file (services/ai-inputs/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   2026-11-08 — GET /requests answers from MessagesInboxService.pendingRequests, the read the overview
  *     already made, and each request carries `body`, its first message with line breaks.
  *   2026-11-04 — No per-id read for a storage without getDirectMessagesByIds: it is required on Storage
@@ -164,39 +164,40 @@ import { emitChange } from '../services/event-bus.js';
 import { deleteOwnerMessage } from '../services/message/direct-message-delete.js';
 import { dismissConversationNotifications } from '../services/notify.js';
 import { MessageSendSchema, BroadcastSendSchema } from '../models/message-schemas.js';
-import { sendReadReceipts } from '../services/message/delivery.js';
+import { sendReadReceipts } from '../services/message-delivery/delivery.js';
 import { acceptContact } from '../services/contact/accept.js';
 import { blockContact } from '../services/contact/block.js';
 import { sendDirectMessage, mapMessageAttachments } from '../services/message/send.js';
-import { takeSendTurn } from '../services/message/send-limit.js';
+import { takeSendTurn } from '../services/message-record/send-limit.js';
 import { resolveGroupTarget, soleParticipantNote } from '../services/message/alias.js';
-import { isParticipant, sendGroupMessage } from '../services/conversation/group.js';
+import { sendGroupMessage } from '../services/message-group/group.js';
+import { isParticipant } from '../services/message-record/participant.js';
 import { registerSendAsOwnerRoute } from './messages-as-owner.js';
 import { registerGroupRoutes } from './message-groups.js';
 import { registerMessageReactionRoutes } from './message-reactions.js';
 import { readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
-import { agentHolds } from '../services/agent/dm-since.js';
+import { agentHolds } from '../services/agent-record/dm-since.js';
 import { readAgentDmInboxForReader, dmRiskFor, DM_CONTENT_FIELDS } from '../services/agent/dm-risk.js';
-import { provenanceDeclarationRefusal } from '../services/ai/provenance.js';
+import { provenanceDeclarationRefusal } from '../services/ai-provenance/provenance.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';
 import { mintMessageProvenance, withMessageProvenance } from '../services/message/provenance.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { broadcastFromPrincipal, broadcastProvenanceStamp, broadcastSummary } from '../services/message/broadcast.js';
 import { isOperatorCaller } from '../services/operator/override.js';
-import { duplicateMessageAttachments, storeAttachmentOutcome } from '../services/attachment-duplication.js';
+import { duplicateMessageAttachments, storeAttachmentOutcome } from '../services/message-attachments/duplication.js';
 import { mailboxReaderOf, readOwnerInbox, readOwnerConversations, readOwnerThread, readOwnerOverview, riskWarningField } from '../services/owner/mailbox-reads.js';
 import { createMessagesInboxService } from '../services/db/messages-inbox-db-service.js';
 import { requireOwnerMailboxRead } from '../auth/owner-mailbox-gate.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
-import { AiCompletionError, nodeFailureOf } from '../services/ai/errors.js';
+import { AiCompletionError, nodeFailureOf } from '../services/ai-record/errors.js';
 import { retryAfterOf, type AiCallLimitMark } from '../services/account/limits.js';
-import { readAiFile } from '../services/ai/inputs.js';
-import { assertStoredAudioSize, countCallBeforeFiles } from '../services/ai/call-files.js';
+import { readAiFile } from '../services/ai-inputs/inputs.js';
+import { assertStoredAudioSize, countCallBeforeFiles } from '../services/ai-inputs/call-files.js';
 import { readerFor, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { aiCallerOf } from './ai-policy.js';
 import { answersRefusal, type AnswersRefusal } from '../services/message/interactive-answers.js';
-import { teamAgentGate } from '../services/team/action-gate.js';
+import { teamAgentGate } from '../services/team-record/action-gate.js';
 import { withRisk } from '../services/content/risk-read.js';
 import { conversationAddress, withConversationAddress, withMessageAddresses } from '../services/message/address.js';
 
@@ -214,7 +215,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   /** Resolve the caller's effective identity (owner→GHII, agent/eco→sub). */
   const resolve = (req: Express.Request) => resolveIdentity(req.auth!, config.nodeId);
 
-  // The account's message limit lives in the send services (services/message/send-limit.ts), which
+  // The account's message limit lives in the send services (services/message-record/send-limit.ts), which
   // the aimeat_dm_* tools call too: one allowance per account, whichever door and whichever of the
   // owner's agents sends. This is the answer both doors here give when it is used up.
   const refuseSendLimit = (res: Response, wait: { retryAfterSec?: number; message?: string }): void => {
@@ -266,7 +267,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       res.status(403).json(error(config.nodeId, provenanceRefused.code, provenanceRefused.message));
       return;
     }
-    // A send by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7);
+    // A send by an agent that works for a team waits for a lead (services/team-record/action-gate.ts, T7);
     // asked before the send turn, so a held message takes none of the account's allowance.
     const teamHeld = await teamAgentGate({ storage, config }, senderGhii, 'send',
       { to: input.to.trim(), conversation: input.conversation_id ?? '', subject: input.subject ?? '', body: input.body },
@@ -390,7 +391,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // The answers must also fit the question (services/message/interactive-answers.ts, feature-list audit #123).
     const answersRefused = await answersRefusal(storage, senderGhii, input.interactive, async q =>
       (q.recipientGhii === senderGhii || q.ownerGhii === senderGhii)
-      // A question a removed agent of the same name received is not this agent's (services/agent/dm-since.ts).
+      // A question a removed agent of the same name received is not this agent's (services/agent-record/dm-since.ts).
       && await agentHolds(storage, senderGhii, q));
     if (answersRefused) {
       refuseAnswers(res, answersRefused);

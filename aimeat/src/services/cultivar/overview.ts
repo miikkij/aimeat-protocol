@@ -42,7 +42,7 @@
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../usage/usage-read.js';
-import { DesignBookReasons } from '../design-book/reasons.js';
+import { DesignBookReasons } from '../design-book-record/reasons.js';
 import { summarise } from './internal/promise-run.js';
 import { actorOf, canRead, refuse, recommendedVersion, versionStanding, type Actor, type Outcome, type Refusal } from './service.js';
 import { removalOfLive, removalStillShown, signFrom, usedIn, SIGN_RULES, type AppSign } from './internal/sign.js';

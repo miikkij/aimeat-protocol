@@ -22,7 +22,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { resolveOwnerIdentities } from '../db/owner-identity.js';
+import { resolveOwnerIdentities } from '../owner-scope/owner-identity.js';
 import { pruneLogs } from './internal/store.js';
 
 export async function runAiJobLogPrune(config: AimeatConfig, storage: Storage): Promise<void> {

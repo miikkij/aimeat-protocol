@@ -191,7 +191,7 @@ import { getAnonymousCredentials, isAnonymousMode, registerSessionAuth, sessionC
 import { PARTY_TOKEN_PREFIX, takesPartyToken } from '../services/parties/contract.js';
 import { RECEIVER_KEY_PREFIX, takesReceiverKey } from '../services/receivers/contract.js';
 import { BACKUP_KEY_PREFIX, takesBackupKey } from '../services/backup-computers/contract.js';
-import { takesDataspaceCredential } from '../services/dataspace/contract.js';
+import { takesDataspaceCredential } from '../services/dataspace-record/contract.js';
 import { routePathKey } from '../middleware/route-path-key.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
 

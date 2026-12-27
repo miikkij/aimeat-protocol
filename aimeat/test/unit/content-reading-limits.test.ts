@@ -18,7 +18,7 @@ import { readImageFacts } from '../../src/services/content/internal/extract-imag
 import { readTechnicalFacts } from '../../src/services/content/internal/technical.js';
 import { xmpIsBounded } from '../../src/services/content/internal/xmp-shape.js';
 import { inspectSource } from '../../src/services/content/internal/pipeline.js';
-import { getFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
+import { getFacts, sourceIdOf } from '../../src/services/content-record/facts-store.js';
 import { contentAfterStore, flushContentIntake } from '../../src/services/content/intake.js';
 import * as video from '../../src/services/content/internal/extract-video.js';
 import { ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';

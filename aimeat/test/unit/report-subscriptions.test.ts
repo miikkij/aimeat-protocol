@@ -21,7 +21,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import {
   parseSubscription, isDue, recipientsOf, runReportSubscriptions, buildReport, SUBSCRIPTION_PREFIX, REPORT_PRESETS, type ReportSubscription,
 } from '../../src/services/reports/subscriptions.js';
-import { parseMeasure } from '../../src/services/value/measures.js';
+import { parseMeasure } from '../../src/services/reports/measures.js';
 import { KIND_DEFAULTS_KEY } from '../../src/services/value/time-saved.js';
 
 const NODE = 'aimeat-local-001-dev';

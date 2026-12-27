@@ -23,12 +23,12 @@
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
-import { isCapabilityOwnersSide, capabilityOpenToOthers } from '../capabilities/reach.js';
+import { isCapabilityOwnersSide, capabilityOpenToOthers } from '../capabilities-record/reach.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { organismMemberGate } from '../organism-read/member.js';
 import { heldSince } from '../account/instance.js';
-import { loadFunctionForRow } from './store.js';
-import { grantedAtOf, withDefaults, type AiFunctionRecord } from './definition.js';
+import { loadFunctionForRow } from '../ai-functions-record/store.js';
+import { grantedAtOf, withDefaults, type AiFunctionRecord } from '../ai-functions-record/definition.js';
 
 /** How the call reaches the function: who calls, and the app or workspace workflow it comes through. */
 export interface FunctionVia {

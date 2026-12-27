@@ -21,7 +21,7 @@ import { peerRegistry } from '../../src/services/peer/registry.js';
 import { forgetMemberNode, nodeOfOrganism, recordMemberships } from '../../src/services/federation/member-act/memberships.js';
 import { memberAccountCopyAccepted } from '../../src/services/federation/member-account/forward-home.js';
 import { sendCopyHome } from '../../src/services/federation/member-account/internal/copy-home.js';
-import { memberAccountName } from '../../src/services/federation/member-account/lookup.js';
+import { memberAccountName } from '../../src/services/member-account/lookup.js';
 
 const HOME = 'aimeat-unit-home-048';
 const A = 'aimeat-unit-visit-a48';

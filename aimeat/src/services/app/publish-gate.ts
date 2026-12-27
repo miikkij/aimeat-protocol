@@ -6,14 +6,14 @@
  *
  *   PUBLIC, FOR AN APP, means what the exposure report calls public (services/exposure/internal/sources-places.ts
  *   appSource): anyone may open it AND anyone finds it. That is three facts together: listed (not
- *   community, not unlisted), no access code, and `open_to` anyone (services/app/access.ts). A change is
+ *   community, not unlisted), no access code, and `open_to` anyone (services/app-access/access.ts). A change is
  *   a raise when the app was not public before it and is public after it. So listing an app that keeps
  *   its code, or dropping the code of an unlisted app, is not a raise: the first still shuts out who
  *   lacks the code, the second is still found only by its address.
  *
  *   ON AN ASK a settings door applies the change WITHOUT the one field that would have made the app
  *   public (services/app/settings-gate.ts), and files a request for that field. The applier
- *   (publish-requests/internal/apply-app.ts) later makes that one change as the owner, through the same
+ *   (publish-decisions/internal/apply-app.ts) later makes that one change as the owner, through the same
  *   settings function the PATCH uses.
  *
  *   A FIRST PUBLISH (and a fork, which is the first publish of a new app) takes the node's new-app
@@ -42,7 +42,7 @@
  */
 import type { AppListing, AppRecord } from '../../storage/interface.js';
 import { appListingOf } from '../../storage/interface.js';
-import { appAccessOf } from './access.js';
+import { appAccessOf } from '../app-record/access-facts.js';
 import { generateAccessCode, publishExposure, type PublishAccessCodeInput, type PublishExposure } from './publish-exposure.js';
 import { fileAsk, publishRequestedBody, type PublishAsk } from '../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';
@@ -131,7 +131,7 @@ export type GatedExposure =
 /**
  * The exposure of a FIRST STORE of an app, in one place for every path that stores a new app:
  * publishApp, the fork (services/app/lifecycle.ts) and a backup restored as a new app
- * (services/apps-backup-import.ts). The node's new-app defaults (publishExposure), narrowed to the
+ * (services/apps-backup/import.ts). The node's new-app defaults (publishExposure), narrowed to the
  * label's audience cap, then the publish gate. A fork passes `{ mode: 'explicit', value: undefined }`
  * so the node's default code is not applied (decided 2026-10-17); a code the cap adds is kept.
  * `ask` is null where nobody is asked (the owner in person, a package install).

@@ -37,9 +37,9 @@
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
- *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
+ *   2026-12-25 — The chat agent's name comes from agent-record/chat-agent-name.ts, which ends an import cycle.
  *   v1.9.2 — 2026-12-21 — A connector's anchor is no worker (isWorker), so the Agents page lists it
- *     on no row of its own (services/agent/anchor.ts).
+ *     on no row of its own (services/agent-record/anchor.ts).
  *   v1.9.1 — 2026-12-20 — Each computer carries `runs_crews` (connector/registry.ts), so the new-agent
  *     page marks a computer that would never start an agent with a crew definition.
  *   v1.9.0 — 2026-12-13 — `webhook` on every worker and connected agent: the host of its webhook URL
@@ -70,17 +70,17 @@ import type { Storage, AgentRecord, AgentV2PushConfigRecord } from '../../storag
 import { listProposals } from '../agent/proposals.js';
 import { listConnectors, wantedInstalls } from '../connector/registry.js';
 import { readCrewState } from '../crews/def-store.js';
-import { CHAT_AGENT_NAME } from '../chat/agent-name.js';
+import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 import { nodeTimeZone } from '../display-prefs.js';
 import { readAgentTies, type AgentApp, type AgentWorkplace } from '../agent/ties.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
 import { logger } from '../../utils/logger.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
-import { stoppedView } from '../agent/stop-rules.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { stoppedView } from '../agent-record/stop-rules.js';
 import { publicCapabilityMap } from '../onboarding/capability-test.js';
 import { readRecentWork, failingAgents, type WorkItem } from './internal/agent-work-feed.js';
-import { isAnchor } from '../agent/anchor.js';
+import { isAnchor } from '../agent-record/anchor.js';
 
 /** How many of the person's newest tasks the whole list reads for `recent` and `failing`. */
 const RECENT_WORK = 60;
@@ -222,7 +222,7 @@ export function webhooksByPrincipal(configs: AgentV2PushConfigRecord[]): Map<str
 }
 
 /** Whether the home's agent page shows this agent: one the node made and a connector runs. */
-// A connector's anchor is no worker: it holds a computer's connection and does no work (agent/anchor.ts).
+// A connector's anchor is no worker: it holds a computer's connection and does no work (agent-record/anchor.ts).
 export const isWorker = (a: AgentRecord) => a.name !== CHAT_AGENT_NAME && !isAnchor(a) && (a.identityVersion === 2 || !!a.runMode);
 
 /**

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description aimeat_csm on the node MCP: the account's data descriptions (CSM) — list, get, versions,
  *   templates, a draft from a sample, create, update, visibility and delete. It holds no logic of its
- *   own: every action calls the function of services/csm-service.ts that the /v1/csm route calls, with
+ *   own: every action calls the function of services/csm/csm-service.ts that the /v1/csm route calls, with
  *   the session's caller, so the owner prefix, the visibility, the version check and the in-use refusal
  *   are the ones REST runs. The fields are checked against the action's own list first
  *   (definitions/csm.ts checkCsmInput), and a write action without its word answers SCOPE_DENIED with
@@ -31,7 +31,7 @@ import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
 import {
     csmTemplates, listCsmsFor, getCsmFor, listCsmVersionsFor, getCsmVersionFor,
     createCsmAs, updateCsmAs, setCsmVisibilityAs, deleteCsmAs, draftCsmFromSample, type CsmAnswer,
-} from '../services/csm-service.js';
+} from '../services/csm/csm-service.js';
 import { readSchemaLock, removeSchemaLock, writeSchemaLock, type SchemaLockAnswer } from '../services/schema-lock/write.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });

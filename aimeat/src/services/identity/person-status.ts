@@ -20,9 +20,9 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
-import { verifyPersonLog } from './internal/person-log.js';
-import { homeLogOf } from './person-store.js';
+import { FEDERATION_PROVIDER, PERSON_PROVIDER } from '../member-account/lookup.js';
+import { verifyPersonLog } from '../identity-record/person-log.js';
+import { homeLogOf } from '../identity-record/person-store.js';
 import { moveStatus } from './move-new.js';
 
 export interface IdentityStatus {

@@ -5,7 +5,7 @@
  * @description Routes for CSM (Community Service Manifest) definitions — the YAML/JSON
  *   schemas that describe a service's data shape and rules. Registers, versions and deletes CSMs,
  *   answers each one and its versions to the callers its visibility admits, drafts one from a sample,
- *   and serves the built-in CSM templates. Every decision is services/csm-service.ts, which the MCP
+ *   and serves the built-in CSM templates. Every decision is services/csm/csm-service.ts, which the MCP
  *   tool aimeat_csm calls too; this file reads the request and writes the answer.
  *
  * @structure
@@ -21,7 +21,7 @@
  *     version list, PATCH sets the visibility, POST /v1/csm/draft infers one from a sample. POST, PUT,
  *     PATCH, DELETE and the draft take the owner or a principal holding csm:write, so an agent can make
  *     a CSM; DELETE answers 409 IN_USE while a module uses the CSM. The logic moved to
- *     services/csm-service.ts, the templates loader with it.
+ *     services/csm/csm-service.ts, the templates loader with it.
  *   v1.1.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
@@ -38,7 +38,7 @@ import {
   CSM_WRITE_SCOPE, csmLinks, csmTemplates, listCsmsFor, getCsmFor, listCsmVersionsFor, getCsmVersionFor,
   createCsmAs, updateCsmAs, setCsmVisibilityAs, deleteCsmAs, draftCsmFromSample,
   type CsmAnswer, type CsmWriteInput,
-} from '../services/csm-service.js';
+} from '../services/csm/csm-service.js';
 
 /** The fields of a JSON body that are settings beside the definition, never part of it. */
 const SETTING_FIELDS = ['visibility', 'federate', 'expected_version'] as const;

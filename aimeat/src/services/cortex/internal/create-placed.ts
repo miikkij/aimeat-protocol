@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The insert of a new cortex record, for the two paths that make one (installCortex and
- *   upsertCortex). The record was given its name before (services/component/address.ts
+ *   upsertCortex). The record was given its name before (services/component-address/address.ts
  *   placeCortexInstall), and another install can take that name in between. The insert is the check that
  *   cannot be raced: a cortex it refuses is placed once more by the same rule, so two accounts that
  *   install one free name at the same moment both get one, as writeExtensionRecord does for extensions.
@@ -21,8 +21,8 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { CortexExtensionRecord, Storage } from '../../../storage/interface.js';
 import type { AccountsNow } from '../../account/late-write.js';
-import { placeCortexInstall, type Installer } from '../../component/address.js';
-import { cortexInstallRefusal, releaseInstallReservation } from '../../install/quotas.js';
+import { placeCortexInstall, type Installer } from '../../component-address/address.js';
+import { cortexInstallRefusal, releaseInstallReservation } from '../../quota/install-quotas.js';
 import { newCortexMark } from '../parts.js';
 
 /** A third collision means the installer's own account is installing it at the same moment too. */

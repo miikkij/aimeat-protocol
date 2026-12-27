@@ -2,7 +2,7 @@
  * @file ai-gen-rules.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The generation rules (services/ai/gen-rules.ts): built-in instructions the node gives to
+ * @description The generation rules (services/ai-record/gen-rules.ts): built-in instructions the node gives to
  *   AI image and video generation, such as people only in an artistic, non-photorealistic style. The
  *   operator sets each rule's level on the Config tab (ai.gen_rules); the owner switches rules within
  *   it here, and exempts one app or one agent with a reason.
@@ -37,8 +37,9 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiSettingsActor } from '../middleware/ai-settings-caller.js';
-import { AiCompletionError } from '../services/ai/errors.js';
-import { bindGenRulesConfig, genRulesView, setOwnerGenRules } from '../services/ai/gen-rules-store.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
+import { genRulesView, setOwnerGenRules } from '../services/ai/gen-rules-store.js';
+import { bindGenRulesConfig } from '../services/ai-provenance/arrival-rules.js';
 import { aiCallerOf } from './ai-policy.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 

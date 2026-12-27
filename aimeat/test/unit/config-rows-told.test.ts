@@ -18,7 +18,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { applyConfigOverrides } from '../../src/config/overrides.js';
 import { ConfigProvenance, bindConfigProvenance } from '../../src/services/config/provenance.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
-import { createStoredConfigReload } from '../../src/services/config/reload.js';
+import { createStoredConfigReload } from '../../src/services/hooks/settings-reload.js';
 import { sealPlaintextConfigSecrets } from '../../src/services/config/at-rest-rows.js';
 import { settleRefreshCookieWindowAtStart } from '../../src/services/owner/session.js';
 import { ThemeService } from '../../src/services/themes/service.js';

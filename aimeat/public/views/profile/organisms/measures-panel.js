@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The organism's own measures on its home page, for its creators and admins: each measure
- *   the reader keeps (`reports.measure.<organism>.<id>`, services/value/measures.ts) with its number over
+ *   the reader keeps (`reports.measure.<organism>.<id>`, services/reports/measures.ts) with its number over
  *   the last 30 days and its latest period, or the reason it could not be counted. Measures are made in
  *   chat, so the panel says so first, gives the sentence to say to one's own AI and the question mark
  *   (concept.organismMeasure). Reads GET /v1/organisms/:id/value and reads it again on a live update.

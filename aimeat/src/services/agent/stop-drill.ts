@@ -19,7 +19,7 @@
  */
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { stopStateNow, type ReachStop } from './stop-rules.js';
+import { stopStateNow, type ReachStop } from '../agent-record/stop-rules.js';
 import { loadStopState, watchStopState } from './stop-state.js';
 import { startReach, type StopAllDeps, type StopCaller } from './stop-all.js';
 import type { StopReach } from './stop-report.js';

@@ -105,12 +105,12 @@
 import type { Storage, PackageRecord } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { verifyPackageNode, fieldsOf } from '../peer/package-node-auth.js';
-import { bundleOfPackage } from '../../install/set-spec.js';
+import { bundleOfPackage } from '../../install-set/set-spec.js';
 import { linkPackagePeer, adoptPendingPeer } from '../peer/package-peer-register.js';
 import { nodeRequestSignedBy } from '../../signed-node-request.js';
 import { withdrawnVersions } from '../compose/internal/package-withdrawal-record.js';
 import { knowsPackage } from '../compose/package-read.js';
-import { NS_PACKAGE_ENTITLEMENTS, readGrants, writeGrant, listAllGrants } from './package-grant-shards.js';
+import { NS_PACKAGE_ENTITLEMENTS, readGrants, writeGrant, listAllGrants } from '../../package-grants/package-grant-shards.js';
 import { grantKeyFor, grantKeyView, grantKeyMismatchMessage, type GrantKeyView } from './package-grant-keys.js';
 import { applyGrant } from '../distribution/distribution-grants.js';
 import { accountsNow } from '../../account/late-write.js';

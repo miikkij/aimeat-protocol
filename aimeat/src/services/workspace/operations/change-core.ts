@@ -74,7 +74,7 @@ import { readMemberChangeRule, unionObjectTypes, writeWorkspaceMetaRecord, Works
 import { findWorkspaceRegistration, readWorkspaceMetaRecord, isMemoryBackedSpace } from '../../place/meta-read.js';
 import { listWorkspaceMemberRoles } from '../../place/roles.js';
 import { archivedRefusal } from './write-guards.js';
-import { isPlatformWorkspaceNamespace } from '../write-items.js';
+import { isPlatformWorkspaceNamespace } from '../../place/undeclared-space.js';
 import { validateMemoryWrite } from '../../schema-validator.js';
 import { readStoredSections, readFormerPlaces, keepFormerPlaces, type Section, type FormerPlaces } from './sections.js';
 import { recordRowAt } from '../../place/record-key.js';

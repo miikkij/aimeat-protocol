@@ -13,7 +13,7 @@
  *   NODE-WIDE. Four kinds of lock govern a key whoever writes it: one under `organism.` (the records of a
  *   shared place, under one id), one under `csm.` (a registered CSM's published schema), the node's own
  *   (its built-in record types) and one the operator sets. Who may set those is
- *   services/schema-lock-rule.ts, as before.
+ *   services/schema-lock/rule.ts, as before.
  *
  *   ENFORCEMENT asks the namespace the record is stored in, never who writes it: bob's agent writing to
  *   alice's namespace with her consent is held to alice's lock.

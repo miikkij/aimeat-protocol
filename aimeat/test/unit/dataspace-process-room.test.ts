@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { MAX_LIVE_PROCESSES, negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { MAX_LIVE_PROCESSES, negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { createNegotiation, liveProcessCount, processRoom, readArchive } from '../../src/services/dataspace/internal/store.js';
 
 const SQLITE_PATH = `./test/.dsp-room-${process.pid}.db`;

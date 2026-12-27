@@ -12,7 +12,7 @@
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
- *   v1.0.1 — 2026-11-20 — An app `ref` is "owner/name" without `.html` (services/app/app-ref.ts).
+ *   v1.0.1 — 2026-11-20 — An app `ref` is "owner/name" without `.html` (services/app-record/app-ref.ts).
  *   v1.0.0 — 2026-11-12 — Initial: a join request could be decided on the page and over REST only,
  *     and a person an app refused had no way to ask on the node at all.
  */

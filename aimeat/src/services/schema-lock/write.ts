@@ -23,7 +23,7 @@
  *     creator or a creator or admin of the organism in person, or their agent holding organism:write.
  *     The same people hold a lock on the organism's or a workspace's keys whose setter, an account of
  *     this node or its agent, manages the place no more; the setter then holds it no more
- *     (services/schema-lock-rule.ts keepsPlaceLock).
+ *     (services/schema-lock/rule.ts keepsPlaceLock).
  *   An app holds no lock. An outside app, a visitor and another account's agent hold nothing they did not set.
  *   A lock changed by an agent in its owner's or a sibling's place keeps its holder, as a place's does.
  *
@@ -68,10 +68,10 @@ import { logger } from '../../utils/logger.js';
 import { semanticContextErrors } from '../../utils/onto-context.js';
 import { parseGAII } from '../../utils/gaii.js';
 import { accountsNow } from '../account/late-write.js';
-import { ownerActRefusal } from '../agent/acts-for-owner.js';
-import { recordAgentAct } from '../agent/act-feed.js';
+import { ownerActRefusal } from '../permission/acts-for-owner.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
-import { csmLockShownTo } from '../csm-service.js';
+import { csmLockShownTo } from '../csm/csm-service.js';
 import { emitChange } from '../event-bus.js';
 import { operatorOverride } from '../operator/override.js';
 import { agentSchemaLockHold } from '../place/agent-policy-set.js';
@@ -80,7 +80,7 @@ import { valueDigest } from '../place/manifest-change.js';
 import { knownOrganism } from '../place/known-to.js';
 import { isOrganismNamespace } from '../place/own-namespace.js';
 import { lockHolderAccount } from '../csm/erased-lock-holders.js';
-import { csmLockRemovalRefusal, keepsPlaceLock, schemaLockRefusal } from '../schema-lock-rule.js';
+import { csmLockRemovalRefusal, keepsPlaceLock, schemaLockRefusal } from './rule.js';
 import { removeFromCache, validateSchemaItself } from '../schema-validator.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
 import { accountOfNamespace, lockAccountFor } from './account.js';
@@ -254,7 +254,7 @@ export async function writeSchemaLock(
   }
 
   // Who may lock this pattern at all, and whether another account's lock is beside it or already
-  // governs its key (services/schema-lock-rule.ts). The same pattern under the same apply_to is
+  // governs its key (services/schema-lock/rule.ts). The same pattern under the same apply_to is
   // lockHold's answer (DATA-15).
   const passes = (ownerOf: string) => operatorOverride(storage, config, caller.auth, { ownerOf, area: 'schema', action: 'update', subject: key });
   const ruled = await schemaLockRefusal(deps, { ...caller.principalView, isOperator }, key, apply_to, passes);
@@ -342,7 +342,7 @@ export async function removeSchemaLock(
     return hold.refused ?? refuse(403, 'NOT_SCHEMA_OWNER', 'Only whoever set this structure, or whoever runs the node, can remove it. Ask one of them.');
   }
   // The holder of a CSM's own lock row removes it only as that CSM's registering account, as only that
-  // account sets it (rule 5; services/schema-lock-rule.ts csmLockRemovalRefusal).
+  // account sets it (rule 5; services/schema-lock/rule.ts csmLockRemovalRefusal).
   if (hold.holds) {
     const notYours = await csmLockRemovalRefusal(storage, { ...caller.principalView, isOperator }, record);
     if (notYours) return refuse(notYours.status, notYours.code, notYours.message, notYours.details);

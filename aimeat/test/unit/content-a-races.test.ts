@@ -36,14 +36,14 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { calibratorRouter } from '../../src/routes/calibrator.js';
 import { knowledgeRouter } from '../../src/routes/knowledge.js';
-import { DesignBookReasons, REASONS_KEY_PREFIX, MADE_KEY, OWNER_NOTES_PREFIX } from '../../src/services/design-book/reasons.js';
+import { DesignBookReasons, REASONS_KEY_PREFIX, MADE_KEY, OWNER_NOTES_PREFIX } from '../../src/services/design-book-record/reasons.js';
 import { DesignBookService, partKey, USAGE_KEY_PREFIX } from '../../src/services/design-book/service.js';
-import { systemGhiiFor } from '../../src/services/compliance/register.js';
+import { systemGhiiFor } from '../../src/services/compliance-record/register.js';
 import { addKnowledgePackageEntry } from '../../src/services/knowledge/package-entry.js';
 import { setKnowledgeEntryVisibility } from '../../src/services/knowledge/sharing.js';
 import { attachContributionProof, packProofsKey } from '../../src/services/component/contribution-proofs.js';
 import { proposeTemplate, templateProposalKey, type ProposeTemplateInput } from '../../src/services/app/template-proposals.js';
-import type { BuildNotes } from '../../src/services/app/build-notes.js';
+import type { BuildNotes } from '../../src/services/design-book-record/build-notes.js';
 
 requirePostgresWhenAsked('content-a-races');
 

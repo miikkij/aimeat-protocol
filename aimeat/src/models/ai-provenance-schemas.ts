@@ -139,7 +139,7 @@ export const AI_RESEMBLES_REAL = ['yes', 'no', 'unknown'] as const;
 export type AiResemblesReal = (typeof AI_RESEMBLES_REAL)[number];
 
 /**
- * What a generation rule (services/ai/gen-rules.ts) did for this content. `applied`: this node gave
+ * What a generation rule (services/ai-record/gen-rules.ts) did for this content. `applied`: this node gave
  * the rule's directive to the model. `bypassed`: the rule was in force and the owner lifted it, with
  * the reason. `declared`: the content was made elsewhere and the writer said it followed the rule.
  * `unknown`: the content was made elsewhere and nobody said. A directive is not a check, so even

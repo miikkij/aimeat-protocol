@@ -59,7 +59,7 @@ import { logger } from '../../utils/logger.js';
 import type { CallerContext } from '../caller-context.js';
 import { UNCHANGED } from '../record-cas.js';
 import { readRequestRecord } from '../docsign/records.js';
-import { readOwnFile } from '../docsign/files.js';
+import { readOwnFile } from '../docsign-record/files.js';
 import { validatePdf, type ValidationReport } from '../docsign/validate.js';
 import { PdfChanges } from '../docsign/pdf-changes.js';
 import { completeForOwner } from '../ai/completion.js';
@@ -67,7 +67,7 @@ import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
-import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
+import { carryFileLabelToCopy, CopyLabelError } from '../classification-answer/exits.js';
 import type { Agreement, AgreementReview, AgreementSignature, AgreementVersion } from './internal/agreements-schemas.js';
 import { ended, historyEntry, listAgreements, newest, operatorAccountOf, readAgreement, updateAgreement, withHistory, type AgreementWrite } from './agreements.js';
 import { AgreementError, agreementAccess, operatorAccess, ownerGhiiOf, releasedAccounts } from './agreements-access.js';
@@ -377,7 +377,7 @@ async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: Agr
  * Keep the bytes the node checked beside the version's PDF (the same owner's files), named by the
  * agreement, the version, the party and the hash. Answers `owner:key`, or undefined when the version
  * has no stored PDF or the write failed (logged; the hash still binds the review). The copy carries the
- * label of the file it is a copy of, as every other copy does (classification-exits.ts), and is not kept
+ * label of the file it is a copy of, as every other copy does (classification-answer/exits.ts), and is not kept
  * when it cannot.
  */
 async function keepCheckedCopy(

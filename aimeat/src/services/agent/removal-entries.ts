@@ -12,7 +12,7 @@
  *     3. the steps of clearing.ts run; each finished one comes off the entry, and the entry goes last
  *
  *   WHO FINISHES ONE THAT STOPPED. The next start of the node (clear-removed-agent-grants-once.ts), the next
- *   agent of the name (services/agents/free-name.ts), or the erasure of the account. An entry whose agent has
+ *   agent of the name (services/agent/free-name.ts), or the erasure of the account. An entry whose agent has
  *   a record is of a removal that ended before its delete, or was followed by a new agent: nothing is
  *   cleared for it. A run asks before each step whether its entry still stands and the name still has no
  *   agent, so the slower one of two stops.
@@ -36,7 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { AgentRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
-import { ALL_REMOVAL_STEPS, RemovalOvertaken, REMOVAL_STEPS, type RemovalStep } from './clearing.js';
+import { ALL_REMOVAL_STEPS, RemovalOvertaken, REMOVAL_STEPS, type RemovalStep } from '../agent-record/clearing.js';
 import { forgetRemovedAgent } from './internal/forget-agent-grants.js';
 
 const ENTRIES_KEY = 'agents.removed.left-behind';

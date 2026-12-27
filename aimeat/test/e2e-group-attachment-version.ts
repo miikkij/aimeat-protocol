@@ -6,7 +6,7 @@
  *   or not at all (secaudit 2026-10 wave 3, v82, the group send).
  *
  *   A direct send records the sent file's createdAt on each attachment (DirectMessageAttachment.version),
- *   and a copy made later serves that version or nothing (services/attachment-duplication.ts
+ *   and a copy made later serves that version or nothing (services/message-attachments/duplication.ts
  *   isSentVersion). A group send recorded no version, so a copy made later fell back to "any file of the
  *   account under that key not written after the send", which an older file of the sender's agent
  *   under the same key also is.
@@ -32,7 +32,7 @@ import { bootNode, setupOperator, auth, sleep, type NodeState } from './helpers/
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
-import { duplicateMessageAttachments } from '../src/services/attachment-duplication.js';
+import { duplicateMessageAttachments } from '../src/services/message-attachments/duplication.js';
 import { assert, finish, test } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';

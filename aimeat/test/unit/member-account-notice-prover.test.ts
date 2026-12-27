@@ -14,8 +14,8 @@ import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { applyAccountNotice } from '../../src/services/federation/member-account/apply-notice.js';
-import { FEDERATION_PROVIDER, memberAccountName } from '../../src/services/federation/member-account/lookup.js';
+import { applyAccountNotice } from '../../src/services/federation-accounts/apply-notice.js';
+import { FEDERATION_PROVIDER, memberAccountName } from '../../src/services/member-account/lookup.js';
 import { deactivateOwnerByOperator } from '../../src/services/owner/lifecycle.js';
 
 const V_ID = 'aimeat-visit-prover-001';

@@ -2697,7 +2697,7 @@ const ALL_SUITES = [
     // A tool published over MCP lands under the app filename, so both catalogues show it.
     'test/e2e-app-tools-key.ts',
     // An app named without `.html` is the same app on a REST path, a REST body, the MCP tool reads
-    // and calls, and the owner's PATCH and DELETE (services/app/app-ref.ts).
+    // and calls, and the owner's PATCH and DELETE (services/app-record/app-ref.ts).
     'test/e2e-app-ref-bare-name.ts',
     'test/e2e-app-tool-free-mcp.ts',
     // The app tools a data model gives: list, save, move, remove and propose on the caller's own rights
@@ -2925,7 +2925,7 @@ const ALL_SUITES = [
     // Every list, search and tool that names nothing, with alice's closed things in the node.
     'test/e2e-stranger-lists.ts',
     'test/e2e-schema-lock-list.ts',
-    // How many cortexes and extensions one account and one node hold (services/install/quotas.ts).
+    // How many cortexes and extensions one account and one node hold (services/quota/install-quotas.ts).
     'test/e2e-install-limits.ts',
     'test/e2e-projects.ts',
     'test/e2e-portal.ts',

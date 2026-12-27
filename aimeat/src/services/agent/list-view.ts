@@ -24,12 +24,12 @@ import type { AimeatConfig } from '../../config.js';
 import type { AgentRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { taskStartView, scopeUseLookup } from './task-start-write.js';
-import { stoppedView } from './stop-rules.js';
+import { stoppedView } from '../agent-record/stop-rules.js';
 import { invitesPeople } from './internal/invites.js';
 import { readAvatarsOrEmpty } from './avatar.js';
-import { agentAccessFields, type OwnerAgentAccess } from './refusals.js';
-import { operatorServiceMarks } from '../operator-services/marks.js';
-import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../sso/ema/marks.js';
+import { agentAccessFields, type OwnerAgentAccess } from '../agent-record/refusals.js';
+import { operatorServiceMarks } from '../operator-services-record/marks.js';
+import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../sso-record/marks.js';
 import { crewRuntimesFor, viewForReader } from '../crews/runtime-presence.js';
 
 /**
@@ -49,9 +49,9 @@ export async function agentListRows(
   // Every agent's picture in one read; the list carries the emoji or the picture's address, never
   // the SVG itself (services/agent/avatar.ts).
   const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), opts.where);
-  // The agents an operator service set up for this person (services/operator-services/marks.ts).
+  // The agents an operator service set up for this person (services/operator-services-record/marks.ts).
   const setByOperator = await operatorServiceMarks(storage, config, owner, agents);
-  // The agents an organisation's identity provider connected for this person (services/sso/ema/marks.ts).
+  // The agents an organisation's identity provider connected for this person (services/sso-record/marks.ts).
   const managedBy = await managedMarks(storage, config, agents);
   // Whether a crew runtime runs each agent, from the owner's computers in one read.
   const crewRuntimeOf = await crewRuntimesFor({ config, storage }, owner);
@@ -92,7 +92,7 @@ export async function agentListRows(
     // Whether its tasks start on their own: the owner's setting, what applies, and the permissions that
     // make every task wait whatever the setting (services/agent/task-start-write.ts).
     ...taskStartView(a, useOf(a)),
-    // Whether the owner stopped it, when and who did (services/agent/stop-rules.ts). A stopped agent
+    // Whether the owner stopped it, when and who did (services/agent-record/stop-rules.ts). A stopped agent
     // starts no new work until it is started again; a runtime reads its roster here.
     ...stoppedView(a),
     // What the agent may do. For an agent the person's organisation manages: its own list within what

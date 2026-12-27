@@ -1,6 +1,6 @@
 # 12 Updates and releases
 
-> Checked against AIMEAT node 4.9.0 (commit 2018636ff) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit daa9eb679) on 2026-12-27. Maintained with the code: see the README for how.
 
 This page is for the people who approve and apply updates: the system owner, the sysadmin and the security officer. It says how the project makes a release, what a release consists of, what you can verify about its integrity and what you cannot, how an update and a rollback work, and how security fixes are announced. The step-by-step procedure stays in [Upgrading](../operations/upgrading.md).
 
@@ -93,7 +93,7 @@ The procedure is in [Upgrading](../operations/upgrading.md#the-update). In short
 | Who runs schema changes | The node, at start, by itself. Nobody runs a script by hand | [Upgrading](../operations/upgrading.md#the-update) |
 | PostgreSQL | Ordered SQL files, each applied once in its own transaction and recorded in the `_kysely_migrations` table. A file on `main` never changes: the repository check (`pnpm check:migration-hashes`) holds each file to its hash in `aimeat/security/migration-hashes.json`. The node itself does not check the hash at start | `aimeat/src/storage/providers/postgres-kysely/migrate.ts`, `aimeat/security/migration-hashes.json` |
 | SQLite | The schema and its column additions are applied in code at start | `aimeat/src/storage/providers/sqlite/methods/schema.ts` |
-| Data changes | One-time data steps (for example the scopes kept for existing agents and apps in 4.0.0, and for what called an extension before extensions began to ask their caller's permissions) run once per node at start and record that they ran | `aimeat/src/services/app/rest-scope-keep-working-migration.ts`, `aimeat/src/services/extension/caller-scope-keep.ts`, `aimeat/src/services/once-only-step.ts` |
+| Data changes | One-time data steps (for example the scopes kept for existing agents and apps in 4.0.0, and for what called an extension before extensions began to ask their caller's permissions) run once per node at start and record that they ran | `aimeat/src/services/app/rest-scope-keep-working-migration.ts`, `aimeat/src/services/scope-keep/caller-scope-keep.ts`, `aimeat/src/services/once-only-step.ts` |
 | A failing change | Rolled back; the start stops with the file named; the database stays as before that change | `aimeat/src/storage/providers/postgres-kysely/migrate.ts` |
 | Are changes reversible | No. There are no down migrations, and an older version does not undo what a newer one changed | [Upgrading](../operations/upgrading.md#the-update) |
 | Rollback | Restore the backup taken before the update and start the old version. Without that backup, going back is not supported. A version from before 2026-11-04 refuses the tokens a newer version issued, so after going back to it people sign in again and agents connect again ([Key rotation](../operations/key-rotation.md)). A version up to 4.9.0 started on the newer database serves an app whose access is `owner` to anyone with its address | [Upgrading](../operations/upgrading.md#the-update), [Backup and restore](../operations/backup-and-restore.md) |

@@ -44,7 +44,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { notifySkillBundleUpdate } from '../../services/skill-bundle/notify.js';
 import { createWebhookDispatcher } from '../../services/webhook-dispatcher.js';
 import { emitResourceUpdated } from '../../services/resource-events.js';
-import { operatorActor, recordOperatorAction, recordOperatorNodeAct } from '../../services/operator/access-audit.js';
+import { operatorActor, recordOperatorAction, recordOperatorNodeAct } from '../../services/operator-record/access-audit.js';
 import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
 
 interface CustomPlatform {

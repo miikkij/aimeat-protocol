@@ -14,7 +14,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { fileAppPublishAsk, publishAskFromMeta } from '../../src/services/app/publish-gate.js';
-import { listPublishRequestsFor } from '../../src/services/publish-requests/decide.js';
+import { listPublishRequestsFor } from '../../src/services/publish-decisions/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 
 const NODE = 'unit-node';

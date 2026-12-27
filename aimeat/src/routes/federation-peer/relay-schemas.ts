@@ -2,7 +2,7 @@
  * @file src/routes/federation-peer/relay-schemas.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The body schema of a relayed envelope (services/federation/network/internal/relay-envelope.ts),
+ * @description The body schema of a relayed envelope (services/federation/network/relay-envelope.ts),
  *   one for every route that takes one: a member to its hub and a hub to a member (network.ts), and a
  *   hub to the partner hub of an agreement (agreements.ts; federation phase 5.2).
  * @structure HubIdSchema · SignedDocumentSchema · EnvelopeSchema

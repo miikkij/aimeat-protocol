@@ -2,7 +2,7 @@
  * @file test/unit/gen-rules.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The generation rules' pure decision (services/ai/gen-rules.ts): the operator's setting,
+ * @description The generation rules' pure decision (services/ai-record/gen-rules.ts): the operator's setting,
  *   the owner's record, the order a required rule, an exception and a bypass are weighed in, and the
  *   marks an arrival gets.
  * @version-history
@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import {
   parseNodeGenRules, normaliseOwnerGenRules, resolveGenRules, arrivalMarks, parseGenRulesBypass, directiveText,
   EMPTY_OWNER_GEN_RULES, type OwnerGenRules,
-} from '../../src/services/ai/gen-rules.js';
+} from '../../src/services/ai-record/gen-rules.js';
 
 const R = 'people-artistic';
 const owner = (o: Partial<OwnerGenRules>): OwnerGenRules => ({ ...EMPTY_OWNER_GEN_RULES, ...o });

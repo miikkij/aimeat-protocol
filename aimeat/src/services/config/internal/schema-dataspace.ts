@@ -19,7 +19,7 @@
  */
 import type { DataspaceConfig } from '../../../config/dataspace.js';
 import { DATASPACE_AUTH_METHODS, trustedIssuersProblem } from '../../../config/dataspace.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 const authListOk = (v: unknown): boolean => typeof v === 'string'
     && v.split(',').map(s => s.trim()).filter(Boolean).every(s => (DATASPACE_AUTH_METHODS as readonly string[]).includes(s));

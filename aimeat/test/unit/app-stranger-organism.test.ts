@@ -10,9 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AppRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { mayOpenApp } from '../../src/services/app/access.js';
-import { gatesRefusal, type AppReader } from '../../src/services/app/read-gate.js';
-import { appReadRefusal } from '../../src/services/app/stranger-gate.js';
+import { mayOpenApp } from '../../src/services/app-access/access.js';
+import { gatesRefusal, type AppReader } from '../../src/services/app-access/read-gate.js';
+import { appReadRefusal } from '../../src/services/app-rights/stranger-gate.js';
 
 const NODE = 'unit-node';
 const config = { nodeId: NODE, baseUrl: 'http://localhost' } as unknown as AimeatConfig;

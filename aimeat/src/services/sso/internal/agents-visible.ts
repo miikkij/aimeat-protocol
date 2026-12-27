@@ -26,7 +26,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { SsoConnectionView } from '../connections.js';
-import { enabledKinds, siemHasTarget, type SiemKind } from '../../node-admin/siem-export.js';
+import { enabledKinds, siemHasTarget, type SiemKind } from '../../siem/siem-export.js';
 import { AGENT_LIFECYCLE_EVENTS, agentEventsStatus, agentEventSample } from '../../agent/lifecycle-events.js';
 import { AGENT_ENDPOINT, agentListLastRead, scimAgentExample } from '../scim-agents.js';
 import { logger } from '../../../utils/logger.js';

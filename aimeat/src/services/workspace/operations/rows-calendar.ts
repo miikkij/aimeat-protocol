@@ -18,7 +18,7 @@
  * @structure SharedRowSpace · sharedRowSpace · rowSpaceIcs
  * @usage const open = await sharedRowSpace(deps, orgId, ws, space, share); if (open) … rowSpaceIcs(deps, orgId, ws, open, reader, name)
  * @version-history
- *   2026-12-22 — A row's label is looked up at the space's namespace (classification/internal/row-address.ts).
+ *   2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   2026-12-13 — The space opens only for the share's own entry of that name, set to true: a space named
  *     after a key every object inherits (`constructor`) was served with no entry (security audit
  *     2026-12-13, F-2a3ddeb8d8).
@@ -29,8 +29,7 @@ import type { Storage, WorkspaceRowRecord } from '../../../storage/interface.js'
 import type { ContentReader } from '../../classification/reader.js';
 import { rowTarget } from '../../classification/labels.js';
 import { recordsToIcs, MAX_FEED_EVENTS, type IcsFeed } from '../../calendar/calendar-feed.js';
-import { readWorkspaceManifest } from '../meta.js';
-import { isRowBackedSpace } from '../../place/meta-read.js';
+import { isRowBackedSpace, readWorkspaceManifest } from '../../place/meta-read.js';
 import { isDocPublicAt } from '../share.js';
 import type { ResolvedShare } from '../../../routes/organisms/share-types.js';
 

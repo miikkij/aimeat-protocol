@@ -24,7 +24,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { hashToken } from '../../src/services/owner/session.js';
-import { removePeerAndMemberships } from '../../src/services/federation/peer-remove-networks.js';
+import { removePeerAndMemberships } from '../../src/services/federation-admin/peer-remove-networks.js';
 import { reactivateOwnerByOperator } from '../../src/services/owner/lifecycle.js';
 
 const SQLITE_PATH = `./test/.peer-remove-accounts-${process.pid}.db`;

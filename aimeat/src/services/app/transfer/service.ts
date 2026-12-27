@@ -69,17 +69,17 @@ import { accountsNow, AccountGoneError } from '../../account/late-write.js';
 import { accountMark, isSameAccount } from '../../account/mark.js';
 import { inSavepoint } from '../../record/tolerant-step.js';
 import { activeOperators, chooseCustodyAccount } from '../../operators.js';
-import { recordAppAudit } from '../audit.js';
+import { recordAppAudit } from '../../app-audit/audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';
 import { sendTransferNotice } from './internal/notices.js';
 import { AppNameTakenError } from '../../../storage/types/app-moves.js';
 import { AppGoneError, runTransferSteps } from './internal/steps.js';
 import { custodySinceOf } from './sweeps.js';
-import { appKnownToCaller } from '../stranger-gate.js';
-import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../organism-binding/internal/gate.js';
-import { removeSettings } from '../organism-binding/internal/records.js';
+import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
+import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
+import { removeSettings } from '../../app-record/organism-binding-records.js';
 import { bindingRequestsForOwner } from '../organism-binding/service.js';
-import { mayViewApp } from '../visibility.js';
+import { mayViewApp } from '../../app-access/visibility.js';
 import {
   readOffer, writeOffer, removeOffer, removeOfferAsRead, listOffersTo, listOffersFrom, sameTerms,
   TRANSFER_DOMAIN_CHOICES, TRANSFER_OPENING_CHOICES, TRANSFER_FORMER_OWNER_CHOICES,

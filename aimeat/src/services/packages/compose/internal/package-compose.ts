@@ -40,13 +40,13 @@
  *   import { composePackageFromApps } from './package-compose.js';
  *   const out = await composePackageFromApps({ storage, config }, caller, { name, apps });
  * @version-history
- *   2026-12-25 — A cortex name several accounts hold is its first holder's (component/address.ts).
+ *   2026-12-25 — A cortex name several accounts hold is its first holder's (component-address/address.ts).
  *   2026-12-26 — The composing account is read before the apps are, and the package is stored only while
  *     it stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   v1.8.3 — 2026-12-07 — The note names the apps' descriptions for AIs, not the project's own name.
  *   v1.8.2 — 2026-11-21 — A shipped cortex is known by the `system@` prefix (utils/node-seed-lock.ts):
  *     one stored under an earlier node id travelled in the package and was named as another account's.
- *   v1.8.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.8.1 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.8.0 — 2026-11-01 — Another account's public, active cortex travels in the package again, and a
  *     note names its installer; a private or inactive one stays in expects.cortex (Jouni's ruling on
@@ -77,17 +77,17 @@
 import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, PackageRecord, AppRecord, CortexExtensionRecord } from '../../../../storage/interface.js';
 import { requirementsOf, appRef, extractDependencies } from '../../../dependency-map.js';
-import { findCortex } from '../../../component/address.js';
+import { findCortex } from '../../../component-address/address.js';
 import {
     createPackageGroup, addPackageVersion, hashContent,
     type PackageWriteResult, type RawComponentInput,
 } from '../package-create.js';
-import { boundSkillComponents } from '../../install/package-skill-component.js';
-import { publicDataMap } from '../../../data-map/data-map-types.js';
+import { boundSkillComponents } from '../../../component/package-skill-component.js';
+import { publicDataMap } from '../../../data-map-record/data-map-types.js';
 import { readAppDataMap } from '../../../data-map/data-map-store.js';
 import { appToolsKey } from '../../../../models/app-tool-schemas.js';
-import { toolsForPackage } from '../../install/package-app-tools.js';
-import { appDataMapId } from '../../../app/app-ref.js';
+import { toolsForPackage } from '../../../component/package-app-tools.js';
+import { appDataMapId } from '../../../app-record/app-ref.js';
 import { isNodeSeedLock } from '../../../../utils/node-seed-lock.js';
 import { accountsNow, type AccountsNow } from '../../../account/late-write.js';
 

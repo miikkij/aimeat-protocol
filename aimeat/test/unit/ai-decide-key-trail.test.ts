@@ -15,7 +15,7 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { Router } from 'express';
 import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { decideRouter } from '../../src/routes/ai-decide.js';
-import { clearAgentKey, writeAgentKey } from '../../src/services/agent/ai-keys.js';
+import { clearAgentKey, writeAgentKey } from '../../src/services/ai/agent-keys.js';
 
 const ALICE = 'alice@node-test';
 const CLAUDE = `claude#${ALICE}`;

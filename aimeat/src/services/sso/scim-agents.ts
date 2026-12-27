@@ -45,7 +45,7 @@
 import SCIMMY from 'scimmy';
 import type { AgentRecord, OwnerRecord } from '../../storage/types/identity.js';
 import { managedOwnerRecords, type ScimContext } from './scim-users.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 
 export const AGENT_SCHEMA_ID = 'urn:ietf:params:scim:schemas:extension:aimeat:2.0:Agent';

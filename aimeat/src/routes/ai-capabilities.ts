@@ -31,7 +31,7 @@ import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { success, error } from '../middleware/envelope.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { callerOf } from '../middleware/caller.js';
-import { nodeFailureOf } from '../services/ai/errors.js';
+import { nodeFailureOf } from '../services/ai-record/errors.js';
 import { aiCapabilitiesView } from '../services/ai/capabilities.js';
 import { embedForOwner } from '../services/ai/embed.js';
 import { readCallRole } from '../services/ai/call-guards.js';

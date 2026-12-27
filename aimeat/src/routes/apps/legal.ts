@@ -82,8 +82,8 @@ import {
   appLegalState, legalReadiness, renderLegalPage, legalOrganismOf, isLegalKind, LEGAL_KIND_INFO, legalLinksFor, apexLegalBase,
   appSellsForMoney,
 } from '../../services/app/legal.js';
-import { changeRecord, readAppAudit } from '../../services/app/audit.js';
-import { listArchives, readArchiveYear, effectiveKeep } from '../../services/app/audit-archive.js';
+import { changeRecord, readAppAudit } from '../../services/app-audit/audit.js';
+import { listArchives, readArchiveYear, effectiveKeep } from '../../services/app-audit/audit-archive.js';
 import { archiveAuditFor, readAuditKeep, setAuditKeep } from '../../services/app/audit-keep.js';
 import { sendAppOp } from '../app-op-answer.js';
 import { applyServeMarks } from '../../services/app/serve-marks.js';
@@ -91,7 +91,7 @@ import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/pr
 import { appReviewedBy } from '../../services/app/marks.js';
 import { appAnalyticsNoticeFor } from '../../services/visibility/privacy-notice.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { appIsOwnerOnly } from '../../services/app/access.js';
+import { appIsOwnerOnly } from '../../services/app-access/access.js';
 import { ownerAppSeoStatus } from '../../services/app/seo.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import type { CanonicalOwner } from './helpers.js';
@@ -276,7 +276,7 @@ export function registerLegalRoutes(
       // What else is kept, and how much: the archived years, and the limit in force.
       archives: await listArchives(storage, app.ownerGaii, app.filename),
       keep: await effectiveKeep(storage, app.ownerGaii),
-      // How often a change had to be undone, over 90 days (services/app/audit.ts changeRecord).
+      // How often a change had to be undone, over 90 days (services/app-audit/audit.ts changeRecord).
       ...(year ? { year } : { changes: changeRecord(await storage.listAppVersionSummaries(app.ownerGaii, app.filename), all) }),
     }));
   });

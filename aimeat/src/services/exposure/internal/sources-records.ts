@@ -44,7 +44,7 @@ import type { ContentLabelTarget } from '../../../storage/types/content-labels.j
 import {
   type ExposureFound, type ExposureSource, type ExposureClose,
   levelOfVisibility, ownerIdentities, ownerMemoryMeta, closeAs,
-} from '../exposure-types.js';
+} from '../../classification/exposure-types.js';
 
 /** Memory keys another source counts, by the kind a person knows them as. */
 const COUNTED_ELSEWHERE_PREFIXES = ['skills.', 'exchange.offering.', 'exchange.need.'];
@@ -217,7 +217,7 @@ export function dataPackageContent(ownerGhii: string, packageIdValue: string): C
 export const datapackageSource: ExposureSource = {
   kind: 'datapackage',
   async list(ctx, ownerName, ownerGhii) {
-    // Each package at its own audience, kept on its pointer (services/datapackage/audience.ts): public,
+    // Each package at its own audience, kept on its pointer (services/datapackage-record/audience.ts): public,
     // members as signed-in, organism:<id> as organism. A private package is exposed to nobody, and a
     // withdrawn one, or one with only a failed run, has no version anyone reads.
     const pointers = await listDataPackages({ storage: ctx.storage, config: ctx.config }, ownerGhii);
@@ -227,7 +227,7 @@ export const datapackageSource: ExposureSource = {
       const lv = levelOfVisibility(p.visibility ?? 'public');
       if (!lv) continue;
       const path = `/v1/datapackages/${enc(ownerName)}/${enc(p.name)}`;
-      // Against its producer's promise (services/datapackage/freshness.ts, plan D6.1).
+      // Against its producer's promise (services/datapackage-record/freshness.ts, plan D6.1).
       const fresh = await packageFreshness({ storage: ctx.storage, config: ctx.config }, ownerGhii, p.name, { pointer: p, now: new Date(ctx.nowMs) });
       out.push({
         // The package's catalogue entry: the address the library and catalogue listings ask the

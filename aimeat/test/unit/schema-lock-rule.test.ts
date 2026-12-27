@@ -2,8 +2,8 @@
  * @file test/unit/schema-lock-rule.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The pattern half of the schema lock rule (services/schema-lock-rule.ts) and the
- *   per-kind scope on editing and running a schedule (services/schedule/gate.ts), without a node.
+ * @description The pattern half of the schema lock rule (services/schema-lock/rule.ts) and the
+ *   per-kind scope on editing and running a schedule (services/schedule-record/gate.ts), without a node.
  * @version-history
  *   2026-12-25 — The storage stub answers listAccountSchemas: the rule counts the account's locks (rule 6).
  *   2026-11-08 — Cases for rule 4 over the keys a wildcard reaches (wildcardTakesOver) and rule 5, the
@@ -14,8 +14,8 @@
  *   2026-10-16 — Initial (QA audit S2-04, F05a-01, F08a-02).
  */
 import { describe, it, expect } from 'vitest';
-import { schemaPatternRefusal, schemaLockRefusal, wildcardTakesOver } from '../../src/services/schema-lock-rule.js';
-import { scheduleKindScopeRefusal } from '../../src/services/schedule/gate.js';
+import { schemaPatternRefusal, schemaLockRefusal, wildcardTakesOver } from '../../src/services/schema-lock/rule.js';
+import { scheduleKindScopeRefusal } from '../../src/services/schedule-record/gate.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, SchemaRecord } from '../../src/storage/interface.js';
 

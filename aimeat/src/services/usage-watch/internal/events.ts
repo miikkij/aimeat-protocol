@@ -20,7 +20,7 @@
 import type { UsageCallRecord } from '../../../storage/interface.js';
 import { truncateIp, type IpPrecision } from '../../../utils/ip-precision.js';
 import { usageActorOfPrincipal, usageActorOfRoles } from '../../caller-facts.js';
-import type { WatchEvent } from '../types.js';
+import type { WatchEvent } from '../../usage-watch-record/types.js';
 
 export interface WatchContext {
   nodeId: string;

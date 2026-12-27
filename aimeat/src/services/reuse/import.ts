@@ -47,7 +47,7 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import { termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
-import { trustedPackageOf } from '../datapackage/audience-record.js';
+import { trustedPackageOf } from '../datapackage-record/audience-record.js';
 import { openPackage, parseRef } from '../datapackage/store.js';
 import { fileNamed, openCatalogueItem, tableFormat, type CatalogueFile } from './internal/catalogues.js';
 import { cut, localItemId, parseItemId, refuse, type ReuseDeps, type ReuseResult } from './contract.js';

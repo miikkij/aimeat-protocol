@@ -15,7 +15,7 @@ import { readWorkspaceOp, workspaceCallerOf } from '../../src/services/workspace
 import { readerForAgent } from '../../src/services/classification/reader.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
-import { getRiskMarks } from '../../src/services/content/risk-store.js';
+import { getRiskMarks } from '../../src/services/content-record/risk-store.js';
 import { INJECTION, ORG, PHRASE, ROOT, WS, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 let w: RiskWorld;

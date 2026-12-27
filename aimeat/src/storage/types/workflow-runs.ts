@@ -9,7 +9,7 @@
  *   in the run holder's memory. A workflow that runs on a schedule adds a key per run, and the
  *   memory key ceiling is 1000 per principal by default, so one owner's runs alone passed it. A run
  *   is bookkeeping the engine writes, never a record the person writes, so it lives here and the
- *   owner's key budget holds what the owner writes. services/workflow/run-store.ts is the one module
+ *   owner's key budget holds what the owner writes. services/workflow-authority/run-store.ts is the one module
  *   that reads and writes these rows; services/workflow/run-table-move.ts moved what a node held.
  *
  *   A RUN ROW. `value` is the whole WorkflowRun record as the engine stores it (models/

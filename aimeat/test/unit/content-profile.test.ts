@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { segmentText, fingerprintTag, PROFILE_PROMPT } from '../../src/services/content/internal/profile.js';
-import type { ContentProfile } from '../../src/services/content/types.js';
+import type { ContentProfile } from '../../src/services/content-record/types.js';
 
 const words = (n: number, w = 'sana') => Array.from({ length: n }, (_, i) => `${w}${i}`).join(' ');
 

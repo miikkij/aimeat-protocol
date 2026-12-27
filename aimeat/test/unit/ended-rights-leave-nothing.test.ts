@@ -27,13 +27,13 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
 import { deleteOwnerMessage } from '../../src/services/message/direct-message-delete.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { createGroupConversation } from '../../src/services/conversation/group.js';
+import { createGroupConversation } from '../../src/services/message-group/group.js';
 import { refreshSupportParticipants, SUPPORT_ADDRESS } from '../../src/services/message/alias.js';
 import { clearErasedGroupMembersOnce } from '../../src/services/conversation/erased-members.js';
 import { receivingDevices, registerDevice } from '../../src/services/notifications/push-devices.js';
 import { endAgentCredentials } from '../../src/services/agent/credential-cut.js';
 import { endApprovalsOfPats } from '../../src/services/owner/pat-approvals.js';
-import type { DeliveryCtx } from '../../src/services/message/delivery.js';
+import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 
 requirePostgresWhenAsked('ended-rights-leave-nothing');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

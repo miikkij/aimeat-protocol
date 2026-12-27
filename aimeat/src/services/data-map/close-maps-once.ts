@@ -29,7 +29,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { appDataMapId } from '../app/app-ref.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { closeMapWithApp, mapIsClosed } from './data-map-store.js';
 

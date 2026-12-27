@@ -23,12 +23,12 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { stableStringify } from '../../utils/stable-json.js';
-import { DocVersionConflict, markSenders, needsProof, type AnswerSender } from './internal/doc-stamps.js';
-import { draftRegisterFromActivity } from './internal/draft.js';
+import { DocVersionConflict, markSenders, needsProof, type AnswerSender } from '../compliance-record/doc-stamps.js';
+import { draftRegisterFromActivity } from './draft.js';
 import {
   effectiveQuestionnaire, questionnaireRecord, readUseCasesVersioned, replaceQuestionnaireRecord, replaceUseCaseRecord, withStoredAppNames,
   type ComplianceQuestionnaire, type ComplianceUseCase,
-} from './register.js';
+} from '../compliance-record/register.js';
 import { settleAnswers, unknownReply, type UnknownAnswer } from './usecase-answers.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

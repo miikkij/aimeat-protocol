@@ -46,7 +46,7 @@ export function invoicePaymentHandler(): PaymentHandler {
     async refund() {
       // Nothing was captured externally, so there is nothing to reverse, and nothing is owed: the
       // payable is booked by payout, which a failed checkout never reaches. A metered call books it before
-      // the work runs, and its refund reverses it (services/entitlement/money.ts).
+      // the work runs, and its refund reverses it (services/metered/entitlement-money.ts).
       return { outcome: 'nothing_captured' };
     },
   };

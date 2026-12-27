@@ -47,7 +47,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemory } from '../classification/present-memory.js';
-import { ownerScopeView, readsAsOwner } from '../owner/scope-read.js';
+import { ownerScopeView, readsAsOwner } from '../owner-scope/scope-read.js';
 import { organismReadableRecords } from '../place/namespace-access.js';
 import { CONTEXT_PREFIX, CONTEXT_TYPE, CONTEXT_STALE_DAYS, CONTEXT_CORE_LARGE } from './index-line.js';
 

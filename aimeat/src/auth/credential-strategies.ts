@@ -42,7 +42,7 @@
  *   2026-12-23 — 'network-member' takes `expired`, 'network-member-grant' the peers (security review portion 47).
  *   2026-12-22 — 'ucp-platform' says whether the request was signed (security review portion 34, F-74227e8da0).
  *   2026-12-23 — 'backup-computer': a computer the person approved to back up their account.
- *   2026-12-23 — 'report-mail-stop' (services/compliance/report-mail.ts): the stop link of a mailed
+ *   2026-12-23 — 'report-mail-stop' (services/compliance-report/report-mail.ts): the stop link of a mailed
  *     compliance report, its token in the body or, for a one-click request, in the address.
  *   2026-12-16 — 'publication-holder' and 'publication-notice' (credential-strategies-node.ts, federation phase E).
  *   2026-12-14 — A UCP platform's signed request must name this node as its host (./own-host.ts), be
@@ -86,7 +86,7 @@ import type { Storage } from '../storage/interface.js';
 import type { CredentialKind } from './credential-kinds.js';
 import { error } from '../middleware/envelope.js';
 import { verifyDspRequest, type Participant } from '../services/dataspace/verifier.js';
-import { catalogError, negotiationError, transferError } from '../services/dataspace/contract.js';
+import { catalogError, negotiationError, transferError } from '../services/dataspace-record/contract.js';
 import { partyCredentialOf, verifyParty, type PartyContext } from '../services/parties/verify.js';
 import { appPartyFromRequest, type AppPartyCtx } from '../services/app-parties/service.js';
 import { parseUcpAgent, platformProfile } from '../services/ucp/platform-profile.js';
@@ -103,7 +103,7 @@ import { verifyShareCode } from '../services/secret-shares/pickup.js';
 import { limitCallerOf } from '../middleware/rate-limit.js';
 import { verifyDepositToken } from '../services/secret-shares/service.js';
 import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
-import { recipientOfStopToken } from '../services/compliance/report-mail.js';
+import { recipientOfStopToken } from '../services/compliance-report/report-mail.js';
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
@@ -112,13 +112,13 @@ import {
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
-import type { CheckedAct, ReceiptQuery } from '../services/federation/member-act/act.js';
+import type { CheckedAct, ReceiptQuery } from '../services/federation-acts/act.js';
 import type { CheckedAccountAsk } from '../services/home-link/account-access.js';
 import type { HolderCtx } from '../services/federation/publications/holder-ops.js';
-import type { MoveMessage } from '../services/identity/move-wire.js';
+import type { MoveMessage } from '../services/identity-record/move-wire.js';
 import type { AgreementMessage } from '../services/federation/network/agreement-hub.js';
 import type { HandoverJoin } from '../services/federation/network/agreement-handover.js';
-import type { RelayedFrom } from '../services/federation/network/relay-receive.js';
+import type { RelayedFrom } from '../services/federation-intake/relay-receive.js';
 import type { MemberGrantAsker } from '../services/federation/network/relay-attachments.js';
 import type { MembershipNotice } from '../services/federation/member-act/memberships.js';
 import type { ConnectingMember } from '../services/federation/network/member.js';
@@ -499,7 +499,7 @@ const backupComputerCode: Strategy<'backup-computer-code'> = deps => async (req,
 };
 
 /**
- * The stop link of a mailed compliance report (services/compliance/report-mail.ts, the one verifier).
+ * The stop link of a mailed compliance report (services/compliance-report/report-mail.ts, the one verifier).
  * A mail program's one-click request carries the token in the address (RFC 8058), the page in the body.
  */
 const reportMailStop: Strategy<'report-mail-stop'> = (deps) => async (req, res) => {

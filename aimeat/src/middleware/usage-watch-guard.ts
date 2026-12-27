@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Holds a request to the steps of the usage watch that hold now
- *   (services/usage-watch/steps-enforce.ts), before any route reads it:
+ *   (services/usage-watch-record/steps-enforce.ts), before any route reads it:
  *   - a network block refuses a request without a valid sign-in from that network (403
  *     SOURCE_BLOCKED); a signed-in person from the same network passes, so nobody loses their own
  *     data to a block on a shared office or mobile network (E5). The sign-in itself stays open there,
@@ -11,7 +11,7 @@
  *   - a slow step makes the request wait first;
  *   - a limited account (`suspend`) may read and export but not write: a writing request answers 403
  *     ACCOUNT_LIMITED, and says what stays open and how to ask for a review;
- *   Both lists of what stays open are in services/usage-watch/open-routes.ts.
+ *   Both lists of what stays open are in services/usage-watch-record/open-routes.ts.
  *   - a blocked act answers 403 ACTION_BLOCKED for that act alone.
  *   MCP calls are held in the tool wrapper instead (mcp/tool-usage-wrap.ts), where the tool is known.
  *
@@ -29,8 +29,8 @@ import type { Request, Response, NextFunction } from 'express';
 import { error } from './envelope.js';
 import { routePathKey } from './route-path-key.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { isSignInRoute } from '../services/usage-watch/open-routes.js';
-import { accountHold, actionHold, holdMessage, isReadingRequest, slowFor, sourceBlock } from '../services/usage-watch/steps-enforce.js';
+import { isSignInRoute } from '../services/usage-watch-record/open-routes.js';
+import { accountHold, actionHold, holdMessage, isReadingRequest, slowFor, sourceBlock } from '../services/usage-watch-record/steps-enforce.js';
 
 /** The MCP endpoints, the purpose surfaces /v2/mcp/<role> included: their calls are held per tool in the tool wrapper. */
 const MCP_PATHS = ['/v1/mcp', '/mcp', '/v2/mcp'];

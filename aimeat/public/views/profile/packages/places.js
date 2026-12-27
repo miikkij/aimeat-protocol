@@ -11,7 +11,7 @@
  *   so the examples become their own details, and what a removal would take away and what would stay.
  *
  *   The facts are the server's: `places` on a package (GET /v1/packages/tab and GET
- *   /v1/package-catalogue) and `sets` on GET /v1/packages/tab (services/install/set-examples.ts,
+ *   /v1/package-catalogue) and `sets` on GET /v1/packages/tab (services/install-set/set-examples.ts,
  *   set-view.ts), the same a person's AI reads with aimeat_package_get and aimeat_package_instances.
  *   Composed from List, Facts, Note and Action; writes no class.
  * @structure placeMarks · placesBlock · placeNameField · setRow · removalWords · fillPrompt

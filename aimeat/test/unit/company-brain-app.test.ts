@@ -23,7 +23,7 @@ import vm from 'node:vm';
 import { parseFragment } from 'parse5';
 import { companyBrainPackage } from '../../src/data/company-brain-package.js';
 import { getExamplePackages } from '../../src/data/example-packages.js';
-import { isAppGrantable } from '../../src/services/app/grant-vocabulary.js';
+import { isAppGrantable } from '../../src/services/app-record/grant-vocabulary.js';
 
 const APP = String(companyBrainPackage().components.find((c) => c.id === 'app-brain.html')?.content);
 /** The app's own script: the last one in the page. */

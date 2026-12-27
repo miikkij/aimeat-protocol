@@ -32,8 +32,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { descriptorKey, publicUrl } from './contract.js';
-import { audienceRecordsInPlace, recordVersionFactsOnce } from './audience-record.js';
+import { descriptorKey, publicUrl } from '../datapackage-record/contract.js';
+import { audienceRecordsInPlace, recordVersionFactsOnce } from '../datapackage-record/audience-record.js';
 import { manifestFactsOf, invalidateDatasetFacts, type DatasetFacts } from './catalogue-facts.js';
 
 /** The record under `system@<nodeId>` that says the older catalogue entries carry their address on the record. */

@@ -41,7 +41,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { providersForOwner, updateOwnerProviderCapability, checkOwnerProvider, catalogCheck, providerViewWithKeys } from './provider-store.js';
 import { providerKeyRecords } from './key-binding.js';
 import { TYPE_CAPABILITIES, type AiProvider, type ProviderCapabilityConfig } from './providers.js';
@@ -49,13 +49,13 @@ import { providerIdOf } from './provider-common.js';
 import { modelsLocked } from './node-model-rules.js';
 import { loadPolicyDecision } from './policy-gate.js';
 import { isAllowed, blockingLayer, parseModelRef, refOf, type CallerClass } from './policy.js';
-import { catalogModel } from './catalog/store.js';
+import { catalogModel } from '../ai-catalog/store.js';
 import {
   assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,
   type ProposalRefusal, type SettingsActor,
 } from './settings-proposal.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
-import { isFixedType, type AiCapability } from './types.js';
+import { isFixedType, type AiCapability } from '../ai-record/types.js';
 
 const ACTION = 'ai_provider_model';
 const CAPABILITIES: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];

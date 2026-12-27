@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The usage watch's findings out through the node's one security export (F1): a new
  *   finding, and an operator's correction, confirmation or dismissal of one, become a `finding`
- *   event of services/node-admin/siem-export.ts, in whatever shape and on whatever transport the
+ *   event of services/siem/siem-export.ts, in whatever shape and on whatever transport the
  *   operator chose there. Only while the watch's part `export` runs (A2).
  *
  *   What goes out are names, codes, counts and ids: the rule, its title, class and severity, the
@@ -24,8 +24,8 @@
  */
 import type { AimeatConfig } from '../../../config-types.js';
 import { usageWatchPartsOn } from '../../../config/usage-watch.js';
-import { onSiemFailure, siemEmit } from '../../node-admin/siem-export.js';
-import type { WatchFinding } from '../types.js';
+import { onSiemFailure, siemEmit } from '../../siem/siem-export.js';
+import type { WatchFinding } from '../../usage-watch-record/types.js';
 
 export type FindingAct = 'new' | 'corrected' | 'confirmed' | 'dismissed';
 

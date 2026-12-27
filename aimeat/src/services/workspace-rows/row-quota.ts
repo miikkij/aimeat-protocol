@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ExpectedRows } from '../../storage/workspace-row-quota.js';
 import type { Storage, WorkspaceRowRecord, WorkspaceRowRevision, WorkspaceRowUsage } from '../../storage/interface.js';
 import type { WorkspaceRowReplacementPlan } from '../../storage/workspace-row-quota.js';
-import { WorkspaceRowError } from './row-space.js';
+import { WorkspaceRowError } from '../place/row-space.js';
 
 interface QuotaDeps { storage: Storage; config: AimeatConfig }
 

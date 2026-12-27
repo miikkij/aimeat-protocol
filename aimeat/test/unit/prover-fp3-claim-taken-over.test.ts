@@ -30,8 +30,8 @@ import { putOffering, type Offering } from '../../src/services/exchange/market.j
 import { readContractForCall } from '../../src/services/metered/entitlements.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
-import { stopParty } from '../../src/services/parties/service.js';
-import { datasetIdOf, offerIdOf } from '../../src/services/dataspace/contract.js';
+import { stopParty } from '../../src/services/party-service/service.js';
+import { datasetIdOf, offerIdOf } from '../../src/services/dataspace-record/contract.js';
 import { changeNegotiation, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { approveNegotiation } from '../../src/services/dataspace/owner.js';

@@ -18,7 +18,7 @@ import { forgetLinkedAccount } from './home-account.js';
 import { HomeHub, type HubDeps } from './internal/hub.js';
 import { leaveIfJoined, resumeHomeLink, stopHomeLink } from './join.js';
 import { endHomeComputer, forgetHomeComputersOf, settleHomePeers } from './ops.js';
-import { registerHomeLinks } from './registry.js';
+import { registerHomeLinks } from '../home-link-record/registry.js';
 
 /** The link waits this long after start, so the first request through it finds the node listening. */
 const RESUME_AFTER_MS = 1_500;

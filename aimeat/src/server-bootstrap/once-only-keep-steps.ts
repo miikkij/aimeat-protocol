@@ -40,7 +40,7 @@
  *   2026-12-26 -- closeVersionsOfNarrowedSkillsOnce, last: the older versions of a skill that was made
  *     private take its level (services/skill/versions-close-once.ts; security review portion 62).
  *   2026-12-25 -- keepExtensionCallersOnce, last in the scope chain: the callers of an extension that reads
- *     files or publishes data packages keep doing it (services/extension/caller-scope-keep.ts).
+ *     files or publishes data packages keep doing it (services/scope-keep/caller-scope-keep.ts).
  *   2026-12-26 -- the eleven steps that close something run through closing-step.ts (security review portion 77,
  *     F-5b6f8e418d). Their order is unchanged.
  *   2026-12-25 -- moveLocksToAccountsOnce, after moveCsmLockHoldersOnce: a schema lock an ordinary account
@@ -58,7 +58,7 @@
  *   2026-12-23 -- moveRowLabelsBeforeServing: the start waits for the process that moves the row labels
  *     and records an incident when they did not move (security review portion 51, F-fe85d26e6d).
  *   2026-12-23 -- bindDecisionModelKeysOnce, after bindStoredAiKeysOnce: the stored keys of the node's configured
- *     decision model get its host (services/ai/bind-stored-keys-once.ts; security review portion 42).
+ *     decision model get its host (services/decide/bind-stored-keys-once.ts; security review portion 42).
  *   2026-12-23 -- removeOrphanInstructionHolds, near the end, on every start: the held instructions of deleted
  *     schedules leave the node's namespace (services/schedule/forget.ts; security review portion 40, C7).
  *   2026-12-23 -- keepWorkflowRecordsForAppsOnce, last in the scope chain: the published apps whose workflows
@@ -72,7 +72,7 @@
  *   2026-12-22 -- clearRemovedAgentGrantsOnce, after the AI keys: what agents removed earlier had been
  *     given by name is cleared (services/agent/clear-removed-agent-grants-once.ts).
  *   2026-12-22 -- bindStoredAiKeysOnce, after the publish requests: every AI key stored before a key
- *     carried its hosts gets the ones its provider has now (services/ai/bind-stored-keys-once.ts).
+ *     carried its hosts gets the ones its provider has now (services/decide/bind-stored-keys-once.ts).
  *   2026-12-22 -- moveAllowancesOnce, near the end: the AI allowances move out of the accounts' own memory into
  *     their service namespaces (F-26de5f11ee; services/ai/allowance.ts). movePublishRequestsOnce does the
  *     same for the publish requests (services/publish-requests/records.ts).
@@ -86,7 +86,7 @@
  *   2026-12-23 -- rekeyIdentityHashesOnce, after the credential records: the plain hashes of identity codes
  *     and credentials are stored keyed (services/account/identity-proof.ts; security review portion 44).
  *   2026-12-22 -- freezeInterfaceVersionsOnce: the interface versions that contracts name are kept where only
- *     the node writes (services/app/frozen-interfaces.ts; security review portion 36).
+ *     the node writes (services/app-record/frozen-interfaces.ts; security review portion 36).
  *   2026-12-18 -- keepExtensionFilesWriteOnce: the apps published and the ecosystem apps approved before
  *     ctx.files.write asked them storage:write keep storing files through an extension (F-c93e56827c).
  *   2026-12-17 -- keepUnattendedActsForOnce: a schedule, a workflow or a data product saved before
@@ -113,10 +113,10 @@
  *     one-member AIMEAT group, and every grant is written again from the groups
  *     (services/packages/distribution/distribution-migration.ts). Runs at every start; idempotent.
  *   2026-11-28 -- eraseRetiredPlaytestMembers, last: the throwaway accounts the removed playtest left
- *     behind are erased and its list removed (services/app/retired-playtest-members.ts). Idempotent.
+ *     behind are erased and its list removed (services/owner/retired-playtest-members.ts). Idempotent.
  *   2026-11-28 -- moveManifestEntryValuesOnce, after the knowledge link step: the inline entry values on stored
  *     knowledge manifests go into the entry records and off the lines (secaudit2026nov26 F4;
- *     services/knowledge/manifest-entry-values.ts).
+ *     services/knowledge-record/manifest-entry-values.ts).
  *   2026-11-28 -- bindPackageGrantKeysOnce, after the write-role hold: the package grants from before grants
  *     recorded the node's key are bound on positive evidence, the rest named on the Security page
  *     (secaudit2026nov26; services/packages/sale/package-grant-key-migration.ts).
@@ -213,18 +213,18 @@ import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js
 import { keepAiRecordsForAppsOnce } from '../services/app/ai-record-keep-migration.js';
 import { keepProvenanceForAppsOnce } from '../services/app/provenance-keep-migration.js';
 import { keepWorkflowRecordsForAppsOnce } from '../services/app/workflow-keep-migration.js';
-import { keepExtensionCallersOnce } from '../services/extension/caller-scope-keep.js';
+import { keepExtensionCallersOnce } from '../services/scope-keep/caller-scope-keep.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
-import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js';
+import { keepExtensionPublishOnce } from '../services/extension-access/publish-keep.js';
 import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.js';
 import { keepExtensionFilesWriteOnce } from '../services/extension/files-write-keep.js';
 import { keepAppToolInvokeOnce } from '../services/app/tool-invoke-keep.js';
 import { placeKnowledgeLinkOwnersOnce } from '../services/knowledge/link-owner-keep.js';
-import { MANIFEST_ENTRY_VALUES_STEP_KEY, moveManifestEntryValuesOnce } from '../services/knowledge/manifest-entry-values.js';
+import { MANIFEST_ENTRY_VALUES_STEP_KEY, moveManifestEntryValuesOnce } from '../services/knowledge-record/manifest-entry-values.js';
 import { RESTRICT_AUDIENCE_STEP_KEY, narrowRestrictedAudiencesOnce } from '../services/knowledge/restrict-audience-keep.js';
 import { stampOrganismConsentsOnce } from '../services/consent/organism-member-stamp.js';
-import { recordDatapackageAudiencesOnce } from '../services/datapackage/audience-record.js';
-import { recordPointerStateOnce } from '../services/datapackage/sale-terms-record.js';
+import { recordDatapackageAudiencesOnce } from '../services/datapackage-record/audience-record.js';
+import { recordPointerStateOnce } from '../services/datapackage-record/sale-terms-record.js';
 import { recordCatalogueAddressesOnce } from '../services/datapackage/catalogue-address-keep.js';
 import { markExistingPortfolioPagesOnce } from '../services/portfolio/read-hold-keep.js';
 import { moveEcosystemSubscriptionsByOwnerOnce } from '../services/ecosystem/subscriptions-by-owner.js';
@@ -251,21 +251,21 @@ import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant
 import { givePlaceDefaultToEveryAgent } from '../services/agent/place-agent-scopes.js';
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
 import { syncStandingAccounts } from '../services/ai-standing/node-switch.js';
-import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-members.js';
+import { eraseRetiredPlaytestMembers } from '../services/owner/retired-playtest-members.js';
 import { holdMemberWrittenSpacesOnce } from '../services/workspace/operations/write-role-hold.js';
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
-import { keepBoardReadersOnce } from '../services/boards/read-scope.js';
+import { keepBoardReadersOnce } from '../services/boards-read/read-scope.js';
 import { keepPlaceNameReadersOnce } from '../services/notebook/place-names-scope.js';
 import { clearAppsOfErasedAccountsOnce } from '../services/ecosystem/erased-account-apps-once.js';
 import { queueAfterListen } from './after-listen.js';
 import { closingSteps } from './closing-step.js';
-import { freezeInterfaceVersionsOnce } from '../services/app/frozen-interfaces.js';
+import { freezeInterfaceVersionsOnce } from '../services/app-record/frozen-interfaces.js';
 import { V2_ORPHAN_ROWS_KEY, clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
 import { moveAllowancesOnce } from '../services/ai/allowance.js';
 import { movePublishRequestsOnce } from '../services/publish-requests/records.js';
-import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
+import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/decide/bind-stored-keys-once.js';
 import { REMOVED_AGENT_GRANTS_KEY, clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 import { dropTemplatePolicyOnce } from '../services/workspace/operations/template-policy-drop.js';
 import { CLOSED_APP_LAYOUTS_KEY, closeLayoutsOfClosedAppsOnce } from '../services/app-ui/close-layouts-once.js';
@@ -300,7 +300,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   await recordDatapackageAudiencesOnce(storage, config)
     .catch(err => logger.error('Failed to record the audience of the existing data packages; the next boot tries again', { error: String(err) }));
   // The sale terms and the withdrawal mark each package pointer carries go onto the service's records
-  // (services/datapackage/sale-terms-record.ts), so a package on sale stays listed and a withdrawn one
+  // (services/datapackage-record/sale-terms-record.ts), so a package on sale stays listed and a withdrawn one
   // stays withdrawn when the reads stop taking the pointer's word. Waits for the audience records above.
   await recordPointerStateOnce(storage, config)
     .catch(err => logger.error('Failed to record the sale terms and withdrawals of the existing data packages; the next boot tries again', { error: String(err) }));
@@ -326,7 +326,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   await placeKnowledgeLinkOwnersOnce(storage, config)
     .catch(err => logger.error('Failed to place the older knowledge link rows; the next boot tries again', { error: String(err) }));
   // The inline entry values an import before 2026-11-28 left on a stored knowledge manifest's lines go
-  // into the entry records and off the lines (services/knowledge/manifest-entry-values.ts). Awaited, so
+  // into the entry records and off the lines (services/knowledge-record/manifest-entry-values.ts). Awaited, so
   // no read of a manifest meets a private entry's content first.
   await closing.run({ key: MANIFEST_ENTRY_VALUES_STEP_KEY, what: 'move the inline entry values off the stored knowledge manifests', run: () => moveManifestEntryValuesOnce(storage, config) });
   // A package an operator restricted before 2026-12-13 gets the audience a restrict gives now, its
@@ -342,7 +342,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   await keepExtensionFirstUseOnce(storage, config)
     .catch(err => logger.error('Failed to keep the first use of the older extensions; the next boot tries again', { error: String(err) }));
   // An extension an agent or an app installed before its unattended runs asked the publish gate keeps
-  // publishing as before until its code changes (services/extension/publish-keep.ts). Awaited, so no
+  // publishing as before until its code changes (services/extension-access/publish-keep.ts). Awaited, so no
   // scheduled run meets the new rule first.
   await keepExtensionPublishOnce(storage, config)
     .catch(err => logger.error('Failed to keep the publishing of the older agent-installed extensions; the next boot tries again', { error: String(err) }));
@@ -385,7 +385,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     // memory:read and memory:delete for the published apps whose workflows read or delete records (services/app/workflow-keep-migration.ts).
     .then(() => keepWorkflowRecordsForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // storage:read, storage:write and memory:write for the apps, agents, ecosystem apps and access tokens
-    // whose use goes through an extension that now asks them of its caller (services/extension/caller-scope-keep.ts).
+    // whose use goes through an extension that now asks them of its caller (services/scope-keep/caller-scope-keep.ts).
     .then(() => keepExtensionCallersOnce(storage, config, { existedBefore: scopeStepsBegan }))
     .catch(err => logger.error('Failed to give the scopes of the REST scope gates to existing principals; the next boot tries again', { error: String(err) }));
   // The agents and ecosystem apps that called app tools over HTTP before that route asked exchange:write
@@ -405,7 +405,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   await keepExtensionFilesWriteOnce(storage, config, { existedBefore: scopeStepsBegan })
     .catch(err => logger.error('Failed to keep the extension file writes of the earlier apps; the next boot tries again', { error: String(err) }));
   // The apps, agents and ecosystem apps from before the board reads asked social:read keep reading the
-  // boards that are not open to everyone (services/boards/read-scope.ts; F-6e6b042596). Awaited, so no
+  // boards that are not open to everyone (services/boards-read/read-scope.ts; F-6e6b042596). Awaited, so no
   // kept reader meets the new rule first.
   await keepBoardReadersOnce(storage, config, { existedBefore: scopeStepsBegan })
     .catch(err => logger.error('Failed to keep the board reads of the earlier apps and agents; the next boot tries again', { error: String(err) }));
@@ -472,7 +472,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   queueAfterListen('apps of erased accounts', () => clearAppsOfErasedAccountsOnce(storage, config));
   // Every pinned interface version of a sold app tool or data package is kept where only the node writes,
   // so a contract signed before the update is held to the version as it stands now
-  // (services/app/frozen-interfaces.ts). Awaited, so no version is written again before its copy is made.
+  // (services/app-record/frozen-interfaces.ts). Awaited, so no version is written again before its copy is made.
   await freezeInterfaceVersionsOnce(storage, config)
     .catch(err => logger.error('Failed to keep the pinned interface versions of sold tools; the next boot tries again', { error: String(err) }));
   // The Agent v2 tasks, turns and push targets of agents and ecosystem apps deleted before 2026-12-13
@@ -595,7 +595,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   await removeOrphanInstructionHolds(storage, config.nodeId)
     .catch(err => logger.error('Failed to remove the held instructions of deleted schedules; the next boot tries again', { error: String(err) }));
   // The throwaway accounts the node's playtest made and a run that did not finish left behind are
-  // erased, and the node's list of them removed (services/app/retired-playtest-members.ts). The
+  // erased, and the node's list of them removed (services/owner/retired-playtest-members.ts). The
   // playtest is gone, so no later run does it. A node that never ran one reads one key.
   await eraseRetiredPlaytestMembers(storage, config)
     .catch(err => logger.error('Failed to erase the accounts the retired playtest left; the next boot tries again', { error: String(err) }));

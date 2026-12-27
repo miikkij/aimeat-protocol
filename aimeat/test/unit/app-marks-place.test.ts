@@ -16,7 +16,7 @@ import { applyServeMarks, type ServeMarksSpec } from '../../src/services/app/ser
 import { stripServedMarks } from '../../src/services/app/serve-marks-strip.js';
 import { badgeSnippet } from '../../src/utils/app-badge.js';
 import { scriptElements } from '../../src/utils/html-blocks.js';
-import { appDataMapId } from '../../src/services/app/app-ref.js';
+import { appDataMapId } from '../../src/services/app-record/app-ref.js';
 import { addApp, dataMap, node, putMap, row } from './compliance-integrity-fixture.js';
 
 const DISCOVERY: ServeMarksSpec['discovery'] = {

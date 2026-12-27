@@ -29,7 +29,7 @@ const daysTo = (iso: string | null | undefined): number => Math.round((Date.pars
 
 
 const { approveMember } = await import('../../src/services/app/member-approve.js');
-const { putCarryPlan } = await import('../../src/services/app/members.js');
+const { putCarryPlan } = await import('../../src/services/app-members/members.js');
 const { putOffering } = await import('../../src/services/exchange/market.js');
 const { readGrantForCall } = await import('../../src/services/metered/entitlements.js');
 

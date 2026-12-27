@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V6.1).
  */
 import { describe, it, expect } from 'vitest';
-import { KINDS, EXPOSURE_ITEM_CAP, levelOfVisibility, createExposureContext } from '../../src/services/exposure/exposure-types.js';
+import { KINDS, EXPOSURE_ITEM_CAP, levelOfVisibility, createExposureContext } from '../../src/services/classification/exposure-types.js';
 import { EXPOSURE_SOURCES, sourceFor } from '../../src/services/exposure/internal/exposure-sources.js';
 import { buildExposureReport, NODE_SIGNED_IN_NOTE } from '../../src/services/exposure/exposure-report.js';
 import type { Storage } from '../../src/storage/interface.js';

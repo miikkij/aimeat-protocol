@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E for two parts of an app's own space (app space phase 5), through the real routes:
- *   THE LIVE EVENT OF A KEY OR A FILE (services/app-space/part-live.ts). A person's open stream hears
+ *   THE LIVE EVENT OF A KEY OR A FILE (services/app-space-record/part-live.ts). A person's open stream hears
  *   a key of a signed-in part and a file of a public folder written and deleted, by the domain
  *   `appspace:<appId>/keys:<key>` or `.../files:<path>`, never the value; it does not hear a builders'
  *   key or a draft key, which the owner's stream hears.

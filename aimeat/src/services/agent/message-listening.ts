@@ -25,7 +25,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { crewKeysFor } from '../crews/def-store.js';
-import { unwrapEnvelope } from '../crews/def-envelope.js';
+import { unwrapEnvelope } from '../crews-record/def-envelope.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 

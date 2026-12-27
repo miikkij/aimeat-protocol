@@ -86,7 +86,7 @@ export const tradeKinds: Kind[] = [
         ],
         designed: [{
             what: /GET \/v1\/exchange\/offerings\/\{id\}$|aimeat_exchange_offering_get/,
-            why: 'A listing was public: everybody else reads that it is no longer for sale and nothing more (takenDownOffering, services/exchange/offering-read.ts).',
+            why: 'A listing was public: everybody else reads that it is no longer for sale and nothing more (takenDownOffering, services/exchange-read/offering-read.ts).',
         }],
     },
     {

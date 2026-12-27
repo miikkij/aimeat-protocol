@@ -16,7 +16,7 @@
  *     RATE_LIMITED with Retry-After over it (security review portion 42, F-1e7a9592ea).
  *   v1.0.0 — 2026-09-29 — Initial (wish aimeat-refinery).
  *   v1.0.1 — 2026-10-05 — The run scopes and the prefix rule are the one copy in
- *     services/refinery/schedule-input.ts (secaudit 2026-10, drift 1).
+ *     services/refinery-record/schedule-input.ts (secaudit 2026-10, drift 1).
  *   2026-10-20 — POST and GET /v1/refinery/runs pass the resolved principal as the run's viewer
  *     (services/refinery/runs.ts runViewerOf): an agent sees the runs it started, and its owner's only
  *     with connections:read-as-owner; a start that meets a batch it may not see answers 409
@@ -35,9 +35,9 @@ import { AiCompletionError } from '../services/ai/completion.js';
 import { startCountedRun, getRun, runViewerOf } from '../services/refinery/runs.js';
 import { RefineryError, type RefineryCaller } from '../services/refinery/pipeline.js';
 
-import { REFINERY_RUN_SCOPES, REFINERY_PREFIX_RE as PREFIX_RE } from '../services/refinery/schedule-input.js';
+import { REFINERY_RUN_SCOPES, REFINERY_PREFIX_RE as PREFIX_RE } from '../services/refinery-record/schedule-input.js';
 
-/** The scopes a batch spends, all four needed: the one copy in services/refinery/schedule-input.ts. */
+/** The scopes a batch spends, all four needed: the one copy in services/refinery-record/schedule-input.ts. */
 export { REFINERY_RUN_SCOPES };
 
 /** Who is asking, as the pipeline takes it: the human whose mailbox and budget, and who asked. */

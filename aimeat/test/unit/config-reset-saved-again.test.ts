@@ -14,7 +14,7 @@ import { adminConfigRouter } from '../../src/routes/admin/config.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
 import { applyWatchedConsulValues } from '../../src/services/config/consul-watch.js';
 import { ConfigProvenance, bindConfigProvenance } from '../../src/services/config/provenance.js';
-import { createStoredConfigReload } from '../../src/services/config/reload.js';
+import { createStoredConfigReload } from '../../src/services/hooks/settings-reload.js';
 import { CONFIG_FIELDS, MUTABLE_CONFIG_MAP, readConfigField } from '../../src/services/config/schema.js';
 import type { AimeatConfig } from '../../src/config.js';
 

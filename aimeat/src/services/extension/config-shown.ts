@@ -24,9 +24,9 @@ import { logger } from '../../utils/logger.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
-import { HOST_FIELDS_UNVETTED_KEY,hostFieldsOf } from './network-hosts.js';
+import { HOST_FIELDS_UNVETTED_KEY,hostFieldsOf } from '../extension-record/network-hosts.js';
 import { OWNER_SET_KEY, ownerSetFields } from './owner-config.js';
-import { getExtSecretKeys, maskSecretFields } from './secrets.js';
+import { getExtSecretKeys, maskSecretFields } from '../extension-record/secrets.js';
 
 type Config = Record<string, unknown>;
 

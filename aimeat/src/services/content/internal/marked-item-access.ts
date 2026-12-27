@@ -16,9 +16,9 @@
  *
  *   The rule per kind:
  *     file, memory record   item-access.ts itemsSeen
- *     direct message        the owner's mailbox read (owner/mailbox-reader.ts), or a message of the
+ *     direct message        the owner's mailbox read (owner-scope/mailbox-reader.ts), or a message of the
  *                           caller's own with messages:read
- *     board post            the post's own read (boards/posts-page.ts boardPostForReader)
+ *     board post            the post's own read (boards-read/posts-page.ts boardPostForReader)
  *     agent message         that agent itself, and the person
  *     workspace item        organism:read and the workspace read
  * @structure RiskItemView · riskItemsAsSeen · openRef
@@ -34,13 +34,13 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { CallerContext } from '../../caller-context.js';
 import { allowAddressFor } from '../../permission-ask.js';
-import { mailboxReaderOf, MESSAGES_READ_AS_OWNER_SCOPE } from '../../owner/mailbox-reader.js';
-import { READ_AS_OWNER_SCOPE } from '../../owner/scope-read.js';
-import { boardPostForReader } from '../../boards/posts-page.js';
+import { mailboxReaderOf, MESSAGES_READ_AS_OWNER_SCOPE } from '../../owner-scope/mailbox-reader.js';
+import { READ_AS_OWNER_SCOPE } from '../../owner-scope/scope-read.js';
+import { boardPostForReader } from '../../boards-read/posts-page.js';
 import { canReadWorkspace } from '../../place/access.js';
 import { itemsSeen, readWord } from './item-access.js';
 import type { RiskItem } from './risk-hold.js';
-import type { ContentSource } from '../types.js';
+import type { ContentSource } from '../../content-record/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

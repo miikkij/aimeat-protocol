@@ -108,7 +108,7 @@ export interface ContentClassConfig {
   contentRiskAccept: 'allow' | 'deny';
 }
 
-/** A content risk point's behaviour (services/content/risk-types.ts RiskBehaviour). */
+/** A content risk point's behaviour (services/content-risk/risk-types.ts RiskBehaviour). */
 export type ContentRiskBehaviour = 'off' | 'mark' | 'mark+warn' | 'hold';
 export type ContentRiskDetect = 'rules' | 'rules+ai';
 /** The seven kinds (risk-types.ts RISK_KINDS), named here because config sits below services. */

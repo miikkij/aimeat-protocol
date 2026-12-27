@@ -1432,7 +1432,7 @@
       // The owner allows another account's capability to have their outside app run one action
       // (services/ecosystem/eco-capability-approvals.ts). A spaRoute in routes/portal.ts too, or F5 is a 404.
       '/v1/eco-capability-allow': () => import('/views/eco-capability-allow.js'),
-      // A share link a person with no account opens (services/parties/invite.ts, WP9b). In
+      // A share link a person with no account opens (services/party-service/invite.ts, WP9b). In
       // data/spa-page-paths.ts too, or F5 is a 404.
       '/v1/shared-data': () => import('/views/shared-data.js'),
       // A secret share's pickup page and a secret request's deposit page (services/secret-shares/).
@@ -1452,7 +1452,7 @@
       // (services/company-public/internal/booking-mail.ts). In data/spa-page-paths.ts too, or F5 is a 404.
       '/v1/booking-confirm': () => import('/views/booking-confirm.js'),
       // The page the stop link of a mailed compliance report opens, with no account: one button
-      // (services/compliance/report-mail.ts). In data/spa-page-paths.ts too, or F5 is a 404.
+      // (services/compliance-report/report-mail.ts). In data/spa-page-paths.ts too, or F5 is a 404.
       '/v1/report-mail-stop': () => import('/views/report-mail-stop.js'),
       // A signed record opened by its address: a browser comes here from GET /v1/attestations/:id
       // (routes/attestations.ts). In data/spa-page-paths.ts too, or F5 is a 404.

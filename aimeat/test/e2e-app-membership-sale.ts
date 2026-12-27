@@ -34,7 +34,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { runSubscriptionRenewals } from '../src/commerce/subscriptions.js';
 import { membershipExt } from '../src/commerce/membership-sale.js';
-import { updateMemberRow } from '../src/services/app/members.js';
+import { updateMemberRow } from '../src/services/app-members/members.js';
 import { applyAppInvitesForVerifiedEmail } from '../src/services/app/member-invites.js';
 import { emailHashOf } from '../src/services/owner/provisioning.js';
 import { UNCHANGED } from '../src/services/record-cas.js';

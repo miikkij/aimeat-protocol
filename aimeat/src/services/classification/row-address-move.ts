@@ -53,7 +53,7 @@ import type { ClassificationPolicy } from './defaults.js';
 import { moveRowExceptions } from './exceptions.js';
 import { isSetLabel, strictestRow } from './label-rows.js';
 import { policyFor } from './policy.js';
-import { parseRowKey, rowTarget } from './internal/row-address.js';
+import { parseRowKey, rowTarget } from './row-address.js';
 
 /** The records under `system@<nodeId>` that say each pass has run. */
 export const ROW_ADDRESS_STEP_KEY = 'migrations.rowlabels2026dec22.moved';

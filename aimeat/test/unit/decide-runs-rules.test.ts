@@ -28,7 +28,7 @@ import {
 import { forgetRunsOf, saveRun } from '../../src/services/decide/run-store.js';
 import { runDecisionPrune } from '../../src/services/decide/prune-job.js';
 import { getDecision, reviewDecision, type DecideCaller } from '../../src/services/decide/service.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 import { forgetRemovedAgent } from '../../src/services/agent/internal/forget-agent-grants.js';
 
 let node: AiUnitNode;

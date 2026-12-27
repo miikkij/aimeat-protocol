@@ -21,7 +21,7 @@ import { localAccountOf } from '../../utils/gaii.js';
 import { conversationIdFor } from '../../utils/messaging.js';
 import { whileAccountsStand } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
-import { localIdentityExists } from '../local-identity.js';
+import { localIdentityExists } from '../account-name/local-identity.js';
 
 export type AcceptResult =
   | { ok: true; contact: ContactConsentRecord }

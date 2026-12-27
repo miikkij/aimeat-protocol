@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The groups of an organism: named sets of its members, which a workspace workflow's
  *   question may be put to, kept by hand or following a group of the identity provider's directory.
- *   Every rule is in services/organism/groups.ts, which the MCP tools aimeat_organism_groups,
+ *   Every rule is in services/organism-groups/groups.ts, which the MCP tools aimeat_organism_groups,
  *   aimeat_organism_group_save, aimeat_organism_group_delete and aimeat_organism_groups_settings call too.
  *
  *   GET    /v1/organisms/:id/groups           — every group with its members now; the creator and admins
@@ -36,11 +36,11 @@ import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import {
   listOrganismGroups, saveOrganismGroup, deleteOrganismGroup, setGroupsDirectorySettings, GROUP_MEMBERS_MAX, type GroupRefusal,
-} from '../../services/organism/groups.js';
+} from '../../services/organism-groups/groups.js';
 
 /**
  * The body's shape and its bounds. The rules (a name's length, an account of the organism, members or
- * directory_group and not both) stay in services/organism/groups.ts, which the MCP tools call too.
+ * directory_group and not both) stay in services/organism-groups/groups.ts, which the MCP tools call too.
  */
 const GroupSaveBody = z.object({
   name: safeText(INPUT_LIMITS.name).optional(),

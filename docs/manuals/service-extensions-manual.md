@@ -244,7 +244,7 @@ every account holder in person, and an agent holding `ext:write`. With `operator
 operator's account writes extension code: the operator in person and the operator's agents holding
 `ext:write`. An agent of another account is refused an install, a redeploy and a script change,
 even with `ext:write`, and the refusal names the setting and the operator
-(`aimeat/src/services/extension/install-role.ts`). An app under an app grant can never hold
+(`aimeat/src/services/extension-record/install-role.ts`). An app under an app grant can never hold
 `ext:write`. The installing owner, their agents with `ext:write`, and the operator may then manage
 the extension; under `operator`, a code change still needs the operator's account.
 

@@ -285,7 +285,7 @@ export function registerAgentCardRoutes(router: Router, config: AimeatConfig, st
     // for one reason: the card is what a verifier checks, so the key set has to be the one that
     // verifies it. Reading the two from two sources is how they come to disagree.
     const { kty, crv, x, kid } = found.card.publicKey;
-    // And the agent's ML-DSA-65 key once it is pinned (services/agent/internal/pq-assertion.ts), as a JWK of
+    // And the agent's ML-DSA-65 key once it is pinned (services/identity/internal/pq-assertion.ts), as a JWK of
     // kty AKP (draft-ietf-cose-dilithium), so a verifier of its hybrid assertions finds both keys here.
     const pq = found.agent.pqPublicKey
       ? [{ kty: 'AKP', alg: 'ML-DSA-65', pub: Buffer.from(found.agent.pqPublicKey, 'base64').toString('base64url'), use: 'sig' }]

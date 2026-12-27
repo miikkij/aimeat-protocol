@@ -17,7 +17,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, PendingApprovalRecord, JoinRequestRecord } from '../../src/storage/interface.js';
 import { organismWaitingFor, approvalsToDecideFor, joinRequestsToReviewFor } from '../../src/services/organism-read/waiting.js';
 import { MEMBER_CHANGE_ACTIONS } from '../../src/services/workspace/operations/suggestion-notices.js';
-import { TEAM_RECORD_TYPE, teamRecordKey } from '../../src/services/team/record.js';
+import { TEAM_RECORD_TYPE, teamRecordKey } from '../../src/services/team-record/record.js';
 
 const N = 'node-test';
 const stamp = '2026-11-20T10:00:00.000Z';

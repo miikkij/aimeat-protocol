@@ -47,7 +47,7 @@ export function respondDeduplicated(
     existing_task_id: existing.id,
     deduplicated_reason: `an identical commission for '${agentName}' is already ${existing.status}`
       + ` (created ${ageSeconds}s ago) — it was not queued a second time`,
-    // The request's fields the task takes nowhere (services/agent/task-write.ts ignoredCreateFields).
+    // The request's fields the task takes nowhere (services/task/task-write.ts ignoredCreateFields).
     ...(ignoredFields?.length ? { ignored_fields: ignoredFields } : {}),
   }, [
     { description: 'View the running task', method: 'GET', url: `/v1/agents/${agentName}/tasks/${existing.id}` },

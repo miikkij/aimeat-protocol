@@ -43,10 +43,10 @@ import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
-import { resolveAppFilename } from '../../services/app/app-ref.js';
+import { resolveAppFilename } from '../../services/app-record/app-ref.js';
 import { cleanContext, cleanReport, ownAppErrors, recordAppError } from '../../services/app/error-reports.js';
 import { browserLabel } from '../../services/signals/browser-label.js';
-import { servedErrorReportsOn } from '../../services/app/error-report-script.js';
+import { servedErrorReportsOn } from '../../services/app-record/error-report-script.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 /** What the script sends; every field is cut again by cleanReport. */
@@ -132,7 +132,7 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
       res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'Name the app: filename for one of your own apps'));
       return;
     }
-    // `shop` names `shop.html` (services/app/app-ref.ts).
+    // `shop` names `shop.html` (services/app-record/app-ref.ts).
     const file = await resolveAppFilename(storage, { ownerName: localAccountName(caller.ownerGhii) }, filename.trim());
     const out = await ownAppErrors(storage, caller.ownerGhii, file, action, config);
     if ('refusal' in out) {

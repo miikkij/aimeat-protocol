@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { readRun, saveRun } from '../../src/services/workflow/run-store.js';
+import { readRun, saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { forgetAskedInOpenRuns } from '../../src/services/workflow/erased-holder.js';
 import { pendingHumanInputs, readActiveRuns, reconcileActiveRun } from '../../src/services/workflow/lifecycle.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';

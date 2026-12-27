@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The version retention keeps every version somebody took a single licence at
  *   (services/app/version-retention.ts header), and a licence bought under a name the app had before a
- *   move still opens the app (services/app/transfer/former-names.ts). So after a move the version
+ *   move still opens the app (services/app-rights/former-names.ts). So after a move the version
  *   bought from the former owner stays. Both backends when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-version-retention-former-name.test.ts
  * @version-history
@@ -17,7 +17,7 @@ import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { pruneAppVersions } from '../../src/services/app/version-retention.js';
-import { hasLicenseUnderAnyName, formerNamesOf } from '../../src/services/app/transfer/former-names.js';
+import { hasLicenseUnderAnyName, formerNamesOf } from '../../src/services/app-rights/former-names.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('app-version-retention-former-name');

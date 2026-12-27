@@ -12,7 +12,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setAppBuilder, removeAppBuilder } from '../../src/services/app/dev-grant-ops.js';
-import { getDevGrant } from '../../src/services/app/dev-grant.js';
+import { getDevGrant } from '../../src/services/app-rights/dev-grant.js';
 import { DEV_GRANT_NOTICE_LIMIT } from '../../src/services/app/dev-grant-notice.js';
 import { makeTeamWorld, type TeamWorld } from '../helpers/team-world.js';
 

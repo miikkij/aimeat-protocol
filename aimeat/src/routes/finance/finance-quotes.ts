@@ -46,7 +46,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import { FinanceError } from '../../services/finance/errors.js';
-import { CompanyError } from '../../services/company/company-service.js';
+import { CompanyError } from '../../services/company-record/own-company.js';
 import { deleteQuoteDraft } from '../../services/quotes/quote-service.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import {

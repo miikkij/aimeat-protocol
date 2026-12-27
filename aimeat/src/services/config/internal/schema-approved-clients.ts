@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-12-05 — Initial: agents.approved_clients and agents.approved_client_list
  *     (wish-varjoagenttien-kartoitus).
  */
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { PROGRAM_ID_RE } from '../../ai-tools-inventory/program-id.js';
 
 /** The most programs the list holds. */

@@ -25,7 +25,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { collectWorkspaceSummary, type WorkspaceSummary } from './overview.js';
-import { listWorkspaces } from './workspace-list.js';
+import { listWorkspaces } from '../place/workspace-list.js';
 import type { ContentReader } from '../classification/reader.js';
 
 export interface SpaceNode {

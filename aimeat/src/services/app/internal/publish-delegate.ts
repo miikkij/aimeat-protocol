@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The app settings a developer of another account may not change when they publish the
- *   owner's app under a development right (services/app/dev-grant.ts). publishApp asks it above its
+ *   owner's app under a development right (services/app-rights/dev-grant.ts). publishApp asks it above its
  *   dry-run return, so a dry run answers what the real publish answers, and every publish route
  *   (inline, presigned upload, draft, restore, MCP) gets the same answer from the one function.
  *
@@ -20,7 +20,7 @@
  *     rule added after it (secaudit 2026-10, r54).
  */
 import { isDeepStrictEqual } from 'node:util';
-import { mayAct } from '../dev-grant.js';
+import { mayAct } from '../../app-rights/dev-grant.js';
 import { formatMdDelegateRefusal, type FormatMdDeclaration } from '../format-md.js';
 import type { AppManifest, AppProtection } from '../../../storage/interface.js';
 

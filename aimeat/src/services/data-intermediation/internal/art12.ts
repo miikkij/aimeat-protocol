@@ -24,7 +24,7 @@
  * @version-history
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D7.4, D7.5).
  */
-import type { Art12Row } from '../contract.js';
+import type { Art12Row } from '../../data-intermediation-rule/contract.js';
 
 /** Node-side analytics or AI code paths that read data delivered through EXCHANGE. See the header. */
 export const NODE_SIDE_READERS_OF_EXCHANGED_DATA: readonly string[] = [];

@@ -81,14 +81,14 @@ export const WAKE_KINDS: readonly WakeKind[] = ['task', 'record', 'dm', 'message
 /**
  * THE DELIVERIES THE DAEMON PASSES ON AS NOTICES, AND WHICH OF THEM WAKE.
  *
- * The node sends these to the identity's socket (services/agent/v2-messaging.ts, v2-tasks-ops.ts,
+ * The node sends these to the identity's socket (services/agent-messages/v2-messaging.ts, v2-tasks-ops.ts,
  * services/message/reactions.ts) and its guide promises them to a connected runtime; the daemon holds
  * that socket, so it is the runtime's only way to hear them. It acts on none of them itself: each goes
  * on the notice queue, whole, with the delivery's id, and the runtime reads the turn, the task or the
  * thread through its own calls.
  *
  * `wakes` follows the node's own list of deliveries that hand an agent new work
- * (services/agent/stop-rules.ts WAKE_DELIVERY_KINDS, which a stopped agent does not get): a v2 turn
+ * (services/agent-record/stop-rules.ts WAKE_DELIVERY_KINDS, which a stopped agent does not get): a v2 turn
  * and a v2 task assigned to the agent wake it. An update of a v2 task and a mark on a message are about
  * something already in hand, so they are counted for the next report and wait on the queue, like a
  * cancel: a runtime that wants them at once parks on /local/notices/next.

@@ -34,7 +34,7 @@
  *     function every listing of data packages calls: the audience is the service's record, not the
  *     manifest's, and a visitor's named shares count as shared (WP11).
  *   v1.1.0 — 2026-11-01 — An entry carries `freshness` against its producer's promise, for the kept
- *     entries only (services/datapackage/freshness.ts; plan doc-mvwxcas3dom3, D6.1).
+ *     entries only (services/datapackage-record/freshness.ts; plan doc-mvwxcas3dom3, D6.1).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D1.1).
  */
 import type { AimeatConfig } from '../../../../config.js';
@@ -43,11 +43,11 @@ import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit, Canonic
 import { datasetLinks, type DatasetFacts } from '../../../datapackage/catalogue-facts.js';
 import { visiblePackages, viewerOf } from '../../../datapackage/visible.js';
 import { readPointer } from '../../../datapackage/version-audience.js';
-import type { LatestPointer } from '../../../datapackage/contract.js';
+import type { LatestPointer } from '../../../datapackage-record/contract.js';
 import { packageFreshness } from '../../../datapackage/freshness-read.js';
-import { freshnessBrief, type Freshness } from '../../../datapackage/freshness.js';
+import { freshnessBrief, type Freshness } from '../../../datapackage-record/freshness.js';
 import { termsOfLicence, usesNotGiven } from '../../../datapackage/reuse-terms.js';
-import { pickByPurpose, type PurposeText } from '../../purpose-match.js';
+import { pickByPurpose, type PurposeText } from '../../../text-match/purpose-match.js';
 
 export const DATASET_SOURCE_ID = 'datasets';
 const MAX_LIMIT = 100;

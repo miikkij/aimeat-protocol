@@ -10,7 +10,7 @@
  *   MATERIAL_DAYS days, because its use is over once the open matters have been picked out of it.
  *
  *   TAKEN BACK: the answer of an AI that cannot connect, pasted by the person (parseFindings). Every
- *   thing in it becomes an open item (services/goals/open-items.ts) once the person has ticked it.
+ *   thing in it becomes an open item (services/open-items/open-items.ts) once the person has ticked it.
  * @structure MATERIAL_PREFIX · MATERIAL_DAYS · ORIGIN · since(conversations, days) ·
  *   materialParts({ app, conversations, days, at }) · parseFindings(raw)
  * @usage const { parts, kept, leftOut } = materialParts({ app, conversations, days: 90, at });

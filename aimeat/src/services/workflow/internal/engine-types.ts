@@ -17,7 +17,7 @@
  *   v1.0.1 -- 2026-10-25 -- StartRunResult: an empty `runId` with `refused` is a deactivated account's skipped trigger start (secaudit2026oct22).
  *   v1.0.0 — 2026-10-13 — Moved from engine.ts, plus StartRunOpts.event.
  */
-import type { WorkflowCaller } from '../step-authority.js';
+import type { WorkflowCaller } from '../../workflow-authority/step-authority.js';
 import type { WorkflowEvent } from './workflow-event.js';
 import type { WorkflowDef, WorkflowRunParent } from '../../../models/workflow-schemas.js';
 import type { WorkflowRunFunctionChain } from '../../../models/workflow-function-step.js';

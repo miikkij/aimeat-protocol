@@ -22,6 +22,7 @@
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   2026-12-27 — MAX_INDEX_ON, readWorkspaceManifest moved here from workspace/meta.ts, unchanged.
  *   2026-12-26 — workspaceRegistrations reads past a registry record whose `workspaces` is no list and a creator
  *     that is no text (security review portion 59, change-prover).
  *   2026-12-25 — A registry entry declares archivedBy, which an account erasure replaces (place-held.ts;
@@ -289,4 +290,29 @@ export function readWorkspaceMetaRecord(
   opts?: { archived?: ArchiveFilter },
 ): Promise<MemoryRecord | null> {
   return workspaceMetaReader(storage, orgId, nodeId).read(wsId, rel, opts);
+}
+
+/** How many fields a row space may promote to indexed columns. Three is the whole budget. */
+export const MAX_INDEX_ON = 3;
+
+/**
+ * Read a workspace's manifest from the member who created it.
+ *
+ * The prefix read rather than a single-owner get is the point: the registry is per creator, so a
+ * member who did not create the workspace must still be able to resolve its spaces. Every surface
+ * that resolves a space shares this, because two copies is two chances for one door to see a space
+ * the other does not.
+ *
+ * WHICH COPY. A memory key is unique per owner, not per node, so the manifest can be stored under
+ * more than one identity. This took the first row the store returned, and a row space takes its
+ * writeRole and its app allowlist from here, so the copy that sorted first decided who may write
+ * the space; on Postgres, rows that share a key come back in no defined order. pickWorkspaceMetaCopy
+ * says which copy counts. `nodeId` is this node's, so a copy under another node's identity counts
+ * for nothing.
+ */
+export async function readWorkspaceManifest(
+  storage: Storage, organismId: string, wsId: string, nodeId: string,
+): Promise<WorkspaceManifest | null> {
+  const rec = await readWorkspaceMetaRecord(storage, organismId, wsId, 'meta.manifest', nodeId);
+  return rec ? (rec.value as WorkspaceManifest) : null;
 }

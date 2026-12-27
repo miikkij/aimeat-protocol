@@ -45,10 +45,10 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError, getDailyBudgetUsd, getTodayUsage, prepareAiCall, type AiCallPlan } from './completion.js';
-import type { AiCapability, AiOp } from './types.js';
+import type { AiCapability, AiOp } from '../ai-record/types.js';
 import { TYPE_CAPABILITIES, typeAllowed, type AiProvider } from './providers.js';
 import { providersForOwner } from './provider-store.js';
-import { catalogMeta, catalogModel } from './catalog/store.js';
+import { catalogMeta, catalogModel } from '../ai-catalog/store.js';
 import { imagePromptLimitFor } from './catalog/internal/image-prompt-limits.js';
 import { readOwnerAiPolicy, appAiMetaOf } from './policy-store.js';
 import type { CallerClass } from './policy.js';

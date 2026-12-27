@@ -37,7 +37,7 @@ import { capUsd, usd } from '../run-cost.js';
 import { paidSteps, paidRepetitions, needsConfirmation } from './cost-paid.js';
 import { tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
 import { workflowCostView } from './call-model.js';
-import { listStoredRuns } from '../run-store.js';
+import { listStoredRuns } from '../../workflow-authority/run-store.js';
 import { logger } from '../../../utils/logger.js';
 
 type Resolved = Array<Pick<ResolvedStepSignals, 'stepId' | 'success_signal' | 'required_to_function' | 'when'>>;

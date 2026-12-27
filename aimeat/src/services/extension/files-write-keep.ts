@@ -35,7 +35,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
-import { allowanceAppId } from '../app/scope-allowance-store.js';
+import { allowanceAppId } from '../app-record/scope-allowance-store.js';
 import { equalAppId } from '../../utils/app-name-match.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 

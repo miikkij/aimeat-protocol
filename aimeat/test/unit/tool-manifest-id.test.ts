@@ -1,6 +1,6 @@
 /**
  * @file test/unit/tool-manifest-id.test.ts
- * @description Which tool manifest a name stands for (services/app-tools/manifest-read.ts
+ * @description Which tool manifest a name stands for (services/app-tools-record/manifest-read.ts
  *   resolveToolManifestId): the manifest under the id exactly as given first, whatever its shape,
  *   then the owner's app, then a manifest under the name with `.html`.
  *
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  */
 import { describe, it, expect } from 'vitest';
-import { resolveToolManifestId } from '../../src/services/app-tools/manifest-read.js';
+import { resolveToolManifestId } from '../../src/services/app-tools-record/manifest-read.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 function storeOf(apps: string[], manifests: string[]): Pick<Storage, 'appFilenamesAmong' | 'getMemory'> {

@@ -5,7 +5,7 @@
  * @description A ctx.buy purchase waiting in its buying run's seller queue holds no run slot.
  *
  *   One buying run's seller runs wait in a queue past SELLER_RUNS_PER_RUN at once
- *   (services/extension/run-slots.ts createRunQueue), and each seller run counts in the node's run pool
+ *   (services/extension-record/run-slots.ts createRunQueue), and each seller run counts in the node's run pool
  *   and the buying owner's share while it runs (services/extension/internal/purchase.ts, FY1 of security review
  *   portion 26). The slot was taken before the purchase entered the queue, so twenty purchases started
  *   together held twenty slots while four ran: the pool counted queued work as running, and the buying
@@ -26,7 +26,7 @@ let mostSlots = 0;
 
 vi.mock('../../src/services/extension/runtime.js', async (importOriginal) => {
     const real = await importOriginal<Record<string, unknown>>();
-    const { runSlotsInUse } = await import('../../src/services/extension/run-slots.js');
+    const { runSlotsInUse } = await import('../../src/services/extension-record/run-slots.js');
     return {
         ...real,
         executeExtensionAction: async (_script: string, ctx: { extension?: { name: string }; buy?: (a: string, t: string, i?: unknown) => Promise<unknown> }) => {
@@ -44,20 +44,20 @@ vi.mock('../../src/services/metered/access.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     authoriseMeteredCall: async () => ({ kind: 'settled', charged: 0, entitlement: { unit: 'call' }, accrue: async () => {}, refund: async () => {} }),
 }));
-vi.mock('../../src/services/component/address.js', async (importOriginal) => ({
+vi.mock('../../src/services/component-address/address.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     findBackingCapability: async () => ({ id: 'cap-sally', ownerGhii: 'sally@test-node', callable: true, source: { type: 'extension', ref: 'ext:seller:act' } }),
 }));
 vi.mock('../../src/services/extension-access/members-only.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), membersOnlyRefusalForCapability: async () => null,
 }));
-vi.mock('../../src/services/app-tools/manifest-read.js', async (importOriginal) => ({
+vi.mock('../../src/services/app-tools-record/manifest-read.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), resolveToolManifestId: async () => 'shop',
 }));
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 const { invokeExtensionAction } = await import('../../src/services/extension/invoke.js');
-const { SELLER_RUNS_PER_RUN } = await import('../../src/services/extension/run-slots.js');
+const { SELLER_RUNS_PER_RUN } = await import('../../src/services/extension-record/run-slots.js');
 const { loadConfig } = await import('../../src/config.js');
 
 function ext(name: string, installedBy: string) {

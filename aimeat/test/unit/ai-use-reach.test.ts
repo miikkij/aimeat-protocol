@@ -23,7 +23,7 @@ import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { loadConfig } from '../../src/config.js';
 import { assertPictureMayBeStored, picturePlace, storePicture } from '../../src/services/ai/internal/image-store.js';
-import { mintProvenance } from '../../src/services/ai/provenance.js';
+import { mintProvenance } from '../../src/services/ai-provenance/provenance.js';
 import {
     aiFileReplaceRefusal, aiRecordReplaceRefusal, aiUseMissingWord, madeBySameCaller, type AiUseActor,
 } from '../../src/services/ai/use-reach.js';

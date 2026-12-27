@@ -23,7 +23,7 @@
  *   2026-12-15 — The message's intake after the signature and the count moved unchanged to
  *     services/message/federated-intake.ts, which the hub-relayed door runs too (federation phase 5.1).
  *   2026-12-14 — A message from a peer meets the local send limits (body, subject, attachments) and
- *     a count of 600 a minute per signing node (services/message/inbound-limits.ts; federation phase 5, M1).
+ *     a count of 600 a minute per signing node (services/message-record/inbound-limits.ts; federation phase 5, M1).
  *   2026-12-14 -- A message for a person or agent who moved their home away is answered 410 RECIPIENT_MOVED with the new address and whether to forward (federation phase 4).
  *   2026-12-11 — A message names the thread binding's supportNode when the sending peer answers this
  *     node's support, so its reply lands in the person's ticket (services/message/internal/thread-binding.ts).
@@ -132,7 +132,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
 import type { PeerInfo } from '../../services/federation.js';
-import type { PeerCapability } from '../../services/federation/peer-gate.js';
+import type { PeerCapability } from '../../services/federation-record/peer-gate.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { badInput, bodyOf, signedJson, type FederationPeerOptions } from '../../auth/credential-strategies-node.js';
 import {
@@ -141,11 +141,11 @@ import {
 import { emitChange } from '../../services/event-bus.js';
 import { notify } from '../../services/notify.js';
 import { parseGaiiLoose, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { blockedSenderAccount } from '../../services/contact/same-account.js';
+import { blockedSenderAccount } from '../../services/contact-record/same-account.js';
 import { settleFirstContact } from '../../services/contact/acceptance.js';
 import { whileAccountStands } from '../../services/account/late-write.js';
 import { accountMark } from '../../services/account/mark.js';
-import { emitMailboxChange } from '../../services/message/mailbox-change.js';
+import { emitMailboxChange } from '../../services/message-record/mailbox-change.js';
 import { readPeerOperators } from '../../services/federation/book.js';
 import { messagePreview, conversationIdFor } from '../../utils/messaging.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
@@ -160,7 +160,7 @@ import { applyRemoteReadReceipt } from '../../services/message/read-receipt-in.j
 import { receiveFederatedMessage } from '../../services/message/federated-intake.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../../services/content/risk-intake.js';
-import { inboundMessageTooLarge, takeInboundMessage } from '../../services/message/inbound-limits.js';
+import { inboundMessageTooLarge, takeInboundMessage } from '../../services/message-record/inbound-limits.js';
 
 export function registerMessagingRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     /**

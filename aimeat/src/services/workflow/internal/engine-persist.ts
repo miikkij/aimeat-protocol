@@ -26,7 +26,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowRun, WorkflowRunParent } from '../../../models/workflow-schemas.js';
 import { logger } from '../../../utils/logger.js';
 import { journalRun, mirrorRunRow } from './team-run.js';
-import { saveRun, runIsGone } from '../run-store.js';
+import { saveRun, runIsGone } from '../../workflow-authority/run-store.js';
 import { reconcileActiveRun } from '../lifecycle.js';
 import { startWaiting, type TriggerDeps } from './engine-triggers.js';
 import { onRunFinished, type StepDeps } from './engine-steps.js';

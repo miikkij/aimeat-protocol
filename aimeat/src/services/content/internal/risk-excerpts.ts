@@ -27,18 +27,18 @@
  *     review portion 41).
  *   v1.1.0 — 2026-12-23 — The label address moved to risk-label.ts, for every kind of item; a phrase is
  *     masked in the whole text (security review portion 41).
- *   v1.0.1 — 2026-12-22 — A row's label is looked up at the space's namespace (classification/internal/row-address.ts).
+ *   v1.0.1 — 2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   v1.0.0 — 2026-11-22 — Initial (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  */
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
-import { isTextFile, riskTextOf } from './risk-text.js';
-import { phraseOf } from '../risk-rules.js';
-import { hashText, itemValueOf, openMarks } from './risk-entry.js';
-import { memoryPartsOf } from '../risk-holder.js';
-import type { RiskHome, RiskSubject } from '../risk-store.js';
-import type { RiskMarks, RiskKind } from '../risk-types.js';
+import { isTextFile, riskTextOf } from '../../content-risk/risk-text.js';
+import { phraseOf } from '../../content-record/risk-rules.js';
+import { hashText, itemValueOf, openMarks } from '../../content-record/risk-entry.js';
+import { memoryPartsOf } from '../../content-record/risk-holder.js';
+import type { RiskHome, RiskSubject } from '../../content-record/risk-store.js';
+import type { RiskMarks, RiskKind } from '../../content-risk/risk-types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

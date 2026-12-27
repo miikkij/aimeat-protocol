@@ -14,7 +14,7 @@
  *   2026-12-22 — aimeat_ai_transcribe checks the recording's stored size and counts the call before it reads
  *     the bytes, as POST /v1/ai/transcribe does (security review portion 31, F-6e0370d5a2).
  *   2026-12-16 — The caller class comes from aiCallerOfPrincipal, the rule REST reads: the node chat's own agent is planned as the chat, so the owner's policy switch for the chat binds its calls through these four tools (security review portion 16, F-8dcb7321c5).
- *   2026-11-08 — aimeat_ai_transcribe reads the audio with { storage, config }, so a package file asks the labels its version keeps (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *   2026-11-08 — aimeat_ai_transcribe reads the audio with { storage, config }, so a package file asks the labels its version keeps (services/ai-inputs/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   2026-11-04 — The payer is the session principal's caller facts (`principalCaller(gaii).payer`), the
  *     answer aiPayerOf gave (codebase analysis 2026-11-03, item B1).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -36,12 +36,12 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { principalCaller } from '../services/caller-context.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
-import { AiCompletionError } from '../services/ai/errors.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
 import { aiCapabilitiesView } from '../services/ai/capabilities.js';
 import { queryModels } from '../services/ai/catalog/query.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { embedForOwner } from '../services/ai/embed.js';
-import { assertStoredAudioSize, countCallBeforeFiles, readCallerAudio } from '../services/ai/call-files.js';
+import { assertStoredAudioSize, countCallBeforeFiles, readCallerAudio } from '../services/ai-inputs/call-files.js';
 import { readerForAgent, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';

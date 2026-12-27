@@ -141,7 +141,7 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     // The compliance report for the month that just ended. 04:00 on the first, after the nightly
     // usage rollup and archive at 03:xx, so the month it reports on is fully folded before it reads.
     { id: 'core:compliance-report-monthly', name: 'Monthly Compliance Report', coreHandler: 'compliance-report-monthly', cron: '0 4 1 * *' },
-    // The compliance report by email to the addresses the operator chose (compliance/report-mail.ts):
+    // The compliance report by email to the addresses the operator chose (compliance-report/report-mail.ts):
     // weekly on Mondays, monthly on the first. Every day at 05:45, so a report a stopped node missed
     // leaves the next morning; a node with no address reads one record and stops.
     { id: 'core:compliance-report-mail', name: 'Compliance Report by Email', coreHandler: 'compliance-report-mail', cron: '45 5 * * *' },

@@ -191,7 +191,7 @@ import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 // The grantable scope vocabulary — imported so the prompt's scope list can NEVER drift from
 // what the authorize endpoint actually accepts (guessed scope names were an AEB-2 finding).
-import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES } from '../app/grant-vocabulary.js';
+import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES } from '../app-record/grant-vocabulary.js';
 // The library-pack registry — the prompt's library sections are GENERATED from it so the
 // lists can never drift from /v1/libs, /v1/library-packs, bootstrap or llms.txt (Phase 1
 // of the Library Acceleration Program killed the 4-way hardcoded-list drift).
@@ -200,11 +200,11 @@ import { buildPromptSessionSections } from './internal/app-prompt-session.js';
 import { buildPromptDrivenSection } from './internal/app-prompt-driven.js';
 import { buildDecideSection } from './internal/app-prompt-decide.js';
 import { buildRenderedContentParagraphs, buildAgentDataSection, buildOutsideUsersParagraph } from './internal/app-prompt-content.js';
-import { buildResearchStep, buildFinishChecklist } from '../appdev/flow-constants.js';
+import { buildResearchStep, buildFinishChecklist } from './flow-constants.js';
 import { classicLiveUpdatesSection } from './internal/events-first.js';
 import { buildDataMapStep } from './internal/data-map-step.js';
 import { publishWalkthrough } from './internal/app-publish-walkthrough.js';
-import { MAX_INDEX_ON } from '../workspace/meta.js';
+import { MAX_INDEX_ON } from '../place/meta-read.js';
 import { MAX_APPEND_BATCH } from '../workspace-rows/row-service.js';
 
 export interface BuildAppPromptOptions {

@@ -25,7 +25,7 @@
  *   v1.0.1 — 2026-12-24 — uw-watch-settings-changed names the steps and the model's second view (security review, item 49.3).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
-import type { WatchRule } from '../types.js';
+import type { WatchRule } from '../../usage-watch-record/types.js';
 
 /** Paths a vulnerability scanner asks for and this node never serves. */
 export const EXPLOIT_PATH_PATTERN = '(\\.env($|\\.)|/wp-(admin|login|content|includes)|/\\.git/|phpmyadmin|/etc/passwd|\\.\\./|/cgi-bin/|xmlrpc\\.php|/actuator|/vendor/phpunit|/\\.aws/|/server-status|/boaform|\\.php($|\\?))';

@@ -29,12 +29,12 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { publishPackage, type ProducedBy } from '../../src/services/datapackage/store.js';
-import { latestKey, type LatestPointer } from '../../src/services/datapackage/contract.js';
-import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
+import { latestKey, type LatestPointer } from '../../src/services/datapackage-record/contract.js';
+import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage-record/audience-record.js';
 import { readPointer, setVersionAudience } from '../../src/services/datapackage/version-audience.js';
 import { packageFreshness, withLiveSchedules } from '../../src/services/datapackage/freshness-read.js';
-import { freshnessOf } from '../../src/services/datapackage/freshness.js';
-import { DATAPRODUCT_SPEC } from '../../src/services/dataproduct/definition.js';
+import { freshnessOf } from '../../src/services/datapackage-record/freshness.js';
+import { DATAPRODUCT_SPEC } from '../../src/services/dataproduct-record/definition.js';
 
 const N = 'dp-zone-node';
 const ALICE = `alice@${N}`;

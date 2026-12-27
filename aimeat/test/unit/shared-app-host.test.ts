@@ -18,7 +18,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { subdomainMiddleware } from '../../src/middleware/subdomain.js';
 import { markFramePage } from '../../src/middleware/shared-app-host.js';
 import { serveSpa } from '../../src/routes/portal-spa.js';
-import { setServedDomainsForTest } from '../../src/services/app-domains/registry.js';
+import { setServedDomainsForTest } from '../../src/services/app-domains-record/registry.js';
 import { hostRequest } from '../helpers/host-request.js';
 
 const APPS = 'apps.node.test';

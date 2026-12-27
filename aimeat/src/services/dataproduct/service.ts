@@ -78,7 +78,7 @@ import { logger } from '../../utils/logger.js';
 import {
     DataProductError, normaliseDefinition, dataProductKey, asDefinition, sourceLabel, failureForReaders,
     runsOnChange, type DataProductDefinition, type LastRun, type RunAs, type ShapeChange,
-} from './definition.js';
+} from '../dataproduct-record/definition.js';
 import { affectedBy, consumersOf, dataLinks, ownDefinitions } from './data-links.js';
 import { notify } from '../notify.js';
 import { sharedDataLink } from '../notifications/links.js';
@@ -86,11 +86,11 @@ import { noteChangeWatch, nextChangeRunAt } from './on-change.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf, shareView } from '../parties/shares.js';
 import { shareReadStats } from '../parties/read-stats.js';
 import { productListFacts } from './internal/list-facts.js';
-import { intermediationMode } from '../data-intermediation/gate.js';
+import { intermediationMode } from '../data-intermediation-rule/gate.js';
 import { prepareBuild, previewProduct, runProduct, type BuildContext, type RunMemory, type RunOutcome } from './internal/build.js';
 import { confirmationOf, oneAtATime, personalRefusal } from './internal/history.js';
-import { dailyCron, zoneOf } from './history-clock.js';
-import { DATAPRODUCT_SCHEDULE_KIND } from './schedule-input.js';
+import { dailyCron, zoneOf } from '../dataproduct-record/history-clock.js';
+import { DATAPRODUCT_SCHEDULE_KIND } from '../dataproduct-record/schedule-input.js';
 import type { SourceDeps } from './internal/source-common.js';
 
 export interface DataProductCtx {

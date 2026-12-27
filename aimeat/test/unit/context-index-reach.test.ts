@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The context index and the situation paragraph name to an agent exactly the records
- *   aimeat_memory_read lets that agent read (services/owner/scope-read.ts ownerScopeViewAdmitting), on
+ *   aimeat_memory_read lets that agent read (services/owner-scope/scope-read.ts ownerScopeViewAdmitting), on
  *   a real SQLite store (C7, security review 2026-12-13). Before, both lines hid `private` only: a
  *   `group` context was named to an agent that may not read it, and an agent holding
  *   memory:read-as-owner was never told of a private one it reads. Red on that code; the owner's view

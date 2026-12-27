@@ -19,6 +19,7 @@
  * @structure buildExport(deps, job, signal, onProgress, turn?, dir?) → ExportVolume[]
  * @usage const volumes = await buildExport(deps, job, controller.signal, p => ..., () => atTurn(...));
  * @version-history
+ *   2026-12-27 — ExportStopped moved to export-files/export-stopped.ts (folder boundaries).
  *   2026-12-25 — The drafts waiting to be published: `apps/you/<file>/draft/<file>` with the code of the apps
  *     (security review portion 60).
  *   2026-12-25 — The outside apps' memory records (`memories/outside-apps/<app>`) and files
@@ -38,16 +39,18 @@ import { Readable } from 'node:stream';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { readerFor } from '../classification/reader.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { ownerExportSections, ownerMemoryPages, memoryPages, provenancePages } from './account-sections.js';
 import { sectionsAsJsonObject, ndjsonPieces } from './json-stream.js';
-import { VolumeWriter, type ExportVolume } from './zip-volumes.js';
-import { fileBelongsToPart, PART_WHAT, type ExportPartId } from './parts.js';
-import type { ExportJob } from './job-store.js';
-import { exportFolderPath } from './folders.js';
+import { VolumeWriter, type ExportVolume } from '../export-files/zip-volumes.js';
+import { fileBelongsToPart, PART_WHAT } from './parts.js';
+import { type ExportPartId } from '../export-files/part-names.js';
+import type { ExportJob } from '../export-files/job-store.js';
+import { exportFolderPath } from '../export-files/folders.js';
 import { ownedAppSpaces, spaceFileRecords, spaceKeyPages, spaceRowPages } from './internal/app-spaces.js';
 import { appFolders, appIdentitiesOf, NODE_NOTES } from './internal/ecosystem-app-data.js';
-import { SPACE_FILE_PREFIX } from '../app-space/prefixes.js';
+import { SPACE_FILE_PREFIX } from '../app-space-record/prefixes.js';
+import { ExportStopped } from '../export-files/export-stopped.js';
 
 export interface BuildDeps { storage: Storage; config: AimeatConfig }
 
@@ -57,10 +60,6 @@ const NDJSON_FILE_BYTES = 64 * 1024 * 1024;
 const FILE_SLICE = 8 * 1024 * 1024;
 /** The export stops when the disk under its folder has less than this free. */
 const DISK_RESERVE = 512 * 1024 * 1024;
-
-export class ExportStopped extends Error {
-  constructor(readonly reason: 'cancelled' | 'disk_full', message: string) { super(message); }
-}
 
 /** An agent's GAII as a folder name: its local name before `#`, made safe. */
 function agentLabel(gaii: string): string {

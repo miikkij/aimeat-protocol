@@ -35,8 +35,8 @@ import { authoriseMeteredCall } from '../../metered/access.js';
 import { listEntitlementsByProvider, listGrantsByProvider, readEntitlementForCall, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
 import { meteredRefusalText } from '../../extension-access/metered-response.js';
 import { tellPaidProductEnded } from '../../exchange/product-ended.js';
-import { functionCoordinate } from '../coordinate.js';
-import { FunctionRunError } from '../run-error.js';
+import { functionCoordinate } from '../../ai-functions-record/coordinate.js';
+import { FunctionRunError } from '../../ai-functions-record/run-error.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import type { CallerKind } from '../../caller-facts.js';
 

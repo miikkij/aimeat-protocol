@@ -46,7 +46,7 @@ import { agentBarred } from '../place/agent-access.js';
 import { presence } from '../contact/presence.js';
 import { isOrganismOwner, organismOwners } from '../place/owners.js';
 import { leadInvitationHolds } from './leads.js';
-import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from './record.js';
+import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from '../team-record/record.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { localAccountOf } from '../../utils/gaii.js';
@@ -55,7 +55,7 @@ import { riskReaderOfContent } from '../content/risk-read.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { teamWeekRecords } from './weekly-report.js';
 import type { UnitView } from './unit-view.js';
-import { startResult } from './start-store.js';
+import { startResult } from '../team-record/start-store.js';
 import { permissionLine, type PermissionLine } from '../ai-permission/in-short.js';
 import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 

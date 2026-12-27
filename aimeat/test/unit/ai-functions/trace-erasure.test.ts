@@ -15,8 +15,8 @@ import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from '../postgres-arm.js';
 import { createStorage } from '../../../src/storage/storage-factory.js';
 import type { Storage } from '../../../src/storage/interface.js';
-import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions/store.js';
-import { checkDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
+import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions-record/store.js';
+import { checkDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions-record/definition.js';
 import { recordRun, readRuns, removeRunsOf } from '../../../src/services/ai-functions/internal/trace.js';
 import { eraseFromFunctions } from '../../../src/services/ai-functions/erasure.js';
 

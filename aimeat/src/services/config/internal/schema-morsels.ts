@@ -13,7 +13,7 @@
  */
 // Typed by the keys alone, not AimeatConfig: config.ts reaches config-schema.ts, so importing the
 // config type here would close an import cycle (config-schema-ai.ts says the same).
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 type MorselKey = 'welcomeBonus' | 'dailyAllowance' | 'pacingTollDefault' | 'dailyAllowanceCap' | 'burnRate'
   | 'maxOperatorMintPerDay' | 'boardPostBaseCost' | 'boardPostCostPerKb'

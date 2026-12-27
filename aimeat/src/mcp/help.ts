@@ -26,12 +26,12 @@ import { toolError } from './tool-error.js';
 import {
     HELP_PROFILE_FIELDS, HELP_FIND_FIELDS, HELP_ASK_FIELDS, HELP_RESPOND_FIELDS, HELP_CLOSE_FIELDS, HELP_REPORT_WRITE_FIELDS,
 } from '../tool-catalog/definitions/help.js';
-import { setParticipation } from '../services/help/participants.js';
+import { setParticipation } from '../services/help-record/participants.js';
 import { findHelp, askQuestion, takeFromBoard, listInbox } from '../services/help/questions.js';
 import { respondToQuestion } from '../services/help/respond.js';
 import { closeQuestion } from '../services/help/close.js';
 import { reportData, writeReportText } from '../services/help/report.js';
-import type { HelpResult } from '../services/help/rules.js';
+import type { HelpResult } from '../services/help-record/rules.js';
 
 /** The named fields of `args` that were given, as the body the REST route would receive. */
 function bodyOf(args: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {

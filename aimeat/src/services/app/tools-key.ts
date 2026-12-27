@@ -25,8 +25,10 @@
  * @usage
  *   const key = await canonicalAppToolsKey(storage, ownerGhii, 'apps.nuotta.tools'); // 'apps.nuotta.html.tools'
  * @version-history
+ *   2026-12-27 — canonicalAppToolsId, canonicalAppToolsKey moved to app-record/tools-key.ts (folder
+ *     boundaries).
  *   2026-12-13 — The live-listing check reads an app id only on an app-tool or agent-work surface (a sold AI function has none).
- *   2026-11-20 — canonicalAppToolsId asks the shared app reference rule (services/app/app-ref.ts)
+ *   2026-11-20 — canonicalAppToolsId asks the shared app reference rule (services/app-record/app-ref.ts)
  *     instead of its own copy: one read without the payload, and a draft-only app counts.
  *   2026-11-04 — No plain setMemory for a storage without createMemoryIfAbsent: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
@@ -39,31 +41,11 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appToolsKey, appIdFromToolsKey } from '../../models/app-tool-schemas.js';
-import { parseGAII } from '../../utils/gaii.js';
 import { listAllOfferings } from '../exchange/market.js';
 import { reconcileAfterSourceWrite } from '../exchange/projection.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { findAppFilename } from './app-ref.js';
-
-/**
- * The app id a tool manifest belongs under, for an owner GHII. See THE RULE in the header.
- * An agent's namespace is never an app owner, so an id there stands as given.
- */
-export async function canonicalAppToolsId(storage: Storage, ownerGaii: string, appId: string): Promise<string> {
-    if (parseGAII(ownerGaii)) return appId;
-    // The one rule for naming an app (services/app/app-ref.ts): exact filename first, then `.html`.
-    const found = await findAppFilename(storage, { ownerGaii }, appId);
-    return found.filename ?? appId;
-}
-
-/** The key a write to `key` belongs under. Any key that is not a tool manifest comes back as it is. */
-export async function canonicalAppToolsKey(storage: Storage, ownerGaii: string, key: string): Promise<string> {
-    const appId = appIdFromToolsKey(key);
-    if (!appId) return key;
-    const canonical = await canonicalAppToolsId(storage, ownerGaii, appId);
-    return canonical === appId ? key : appToolsKey(canonical);
-}
+import { canonicalAppToolsId } from '../app-record/tools-key.js';
 
 /** The record that says this node has carried its manifests over, under `system@<nodeId>`. */
 export const APP_TOOLS_KEY_MIGRATION_KEY = 'migrations.app-tools-keys';

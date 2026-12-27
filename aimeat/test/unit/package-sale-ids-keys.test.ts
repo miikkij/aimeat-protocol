@@ -35,12 +35,12 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { signedPackageHeaders, verifyPackageNode } from '../../src/services/packages/peer/package-node-auth.js';
 import { isSellerFor, addSeller, removeSeller, listSellers } from '../../src/services/packages/sale/package-sellers.js';
 import { grantEntitlement, readEntitlements, type PackageEntitlement } from '../../src/services/packages/sale/package-entitlements.js';
-import { writeGrant } from '../../src/services/packages/sale/package-grant-shards.js';
+import { writeGrant } from '../../src/services/package-grants/package-grant-shards.js';
 import { createClaim, redeemClaim } from '../../src/services/packages/sale/package-claims.js';
 import { moveGrantKeys, rebindNodeGrants } from '../../src/services/packages/sale/package-grant-keys.js';
 import { applyGrant } from '../../src/services/packages/distribution/distribution-grants.js';
 import { memberAccountCopyAccepted } from '../../src/services/federation/member-account/forward-home.js';
-import { memberAccountName } from '../../src/services/federation/member-account/lookup.js';
+import { memberAccountName } from '../../src/services/member-account/lookup.js';
 
 const REPO = 'aimeat-repo-001';
 const NODE = 'aimeat-customer-001';

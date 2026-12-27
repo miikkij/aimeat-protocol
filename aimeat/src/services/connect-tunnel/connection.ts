@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description One identity's entry in the connect tunnel manager's connection map.
  *
- *   PURE EXTRACTION from connect-tunnel.ts, which passed the 800-line cap when the connection
+ *   PURE EXTRACTION from connect-tunnel/manager.ts, which passed the 800-line cap when the connection
  *   gained the run modes its connector presents. The type is the same type; the manager imports it
  *   and nothing else changed.
  *
  *   WHO MAY HOLD AN ENTRY. tunnelHolderRefusal is the one rule both admission points ask: the WebSocket
- *   upgrade (index-start.ts) and the `attach` frame (connect-tunnel.ts handleAttach).
+ *   upgrade (index-start.ts) and the `attach` frame (connect-tunnel/manager.ts handleAttach).
  * @structure ConnectConnection · tunnelHolderRefusal(payload)
  * @usage import type { ConnectConnection } from './connection.js';
  * @version-history
@@ -18,7 +18,7 @@
  *     to connect held the shared agent's backlog and every delivery addressed to it, and closed the
  *     previous visitor's socket (security review portion 21, F-be0c725465).
  *   v1.1.0 — 2026-10-11 — `stopped`, for an agent that is stopped.
- *   v1.0.0 — 2026-10-02 — Extracted from connect-tunnel.ts, with the `runModes` field added there.
+ *   v1.0.0 — 2026-10-02 — Extracted from connect-tunnel/manager.ts, with the `runModes` field added there.
  */
 import type { WebSocket } from 'ws';
 import type { VerifiedToken } from '../../auth/jwt.js';
@@ -72,7 +72,7 @@ export interface ConnectConnection {
   /** What the connector said its crew runtime honours beyond its tools (X-AIMEAT-Features), or null when it did not say. */
   features?: string[] | null;
   /**
-   * Whether the agent behind this identity is stopped (services/agent/stop-rules.ts). Read from its
+   * Whether the agent behind this identity is stopped (services/agent-record/stop-rules.ts). Read from its
    * record when the backlog is sent, at connect and at attach, and written by the stop and start
    * writes after that, so the synchronous delivery fan-out can hold a wake without a storage read.
    */

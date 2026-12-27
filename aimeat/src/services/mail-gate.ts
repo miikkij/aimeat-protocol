@@ -13,7 +13,7 @@
  *   - `third-party`: an address a principal named. The caller shows the account's turn it took
  *     before writing anything (account-limits.ts takeMailSend or takeInviteEmail), or writes the
  *     sentence that says what bounds this mail instead. While the usage watch blocks the account's
- *     mail sending (usage-watch/steps-enforce.ts mailHold) nothing is sent and the answer is `blocked`.
+ *     mail sending (usage-watch-record/steps-enforce.ts mailHold) nothing is sent and the answer is `blocked`.
  *     The other kinds never ask it: a sign-in code or a security notice reaches its person.
  *   - `sign-in`: the node's own text that proves an address or lets a person in (a code, a link, a
  *     reset, the first credentials), to the address the person gave or the proven recovery address.
@@ -47,8 +47,8 @@ import type { EmailService, EmailAttachment } from './email.js';
 import type { GHIIRecord } from '../storage/interface.js';
 import type { AccountTurn } from './account/limits.js';
 import type { InviteEmailArgs, KeyInviteEmailArgs, KeyCredentialsEmailArgs } from './email/templates.js';
-import { provenOwnerAddress } from './owner/mail-address.js';
-import { mailHold } from './usage-watch/steps-enforce.js';
+import { provenOwnerAddress } from './email/owner-mail-address.js';
+import { mailHold } from './usage-watch-record/steps-enforce.js';
 
 /** What goes out: one form per EmailService send method, with that method's arguments. */
 export type MailMessage =

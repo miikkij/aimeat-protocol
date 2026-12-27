@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { art12Rows, type Art12Input } from '../../src/services/data-intermediation/internal/art12.js';
 import { buildFindings, type IntermediationFacts } from '../../src/services/data-intermediation/internal/findings.js';
-import { offeringDeliversData } from '../../src/services/data-intermediation/contract.js';
+import { offeringDeliversData } from '../../src/services/data-intermediation-rule/contract.js';
 
 const base: Art12Input = {
     mode: 'report', notificationLegalName: null, providerOrganisms: 0, packages: 3, dcatOpen: true, dataspaceProtocol: false,

@@ -29,11 +29,11 @@
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
  *   2026-12-26 — ctx.memory.getPublic answers a record of a closed app as the memory reads do, for the
- *     caller (services/app/tools-manifest-reach.ts); the app owner's own extension reads it whole.
+ *     caller (services/app-rights/tools-manifest-reach.ts); the app owner's own extension reads it whole.
  *   2026-12-26 — `person`: ctx.person, attached when the run was handed one (person-data.ts).
  *   2026-12-22 — `reads`: the visibility of each own record a script reads goes into the run's read trail.
  *   2026-12-20 — The caller claim carries the person's roles in the Microservices Central service the
- *     call goes to and their organisation (services/app/msc-roles/claim.ts callerAccessFor).
+ *     call goes to and their organisation (services/app-msc-roles/claim.ts callerAccessFor).
  *   2026-12-17 — ctx.fetch scrubs every answer of the values the run inserted before and of the vault
  *     secrets bound to the host that answered, so a value the host stored comes back redacted
  *     (fetch-bound-scrub.ts; F-a36137db71). The caller claim names config.app only when its owner is
@@ -55,7 +55,7 @@
  *     shares for every caller, to its bound host only (services/extension/shared-vault-secrets.ts).
  *   2026-12-08 — ctx.fetch takes `attest: true` and sends the node-signed caller claim
  *     (services/extension/caller-attestation.ts); a script's own AIMEAT-Caller header is refused.
- *   2026-11-09 — deps.changed becomes ctx.changed (services/extension-live/changed.ts).
+ *   2026-11-09 — deps.changed becomes ctx.changed (services/extension/live-changed.ts).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.20.4 — 2026-10-31 — ctx.fetch refuses an unknown responseType before resolveOutboundSecrets,
@@ -179,24 +179,24 @@ import { notify } from '../../notify.js';
 import { safeFetch, validateOutboundUrl } from '../../../utils/url-validator.js';
 import { decodeBody, fetchResponseType, readBodyBytes } from './fetch-decode.js';
 import { parseGAII, localAccountName } from '../../../utils/gaii.js';
-import { resolveSecretForHeaders, secretPlaceholderNames } from '../../owner/secrets.js';
+import { resolveSecretForHeaders, secretPlaceholderNames } from '../../secret/vault.js';
 import { vaultOwnerForCall, decideFirstUse, decideSharedFirstUse, secretRefusalText } from './secret-authority.js';
 import { installerSharedFor } from '../shared-vault-secrets.js';
 import { scrubBytes, scrubFormsOf, scrubResponse } from './fetch-scrub.js';
 import { boundSecretScrub } from './fetch-bound-scrub.js';
 import { logger } from '../../../utils/logger.js';
-import { recordMemoryTouch } from '../../data-map/write-tally-buffer.js';
+import { recordMemoryTouch } from '../../value/write-tally-buffer.js';
 import { presentMemories, presentMemory, classificationWarningOf } from '../../classification/present-memory.js';
 import { readerForCaller, systemReader } from '../../classification/reader.js';
 import { shareCarriesKey } from '../../classification/group-shares-classification.js';
-import { capabilityNotDeclared, type ExtensionCapabilitySet } from '../capability-declaration.js';
+import { capabilityNotDeclared, type ExtensionCapabilitySet } from '../../extension-record/capability-declaration.js';
 import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';
 import { CALLER_HEADER, assertAttestable, claimedAppOf, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from '../caller-attestation.js';
-import { callerAccessFor } from '../../app/msc-roles/claim.js';
-import { appRecordFor, type ManifestReader } from '../../app/tools-manifest-reach.js';
+import { callerAccessFor } from '../../app-msc-roles/claim.js';
+import { appRecordFor, type ManifestReader } from '../../app-rights/tools-manifest-reach.js';
 import { watchSignal } from '../../usage-watch/watch.js';
-import type { ReadTrail } from '../read-trail.js';
+import type { ReadTrail } from '../../datapackage/read-trail.js';
 
 /** How long one guest-initiated outbound call may take. Same ceiling every copy used. */
 const FETCH_TIMEOUT_MS = 30_000;
@@ -878,7 +878,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
     if (deps.files) ctx.files = deps.files;
     if (deps.datapackage) ctx.datapackage = deps.datapackage;
     // Buying, AI jobs and email exist only for an extension whose capabilities name them: the list
-    // the installer approved (services/extension/capability-declaration.ts).
+    // the installer approved (services/extension-record/capability-declaration.ts).
     const caps = deps.capabilities;
     if (deps.buy && caps.payments) ctx.buy = deps.buy;
     // Never without `extension`: the job is billed to the installer, and `deps.extension` is the only

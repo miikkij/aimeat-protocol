@@ -15,7 +15,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { AppRecord, MemoryRecord, Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 
 export const NODE = 'ai-node';
 export const ALICE = 'alice';

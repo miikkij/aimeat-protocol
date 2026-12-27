@@ -495,7 +495,7 @@ function manifestSection(owner: string): string {
   ].join('\n');
 }
 
-/** Secrets, transcribed from services/extension/secrets.ts. */
+/** Secrets, transcribed from services/extension-record/secrets.ts. */
 function secretsSection(): string {
   return [
     '## Secrets, the only safe place for an API key',

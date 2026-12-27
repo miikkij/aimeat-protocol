@@ -20,11 +20,11 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { aiAskerOf } from '../agent/ai-keys.js';
+import { aiAskerOf } from './agent-keys.js';
 import { countOnNodeDay, debitAllowance } from './allowance.js';
 import type { AiCallOutcome, AiCallSettlement } from './internal/call-outcome.js';
 import { callRegionOf, type AiCallPlan } from './internal/call-plan.js';
-import { mintProvenance } from './provenance.js';
+import { mintProvenance } from '../ai-provenance/provenance.js';
 import type { AiCandidate } from './internal/route-plan.js';
 import { recordAiUsage } from './usage-record.js';
 

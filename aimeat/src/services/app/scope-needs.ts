@@ -32,14 +32,14 @@
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
  *   2026-12-25 — undeclaredScopeNeeds takes `found`, needs a caller read outside the app's text, with the rules
- *     'extension-caller' and 'extension-package-read' (services/extension/caller-scope-keep.ts).
+ *     'extension-caller' and 'extension-package-read' (services/scope-keep/caller-scope-keep.ts).
  *   2026-12-24 — An AI job, a decision run or a schedule that names a memory record needs memory:read
  *     (aiDataNeeds, rule 'ai-use-record'; security review portion 33, F-a2e515a103).
  *   2026-12-23 — A saved workflow that reads a list or a loop condition from a record needs memory:read, and
  *     one with `fresh` memory:delete for the keep step (workflowNeeds, rule 'workflow-records'; security
  *     review portion 39, F-540bfd58ab, F-7ceb6034d2).
  *   2026-12-23 — A write that states how its content was made (provenanceNeeds, rule 'provenance-declare')
- *     needs provenance:write (services/ai/provenance-rights.ts; security review portion 38, F-716234f5ea).
+ *     needs provenance:write (services/ai-provenance/provenance-rights.ts; security review portion 38, F-716234f5ea).
  *   2026-12-23 — aiDataNeeds: the keep step also reads an option set on an object after it was made
  *     (`opts.storage_key = key`; change prover, security review portion 33).
  *   2026-12-22 — An AI call that names stored content (aiDataNeeds, rule 'ai-use-data') needs the
@@ -105,7 +105,7 @@ const LIT = String.raw`(?:['"\x60]|\})`;
 interface Rule { word: string; alternatives?: string[]; re: RegExp; rule?: string }
 
 /**
- * A data package read (services/datapackage/audience.ts): a signed-in app reads its owner's PRIVATE
+ * A data package read (services/datapackage-record/audience.ts): a signed-in app reads its owner's PRIVATE
  * package only with storage:read since secaudit 2026-10 v41. The once-only step for it
  * (services/app/datapackage-read-keep-migration.ts) gives the word for these calls and no other.
  */
@@ -115,7 +115,7 @@ export const DATAPACKAGE_LIST_RULE = 'datapackage-list';
 /**
  * A call of an extension whose scripts read files or publish packages with the caller's permissions
  * (services/extension/internal/caller-scope-ask.ts). The scripts are not in the app's code, so the once-only step
- * finds these needs itself (services/extension/caller-scope-keep.ts) and passes them as `found`.
+ * finds these needs itself (services/scope-keep/caller-scope-keep.ts) and passes them as `found`.
  */
 export const EXTENSION_CALLER_RULE = 'extension-caller';
 /** The same call where the scripts only open data packages: a word for one package meets it, as DATAPACKAGE_READ_RULE. */
@@ -347,7 +347,7 @@ function aiDataNeeds(text: string, source: string, publish: boolean): ScopeNeed[
 
 /**
  * A write that states how its content was made: an `ai_provenance` block in a request body. A block
- * states what a model or a person did, which asks provenance:write of an app (services/ai/provenance-rights.ts,
+ * states what a model or a person did, which asks provenance:write of an app (services/ai-provenance/provenance-rights.ts,
  * 2026-12-23); the id of a record the node made (`ai_provenance_id`) asks nothing.
  *
  * A property an object literal names counts for both callers. A read (`rec.ai_provenance`) counts for
@@ -365,7 +365,7 @@ function provenanceNeeds(text: string, source: string, publish: boolean): ScopeN
 
 /**
  * A workflow the app saves whose definition reads or deletes the person's records in a place that asked
- * nothing until 2026-12-23 (services/workflow/step-authority.ts): a list read from a record
+ * nothing until 2026-12-23 (services/workflow-authority/step-authority.ts): a list read from a record
  * (`for_each.from_key`) and a loop's `while` ask memory:read, and `fresh: true` asks memory:delete when it
  * deletes a key no step writes. The last one depends on the whole definition, so the publish answer does
  * not name it (the save's refusal does), and the keep step (services/app/workflow-keep-migration.ts) gives
@@ -435,7 +435,7 @@ export function cortexLibRefs(html: string): Array<{ name: string; file: string;
   // Both parts are bounded: an unbounded file part runs to the end of the text from every
   // `/v1/cortex/` before it fails, which is quadratic on a page that repeats the prefix.
   // A cortex installed since 2026-10-25 is named `<owner>/<name>` and loads from two segments
-  // (services/component/address.ts cortexLibPath); the optional first group is the owner.
+  // (services/component-address/address.ts cortexLibPath); the optional first group is the owner.
   for (const m of html.matchAll(/\/v1\/cortex\/(?:([a-z0-9][a-z0-9-]{0,62}[a-z0-9])\/)?([^/'"\x60\s?#]{1,128})\/libs\/([^'"\x60\s?#)]{1,256}\.js)/g)) {
     // A part that is not well-formed percent-encoding names no library, so the match is skipped:
     // decodeURIComponent threw out of the publish lint and the keep-working step (F-c50329bd2e).
@@ -452,7 +452,7 @@ export function cortexLibRefs(html: string): Array<{ name: string; file: string;
  * What an app's code needs and its sign-in does not ask for. `asks` is its declaration or the
  * default set; a need counts as met when that covers the word or one of its alternatives. `found`
  * holds needs the caller read from elsewhere (the scripts of an extension the app calls,
- * services/extension/caller-scope-keep.ts); they are judged as the ones read here.
+ * services/scope-keep/caller-scope-keep.ts); they are judged as the ones read here.
  */
 export function undeclaredScopeNeeds(
   html: string, libs: ReadonlyArray<{ source: string; text: string }> = [], opts: { publish?: boolean; found?: readonly ScopeNeed[] } = {},

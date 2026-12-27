@@ -41,7 +41,7 @@
  *     stands (security review portion 58, C1).
  *   2026-12-23 — The answer to a requester whose account is gone by then is not written: it waited for
  *     whoever registered the name next (security review portion 37).
- *   2026-12-22 — An approval seats the person with services/organism/seat-member.ts: a named invitation
+ *   2026-12-22 — An approval seats the person with services/organism-seat/seat-member.ts: a named invitation
  *     that waited gives its role, its workspaces and its lead mark (security review portion 37, C3).
  *   2026-12-14 — An approval puts the requester's name onto the member list as the list is when the
  *     write runs (storage addOrganismMemberName), so a writer outside the lock loses nothing either.
@@ -49,7 +49,7 @@
  *     request, the membership, the member count and the member list inside it: a second decision of the
  *     same request is 409 ALREADY_REVIEWED, two approvals cannot pass the member limit together, and a
  *     member removed meanwhile is not written back into the member list (F-8af25e9954). The lock is the
- *     organism's member-list lock (services/organism/member-list-lock.ts), which the member removal
+ *     organism's member-list lock (services/organism-record/member-list-lock.ts), which the member removal
  *     takes too.
  *   v1.2.1 — 2026-11-27 — A join request's notice carries i18n (join_request, join_request_message)
  *     like the access request's, so the bell says it in the reader's language; the English title and
@@ -72,9 +72,9 @@ import type {
 import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
-import { inMemberListOrder } from '../organism/member-list-lock.js';
-import { memberLimitReached } from '../organism/member-limit.js';
-import { applyWaitingTerms, seatMember } from '../organism/seat-member.js';
+import { inMemberListOrder } from '../organism-record/member-list-lock.js';
+import { memberLimitReached } from '../organism-seat/member-limit.js';
+import { applyWaitingTerms, seatMember } from '../organism-seat/seat-member.js';
 import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { answerNotifications } from '../notifications/answers.js';
@@ -325,7 +325,7 @@ export async function reviewJoinRequest(
     // One decision, three rows: the request's verdict, the membership it creates and the organism's
     // member list. A failure between them left a request marked approved with no membership, or a
     // membership the organism did not list.
-    // The seat is the one every way into an organism shares (organism/seat-member.ts): a named
+    // The seat is the one every way into an organism shares (organism-seat/seat-member.ts): a named
     // invitation that waited is honoured with its role and workspaces, which this approval dropped
     // (security review portion 37, coherence C3).
     let waiting: OrganismMembershipRecord | null = null;

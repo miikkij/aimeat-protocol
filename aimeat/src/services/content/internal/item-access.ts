@@ -11,7 +11,7 @@
  *     1. the word that reads the kind (storage:read for a file, memory:read for a memory record);
  *     2. the place: the caller's own item; for the account holder also an item of one of their agents;
  *        for an agent its owner's memory record, under the owner-scope read rule
- *        (owner/scope-read.ts: memory:read-as-owner, or a record kept at owner, members or public);
+ *        (owner-scope/scope-read.ts: memory:read-as-owner, or a record kept at owner, members or public);
  *     3. the item is still stored;
  *     4. the classification reader shows it (classification/reader.ts), asked with `whole`, because
  *        what is kept is served as it is.
@@ -30,11 +30,11 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { CallerContext } from '../../caller-context.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
-import { readsAsOwner, visibleToSameOwnerReader, READ_AS_OWNER_SCOPE } from '../../owner/scope-read.js';
+import { readsAsOwner, visibleToSameOwnerReader, READ_AS_OWNER_SCOPE } from '../../owner-scope/scope-read.js';
 import { noteServiceRead } from '../../operator-services/read-log.js';
 import { readerFor } from '../../classification/reader.js';
 import { fileTarget, memoryTarget } from '../../classification/labels.js';
-import type { ContentSource } from '../types.js';
+import type { ContentSource } from '../../content-record/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

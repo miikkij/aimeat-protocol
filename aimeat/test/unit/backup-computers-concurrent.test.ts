@@ -27,7 +27,7 @@ const { createStorage } = await import('../../src/storage/storage-factory.js');
 const { loadConfig } = await import('../../src/config.js');
 const { callerFromAuth } = await import('../../src/services/caller-context.js');
 const { approveComputer, listComputers, removeComputer, startBackup, takeKey, verifyComputer } = await import('../../src/services/backup-computers/ops.js');
-const { dequeue, readExportJob } = await import('../../src/services/owner-export/job-store.js');
+const { dequeue, readExportJob } = await import('../../src/services/export-files/job-store.js');
 type Storage = import('../../src/storage/interface.js').Storage;
 
 requirePostgresWhenAsked('backup-computers-concurrent');

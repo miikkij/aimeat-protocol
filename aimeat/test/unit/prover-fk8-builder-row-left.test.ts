@@ -27,7 +27,7 @@ beforeEach(async () => { resetVatSeedCache(); stripe.reset(); shop = await membe
 afterEach(() => { vi.restoreAllMocks(); });
 
 
-const { putDevGrant, removeDevGrant } = await import('../../src/services/app/dev-grant.js');
+const { putDevGrant, removeDevGrant } = await import('../../src/services/app-rights/dev-grant.js');
 
 describe('a builder whose purchase is undone', () => {
   it.each([['the right is taken away after the undo (control)', false], ['the right is taken away during the purchase', true]])('%s: no row is left', async (_what, during) => {

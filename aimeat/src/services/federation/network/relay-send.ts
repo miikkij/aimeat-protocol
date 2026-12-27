@@ -47,7 +47,7 @@ import type { MembershipCredential } from './documents.js';
 import { listMemberships, NETWORK_GAII, type Membership } from './store.js';
 import { askHub, type Found } from './internal/hub-lookup.js';
 import { checkNodeKey, claimOf, voucherFirst } from './node-keys.js';
-import { buildEnvelope, type RelayType } from './internal/relay-envelope.js';
+import { buildEnvelope, type RelayType } from './relay-envelope.js';
 
 /** What came of a relayed send: the target's answer through the hub, or no network that knows the target. */
 export type RelayOutcome =

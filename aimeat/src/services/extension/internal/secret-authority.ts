@@ -90,16 +90,16 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import type { ExtensionCtx } from '../ctx-contract.js';
-import type { FirstUseDecision, ForeignExtension, SecretResolutionRefusal } from '../../owner/secrets.js';
-import { secretForeignExtensionMessage, secretFirstUseMessage, secretHostMessage, secretUnknownMessage } from '../../owner/secrets.js';
+import type { ExtensionCtx } from '../../extension-record/ctx-contract.js';
+import type { FirstUseDecision, ForeignExtension, SecretResolutionRefusal } from '../../secret/vault.js';
+import { secretForeignExtensionMessage, secretFirstUseMessage, secretHostMessage, secretUnknownMessage } from '../../secret/vault.js';
 import { requestSecretApproval } from '../../secret/approvals.js';
 import { isGEAI, isOwnerInPerson, localAccountOf, ownerGhiiOf } from '../../../utils/gaii.js';
 import { scopeIsCovered, SECRETS_MANAGE_SCOPE } from '../../../utils/scope-coverage.js';
-import { saverAuthority } from '../../workflow/trigger-authority.js';
-import { declaredUse, declaresHost } from '../secret-uses.js';
+import { saverAuthority } from '../../workflow-authority/trigger-authority.js';
+import { declaredUse, declaresHost } from '../../extension-record/secret-uses.js';
 import { keepsPreAuditFirstUse } from '../first-use-keep.js';
-import { namesUnvettedHost, HOST_FIELDS_UNVETTED_KEY } from '../network-hosts.js';
+import { namesUnvettedHost, HOST_FIELDS_UNVETTED_KEY } from '../../extension-record/network-hosts.js';
 import { secretHostAskOn } from '../../secret/host-ask-setting.js';
 import { askOperatorsAboutSharedHost, sharedFirstUseMessage } from './shared-secret-ask.js';
 import { installerSharedHostMessage } from '../shared-vault-secrets.js';

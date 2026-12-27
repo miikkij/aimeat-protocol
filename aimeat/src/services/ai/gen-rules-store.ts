@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Where the generation rules' inputs live and how they are read and written: the
  *   operator's levels (`ai.gen_rules`, AIMEAT_AI_GEN_RULES, the Config tab) and the owner's
- *   `ai.policy.gen-rules` memory record. The registry and the decision are services/ai/gen-rules.ts.
+ *   `ai.policy.gen-rules` memory record. The registry and the decision are services/ai-record/gen-rules.ts.
  *
  *   ONE WRITER. setOwnerGenRules() is what PUT /v1/ai/gen-rules and `aimeat_ai_gen_rules_set` both
  *   call. The owner in person writes at once; an agent of theirs proposes and then confirms with the
@@ -13,7 +13,7 @@
  *   delegated write reaches it through the memory API.
  *
  *   THE NODE'S LEVELS AT MINT TIME. Provenance is minted on some forty write paths that carry no
- *   config (services/ai/provenance.ts), and each of them must record the rules in force for an image
+ *   config (services/ai-provenance/provenance.ts), and each of them must record the rules in force for an image
  *   or a video that arrives. bindGenRulesConfig() keeps a reference to the node's live config object
  *   (the Config tab changes it in place), set once when the gen-rules router mounts at start.
  * @structure
@@ -25,6 +25,9 @@
  *   - setOwnerGenRules() — owner writes; an agent proposes and confirms
  *   - genRulesView() — what GET /v1/ai/gen-rules and the MCP tool show
  * @version-history
+ *   2026-12-27 — GEN_RULES_KEY, boundConfig, modesCache, bindGenRulesConfig, nodeGenRuleModes,
+ *     readOwnerGenRulesRecord, arrivalGenRuleMarks moved to ai-provenance/arrival-rules.ts (folder
+ *     boundaries).
  *   v1.2.1 — 2026-12-23 — An owner's exception for an app covers a picture that app brings in, and the
  *     mark says `bypassed` as it does for one the app has made (security review portion 38, C7).
  *   v1.2.0 — 2026-12-22 — A confirmed proposal does not replace rules the owner changed after it: the
@@ -35,52 +38,20 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { AiMediaKind } from '../../models/ai-provenance-schemas.js';
-import { currentAppGrant } from '../../utils/request-context.js';
-import { principalCaller } from '../caller-facts.js';
-import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord } from '../record-cas.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
 import {
   assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,
   type ProposalRefusal, type SettingsActor,
 } from './settings-proposal.js';
 import {
-  GEN_RULES, GEN_RULE_MEDIA, arrivalMarks, directiveText, isGenRuleMedia,
-  normaliseOwnerGenRules, parseNodeGenRules, readOwnerGenRules, resolveGenRules, ruleStanding,
-  type GenRuleBypass, type GenRuleCaller, type GenRuleDecision, type GenRuleMark, type GenRuleMedium,
+  GEN_RULES, GEN_RULE_MEDIA, directiveText, normaliseOwnerGenRules, readOwnerGenRules, resolveGenRules,
+  ruleStanding, type GenRuleBypass, type GenRuleCaller, type GenRuleDecision, type GenRuleMedium,
   type NodeGenRuleMode, type OwnerGenRules,
-} from './gen-rules.js';
-
-/** The owner's generation rules. Under the reserved `ai.policy.` prefix (utils/reserved-keys.ts). */
-export const GEN_RULES_KEY = 'ai.policy.gen-rules';
-
-let boundConfig: Pick<AimeatConfig, 'aiGenRules'> | null = null;
-let modesCache: { raw: string; modes: Record<string, NodeGenRuleMode> } | null = null;
-
-/** Keep the node's live config object, for the mint paths that carry none. Called at start. */
-export function bindGenRulesConfig(config: Pick<AimeatConfig, 'aiGenRules'>): void {
-  boundConfig = config;
-}
-
-/**
- * The operator's level per rule. Parsed once per distinct value. A malformed entry is left out and
- * logged; the Config tab refuses one, so only an environment value can carry it.
- */
-export function nodeGenRuleModes(config?: Pick<AimeatConfig, 'aiGenRules'>): Record<string, NodeGenRuleMode> {
-  const raw = (config ?? boundConfig)?.aiGenRules ?? '';
-  if (modesCache?.raw === raw) return modesCache.modes;
-  const { modes, problems } = parseNodeGenRules(raw);
-  if (problems.length) logger.warn('[ai] AIMEAT_AI_GEN_RULES has entries the node left out', { problems });
-  modesCache = { raw, modes };
-  return modes;
-}
-
-export async function readOwnerGenRulesRecord(storage: Storage, ownerGhii: string): Promise<OwnerGenRules> {
-  return readOwnerGenRules((await storage.getMemory(ownerGhii, GEN_RULES_KEY))?.value);
-}
+} from '../ai-record/gen-rules.js';
+import { GEN_RULES_KEY, nodeGenRuleModes, readOwnerGenRulesRecord } from '../ai-provenance/arrival-rules.js';
 
 /**
  * The decision for one generation call. Throws 403 GEN_RULE_BYPASS_REFUSED before anything is
@@ -98,27 +69,6 @@ export async function genRulesForCall(
     throw new AiCompletionError('GEN_RULE_BYPASS_REFUSED', 403, decision.refused.message, { rule: decision.refused.rule });
   }
   return decision;
-}
-
-/**
- * The marks for an image or a video a writer brought in (made elsewhere): each rule in force is
- * `declared` when the writer said it followed it, `unknown` otherwise, `bypassed` under an exception
- * of the owner's for that agent or app. Undefined for any other medium, or when no rule is in force.
- */
-export async function arrivalGenRuleMarks(
-  storage: Storage, input: { ownerGhii: string; principal: string; mediaKind?: AiMediaKind; rulesFollowed?: readonly string[] },
-): Promise<GenRuleMark[] | undefined> {
-  if (!isGenRuleMedia(input.mediaKind)) return undefined;
-  // The same names a generation call gives (caller-context.ts): the owner's exception for an agent, an
-  // ecosystem app or a published app covers what that caller brings in as it covers what it has made.
-  const { agent, ecoApp } = principalCaller(input.principal).payer;
-  const app = ecoApp ?? currentAppGrant()?.app;
-  const decision = resolveGenRules({
-    medium: input.mediaKind, nodeModes: nodeGenRuleModes(), owner: await readOwnerGenRulesRecord(storage, input.ownerGhii),
-    caller: { ownerInPerson: false, ...(agent ? { agent } : {}), ...(app ? { app } : {}) },
-  });
-  const marks = arrivalMarks(decision, input.rulesFollowed);
-  return marks.length ? marks : undefined;
 }
 
 /** Who changes the owner's rules: the owner in person, or an agent of theirs proposing and confirming. */

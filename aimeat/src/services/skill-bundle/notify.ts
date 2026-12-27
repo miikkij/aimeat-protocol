@@ -14,7 +14,7 @@
  *     { agentName, agentGaii, senderGaii: ownerGhii, pipeline: 'rest.skill_bundle_update' });
  * @version-history
  *   v1.0.1 -- 2026-12-21 -- The refusal passes on 409 too: a message to a connector's anchor is
- *     AGENT_IS_ANCHOR (services/agent/anchor.ts).
+ *     AGENT_IS_ANCHOR (services/agent-record/anchor.ts).
  *   v1.0.0 -- 2026-12-03 -- Initial: the Agents > Integration "Update" button called POST
  *     /v1/agents/:name/skill-bundle/update, which did not exist, and the operator's notify route
  *     answered "notified" without telling anyone.

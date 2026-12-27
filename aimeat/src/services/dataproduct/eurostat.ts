@@ -21,8 +21,8 @@
  */
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { safeFetch } from '../../utils/url-validator.js';
-import type { TableSchema } from '../datapackage/contract.js';
-import { parseFilter, rowMatcher, type FilterNode } from '../datapackage/odata.js';
+import type { TableSchema } from '../datapackage-record/contract.js';
+import { parseFilter, rowMatcher, type FilterNode } from '../datapackage-record/odata.js';
 import { fileTooLarge, TableFileError, type ColumnSurvey, type TableSurvey } from '../table-file/contract.js';
 import { isTotal } from '../table-file/survey.js';
 

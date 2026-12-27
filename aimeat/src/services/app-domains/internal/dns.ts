@@ -35,7 +35,7 @@ import { readFile } from 'node:fs/promises';
 import type { AimeatConfig } from '../../../config.js';
 import { logger } from '../../../utils/logger.js';
 import { blockedIpReason } from '../../../utils/blocked-ip.js';
-import type { DnsSeen } from './contract.js';
+import type { DnsSeen } from '../../app-domains-record/contract.js';
 
 type DnsConfig = Pick<AimeatConfig, 'appDomainsIpv4' | 'appDomainsIpv6' | 'appDomainsCnameTarget' | 'appDomainsDnsFake'>;
 

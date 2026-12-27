@@ -11,11 +11,11 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { writeCatalog } from '../../src/services/ai/catalog/store.js';
-import { callCost, servesCapability } from '../../src/services/ai/catalog/price.js';
+import { writeCatalog } from '../../src/services/ai-catalog/store.js';
+import { callCost, servesCapability } from '../../src/services/ai-catalog/price.js';
 import { canonicalModelKey, equivalentModels } from '../../src/services/ai/catalog/equivalence.js';
 import { refreshDue, parsePriceOverrides, buildCatalog } from '../../src/services/ai/catalog/refresh.js';
-import type { CatalogMeta, CatalogModel, ModelCaps } from '../../src/services/ai/catalog/types.js';
+import type { CatalogMeta, CatalogModel, ModelCaps } from '../../src/services/ai-catalog/types.js';
 
 const caps = (over: Partial<ModelCaps>): ModelCaps => ({
   textIn: false, imageIn: false, fileIn: false, audioIn: false, videoIn: false,

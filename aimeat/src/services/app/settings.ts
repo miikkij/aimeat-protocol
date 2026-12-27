@@ -57,9 +57,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppProtection, AppRecord, AppListing, AppAbout } from '../../storage/interface.js';
 import { appListingOf } from '../../storage/interface.js';
 import { sanitizeProtection, invalidateProtectionCache } from '../../utils/app-protect.js';
-import { recordAppAudit, type AppAuditAction } from './audit.js';
+import { recordAppAudit, type AppAuditAction } from '../app-audit/audit.js';
 import { emitChange } from '../event-bus.js';
-import { parseAppAccessInput, appAccessOf, appIsOwnerOnly, type AppAccess } from './access.js';
+import { parseAppAccessInput, appIsOwnerOnly } from '../app-access/access.js';
+import { appAccessOf, type AppAccess } from '../app-record/access-facts.js';
 import { settleOwnerOnlyRecords } from './owner-only-records.js';
 import { removeAppToolCapabilities } from './internal/tool-capabilities.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
@@ -67,7 +68,7 @@ import { parseAudience } from '../audience.js';
 import { announceAppBecamePublic } from './announce.js';
 import { closeLayoutWithApp } from '../app-ui/closed-record.js';
 import { closeMapWithApp } from '../data-map/data-map-store.js';
-import { appDataMapId } from './app-ref.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { appTarget } from '../classification/containers.js';
 
@@ -147,7 +148,7 @@ export interface AppSettingsState {
     protected: boolean;
     /** Where the app is listed: listed, community (signed-in members only) or unlisted. */
     listing: AppListing;
-    /** Who may open it: anyone, signed-in, organism:<id> or owner (services/app/access.ts). */
+    /** Who may open it: anyone, signed-in, organism:<id> or owner (services/app-access/access.ts). */
     open_to: AppAccess;
     /**
      * True when the owner shows the screenshot to everyone. False: the screenshot follows `open_to`
@@ -354,7 +355,7 @@ export async function applyOwnerSettingsUpdate(
     }
 
     const notes: string[] = [];
-    // Every change to how this app is offered lands in its audit log (services/app/audit.ts),
+    // Every change to how this app is offered lands in its audit log (services/app-audit/audit.ts),
     // under the principal that made it: the agent's GAII when an agent did, so the owner can tell
     // their own hand from their agents'.
     const audit = (action: AppAuditAction, detail?: Record<string, string | number | boolean | null>) =>

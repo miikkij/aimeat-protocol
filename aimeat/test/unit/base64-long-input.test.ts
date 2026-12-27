@@ -59,7 +59,7 @@ describe('base64 text over 4 MiB characters', () => {
   }, 90_000);
 
   it('is taken as a data URL in an AI call', () => {
-    const r = child(`const { readCallFiles } = await import(${src('services/ai/call-files.ts')});
+    const r = child(`const { readCallFiles } = await import(${src('services/ai-inputs/call-files.ts')});
       const f = await readCallFiles({}, {}, 'alice@node', [{ data_url: 'data:application/pdf;base64,' + long }]);
       process.stdout.write(String(f[0].data.length));`);
     expect(r.ok, r.out).toBe(true);

@@ -28,7 +28,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
-import { siemEmit } from './siem-export.js';
+import { siemEmit } from '../siem/siem-export.js';
 
 export type OpsEventName = 'node_state' | 'workflow_failed' | 'budget_alert' | 'hook_gate' | 'certificate_failed' | 'job_failed';
 

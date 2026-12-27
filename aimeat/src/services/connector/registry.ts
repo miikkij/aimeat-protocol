@@ -42,9 +42,9 @@
  *   2026-12-22 — forgetPlacement(): a removed agent leaves the record, so a new agent of the same name is
  *     not ordered to its computer (security review portion 31).
  *   2026-12-21 — A connector's view lists its anchors in `anchors` and not in `agents`
- *     (services/agent/anchor.ts; crewfive recommendation 09).
+ *     (services/agent-record/anchor.ts; crewfive recommendation 09).
  *   2026-12-20 — A connector's view says `runs_crews`: whether its program runs crew definitions,
- *     from its features (crews/crew-features.ts), so a page and an AI choose a computer for a crew
+ *     from its features (crews-record/crew-features.ts), so a page and an AI choose a computer for a crew
  *     agent that can run it (wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).
  *   2026-12-16 — The record is written on the version that was read (record-cas.ts updateRecord), and a
  *     change is re-applied when another process wrote meanwhile, so a program decision, a rename or a
@@ -68,16 +68,16 @@ import type { Storage } from '../../storage/interface.js';
 import { connectedDaemons } from '../basic-agents.js';
 import { nodeContext } from '../node/context.js';
 import { featureOff } from '../feature-switch/switch.js';
-import { onTunnelSocketOpened, onTunnelSocketClosed, type TunnelSocketOpened } from '../connect-tunnel/hooks.js';
+import { onTunnelSocketOpened, onTunnelSocketClosed, type TunnelSocketOpened } from '../tunnel-hooks/hooks.js';
 import { INSTALL_NAME_MAX } from '../connect-tunnel/roster.js';
 import { emitChange } from '../event-bus.js';
 import { parseGAII, runAsNode } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { programViewsOf, type StoredAgentPrograms, type ProgramAsk, type ProgramView } from './programs-view.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { runsCrews } from '../crews/crew-features.js';
-import { isAnchor } from '../agent/anchor.js';
+import { runsCrews } from '../crews-record/crew-features.js';
+import { isAnchor } from '../agent-record/anchor.js';
 
 /** Where an owner's connectors live, in the owner's own namespace. */
 export const CONNECTORS_KEY = 'agents.connectors.registry';
@@ -134,7 +134,7 @@ export interface ConnectorView {
   features: string[] | null;
   /**
    * Whether its program runs JSON crew definitions (crewaimeat), read from `features`
-   * (services/crews/crew-features.ts). False for a computer that never said: an agent with a crew
+   * (services/crews-record/crew-features.ts). False for a computer that never said: an agent with a crew
    * definition ordered there would never start.
    */
   runs_crews: boolean;
@@ -142,7 +142,7 @@ export interface ConnectorView {
   agents: string[];
   /**
    * The anchors that hold its connection: principals that take on the agents the owner approves for
-   * it and do no work (services/agent/anchor.ts). The owner deletes one like an agent.
+   * it and do no work (services/agent-record/anchor.ts). The owner deletes one like an agent.
    */
   anchors: string[];
   /** Agents ordered to it that have no key yet. */

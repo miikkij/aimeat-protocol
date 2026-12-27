@@ -39,7 +39,7 @@
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L6).
  */
 import type { WorkflowDef, WorkflowStep, ResolvedStepSignals, Signal } from '../../../models/workflow-schemas.js';
-import { collectSignalKeys } from './signal-keys.js';
+import { collectSignalKeys } from '../../workflow-authority/signal-keys.js';
 import { actionReads } from './contract.js';
 import { loopBlocks, loopMaxFinding, nestedLoopFindings } from './loop-validation.js';
 import { fanoutMaxFinding } from './fanout-validation.js';

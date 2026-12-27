@@ -18,7 +18,7 @@ import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { bootNode, setupOperator, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { findMemberAccount } from '../src/services/federation/member-account/lookup.js';
+import { findMemberAccount } from '../src/services/member-account/lookup.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);

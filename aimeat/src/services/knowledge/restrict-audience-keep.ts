@@ -12,7 +12,7 @@
  *   reviewedManifest); the packages restricted before it still carry the wider audience.
  *
  *   WHAT IT CHANGES. Every manifest whose standing review is a restrict (the latest of approve, delist and
- *   restrict on that account's package, services/knowledge/review-reach.ts standingReview) gets what a
+ *   restrict on that account's package, services/knowledge-record/review-reach.ts standingReview) gets what a
  *   restrict writes now (routes/knowledge/admin.ts reviewedManifest): the record `private`,
  *   `sharing.catalog_listed: false` and `sharing.audience: 'owner'`, on the stored version
  *   (updateMemoryRecord). The record goes back to private too, because before the review held it the
@@ -36,8 +36,8 @@ import { claimOnceOnlyStep } from '../once-only-step.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { packageAudienceOf } from './audience.js';
-import { standingReview } from './review-reach.js';
+import { packageAudienceOf } from '../knowledge-record/audience.js';
+import { standingReview } from '../knowledge-record/review-reach.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const RESTRICT_AUDIENCE_STEP_KEY = 'migrations.2026-12-13.knowledge-restrict-audience';

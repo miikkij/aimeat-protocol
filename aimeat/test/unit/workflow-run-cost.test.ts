@@ -25,10 +25,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-    spentUsd, spendsAi, usd, recordSignalCost, costCapReached, capUsd, reservedUsd, admitAiStep,
-    stopWhenNoRoomComes, pinCostEstimates, aiCallAnswered, aiCallOpen, clearOpenCalls, COST_HISTORY_RUNS,
-    markCallOpen, currentCallOpen,
+  spendsAi, usd, recordSignalCost, costCapReached, capUsd, reservedUsd, admitAiStep, stopWhenNoRoomComes,
+  pinCostEstimates, aiCallAnswered, aiCallOpen, clearOpenCalls, COST_HISTORY_RUNS, markCallOpen, currentCallOpen,
 } from '../../src/services/workflow/run-cost.js';
+import { spentUsd } from '../../src/services/workflow-record/spent.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../src/models/workflow-schemas.js';
 
 const step = (state: WorkflowRunStep['state'], costUsd?: number, extra: Partial<WorkflowRunStep> = {}): WorkflowRunStep =>

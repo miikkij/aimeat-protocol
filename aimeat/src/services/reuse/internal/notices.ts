@@ -6,7 +6,7 @@
  *   licence changed, or somebody shared what they asked for or saved a search for (./watches.ts).
  *
  *   ALL COME FROM TWO EVENTS, a new or withdrawn `latest.json` of a data package
- *   (services/datapackage/latest-hooks.ts) and new files in a folder shared from somebody's own computer
+ *   (services/datapackage-record/latest-hooks.ts) and new files in a folder shared from somebody's own computer
  *   (services/folder-share/lists.ts), so nothing is polled. Each is told once: a withdrawal and a
  *   licence are marked in the material's own use record in the same write that decides to tell, and a
  *   match in the asker's record.
@@ -26,10 +26,10 @@
 import type { Storage } from '../../../storage/interface.js';
 import { currentNodeId, localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
-import type { LatestPointer } from '../../datapackage/contract.js';
-import { onLatestWritten } from '../../datapackage/latest-hooks.js';
+import type { LatestPointer } from '../../datapackage-record/contract.js';
+import { onLatestWritten } from '../../datapackage-record/latest-hooks.js';
 import { termsOfLicence } from '../../datapackage/reuse-terms.js';
-import { trustedAudienceOf } from '../../datapackage/audience-record.js';
+import { trustedAudienceOf } from '../../datapackage-record/audience-record.js';
 import { licenseOf } from '../../datapackage/version-audience.js';
 import { audienceAllows, parseAudience } from '../../audience.js';
 import { packageDescriptor } from '../../exchange/datapackage.js';

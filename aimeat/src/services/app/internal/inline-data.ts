@@ -25,7 +25,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-08 — Initial (wish-pelien-sis-lt-kaikille-assets-luettelo-pelidata-tulostaulu-y).
  */
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { elementBodies } from '../../../utils/html-blocks.js';
 
 const PITFALL = 'inline-assets-and-data';

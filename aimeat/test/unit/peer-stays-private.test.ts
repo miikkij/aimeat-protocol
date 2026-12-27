@@ -15,8 +15,8 @@ import { twoProviders } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { coerceTier, deriveTierFlags } from '../../src/services/federation/tiers.js';
-import { decidePeeringRequest } from '../../src/services/peer/decide-request.js';
+import { coerceTier, deriveTierFlags } from '../../src/services/federation-record/tiers.js';
+import { decidePeeringRequest } from '../../src/services/federation/decide-request.js';
 
 const { storageOf } = twoProviders(['sqlite']);
 

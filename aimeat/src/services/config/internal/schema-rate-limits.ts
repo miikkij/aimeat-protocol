@@ -15,7 +15,7 @@
  */
 // Typed by the keys alone, not AimeatConfig: config.ts reaches config-schema.ts, so importing the
 // config type here would close an import cycle (config-schema-morsels.ts says the same).
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { USAGE_LIMIT_SETTINGS, type UsageLimitSettingKey } from '../../../config/usage-limits.js';
 
 type RateLimitKey = 'rlGlobal' | 'rlAuth' | 'rlWork' | 'rlMemory' | 'rlBoards' | 'rlOwners' | 'rlGhii'

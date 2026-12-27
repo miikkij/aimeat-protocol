@@ -58,14 +58,14 @@
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { cached, invalidateKey, MEMORY_ANY_LEVEL_TAG, TTL } from '../cache.js';
-import { packageAudienceOf } from '../knowledge/audience.js';
-import { bare, bytesHash } from './contract.js';
+import { packageAudienceOf } from '../knowledge-record/audience.js';
+import { bare, bytesHash } from '../datapackage-record/contract.js';
 import type { AimeatConfig } from '../../config.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { readerFor } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
-import { recordedAudiencesOf, type RecordedAudience } from './audience-record.js';
+import { recordedAudiencesOf, type RecordedAudience } from '../datapackage-record/audience-record.js';
 
 /** One resource of a dataset, as its catalogue entry states it. */
 export interface DatasetResourceFacts {

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Proof run 3 on portion 47, unit FU: a server the operator is removing waits for the operator at an
  *   open join under another id too (routes/federation-peer/introduce.ts, peer/origin.ts removalOf), and the approval
- *   of a private peer that came back with an invite gives it the invite's tier (peer/decide-request.ts admit).
+ *   of a private peer that came back with an invite gives it the invite's tier (federation/decide-request.ts admit).
  * @usage node node_modules/vitest/vitest.mjs run test/unit/prover-fu3-return-of-a-peer.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 47).
@@ -18,9 +18,9 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';
-import { decidePeeringRequest } from '../../src/services/peer/decide-request.js';
-import { mintLinkInvite } from '../../src/services/link-invites.js';
-import { deriveTierFlags, type PeerTier } from '../../src/services/federation/tiers.js';
+import { decidePeeringRequest } from '../../src/services/federation/decide-request.js';
+import { mintLinkInvite } from '../../src/services/federation/link-invites.js';
+import { deriveTierFlags, type PeerTier } from '../../src/services/federation-record/tiers.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

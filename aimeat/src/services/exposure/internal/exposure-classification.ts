@@ -43,7 +43,7 @@ import { scopeOrganism } from '../../classification/policy.js';
 import { activePolicies } from '../../classification/reader.js';
 import { audienceExceptionCovers } from '../../classification/audience-cap.js';
 import { capAllows, storedLevel, type AudienceLevel } from '../../classification/audience-levels.js';
-import type { ExposureContext, ExposureFound, ExposureKind } from '../exposure-types.js';
+import type { ExposureContext, ExposureFound, ExposureKind } from '../../classification/exposure-types.js';
 
 /** What the report says of one item's classification. */
 export interface ItemClassification {

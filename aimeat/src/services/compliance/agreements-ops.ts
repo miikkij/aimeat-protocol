@@ -63,7 +63,7 @@ import { generateAnnexes, measuresFromConfig, operatorParty, subprocessorsFor } 
 import { canonicalText, renderAgreementPdf, textHashOf } from './internal/agreements-render.js';
 import { howReached, reached, tellAgreement, type Told } from './internal/agreements-notify.js';
 import { storedPdf, syncDocsign, tellLapsed } from './agreements-sign.js';
-import { readDoc } from './docs.js';
+import { readDoc } from '../compliance-record/docs.js';
 import { derivedProcessors, processorsView } from './derived.js';
 
 export type Deps = { storage: Storage; config: AimeatConfig };

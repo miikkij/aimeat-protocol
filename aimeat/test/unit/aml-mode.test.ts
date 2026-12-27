@@ -15,7 +15,7 @@ import { parseAmlMode } from '../../src/config/data-access.js';
 import { AML_FINDING_KINDS } from '../../src/services/aml/internal/contract.js';
 import { buildAmlFindings, type AmlFacts } from '../../src/services/aml/internal/findings.js';
 import { amlObligations } from '../../src/services/aml/report.js';
-import type { AmlDeclaration } from '../../src/services/compliance/docs-schemas.js';
+import type { AmlDeclaration } from '../../src/services/compliance-record/docs-schemas.js';
 
 const NOW = '2026-11-19T12:00:00.000Z';
 

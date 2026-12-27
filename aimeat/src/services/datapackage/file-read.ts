@@ -46,10 +46,10 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { descriptorKey, latestKey, resourceKey, type Descriptor, type LatestPointer } from './contract.js';
-import { datapackageReadable, versionOpenTo, type DatapackageReader } from './audience.js';
+import { descriptorKey, latestKey, resourceKey, type Descriptor, type LatestPointer } from '../datapackage-record/contract.js';
+import { datapackageReadable, versionOpenTo, type DatapackageReader } from '../datapackage-record/audience.js';
 import { withdrawalOf } from './withdraw.js';
-import { trustedAudienceOf } from './audience-record.js';
+import { trustedAudienceOf } from '../datapackage-record/audience-record.js';
 import { currentNodeId } from '../../utils/gaii.js';
 
 /** What a /v1/pub read of a key under `datapkg/` is, for one reader. */

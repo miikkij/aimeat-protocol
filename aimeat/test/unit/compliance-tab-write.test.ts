@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import { isConflict, rebaseEdits, writeDocItem } from '../../public/views/admin/compliance-tab.write.js';
 // @ts-expect-error a browser module under public/ with no declaration file
 import { answersOf, askedQuestions } from '../../public/views/admin/compliance-tab.gaps.js';
-import { openQuestions } from '../../src/services/compliance/register.js';
+import { openQuestions } from '../../src/services/compliance-record/register.js';
 import { COMPLIANCE_QUESTIONNAIRE_SEED as SET } from '../../src/data/compliance-questionnaire.js';
 
 const e = (id: string, title = id) => ({ id, title });

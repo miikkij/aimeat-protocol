@@ -27,7 +27,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
-import { sameOwnerReaderView, type SameOwnerReader } from '../owner/scope-read.js';
+import { sameOwnerReaderView, type SameOwnerReader } from '../owner-scope/scope-read.js';
 
 export const SITUATION_NOW_KEY = 'situation.now';
 
@@ -40,7 +40,7 @@ export async function situationIndexLine(storage: Storage, config: AimeatConfig,
         const row = await storage.getMemory(`${owner}@${config.nodeId}`, SITUATION_NOW_KEY);
         if (!row) return null;
         // An agent is told of the record exactly when aimeat_memory_read lets it read it, the rule the
-        // context index asks too (services/owner/scope-read.ts sameOwnerReaderView).
+        // context index asks too (services/owner-scope/scope-read.ts sameOwnerReaderView).
         if ((await sameOwnerReaderView(storage, [row], agentSession)).length === 0) return null;
         // The connecting AI's classification reader decides, as for any memory read: a picture the
         // person classified away from AI is not named to it. Only the record's presence is used.

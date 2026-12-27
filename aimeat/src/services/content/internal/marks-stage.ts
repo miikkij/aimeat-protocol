@@ -25,14 +25,14 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { UNCHANGED } from '../../record-cas.js';
-import { changeFacts, ownWriter } from '../facts-store.js';
+import { changeFacts, ownWriter } from '../../content-record/facts-store.js';
 import { hashText, markText, openMarks, resolveForHome } from './risk-core.js';
-import { entryFor } from './risk-entry.js';
-import { detectRiskRules } from '../risk-rules.js';
-import { getRiskMarks, homeOf } from '../risk-store.js';
-import { riskTextOf } from './risk-text.js';
-import type { ResolvedRisk, RiskMarks, RiskPoint } from '../risk-types.js';
-import type { ContentFacts, ContentSource, StageState } from '../types.js';
+import { entryFor } from '../../content-record/risk-entry.js';
+import { detectRiskRules } from '../../content-record/risk-rules.js';
+import { getRiskMarks, homeOf } from '../../content-record/risk-store.js';
+import { riskTextOf } from '../../content-risk/risk-text.js';
+import type { ResolvedRisk, RiskMarks, RiskPoint } from '../../content-risk/risk-types.js';
+import type { ContentFacts, ContentSource, StageState } from '../../content-record/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

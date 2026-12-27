@@ -32,7 +32,7 @@
  *   v1.0.0 — 2026-12-24 — Initial: one reader for every table file, 50 MB and 50 000 rows by default.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { FieldType } from '../datapackage/contract.js';
+import type { FieldType } from '../datapackage-record/contract.js';
 
 export interface TableFileLimits {
     /** The largest file, in bytes. */
@@ -68,7 +68,7 @@ export interface TableAsk {
     header?: 'first' | 'auto';
     /** JSON: the dotted path to the list of rows. Absent: the longest list of objects near the top. */
     rowsAt?: string;
-    /** The rows to keep, as a data package's row search has it (datapackage/odata.ts): `year eq 2026 and city eq 'Turku'`. */
+    /** The rows to keep, as a data package's row search has it (datapackage-record/odata.ts): `year eq 2026 and city eq 'Turku'`. */
     filter?: string;
     /** The columns to keep, by name. */
     columns?: string[];

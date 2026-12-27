@@ -43,7 +43,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
-import { NS_INSTALL_SETS } from '../set-trust.js';
+import { NS_INSTALL_SETS } from '../../install-set/set-trust.js';
 
 /** How long a run's claim holds before a later run may take it over. */
 export const RUN_CLAIM_MS = 30 * 60_000;

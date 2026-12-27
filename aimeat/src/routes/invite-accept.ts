@@ -131,8 +131,8 @@ import { hashInviteToken, resolveInvitationReturnTarget } from '../services/invi
 import { inviterStanding, sentByEmail, standingRefusal } from '../services/invitation/standing.js';
 import { tellInvitationSender } from '../services/invitation/sender-notice.js';
 import { InvitationUse, isAbandonedClaim, isLiveClaim } from '../services/invitation/use.js';
-import { blockedSentence, fullSentence, joinByInvitation } from '../services/invitation/join.js';
-import { memberLimitReached } from '../services/organism/member-limit.js';
+import { blockedSentence, fullSentence, joinByInvitation } from '../services/organism/join-by-invitation.js';
+import { memberLimitReached } from '../services/organism-seat/member-limit.js';
 import { appInviteMeta, type AppInviteMeta } from '../services/app/invite-link.js';
 import { appInviterStanding, findInvite, applyAppInvitesForVerifiedEmail } from '../services/app/member-invites.js';
 import { startRegistrationEmailVerification } from '../services/email/verification-start.js';
@@ -142,7 +142,7 @@ import { logger } from '../utils/logger.js';
 import { promotePendingLead } from '../services/team/leads.js';
 import { settleEndDayOnJoin } from '../services/team/end-day.js';
 import { sendInvitationCode, checkInvitationCode } from '../services/invitation/code.js';
-import { homeOfMemberAccount } from '../services/federation/member-account/lookup.js';
+import { homeOfMemberAccount } from '../services/member-account/lookup.js';
 import { markExternal, isExternalAccount } from '../services/account/external.js';
 import { googleSignInOffered } from '../services/sign-in/oidc-providers.js';
 import { readInvitedName, remoteNameRefusal } from '../utils/login-identifier.js';
@@ -329,7 +329,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
   }
 
   /**
-   * The refusal when the organism has no place for this person (services/organism/member-limit.ts), or
+   * The refusal when the organism has no place for this person (services/organism-seat/member-limit.ts), or
    * null. A present member takes no new place. Asked before an account is made or a code is mailed; the
    * join asks it again under the lock.
    */
@@ -450,7 +450,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         return; // do NOT consume the invite
       }
       // Asked before anything is written (security review portion 37, F-eb0ff0ad33); the join asks it
-      // again under the lock the block takes (services/organism/seat-member.ts).
+      // again under the lock the block takes (services/organism-seat/seat-member.ts).
       if (await blockedFrom(organism, ownerName)) { res.status(403).json(error(config.nodeId, 'BANNED', blockedSentence(organism!.name))); return; }
       const full = await fullRefusal(organism, ownerName);
       if (full) { res.status(full.status).json(error(config.nodeId, full.code, full.message)); return; }
@@ -667,7 +667,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     }
 
     // Join the organism: the role on the membership and on the organism's lists, the workspaces and the
-    // person's open join request, as the named accept does (services/invitation/join.ts).
+    // person's open join request, as the named accept does (services/organism/join-by-invitation.ts).
     const join = await joinByInvitation(storage, config, {
       organism, member: ownerName, role: inv.orgRole, invitedBy: inv.invitedBy, workspaces: inv.workspaces,
       by: { owner: ownerName, principal: `${ownerName}@${config.nodeId}` },

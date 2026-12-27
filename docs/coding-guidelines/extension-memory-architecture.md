@@ -110,7 +110,7 @@ ctx.person.status()                          → { allowed, allow_url, areas }; 
   (`alice@node-id`), always `private`. The host writes everything before `<key>`, so a script cannot name
   a key outside its space. A stored name `alice/weather` is written `alice~weather`. `<part>` follows the
   installing account, so another installer of the same name has another space and never reads this one
-  (`src/services/extension/person-space-key.ts`).
+  (`src/services/extension-record/person-space-key.ts`).
 - **Nothing before the permission.** Every call but `status()` throws `PERSON_PERMISSION: ...` with the
   address where the person allows it, until the person, signed in themselves, has done so. An app, an
   agent or the extension cannot. The person may allow a part of what is asked. The permission is bound to
@@ -307,7 +307,7 @@ Six rules, and each one closes a way the value could leak back:
   first use to a host the manifest declares for that secret in `uses_secrets: [{ name, hosts, why }]`
   binds whoever calls (the owner's app, their chat agent, a schedule) when the code's writer is
   trusted: the owner, an app grant of theirs, an agent holding `secrets:manage`, or a record from
-  before writers were recorded (`src/services/extension/secret-uses.ts`). Otherwise only a principal
+  before writers were recorded (`src/services/extension-record/secret-uses.ts`). Otherwise only a principal
   that may create the secret makes that use: the owner in person or a `secrets:manage` holder; in
   an unattended run, the principal that wrote the extension's code (ruling 6, 2026-10-20).
   living-hooks counts as the caller's own here: a host on the operator's node-wide allowlist binds
@@ -340,7 +340,7 @@ Six rules, and each one closes a way the value could leak back:
 inside a document, a config or a workflow and the vault can see none of those. It is the only answer
 this node has to "what breaks if I delete this".
 
-Full reference: `src/services/owner/secrets.ts` (the one implementation), `src/routes/secrets.ts`
+Full reference: `src/services/secret/vault.ts` (the one implementation), `src/routes/secrets.ts`
 (the routes: list, set, change, delete, and the four approval routes), `src/services/extension/internal/ctx.ts` (the resolution point).
 
 ---

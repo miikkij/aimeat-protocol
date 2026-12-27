@@ -24,10 +24,10 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
-import { resolveAppTarget } from './dev-grant.js';
-import { archiveAppAuditBefore, setOwnerAuditKeep } from './audit.js';
-import { listArchives, effectiveKeep, KEEP_MAX } from './audit-archive.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
+import { resolveAppTarget } from '../app-rights/dev-grant.js';
+import { archiveAppAuditBefore, setOwnerAuditKeep } from '../app-audit/audit.js';
+import { listArchives, effectiveKeep, KEEP_MAX } from '../app-audit/audit-archive.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome } from '../app-record/op-outcome.js';
 
 /** The caller's own account and its bucket: the same resolution as routes/apps.ts canonicalOwner. */
 async function ownAccount(storage: Storage, config: AimeatConfig, caller: AppOpCaller): Promise<{ owner: string; ownerGhii: string }> {

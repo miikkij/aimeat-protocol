@@ -78,7 +78,7 @@ export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
 
 /**
  * The tools beside those that reach the person's own account at the AIMEAT their home computer joined
- * (services/home-link/account-rights.ts): their notes and their own messages. A member account has
+ * (services/home-link-record/account-rights.ts): their notes and their own messages. A member account has
  * neither of its person's, so these are forwarded nowhere else.
  */
 export const HOME_ACCOUNT_TOOLS: ReadonlySet<string> = new Set([
@@ -107,7 +107,7 @@ export const HOME_NODE_FIELD: ToolInputField = {
   description: 'On a home computer whose person connected their account here to their account at an AIMEAT on the internet: that AIMEAT\'s node id, to use the person\'s own notes or messages there. Leave it out for this server.',
 };
 
-/** May a call of this tool be sent to another node at all? Where to is decided by services/federation/member-act/forward.ts. */
+/** May a call of this tool be sent to another node at all? Where to is decided by services/federation-acts/forward.ts. */
 export function isForwardedTool(name: string): boolean {
   return MEMBER_NODE_TOOLS.has(name) || HOME_ACCOUNT_TOOLS.has(name);
 }

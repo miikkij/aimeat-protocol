@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who may OPEN an owner's welcome page (the portfolio) and a company's front page (plan
- *   doc-mvcn6c7e4e5q, V3.10). Three of the values an app's `open_to` takes (services/app/access.ts; an
+ *   doc-mvcn6c7e4e5q, V3.10). Three of the values an app's `open_to` takes (services/app-access/access.ts; an
  *   app's 'owner' is refused here), and the same decision behind them (services/audience.ts):
  *
  *     anyone          the default, stored as no value: the address opens the page, as before.
@@ -30,7 +30,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { ContentAccess } from '../../config/visibility.js';
-import { parseAppAccessInput, appAccessOf, appAudience, type AppAccess } from '../app/access.js';
+import { parseAppAccessInput, appAudience } from '../app-access/access.js';
+import { appAccessOf, type AppAccess } from '../app-record/access-facts.js';
 import { audienceAllows, type AudienceAuth } from '../audience.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import type { PageRef } from '../app/access-token.js';

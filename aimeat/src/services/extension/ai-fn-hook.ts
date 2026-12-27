@@ -15,7 +15,7 @@
  *   v1.0.1 — 2026-12-22 — `account`: the watch on the installer's account (security review portion 31).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
-import type { ExtensionCtx } from './ctx-contract.js';
+import type { ExtensionCtx } from '../extension-record/ctx-contract.js';
 import type { AccountWatch } from '../ai/account-watch.js';
 
 export type ExtensionFnCall = NonNullable<NonNullable<ExtensionCtx['ai']>['fn']>;

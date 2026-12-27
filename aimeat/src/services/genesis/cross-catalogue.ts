@@ -76,7 +76,7 @@ export async function crossCatalogueEntries(deps: CrossCatalogueDeps, filters: C
 
   if (wants('local')) {
     // A public federable CSM only: this list answers anyone, and a private, members or organism CSM
-    // answers as a missing one to a caller it refuses (csm-service.ts ruling 2). The actions are the
+    // answers as a missing one to a caller it refuses (csm/csm-service.ts ruling 2). The actions are the
     // ones the push sends a genesis peer, so a peer that pulls this list finds them here too.
     const own = await federableCatalogue(storage);
     for (const csm of own.csms) {

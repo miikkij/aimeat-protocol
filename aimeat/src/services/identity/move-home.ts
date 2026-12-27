@@ -40,31 +40,32 @@
  *   2026-12-24 — A home computer holds no member account, so it gets no log of a moved person.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
-import { isHomePeer } from '../federation/tiers.js';
+import { isHomePeer } from '../federation-record/tiers.js';
 import { sign, verify } from '../../auth/keypair.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { revokeOwnerCredentials } from '../owner/lifecycle.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
-import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../member-account/lookup.js';
 import { noticeDepsOf, sendMembershipNotice } from '../federation/member-act/memberships.js';
-import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from './internal/person-log.js';
-import { appendSignedEntry, homeLogOf, personOfId, storedHomeLog } from './person-store.js';
+import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from '../identity-record/person-log.js';
+import { appendSignedEntry, homeLogOf, personOfId, storedHomeLog } from '../identity-record/person-store.js';
 import {
   daysFrom, dropMoveIn, dropMoveOut, getMoveOut, isServerLeave, listMoveIns, listMoveOuts, putMoveOut, KEPT_BACK_MAX, MOVE_FORWARD_DAYS, MOVE_PURGE_DAYS, MOVE_REQUEST_DAYS,
   type KeptBack, type MoveDeps, type MoveOut, type NotMoved, type PeerTold,
-} from './move-store.js';
-import { sendMove, type MoveMessage } from './move-wire.js';
+} from '../identity-record/move-store.js';
+import { sendMove, type MoveMessage } from '../identity-record/move-wire.js';
 import { filesPage, purgeMovedFiles } from './internal/move-files.js';
 import { resumeCopies } from './internal/move-copy.js';
-import { leftAtHome, type LeftAtHome } from './internal/move-left.js';
+import { leftAtHome } from '../identity-record/move-left.js';
+import { type LeftAtHome } from '../identity-record/left-at-home.js';
 import { recordStays } from './internal/moved-record.js';
 import { isMadeByPerson, removeMade } from './internal/moved-made.js';
 import { filesSharedPlacesUse } from '../workspace/operations/place-files.js';
 import { UNCHANGED } from '../record-cas.js';
 
-export type { MoveDeps } from './move-store.js';
+export type { MoveDeps } from '../identity-record/move-store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });

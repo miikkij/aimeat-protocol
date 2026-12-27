@@ -16,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { SourceTable } from '../../src/services/dataproduct/internal/combine.js';
-import { asDefinition, DATAPRODUCT_SPEC, dataProductKey, type SourceSpec } from '../../src/services/dataproduct/definition.js';
+import { asDefinition, DATAPRODUCT_SPEC, dataProductKey, type SourceSpec } from '../../src/services/dataproduct-record/definition.js';
 import { presenceOf, settleSource, settleTables, usesColumn } from '../../src/services/dataproduct/internal/shape.js';
 import { affectedBy, type Consumer } from '../../src/services/dataproduct/data-links.js';
 import { runDataproductOnChange } from '../../src/services/dataproduct/scheduled-job.js';

@@ -18,8 +18,8 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 // The new home does not answer: no move message reaches it.
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: async () => ({ ok: false, status: 502, code: 'NODE_UNREACHABLE', message: 'no answer' }) };
 });
 
@@ -35,9 +35,9 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { authRouter } from '../../src/routes/auth.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { homeLogOf } from '../../src/services/identity/person-store.js';
+import { homeLogOf } from '../../src/services/identity-record/person-store.js';
 import { confirmMoveOut, moveRound, receiveMoveRequest } from '../../src/services/identity/move-home.js';
-import { getMoveOut } from '../../src/services/identity/move-store.js';
+import { getMoveOut } from '../../src/services/identity-record/move-store.js';
 
 const H = 'aimeat-prv-old3';
 const N = 'aimeat-prv-new3';

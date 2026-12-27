@@ -23,7 +23,7 @@
  *     is unchanged (security review, item 49.4).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  */
-import { CLASSES, NEVER_AUTOMATIC, SEVERITIES, SEVERITY_RANK, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding } from './types.js';
+import { CLASSES, NEVER_AUTOMATIC, SEVERITIES, SEVERITY_RANK, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding } from '../usage-watch-record/types.js';
 
 export const DEFAULT_STEP_POLICY: readonly StepPolicyItem[] = [
   { step: 'mark', when: { class: ['attack', 'malicious', 'suspicious'], severity_gte: 'medium' }, hours: 0 },

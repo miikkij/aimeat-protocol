@@ -32,7 +32,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowRun } from '../../../models/workflow-schemas.js';
 import type { WorkflowRunTreeCost, WorkflowTreeLedger } from '../../../models/workflow-subflow.js';
-import { hasRunTable } from '../run-store.js';
+import { hasRunTable } from '../../workflow-authority/run-store.js';
 import { admitAiStep, ownCapUsd, spendsAi } from '../run-cost.js';
 
 /** The root run of a tree: where its ledger is. */

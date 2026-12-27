@@ -112,11 +112,11 @@ const SIGNATURE_STRATEGIES = [
     // runs (credential-strategies-node.ts memberAct, membershipNotice; services/federation/member-act/).
     'member-act', 'membership-notice',
     // A home asking for the receipt of a call it forwarded: receiptQueryRefusal verifies it the same way
-    // (credential-strategies-node.ts memberActReceipt; services/federation/member-act/act.ts).
+    // (credential-strategies-node.ts memberActReceipt; services/federation-acts/act.ts).
     'member-act-receipt',
     // A person's home move between two nodes: personMoveRefusal verifies every move message with
     // checkNodeRequest against the pinned key of the active peer that sent it, before the handler runs
-    // (credential-strategies-node.ts personMove; services/identity/move-wire.ts).
+    // (credential-strategies-node.ts personMove; services/identity-record/move-wire.ts).
     'person-move',
     // Two networks' hubs about an agreement, and a member of a handed-over network joining: agreementMessageRefusal
     // verifies with checkNodeRequest against the proposing hub's node card or the partner key the agreement
@@ -125,7 +125,7 @@ const SIGNATURE_STRATEGIES = [
     'network-agreement', 'network-handover',
     // A hub handing a member an envelope from another member: relayRequestRefusal verifies with checkNodeRequest
     // against the hub key the member pinned when it joined, before the handler; the envelope is then signed
-    // by its sender and checked by itself (credential-strategies-node.ts networkRelay; services/federation/network/relay-receive.ts).
+    // by its sender and checked by itself (credential-strategies-node.ts networkRelay; services/federation-intake/relay-receive.ts).
     'network-relay',
     // A member of a shared network asking for an attachment's download: memberGrantRefusal verifies the hub-signed
     // credential with the pinned hub key and the request with checkNodeRequest against the key it names, before

@@ -19,7 +19,7 @@ import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { publicEventsRouter } from '../../src/routes/public-events.js';
-import { erasePublicActivityOf, readPublicActivity, recordPublicActivity } from '../../src/services/public-activity.js';
+import { erasePublicActivityOf, readPublicActivity, recordPublicActivity } from '../../src/services/activity/public-activity.js';
 import { announceAppBecamePublic } from '../../src/services/app/announce.js';
 import { publicViewerPath } from '../../src/services/workspace/share.js';
 import { clearCache } from '../../src/services/cache.js';

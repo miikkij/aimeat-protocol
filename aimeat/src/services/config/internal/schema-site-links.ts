@@ -37,7 +37,7 @@
  *   v1.0.0 — 2026-10-06 — Moved from config-schema.ts, unchanged.
  */
 import type { SiteLinksConfig } from '../../../config/types-site-links.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { isEmptyOrHttpUrl, isContactList, oneOf } from '../schema-validators.js';
 import { isEurPerUsd } from '../../../utils/eur-per-usd.js';
 

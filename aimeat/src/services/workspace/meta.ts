@@ -15,6 +15,7 @@
  *   additive space union) and writeWorkspaceMetaRecord (the one meta write); the workspace's rule for
  *   its members' changes: MemberChangeRule / normalizeMemberChangeRule / readMemberChangeRule
  * @version-history
+ *   2026-12-27 — MAX_INDEX_ON, readWorkspaceManifest moved to place/meta-read.ts (folder boundaries).
  *   v1.0.0 — 2026-06-09 — Initial: in-place name + readme update.
  *   v1.1.0 — 2026-06-09 — Manifest + schemas: one update path for structure (spaces/gate/settings).
  *   v1.2.0 — 2026-06-09 — Additive `addObjectTypes`: the server UNIONS new spaces into the manifest
@@ -126,8 +127,8 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import {
-  isRowBackedSpace, findWorkspaceRegistration, pickWorkspaceMetaCopy, readWorkspaceMetaRecord, workspaceRegistrations,
-  type WorkspaceManifest, type WorkspaceRegistryEntry,
+  isRowBackedSpace, findWorkspaceRegistration, pickWorkspaceMetaCopy, readWorkspaceMetaRecord,
+  workspaceRegistrations, type WorkspaceRegistryEntry, MAX_INDEX_ON,
 } from '../place/meta-read.js';
 import { fenceChangeRefusal, type FenceCaller } from '../place/fenced-space.js';
 import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../place/agent-policy-set.js';
@@ -214,33 +215,8 @@ export async function readWorkflowAgentModelRule(
  *  a workspace via Sources or embedded document images, never as a backed space. */
 export const SUPPORTED_BACKINGS = new Set(['memory', 'tasks', 'rows']);
 
-/** How many fields a row space may promote to indexed columns. Three is the whole budget. */
-export const MAX_INDEX_ON = 3;
-
 // isMemoryBackedSpace, isRowBackedSpace and WorkspaceManifest live in ../place/meta-read.ts, with
 // the readers that share them.
-
-/**
- * Read a workspace's manifest from the member who created it.
- *
- * The prefix read rather than a single-owner get is the point: the registry is per creator, so a
- * member who did not create the workspace must still be able to resolve its spaces. Every surface
- * that resolves a space shares this, because two copies is two chances for one door to see a space
- * the other does not.
- *
- * WHICH COPY. A memory key is unique per owner, not per node, so the manifest can be stored under
- * more than one identity. This took the first row the store returned, and a row space takes its
- * writeRole and its app allowlist from here, so the copy that sorted first decided who may write
- * the space; on Postgres, rows that share a key come back in no defined order. pickWorkspaceMetaCopy
- * says which copy counts. `nodeId` is this node's, so a copy under another node's identity counts
- * for nothing.
- */
-export async function readWorkspaceManifest(
-  storage: Storage, organismId: string, wsId: string, nodeId: string,
-): Promise<WorkspaceManifest | null> {
-  const rec = await readWorkspaceMetaRecord(storage, organismId, wsId, 'meta.manifest', nodeId);
-  return rec ? (rec.value as WorkspaceManifest) : null;
-}
 
 /**
  * The JSON Schemas locked on a workspace's record spaces, keyed by NAMESPACE.

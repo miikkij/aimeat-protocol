@@ -53,7 +53,7 @@ import { deleteComponent } from '../../component/registrar.js';
 import { emitChange } from '../../event-bus.js';
 import { forgetApproval } from './package-approvals.js';
 import { dependentsOf } from './package-dependencies.js';
-import { refuseOtherAccountsInstance } from './instance-known-to.js';
+import { refuseOtherAccountsInstance } from '../../managed-install/instance-known-to.js';
 
 /** Who removes the package. Without `roles` and `scopes` the caller counts as holding no permission. */
 export interface PackageRemover {

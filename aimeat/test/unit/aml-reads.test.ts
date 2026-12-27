@@ -18,11 +18,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { VoucherRecord } from '../../src/models/finance-schemas.js';
-import { amlDocRefusal } from '../../src/services/aml/gate.js';
+import { amlDocRefusal } from '../../src/services/aml-record/gate.js';
 import { gatherAmlFacts, readCashVouchers } from '../../src/services/aml/internal/findings.js';
 import { buildAmlSection } from '../../src/services/aml/report.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
-import type { ComplianceDocs } from '../../src/services/compliance/docs-schemas.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
+import type { ComplianceDocs } from '../../src/services/compliance-record/docs-schemas.js';
 import { kycFixture, NODE, type KycFixture } from '../helpers/kyc-fixture.js';
 
 type AmlItem = ComplianceDocs['aml']['items'][number];

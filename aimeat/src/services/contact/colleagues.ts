@@ -24,7 +24,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { GHIIRecord } from '../../storage/types/identity.js';
 import { ANONYMOUS_ACCOUNT } from '../../auth/anonymous-principal.js';
-import { identityKind } from '../local-identity.js';
+import { identityKind } from '../account-name/local-identity.js';
 import { localAccountOf } from '../../utils/gaii.js';
 
 /** Is the setting on? One place reads it, so every caller agrees. */

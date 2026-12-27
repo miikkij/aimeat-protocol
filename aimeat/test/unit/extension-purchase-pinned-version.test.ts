@@ -22,7 +22,7 @@ import { registerPaymentHandler } from '../../src/commerce/payment-handlers.js';
 import { testMoneyPaymentHandler } from '../../src/commerce/test-money-handler.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { buyForExtension } from '../../src/services/extension/internal/purchase.js';
-import { ensureInterfaceVersion } from '../../src/services/app/tool-interfaces.js';
+import { ensureInterfaceVersion } from '../../src/services/app-record/tool-interfaces.js';
 import { changeEntitlement, createEntitlement, readContractForCall } from '../../src/services/metered/entitlements.js';
 
 registerPaymentHandler(testMoneyPaymentHandler());

@@ -7,7 +7,7 @@
  *   A schedule keeps acting after the call that made it, with nobody at the screen. It acts as its
  *   maker: the owner, an agent, an ecosystem app, or an app (by the grant it was made under). The
  *   owner can narrow an agent, delete it, or revoke an app at any time after, so the maker is looked
- *   up at the fire, the same way a workflow's trigger asks its saver (workflow/trigger-authority.ts
+ *   up at the fire, the same way a workflow's trigger asks its saver (workflow-authority/trigger-authority.ts
  *   saverAuthority, which this reuses), and a maker that is gone does not fire.
  *
  *   Until 2026-10-05 an app's schedule was stored with the owner's identity as its maker and fired
@@ -33,7 +33,7 @@ import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import type { WorkflowSaver } from '../../models/workflow-schemas.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
-import { saverAuthority } from '../workflow/trigger-authority.js';
+import { saverAuthority } from '../workflow-authority/trigger-authority.js';
 import { aiCallerOfPrincipal, OWNER_CALLER, type AiCallerContext } from '../ai/caller-context.js';
 
 export type ScheduleActor =

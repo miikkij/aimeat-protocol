@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { lowerTo } from '../../src/services/exposure/internal/exposure-classification.js';
 import { capAllows, type AudienceLevel } from '../../src/services/classification/audience-levels.js';
-import { KINDS } from '../../src/services/exposure/exposure-types.js';
+import { KINDS } from '../../src/services/classification/exposure-types.js';
 
 const PERSONAL = 'alice@node';
 const ORG = 'organism:org-1';

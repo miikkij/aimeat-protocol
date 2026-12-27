@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The one place an owner's live grant for an app is written: refresh the existing row,
  *   else create it. The silent bridge and the authorization_code exchange (routes/app-grants.ts) and
- *   the install set's grants (services/install/set-grants.ts) all write through here, so none of them
+ *   the install set's grants (services/install-set/set-grants.ts) all write through here, so none of them
  *   can stack a second live grant for the same (owner, app).
  *
  *   PURE EXTRACTION from routes/app-grants.ts on 2026-10-04 (it was the closure upsertGrant), moved
@@ -31,7 +31,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Storage, AppGrantRecord } from '../../storage/interface.js';
 import { changeAppGrant, type AppGrantDecision } from '../scope/list-swap.js';
-import { afterApproval, withAppPurge } from './grant-scopes.js';
+import { afterApproval, withAppPurge } from '../app-record/grant-scopes.js';
 
 /** SHA-256 hex (refresh-token storage). */
 export function hashGrantToken(token: string): string {
@@ -72,10 +72,10 @@ export interface SavedGrant { grantId: string; rawRefresh: string; scopes: strin
  * Scopes are replaced by what was just approved, never unioned: the consent screen's Advanced
  * subset must be able to take access away, not only add it. The one exception is a word the OWNER
  * added by hand: it stays unless the consent screen listed it (`spec.shown`) and the owner left it
- * unticked (services/app/grant-scopes.ts afterApproval). The answer carries the scopes written.
+ * unticked (services/app-record/grant-scopes.ts afterApproval). The answer carries the scopes written.
  */
 export function grantWrite(spec: GrantSpec, existing: AppGrantRecord | null): Exclude<AppGrantDecision<SavedGrant>, { stop: SavedGrant }> {
-  // An app's delete reaches workspace records for good as it always did (services/app/grant-scopes.ts).
+  // An app's delete reaches workspace records for good as it always did (services/app-record/grant-scopes.ts).
   const approved = withAppPurge(spec.scopes);
   const rawRefresh = newRefreshToken(spec.draft === true);
   const now = new Date().toISOString();

@@ -9,7 +9,7 @@
  *   review passed to whichever account held a record at that key next (security review 2026-12-13,
  *   F-cb6e888508). A review now names the namespace of the copy it was made on. For a review stored
  *   before, the evidence is the package as it stands at the upgrade: the first live copy of its key
- *   (the first-copy rule of services/knowledge/package-copy.ts), which is the account the reads admitted
+ *   (the first-copy rule of services/knowledge-record/package-copy.ts), which is the account the reads admitted
  *   until now. A review whose package is gone stays unbound, and only the operator reads it.
  *
  *   ONCE. The binding runs only in the start that adds the column. Run again, it would bind an unbound

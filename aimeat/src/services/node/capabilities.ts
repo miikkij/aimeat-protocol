@@ -37,7 +37,7 @@
  * @usage
  *   import { searchNodeCapabilities } from './capabilities.js';
  * @version-history
- *   v1.2.0 — 2026-12-23 — The search is discovery/purpose-match.ts, the match every other source uses;
+ *   v1.2.0 — 2026-12-23 — The search is text-match/purpose-match.ts, the match every other source uses;
  *     the newest answer is kept, because one search over every scope asks for it three times.
  *   v1.1.0 — 2026-11-14 — Route capabilities: the catalogue lists the REST routes beside the tools,
  *     and a tool outranks a route at the same search score.
@@ -46,7 +46,7 @@
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../../tool-catalog/definitions.js';
 import { CONNECT_CLI_TOOLS } from '../../tool-dispatch/index.js';
 import type { ToolInputField } from '../../tool-catalog/definitions/types.js';
-import { pickByPurpose, prepareText, type PreparedText, type PurposeText } from '../discovery/purpose-match.js';
+import { pickByPurpose, prepareText, type PreparedText, type PurposeText } from '../text-match/purpose-match.js';
 import { listRouteCapabilities, findRouteCapability, type RouteCapability } from '../invoke/route-capabilities.js';
 
 /** One capability, as a caller sees it: enough to decide, and enough to call. */
@@ -154,7 +154,7 @@ export function asRouteCapability(cap: NodeCapability): RouteCapability | undefi
 /**
  * The capabilities matching a free-text query, best first.
  *
- * The match is the directory's own (discovery/purpose-match.ts), over words built once. An id match
+ * The match is the directory's own (text-match/purpose-match.ts), over words built once. An id match
  * outranks a description match, because somebody typing `memory write` means the tool and not every
  * sentence mentioning it. At the same score a tool comes before a route: the tool was written for an
  * agent, the route for whoever calls it.

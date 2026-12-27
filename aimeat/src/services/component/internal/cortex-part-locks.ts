@@ -17,7 +17,7 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import type { AccountsNow } from '../../account/late-write.js';
-import { isOwnersLock, schemaOfPart } from '../../packages/compose/package-component-collisions.js';
+import { isOwnersLock, schemaOfPart } from '../../component-memory/package-component-collisions.js';
 import type { LockRoom } from '../../place/lock-room.js';
 import { accountLockMax } from '../../schema-lock/limit.js';
 import { lockPlace, storeLocks } from '../../schema-lock/place.js';

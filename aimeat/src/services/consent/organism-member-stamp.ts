@@ -29,7 +29,7 @@ import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { packageNamespaces } from '../knowledge/package-copy.js';
+import { packageNamespaces } from '../knowledge-record/package-copy.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { GIVEN_AS_MEMBER_KEY, organismOfRecipient } from './internal/organism-member.js';
 

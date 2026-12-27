@@ -38,8 +38,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppListAudience, AppListOptions, AppSummaryRecord } from '../../storage/types/apps.js';
 import { manifestHasTag } from '../../storage/types/apps.js';
-import { listAppsBuiltFor } from './dev-grant.js';
-import { appToll } from './pacing.js';
+import { listAppsBuiltFor } from '../app-rights/dev-grant.js';
+import { appToll } from '../app-record/pacing.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { barredAgentFor } from '../place/agent-access.js';
 

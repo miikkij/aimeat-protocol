@@ -18,7 +18,7 @@
  *     shows it as a limit, and refuses a fraction.
  */
 import type { DocsignConfig } from '../../../config/docsign.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 const isHttps = (v: unknown) => typeof v === 'string' && /^https:\/\/[^\s]+$/i.test(v);
 

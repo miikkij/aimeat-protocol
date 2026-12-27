@@ -58,15 +58,15 @@ import { accountGoneError, watchAccount, type AccountWatch } from './account-wat
 import { nodeKeyStanding } from './allowance.js';
 import type { AiCallOutcome, AiCallSettlement } from './internal/call-outcome.js';
 import { budgetStandingWith } from './budget-hold.js';
-import { settledCost, type CallPrice, type CallUse } from './catalog/price.js';
+import { settledCost, type CallPrice, type CallUse } from '../ai-catalog/price.js';
 import { planFor, type AiCallPlan } from './internal/call-plan.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { emptyAttemptsCostOf } from './internal/failed-attempts.js';
 import type { FailureClass } from './internal/health.js';
 import { holdCallSpend, tooCostlyMessage } from './node-key-hold.js';
 import type { AiCandidate } from './internal/route-plan.js';
 import { neverReached, runRoute, type AiRoute } from './internal/route-run.js';
-import { agentCapStanding } from '../agent/ai-keys.js';
+import { agentCapStanding } from './agent-keys.js';
 import { hasSpendMoved, markSpend, MAX_SPEND_READS } from './spend-mark.js';
 import { getTodayUsage } from './usage-record.js';
 import { countForGoneAccount, recordFailedAttempts, settleAiCall, type FailedAttempt } from './settlement.js';

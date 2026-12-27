@@ -30,13 +30,13 @@
  */
 import type { StoreDeps } from './store.js';
 import { invalidateDatasetFacts } from './catalogue-facts.js';
-import { deleteSaleTerms } from './sale-terms-record.js';
-import { audienceRecordKey, forgetRecordedVersion, recordPackageWithdrawal, trustedPackageOf } from './audience-record.js';
-import { recordVersionLabelSource } from './source-labels.js';
-import { bare, emitPackageChange, latestKey, packageKeyRoot } from './contract.js';
+import { deleteSaleTerms } from '../datapackage-record/sale-terms-record.js';
+import { audienceRecordKey, forgetRecordedVersion, recordPackageWithdrawal, trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { recordVersionLabelSource } from '../datapackage-record/source-labels.js';
+import { bare, emitPackageChange, latestKey, packageKeyRoot } from '../datapackage-record/contract.js';
 import { catalogueKeyRoot, readPointer, setVersionAudience } from './version-audience.js';
 import { recordVersionReturn } from './internal/version-returns.js';
-import { forgetPackageVersions } from '../exchange/package-versions.js';
+import { forgetPackageVersions } from '../datapackage-record/package-versions.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';

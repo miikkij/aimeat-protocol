@@ -24,12 +24,12 @@
  *   - The design spec and the roadmap: the owner's own delete and republish of an app keeps both
  *     (secaudit2026oct26; test/e2e-app-design-spec.ts holds it). They are the author's documents, in
  *     the platform's namespaces, so they do not count against the owner's keys; an erased account's
- *     go with the account (services/app/record-keys.ts appRecordsOfAuthor).
+ *     go with the account (services/app-record/record-keys.ts appRecordsOfAuthor).
  *   - The app's audit log, `audit.apps.<filename>` and its yearly archives: the developer's ruling of
- *     2026-10-01 keeps audit information unless the owner sets a limit (services/app/audit-archive.ts),
+ *     2026-10-01 keeps audit information unless the owner sets a limit (services/app-audit/audit-archive.ts),
  *     and an app that sold something or handled personal data still answers for what it did.
  *   - Purchases (app_purchases), paid contracts (metered entitlements), the tool interface versions
- *     those contracts pin (services/app/tool-interfaces.ts), a delisted market offering, and a
+ *     those contracts pin (services/app-record/tool-interfaces.ts), a delisted market offering, and a
  *     beneficiary's share agreement: receipts and bookkeeping for sales already made.
  *   - Usage calls and their roll-ups: the metering ledger. Visits fold after thirteen months by the
  *     retention job (core:usage-visit-retention).
@@ -64,7 +64,7 @@
  * @version-history
  *   2026-12-27 — removeAppDataMap: a removed package's app loses its data map by the same rule (Jouni, 2026-12-27).
  *   2026-12-25 — INVITE_PREFIX comes from member-invites.ts, which no longer closes an import cycle.
- *   2026-12-24 — The teams that use the app: their records go with it (services/team/tools-store.ts).
+ *   2026-12-24 — The teams that use the app: their records go with it (services/team-record/tools-store.ts).
  *   2026-12-23 — Step 'AI settings' reads the one list the transfer reads too (ai-settings-names.ts), and
  *     removes the app's own model list and its exceptions from the generation rules, which stayed for the
  *     next app of the same address (security review portion 38, coherence C2).
@@ -94,14 +94,14 @@
  *   v1.4.0 — 2026-12-01 — The app's own addresses (services/app-domains/): rows removed, certificates
  *     handed to the server task's removal list.
  *   v1.3.0 — 2026-12-01 — Two stores join: the products an app sells once and the purchases made of
- *     them (services/app/products.ts, commerce/product-sale.ts).
+ *     them (services/app-record/products.ts, commerce/product-sale.ts).
  *   v1.2.1 — 2026-11-28 — The picture step removes by the key prefix itself: the playtest that wrote
  *     the pictures is gone (Jouni, 2026-11-28), and the files it left are still the app's to lose.
  *   v1.2.0 — 2026-11-27 — A step for the pictures a scenario run keeps in the owner's files
  *     (services/app/scenario-pictures.ts).
  *   v1.1.4 — 2026-11-22 — Comment only: the checkpoint slug's source is appcat's workcopy.js; the old
  *     catalogue's copy is removed. The record key app-catalog.wc.<slug> is unchanged.
- *   v1.1.3 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.1.3 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.1.2 — 2026-11-19 — The grants and push devices steps remove by app id in storage
  *     (revokeAppGrantsForApp, deletePushSubscriptionsForApp) instead of reading every row on the node.
@@ -117,27 +117,27 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { inSavepoint } from '../record/tolerant-step.js';
 import { appSlug } from '../../utils/gaii.js';
-import { removeComplianceDocs } from '../compliance/docs.js';
+import { removeComplianceDocs } from '../compliance-record/docs.js';
 import { removeAppFromUseCases } from '../compliance/usecase-app-removal.js';
 import { holdAppLabels, holdForwardsTo } from '../subdomain/held-app-labels.js';
 import { removeAppPartiesOfApp } from '../app-parties/app-removal.js';
-import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../design-book/reasons.js';
+import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../design-book-record/reasons.js';
 import { appPlanKey } from './plan.js';
-import { appProductsKey } from './products.js';
+import { appProductsKey } from '../app-record/products.js';
 import { deleteProductPurchasesOfApp } from '../../commerce/product-sale.js';
-import { appKeySegment, equalAppId } from './record-keys.js';
+import { appKeySegment, equalAppId } from '../app-record/record-keys.js';
 import { APP_PLATFORM_RECORDS, legacyRowsOf } from './internal/platform-records.js';
 import { appConfigKey } from './config.js';
 import { appWorkspacesKey } from './workspaces.js';
 import { appIconKey } from './seo.js';
-import { appScopeAllowanceKey } from './scope-allowance-store.js';
+import { appScopeAllowanceKey } from '../app-record/scope-allowance-store.js';
 import { INVITE_PREFIX } from './member-invites.js';
 import { cancelAppInviteLinks } from './invite-link.js';
-import { agentFaceKey } from '../agent/face.js';
+import { agentFaceKey } from './agent-face.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../models/behaviour-schemas.js';
 import { appErrorsKey } from './error-reports.js';
-import { appDataMapKey } from '../data-map/data-map-types.js';
+import { appDataMapKey } from '../data-map-record/data-map-types.js';
 import { mosaicKey } from '../app-ui/keys.js';
 import { streamKey, monthKeyPrefix } from '../../models/signal-schemas.js';
 import { getStream, deleteStream } from '../signals/signal-service.js';
@@ -149,11 +149,11 @@ import { appTarget } from '../classification/containers.js';
 import { forgetAppInAiSettings } from './internal/ai-settings-names.js';
 import { reconcileOwnerOfferings } from '../exchange/projection.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
-import { appDataMapId, appDisplayName } from './app-ref.js';
-import { removeAppSpace } from '../app-space/remove.js';
+import { appDataMapId, appDisplayName } from '../app-record/app-ref.js';
+import { removeAppSpace } from '../app-space-record/remove.js';
 import { deleteAppFeedback } from './feedback.js';
-import { removeMscRoles } from './msc-roles/records.js';
-import { forgetAppUse } from '../team/tools-store.js';
+import { removeMscRoles } from '../app-record/msc-roles-records.js';
+import { forgetAppUse } from '../team-record/tools-store.js';
 
 /** The app a whole-app delete removed. */
 export interface AppSweepTarget {
@@ -261,7 +261,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
   // The plan, or the structure page would list a deleted app as one being built.
   // For good rather than through deleteAppPlan, which puts the record in the bin.
   { name: 'plan', run: async c => dropRefs(c.storage, await planRefs(c)) },
-  // The teams that use it (services/team/tools-store.ts), before what it sold once (services/app/products.ts) and the purchases made of it (commerce/product-sale.ts):
+  // The teams that use it (services/team-record/tools-store.ts), before what it sold once (services/app-record/products.ts) and the purchases made of it (commerce/product-sale.ts):
   // a purchase names no person, and with the app gone it opens nothing.
   { name: 'team use', run: async c => { if (c.stableId) await forgetAppUse(c.storage, c.stableId); } },
   { name: 'products', run: async c => dropRefs(c.storage, await refsOf(c.storage, null, appProductsKey(c.appId))) },
@@ -412,7 +412,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     name: 'AI settings', run: async c => forgetAppInAiSettings(c.storage, { ownerGhii: c.t.ownerGhii, filename: c.t.filename, appId: c.appId }),
   },
   {
-    // The app's own space, both sides, keys and files (services/app-space/remove.ts): deleted with the
+    // The app's own space, both sides, keys and files (services/app-space-record/remove.ts): deleted with the
     // app. Before the stable id, which names the space.
     name: 'app space', run: async c => {
       if (c.stableId) await removeAppSpace(c.storage, c.stableId);

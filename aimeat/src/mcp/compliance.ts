@@ -32,9 +32,9 @@
  *   2026-12-24 — Security review portion 52: the register and the question set are read with
  *     `record_version` from the read of the record itself, and a whole write takes it (VERSION_CONFLICT; services/compliance/usecase-write.ts,
  *     F-83690b617c). The node-wide report, the draft and a kept or read snapshot leave a line in the
- *     operator's trail, as the REST endpoints do (services/compliance/operator-reads.ts).
+ *     operator's trail, as the REST endpoints do (services/compliance-report/operator-reads.ts).
  *   2026-12-23 — aimeat_compliance_snapshot keeps the report's mailing list too: mail_list, mail_set,
- *     mail_remove and mail_test (services/compliance/report-mail.ts).
+ *     mail_remove and mail_test (services/compliance-report/report-mail.ts).
  *   2026-12-16 — aimeat_compliance_register_write part "usecases" takes item_id with set: one use case
  *     changed, added from the node's draft, or removed with { remove: true } (services/compliance/usecase-patch.ts).
  *   2026-12-07 — The register's dry run shows each use case's `apps` as the write stores them
@@ -43,7 +43,7 @@
  *     AI Act status alone (the report's `ai_act`, services/compliance/ai-act-status.ts).
  *   2026-12-05 — The approvals export's start takes organism_id: the whole node's export narrowed to one organism.
  *   2026-12-05 — aimeat_compliance_report with `approvals_export` starts, reads or cancels the whole
- *     node's approvals export (services/approvals-export/ops.ts).
+ *     node's approvals export (services/owner-export/approvals-export-ops.ts).
  *   2026-11-13 — The read's part "lia_draft" (whether an app needs a balancing test, with the draft),
  *     and the write's item_id with set on part "lias": this session asks the owner to approve the test
  *     (services/compliance/lia-ops.ts). The group takes the session's caller for that question.
@@ -71,14 +71,14 @@ import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, scopeIsCovered } from '.
 /** The word the owner's slice asks of an agent, the one GET /v1/compliance/report/mine asks. */
 const OWN_ACTIVITY_SCOPE = 'wallet:read';
 import { complianceDenial } from '../services/compliance/access.js';
-import { buildComplianceReport, MONTH_RE } from '../services/compliance/report.js';
-import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../services/compliance/operator-reads.js';
+import { buildComplianceReport, MONTH_RE } from '../services/compliance-report/report.js';
+import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../services/compliance-report/operator-reads.js';
 import {
   QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaireVersioned, readUseCasesVersioned,
   storedReportKind,
-} from '../services/compliance/register.js';
+} from '../services/compliance-record/register.js';
 import { storedReportsView } from '../services/compliance/stored-reports.js';
-import { removeReportMailRecipient, reportMailView, setReportMailRecipient, testReportMail } from '../services/compliance/report-mail.js';
+import { removeReportMailRecipient, reportMailView, setReportMailRecipient, testReportMail } from '../services/compliance-report/report-mail.js';
 import { UseCasePatchError, patchUseCase } from '../services/compliance/usecase-patch.js';
 import { replaceQuestionnaire, replaceUseCases } from '../services/compliance/usecase-write.js';
 import { actsForSomeone } from '../services/operator/principal.js';
@@ -91,7 +91,7 @@ import {
 import { readAllPlacesOp } from '../services/compliance/docs-places.js';
 import { liaApproveOp, liaDraftOp, liaLang } from '../services/compliance/lia-ops.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget } from '../services/approvals-export/ops.js';
+import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget } from '../services/owner-export/approvals-export-ops.js';
 
 /** The parts that are the operator's AI Act register; every other part is a scoped document. */
 const OPERATOR_PARTS = new Set(['draft', 'usecases', 'questionnaire']);
@@ -151,7 +151,7 @@ export function registerComplianceTools(
     },
     async ({ scope, since_days, month, section, approvals_export, from, to, max_rows, lang, organism_id }) => {
       // The whole node's approvals export: the operations REST calls, which ask the operator
-      // question and the compliance word themselves (services/approvals-export/ops.ts).
+      // question and the compliance word themselves (services/owner-export/approvals-export-ops.ts).
       if (approvals_export) {
         if (!caller) return toolError('NOT_AVAILABLE', 'This session cannot ask for the approvals export.');
         const node: ApprovalsTarget = { reach: 'node' };
@@ -328,7 +328,7 @@ export function registerComplianceTools(
       const denied = await gate('aimeat_compliance_snapshot', reads ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE);
       if (denied) return denied;
 
-      // The report by email: the functions the REST routes call (services/compliance/report-mail.ts).
+      // The report by email: the functions the REST routes call (services/compliance-report/report-mail.ts).
       if (action === 'mail_list') return text(await reportMailView({ storage, config }));
       if (action === 'mail_set' || action === 'mail_remove' || action === 'mail_test') {
         if (!email) return toolError('INVALID_INPUT', `Say which address: action="${action}" needs email.`);

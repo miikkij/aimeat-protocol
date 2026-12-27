@@ -19,18 +19,18 @@
  * @structure cortexLibAddress(path) · strangerMayLoadCortexLib(storage, method, path)
  * @usage if (await strangerMayLoadCortexLib(storage, req.method, req.path)) return next();
  * @version-history
- *   2026-12-25 — A comment: a name several accounts hold answers its first holder (component/address.ts).
- *   v1.1.0 — 2026-12-19 — A library the operator put on the node's shelf (services/cortex/library.ts)
+ *   2026-12-25 — A comment: a name several accounts hold answers its first holder (component-address/address.ts).
+ *   v1.1.0 — 2026-12-19 — A library the operator put on the node's shelf (services/cortex-record/library.ts)
  *     loads as the shipped ones do.
  *   v1.0.0 — 2026-12-14 — Initial: the node's own cortex libraries load without a sign-in on a
  *     signed-in-only node, on the apex and on an app or page origin.
  */
 import type { Storage } from '../../storage/interface.js';
-import { findCortex } from '../component/address.js';
-import { splitPinnedName } from '../component/versions.js';
+import { findCortex } from '../component-address/address.js';
+import { splitPinnedName } from '../component-address/versions.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { logger } from '../../utils/logger.js';
-import { isNodeShelfLibrary } from './library.js';
+import { isNodeShelfLibrary } from '../cortex-record/library.js';
 
 /**
  * GET /v1/cortex/:name/libs/:libFile and GET /v1/cortex/:owner/:name/libs/:libFile, as

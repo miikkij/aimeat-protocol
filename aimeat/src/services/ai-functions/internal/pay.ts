@@ -37,11 +37,11 @@ import { loadPolicyDecision } from '../../ai/policy-gate.js';
 import { isAllowed, parseModelRef, refOf } from '../../ai/policy.js';
 import { providersForOwner } from '../../ai/provider-store.js';
 import { prepareAiCall } from '../../ai/completion.js';
-import { AiCompletionError } from '../../ai/errors.js';
+import { AiCompletionError } from '../../ai-record/errors.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
-import { closedError, FunctionRunError } from '../run-error.js';
-import type { AiFunctionDefinition } from '../definition.js';
-import { ownerRunsBody, type Payer } from './contract.js';
+import { closedError, FunctionRunError } from '../../ai-functions-record/run-error.js';
+import type { AiFunctionDefinition } from '../../ai-functions-record/definition.js';
+import { ownerRunsBody, type Payer } from '../../ai-functions-record/contract.js';
 
 /** Whose AI a prompt runs on, and what the trace may keep of it. */
 export interface PayContext {

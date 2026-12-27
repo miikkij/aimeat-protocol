@@ -51,7 +51,7 @@
  *     holds (secaudit2026oct22, cortex-activation-adopts-foreign-board-id). activationRefusal takes
  *     the record's installedBy.
  *   2026-10-16 — activationRefusal asks the schema lock rule for every schema component
- *     (services/schema-lock-rule.ts) and refuses a lock another account holds on the same pattern;
+ *     (services/schema-lock/rule.ts) and refuses a lock another account holds on the same pattern;
  *     deactivation deletes only the rows of its recorded patterns that the installing account still
  *     holds, one (key, apply_to) at a time (QA audit S7-01).
  *   v1.6.1 — 2026-10-11 — A cortex action declares `pricing.tollMorsels: 0` (the field was
@@ -87,15 +87,15 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, CortexActivationArtifacts, MemoryRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { accountsNow, type AccountsNow } from '../account/late-write.js';
-import { idStemOf } from '../component/address.js';
+import { idStemOf } from '../component-address/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
 import { keptPartsHolders, partsArePrivate, partsPlace, seedUntouched, storeSeed, type PartsPlace } from './parts.js';
 import { memoryCeilings, type CeilingResult, type PlannedWrite } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../quota/room.js';
-import { accountPrincipals } from '../db/owner-identity.js';
-import { keepsPlaceLock, schemaLockRefusal } from '../schema-lock-rule.js';
-import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
+import { accountPrincipals } from '../owner-scope/owner-identity.js';
+import { keepsPlaceLock, schemaLockRefusal } from '../schema-lock/rule.js';
+import { isOwnersLock } from '../component-memory/package-component-collisions.js';
 import { lockAccountFor } from '../schema-lock/account.js';
 import { accountLockLimit, accountLockMax, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
 import { libraryLockRefusal, lockPlace, storeLocks } from '../schema-lock/place.js';
@@ -103,7 +103,7 @@ import { lockRoom } from '../place/lock-room.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
-import { dropPersonRiskPrefix } from '../content/risk-keys.js';
+import { dropPersonRiskPrefix } from '../content-risk/risk-keys.js';
 
 // ── Activation Logic ──
 
@@ -166,7 +166,7 @@ export async function activationRefusal(
   locks: ActivationLocks = { nodeWide: isOperator },
 ): Promise<BoardWriteRefusal | null> {
   // The schema locks first: who may lock each pattern, and the locks of another account it would
-  // replace, shadow or sit under (services/schema-lock-rule.ts, the rule PUT /v1/memory/:key/schema
+  // replace, shadow or sit under (services/schema-lock/rule.ts, the rule PUT /v1/memory/:key/schema
   // asks). The activation set locks with no check, so a cortex replaced another account's lock and
   // its deactivation deleted it (QA audit S7-01).
   const schemaRefusal = await activationSchemaRefusal(ext, config, storage, gaii, isOperator, replacing, locks);
@@ -207,7 +207,7 @@ type Component = CortexExtensionRecord['components'][number];
  * key that no memory route accepts from it (security review portion 71, F-dd64cd2dc2).
  */
 function reservedSeedRefusal(ext: Pick<CortexExtensionRecord, 'components'>): BoardWriteRefusal | null {
-  // The rule a package's memory component is refused by (packages/install/package-memory-component.ts):
+  // The rule a package's memory component is refused by (component-memory/package-memory-component.ts):
   // a key the node trusts, the person's skill registry, whose records the person's AI reads as the node's
   // own guide, and an organism's namespace, which needs membership.
   const why = (key: string): string | null => isReservedServerKey(key)
@@ -318,7 +318,7 @@ export class ActivationRefusedError extends Error {
 /**
  * The principals whose board an activation of a cortex installed by `installedBy` may take as its
  * own and its teardown may delete: every principal of the installing account
- * (services/db/owner-identity.ts) and the acting principal (an operator acting for the owner).
+ * (services/owner-scope/owner-identity.ts) and the acting principal (an operator acting for the owner).
  */
 async function boardHolders(storage: Storage, installedBy: string, gaii: string): Promise<Set<string>> {
   return new Set([gaii, ...await accountPrincipals(storage, installedBy)]);
@@ -724,7 +724,7 @@ export async function deactivateExtension(
   const { gaii } = actor;
   const { activationArtifacts: artifacts } = ext;
 
-  // Every principal of the account that installed the cortex (services/db/owner-identity.ts): its
+  // Every principal of the account that installed the cortex (services/owner-scope/owner-identity.ts): its
   // bare name, its GHII, its agents' GAIIs and its ecosystem apps' GEAIs. Any of them can have
   // activated it, so what the activation wrote under the activating principal is looked for under
   // each. Read once, and only when the teardown needs it.
@@ -793,7 +793,7 @@ export async function deactivateExtension(
         continue;
       }
       await storage.deleteBoard(boardId);
-      // Its posts' content risk marks go with it (content/risk-keys.ts).
+      // Its posts' content risk marks go with it (content-risk/risk-keys.ts).
       await dropPersonRiskPrefix(storage, ownerGhiiOf(board.ownerGaii), `board:${boardId}:`);
       logger.info(`Cortex deactivated board: ${boardId}`, { extension: ext.name });
     }

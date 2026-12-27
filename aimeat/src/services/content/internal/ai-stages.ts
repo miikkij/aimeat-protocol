@@ -46,11 +46,11 @@ import { decideForOwner } from '../../decide/service.js';
 import { transcribeForOwner } from '../../ai/transcription.js';
 import type { AiCallerContext } from '../../ai/caller-context.js';
 import { logger } from '../../../utils/logger.js';
-import { redact, parseJsonAnswer } from '../../refinery/message.js';
+import { redact, parseJsonAnswer } from '../../refinery-record/message.js';
 import { dataBlock } from '../../../utils/prompt-data-block.js';
 import type {
   ContentClass, ContentKind, ContentSettings, ClassMembership, ClassProperty, TechnicalFacts,
-} from '../types.js';
+} from '../../content-record/types.js';
 
 /** A probability of yes below this does not make an item a member of a class. */
 export const CLASS_THRESHOLD = 0.6;
@@ -133,7 +133,7 @@ export async function askJson(
 /** The most of an item's own title a prompt carries. */
 const MAX_TITLE = 200;
 
-/** An e-mail address, as redact() (refinery/message.ts) finds one, and a character of its local part. */
+/** An e-mail address, as redact() (refinery-record/message.ts) finds one, and a character of its local part. */
 const ADDRESS = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const LOCAL_CHAR = /[A-Z0-9._%+-]/i;
 /** How far on each side of a cut an address is looked for: 254 characters is the longest one mail delivers to. */

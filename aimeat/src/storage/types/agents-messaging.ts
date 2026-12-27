@@ -260,7 +260,7 @@ export interface AgentTaskEventRecord {
   // POST /tasks/:id/rate. `details` carries { stars, context, raterType,
   // sourceGrounded }.
   // 'scope_denied' (2026-09-30): written by the NODE only, when it refused the task's agent a call
-  // for a missing permission (services/agent/refusals.ts). `details` carries { needed, any_of, call }.
+  // for a missing permission (services/agent-record/refusals.ts). `details` carries { needed, any_of, call }.
   // The event route does not accept it from an agent, so an agent cannot forge or fake one away.
   type: 'started' | 'progress' | 'todo_completed' | 'todo_failed' |
         'memory_write' | 'extension_install' | 'app_publish' |

@@ -26,7 +26,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { parseGAII } from '../../utils/gaii.js';
-import { isOperatorServiceAgent } from './agent-check.js';
+import { isOperatorServiceAgent } from '../operator-services-record/agent-check.js';
 
 /** The refusal's code. */
 export const OPERATOR_SERVICE_PREFIX_CODE = 'OPERATOR_SERVICE_PREFIX';

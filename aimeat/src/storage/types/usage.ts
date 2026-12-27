@@ -273,7 +273,7 @@ export interface UsageArchiveResult {
 
 /**
  * What an app-open record says in place of the visitor's account once the name has been folded
- * away (services/usage/visit-retention.ts). It says one thing: somebody was signed in. Not empty,
+ * away (services/app/visit-retention.ts). It says one thing: somebody was signed in. Not empty,
  * because '' already means "nobody was signed in" and the owner's split between the two must
  * survive the fold. Written with parentheses because no account name, GHII, GAII or GEAI can
  * contain them, so it can never be mistaken for a person. The storage providers write it into SQL

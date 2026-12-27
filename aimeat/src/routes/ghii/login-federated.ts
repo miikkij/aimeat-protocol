@@ -36,7 +36,7 @@
  *     person under a freed home name gets an account of their own (FED-35).
  *   v1.1.0 — 2026-12-13 — With member accounts on (federation.member_accounts) and a home peer at member
  *     tier, the sign-in is an owner session of the person's member account here, found by their home
- *     GHII (services/federation/member-account/account.ts); otherwise the visitor session, as before.
+ *     GHII (services/federation-accounts/account.ts); otherwise the visitor session, as before.
  *   v1.0.0 — 2026-12-13 — Initial (decision 2026-12-13, P5).
  */
 import type { Router } from 'express';
@@ -46,9 +46,9 @@ import type { PeerInfo } from '../../services/federation.js';
 import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
-import { coerceTier, tierCeiling } from '../../services/federation/tiers.js';
-import { ensureMemberAccount, memberAccountsAllowed } from '../../services/federation/member-account/account.js';
-import { vouchedPerson } from '../../services/identity/person-vouch.js';
+import { coerceTier, tierCeiling } from '../../services/federation-record/tiers.js';
+import { ensureMemberAccount, memberAccountsAllowed } from '../../services/federation-accounts/account.js';
+import { vouchedPerson } from '../../services/identity-record/person-vouch.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { noticeDepsOf, sendMembershipNotice } from '../../services/federation/member-act/memberships.js';
 import { visitorSession } from '../../services/federation/home-attestation.js';
@@ -64,7 +64,7 @@ import { roleCallsFor } from '../../services/federation/network/role-calls.js';
 const FederatedLoginBody = z.object({
   attestation: z.string().min(1).max(8192),
   signature: z.string().min(1).max(512),
-  /** The person's log (services/identity/internal/person-log.ts), when the client has it; else this node asks the home. */
+  /** The person's log (services/identity-record/person-log.ts), when the client has it; else this node asks the home. */
   person_log: z.object({ id: z.string().max(64), entries: z.array(z.object({
     text: z.string().max(16384), signature: z.string().max(512), signer: z.enum(['home', 'move']), possession: z.string().max(512).optional(),
   }).strict()).min(1).max(64) }).strict().optional(),
@@ -126,7 +126,7 @@ export function registerFederatedLoginRoutes(
       // the person's own account here, found by their home GHII, with an ordinary owner session.
       if (memberAccountsAllowed(config, peer)) {
         // The persistent identifier the home signed is taken only when the person's log says this home
-        // is their home now (federation phase 4, services/identity/person-vouch.ts).
+        // is their home now (federation phase 4, services/identity-record/person-vouch.ts).
         let personId: string | undefined;
         if (a.person_id) {
           const vouched = await vouchedPerson({ storage, config }, { peer, personId: a.person_id, ghii: a.ghii, log: (req.body as { person_log?: unknown }).person_log });

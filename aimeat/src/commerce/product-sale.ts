@@ -6,7 +6,7 @@
  *   payment on the app owner's own Stripe, and the question an app asks afterwards: is this paid.
  *
  *   1. openProductPurchase (POST /v1/apps/:owner/:filename/purchases): the buyer names a product of
- *      the app (services/app/products.ts) and, when the payment is for one thing, that thing (`ref`).
+ *      the app (services/app-record/products.ts) and, when the payment is for one thing, that thing (`ref`).
  *      The node keeps a purchase record and opens Stripe's own card page on the owner's Stripe
  *      account for exactly the product's price. The page returns to the address the app gave, so the
  *      buyer comes back to the app that sold.
@@ -57,7 +57,7 @@
  *     (commerce/late-card-page.ts, the party purchase's rule); it was refused as expired with the money kept.
  *     An open purchase with a card page is swept three days after its day (secaudit portion 28, coherence C1).
  *   2026-12-16 — A purchase of a product of an app the operator hid is refused 404 APP_NOT_FOUND
- *     (services/app/purchase-gate.ts appSaleRefused); a purchase opened before the hide is completed as
+ *     (services/app-access/purchase-gate.ts appSaleRefused); a purchase opened before the hide is completed as
  *     before (security review portion 22, C2, F-8caf6a103a).
  *   2026-12-13 — productPurchasesOf: what eraseProductPurchasesOf deletes, for the account's data export.
  *   2026-12-08 — An app in operator custody opens no purchase: 423 APP_IN_CUSTODY.
@@ -86,13 +86,13 @@ import { writeSaleIncome } from './sale-income.js';
 import { emitChange } from '../services/event-bus.js';
 import { testPaymentCounts, isTestPayment, testRailRefusal } from './seller-money-mode.js';
 import { recordAccountEvent } from '../services/account/events.js';
-import { readAppProducts, type AppProduct } from '../services/app/products.js';
-import { resolveOwnerAppRef, appDisplayName, appNotFoundMessage } from '../services/app/app-ref.js';
-import { appKeySegment, equalAppId, canonicalAppId } from '../services/app/record-keys.js';
-import { formerRefsOf } from '../services/app/transfer/former-names.js';
-import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
+import { readAppProducts, type AppProduct } from '../services/app-record/products.js';
+import { resolveOwnerAppRef, appDisplayName, appNotFoundMessage } from '../services/app-record/app-ref.js';
+import { appKeySegment, equalAppId, canonicalAppId } from '../services/app-record/record-keys.js';
+import { formerRefsOf } from '../services/app-rights/former-names.js';
+import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app-record/custody-gate.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
-import { appSaleRefused } from '../services/app/purchase-gate.js';
+import { appSaleRefused } from '../services/app-access/purchase-gate.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
@@ -176,7 +176,7 @@ async function readSoldProduct(storage: Storage, config: AimeatConfig, appRef: s
   const filename = slash > 0 ? resolved.slice(slash + 1) : '';
   if (!OWNER_RE.test(owner) || !FILENAME_RE.test(filename)) throw new CommerceError('APP_NOT_FOUND', 404, appNotFoundMessage(String(appRef ?? '')));
   const sellerGhii = await resolveGhii(storage, owner, config);
-  // An app the operator hid opens no new sale, and answers as a missing one (services/app/purchase-gate.ts).
+  // An app the operator hid opens no new sale, and answers as a missing one (services/app-access/purchase-gate.ts).
   const app = await storage.getApp(sellerGhii, filename);
   if (!app || appSaleRefused(app)) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${owner}/${filename} on this node.`);
   const appId = `${owner}/${filename}`;
@@ -365,7 +365,7 @@ export async function completeProductPurchase(
 /**
  * The purchase `id` of the app `appId` (`owner/filename`), under its name now or, for an app that moved
  * to another owner, under a name it had: the receipt stays where the sale wrote it, and what the buyer
- * bought still opens the app (services/app/transfer/former-names.ts). Null when there is none.
+ * bought still opens the app (services/app-rights/former-names.ts). Null when there is none.
  */
 async function findPurchase(storage: Storage, config: AimeatConfig, appId: string, id: string): Promise<ProductPurchase | null> {
   const p = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(appId, id)))?.value);

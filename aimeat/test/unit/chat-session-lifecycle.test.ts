@@ -43,12 +43,12 @@ vi.mock('../../src/services/goose/acp.js', async (importOriginal) => {
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { CHAT_AGENT_MAX_LIVE, runChatTurn, shutdownChat } from '../../src/services/chat/session.js';
 import { chatAgentHealth, noteChatAgentUp } from '../../src/services/chat/internal/agent-health.js';
 import { createThread, deleteThread, readThread } from '../../src/services/chat/threads.js';
 import { endChatSession } from '../../src/services/chat/session.js';
-import { NameNotReadyError } from '../../src/services/agents/free-name.js';
+import { NameNotReadyError } from '../../src/services/agent/free-name.js';
 import * as chatAgent from '../../src/services/chat/agent.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';

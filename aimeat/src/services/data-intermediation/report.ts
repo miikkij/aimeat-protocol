@@ -6,7 +6,7 @@
  *   section 12 on the Compliance page): the setting and what it means, the provider's notification
  *   record, the findings with their reasons and the regulation they cite, and the Article 12 checklist.
  *   GET /v1/admin/compliance/report, GET /v1/compliance/report/mine and aimeat_compliance_report carry
- *   it through services/compliance/report.ts, so one builder serves all three.
+ *   it through services/compliance-report/report.ts, so one builder serves all three.
  *
  *   THE OWNER'S SLICE is the owner's own findings and the notification of the organisms they manage;
  *   the node's record and the other accounts' items are not in it.
@@ -21,13 +21,13 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { signedInOnly } from '../../config/visibility.js';
-import { readDoc } from '../compliance/docs.js';
-import type { IntermediationNotification } from '../compliance/docs-schemas.js';
+import { readDoc } from '../compliance-record/docs.js';
+import type { IntermediationNotification } from '../compliance-record/docs-schemas.js';
 import { isOrgManager } from '../place/access.js';
-import { DGA_REFS, type Art12Row, type DgaRef, type IntermediationFinding } from './contract.js';
+import { DGA_REFS, type Art12Row, type DgaRef, type IntermediationFinding } from '../data-intermediation-rule/contract.js';
 import { art12Rows } from './internal/art12.js';
 import { buildFindings, gatherFacts } from './internal/findings.js';
-import { readIntermediationDocs, providerOrganisms } from './gate.js';
+import { readIntermediationDocs, providerOrganisms } from '../data-intermediation-rule/gate.js';
 import { nodeSharedData, type NodeSharedRow } from '../datapackage/shared-data.js';
 
 export interface DataIntermediationSection {

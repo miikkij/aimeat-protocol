@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What the list of data products says about each product beside its definition: the
  *   package it builds (audience, newest version, withdrawn), its freshness against its own promise
- *   (services/datapackage/freshness.ts), the named shares live on it now and the served reads of those
+ *   (services/datapackage-record/freshness.ts), the named shares live on it now and the served reads of those
  *   shares in the last seven days (services/parties/read-stats.ts). The owner's Offers page draws one
  *   row per product from this, and an AI answers "what data do I offer" and "is any of it stale" from
  *   the same list (plan doc-mvwxcas3dom3, D1.1, D6.1, D3.5).
@@ -23,7 +23,7 @@
  */
 import type { StoreDeps } from '../../datapackage/store.js';
 import { readPointer } from '../../datapackage/version-audience.js';
-import { trustedAudienceOf } from '../../datapackage/audience-record.js';
+import { trustedAudienceOf } from '../../datapackage-record/audience-record.js';
 import { packageFreshness } from '../../datapackage/freshness-read.js';
 import { isLiveShare, isNamedShare, packageOfPattern } from '../../parties/shares.js';
 import { shareReadStats } from '../../parties/read-stats.js';

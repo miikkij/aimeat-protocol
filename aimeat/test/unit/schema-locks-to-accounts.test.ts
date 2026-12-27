@@ -13,7 +13,7 @@
  *   account already holds on its own records stays as it is. A second run does nothing, and a lock left
  *   node-wide becomes the account's own when the account sets it again (place.ts).
  *
- *   The limit on one account's locks (rule 6 of services/schema-lock-rule.ts): the next new one is refused,
+ *   The limit on one account's locks (rule 6 of services/schema-lock/rule.ts): the next new one is refused,
  *   one of the account's own is still changed, and another account and the operator are not held by it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/schema-locks-to-accounts.test.ts
  * @version-history
@@ -34,7 +34,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { moveLocksToAccountsOnce } from '../../src/services/schema-lock/move-to-accounts.js';
-import { schemaLockRefusal } from '../../src/services/schema-lock-rule.js';
+import { schemaLockRefusal } from '../../src/services/schema-lock/rule.js';
 import { MAX_ACCOUNT_LOCKS } from '../../src/services/schema-lock/limit.js';
 import { lockPlace, storeLocks } from '../../src/services/schema-lock/place.js';
 import type { SchemaRecord, Storage } from '../../src/storage/interface.js';

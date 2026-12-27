@@ -14,9 +14,9 @@
  *     the counts stay over everyone (security review portion 63, CB1, F-70907eeaff).
  *   2026-12-26 — GET :name takes `source`, `script` and `offset`: the source inside one tool answer,
  *     and one script of it in parts (services/extension/source-answer.ts).
- *   2026-12-26 — Every answer adds `stored_name`, the key the extension is kept under (component/address.ts).
+ *   2026-12-26 — Every answer adds `stored_name`, the key the extension is kept under (component-address/address.ts).
  *   2026-12-25 — POST and PUT under a plain name another account holds store the extension as
- *     `<owner>/<name>` in place of 409 and 403, and `warnings` says so (component/address.ts). A plain
+ *     `<owner>/<name>` in place of 409 and 403, and `warnings` says so (component-address/address.ts). A plain
  *     name in the detail read that means nothing to the caller is tried as the calling app's.
  *   2026-12-26 — The list and the detail answer person_data: what the extension declares it does with the
  *     data of the person it runs for, or null (services/extension/person-data-declaration.ts).
@@ -32,7 +32,7 @@
  *   2026-12-17 — PATCH .../actions/:actionId/script writes through writeExtensionConfig, on the config's
  *     version: a node mark written since the record was read is kept (coherence review remark 5). It also
  *     refuses with CODE_TOO_LARGE a script that leaves the actions past the stored-code ceiling
- *     (services/extension/manifest-bounds.ts storedCodeRefusal), as every install path does.
+ *     (services/extension-record/manifest-bounds.ts storedCodeRefusal), as every install path does.
  *   2026-12-10 — The list and the detail answer shared_vault_secrets: the installer's own secrets the
  *     extension uses for every caller, by name (services/extension/shared-vault-secrets.ts).
  *   2026-12-01 — PUT /v1/extensions/:name answers config_kept and config_dropped: the owner's own
@@ -93,7 +93,7 @@
  *                         kept yet; the answer names it and the previous one. It swapped the script
  *                         under the unchanged version, so a call pinned to that version ran the patch.
  *   v1.8.0 — 2026-09-28 — PATCH :name/actions/:actionId refuses a script change on an extension a
- *                         managed package install owns, 409 MANAGED_BY_PACKAGE (services/packages/install/package-managed.ts).
+ *                         managed package install owns, 409 MANAGED_BY_PACKAGE (services/managed-install/package-managed.ts).
  */
 import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../../config.js';
@@ -115,9 +115,9 @@ import {
 import { carriedConfigAnswer } from '../../services/extension/owner-config.js';
 import { shownConfig } from '../../services/extension/config-shown.js';
 import { ExtensionInstallSchema, validateBody } from '../../models/schemas.js';
-import { getExtSecretKeys, maskSecretFields } from '../../services/extension/secrets.js';
+import { getExtSecretKeys, maskSecretFields } from '../../services/extension-record/secrets.js';
 import { extensionsListedTo } from '../../services/extension/listed-to.js';
-import { usesSecretsOf } from '../../services/extension/secret-uses.js';
+import { usesSecretsOf } from '../../services/extension-record/secret-uses.js';
 import { sharedVaultNames } from '../../services/extension/shared-vault-secrets.js';
 import { withoutFirstUseKeep } from '../../services/extension/first-use-keep.js';
 import { dependencyIndex, usedBySummary } from '../../services/dependency-map.js';
@@ -125,14 +125,14 @@ import { namesForReader } from '../../services/cortex/names-for-reader.js';
 import {
   listVersions, isPinnableVersion, nextFreeVersion, keptVersionRefusal, versionExistsRefusal, extensionCodeOf,
   snapshotExtensionVersion,
-} from '../../services/component/versions.js';
+} from '../../services/component-address/versions.js';
 import { buildExtensionRecordFromManifest } from '../../services/extension/manifest.js';
-import { managedChangeRefusal } from '../../services/packages/install/package-managed.js';
+import { managedChangeRefusal } from '../../services/managed-install/package-managed.js';
 import { hasExtWritePermission, mayManageInstalledExt, extWriteRefusalText, codeWriteRefusalText } from './permissions.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { codeHoldRefusal, takeHoldOff } from '../../services/extension/code-hold.js';
 import { writeExtensionConfig } from '../../services/extension/config-write.js';
-import { storedCodeRefusal, EXT_VERSION_MAX_LENGTH } from '../../services/extension/manifest-bounds.js';
+import { storedCodeRefusal, EXT_VERSION_MAX_LENGTH } from '../../services/extension-record/manifest-bounds.js';
 import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { workspaceDeclarationOf } from '../../services/extension/workspace-declaration.js';
@@ -142,8 +142,8 @@ import { extensionScript, extensionSource, noSuchScript } from '../../services/e
 import { toolAnswerBudgetChars } from '../../models/answer-budget.js';
 import {
   findExtension, extensionToUpdate, placeExtensionInstall, splitComponentAddress, shortNameOf, addressSegment, nameFieldsOf, withOwnerFields,
-} from '../../services/component/address.js';
-import { nameReaderOfRequest } from '../../services/component/app-name-context.js';
+} from '../../services/component-address/address.js';
+import { nameReaderOfRequest } from '../../services/component-address/app-name-context.js';
 
 /**
  * The record as a write door answers with it: secret config fields masked and the __secretKeys
@@ -152,7 +152,7 @@ import { nameReaderOfRequest } from '../../services/component/app-name-context.j
  */
 function shownExtension<T extends { name: string; installedBy?: string; config?: Record<string, unknown> } | null | undefined>(ext: T): T {
   if (!ext) return ext;
-  // `name` as the manifest gives it, plus `owner` and `full_name` (services/component/address.ts).
+  // `name` as the manifest gives it, plus `owner` and `full_name` (services/component-address/address.ts).
   return { ...withOwnerFields(ext), config: maskSecretFields(ext.config, getExtSecretKeys(ext as unknown as Parameters<typeof getExtSecretKeys>[0])) };
 }
 
@@ -190,7 +190,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       const { visible, cortexes } = await namesForReader(storage, config.nodeId, { auth: req.auth, operator });
       res.json(success(config.nodeId, {
         extensions: extensions.map(ext => ({
-          // `name` as the manifest gives it, plus `owner`, `full_name` and `stored_name` (services/component/address.ts).
+          // `name` as the manifest gives it, plus `owner`, `full_name` and `stored_name` (services/component-address/address.ts).
           ...nameFieldsOf(ext),
           version: ext.version,
           description: ext.description,
@@ -290,7 +290,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       }
       const record = built.record;
 
-      // Where it lands (services/component/address.ts): the plain name while it is free, else
+      // Where it lands (services/component-address/address.ts): the plain name while it is free, else
       // `<owner>/<name>`, and `notice` then says so.
       // POST never replaces an installed extension; PUT is the door for a redeploy. The check stays
       // here because the answer is this route's: a conflict, not an offer to upsert.
@@ -345,7 +345,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
     try {
       const address = req.params.name as string;
       const { manifest: manifestYaml, scripts } = req.body as { manifest?: string; scripts?: Record<string, string> };
-      // The record this lands on (services/component/address.ts): a full `<owner>/<name>` is that record
+      // The record this lands on (services/component-address/address.ts): a full `<owner>/<name>` is that record
       // or the alias of a bare one; a plain name is the bare record when it is the caller's or the caller
       // is the operator, else the caller's own `<caller>/<name>`, made below when there is none.
       const callerOwner = req.auth!.owner as string;
@@ -610,7 +610,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         return;
       }
       // An action script is code; on an extension a managed package install owns it comes from the
-      // package (services/packages/install/package-managed.ts).
+      // package (services/managed-install/package-managed.ts).
       const managed = await managedChangeRefusal(storage, ext.installedBy, 'extension', name, 'code');
       if (managed) {
         res.status(managed.status).json(error(config.nodeId, managed.code, managed.message, managed.status, managed.details));
@@ -641,7 +641,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       const updatedActions = [...ext.actions];
       updatedActions[actionIdx] = { ...updatedActions[actionIdx], scriptContent };
       // The code the actions store together stays under the ceiling every install path holds
-      // (services/extension/manifest-bounds.ts). Refused before anything is written.
+      // (services/extension-record/manifest-bounds.ts). Refused before anything is written.
       const tooMuchCode = storedCodeRefusal(updatedActions, config);
       if (tooMuchCode) {
         res.status(tooMuchCode.status).json(error(config.nodeId, tooMuchCode.code, tooMuchCode.message));

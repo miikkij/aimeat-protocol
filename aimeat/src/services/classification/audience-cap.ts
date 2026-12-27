@@ -17,7 +17,7 @@
  *
  *   ORDER. A door asks this BEFORE the publish gate (publish-requests/ask.ts publishAskOf) and before
  *   its first write: a refused level files no publish request and stores nothing. An approved publish
- *   request is asked again when it is applied (publish-requests/cap-recheck.ts), so a request never
+ *   request is asked again when it is applied (publish-decisions/cap-recheck.ts), so a request never
  *   carries content past a cap.
  *
  *   THE OVERRIDE (L3.3). The owner makes an exception with action 'audience'
@@ -47,7 +47,7 @@
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
-import { levelOfVisibility } from '../exposure/exposure-types.js';
+import { levelOfVisibility } from './exposure-types.js';
 import { labelById, type ClassificationLabel } from './defaults.js';
 import { effectiveLabels } from './effective.js';
 import { activeExceptionsFor, recordExceptionUse, type ClassificationException } from './exceptions.js';

@@ -80,7 +80,7 @@ export interface AppGrantRepository {
   /**
    * Revoke every live grant for the app `appId` ("owner/filename"), whoever gave it, in one statement,
    * and clear its refresh token hash. The owner part compares without case, the filename with case,
-   * as equalAppId (services/app/record-keys.ts) does. Answers how many grants it revoked. The app
+   * as equalAppId (services/app-record/record-keys.ts) does. Answers how many grants it revoked. The app
    * delete sweep (services/app/delete-sweep.ts) reads no grant to do it.
    */
   revokeAppGrantsForApp(appId: string): Promise<number>;

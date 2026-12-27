@@ -5,9 +5,9 @@
  *   2026-12-26 — The storage stub answers findClosedApps, which the invoke asks before it reads the manifest;
  *     a tool of an app only its owner opens answers another account as an app without tools.
  *   2026-12-25 — The storage stub answers getExtension and listExtensions, which the invoke asks to resolve an
- *     extension's plain name for the app's owner (services/component/address.ts findBackingCapability).
+ *     extension's plain name for the app's owner (services/component-address/address.ts findBackingCapability).
  *   2026-11-20 — The storage stub answers appFilenamesAmong, which the invoke asks to resolve the app's name
- *     (services/app/app-ref.ts); the stub no longer matched the Storage the tool runs on.
+ *     (services/app-record/app-ref.ts); the stub no longer matched the Storage the tool runs on.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — The McpServer fake takes registerTool(name, config, handler), the form every tool registers with since the MCP SDK v2 migration step 3.
  *   2026-10-20 — appToolBindingRefusal is part of the capability-invoke module this suite mocks, and
@@ -25,13 +25,13 @@ import { authoriseMeteredCall } from '../../src/services/metered/access.js';
 import { invokeCapability, appToolBindingRefusal } from '../../src/services/capabilities/invoke.js';
 import { consumeInternalPass } from '../../src/services/extension-access/internal-pass.js';
 import { membersOnlyRefusalForCapability } from '../../src/services/extension-access/members-only.js';
-import { getInterfaceVersion } from '../../src/services/app/tool-interfaces.js';
+import { getInterfaceVersion } from '../../src/services/app-record/tool-interfaces.js';
 
 vi.mock('../../src/services/metered/access.js', () => ({ authoriseMeteredCall: vi.fn() }));
 vi.mock('../../src/services/capabilities/invoke.js', () => ({ invokeCapability: vi.fn(), appToolBindingRefusal: vi.fn() }));
 vi.mock('../../src/services/telemetry/call-timing.js', () => ({ recordCallDuration: vi.fn() }));
 vi.mock('../../src/services/extension-access/members-only.js', () => ({ membersOnlyRefusalForCapability: vi.fn(), MEMBERS_ONLY_MESSAGE: 'Members only.' }));
-vi.mock('../../src/services/app/tool-interfaces.js', () => ({ getInterfaceVersion: vi.fn() }));
+vi.mock('../../src/services/app-record/tool-interfaces.js', () => ({ getInterfaceVersion: vi.fn() }));
 
 const caller = 'helper#buyer@node.test', scopes = ['social:read'];
 const tool = { name: 'read', action_id: 'ext:sample:dispatch', lockedInput: { op: 'get' },
@@ -50,9 +50,9 @@ function harness(fields: Record<string, unknown> = {}) {
     getExtension: vi.fn().mockResolvedValue(null), listExtensions: vi.fn().mockResolvedValue([]),
     getAppIdentityByName: vi.fn().mockResolvedValue(null), getAppDraft: vi.fn().mockResolvedValue(null),
     listDependencyEdges: vi.fn().mockResolvedValue([]),
-    // No app is in operator custody here (services/app/transfer/custody-gate.ts).
+    // No app is in operator custody here (services/app-record/custody-gate.ts).
     getAppIdentityByApp: vi.fn().mockResolvedValue(null),
-    // No app is closed to other accounts here (services/app/access.ts appClosureOf).
+    // No app is closed to other accounts here (services/app-access/access.ts appClosureOf).
     findClosedApps: vi.fn().mockResolvedValue([]),
     // The app reference lookup every Storage has (2026-11-20): the seller's app is sample.html.
     appFilenamesAmong: vi.fn().mockResolvedValue(['sample.html']) } as unknown as Storage;

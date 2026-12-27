@@ -18,9 +18,9 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { PublishRequest } from '../../src/services/publish-requests/store.js';
 import { publishSkill } from '../../src/services/skills.js';
 import { userSkillState } from '../../src/services/skill/publish-gate.js';
-import { applySkillPublish } from '../../src/services/publish-requests/internal/apply-skill.js';
-import { applyCortexPublish } from '../../src/services/publish-requests/internal/apply-cortex.js';
-import { userSkillContent, cortexContentDigest } from '../../src/services/publish-requests/internal/content-digests.js';
+import { applySkillPublish } from '../../src/services/publish-decisions/internal/apply-skill.js';
+import { applyCortexPublish } from '../../src/services/publish-decisions/internal/apply-cortex.js';
+import { userSkillContent, cortexContentDigest } from '../../src/services/publish-requests/content-digests.js';
 
 const NODE = 'node-test';
 const config = { nodeId: NODE } as unknown as AimeatConfig;

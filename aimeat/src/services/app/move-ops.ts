@@ -40,13 +40,13 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
-import { recordAppAudit } from './audit.js';
-import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, findAppFilename } from './app-ref.js';
-import { appOriginUrl } from './urls.js';
+import { recordAppAudit } from '../app-audit/audit.js';
+import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, findAppFilename } from '../app-record/app-ref.js';
+import { appOriginUrl } from '../app-address/urls.js';
 import { deleteOwnedApp } from './lifecycle.js';
-import { organismAppRefusal } from './organism-binding/internal/gate.js';
+import { organismAppRefusal } from '../app-rights/organism-gate.js';
 import { forwardAppLabels, ownAppLabels } from '../subdomain/held-app-labels.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome } from '../app-record/op-outcome.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 
 /** How long one owner's move holds the owner's move lock at most, should a move never finish. */

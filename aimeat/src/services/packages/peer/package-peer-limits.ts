@@ -38,7 +38,7 @@ import { listPeerOrigins, listPendingPeers, NS_PEER_ORIGIN, type PeerOriginSourc
 import { recordSecurityIncident } from '../../security-incident.js';
 import { removePeer } from '../../federation/peer-remove.js';
 import { logger } from '../../../utils/logger.js';
-import { listAllGrants } from '../sale/package-grant-shards.js';
+import { listAllGrants } from '../../package-grants/package-grant-shards.js';
 
 export const PACKAGE_PEER_SOURCES: ReadonlySet<PeerOriginSource> = new Set<PeerOriginSource>(['package-grant', 'package-sale', 'package-seller']);
 export const DEFAULT_PACKAGE_PEER_CAP = 500;

@@ -45,7 +45,7 @@ vi.mock('../../src/services/goose/acp.js', async (importOriginal) => {
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { runChatTurn, shutdownChat, endChatSession, retireSharedChatProcess } from '../../src/services/chat/session.js';
 import { noteChatAgentUp } from '../../src/services/chat/internal/agent-health.js';
 import { createThread, deleteThread } from '../../src/services/chat/threads.js';

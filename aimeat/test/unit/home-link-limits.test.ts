@@ -18,8 +18,8 @@ vi.mock('../../src/utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.
 import type { AimeatConfig } from '../../src/config.js';
 import { answerAccountAsk } from '../../src/services/home-link/account-access.js';
 import { HomeConnection } from '../../src/services/home-link/internal/connection.js';
-import { homeComputerOfPeer, homeComputers } from '../../src/services/home-link/store.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { homeComputerOfPeer, homeComputers } from '../../src/services/home-link-record/store.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

@@ -12,12 +12,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { AppToolsDocSchema } from '../../src/models/app-tool-schemas.js';
-import { parseAppModel, modelBlock } from '../../src/services/app/data-model.js';
+import { parseAppModel, modelBlock } from '../../src/services/app-model/data-model.js';
 import { toolsFromModel } from '../../src/services/app-model-tools/internal/tools.js';
 import { bindingOf, parseBinding, isModelTool } from '../../src/services/app-model-tools/binding.js';
 import { modelCapability } from '../../src/services/app-model-tools/capability.js';
-import { findBackingCapability } from '../../src/services/component/address.js';
-import { toolsForPackage, installPackageAppTools } from '../../src/services/packages/install/package-app-tools.js';
+import { findBackingCapability } from '../../src/services/component-address/address.js';
+import { toolsForPackage, installPackageAppTools } from '../../src/services/component/package-app-tools.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const block = {

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description POST /v1/agents/v2/anchor: the owner makes a connector's anchor, the holder of a
- *   computer's connection that is not a working agent (services/agent/anchor.ts).
+ *   computer's connection that is not a working agent (services/agent-record/anchor.ts).
  *
  *   THE OWNER IN PERSON. Adding a principal to an account is the person's to decide, and an anchor
  *   forwards the enrolments the person approves, so the route is requireOwnerPrincipal: no agent, app
@@ -24,7 +24,7 @@ import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { success, error } from '../../middleware/envelope.js';
-import { ANCHOR_SCOPES } from '../../services/agent/anchor.js';
+import { ANCHOR_SCOPES } from '../../services/agent-record/anchor.js';
 import { createAnchor } from '../../services/agent/anchor-create.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { emitChange } from '../../services/event-bus.js';

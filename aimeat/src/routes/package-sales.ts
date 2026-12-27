@@ -7,7 +7,7 @@
  *
  *   ON THE REPOSITORY:
  *   - the author names the nodes that sell their packages (GET, PUT, DELETE /v1/package-sellers);
- *   - a seller node asks, signed with its own key (services/packages/sale/package-sale-auth.ts), for a package's
+ *   - a seller node asks, signed with its own key (services/package-grants/package-sale-auth.ts), for a package's
  *     questions, and grants, ends or revokes a customer node's entitlement
  *     (/v1/federation/package-sales/...). The work is the same services the author's own endpoints
  *     call (package-config-needs.ts, package-entitlements.ts), acting for the package's author.
@@ -64,7 +64,7 @@ import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { OPERATOR_ADMIN_SCOPE } from '../utils/scope-coverage.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
-import { CLAIM_PURPOSE } from '../services/packages/sale/package-sale-auth.js';
+import { CLAIM_PURPOSE } from '../services/package-grants/package-sale-auth.js';
 import { listSellers, addSeller, removeSeller } from '../services/packages/sale/package-sellers.js';
 import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
 import { grantEntitlement, revokeEntitlement, type PackageEntitlement } from '../services/packages/sale/package-entitlements.js';

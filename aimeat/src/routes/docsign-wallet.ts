@@ -55,7 +55,7 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { callerOf } from '../middleware/caller.js';
 import { DocsignError, signedDocument, nextPdfToSign } from '../services/docsign/records.js';
-import { readOwnFile } from '../services/docsign/files.js';
+import { readOwnFile } from '../services/docsign-record/files.js';
 import {
   walletStatus, startWalletSignature, walletSessionStatus, walletRequestObject, walletDocument, answerWalletResponse,
   receiveWalletResponseByState, anyOpenWalletSession,

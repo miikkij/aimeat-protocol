@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.9.0 (commit 2018636ff) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit daa9eb679) on 2026-12-27. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -102,7 +102,7 @@ The person's apps are handed on before anything is deleted, by the person's choi
 | Building it yourself | `pnpm install` and `pnpm build` in the aimeat folder, or `aimeat/Dockerfile`; the repository's own checks run locally with `pnpm check:fast` | [Upgrading](../operations/upgrading.md#the-update), `aimeat/scripts/check-fast.ts` |
 | Third-party components | Listed in `THIRD-PARTY-NOTICES.md` and in the SBOM (`pnpm sbom`) | `aimeat/scripts/gen-sbom.ts` |
 | Data formats | JSON, ZIP, CSV with Frictionless Table Schema, and a standard PostgreSQL or SQLite database | sections above |
-| AI vendor lock-in | The node talks to five provider types, any OpenAI-compatible address and local model servers; people bring their own AI clients over MCP | `aimeat/src/services/ai/types.ts`, [06 AI and models](06-ai-and-models.md) |
+| AI vendor lock-in | The node talks to five provider types, any OpenAI-compatible address and local model servers; people bring their own AI clients over MCP | `aimeat/src/services/ai-record/types.ts`, [06 AI and models](06-ai-and-models.md) |
 | What a fork does not get | The `aimeat` name on npm, the MCP registry entry (`server.json`) and the maintainer's security fixes. A fork publishes under its own names and backports fixes itself | `server.json`, `.github/SECURITY.md` |
 
 ## Continue it yourselves

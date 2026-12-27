@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The content risk entries when a workspace key has several records, or its record moves
- *   (security review portion 41; services/content/risk-holder.ts): a write that leaves one copy of several,
+ *   (security review portion 41; services/content-record/risk-holder.ts): a write that leaves one copy of several,
  *   an entry whose record went without a word, a record that moves right after its restore, an entry from
  *   before that two equal records share, and a version copy whose words a deleted and a stored record have.
  *   Through the node's own write, delete, restore and departure on a real SQLite storage.
@@ -13,17 +13,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { organismNamespace } from '../../src/services/place/own-namespace.js';
-import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory-bin/bin.js';
 import { writeWorkspaceRecord } from '../../src/services/workspace/write.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';
 import { settleWorkspaceRisks } from '../../src/services/content/risk-bin.js';
 import { hashText, markText } from '../../src/services/content/internal/risk-core.js';
 import { releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
-import { markFp } from '../../src/services/content/risk-rules.js';
-import { getRiskMarks, putRiskMarks } from '../../src/services/content/risk-store.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
-import type { ContentRisk, RiskMarks } from '../../src/services/content/risk-types.js';
+import { markFp } from '../../src/services/content-record/risk-rules.js';
+import { getRiskMarks, putRiskMarks } from '../../src/services/content-record/risk-store.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
+import type { ContentRisk, RiskMarks } from '../../src/services/content-risk/risk-types.js';
 import { INJECTION, ORG, PHRASE, ROOT, SYSTEM, aiOf, ghii } from '../helpers/content-risk-world.js';
 import { KEY, doc, hashOf, makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';
 

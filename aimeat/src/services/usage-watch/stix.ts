@@ -23,7 +23,7 @@
  */
 import { createHash } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
-import type { WatchFinding } from './types.js';
+import type { WatchFinding } from '../usage-watch-record/types.js';
 
 export const TAXII_MEDIA = 'application/taxii+json;version=2.1';
 export const STIX_MEDIA = 'application/stix+json;version=2.1';

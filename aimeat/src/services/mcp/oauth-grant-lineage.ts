@@ -44,7 +44,8 @@ import type { Storage, OAuthRefreshTokenRecord } from '../../storage/interface.j
 import { revokeTokenFamily, tokenFamilyRevoked } from '../../auth/jwt.js';
 import { oneTimeStore } from '../ephemeral-claims.js';
 import { hashToken } from '../owner/session.js';
-import { patStillLive, PAT_GONE } from '../owner/pat-approvals.js';
+import { patStillLive } from '../owner/pat-approvals.js';
+import { PAT_GONE } from '../credentials/pat-gone.js';
 import { cutHappenedSince } from './oauth-grant-cut.js';
 import { logger } from '../../utils/logger.js';
 

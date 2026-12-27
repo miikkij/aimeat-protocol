@@ -79,11 +79,11 @@ import type { AimeatConfig } from '../../config.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { firstHeading } from '../../utils/markdown-heading.js';
 import { isMemoryBackedSpace } from '../place/meta-read.js';
-import { loadWorkspaceContent } from '../workspace/content.js';
+import { loadWorkspaceContent } from '../workspace-read/content.js';
 import type { ContentReader } from '../classification/reader.js';
 import { riskReaderOfContent } from '../content/risk-read.js';
 import { heldRecords } from '../content/risk-titles.js';
-import { listWorkspaces } from './workspace-list.js';
+import { listWorkspaces } from '../place/workspace-list.js';
 import { isRecordsSource, evaluateRecordsKpi, type RecordsKpiSource } from './internal/kpi-rollup.js';
 import { readOrganismMetaValue } from '../place/record-helpers.js';
 import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
@@ -353,7 +353,7 @@ export async function collectWorkspaceSummary(
     spaces: [], skills: [], objectives: [], totalRecords: 0, totalDocuments: 0, lastActivity: null,
     archived: opts.archived ?? false, archivedCount: 0,
   };
-  // The one loader (services/workspace/content.ts): it loads (version rows excluded in SQL), decides
+  // The one loader (services/workspace-read/content.ts): it loads (version rows excluded in SQL), decides
   // the read with decideWorkspaceRead and passes the classification reader. A member who may not read
   // the workspace sees its name and readme; anyone else sees what the caller already knew.
   const got = await loadWorkspaceContent({ storage, config }, opts.reader,

@@ -28,14 +28,14 @@ import { functionNode, defOf, sessionOf, refusalOf, type FunctionNode, NODE } fr
 import { runAiFunction, type RunOptions } from '../../../src/services/ai-functions/run.js';
 import { readRuns } from '../../../src/services/ai-functions/internal/trace.js';
 import { functionDetailFor } from '../../../src/services/ai-functions/ops.js';
-import { functionRecords } from '../../../src/services/ai-functions/store.js';
+import { functionRecords } from '../../../src/services/ai-functions-record/store.js';
 import { functionAdmits } from '../../../src/services/ai-functions/reach.js';
 import { startUpdatePlans, plansFor } from '../../../src/services/ai-functions/internal/plan.js';
-import { functionCoordinate } from '../../../src/services/ai-functions/coordinate.js';
+import { functionCoordinate } from '../../../src/services/ai-functions-record/coordinate.js';
 import { createEntitlement, revokeEntitlement } from '../../../src/services/metered/entitlements.js';
-import { writeEvalSet } from '../../../src/services/evals/eval-sets.js';
+import { writeEvalSet } from '../../../src/services/evals-record/eval-sets.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';
-import type { AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
+import type { AiFunctionRecord } from '../../../src/services/ai-functions-record/definition.js';
 
 const ALICE = `alice@${NODE}`;
 const BOB = `bob@${NODE}`;

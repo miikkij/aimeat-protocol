@@ -51,9 +51,9 @@
  *     (services/app/tool-input-refusal.ts): the refusal lists the accepted fields and the app's bound
  *     skills and is recorded on the tool's usage coordinate. The owner may be written `user:alice`.
  *   2026-11-20 — aimeat_app_tool_invoke takes the app's name without `.html` and `owner/name`
- *     (services/app/app-ref.ts); its not-found hint names the nearest manifests first, without `.html`.
+ *     (services/app-record/app-ref.ts); its not-found hint names the nearest manifests first, without `.html`.
  *   2026-11-14 — aimeat_app_tool_invoke reads the manifest through loadPublicToolManifest
- *     (services/app-tools/manifest-read.ts), which POST .../webmcp/tools/:tool asks too (unit 2b, B14).
+ *     (services/app-tools-record/manifest-read.ts), which POST .../webmcp/tools/:tool asks too (unit 2b, B14).
  *   2026-10-31 — aimeat_app_tool_invoke resolves the binding of a contracted or granted call inside the
  *     chokepoint (productRefusal), before it charges: TOOL_NOT_INVOKABLE and CAPABILITY_NOT_FOUND came
  *     back after the settle with no refund, and a mis-bound capability was charged and refunded
@@ -137,11 +137,11 @@ import { takeDesignations } from '../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../services/telemetry/call-timing.js';
 import { applyLockedInput, isToolPriced } from '../models/app-tool-schemas.js';
 import { appToolManifestIds } from '../services/app-tools/manifest-hint.js';
-import { loadPublicToolManifest, resolveToolManifestId } from '../services/app-tools/manifest-read.js';
+import { loadPublicToolManifest, resolveToolManifestId } from '../services/app-tools-record/manifest-read.js';
 import { appToolClosedByHide } from '../services/app-tools/hidden-app.js';
 import { invokeMeteredAppTool, appToolBindingFor } from '../services/app-tools/metered-invoke.js';
-import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
-import { appDisplayName, appOwnerName } from '../services/app/app-ref.js';
+import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app-record/custody-gate.js';
+import { appDisplayName, appOwnerName } from '../services/app-record/app-ref.js';
 import { checkAppToolInputOrRefuse } from '../services/app/tool-input-refusal.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
@@ -197,9 +197,9 @@ export function registerExchangeRunTools(
             // `user:alice` (the owner part of a skill ref) names the account `alice` too.
             const ownerName = appOwnerName(appOwner);
             // `lifecycle-central`, `lifecycle-central.html` and `owner/lifecycle-central` all name the
-            // stored app (services/app/app-ref.ts); everything below keys on the stored filename.
+            // stored app (services/app-record/app-ref.ts); everything below keys on the stored filename.
             const app = await resolveToolManifestId(storage, ownerName, `${ownerName}@${config.nodeId}`, appRef);
-            // The read POST .../webmcp/tools/:tool asks (services/app-tools/manifest-read.ts).
+            // The read POST .../webmcp/tools/:tool asks (services/app-tools-record/manifest-read.ts).
             const manifest = await loadPublicToolManifest(storage, config, ownerName, app, callerGaii);
             // An app the operator hid answers as an absent one to a caller who holds nothing for the
             // tool, as on the REST twin (services/app-tools/hidden-app.ts).

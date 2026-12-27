@@ -55,7 +55,7 @@ export const walletBalanceOutput = {
 /**
  * The content risk marks beside a read item. Declared loose here, so the tool list the chat surface
  * sends stays inside its budget (e2e-mcp-v2); the shape is the public contract openapi.yaml
- * components.schemas.ContentRisk states (services/content/risk-types.ts ContentRisk).
+ * components.schemas.ContentRisk states (services/content-risk/risk-types.ts ContentRisk).
  */
 export const contentRiskOutput = looseRecord.optional();
 

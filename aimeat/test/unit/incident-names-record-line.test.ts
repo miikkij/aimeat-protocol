@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The erasure of an account named like the first word of another account's capability
  *   keeps that capability's name in the record of the start step that lists it
- *   (services/capabilities/visibility-words.ts, services/incident/person-names.ts).
+ *   (services/capabilities/visibility-words.ts, services/incident-record/person-names.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/incident-names-record-line.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (change-prover, security review portion 45, round 7).

@@ -2,7 +2,7 @@
  * @file test/unit/content-risk-rules.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The rules half of the content risk stage (services/content/risk-rules.ts): every
+ * @description The rules half of the content risk stage (services/content-record/risk-rules.ts): every
  *   pattern passes the node's regular-expression safety check, each of the six kinds finds what it
  *   names in English, Finnish and Spanish, ordinary texts stay unmarked, a kind left out is not looked
  *   for, the marks carry their place and an excerpt with invisible characters spelled out, and a long
@@ -11,10 +11,10 @@
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
 import { describe, expect, it } from 'vitest';
-import { detectRiskRules, RULE_PATTERNS, MAX_SCAN_CHARS } from '../../src/services/content/risk-rules.js';
-import { RISK_KINDS, type RiskKind } from '../../src/services/content/risk-types.js';
+import { detectRiskRules, RULE_PATTERNS, MAX_SCAN_CHARS } from '../../src/services/content-record/risk-rules.js';
+import { RISK_KINDS, type RiskKind } from '../../src/services/content-risk/risk-types.js';
 import { unsafeRegexReason } from '../../src/services/classification/regex-safety.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
 
 const ALL = RISK_KINDS;
 const kindsOf = (text: string, kinds: readonly RiskKind[] = ALL) => [...new Set(detectRiskRules(text, kinds).marks.map((m) => m.kind))];

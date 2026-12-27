@@ -27,10 +27,10 @@ vi.mock('../../src/utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.
 const signals: Array<{ name: string; target?: string; code?: string }> = [];
 vi.mock('../../src/services/usage-watch/watch.js', () => ({ watchSignal: (s: { name: string; target?: string; code?: string }) => { signals.push(s); } }));
 const acts: Array<{ area: string; action: string; meta?: Record<string, string | number> }> = [];
-vi.mock('../../src/services/operator/access-audit.js', () => ({ recordOperatorNodeAct: (a: { area: string; action: string; meta?: Record<string, string | number> }) => { acts.push(a); } }));
+vi.mock('../../src/services/operator-record/access-audit.js', () => ({ recordOperatorNodeAct: (a: { area: string; action: string; meta?: Record<string, string | number> }) => { acts.push(a); } }));
 
 const { createStorage } = await import('../../src/storage/storage-factory.js');
-const { configureSiem, setListedTargets, siemEmit, flushSiem } = await import('../../src/services/node-admin/siem-export.js');
+const { configureSiem, setListedTargets, siemEmit, flushSiem } = await import('../../src/services/siem/siem-export.js');
 const { deleteEventTarget, listEventTargets, setEventTarget, testEventTarget, MAX_TARGETS } = await import('../../src/services/node-admin/event-targets/service.js');
 const { EVENT_TARGETS_KEY, readTargets, stopEventTargetsSync } = await import('../../src/services/node-admin/event-targets/store.js');
 const { securityOwner } = await import('../../src/services/security-incident.js');

@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 42).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extractionPrompt, parseMessage, ruleFor, type MailMessage } from '../../src/services/refinery/message.js';
+import { extractionPrompt, parseMessage, ruleFor, type MailMessage } from '../../src/services/refinery-record/message.js';
 import { classPack } from '../../src/data/refinery-classes.js';
 
 const b64url = (s: string): string => Buffer.from(s, 'utf8').toString('base64url');

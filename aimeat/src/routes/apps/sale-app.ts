@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The app a sale route names, for routes/apps/products.ts and routes/apps/membership.ts,
  *   which each kept their own copy of this lookup. A route that lists what the app sells or opens a new
- *   sale asks the hide too: an app the operator hid answers as a missing one (services/app/purchase-gate.ts
+ *   sale asks the hide too: an app the operator hid answers as a missing one (services/app-access/purchase-gate.ts
  *   appSaleRefused; security review portion 22, C2, F-8caf6a103a, remark 2). A route about a sale already
  *   made (completing, reading or using a purchase opened before the hide) passes with that purchase's id,
  *   and any other id gets the missing app's answer.
@@ -20,9 +20,9 @@ import type { AimeatConfig } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
 import { error } from '../../middleware/envelope.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
-import { appNotFoundMessage, resolveAppFilename } from '../../services/app/app-ref.js';
-import { appIsOwnerOnly, mayOpenApp } from '../../services/app/access.js';
-import { appSaleRefused } from '../../services/app/purchase-gate.js';
+import { appNotFoundMessage, resolveAppFilename } from '../../services/app-record/app-ref.js';
+import { appIsOwnerOnly, mayOpenApp } from '../../services/app-access/access.js';
+import { appSaleRefused } from '../../services/app-access/purchase-gate.js';
 
 const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
 

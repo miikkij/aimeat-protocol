@@ -37,7 +37,7 @@ import { isTerminalTaskStatus } from '../../storage/interface.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { decideTaskStart, taskWakeId, AUTO_START_MARK } from '../agent/task-rules.js';
-import { isStopped } from '../agent/stop-rules.js';
+import { isStopped } from '../agent-record/stop-rules.js';
 import { scheduleFireRefusal } from './fire-refusal.js';
 import { inStoredSpelling } from './stored-names.js';
 import { deliveryScopeEntry } from '../task/result-delivery.js';

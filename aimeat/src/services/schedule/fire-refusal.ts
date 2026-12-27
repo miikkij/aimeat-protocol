@@ -7,7 +7,7 @@
  *
  *   THE RULE (services/schedule/actor.ts). A schedule acts as its maker, the maker is looked up again
  *   at every fire, and a maker that is gone does not fire. A maker that is not the owner in person
- *   also holds every word the kind costs (services/schedule/gate.ts SCHEDULE_KIND_SCOPE): ext:invoke
+ *   also holds every word the kind costs (services/schedule-record/gate.ts SCHEDULE_KIND_SCOPE): ext:invoke
  *   for `extension`, task:write for `agent_task`. These two kinds never asked at the fire until
  *   2026-10-20 (secaudit 2026-10, runAgentTaskJob:fires-without-asking-maker and
  *   SCHEDULE_KIND_SCOPE:extension-kind-asks-no-ext-invoke).
@@ -19,7 +19,7 @@
  *     - An app's `extension` schedule made before the kind asked ext:invoke, from a grant without the
  *       word, keeps firing when the once-only step kept it (services/schedule/extension-keep.ts).
  *     - An agent missing the word is refused, and the refusal is noted on the agent
- *       (services/agent/refusals.ts noteAgentRefusal), which asks the owner in the bell and by email:
+ *       (services/agent-record/refusals.ts noteAgentRefusal), which asks the owner in the bell and by email:
  *       an Allow button for a word one press may give, the agent's page for a powerful word such as
  *       task:write (services/permission/permission-ask-notice.ts). The sentence in the run log carries the same
  *       address. A deleted agent is not asked about: it is gone, and the plain sentence says so.
@@ -38,10 +38,10 @@
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { noteAgentRefusal } from '../agent/refusals.js';
+import { noteAgentRefusal } from '../agent-record/refusals.js';
 import { agentSessionCaller } from '../caller-context.js';
 import { agentPageUrl, allowUrl, oneClickWords } from '../permission-ask.js';
-import { SCHEDULE_KIND_SCOPE, type ScheduleKind } from './gate.js';
+import { SCHEDULE_KIND_SCOPE, type ScheduleKind } from '../schedule-record/gate.js';
 import { makerOf, scheduleActor } from './actor.js';
 import { isKeptExtensionSchedule } from './extension-keep.js';
 

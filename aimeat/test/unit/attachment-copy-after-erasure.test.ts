@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A message's file is copied to its recipient only while the message is still theirs
- *   (services/attachment-duplication.ts), on both storage providers. Reading the file takes time, and
+ *   (services/message-attachments/duplication.ts), on both storage providers. Reading the file takes time, and
  *   the account can be erased, its name registered again, or the message deleted meanwhile.
  * @usage cd aimeat && pnpm exec vitest run test/unit/attachment-copy-after-erasure.test.ts
  * @version-history
@@ -16,7 +16,7 @@ import { twoProviders, people, holdFirst, NODE, now, type Held, type TestStorage
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { duplicateMessageAttachments } from '../../src/services/attachment-duplication.js';
+import { duplicateMessageAttachments } from '../../src/services/message-attachments/duplication.js';
 import { wrapStorageWithFileStores } from '../../src/storage/blob/file-store-wrap.js';
 import type { DirectMessageRecord } from '../../src/storage/interface.js';
 

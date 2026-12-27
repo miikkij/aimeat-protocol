@@ -220,7 +220,7 @@ export default function FederationTab({ data, reload }) {
     run(() => api.updatePeerPolicy(nodeId, { [field]: value }), S('done.policySaved')), [run]);
 
   // A request under another key than the peer held under its id replaces that peer, so it asks its own
-  // question and sends the held key the row showed (services/peer/decide-request.ts compares it).
+  // question and sends the held key the row showed (services/federation/decide-request.ts compares it).
   const onApprove = useCallback((r) => {
     if (r.replaces_held_peer) {
       confirm(S('ask.confirmReplace', { node: r.from_node_id }), () =>

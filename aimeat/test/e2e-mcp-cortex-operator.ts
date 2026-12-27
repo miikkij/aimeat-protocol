@@ -133,7 +133,7 @@ await test('4. the operator\'s agent removes it over MCP, and it is gone for the
     assert(await statusOf() === 404, `gone after the delete: ${await statusOf()}`);
 });
 
-// A third-party library for the node's own libraries (services/cortex/library.ts): the same
+// A third-party library for the node's own libraries (services/cortex-record/library.ts): the same
 // operator answer decides who may ask for it over MCP.
 const LIBNAME = `cxlib-v1-${stamp}`;
 const libraryManifest = (namespace: string) => `apiVersion: cortex.aimeat.org/v1

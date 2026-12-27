@@ -23,7 +23,8 @@
  *     expression over the whole text, which threw past 4 MiB characters.
  *   v1.0.0 — 2026-10-26 — Initial: binary files in a skill folder (wish-agent-skills-standardin-t-ysi-tuki-skill-rekisteriss).
  */
-import { isUtf8Text, SkillValidationError } from './md.js';
+import { isUtf8Text } from './md.js';
+import { SkillValidationError } from '../skill-record/errors.js';
 import { isBase64Text } from '../../utils/base64.js';
 
 /** How a stored file's string reads back into bytes; absent is UTF-8 text. */

@@ -27,9 +27,9 @@ import { initSessionAuth } from '../../src/auth/middleware.js';
 import { scheduleActor } from '../../src/services/schedule/actor.js';
 import { aiScheduleFireViewer } from '../../src/services/schedule/ai-read.js';
 import { readerForCaller } from '../../src/services/classification/reader.js';
-import { readAiRecords } from '../../src/services/ai/inputs.js';
+import { readAiRecords } from '../../src/services/ai-inputs/inputs.js';
 import { agentScopesNow } from '../../src/auth/effective-scopes.js';
-import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
+import { bindStopState, NO_STOPS } from '../../src/services/agent-record/stop-rules.js';
 import { provideNodeService } from '../../src/services/node/context.js';
 
 const NODE = 'prover49b-osv';

@@ -27,7 +27,7 @@ const { loadConfig } = await import('../../src/config.js');
 const { registerCommerceRails } = await import('../../src/server-bootstrap/commerce-rails.js');
 const { registerPaymentHandler } = await import('../../src/commerce/payment-handlers.js');
 const { stripePaymentHandler } = await import('../../src/commerce/stripe-handler.js');
-const { putCarryPlan, getMemberRow } = await import('../../src/services/app/members.js');
+const { putCarryPlan, getMemberRow } = await import('../../src/services/app-members/members.js');
 const { approveMember } = await import('../../src/services/app/member-approve.js');
 const { endMembership } = await import('../../src/services/app/member-end.js');
 const { putInvite, applyAppInvitesForVerifiedEmail } = await import('../../src/services/app/member-invites.js');
@@ -132,7 +132,7 @@ describe.each(names)('two writers of one membership [%s]', (provider) => {
     const ext = membershipExt(app);
     const end = inDays(1);
     await updateSubscription(storage, buyer, ext, 'member', cur => ({ ...cur!, active_until: end }));
-    const { updateMemberRow } = await import('../../src/services/app/members.js');
+    const { updateMemberRow } = await import('../../src/services/app-members/members.js');
     await updateMemberRow(storage, app, bob, cur => ({ ...cur!, expiresAt: end, paid: { ...cur!.paid!, until: end } }));
     stripe.reset();
     const bucket = (ref: string) => createHash('sha256').update(ref).digest('hex')[0];

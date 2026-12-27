@@ -18,6 +18,8 @@
  *   fileBelongsToPart
  * @usage const sizes = await measureExport(storage, principals);
  * @version-history
+ *   2026-12-27 — EXPORT_PARTS, ExportPartId, PartSize moved to export-files/part-names.ts (folder
+ *     boundaries).
  *   2026-12-26 — The size of the memories counts the kept versions of published skills, which the memory
  *     total leaves out since then (Jouni, 2026-12-26).
  *   2026-12-25 — The drafts waiting to be published count in `app_code` (security review portion 60).
@@ -29,14 +31,12 @@
  */
 import type { Storage, StorageFileRecord } from '../../storage/interface.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { measureAppSpaces } from './internal/app-spaces.js';
 import { appIdentitiesOf } from './internal/ecosystem-app-data.js';
-
-export const EXPORT_PARTS = ['memories', 'ai_provenance', 'app_code', 'files', 'files_own_store'] as const;
-export type ExportPartId = (typeof EXPORT_PARTS)[number];
+import { EXPORT_PARTS, type ExportPartId, type PartSize } from '../export-files/part-names.js';
 
 /** What a part holds, in the words the page and the AI give the person. */
 export const PART_WHAT: Readonly<Record<ExportPartId | 'account', string>> = Object.freeze({
@@ -76,8 +76,6 @@ export function inOwnStore(file: Pick<StorageFileRecord, 'blobRef'>): boolean {
 export function fileBelongsToPart(file: Pick<StorageFileRecord, 'blobRef'>): ExportPartId {
   return inOwnStore(file) ? 'files_own_store' : 'files';
 }
-
-export interface PartSize { count: number; bytes: number }
 
 /** How large each part is on this account: count and bytes. */
 export async function measureExport(storage: Storage, p: ExportPrincipals): Promise<Record<ExportPartId, PartSize>> {

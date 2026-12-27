@@ -25,7 +25,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CompanyRecord } from '../models/company-schemas.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { CompanyError } from '../services/company/company-service.js';
+import { CompanyError } from '../services/company-record/own-company.js';
 import { verifyCompany } from '../services/company-verification/checks.js';
 import { proposeSignatories, discardProposal, setSignatoriesShown } from '../services/company-verification/signatories.js';
 import { issueCompanyStatement } from '../services/company-verification/statement.js';

@@ -9,7 +9,7 @@
  *   GET  /v1/apps/:owner/:filename/products                 the products, whether the sale is open
  *        and the seller's mode (live, test). Anyone may read it: a price is public.
  *   PUT  /v1/apps/:owner/:filename/products                 the owner replaces them and opens or
- *        closes the sale (services/app/products.ts).
+ *        closes the sale (services/app-record/products.ts).
  *   POST /v1/apps/:owner/:filename/purchases                buy one product: Stripe's card page on
  *        the owner's Stripe account (commerce/product-sale.ts). No account.
  *   POST /v1/apps/:owner/:filename/purchases/:id/complete   finish it when the buyer comes back with
@@ -44,8 +44,8 @@ import { requireScopeOrOwnApp } from '../../auth/app-own-gate.js';
 import { CommerceError } from '../../commerce/errors.js';
 import { PaymentError } from '../../commerce/payment-handlers.js';
 import { sellerMoneyMode } from '../../commerce/seller-money-mode.js';
-import { appDisplayName } from '../../services/app/app-ref.js';
-import { readAppProducts } from '../../services/app/products.js';
+import { appDisplayName } from '../../services/app-record/app-ref.js';
+import { readAppProducts } from '../../services/app-record/products.js';
 import { saleAppOf } from './sale-app.js';
 import { shownProduct, setProductsOp, readSalesOp, readSaleCheckOp } from '../../services/app/product-ops.js';
 import { sendAppOp } from '../app-op-answer.js';
@@ -69,7 +69,7 @@ const UseSchema = z.object({ ref: z.string().min(1).max(200) }).strict();
 
 /**
  * The shape of a products write: a list of at most 50 objects and the sale switch. What each product
- * must hold is the service's to say (services/app/products.ts), which names every problem at once.
+ * must hold is the service's to say (services/app-record/products.ts), which names every problem at once.
  */
 const ProductsSchema = z.object({
   products: z.array(z.record(z.string().max(40), z.unknown())).max(50),

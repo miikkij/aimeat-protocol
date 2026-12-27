@@ -21,7 +21,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 import type { AiUnitNode } from '../helpers/ai-unit-node.js';
 import { answered, busyNode, pause, sentWith, until, type BusyNode } from '../helpers/budget-busy.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
-import { readRun, saveRun } from '../../src/services/workflow/run-store.js';
+import { readRun, saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { stepCallEnded } from '../../src/services/workflow/internal/step-work.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../src/models/workflow-schemas.js';
 

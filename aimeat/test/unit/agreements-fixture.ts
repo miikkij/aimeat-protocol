@@ -16,7 +16,7 @@ import { registerComplianceAgreementTools } from '../../src/mcp/compliance-agree
 import { agentSessionCaller } from '../../src/services/caller-context.js';
 import { setActiveEmailService } from '../../src/services/email.js';
 import { listOwnerNotifications } from '../../src/services/notifications/sweeps.js';
-import { systemGhiiFor } from '../../src/services/compliance/register.js';
+import { systemGhiiFor } from '../../src/services/compliance-record/register.js';
 import type { Agreement } from '../../src/services/compliance/internal/agreements-schemas.js';
 
 export const A = '/v1/compliance/agreements';

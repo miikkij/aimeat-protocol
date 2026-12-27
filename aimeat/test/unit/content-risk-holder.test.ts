@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The content risk entry of a workspace document follows its record (security review portion
- *   41). An entry is kept per holder and key (services/content/risk-holder.ts), so it goes along when a
+ *   41). An entry is kept per holder and key (services/content-record/risk-holder.ts), so it goes along when a
  *   publish, a draft written over by another member or a departure gives the record another holder, and an
  *   entry and a ref from before, which name no holder, still do what they did. And the ordinary use of one
  *   member alone: publish, release, edit, accept, delete and restore. Through the node's own publish,
@@ -21,14 +21,14 @@ import { deleteWorkspaceInstance, dropDeletedDocumentMarks, writeWorkspaceRecord
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';
 import { settleWorkspaceRisks } from '../../src/services/content/risk-bin.js';
 import { hashText, markText } from '../../src/services/content/internal/risk-core.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
-import { markFp } from '../../src/services/content/risk-rules.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
+import { markFp } from '../../src/services/content-record/risk-rules.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
-import { getRiskMarks } from '../../src/services/content/risk-store.js';
-import { memoryIdOf, memoryPartsOf } from '../../src/services/content/risk-holder.js';
+import { getRiskMarks } from '../../src/services/content-record/risk-store.js';
+import { memoryIdOf, memoryPartsOf } from '../../src/services/content-record/risk-holder.js';
 import { acceptRiskFor, releaseHeldFor, unacceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { acceptFor, releaseFor, unacceptFor } from '../../src/services/content/service.js';
-import type { RiskMarks } from '../../src/services/content/risk-types.js';
+import type { RiskMarks } from '../../src/services/content-risk/risk-types.js';
 import { INJECTION, NODE, ORG, PHRASE, ROOT, SYSTEM, WS, ghii } from '../helpers/content-risk-world.js';
 import { KEY, KEY_REF, doc, hashOf, makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';
 

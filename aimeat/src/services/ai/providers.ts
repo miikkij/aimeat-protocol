@@ -70,7 +70,7 @@ import {
 import {
   FIXED_BASE_URLS, FIXED_PROVIDER_TYPES, isFixedType,
   type AiAdapterType, type AiCapability, type AiTarget, type FixedProviderType,
-} from './types.js';
+} from '../ai-record/types.js';
 import { nodeOpenRouterKey } from './node-openrouter-key.js';
 
 export type AiProviderSource = 'node' | 'builtin' | 'owner';
@@ -220,7 +220,7 @@ function readSpeechPcm(v: Record<string, unknown>, c: AiCapability, entry: Provi
 }
 
 /** An extension's name, as the extension manifest allows it (services/extension/manifest.ts), with
- *  the optional `<owner>/` of a name in the owner's namespace (services/component/address.ts). */
+ *  the optional `<owner>/` of a name in the owner's namespace (services/component-address/address.ts). */
 const EXTENSION_NAME_RE = /^(?:[a-z0-9][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/;
 
 const PROVIDER_TYPES = Object.keys(TYPE_CAPABILITIES) as AiAdapterType[];

@@ -30,7 +30,7 @@
  *     at a departure, a removal or an erasure, and goes with the organism (services/workspace/place-held.ts).
  *   2026-12-05 — The organism's groups (aimeat_organism_group*, a directory group of the identity provider),
  *     a workspace's shared workflows, and that deleting a workspace or an organism removes them
- *     (services/workflow/team-teardown.ts).
+ *     (services/workflow-team/team-teardown.ts).
  *   2026-12-03 — The AI rules say what the default always_ask list holds and how an organism frees every act.
  *   2026-12-03 — "Who can see and change what" has the AI rules of an organism and a workspace:
  *     agent_policy, agent_policy in the reads, AGENT_APPROVAL_REQUIRED (services/place/agent-policy.ts).

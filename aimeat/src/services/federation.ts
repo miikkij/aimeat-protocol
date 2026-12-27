@@ -78,7 +78,7 @@ import { getSoftwareVersion } from '../utils/version.js';
 import { readServiceSummary, type ServiceSummary } from '../utils/service-summary.js';
 import { logger } from '../utils/logger.js';
 import { endFinishedPeerings } from './federation/peer-end.js';
-import { isHomePeer } from './federation/tiers.js';
+import { isHomePeer } from './federation-record/tiers.js';
 import { homeConnected, homeIdOf } from '../utils/home-route.js';
 import { peerFetch, type PeerAnswer } from '../utils/peer-fetch.js';
 import { LIVENESS_RECOVERABLE } from './peer/registry.js';
@@ -140,7 +140,7 @@ export interface PeerInfo {
     peerMode: 'federation' | 'private';
     allowFederatedAuth: boolean;
     federationAuthScopes: string[];
-    /** Trust tier (see services/federation/tiers.ts). Absent → 'member'. `contact` is the floor:
+    /** Trust tier (see services/federation-record/tiers.ts). Absent → 'member'. `contact` is the floor:
      *  messages and nothing else. */
     tier?: 'genesis' | 'member' | 'visiting' | 'home' | 'contact';
     /** Does this node's `support@operators` resolve to THIS peer? Deliberately NOT a TierFlag: it is

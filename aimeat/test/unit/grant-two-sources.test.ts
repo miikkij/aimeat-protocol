@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../src/storage/interface.js';
-import { syncGrantsForMember } from '../../src/services/grant-sync.js';
+import { syncGrantsForMember } from '../../src/services/app/grant-sync.js';
 import { issueGrant, persistEntitlement, readEntitlementForCall, readGrantForCall, revokeGrant } from '../../src/services/metered/entitlements.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';

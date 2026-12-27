@@ -27,8 +27,8 @@ vi.mock('../../src/services/extension/system-run.js', () => ({
   },
 }));
 
-const { buildAppAgentFace } = await import('../../src/services/agent/face.js');
-const { takeExtensionRunSlot } = await import('../../src/services/extension/run-slots.js');
+const { buildAppAgentFace } = await import('../../src/services/app/agent-face.js');
+const { takeExtensionRunSlot } = await import('../../src/services/extension-record/run-slots.js');
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 import type { AimeatConfig } from '../../src/config.js';
 import type { AppRecord } from '../../src/storage/interface.js';

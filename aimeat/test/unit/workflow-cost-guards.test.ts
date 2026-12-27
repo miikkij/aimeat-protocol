@@ -29,7 +29,7 @@ import type { WorkflowLoop } from '../../src/models/workflow-loop.js';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { listStoredRuns, saveRun } from '../../src/services/workflow/run-store.js';
+import { listStoredRuns, saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { paidSteps, paidRepetitions, maxPaidCalls, needsConfirmation, maxAgentTasks, llmLeafCount } from '../../src/services/workflow/internal/cost-paid.js';
 import { costViewOf, tasksViewOf, priceOfCall } from '../../src/services/workflow/internal/cost-estimate.js';
 import { costGuardAtSave } from '../../src/services/workflow/internal/cost-save.js';

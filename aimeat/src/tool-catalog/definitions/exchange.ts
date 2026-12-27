@@ -26,7 +26,7 @@
  *     it (wish-v2-surfaces-kuntoon).
  *   2026-11-21 — aimeat_app_tool_invoke's description says to load the app's bound skill and read the
  *     one tool's schema before the first call, and what a refusal of the input names.
- *   2026-11-20 — aimeat_app_tool_invoke's `app` is the app's name without `.html` (services/app/app-ref.ts).
+ *   2026-11-20 — aimeat_app_tool_invoke's `app` is the app's name without `.html` (services/app-record/app-ref.ts).
  *   2026-11-02 — aimeat_app_tool_invoke asks exchange:invoke, split out of exchange:write, which still covers it (Jouni, 10.25).
  *   2026-10-13 — aimeat_app_tool_invoke declares ext:invoke beside exchange:write, enforced from 4.0.0 like
  *     the extension action route it reaches (wish-aimeat-app-tool-invoke-ilmoittaa-vain-exchange-write-vaikka-).

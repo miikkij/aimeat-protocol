@@ -44,7 +44,7 @@ import { cached, TTL } from '../cache.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { appAiUseOn, type AppAiUse } from '../../utils/app-ai-use-badge.js';
-import { appIsPaced } from './pacing.js';
+import { appIsPaced } from '../app-record/pacing.js';
 import { legalAudienceOf } from '../app-build/legal-readiness.js';
 export type { AppAiUse } from '../../utils/app-ai-use-badge.js';
 

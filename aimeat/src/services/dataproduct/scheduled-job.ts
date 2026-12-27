@@ -29,7 +29,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { callerFromAuth } from '../caller-context.js';
 import { scheduleActor } from '../schedule/actor.js';
 import { runStored, tellChangeRunFailed } from './service.js';
-import { dataProductKey, asDefinition, runsOnChange, ON_CHANGE } from './definition.js';
+import { dataProductKey, asDefinition, runsOnChange, ON_CHANGE } from '../dataproduct-record/definition.js';
 
 type Maker = Pick<ScheduledJobRecord, 'createdBy' | 'createdByAgent' | 'createdByApp' | 'ownerScope'> & { createdAt?: string };
 

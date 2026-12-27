@@ -48,7 +48,7 @@
  *     revoke; the description names the node key a grant is bound to (secaudit2026nov26).
  *   2026-11-25 — Every description ends with COMPONENT_PACKAGE_KIND (./package-kinds.ts): which of the
  *     three packages this is, and where the knowledge and data packages are.
- *   2026-11-20 — `apps` are app names without `.html`; file names work too (services/app/app-ref.ts).
+ *   2026-11-20 — `apps` are app names without `.html`; file names work too (services/app-record/app-ref.ts).
  *   2026-11-13 — aimeat_package_list takes category, as GET /v1/packages does (unit 3b).
  *   2026-10-31 — aimeat_package_price_set and aimeat_package_sales (an author sells their own package to
  *     accounts of this node); aimeat_package_buy without `repository` buys such a package and takes

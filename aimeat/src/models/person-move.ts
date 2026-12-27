@@ -12,7 +12,7 @@
  */
 import { z } from 'zod';
 
-/** A person's log, as a node keeps it and an export carries it (services/identity/internal/person-log.ts). */
+/** A person's log, as a node keeps it and an export carries it (services/identity-record/person-log.ts). */
 export const PersonLogSchema = z.object({
   id: z.string().max(64),
   entries: z.array(z.object({

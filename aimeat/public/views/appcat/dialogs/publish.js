@@ -9,7 +9,7 @@
  *     empty and hidden. Signed out, the status says to sign in and Publish is off; a sign-in or a
  *     sign-out while the dialog is open turns Publish on or off at once (F110).
  *   - Publish: checks the filename (^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$; a name without an extension is
- *     stored as name.html by the node, src/services/app/app-ref.ts), the access code (4–64 when given) and the description
+ *     stored as name.html by the node, src/services/app-record/app-ref.ts), the access code (4–64 when given) and the description
  *     (needed for an app not yet published), then POST /v1/apps { filename, content (base64),
  *     mime_type, name, description, tags, icon?, access_code? }. Category and uses_cortex are not sent,
  *     so the node keeps them on a republish. "Publishing..." → "✔ Published! {address}", the lists are

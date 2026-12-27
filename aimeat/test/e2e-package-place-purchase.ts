@@ -44,7 +44,7 @@ import type { Storage } from '../src/storage/interface.js';
 import type { PeerInfo } from '../src/services/federation.js';
 import { runAutoRenewals } from '../src/services/packages/sale/package-renewals.js';
 import { nodeHolder, subscriptionFor } from '../src/services/packages/sale/package-sale-catalogue.js';
-import { signedSaleHeaders } from '../src/services/packages/sale/package-sale-auth.js';
+import { signedSaleHeaders } from '../src/services/package-grants/package-sale-auth.js';
 import { PLACE_PURCHASE_PURPOSE } from '../src/services/packages/sale/package-place-purchase.js';
 import { forgetCatalogue } from '../src/services/packages/catalogue/default-repository.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';

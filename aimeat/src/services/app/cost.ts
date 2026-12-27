@@ -33,7 +33,7 @@ import { commerceFeePercent } from '../morsel/marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';
 import { listEntitlementsByApp, type MeteredEntitlement } from '../metered/entitlements.js';
 import type { OperatorAuth } from '../operator/override.js';
-import { splitAppRef } from './app-ref.js';
+import { splitAppRef } from '../app-record/app-ref.js';
 import { appNameShown } from './name-shown.js';
 
 /** A refusal the caller renders: REST as the envelope error, MCP as `CODE: message`. */

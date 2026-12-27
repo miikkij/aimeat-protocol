@@ -34,10 +34,10 @@ import type { AiCallerContext } from '../ai/caller-context.js';
 import { principalCaller } from '../caller-facts.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { serviceAsk } from '../permission-ask.js';
-import { loadFunctionForRow } from './store.js';
+import { loadFunctionForRow } from '../ai-functions-record/store.js';
 import { functionAdmits, type FunctionVia } from './reach.js';
 import { assertFunctionInput, pickVersion, runAiFunction, FunctionRunError, type FunctionRunResult } from './run.js';
-import type { AiFunctionRecord } from './definition.js';
+import type { AiFunctionRecord } from '../ai-functions-record/definition.js';
 
 /** What a job record keeps of the function it runs. */
 export interface AiJobFunction {

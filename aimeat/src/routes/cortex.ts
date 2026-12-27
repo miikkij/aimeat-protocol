@@ -19,7 +19,7 @@
  *   2026-12-25 — POST /v1/cortex/:name/visibility answers 403 BOARD_QUOTA when the cortex's boards would
  *     pass the account's number of public boards (services/cortex/parts.ts).
  *   2026-12-25 — A plain cortex name in a published app's prompts, ontology and detail request is read
- *     for the app's owner (services/component/app-name-context.ts).
+ *     for the app's owner (services/component-address/app-name-context.ts).
  *   2026-12-25 — Activate, deactivate, uninstall, visibility and export answer another account's private
  *     cortex as a missing name, 404 NOT_FOUND; one the caller may read stays 403
  *     (services/cortex/lifecycle.ts notYoursRefusal).
@@ -28,7 +28,7 @@
  *     (services/cortex/lifecycle.ts deleteCortex).
  *   2026-12-19 — GET /:name/libs/:libFile serves a file as its extension says (a script, a stylesheet,
  *     JSON, a WebAssembly module from its base64 text), and an operator's presigned address takes a
- *     library for the node's shelf (services/cortex/library.ts).
+ *     library for the node's shelf (services/cortex-record/library.ts).
  *   2026-12-14 — POST /v1/cortex mode presigned asks the publish gate and the upload address carries the
  *     answer, so an app grant's cortex ZIP waits for the owner's approval as its inline install does.
  *   2026-11-13 — upsertCortex (from ./cortex/upsert.ts) and cortexLibUrls move unchanged to
@@ -106,10 +106,10 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { cortexDetail, cortexSource } from '../services/cortex/read.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
 import { heldForRequest } from '../services/cortex/holder-change.js';
-import { resolveCortexLib, listVersions } from '../services/component/versions.js';
-import { findCortex, nameFieldsOf } from '../services/component/address.js';
-import { nameReaderOfRequest } from '../services/component/app-name-context.js';
-import { libFileType, libFileBody, nodeShelfNames, libraryFactsOf, licenceStatusOf } from '../services/cortex/library.js';
+import { resolveCortexLib, listVersions } from '../services/component-address/versions.js';
+import { findCortex, nameFieldsOf } from '../services/component-address/address.js';
+import { nameReaderOfRequest } from '../services/component-address/app-name-context.js';
+import { libFileType, libFileBody, nodeShelfNames, libraryFactsOf, licenceStatusOf } from '../services/cortex-record/library.js';
 import { cortexOntologyToSkos } from '../services/cortex/ontology-skos.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
@@ -149,7 +149,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     // Who loads each cortex, from the dependency map: one read for the whole list.
     const deps = await dependencyIndex(storage);
     const { visible } = await visibleAppRefs(storage, { auth: req.auth, operator: caller.isOperator, nodeId: config.nodeId });
-    // The libraries the operator put on the node's own shelf (services/cortex/library.ts).
+    // The libraries the operator put on the node's own shelf (services/cortex-record/library.ts).
     const onShelf = await nodeShelfNames(storage, extensions);
     const libraryOf = (e: (typeof extensions)[number]) => {
       if (!onShelf.has(e.name)) return {};
@@ -161,7 +161,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
       extensions: extensions.map(e => ({
         used_by: usedBySummary(deps.byCortex.get(e.name), visible),
         ...libraryOf(e),
-        // `owner`, `full_name` and `stored_name` as on the detail (services/component/address.ts). `name`
+        // `owner`, `full_name` and `stored_name` as on the detail (services/component-address/address.ts). `name`
         // stays the stored name here, as this list has always answered it.
         ...nameFieldsOf(e),
         name: e.name,
@@ -450,7 +450,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   /** The cortex whose prompts or ontology a request uses: a plain name in a published app's page is the
-   *  app owner's (services/component/app-name-context.ts), anybody else's is read for the caller. */
+   *  app owner's (services/component-address/app-name-context.ts), anybody else's is read for the caller. */
   const usedCortex = async (req: Request, address: string) =>
     findCortex(storage, address, await nameReaderOfRequest({ storage, config }, req, address));
 
@@ -563,7 +563,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   // of that version, while the bare name keeps serving the latest. An app built against one version
   // keeps loading it after the cortex moves on.
   // `/v1/cortex/<owner>/<name>/libs/<file>` is the same file of a cortex named `<owner>/<name>`
-  // (services/component/address.ts): four segments, which no other cortex route has.
+  // (services/component-address/address.ts): four segments, which no other cortex route has.
   const serveLib = async (req: Request, res: Response, raw: string): Promise<void> => {
     const libFile = req.params.libFile as string;
 
@@ -585,7 +585,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
     // The file's extension decides what it is served as: a script (as every lib file was until
     // 2026-12-19), a stylesheet, JSON or a WebAssembly module, whose stored text is base64
-    // (services/cortex/library.ts). The node's helmet sets nosniff, so the type is what a browser uses.
+    // (services/cortex-record/library.ts). The node's helmet sets nosniff, so the type is what a browser uses.
     res.setHeader('Content-Type', libFileType(libFile).contentType);
     // A pinned version never changes, so it may be cached; the bare address is swapped in place by
     // PUT and must not be.

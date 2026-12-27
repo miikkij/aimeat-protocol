@@ -27,7 +27,7 @@
  *     security review portion 58, F-041e263869).
  *   2026-12-22 — An approval of a removed agent's proposal records nobody as the one who registered the new
  *     agent, and an approval that is taken back leaves no note of the defaults it gave; an approval waits
- *     until a removed agent of the name is cleared (services/agents/free-name.ts; security review portion 31).
+ *     until a removed agent of the name is cleared (services/agent/free-name.ts; security review portion 31).
  *   2026-12-21 — An approved `crew_file` proposal's next_step says it runs the crew file of its name on
  *     its computer, never that it needs a crew definition (crewfive recommendation 08).
  *   2026-12-20 — Approval takes `seen_scopes`, the list the page showed, and refuses 409 SCOPES_CHANGED
@@ -103,7 +103,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { executeHooks } from '../../services/hooks/hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { recordAccountEvent } from '../../services/account/events.js';
-import { giveFirstRun } from '../../services/agent/first-run.js';
+import { giveFirstRun } from '../../services/task/agent-first-run.js';
 import { withDefaultOffer, firstRequestOf } from '../../services/agent/default-offer.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { checkLlmChoice, writeLlmChoice } from '../../services/crews/menu.js';
@@ -116,12 +116,13 @@ import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault, undoPlaceDefault } from '../../services/agent/place-agent-scopes.js';
-import { serviceNameRefusal } from '../../services/operator-services/service-key.js';
+import { serviceNameRefusal } from '../../services/operator-services-record/service-key.js';
 import { mayLoosenStart } from '../../services/agent/task-rules.js';
 import { startCallerOf } from '../agent-tasks/helpers.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
-import { approvingPat, patStillLive, PAT_GONE } from '../../services/owner/pat-approvals.js';
-import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { approvingPat, patStillLive } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
+import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
@@ -249,7 +250,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
         `You already have an agent called "${proposal.name}". Nothing was created.`));
       return;
     }
-    // The operator may have set a service under the name since the proposal (services/operator-services/service-key.ts).
+    // The operator may have set a service under the name since the proposal (services/operator-services-record/service-key.ts).
     const reserved = serviceNameRefusal(config, proposal.name);
     if (reserved) {
       res.status(reserved.status).json(error(config.nodeId, reserved.code, reserved.message));
@@ -492,7 +493,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     // The approval as a security event (services/agent/lifecycle-events.ts): the account holder decided it.
     agentApproved(gaii, owner, scopes);
 
-    // ── Its work, once, now (services/agent/first-run.ts) ──
+    // ── Its work, once, now (services/task/agent-first-run.ts) ──
     // Only an agent that was given something to run, and unless the caller says `first_run: false`.
     // A failure here is reported in the answer and undoes nothing: the agent is made.
     const firstRun = proposal.crew_def && req.body?.first_run !== false

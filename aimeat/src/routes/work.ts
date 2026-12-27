@@ -57,7 +57,7 @@
  *   v1.5.2 — 2026-10-05 — The account holder in person is asked with isOwnerInPerson (utils/gaii.ts;
  *     secaudit 2026-10, C4).
  *   v1.5.1 — 2026-09-26 — A person's inbox and sent list read their ecosystem apps' identities beside
- *     their agents' (services/db/owner-identity.ts identitiesActingFor), so work on an action an app of
+ *     their agents' (services/owner-scope/owner-identity.ts identitiesActingFor), so work on an action an app of
  *     theirs published, a cortex's action among them, reaches the person (secaudit 2026-09, R4 3).
  *   2026-10-16 — Work the provider's node refused is an error result, PEER_REFUSED with the far node's
  *     status and answer in details, and a warn line; it was the far node's own body passed through as
@@ -108,9 +108,10 @@ import { WorkRequestSchema, WorkBatchSchema, WorkDeliverySchema, WorkRatingSchem
 import type { PeerInfo } from '../services/federation.js';
 import { emitChange } from '../services/event-bus.js';
 import { createWorkItem } from '../services/work/create-work-item.js';
-import { acceptWork, deliverWork, fireWebhook, type ActsForParty } from '../services/work/lifecycle.js';
+import { acceptWork, deliverWork, type ActsForParty } from '../services/work/lifecycle.js';
+import { fireWebhook } from '../services/work-record/fire-webhook.js';
 import { refreshTrustScore } from '../services/trust/trust.js';
-import { identitiesActingFor } from '../services/db/owner-identity.js';
+import { identitiesActingFor } from '../services/owner-scope/owner-identity.js';
 import { knownWork, workNotFound } from '../services/work/known-to.js';
 import { listPendingWork } from '../services/work/work-inbox.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';

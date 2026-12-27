@@ -21,10 +21,10 @@ import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { writeAgentFace } from '../../src/services/app/agent-face-write.js';
-import { loadPublicAgentFace } from '../../src/services/agent/face.js';
+import { loadPublicAgentFace } from '../../src/services/app/agent-face.js';
 import { owedMissing, owedRefusal } from '../../src/services/app/internal/owed-gate.js';
 import { publicManifestTools, ownPublicManifests } from '../../src/commerce/app-tool-catalog.js';
-import { loadPublicToolManifest } from '../../src/services/app-tools/manifest-read.js';
+import { loadPublicToolManifest } from '../../src/services/app-tools-record/manifest-read.js';
 
 const NODE = 'aimeat-closed-node-face-test';
 const ALICE = `alice@${NODE}`;

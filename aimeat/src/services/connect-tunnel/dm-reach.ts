@@ -14,7 +14,7 @@
  *   WHAT IT DOES (the developer's ruling 2 of 2026-10-31). An identity whose current permissions
  *   cover `messages:read` gets the payload unchanged. Any other identity gets an arrival notice: the
  *   delivery id, the time, and a sentence saying the message waits until the person allows reading.
- *   The refusal is noted for an agent (services/agent/refusals.ts), which asks the owner once with
+ *   The refusal is noted for an agent (services/agent-record/refusals.ts), which asks the owner once with
  *   Allow and Don't allow (services/permission/permission-ask-notice.ts withheldDmNotice). After Allow the next
  *   delivery is whole.
  *
@@ -24,7 +24,7 @@
  *   CONTENT RISK MARKS. A payload that goes out whole carries the marks its reader gets from
  *   aimeat_dm_inbox (services/agent/dm-risk.ts dmRiskFor): a marked message carries `content_risk`, and
  *   one held from AI readers goes out with its subject and preview left out. Every builder of the
- *   delivery (services/message/dm-inbound.ts) passes through here, so the five senders are covered.
+ *   delivery (services/message-record/dm-inbound.ts) passes through here, so the five senders are covered.
  * @structure DM_READ_SCOPE · WITHHELD_DM_CALL · WITHHELD_DM_NOTE · withheldDmPayload(payload) ·
  *   dmPayloadForReach(deps, identity, payload)
  * @usage
@@ -44,7 +44,7 @@ import { withRisk } from '../content/risk-read.js';
 import { dmRiskFor } from '../agent/dm-risk.js';
 import { withCurrentScopes } from '../../auth/effective-scopes.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { noteAgentRefusal } from '../agent/refusals.js';
+import { noteAgentRefusal } from '../agent-record/refusals.js';
 import { logger } from '../../utils/logger.js';
 
 /** The permission every read of a direct message addressed to the caller asks. */

@@ -34,9 +34,9 @@ import { spendOnce, unspend } from '../ephemeral-claims.js';
 import { notify } from '../notify.js';
 import { recipientLocale, fillNotifTemplate } from '../notifications/recipient-words.js';
 import { plainPermission } from '../permission-ask.js';
-import { isRequired, privateReadGranted, type ServiceEntryNow } from './entries.js';
-import { readLine, markTold, endTold, type LedgerLine, type ToldTerms } from './ledger.js';
-import { OPERATOR_CONTACT } from './required.js';
+import { isRequired, privateReadGranted, type ServiceEntryNow } from '../operator-services-record/entries.js';
+import { readLine, markTold, endTold, type LedgerLine, type ToldTerms } from '../operator-services-record/ledger.js';
+import { OPERATOR_CONTACT } from '../operator-services-record/required.js';
 
 type Notice = Parameters<typeof notify>[2];
 

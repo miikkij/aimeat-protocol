@@ -29,7 +29,7 @@
  *   HOW TO SATISFY IT. Put the decision in a service that takes the CALLER — identity, roles,
  *   scopes — and returns a refusal or a result. Both doors call it and each renders the answer its
  *   own way. Worked examples: services/memory/write.ts, services/consent/write.ts,
- *   services/boards/post.ts, services/schedule/gate.ts.
+ *   services/boards/post.ts, services/schedule-record/gate.ts.
  *
  *   THE SEED. 44 files did this on 2026-08-11 and are listed below. The list only shrinks: a new
  *   MCP file that reaches for storage fails the build, and every conversion deletes a line here.
@@ -58,7 +58,7 @@
  *   v1.3.5 — 2026-11-14 — knowledge.ts leaves EXEMPT; its links read moved with the package rule to
  *     services/knowledge/package-links.ts, which GET /v1/knowledge/:id/links calls too.
  *   v1.3.4 — 2026-11-14 — exchange-run.ts leaves EXEMPT; its manifest read moved to
- *     services/app-tools/manifest-read.ts loadPublicToolManifest, which POST .../webmcp/tools/:tool calls too.
+ *     services/app-tools-record/manifest-read.ts loadPublicToolManifest, which POST .../webmcp/tools/:tool calls too.
  *   v1.3.3 — 2026-11-14 — Unit 2b part 2, phase B: apps-fork.ts leaves EXEMPT; its source read and the
  *     three fork gates moved to services/app/fork-gate.ts, which POST .../fork calls too.
  *   v1.3.2 — 2026-11-14 — Unit 2b part 2, phase B: consent.ts leaves EXEMPT; its record read and the

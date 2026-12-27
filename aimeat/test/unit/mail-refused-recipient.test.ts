@@ -2,7 +2,7 @@
  * @file test/unit/mail-refused-recipient.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What the node tells its operators about the mail transport (node-admin/node-state-watch.ts,
+ * @description What the node tells its operators about the mail transport (notifications/node-state-watch.ts,
  *   email/transport-health.ts), through the real outbox and a transport that answers as a mail
  *   server does: one recipient its server refuses is no failing transport, a transport that fails
  *   is told and its recovery too, and a server that refuses every recipient is a failing transport.
@@ -17,7 +17,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { createMailSender } from '../../src/services/email/outbox.js';
 import { mailTransportHealth, resetMailTransportHealth } from '../../src/services/email/transport-health.js';
-import { checkNodeState, stopNodeStateWatch } from '../../src/services/node-admin/node-state-watch.js';
+import { checkNodeState, stopNodeStateWatch } from '../../src/services/notifications/node-state-watch.js';
 
 const config = { nodeId: 'aimeat-test-mail-state' } as AimeatConfig;
 /** The errors as the mail library builds them. */

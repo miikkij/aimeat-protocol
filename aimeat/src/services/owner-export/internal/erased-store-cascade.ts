@@ -43,7 +43,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { BoardPostRecord, BoardRecord, ContentLabelKind, MemoryRecord, Storage } from '../../../storage/interface.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { presentMemories } from '../../classification/present-memory.js';
-import { storedAndPendingConsentAudit } from '../../consent/audit-buffer.js';
+import { storedAndPendingConsentAudit } from '../../consent-audit/audit-buffer.js';
 import { listSubscriptions } from '../../ecosystem/events.js';
 import { ExportList } from './export-list.js';
 import type { WhoExports } from './erased-store-tables.js';

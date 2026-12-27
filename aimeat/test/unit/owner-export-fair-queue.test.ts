@@ -22,7 +22,6 @@ let openGate: () => void = () => {};
 const gate = new Promise<void>(r => { openGate = r; });
 
 vi.mock('../../src/services/owner-export/build.js', () => ({
-  ExportStopped: class ExportStopped extends Error { constructor(readonly reason: string, message: string) { super(message); } },
   buildExport: async (_deps: unknown, job: { id: string }) => {
     ran.push(job.id);
     if (ran.length === 1) await gate;
@@ -36,7 +35,7 @@ vi.mock('../../src/services/approvals-export/build.js', () => ({
     return { volumes: [], result: { rows: 0, by_source: {}, cut: false, checksums_sha256: '', attestation: '', files: [] } };
   },
 }));
-vi.mock('../../src/services/owner-export/folders.js', () => ({
+vi.mock('../../src/services/export-files/folders.js', () => ({
   ensureExportFolder: async () => '', removeExportFolder: async () => {}, removeAccountFolder: async () => {}, listJobFolders: async () => [],
 }));
 vi.mock('../../src/services/notify.js', () => ({ notify: async () => {} }));
@@ -44,8 +43,8 @@ vi.mock('../../src/services/notify.js', () => ({ notify: async () => {} }));
 const { createStorage } = await import('../../src/storage/storage-factory.js');
 const { loadConfig } = await import('../../src/config.js');
 const { kickExports } = await import('../../src/services/owner-export/runner.js');
-const { claimExportJob, enqueue, readExportJob, readQueue, slotOfJobId, nextInTurn, placeInTurn } = await import('../../src/services/owner-export/job-store.js');
-type ExportJob = import('../../src/services/owner-export/job-store.js').ExportJob;
+const { claimExportJob, enqueue, readExportJob, readQueue, slotOfJobId, nextInTurn, placeInTurn } = await import('../../src/services/export-files/job-store.js');
+type ExportJob = import('../../src/services/export-files/job-store.js').ExportJob;
 type Storage = import('../../src/storage/interface.js').Storage;
 
 const SQLITE_PATH = `./test/.owner-export-fair-queue-${process.pid}.db`;

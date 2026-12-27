@@ -30,7 +30,7 @@ vi.mock('../../src/services/ai/completion.js', async (original) => ({
 import { functionNode, defOf, NODE, type FunctionNode } from './ai-functions/function-node.js';
 import { aiUnitNode } from '../helpers/ai-unit-node.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { readEvalSet, writeEvalSet } from '../../src/services/evals/eval-sets.js';
+import { readEvalSet, writeEvalSet } from '../../src/services/evals-record/eval-sets.js';
 import { runEvalFor, setEvalFor } from '../../src/services/evals/eval-ops.js';
 import { evalsRouter } from '../../src/routes/evals/evals.js';
 

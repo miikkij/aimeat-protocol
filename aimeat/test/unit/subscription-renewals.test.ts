@@ -20,7 +20,7 @@ import { testMoneyPaymentHandler } from '../../src/commerce/test-money-handler.j
 import { PLANS_KEY, runSubscriptionRenewals } from '../../src/commerce/subscriptions.js';
 import { putSplit } from '../../src/commerce/beneficiary-split.js';
 import { setPurchaseLimit, spentToday } from '../../src/commerce/agent-purchase-limit.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 
 const NODE = 'node';

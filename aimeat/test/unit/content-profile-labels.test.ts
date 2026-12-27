@@ -20,7 +20,7 @@ vi.mock('../../src/services/ai/completion.js', () => ({ completeForOwner: (...a:
 
 const { profileItem, PROFILE_PROMPT, PROFILE_TEXT_PROMPT } = await import('../../src/services/content/internal/profile.js');
 const { labelQuestions, chunkSections } = await import('../../src/services/content/internal/profile-labels.js');
-const { DEFAULT_SETTINGS } = await import('../../src/services/content/types.js');
+const { DEFAULT_SETTINGS } = await import('../../src/services/content-record/types.js');
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `sana${i}`).join(' ');
 const text = `# Raportti\n\n## Hinnat\n${words(60)}\n\n## Päätös\n${words(60)}`;

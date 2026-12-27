@@ -45,7 +45,7 @@ import { initSessionAuth } from '../../src/auth/middleware.js';
 import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { librarianRouter } from '../../src/routes/librarian.js';
 
 const NODE_ID = 'aimeat-notebook-payer-test';

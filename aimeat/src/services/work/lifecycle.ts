@@ -37,6 +37,8 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-27 — WebhookLogEntry, webhookLog, MAX_WEBHOOK_LOG, fireWebhook moved to
+ *     work-record/fire-webhook.ts (folder boundaries).
  *   2026-12-26 — Accepting or delivering somebody else's work answers as for a code that names nothing (known-to.ts).
  *   2026-12-24 — An accept beside the erasure of the requester leaves no name in the task it makes (keepTaskWithItsWork; Jouni, 2026-12-24).
  *   2026-12-24 — A delivery writes its own time (WorkRecord.deliveredAt); the days in which it can be disputed count from it.
@@ -54,7 +56,7 @@
  *   2026-11-15 — acceptWork() and deliverWork() take `actsFor` (ActsForParty): the person whose agent is
  *     the provider acts for it in person, as the Work tab offers; the provider itself works as before.
  *   2026-11-15 — deliverWork() refuses a present output that is not a JSON object before anything is
- *     read or written (work/work-payload.ts); an absent output is left to the caller's schema.
+ *     read or written (work-record/work-payload.ts); an absent output is left to the caller's schema.
  *   2026-10-27 — acceptWork() moves pending to accepted with storage.transitionWorkStatus, so an accept
  *     that read the status before a reject or an expiry cannot reopen the refunded item (secaudit2026oct26,
  *     work-status-overwrite-after-stale-read).
@@ -75,15 +77,15 @@ import type { Storage, WorkRecord } from '../../storage/interface.js';
 import { settlePayment } from '../morsel/morsel.js';
 import { createTaskFromWork, keepTaskWithItsWork } from './internal/task-bridge.js';
 import { knownWork, workNotFound } from './known-to.js';
-import { isWorkPayload, WORK_METADATA_MAX_BYTES, WORK_OUTPUT_NOT_OBJECT } from './work-payload.js';
+import { isWorkPayload, WORK_METADATA_MAX_BYTES, WORK_OUTPUT_NOT_OBJECT } from '../work-record/work-payload.js';
 import { emitChange } from '../event-bus.js';
 import { fireHook } from '../../utils/fire-hook.js';
-import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
-import { provenanceForWrite } from '../ai/provenance.js';
+import { provenanceForWrite } from '../ai-provenance/provenance.js';
 import { refreshTrustScore } from '../trust/trust.js';
 import { creditDelivery, deliveryRoom, tellRequesterHome } from '../federation/work/provider.js';
 import { keepRoom, withSettlementRoom } from '../settlement-ceiling.js';
+import { type WebhookLogEntry, webhookLog, fireWebhook } from '../work-record/fire-webhook.js';
 
 export interface WorkDeps {
     storage: Storage;
@@ -101,75 +103,9 @@ export type WorkLifecycleResult =
     | { ok: true; work: WorkRecord }
     | { ok: false; status: number; code: string; message: string; details?: unknown };
 
-/** Webhook delivery log entry (in-memory, recent deliveries only). */
-export interface WebhookLogEntry {
-    url: string;
-    trackingCode: string;
-    event: string;
-    attempt: number;
-    status: 'success' | 'failed' | 'retrying';
-    httpStatus?: number;
-    error?: string;
-    timestamp: string;
-}
-const webhookLog: WebhookLogEntry[] = [];
-const MAX_WEBHOOK_LOG = 500;
-
 /** Get recent webhook delivery log entries. */
 export function getWebhookLog(): WebhookLogEntry[] {
     return webhookLog;
-}
-
-/**
- * Webhook POST with exponential backoff (§10.7).
- * Retries up to maxRetries times with delays: 1s, 2s, 4s, 8s, 16s, ...
- */
-export function fireWebhook(url: string, payload: Record<string, unknown>, maxRetries: number): void {
-    const body = JSON.stringify(payload);
-    const event = (payload.event as string) ?? 'unknown';
-    const trackingCode = (payload.tracking_code as string) ?? '';
-    const doFetch = (attempt: number) => {
-        // safeFetch validates the URL AND re-validates every redirect hop (throws `Fetch blocked: …` on a
-        // blocked host/hop), so a caller-supplied webhook URL cannot 3xx-bounce to an internal target.
-        // A blocked URL surfaces in the .catch below alongside network errors (both = a failed delivery).
-        safeFetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body,
-            signal: AbortSignal.timeout(10_000),
-        }).then(resp => {
-            const entry: WebhookLogEntry = {
-                url, trackingCode, event, attempt,
-                status: resp.ok ? 'success' : 'failed',
-                httpStatus: resp.status,
-                timestamp: new Date().toISOString(),
-            };
-            if (!resp.ok && attempt < maxRetries) {
-                entry.status = 'retrying';
-            }
-            webhookLog.push(entry);
-            if (webhookLog.length > MAX_WEBHOOK_LOG) webhookLog.splice(0, webhookLog.length - MAX_WEBHOOK_LOG);
-            if (!resp.ok && attempt < maxRetries) {
-                const delay = Math.pow(2, attempt - 1) * 1000;
-                setTimeout(() => doFetch(attempt + 1), delay);
-            }
-        }).catch(err => {
-            const entry: WebhookLogEntry = {
-                url, trackingCode, event, attempt,
-                status: attempt < maxRetries ? 'retrying' : 'failed',
-                error: String(err),
-                timestamp: new Date().toISOString(),
-            };
-            webhookLog.push(entry);
-            if (webhookLog.length > MAX_WEBHOOK_LOG) webhookLog.splice(0, webhookLog.length - MAX_WEBHOOK_LOG);
-            logger.warn(`Webhook delivery failed (attempt ${attempt}/${maxRetries})`, { url, error: String(err) });
-            if (attempt < maxRetries) {
-                const delay = Math.pow(2, attempt - 1) * 1000;
-                setTimeout(() => doFetch(attempt + 1), delay);
-            }
-        });
-    };
-    doFetch(1);
 }
 
 /**

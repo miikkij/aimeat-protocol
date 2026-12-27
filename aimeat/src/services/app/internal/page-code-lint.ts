@@ -27,7 +27,7 @@
  *     js/incomplete-sanitization, alerts 1833-1836). A keyframe named inside a longer name
  *     (`fade` in `fade-out`) no longer counts as held.
  */
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { elementBodies, withoutBlockComments } from '../../../utils/html-blocks.js';
 
 function finding(pitfall: string, message: string): AppArtifactFinding {

@@ -20,7 +20,7 @@ import { listPublishRequests } from '../../src/services/publish-requests/store.j
 import { notify } from '../../src/services/notify.js';
 import { notifWords } from '../../src/services/notifications/recipient-words.js';
 import { createT } from '../../src/i18n.js';
-import { decideStepConsent } from '../../src/services/workflow/team-ops.js';
+import { decideStepConsent } from '../../src/services/workflow-team/team-ops.js';
 import { getWorkflow } from '../../src/services/workflow/store.js';
 import type { WorkflowDef, WorkflowStep } from '../../src/models/workflow-schemas.js';
 import { ORG, TEAM_NODE, WS, spaceKey, workflowTeamUnit } from '../helpers/workflow-team-unit.js';

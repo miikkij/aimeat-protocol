@@ -8,7 +8,7 @@
  *   CSM_ACTIONS is the only place an action's fields, required fields, permission word and summary are
  *   written; the catalog input, the description, the per-action permission check
  *   (tool-catalog/action-scopes.ts) and checkCsmInput(), which the node MCP handler calls first, are
- *   derived from it. Every action is a call of services/csm-service.ts on the node MCP and of the
+ *   derived from it. Every action is a call of services/csm/csm-service.ts on the node MCP and of the
  *   /v1/csm routes on the CLI dispatch.
  * @structure CSM_FIELDS · CSM_ACTIONS · CSM_ACTION_NAMES · checkCsmInput · csmTools
  * @usage

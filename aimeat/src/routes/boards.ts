@@ -13,7 +13,7 @@
  *
  * @version-history
  *   2026-12-25 — GET /subscribers answers a board the caller has no relation to as a missing one
- *     (services/boards/known-to.ts; consumer accounts phase 1, row 7).
+ *     (services/boards-read/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 -- GET /v1/boards gives a board's reader list (allowed_gaiis) to its keeper's person and
  *     what acts for them, to those on it and to the operator (security review, item 32.5; Jouni, 2026-12-24).
  *   2026-12-24 -- PATCH visibility runs setBoardVisibilityAs: any agent of the board's owner holding
@@ -25,7 +25,7 @@
  *     people on it and the operator. POST posts takes max_cost.
  *   2026-12-14 — GET /v1/boards/:id/posts answers 404 NOT_FOUND for a board that does not exist, as POST
  *     to it and aimeat_board_read do; it answered an empty page.
- *   2026-11-21 — A deleted post's content risk marks go with it (services/content/risk-keys.ts); GET
+ *   2026-11-21 — A deleted post's content risk marks go with it (services/content-risk/risk-keys.ts); GET
  *     /v1/boards/:id/posts carries each post's content_risk to an AI reader (services/content/risk-read.ts).
  *   2026-11-14 — PATCH /v1/boards/:boardId/members passes its caller object (callerOf) to setBoardMembersAs.
  *   2026-11-14 — PATCH /v1/boards/:boardId/members calls services/boards/board-members.ts, which
@@ -35,7 +35,7 @@
  *     services/boards/board-rules.ts, which the MCP board tools call too; the answers are unchanged
  *     (structure programme 2026-11, unit 2b).
  *   2026-11-13 — GET /v1/boards/:boardId/posts reads the board, its gate and the page through
- *     services/boards/posts-page.ts, which aimeat_board_read calls too; the answers are unchanged
+ *     services/boards-read/posts-page.ts, which aimeat_board_read calls too; the answers are unchanged
  *     (structure programme 2026-11, unit 2b).
  *   2026-10-21 — The board list and the three read routes ask isAnonymousPrincipal: the minted anonymous
  *     token carries no anonymous claim, so it was handed the member roster (owner_gaii, allowed_gaiis)
@@ -122,12 +122,12 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { BoardCreateSchema, BoardPostSchema, BoardPostUpdateSchema, BoardReactionSchema, BoardReplySchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
 import { createBoardPost, createBoardReply, deleteBoardPost, updateBoardPost } from '../services/boards/post.js';
-import { boardPostForReader, boardPostsPage, boardRepliesPage } from '../services/boards/posts-page.js';
+import { boardPostForReader, boardPostsPage, boardRepliesPage } from '../services/boards-read/posts-page.js';
 import { boardsVisibleTo } from '../services/boards/board-list.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
-import { boardListReader, keepsBoard, operatorActsOnBoard } from '../services/boards/keeper.js';
-import { knowsBoard } from '../services/boards/known-to.js';
+import { boardListReader, keepsBoard, operatorActsOnBoard } from '../services/boards-read/keeper.js';
+import { knowsBoard } from '../services/boards-read/known-to.js';
 import { boardSubscriptionsOf, callbackStopped, subscribeToBoard } from '../services/boards/subscriptions.js';
 import {
   createBoard, reactToBoardPost, unreactToBoardPost, deleteBoardById, boardRulesBlock,
@@ -392,8 +392,8 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     // behalf of a pseudo-identity.
     const gaii = readerOf(req);
 
-    // The board read, who may read it (services/boards/read-access.ts), the page and its limit, the
-    // flags and the classification are services/boards/posts-page.ts, which aimeat_board_read calls too.
+    // The board read, who may read it (services/boards-read/read-access.ts), the page and its limit, the
+    // flags and the classification are services/boards-read/posts-page.ts, which aimeat_board_read calls too.
     // A page is `limit` live posts; the cursor for the next page is the last of them, cut before the flags.
     const read = await boardPostsPage({ storage, config }, { reader: gaii, viewer: gaii, auth: req.auth }, boardId,
       { category: textQuery(req.query.category), cursor: textQuery(req.query.cursor), limit: req.query.limit });
@@ -447,7 +447,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/boards/:boardId/posts/:postId', async (req, res) => {
     const boardId = req.params.boardId as string;
     const postId = req.params.postId as string;
-    // The same steps as the posts listing (services/boards/posts-page.ts): the board's read rule, the
+    // The same steps as the posts listing (services/boards-read/posts-page.ts): the board's read rule, the
     // classification and the flags, asked of the post and of the posts it answers.
     const gaii = readerOf(req);
     const read = await boardPostForReader({ storage, config }, { reader: gaii, viewer: gaii, auth: req.auth }, boardId, postId);
@@ -490,7 +490,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // GET /v1/boards/:boardId/posts/:postId/replies — the replies under one notice, oldest first, a page
-  // at a time: `cursor` in the answer is there when more follow (services/boards/posts-page.ts).
+  // at a time: `cursor` in the answer is there when more follow (services/boards-read/posts-page.ts).
   router.get('/v1/boards/:boardId/posts/:postId/replies', async (req, res) => {
     const boardId = req.params.boardId as string;
     const postId = req.params.postId as string;

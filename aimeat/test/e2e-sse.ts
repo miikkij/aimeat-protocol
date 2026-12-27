@@ -487,7 +487,7 @@ async function main() {
         // An extension whose data lives in an outside service had no way to tell a page that the
         // data changed: its own memory events reach the installer alone. ctx.changed({ owners }) sends
         // the extension's own domain, `ext:<installer>/<name>`, to the named owners' streams, to
-        // principals holding ext:invoke, and to nobody else (services/extension-live/changed.ts).
+        // principals holding ext:invoke, and to nobody else (services/extension/live-changed.ts).
         const EXT = `ssechg${Date.now() % 100000}`;
         const extDomain = `ext:${user}/${EXT}`;
         const tell = async (input: unknown) => {

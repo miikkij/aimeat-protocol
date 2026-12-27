@@ -30,7 +30,7 @@
  *   2026-10-28 — GET carries ai_act for an app that uses AI: the EU AI Act questions its maker answers in the map's `aiAct`.
  *   2026-10-24 — GET carries records_of_processing and privacy_notice (plan doc-mvlftkh9zmc9, C1.7).
  *   2026-10-21 — The caller asks isAnonymousPrincipal, so the minted anonymous token is nobody here too (secaudit 2026-10, anonymous-claim-not-signed).
- *   2026-10-16 — GET answers the map of an app that is not public only to whoever may see that app (services/data-map/data-map-access.ts), and the caller comes from callerOf (middleware/caller.ts) with whether it is a member of this node and its session for the operator question (QA audit list review).
+ *   2026-10-16 — GET answers the map of an app that is not public only to whoever may see that app (services/compliance/data-map-access.ts), and the caller comes from callerOf (middleware/caller.ts) with whether it is a member of this node and its session for the operator question (QA audit list review).
  *   v2.1.0 — 2026-10-11 — PUT and DELETE …/agents/:agent: tie an app to one of the owner's agents,
  *     or take the tie away, by one row of the map.
  *   v2.0.0 — 2026-08-25 — spec/2. The coverage route and the family-naming route went with the Data
@@ -48,10 +48,10 @@ import { outsideAppOf } from '../services/data-map/outside-app-map.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
-import { stateProgramMap, regulatedAiOut, dataLinksOut, type DataMapCaller } from '../services/data-map/data-map-access.js';
-import { mapRiskOut, readProgramMapForReader } from '../services/data-map/map-risk.js';
-import { tieAgent, untieAgent } from '../services/data-map/data-map-agent-tie.js';
-import type { DataMap } from '../services/data-map/data-map-types.js';
+import { stateProgramMap, regulatedAiOut, dataLinksOut, type DataMapCaller } from '../services/compliance/data-map-access.js';
+import { mapRiskOut, readProgramMapForReader } from '../services/compliance/map-risk.js';
+import { tieAgent, untieAgent } from '../services/compliance/data-map-agent-tie.js';
+import type { DataMap } from '../services/data-map-record/data-map-types.js';
 
 export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -124,7 +124,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
   // PUT /v1/datamap/apps/:owner/:filename/agents/:agent — state that this app shows that agent's
-  // work, by one row of its map (services/data-map/data-map-agent-tie.ts). Body: { made_for?, holds? }.
+  // work, by one row of its map (services/compliance/data-map-agent-tie.ts). Body: { made_for?, holds? }.
   // The agent's page and the app's page both list the tie from the map.
   router.put('/v1/datamap/apps/:owner/:filename/agents/:agent',
     requireAuth(), requireScope('memory:write'), async (req, res) => {

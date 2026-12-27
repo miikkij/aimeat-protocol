@@ -13,16 +13,16 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Storage } from '../../src/storage/interface.js';
-import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory-bin/bin.js';
 import { setMemoryRemovalHooks } from '../../src/services/memory/removal-hooks.js';
 import { contentAfterMemoryRemove, contentAfterMemoryRestore, flushContentIntake } from '../../src/services/content/intake.js';
 import { markText } from '../../src/services/content/internal/risk-core.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
 import { settlePersonRisk, settleWorkspaceRisks } from '../../src/services/content/risk-bin.js';
-import { getRiskMarks } from '../../src/services/content/risk-store.js';
+import { getRiskMarks } from '../../src/services/content-record/risk-store.js';
 import { heldFromReader } from '../../src/services/content/risk-read.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { allFacts, pruneFacts } from '../../src/services/content/facts-store.js';
+import { allFacts, pruneFacts } from '../../src/services/content-record/facts-store.js';
 import { INJECTION, ROOT, aiOf, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 type Deps = RiskWorld['deps'];

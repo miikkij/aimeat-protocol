@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The knowledge packages another account shared with this caller: audience members or
- *   organism:<id> (services/knowledge/audience.ts), for the library's reach "Shared with you" (WP11;
+ *   organism:<id> (services/knowledge-record/audience.ts), for the library's reach "Shared with you" (WP11;
  *   design canvas "Jaettu data", board Kirjasto-kirjautunut). The read that opens one is GET
  *   /v1/knowledge/:id, whose findSharedManifest (routes/knowledge/helpers.ts) admits the same caller by
  *   the same audience check, and the list passes the caller's classification reader as that read does,
@@ -31,8 +31,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { cached, MEMORY_PACKAGES_TAG, TTL } from '../cache.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { firstPackageCopies } from './package-copy.js';
-import { packageAudienceOf, knowledgeAudienceAllows } from './audience.js';
+import { firstPackageCopies } from '../knowledge-record/package-copy.js';
+import { packageAudienceOf, knowledgeAudienceAllows } from '../knowledge-record/audience.js';
 import { readerFor } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
 import type { AudienceAuth } from '../audience.js';

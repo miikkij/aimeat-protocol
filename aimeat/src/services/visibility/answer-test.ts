@@ -60,7 +60,7 @@ import { readPublicFacts, readOwnFacts, type CompanyFacts } from '../company-pub
 import { listOwnCompanies } from '../company/company-service.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { completeForOwner, prepareAiCall } from '../ai/completion.js';
-import { AiCompletionError } from '../ai/errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { updateRecord } from '../record-cas.js';
 import { recordAccountEvent } from '../account/events.js';
 import { localAccountOf } from '../../utils/gaii.js';

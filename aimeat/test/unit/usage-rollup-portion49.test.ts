@@ -26,7 +26,7 @@ import type { Storage, UsageCallRecord, AgentUsageEvent } from '../../src/storag
 import { runUsageRollup, rebuildUsageRollup, pendingRollupDeltas } from '../../src/services/usage/rollup-engine.js';
 import { runUsageArchiveJob } from '../../src/services/usage/archive-job.js';
 import { bindUsageSettings, usageSettings } from '../../src/services/usage/usage-settings.js';
-import { extractUsageFields, recordUsageEvent } from '../../src/services/usage/metering.js';
+import { extractUsageFields, recordUsageEvent } from '../../src/services/usage-metering/metering.js';
 import { initUsageBuffer, recordUsageCall, flushUsageBuffer, shutdownUsageBuffer, resetUsageBuffer } from '../../src/services/usage/usage-buffer.js';
 
 requirePostgresWhenAsked('usage-rollup-portion49');

@@ -33,7 +33,7 @@
  *   A caller without it (an agent holding only secrets:share) puts a share into its owner's vault
  *   under a name the vault does not hold yet, and binds it to no address, or only to the fixed host
  *   of the service the node checked the share for (check.ts recipeHost). Its first use then asks the
- *   owner where it may go (services/owner/secrets.ts, ruling 6). The owner in person and a
+ *   owner where it may go (services/secret/vault.ts, ruling 6). The owner in person and a
  *   secrets:manage holder replace a secret and set its address as the vault route lets them.
  * @structure PickupResult · WRONG_CODE_EVENTS · verifyShareCode · pickupShare
  * @version-history
@@ -60,7 +60,8 @@ import { windowCounter } from '../ephemeral-claims.js';
 import { checkGuessedSecret } from '../../utils/guess-delay.js';
 import { ipRateKey, type LimitCaller } from '../../middleware/rate-limit.js';
 import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
-import { normalizeSecretHost, putOwnerSecret, SECRET_MAX_BYTES, SECRET_NAME_RE, type SecretSummary } from '../owner/secrets.js';
+import { putOwnerSecret, SECRET_MAX_BYTES, type SecretSummary } from '../secret/vault.js';
+import { normalizeSecretHost, SECRET_NAME_RE } from '../secret-record/names.js';
 import { hmacMatches, normalizeCode, refuse, SHARE_ID_RE, type ShareRefusal } from './rules.js';
 import { scopeRefusal, shareRolesOf } from './internal/access.js';
 import { recipeHost } from './internal/check.js';

@@ -30,7 +30,7 @@ vi.mock('../../src/services/event-bus.js', () => ({ emitChange: () => {} }));
 
 const { redact, cleanReport, cleanContext, signatureOf, recordAppError, readAppErrors, clearAppErrors, ownAppErrors, appErrorsKey, MAX_KINDS } = await import('../../src/services/app/error-reports.js');
 const { browserLabel } = await import('../../src/services/signals/browser-label.js');
-const { errorReportSnippet, ERRORS_MARK, servedErrorReportsOn } = await import('../../src/services/app/error-report-script.js');
+const { errorReportSnippet, ERRORS_MARK, servedErrorReportsOn } = await import('../../src/services/app-record/error-report-script.js');
 const { parseMarksInput } = await import('../../src/services/app/marks.js');
 const { ownerTagsFor } = await import('../../src/services/visibility/analytics-tags.js');
 const { stripServedMarks } = await import('../../src/services/app/serve-marks-strip.js');

@@ -46,7 +46,7 @@ import { takeHeldLease, releaseHeldLease, PROCESS_LEASE_MS } from '../process-le
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { recordOperatorNodeAct } from '../operator/access-audit.js';
+import { recordOperatorNodeAct } from '../operator-record/access-audit.js';
 import { REENCRYPT_SOURCES, type RowPlan, type SourceCtx } from './internal/sources.js';
 import { addTally, emptyTally, type Tally } from './internal/reseal.js';
 

@@ -37,8 +37,8 @@ import { registerOrganismIntakeThreadRoutes } from '../../src/routes/organisms/i
 import { runIntakeThreadRetention, registerThreadForm } from '../../src/services/intake/thread-retention.js';
 import { threadIdOf } from '../../src/services/intake/thread.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { workspaceRiskKey } from '../../src/services/content/risk-keys.js';
-import { sharedProfileKeyOf } from '../../src/services/content/shared-profile-key.js';
+import { workspaceRiskKey } from '../../src/services/content-risk/risk-keys.js';
+import { sharedProfileKeyOf } from '../../src/services/place/shared-profile-key.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, GHIIRecord } from '../../src/storage/interface.js';
 

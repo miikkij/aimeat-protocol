@@ -32,7 +32,7 @@ import type { Storage } from '../../storage/interface.js';
 import { COOKIE_AUTHED_PATHS } from '../../middleware/cors.js';
 import { emitChange } from '../event-bus.js';
 import { originLimitRefusal, originShapeRefusal } from '../../utils/origin-list.js';
-import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
+import { operatorActor, recordOperatorAction } from '../operator-record/access-audit.js';
 
 /** The order the middleware asks the lists in; the first non-empty one is the whole answer. */
 export const CORS_PRECEDENCE = ['record', 'agent', 'person', 'default'] as const;
@@ -121,7 +121,7 @@ export type SetCorsResult =
  * person's (`owner@node`) or a bare owner name; the `#` is what tells an agent from a person.
  * The change event is the one each PUT route has always emitted, so the admin page re-reads.
  * `actor` is the exact principal that asked: a change in another person's account writes the operator
- * trail (services/operator/access-audit.ts).
+ * trail (services/operator-record/access-audit.ts).
  */
 export async function setCorsList(storage: Storage, config: AimeatConfig, actor: string, who: string, rawOrigins: unknown): Promise<SetCorsResult> {
   const checked = validateOrigins(rawOrigins);

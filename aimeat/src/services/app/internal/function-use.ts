@@ -18,8 +18,8 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { metaTagsNamed } from '../../../utils/html-tag-scan.js';
-import { loadFunctionForRow } from '../../ai-functions/store.js';
-import { withDefaults } from '../../ai-functions/definition.js';
+import { loadFunctionForRow } from '../../ai-functions-record/store.js';
+import { withDefaults } from '../../ai-functions-record/definition.js';
 
 const CONTENT_RE = /\bcontent\s*=\s*["']([^"']*)["']/i;
 const ID_RE = /^aifn:[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{1,59}$/;

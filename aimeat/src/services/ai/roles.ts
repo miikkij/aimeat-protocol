@@ -47,11 +47,11 @@ import {
 } from './settings-proposal.js';
 import { isObj } from './provider-common.js';
 import { logger } from '../../utils/logger.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
-import type { AiCapability } from './types.js';
+import type { AiCapability } from '../ai-record/types.js';
 import type { AiProvider } from './providers.js';
-import type { AppAiRole } from '../app/ai-roles.js';
+import type { AppAiRole } from '../app-record/ai-roles.js';
 import { appAiMetaOf } from './policy-store.js';
 
 export const ROLES_KEY = 'ai.roles.owner';

@@ -73,7 +73,7 @@
  *     does, on both surfaces (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.16.0 — 2026-12-03 — The draft of a new app and a fork are refused, 400 APP_NAME_INVALID, when the
  *     name cannot be the app's address (services/app/new-app-name.ts), as the publish refuses it.
- *   v1.15.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
+ *   v1.15.1 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.15.0 — 2026-11-19 — removeWholeApp: the whole-app half of deleteOwnedApp, extracted unchanged,
  *     so the account erasure removes each app the way the owner's delete does.
@@ -131,7 +131,7 @@
  *     slot is written (stripServedMarks, the function publishApp uses) and names them in
  *     servedMarksRemoved, so every draft door stores the source rather than the served page.
  *   v1.3.0 — 2026-09-28 — stageAppDraft refuses a draft of an app a managed package install owns
- *     (services/packages/install/package-managed.ts), before the slot is written.
+ *     (services/managed-install/package-managed.ts), before the slot is written.
  *   v1.2.1 — 2026-09-26 — resolveAppTargetScope takes the caller's account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  */
 import { randomBytes } from 'node:crypto';
@@ -140,24 +140,24 @@ import type {
   Storage, AppManifest, AppProtection, AppRecord, AppDraftRecord, AppDraftNotice, AiProvenanceRecordRow,
 } from '../../storage/interface.js';
 import { parseGAII, localAccountName } from '../../utils/gaii.js';
-import { resolveAppTarget, type AppDevAct } from './dev-grant.js';
+import { resolveAppTarget, type AppDevAct } from '../app-rights/dev-grant.js';
 import { logger } from '../../utils/logger.js';
 import { toLocale, type Locale } from '../../i18n.js';
 import { emitChange, emitAppChange } from '../event-bus.js';
 import { isAnnounceable, recordAppActivity } from './announce.js';
 import { accountsNow, type AccountsNow } from '../account/late-write.js';
-import { appQuotaRefusal } from '../install/quotas.js';
+import { appQuotaRefusal } from '../quota/install-quotas.js';
 import { lintAppAiDisclosure } from './ai-posture.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
 import { modelReport, type ModelReport } from './data-model-report.js';
 import { displayPrefsFor } from '../display-prefs.js';
 import { publishApp, type PublishAppRefusal, type PublishAppResult } from './publish.js';
 import { decideBundledCrews } from './bundled-crews.js';
-import { storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
+import { storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { provenanceForCopy } from '../ai/provenance-copy.js';
 import { storeModelTools } from '../app-model-tools/store.js';
 import { refreshAppDependencies, forgetDependencies, appRef as depAppRef } from '../dependency-map.js';
-import { managedChangeRefusal } from '../packages/install/package-managed.js';
+import { managedChangeRefusal } from '../managed-install/package-managed.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 
 /** What a catalogue filename may look like: the one rule, kept in app-ref.ts. */
@@ -176,18 +176,19 @@ export function appFilenameRefusal(filename: string): PublishAppRefusal | null {
 
 // The owner scope and its resolver live in app-owner-scope.ts, below this file and the publish,
 // so the services that only need them do not depend on publishing. Re-exported for every importer.
-import type { AppOwnerScope } from './owner-scope.js';
+import type { AppOwnerScope } from '../app-rights/owner-scope.js';
 import { firstStoreExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { removeAppLeftovers } from './delete-sweep.js';
-import { managedIntakeForms } from './intake-forms.js';
-import { APP_FILENAME_RE, appDisplayName, publishFilename } from './app-ref.js';
+import { managedIntakeForms } from '../internet-opening/intake-forms.js';
+import { APP_FILENAME_RE, appDisplayName, publishFilename } from '../app-record/app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
-import { removeAppSpace } from '../app-space/remove.js';
-import { organismAppRefusal } from './organism-binding/internal/gate.js';
-import { appNamesSince } from '../component/app-name-context.js';
-import { appAccessOf, appIsOwnerOnly, type AppAccess } from './access.js';
-export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
+import { removeAppSpace } from '../app-space-record/remove.js';
+import { organismAppRefusal } from '../app-rights/organism-gate.js';
+import { appNamesSince } from '../component-address/app-name-context.js';
+import { appIsOwnerOnly } from '../app-access/access.js';
+import { appAccessOf, type AppAccess } from '../app-record/access-facts.js';
+export { resolveAppOwnerScope, type AppOwnerScope } from '../app-rights/owner-scope.js';
 
 /**
  * The same question with a TARGET owner allowed: which bucket, or the sentence to refuse with.
@@ -298,7 +299,7 @@ export async function stageAppDraft(
   }
 
   // A draft of an app a managed install owns could only ever be refused at publish, so it is refused
-  // here, before the slot is written (services/packages/install/package-managed.ts).
+  // here, before the slot is written (services/managed-install/package-managed.ts).
   const managed = await managedChangeRefusal(storage, ownerName, 'app', filename, 'code');
   if (managed) return { refusal: managed };
 
@@ -557,7 +558,7 @@ export async function forkApp(
       },
     };
   }
-  // The name the fork is stored under, as a publish would store it (services/app/app-ref.ts
+  // The name the fork is stored under, as a publish would store it (services/app-record/app-ref.ts
   // publishFilename): `myfork` is `myfork.html`, and a name the caller already uses is that app, which
   // the check below then refuses. The REST route stored `myfork` with no extension until 2026-12-07.
   const newFilename = await publishFilename(storage, { ownerGaii: callerGhii }, input.newFilename, source.mimeType);
@@ -577,7 +578,7 @@ export async function forkApp(
     };
   }
 
-  // The per-owner app quota, from the one place that holds it (services/install/quotas.ts).
+  // The per-owner app quota, from the one place that holds it (services/quota/install-quotas.ts).
   const overQuota = await appQuotaRefusal({ storage, config }, callerGhii);
   if (overQuota) return { refusal: overQuota };
 

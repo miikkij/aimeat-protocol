@@ -85,7 +85,7 @@ describe.each([['the run goes on', {}, 'waiting-step'], ['the run is done', { st
     const w = await late(run as Partial<WorkflowRun>);
     const before = await w.read();
     before.steps.fan!.model = { model: 'first', source: 'reported' };
-    const { saveRun } = await import('../../src/services/workflow/run-store.js');
+    const { saveRun } = await import('../../src/services/workflow-authority/run-store.js');
     await saveRun(w.storage, ALICE, before);
     await w.put('out.b', 'B');
     const r = await end(w, 'done', { model: 'second', costUsd: 0.25 });
@@ -217,7 +217,7 @@ describe('a branch whose work is a child run', () => {
     return w;
   };
   const childEnds = async (w: Unit, status: WorkflowRun['status']): Promise<void> => {
-    const { saveRun } = await import('../../src/services/workflow/run-store.js');
+    const { saveRun } = await import('../../src/services/workflow-authority/run-store.js');
     const k = await w.read('k1', 'child');
     k.status = status; k.endedAt = AT; k.steps.do!.state = status === 'done' ? 'green' : 'output-red';
     await saveRun(w.storage, ALICE, k);

@@ -24,7 +24,7 @@ import { watchConfigReset } from '../../src/services/usage-watch/config-signal.j
 import { flushFindings, listFindings } from '../../src/services/usage-watch/findings-store.js';
 import { judged, type Trigger } from '../../src/services/usage-watch/rules-engine.js';
 import { configureUsageWatch, resetUsageWatchForTest } from '../../src/services/usage-watch/watch.js';
-import type { WatchFinding, WatchRule } from '../../src/services/usage-watch/types.js';
+import type { WatchFinding, WatchRule } from '../../src/services/usage-watch-record/types.js';
 
 const NODE = 'uwc-node';
 let config: AimeatConfig;

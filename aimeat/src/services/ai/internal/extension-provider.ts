@@ -36,15 +36,15 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
-import { AiCompletionError } from '../errors.js';
+import { AiCompletionError } from '../../ai-record/errors.js';
 import { heldKeyRefusal, isKeyNowHeld } from '../key-binding.js';
-import type { AiCapability, AiOp, ExtensionOpRunner } from '../types.js';
+import type { AiCapability, AiOp, ExtensionOpRunner } from '../../ai-record/types.js';
 import type { AiProvider } from '../providers.js';
-import { aiProviderDeclarationOf, type ExtensionAiProviderDeclaration } from '../../extension/ai-provider-declaration.js';
+import { aiProviderDeclarationOf, type ExtensionAiProviderDeclaration } from '../../extension-record/ai-provider-declaration.js';
 import { nodeContext } from '../../node/context.js';
-import { findExtension } from '../../component/address.js';
-import { waitExtensionRunSlot } from '../../extension/run-slots.js';
-import { extensionWallClockMs } from '../../extension/run-deadline.js';
+import { findExtension } from '../../component-address/address.js';
+import { waitExtensionRunSlot } from '../../extension-record/run-slots.js';
+import { extensionWallClockMs } from '../../extension-record/run-deadline.js';
 
 /** The action op a capability is served by. */
 export const CAPABILITY_OP: Record<AiCapability, AiOp> = {
@@ -63,7 +63,7 @@ function reachableHosts(config: AimeatConfig, decl: ExtensionAiProviderDeclarati
  */
 export async function assertOwnExtensionProvider(storage: Storage, config: AimeatConfig, ownerGhii: string, p: AiProvider): Promise<void> {
   const name = p.extension ?? '';
-  // The owner's own first (services/component/address.ts), as the unattended run reads it.
+  // The owner's own first (services/component-address/address.ts), as the unattended run reads it.
   const ext = name ? await findExtension(storage, name, localAccountName(ownerGhii), 'manage') : null;
   if (!ext) throw new AiCompletionError('EXTENSION_NOT_FOUND', 404, `No extension '${name}' is installed on this node. Install it first.`);
   if (ext.installedBy !== localAccountName(ownerGhii)) {

@@ -44,8 +44,8 @@ async function fakeBuild(job: { id: string }, signal: AbortSignal, turn?: () => 
   }
 }
 
+vi.mock('../../src/services/export-files/export-stopped.js', () => ({ ExportStopped: FakeStopped }));
 vi.mock('../../src/services/owner-export/build.js', () => ({
-  ExportStopped: FakeStopped,
   buildExport: async (_deps: unknown, job: { id: string }, signal: AbortSignal, _p: unknown, turn?: () => Promise<void>) => {
     await fakeBuild(job, signal, turn);
     return { volumes: [{ n: 1, file: `${job.id}.zip`, bytes: 10, sha256: 'x', entries: 1 }], written: { account: 1 } };
@@ -60,7 +60,7 @@ vi.mock('../../src/services/approvals-export/build.js', () => ({
 /** The folders the sweep lists, and the folders removed. */
 const folders: string[] = [];
 const removed: string[] = [];
-vi.mock('../../src/services/owner-export/folders.js', () => ({
+vi.mock('../../src/services/export-files/folders.js', () => ({
   ensureExportFolder: async () => '',
   removeExportFolder: async (_c: unknown, folder: string) => { removed.push(folder); },
   removeAccountFolder: async (_c: unknown, owner: string) => { removed.push(`${owner}/*`); },
@@ -69,16 +69,16 @@ vi.mock('../../src/services/owner-export/folders.js', () => ({
 const notes: Array<{ ghii: string; type: string }> = [];
 vi.mock('../../src/services/notify.js', () => ({ notify: async (_s: unknown, ghii: string, n: { type: string }) => { notes.push({ ghii, type: n.type }); } }));
 const requests: string[] = [];
-vi.mock('../../src/services/compliance/docs.js', () => ({ appendRequest: async (_s: unknown, _n: unknown, _w: unknown, r: { subject: string }) => { requests.push(r.subject); } }));
+vi.mock('../../src/services/compliance-record/docs.js', () => ({ appendRequest: async (_s: unknown, _n: unknown, _w: unknown, r: { subject: string }) => { requests.push(r.subject); } }));
 
 const { createStorage } = await import('../../src/storage/storage-factory.js');
 const { loadConfig } = await import('../../src/config.js');
 const { kickExports, cancelRunning, sweepExports, scheduleOwnerExports } = await import('../../src/services/owner-export/runner.js');
-const { claimExportJob, changeExportJob, dequeue, enqueue, readExportJob, readQueue } = await import('../../src/services/owner-export/job-store.js');
+const { claimExportJob, changeExportJob, dequeue, enqueue, readExportJob, readQueue } = await import('../../src/services/export-files/job-store.js');
 const { emitAccountErased } = await import('../../src/services/event-bus.js');
 // Read off the module rather than destructured, which widens the unique symbol to `symbol`.
 const UNCHANGED: typeof import('../../src/services/record-cas.js').UNCHANGED = (await import('../../src/services/record-cas.js')).UNCHANGED;
-type ExportJob = import('../../src/services/owner-export/job-store.js').ExportJob;
+type ExportJob = import('../../src/services/export-files/job-store.js').ExportJob;
 type Storage = import('../../src/storage/interface.js').Storage;
 
 const SQLITE_PATH = `./test/.owner-export-turns-${process.pid}.db`;

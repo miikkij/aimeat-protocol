@@ -25,14 +25,14 @@ export interface AppMarketplaceRepository {
     /**
      * One page of the receipts of a buyer, or of a seller, newest first (purchasedAt, then transactionId, both
      * descending). A row never carries the copy of the app the receipt keeps: that is getAppPurchase. `limit` is
-     * held to 1..500. A caller that owes the person every row reads services/app/purchase-receipts.ts.
+     * held to 1..500. A caller that owes the person every row reads services/app-record/purchase-receipts.ts.
      */
     listAppPurchasesByBuyer(buyerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]>;
     listAppPurchasesBySeller(sellerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]>;
     /**
      * A lifetime licence covers every version. A single one, given versionNumber, covers that version only when bought at it or later.
      * `purchasedUntil` (ISO 8601) counts only purchases made at or before that time: a licence under a name an app had
-     * before a move, which a later app of the same name must not inherit (services/app/transfer/former-names.ts).
+     * before a move, which a later app of the same name must not inherit (services/app-rights/former-names.ts).
      */
     hasValidLicense(buyerGaii: string, sellerGaii: string, filename: string, licenseType?: 'single' | 'lifetime', versionNumber?: number, purchasedUntil?: string): Promise<boolean>;
     /**

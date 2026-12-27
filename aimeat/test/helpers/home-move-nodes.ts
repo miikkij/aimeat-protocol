@@ -23,10 +23,10 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { homeLogOf } from '../../src/services/identity/person-store.js';
+import { homeLogOf } from '../../src/services/identity-record/person-store.js';
 import { confirmMoveOut, filesOfMove, moveDone, receiveMoveRequest, recordsPage, type MoveDeps } from '../../src/services/identity/move-home.js';
 import { receiveMoveConfirmed, startMoveIn } from '../../src/services/identity/move-new.js';
-import { getMoveIn } from '../../src/services/identity/move-store.js';
+import { getMoveIn } from '../../src/services/identity-record/move-store.js';
 
 type S = Storage & { close(): void | Promise<void> };
 export type Answer = { ok: true; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string };

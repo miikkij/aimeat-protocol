@@ -35,9 +35,9 @@ import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';
-import { readWorkflow } from './def-versions.js';
-import { listStoredRuns } from './run-store.js';
-import { loc } from './engine-util.js';
+import { readWorkflow } from '../workflow-record/def-versions.js';
+import { listStoredRuns } from '../workflow-authority/run-store.js';
+import { loc } from '../workflow-authority/engine-util.js';
 import { memberReadsWorkspace, roleHolders, teamLink } from './internal/team-groups.js';
 import { listOrganismEntries, markTeamStopped, readTeamEntry, type TeamEntry } from './team-registry.js';
 

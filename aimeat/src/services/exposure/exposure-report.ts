@@ -64,7 +64,7 @@ import { openingOfApp } from '../internet-opening/opening-registry.js';
 import {
   type ExposureContext, type ExposureFound, type ExposureItem, type ExposureKind, type ExposureLevel,
   KINDS, LEVELS, EXPOSURE_ITEM_CAP, closeAs,
-} from './exposure-types.js';
+} from '../classification/exposure-types.js';
 import { EXPOSURE_SOURCES } from './internal/exposure-sources.js';
 import { classifyExposure, type ItemClassification } from './internal/exposure-classification.js';
 

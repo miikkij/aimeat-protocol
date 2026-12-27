@@ -13,7 +13,7 @@
  *   2026-12-23 — A network code the operator allowed for a held id makes that server a member when it shows the
  *     code again, a private peer that is leaving is not named to a stranger with a code, and a member the
  *     network withdrew may come back under a new id (security review portion 47).
- *   2026-12-23 — The body of an introduction is checked field by field first (services/peer/introduction.ts).
+ *   2026-12-23 — The body of an introduction is checked field by field first (services/federation/introduction.ts).
  *     An open join and an open role let in at most federation.introductions_per_hour new nodes per address
  *     and OPEN_JOINS_PER_DAY a day, bring no server back that the operator removed, and leave the tier and
  *     the permissions of a peer that was only down as the operator set them. A stranger who names a private
@@ -33,7 +33,7 @@
  *   2026-12-14 — A node admitted to a network gets the sum of what every network that links the two
  *     gives (services/federation/network/relations.ts, finding L4 of federation phase 4).
  *   2026-12-13 — A node admitted to a network with an AIMEAT group joins the group at once
- *     (services/federation/network/distribution.ts, federation phase 3).
+ *     (services/federation-admin/network-distribution.ts, federation phase 3).
  *   2026-12-13 — A code that names a network this node runs as hub admits the node with the role's
  *     tier and flags and answers its membership credential (services/federation/network/admission.ts);
  *     a code whose network or role is gone is refused while still unused.
@@ -105,31 +105,31 @@ import { validateOutboundUrl, safeFetch } from '../../utils/url-validator.js';
 import { emitChange } from '../../services/event-bus.js';
 import { performKeyExchange } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
-import { coerceTier, deriveTierFlags, isHomePeer, staysPrivate, tierRank, type PeerTier } from '../../services/federation/tiers.js';
+import { coerceTier, deriveTierFlags, isHomePeer, staysPrivate, tierRank, type PeerTier } from '../../services/federation-record/tiers.js';
 import { removePeer } from '../../services/federation/peer-remove.js';
-import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
+import { consumeLinkInvite, peekInviteNetwork } from '../../services/federation/link-invites.js';
 import { admitToNetwork, mayRejoinNetwork, newCodeRefusal, openJoinInvite, OPEN_JOINS_PER_DAY } from '../../services/federation/network/admission.js';
 import { applyNetworkRelations, networkMadeRow, plainVisitor, recordApplied, setByOperator, VISITOR } from '../../services/federation/network/relations.js';
 import { appliedOf } from '../../services/federation/network/links.js';
-import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
+import { syncAllNetworkGroups } from '../../services/federation-admin/network-distribution.js';
 import { getHubNetwork, revokeMember } from '../../services/federation/network/store.js';
 import { newcomerKeyRefusal } from '../../services/federation/network/node-keys.js';
 import { readPolicyOrNull, evaluateAutoAdmit } from '../../services/federation/network-policy.js';
 import { logger } from '../../utils/logger.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
-import { boundedNote, countOpenJoin, introductionProblem, introductionWindow } from '../../services/peer/introduction.js';
+import { boundedNote, countOpenJoin, introductionProblem, introductionWindow } from '../../services/federation/introduction.js';
 import { removedByOperator } from '../../services/peer/origin.js';
 import { LIVENESS_RECOVERABLE, replaceStoredPeer } from '../../services/peer/registry.js';
 import { peerUrlRefusal } from '../../services/peer/url-policy.js';
-import { selfNodeIdMessage } from '../../services/federation/peer-gate.js';
-import { askPeerReplacement } from '../../services/peer/replace-ask.js';
+import { selfNodeIdMessage } from '../../services/federation-record/peer-gate.js';
+import { askPeerReplacement } from '../../services/federation/replace-ask.js';
 import { packagesOnly } from '../../services/packages/peer/package-peer-limits.js';
 import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peer/peering-request-expiry.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
 
 export function registerIntroduceRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
-    // Per node: the introductions one address may leave in an hour (services/peer/introduction.ts).
+    // Per node: the introductions one address may leave in an hour (services/federation/introduction.ts).
     const introductionWait = introductionWindow();
     /** Answers 429 when this address has left as many as the setting allows, and says whether it did. */
     const tooMany = (req: Request, res: Response): boolean => {
@@ -381,7 +381,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         const rejoinsNetwork = !!existingPeer && existingPeer.status === 'suspended' && existingPeer.publicKey === public_key
             && (opensNetwork ? await mayRejoinNetwork(storage, node_id, public_key, { network: opensNetwork, open: true })
                 : !!rejoinCode && await mayRejoinNetwork(storage, node_id, public_key, { network: rejoinCode.network, owner: rejoinCode.owner }));
-        // The operator allowed this key to take the id from the peer held now, with this network code (peer/replace-ask.ts).
+        // The operator allowed this key to take the id from the peer held now, with this network code (federation/replace-ask.ts).
         const operatorAllowed = !!existingPeer && existingPeer.publicKey !== public_key && !!asksNetwork && 'allowedKey' in asksNetwork && asksNetwork.nodeId === node_id
             && asksNetwork.allowedKey === public_key && asksNetwork.allowedOver === existingPeer.publicKey;
         const linkStands = !!existingPeer && existingPeer.status !== 'depeering' && existingPeer.status !== 'offline' && !rejoinsNetwork && !operatorAllowed;
@@ -489,7 +489,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         if (linkNow() !== linkThen) { refuseMoved(); return; }
         // An invite that names no node does not replace a peer held under another key on its own: the
         // replacement waits as a pending request the operators allow with one press, and the invite is
-        // used only then (services/peer/replace-ask.ts; secaudit2026oct26). An invite that names this
+        // used only then (services/federation/replace-ask.ts; secaudit2026oct26). An invite that names this
         // node goes straight through below.
         // With no peer of that id here, another network named it: there is no link to replace, and the
         // operator makes a code that names the node when the newcomer is right. The invite stays unused.
@@ -530,7 +530,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         if (visitorRefusal) { refuseElsewhere(visitorRefusal); return; }
         if (invited.ok || opensItself) {
             // An open join leaves a peer that nobody approved, so new ones are bounded as the requests are:
-            // per address and hour, and per day (services/peer/introduction.ts).
+            // per address and hour, and per day (services/federation/introduction.ts).
             if (!invited.ok && !existingPeer) {
                 if (tooMany(req, res)) return;
                 if (!await countOpenJoin(storage)) {
@@ -606,7 +606,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
                 else if (!networkMade) await recordApplied(storage, node_id, untouched ? given : { ...given, own: true });
             }
             // A new member of a network with an AIMEAT group joins the group now, not at the next round
-            // (services/federation/network/distribution.ts). Not awaited: the answer does not wait on it.
+            // (services/federation-admin/network-distribution.ts). Not awaited: the answer does not wait on it.
             if (admission) void syncAllNetworkGroups({ storage, config, peers });
 
             // Record the (auto-approved) request for audit + reciprocal auto-add on key exchange.

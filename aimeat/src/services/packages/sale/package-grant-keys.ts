@@ -51,7 +51,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import type { PackageEntitlement } from './package-entitlements.js';
-import { listAllGrants, updateGrant } from './package-grant-shards.js';
+import { listAllGrants, updateGrant } from '../../package-grants/package-grant-shards.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { linkPackagePeer, type PeerLinkDeps } from '../peer/package-peer-register.js';
 import { ed25519PublicKeyProblem } from '../../../auth/keypair.js';

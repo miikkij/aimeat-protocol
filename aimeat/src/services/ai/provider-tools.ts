@@ -19,7 +19,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31).
  */
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import type { AiCallPlan } from './internal/call-plan.js';
 import { parseModelRef, refOf } from './policy.js';
 

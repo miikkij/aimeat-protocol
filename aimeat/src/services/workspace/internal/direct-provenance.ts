@@ -29,9 +29,9 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../../storage/interface.js';
 import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } from '../../../models/ai-provenance-schemas.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, type DeclaredProvenance } from '../../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, type DeclaredProvenance } from '../../ai-provenance/provenance.js';
 import { documentContentBytes, memoryContentBytes } from '../../../utils/memory-content.js';
-import { readPublishSpace } from '../write-items.js';
+import { readPublishSpace } from '../../place/undeclared-space.js';
 
 /** What one record said about how it was made. */
 export interface DirectValueDeclaration { declared?: DeclaredProvenance; declaredId?: string }

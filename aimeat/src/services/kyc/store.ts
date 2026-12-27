@@ -31,7 +31,7 @@
  */
 import { logger } from '../../utils/logger.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { systemGhiiFor } from '../compliance/register.js';
+import { systemGhiiFor } from '../compliance-record/register.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { cardPeople, officersNow } from './internal/people.js';

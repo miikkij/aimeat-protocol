@@ -16,7 +16,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig } from '../../src/config.js';
 import type { ExtensionRecord, Storage } from '../../src/storage/interface.js';
-import { placeExtensionInstall } from '../../src/services/component/address.js';
+import { placeExtensionInstall } from '../../src/services/component-address/address.js';
 import { uninstallExtension, writeExtensionRecord } from '../../src/services/extension/lifecycle.js';
 import { installCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';

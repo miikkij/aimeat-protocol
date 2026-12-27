@@ -11,7 +11,7 @@
  *
  *   checkGuessedSecret is the whole check every guessed secret asks: the caller's hard limit, the
  *   secret's own wait, the comparison and the two counts on a miss. The share unlock, the secret-share
- *   pickup code and an app's access code (services/app/access-code.ts) call it.
+ *   pickup code and an app's access code (services/app-access/access-code.ts) call it.
  * @structure GUESS_DELAY_STEP_MS · GUESS_DELAY_MAX_MS · guessDelayMs · waitOutGuesses · GuessedSecret ·
  *   GuessOutcome · checkGuessedSecret
  * @usage

@@ -15,7 +15,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import {
   flushWriteTallyBuffer, holdWriteTallyForErasure, initWriteTallyBuffer, recordMemoryTouch, resetWriteTallyBuffer, shutdownWriteTallyBuffer,
-} from '../../src/services/data-map/write-tally-buffer.js';
+} from '../../src/services/value/write-tally-buffer.js';
 import { pulseSpender } from '../../src/services/living/pulse-spend.js';
 
 const ALICE = 'alice@node-test';

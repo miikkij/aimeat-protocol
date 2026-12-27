@@ -17,7 +17,7 @@
  *     step route does: every visitor holds its token (security review portion 20, F-f52e89ead2).
  *   2026-12-13 — aimeat_onboarding_identify_platform passes `identities` to the step, which stores them
  *     as claimed (services/onboarding/progress.ts).
- *   2026-11-13 — aimeat_onboarding_status reads through services/agent/onboarding-read.ts, the gate and
+ *   2026-11-13 — aimeat_onboarding_status reads through services/onboarding/onboarding-read.ts, the gate and
  *     reads GET /v1/agents/:name/onboarding calls; the group takes the session's caller for it
  *     (structure programme 2026-11, unit 2b).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -44,7 +44,7 @@
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { confirmOnboardingStep } from '../services/onboarding/progress.js';
-import { readOnboardingFor } from '../services/agent/onboarding-read.js';
+import { readOnboardingFor } from '../services/onboarding/onboarding-read.js';
 import type { CallerContext } from '../services/caller-context.js';
 import type { AimeatConfig } from '../config.js';
 import type { OnboardingStepId } from '../models/agent-onboarding-schemas.js';
@@ -77,7 +77,7 @@ function getAgentName(agentGaii: string): string {
 }
 
 async function buildOnboardingStatus(agentGaii: string, storage: Storage, config: AimeatConfig, caller: CallerContext): Promise<Record<string, unknown>> {
-    // The gate, the agent, the refreshed record and the test task are services/agent/onboarding-read.ts,
+    // The gate, the agent, the refreshed record and the test task are services/onboarding/onboarding-read.ts,
     // which GET /v1/agents/:name/onboarding calls too. The session is the agent itself, so the gate passes.
     const read = await readOnboardingFor({ storage, config }, caller.auth, agentGaii);
     if (!read.ok) {

@@ -29,7 +29,7 @@ import { sweepHeldPushes, sweepNotificationDigests } from '../../src/services/no
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { listOperatorGhiis } from '../../src/services/operators.js';
 import { notifyGrantIssued, notifyGrantsRevoked } from '../../src/services/app/membership-notify.js';
-import { deliverToPushTargets } from '../../src/services/agent/v2-messaging.js';
+import { deliverToPushTargets } from '../../src/services/agent-messages/v2-messaging.js';
 import { setPushTarget } from '../../src/services/agent/v2-messaging-ops.js';
 import { answerNotifications } from '../../src/services/notifications/answers.js';
 import { notificationsRouter } from '../../src/routes/notifications.js';

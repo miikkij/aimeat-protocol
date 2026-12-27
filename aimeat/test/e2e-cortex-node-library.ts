@@ -2,7 +2,7 @@
  * @file test/e2e-cortex-node-library.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A third-party library the operator adds to the running node (services/cortex/library.ts),
+ * @description A third-party library the operator adds to the running node (services/cortex-record/library.ts),
  *   run to the step that delivers: an app's own request for each file.
  *
  *   The operator installs a library with an entry script, a stylesheet and a WebAssembly module,

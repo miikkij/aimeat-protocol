@@ -29,12 +29,12 @@ import { OPERATOR_SERVICE_PROVISION_SCOPE, OPERATOR_ADMIN_SCOPE } from '../../sr
 import { operatorServiceDecision, type ProvisionAuth } from '../../src/services/operator-services/eligibility.js';
 import { approveForOperatorService } from '../../src/routes/agents/device-auth-operator-service.js';
 import { approveDeviceAuth } from '../../src/routes/agents/device-auth-approve.js';
-import { readLine, markRemoved } from '../../src/services/operator-services/ledger.js';
+import { readLine, markRemoved } from '../../src/services/operator-services-record/ledger.js';
 import { serviceOffForMe } from '../../src/services/operator-services/person-switch.js';
 import { sweepOperatorServices } from '../../src/services/operator-services/sweep.js';
-import { isOperatorServiceAgent } from '../../src/services/operator-services/agent-check.js';
-import { requiredAgentRefusal } from '../../src/services/operator-services/required.js';
-import { serviceKeyRefusal, serviceNameRefusal } from '../../src/services/operator-services/service-key.js';
+import { isOperatorServiceAgent } from '../../src/services/operator-services-record/agent-check.js';
+import { requiredAgentRefusal } from '../../src/services/operator-services-record/required.js';
+import { serviceKeyRefusal, serviceNameRefusal } from '../../src/services/operator-services-record/service-key.js';
 import { privateReadHolds } from '../../src/services/operator-services/private-read.js';
 import { credentialSettingRefusal } from '../../src/services/operator-services/config-write.js';
 import { setServiceForAccount, type SwitchCaller } from '../../src/services/operator-services/operator-switch.js';

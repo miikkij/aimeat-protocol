@@ -30,11 +30,11 @@
  *     activeOrganismsOf (security review portion 79, lead 5).
  *   2026-12-26 — readActiveWorkplace: a workplace counts only while its owner is an active member of the
  *     organism it names (security review portion 62, F-014e33a57b, CA2).
- *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts (an import cycle closed through overview.ts).
+ *   2026-12-23 — listWorkspaces comes from place/workspace-list.ts (an import cycle closed through overview.ts).
  *   v1.4.0 — 2026-12-14 — readTieChoices with `tools` answers `tools_left_out` when the owner's apps
  *     publish more callable tools than one answer lists (OWN_TOOLS_CAP, 5000; it was 500, unsaid).
  *   v1.3.3 — 2026-12-07 — The tool names pass the node's content access (listOwnerAppToolNames).
- *   v1.3.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.3.2 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.3.1 — 2026-11-09 — readAgentTies reads the data maps under `apps.` only (the key they are used
  *     at) instead of the owner's whole store.
@@ -57,13 +57,13 @@ import type { Storage } from '../../storage/interface.js';
 import { fenceOf } from '../place/fenced-space.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
 import { isValidAgentName, localAccountName } from '../../utils/gaii.js';
-import { resolveAppUrls } from '../app/urls.js';
-import { appDataMapId } from '../app/app-ref.js';
-import { listWorkspaces } from '../structure/workspace-list.js';
+import { resolveAppUrls } from '../app-address/urls.js';
+import { appDataMapId } from '../app-record/app-ref.js';
+import { listWorkspaces } from '../place/workspace-list.js';
 import { listOwnerAppToolNames, type OwnerAppToolName } from '../../commerce/app-tool-catalog.js';
 import { decideWorkspaceRead } from '../place/access.js';
 import { isMemoryBackedSpace, type WorkspaceManifest } from '../place/meta-read.js';
-import { DATA_MAP_SPEC, type DataMap } from '../data-map/data-map-types.js';
+import { DATA_MAP_SPEC, type DataMap } from '../data-map-record/data-map-types.js';
 
 /** One app that shows an agent's work. */
 export interface AgentApp {

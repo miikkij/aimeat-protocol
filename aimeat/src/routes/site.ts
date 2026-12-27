@@ -48,7 +48,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
-import { withoutHiddenPosts } from '../services/boards/moderation.js';
+import { withoutHiddenPosts } from '../services/boards-read/moderation.js';
 import { SiteError, nodeSiteService, type SiteService } from '../services/site.js';
 import { readTemplateOp, storeTemplateOp, removeTemplateOp, type TemplateOpRefusal } from '../services/site/template-ops.js';
 import { siteLayoutRouter } from './site-layout.js';
@@ -396,7 +396,7 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
         const boards = await storage.listBoards({ visibility: 'system' });
         const systemBoardPosts: Array<{ id: string; board_id: string; title: string; body: string; created_at: string }> = [];
         for (const board of boards) {
-            // A post flags have hidden here is not sent to the copy (services/boards/moderation.ts).
+            // A post flags have hidden here is not sent to the copy (services/boards-read/moderation.ts).
             const posts = await withoutHiddenPosts({ storage, config }, board, undefined, await storage.listPosts(board.id, { limit: 50 }));
             for (const p of posts) {
                 if (new Date(p.createdAt) > sinceDate) {

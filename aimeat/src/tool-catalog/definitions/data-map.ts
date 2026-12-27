@@ -23,7 +23,7 @@
  *   2026-12-22 — The `data_map` parameter of aimeat_datamap_set names the optional app-level `reads`.
  *   2026-12-20 — The `data_map` parameter of aimeat_datamap_set says machinery, leaves, held and elsewhere
  *     are lists, gives a leaves row, and names every allowed value of a row (DATA_MAP_LISTS; Tuki T-0014).
- *   2026-11-20 — `app` is "owner/name" without `.html`; the file name works too (services/app/app-ref.ts).
+ *   2026-11-20 — `app` is "owner/name" without `.html`; the file name works too (services/app-record/app-ref.ts).
  *   2026-11-08 — aimeat_datamap_get and aimeat_datamap_set on the `appdev` surface too: the publish
  *     there answers that a data map is owed, and the surface had no tool to write one.
  *   2026-11-01 — The `data_map` parameter of aimeat_datamap_set names the optional row field `publishable` (plan doc-mvwxcas3dom3, D9.1).
@@ -44,7 +44,7 @@
  *   v1.0.0 — 2026-08-25 — TARGET-073.
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
-import { DATA_MAP_SPEC, HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES, MACHINERY_WORDS } from '../../services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC, HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES, MACHINERY_WORDS } from '../../services/data-map-record/data-map-types.js';
 
 /**
  * The map's four lists and every allowed value of a row, read from the service's own constants, so

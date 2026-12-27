@@ -38,11 +38,11 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { recordUsageEvent } from '../usage/metering.js';
+import { recordUsageEvent } from '../usage-metering/metering.js';
 import { recordAccountEvent } from '../account/events.js';
 import { canonicalAiAppId, mergePerApp, savedAppQuota } from './app-id.js';
 import { CAS_ATTEMPTS, updateRecord } from '../record-cas.js';
-import { addAgentSpend, aiAskerOf } from '../agent/ai-keys.js';
+import { addAgentSpend, aiAskerOf } from './agent-keys.js';
 import { emitChange } from '../event-bus.js';
 import { aiContentRank } from '../classification/ai-use-rank.js';
 import { nameMap } from '../../utils/name-map.js';
@@ -58,7 +58,7 @@ export interface UsageRecord {
   audio_seconds?: number;
   per_app: Record<string, { cost_usd: number; calls: number; tokens: number; audio_seconds?: number }>;
   /** Spend by the owner's agents, by bare agent name: what the per-agent daily cap is checked
-   *  against (services/agent/ai-keys.ts). Absent on a day no agent spent. */
+   *  against (services/ai/agent-keys.ts). Absent on a day no agent spent. */
   per_agent?: Record<string, {
     cost_usd: number; calls: number; tokens: number;
     /** The same agent's spend split by app, or by endpoint for a call that named no app. */

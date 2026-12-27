@@ -6,7 +6,7 @@
  *   time and still converts the node's own pages as it did.
  *
  *   It also converts an app's whole page for an agent that asks for markdown when the app has no
- *   description for AIs (services/agent/face.ts, served by routes/apps/read.ts and the app origin).
+ *   description for AIs (services/app/agent-face.ts, served by routes/apps/read.ts and the app origin).
  *   Its lazy patterns (`<!--[\s\S]*?-->`, `<(script|…)\b[\s\S]*?<\/\1>`, `<(strong|b)\b[^>]*>…`,
  *   `<[^>]+>`) read from every unclosed opener to the end of the page: measured before the fix,
  *   128 kB of `<!--` took 1.0 s, of `<script ` 0.56 s, of `<b>x ` 0.28 s, and the time grows by the

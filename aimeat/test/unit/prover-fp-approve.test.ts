@@ -34,7 +34,7 @@ import { readContractForCall } from '../../src/services/metered/entitlements.js'
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { PARTIES_KEY, partyRefOf } from '../../src/services/parties/contract.js';
 import { changeParty } from '../../src/services/parties/store.js';
-import { datasetIdOf, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { datasetIdOf, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { changeNegotiation, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { approveNegotiation } from '../../src/services/dataspace/owner.js';

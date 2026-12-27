@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The fifth EXCHANGE source: an owner's sold AI functions (payers buyer, `sale`
- *   { price, currency }; services/ai-functions/internal/contract.ts). Each one projects one money listing,
+ *   { price, currency }; services/ai-functions-record/contract.ts). Each one projects one money listing,
  *   kind `ai-function`, coordinate `aifn:{owner}/{name}` + `run`, as services/exchange/projection.ts
  *   projects the other kinds. A buyer accepts it with aimeat_exchange_accept, and each run is settled
  *   by the function itself (services/ai-functions/internal/sale.ts) through the shared metered chokepoint.
@@ -19,14 +19,14 @@
  * @structure desiredFromAiFunctions · aiFunctionNamesOf
  * @usage const desired = await desiredFromAiFunctions(storage, ownerGhii, ownerName, only, changes);
  * @version-history
- *   2026-12-25 — functionCoordinate is imported from ai-functions/coordinate.ts, where it moved; no change in behaviour.
+ *   2026-12-25 — functionCoordinate is imported from ai-functions-record/coordinate.ts, where it moved; no change in behaviour.
  *   v1.0.0 — 2026-12-13 — Initial (AI functions phase 5, selling).
  */
 import type { Storage } from '../../../storage/interface.js';
 import type { ReconcileChange, DesiredListing } from './projection-types.js';
 import { usageTermsOf, contentHash } from './source-terms.js';
-import { readFunction } from '../../ai-functions/store.js';
-import { functionCoordinate } from '../../ai-functions/coordinate.js';
+import { readFunction } from '../../ai-functions-record/store.js';
+import { functionCoordinate } from '../../ai-functions-record/coordinate.js';
 
 /** The names of the owner's AI functions that have a row in the registry. */
 export async function aiFunctionNamesOf(storage: Storage, ownerGhii: string): Promise<Array<{ name: string; shown: boolean }>> {

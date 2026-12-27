@@ -9,7 +9,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/place-name.test.ts
  * @version-history
  *   2026-12-21 — The storage double answers getMemory and createMemoryIfAbsent: the start-up record is
- *     read by the key a pointer holds, and an absent pointer scans as before (install/set-trust.ts;
+ *     read by the key a pointer holds, and an absent pointer scans as before (install-set/set-trust.ts;
  *     F-4dd7f187d2). No assertion changed.
  *   v1.1.0 — 2026-12-13 — A stranger gets the name only when the place is public; a member of a private
  *     place gets it (Jouni, 2026-12-13).
@@ -17,7 +17,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { placeName, placeNameFor } from '../../src/services/install/place-name.js';
-import { RECORD_SPEC } from '../../src/services/install/set-record-key.js';
+import { RECORD_SPEC } from '../../src/services/install-set/set-record-key.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 type Org = { id: string; name: string; archived?: boolean; visibility?: 'public' | 'listed' | 'private' };
@@ -36,7 +36,7 @@ function storageWith(records: unknown[], orgs: Org[], members: string[] = [], in
   const byId = new Map(orgs.map(o => [o.id, o]));
   return {
     listMemory: async () => records.map((value, n) => ({ key: `install-sets.${n}`, value })),
-    // The pointer to the start-up record (install/set-trust.ts): absent, so every read scans as before.
+    // The pointer to the start-up record (install-set/set-trust.ts): absent, so every read scans as before.
     getMemory: async () => null,
     createMemoryIfAbsent: async () => true,
     getOrganism: async (id: string) => byId.get(id) ?? null,

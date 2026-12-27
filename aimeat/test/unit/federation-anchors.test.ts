@@ -39,7 +39,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { ANCHOR_VOUCH_KIND, NETWORK_VOUCH_KIND, type AnchorVouch, type NetworkVouch } from '../../src/services/federation/anchor/internal/documents.js';
 import { ANCHOR_NS, capRelation, growAnchorSet, networkVouchTier, readCache, writeTrusted, type AnchorCache, type TrustedAnchor } from '../../src/services/federation/anchor/internal/store.js';
 import { syncAnchors } from '../../src/services/federation/anchor/operations.js';

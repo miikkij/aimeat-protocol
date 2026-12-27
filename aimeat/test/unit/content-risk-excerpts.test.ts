@@ -10,9 +10,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { subjectFromEntry, marksWithWords } from '../../src/services/content/internal/risk-excerpts.js';
-import { detectRiskRules } from '../../src/services/content/risk-rules.js';
+import { detectRiskRules } from '../../src/services/content-record/risk-rules.js';
 import { hashText } from '../../src/services/content/internal/risk-core.js';
-import { RISK_KINDS, type RiskMarks } from '../../src/services/content/risk-types.js';
+import { RISK_KINDS, type RiskMarks } from '../../src/services/content-risk/risk-types.js';
 
 const person = { kind: 'person' as const, owner: 'alice@n' };
 const ws = { kind: 'workspace' as const, org: 'o1', ws: 'w1' };

@@ -67,7 +67,7 @@
  *     service's agent like the other setters (operator services review, S10).
  *   2026-11-26 — requiredAgentFence and the OPERATOR_SERVICE_REQUIRED code: the person and their other agents
  *     do not change the mode, the run mode or the entry's words of an agent an operator service made
- *     required (services/operator-services/required.ts; operator services phase 2).
+ *     required (services/operator-services-record/required.ts; operator services phase 2).
  *   2026-11-15 — The mode-change notice opens the agent's card (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-13 — VALID_MODES comes from models/agent-onboarding-schemas.ts, not from a route file
  *     (structure programme 2026-11, unit 4).
@@ -120,10 +120,10 @@ import { inferModeFromPlatform } from './platform-detector.js';
 import { logger } from '../../utils/logger.js';
 import { exceedsCeiling } from '../../utils/scope-coverage.js';
 import { notify } from '../notify.js';
-import { requiredAgentRefusal, requiredScopeRefusal, OPERATOR_SERVICE_REQUIRED_CODE } from '../operator-services/required.js';
+import { requiredAgentRefusal, requiredScopeRefusal, OPERATOR_SERVICE_REQUIRED_CODE } from '../operator-services-record/required.js';
 import { changeAgentScopesByHand, noteChangedByHand } from '../ai-standing/settings.js';
-import { organisationManagedRefusal } from '../sso/ema/scopes.js';
-import { anchorScopeListRefusal, anchorTagRefusal } from './anchor.js';
+import { organisationManagedRefusal } from '../sso-record/scopes.js';
+import { anchorScopeListRefusal, anchorTagRefusal } from '../agent-record/anchor.js';
 import { knownAgent } from '../known/agent.js';
 
 export interface AgentWriteDeps {
@@ -139,7 +139,7 @@ export interface AgentWriteRefusal {
         | 'SCOPE_ADDITION_REFUSED' | 'SCOPE_NOT_HELD'
         // The caller is an agent that is stopped, and asks to start one a stop-all holds (./stop.ts).
         | 'AGENT_STOPPED'
-        // An agent an organisation's identity provider connected (services/sso/ema/scopes.ts).
+        // An agent an organisation's identity provider connected (services/sso-record/scopes.ts).
         | 'ORGANISATION_MANAGED'
         // A connector's anchor: its permission list stays, and its tag is the anchor route's (./anchor.ts).
         | 'AGENT_IS_ANCHOR' | 'ANCHOR_TAG_RESERVED'
@@ -153,7 +153,7 @@ export interface AgentWriteRefusal {
 export type AgentWriteOutcome = { ok: true; agent: AgentRecord } | AgentWriteRefusal;
 
 /**
- * The fence for an agent an operator service made required (services/operator-services/required.ts):
+ * The fence for an agent an operator service made required (services/operator-services-record/required.ts):
  * the person and their other agents may not change how it runs; `what` names the change in the
  * refusal. The agent itself is not fenced (a runtime sets its own mode at start), and neither is any
  * agent that is not a required service's. HTTP renders the code as 403.
@@ -286,8 +286,8 @@ export function normaliseScopeList(config: AimeatConfig, raw: unknown): { ok: tr
 /**
  * Why `wanted` cannot become the whole permission list of `agent`, or null when it can, from the two
  * rules every writer of a whole list asks: an agent an operator service made required keeps every
- * word its entry gave (services/operator-services/required.ts), and an agent an organisation's
- * identity provider connected gets no word its groups do not give (services/sso/ema/scopes.ts).
+ * word its entry gave (services/operator-services-record/required.ts), and an agent an organisation's
+ * identity provider connected gets no word its groups do not give (services/sso-record/scopes.ts).
  * PATCH /v1/agents/:name/scopes, the configure surfaces (at the proposal and at the write) ask it
  * here; POST /v1/agents/:name/allow and /read-through, which add words to the held list, ask the
  * organisation's rule on the words they add, and a device re-approval leaves such a word out of the

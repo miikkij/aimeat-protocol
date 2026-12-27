@@ -23,8 +23,8 @@
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
-import { appOwnerName, findAppFilename, htmlFilenameOf, splitAppRef } from '../app/app-ref.js';
-import { USECASES_KEY, systemGhiiFor, type ComplianceUseCase } from './register.js';
+import { appOwnerName, findAppFilename, htmlFilenameOf, splitAppRef } from '../app-record/app-ref.js';
+import { USECASES_KEY, systemGhiiFor, type ComplianceUseCase } from '../compliance-record/register.js';
 
 /**
  * Whether an entry's app reference names the deleted app. The register stores the exact filename

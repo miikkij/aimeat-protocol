@@ -14,7 +14,7 @@
  *   path would otherwise make the node fetch an arbitrary host AND ship the agent's bearer to it),
  *   and only an allowlisted method and header set survive the crossing.
  *
- *   Extracted from connect-tunnel.ts unchanged when one socket carrying many identities pushed that
+ *   Extracted from connect-tunnel/manager.ts unchanged when one socket carrying many identities pushed that
  *   file past the 800-line ceiling. A pure move: same body, same order, same comments; `this.x`
  *   became `ctx.x` and the method became a function taking what it used to reach for.
  *
@@ -27,11 +27,11 @@
  *     instead of a fetch to 127.0.0.1; the URL, its loopback pin, the headers and the answer are the same
  *     (codebase analysis 2026-11-03, item D-j).
  *   2026-10-27 — The forwarded request carries SELF_REQUEST_HEADER, so the setup code's loopback waiver does not take it for this machine's own (secaudit2026oct26).
- *   v1.0.0 — 2026-09-03 — Extracted from connect-tunnel.ts (max-file-lines).
+ *   v1.0.0 — 2026-09-03 — Extracted from connect-tunnel/manager.ts (max-file-lines).
  */
 import type { WebSocket } from 'ws';
 import type { AimeatConfig } from '../../config.js';
-import type { ConnectFrame, ConnectTunnelStats } from './wire.js';
+import type { ConnectFrame, ConnectTunnelStats } from '../tunnel-hooks/wire.js';
 import type { Fairness } from './multiplex.js';
 import { logger } from '../../utils/logger.js';
 import { SELF_REQUEST_HEADER } from '../../auth/loopback-pass.js';

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The preview of a network's rules says a role that lets people attach own nodes is unchanged
  *   when it is, on both backends: PostgreSQL answers a stored object with its keys in another order
- *   (security review portion 47; services/federation/network/internal/rules-preview.ts). Reads and writes one
+ *   (security review portion 47; services/federation-admin/internal/rules-preview.ts). Reads and writes one
  *   memory record of its own and removes it; without DATABASE_URL it checks SQLite only.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-ft3-preview-jsonb.test.ts
  * @version-history
@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { getHubNetwork, NETWORK_GAII } from '../../src/services/federation/network/store.js';
-import { rulesPreview } from '../../src/services/federation/network/internal/rules-preview.js';
+import { rulesPreview } from '../../src/services/federation-admin/internal/rules-preview.js';
 import { defaultRoles, type NetworkRole } from '../../src/services/federation/network/documents.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

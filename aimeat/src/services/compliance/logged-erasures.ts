@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-26 — Moved out of commerce/commerce-erasure.ts unchanged, for a second reader.
  */
 import type { Storage } from '../../storage/interface.js';
-import { readDoc } from './docs.js';
+import { readDoc } from '../compliance-record/docs.js';
 
 /** One erasure: the bare account name and when it was done, as it was logged. */
 export interface LoggedErasure { name: string; at: string }

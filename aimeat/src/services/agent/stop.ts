@@ -53,7 +53,7 @@
  *     as before (security review portion 49, F-ea911e54c5).
  *   2026-12-23 — The owner's own stop of an agent a usage watch step holds is remembered, and stays after
  *     the step ends (security review portion 49, C2).
- *   2026-12-16 — The held direct messages are sent through services/message/dm-inbound.ts, the one
+ *   2026-12-16 — The held direct messages are sent through services/message-record/dm-inbound.ts, the one
  *     dm.inbound builder (security review portion 21, remark 3). Same payload.
  *   2026-12-16 — releaseWaitingTasks starts a task only while it is still queued and unchanged since the
  *     list (storage updateAgentTaskIf), so a task the owner started or ended meanwhile gets no second
@@ -78,12 +78,12 @@ import { resolveAgentTarget, requiredAgentFence, type AgentWriteDeps, type Agent
 import { knownAgent } from '../known/agent.js';
 import { decideTaskStart, autoStartEvent, TASK_MOVES_FROM } from './task-rules.js';
 import { readAgentDmInbox } from './dm-reads.js';
-import { emitDmInbound } from '../message/dm-inbound.js';
+import { emitDmInbound } from '../message-record/dm-inbound.js';
 import { recordTaskStarted } from '../activity/activity-recorder.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
-import { isStopped, ownStopped, stopIsOwners, stopStateNow } from './stop-rules.js';
-import { stopperOf, stopStepOn } from '../usage-watch/steps-store.js';
+import { isStopped, ownStopped, stopIsOwners, stopStateNow } from '../agent-record/stop-rules.js';
+import { stopperOf, stopStepOn } from '../usage-watch-record/steps-store.js';
 import { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { logger } from '../../utils/logger.js';
 

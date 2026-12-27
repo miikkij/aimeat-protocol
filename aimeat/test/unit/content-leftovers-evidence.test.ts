@@ -13,11 +13,11 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { removeFingerprintLoopLeftovers } from '../../src/services/content/leftovers.js';
-import { profileKeyOf, putFacts, sourceIdOf, textKeyOf } from '../../src/services/content/facts-store.js';
+import { profileKeyOf, putFacts, sourceIdOf, textKeyOf } from '../../src/services/content-record/facts-store.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { Storage, StorageFileRecord } from '../../src/storage/interface.js';
-import type { ContentFacts } from '../../src/services/content/types.js';
+import type { ContentFacts } from '../../src/services/content-record/types.js';
 
 const OWNER = 'alice@node-1';
 const OLD = '2026-11-08T09:00:00Z';

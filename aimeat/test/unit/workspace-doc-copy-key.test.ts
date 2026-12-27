@@ -2,8 +2,8 @@
  * @file test/unit/workspace-doc-copy-key.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Which keys are a workspace document's current copies (services/content/shared-profile-key.ts
- *   workspaceDocCopyOfKey), and whose content risk rules apply to them (services/content/risk-store.ts
+ * @description Which keys are a workspace document's current copies (services/place/shared-profile-key.ts
+ *   workspaceDocCopyOfKey), and whose content risk rules apply to them (services/content-record/risk-store.ts
  *   homeOf, subjectIdOf). The `.latest`, `.draft` and bare key of one document are the workspace's;
  *   a history row, a part the node keeps for itself, a key outside a workspace and a person's own key
  *   are not. workspaceDocOfKey still answers the published copy alone, for the fingerprint and the
@@ -12,8 +12,8 @@
  *   v1.0.0 — 2026-12-16 — Initial (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  */
 import { describe, expect, it } from 'vitest';
-import { workspaceDocCopyOfKey, workspaceDocOfKey } from '../../src/services/content/shared-profile-key.js';
-import { homeOf, subjectIdOf } from '../../src/services/content/risk-store.js';
+import { workspaceDocCopyOfKey, workspaceDocOfKey } from '../../src/services/place/shared-profile-key.js';
+import { homeOf, subjectIdOf } from '../../src/services/content-record/risk-store.js';
 
 const ROOT = 'organism.org1.w.ws-a';
 const WORKSPACE = { kind: 'workspace', org: 'org1', ws: 'ws-a' };

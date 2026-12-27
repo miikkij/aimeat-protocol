@@ -18,8 +18,8 @@ import { describe, it, expect } from 'vitest';
 import {
     carryOwnerConfig, markOwnerSet, ownerSetFields, carriedConfigAnswer, OWNER_SET_KEY,
 } from '../../src/services/extension/owner-config.js';
-import { SECRET_KEYS_FIELD } from '../../src/services/extension/secrets.js';
-import { NETWORK_HOST_FIELDS_KEY } from '../../src/services/extension/network-hosts.js';
+import { SECRET_KEYS_FIELD } from '../../src/services/extension-record/secrets.js';
+import { NETWORK_HOST_FIELDS_KEY } from '../../src/services/extension-record/network-hosts.js';
 
 describe('markOwnerSet: what PATCH /v1/extensions/:name/config records', () => {
     it('names the plain fields, sorted, and adds to an earlier mark', () => {

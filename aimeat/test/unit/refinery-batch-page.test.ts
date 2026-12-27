@@ -15,7 +15,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 42).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkspaceRowError } from '../../src/services/workspace-rows/row-space.js';
+import { WorkspaceRowError } from '../../src/services/place/row-space.js';
 import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
 
 type Json = Record<string, unknown>;

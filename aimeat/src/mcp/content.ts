@@ -52,6 +52,7 @@ import {
   factsViewFor, textFor, inspectFor, correctFor, scanFor, scanStatusFor, settingsFor, updateSettingsFor, classesFor, setClassFor,
   removeClassFor, proposalsFor, decideProposalFor, ontologyFor, overviewFor, listFactsFor, riskItemsFor, acceptFor, unacceptFor, releaseFor, ContentError, ContentClassError,
 } from '../services/content/service.js';
+import { loadWorkspaceContent } from '../services/workspace-read/content.js';
 
 /** A refusal the service wrote, with its code and status. */
 function isRefusal(err: unknown): err is { code: string; message: string } {
@@ -103,7 +104,7 @@ export function registerContentTools(
         }
         // No filter at all: the overview rides along, as GET /v1/content answers it.
         const filtered = [of_kind, classId, stale, limit, after, prefix, has_profile].some((v) => v !== undefined && v !== null);
-        const page = await listFactsFor(deps, who, { kind: of_kind, class: classId, stale, limit, after, prefix, has_profile });
+        const page = await listFactsFor(deps, who, { kind: of_kind, class: classId, stale, limit, after, prefix, has_profile }, loadWorkspaceContent);
         if (filtered) return ok({ page });
         return ok({ overview: await overviewFor(deps, who), page });
       } catch (err) { return fail(err, 'aimeat_content_facts'); }

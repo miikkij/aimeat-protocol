@@ -16,9 +16,9 @@
  *
  *   RECORDING. When the firm has updated its assessment, an officer or an admin in person records the
  *   day (and where the document is) on the organism's obliged-entity declaration, the compliance
- *   document `aml`. The write runs the AML gate (services/aml/gate.ts amlDocRefusal) and the
+ *   document `aml`. The write runs the AML gate (services/aml-record/gate.ts amlDocRefusal) and the
  *   document's schema as the compliance write path does (services/compliance/docs-ops.ts), and changes
- *   the one declaration in place (compliance/docs.ts patchDocItem). The compliance write path's own
+ *   the one declaration in place (compliance-record/docs.ts patchDocItem). The compliance write path's own
  *   access rule (the organism's admins) is not asked: the KYC role decides here, so the named compliance
  *   officer may record it without being an admin.
  *
@@ -37,9 +37,9 @@
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import type { CallerContext } from '../caller-context.js';
-import { amlDocRefusal, readAmlDeclarations } from '../aml/gate.js';
-import { patchDocItem, putDocItem, readDoc, type ComplianceScope } from '../compliance/docs.js';
-import { DOC_SCHEMAS, DpiaSchema, type AmlDeclaration, type ComplianceDocs, type ComplianceDpia } from '../compliance/docs-schemas.js';
+import { amlDocRefusal, readAmlDeclarations } from '../aml-record/gate.js';
+import { patchDocItem, putDocItem, readDoc, type ComplianceScope } from '../compliance-record/docs.js';
+import { DOC_SCHEMAS, DpiaSchema, type AmlDeclaration, type ComplianceDocs, type ComplianceDpia } from '../compliance-record/docs-schemas.js';
 import { KycError, kycContext, requireInPerson, type KycContext, type KycDeps } from './access.js';
 import type { CustomerVersion } from './contract.js';
 import { countryCode } from './internal/country.js';

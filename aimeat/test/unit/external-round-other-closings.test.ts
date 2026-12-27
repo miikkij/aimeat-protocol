@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The hourly round that closes an outsider's account on its last day
- *   (services/account/external-round.ts), for an account that somebody else closed before that day (the
+ *   (services/owner/external-round.ts), for an account that somebody else closed before that day (the
  *   person's home node or an organisation's directory): the closing becomes this node's, so the other
  *   party does not open the account after its last day. An account the operator closed stays the
  *   operator's, an account the operator opens again stays open, and a mark behind more marks than one
@@ -22,10 +22,10 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { EXTERNAL_GAII, externalMarkOf } from '../../src/services/account/external.js';
-import { closeEndedExternals } from '../../src/services/account/external-round.js';
+import { closeEndedExternals } from '../../src/services/owner/external-round.js';
 import { deactivateOwner, reactivateOwner, reactivateOwnerByOperator } from '../../src/services/owner/lifecycle.js';
-import { applyAccountNotice } from '../../src/services/federation/member-account/apply-notice.js';
-import { FEDERATION_PROVIDER, memberAccountName } from '../../src/services/federation/member-account/lookup.js';
+import { applyAccountNotice } from '../../src/services/federation-accounts/apply-notice.js';
+import { FEDERATION_PROVIDER, memberAccountName } from '../../src/services/member-account/lookup.js';
 
 const NODE = 'here.example', HOME = 'home.example', HOME_GHII = `alice@${HOME}`;
 const PAST = new Date(Date.now() - 86_400_000).toISOString();

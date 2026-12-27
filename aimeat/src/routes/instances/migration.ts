@@ -59,10 +59,10 @@ import { callerOf } from '../../middleware/caller.js';
 import type { CallerContext } from '../../services/caller-context.js';
 import { computeHash } from '../../services/component/registrar.js';
 import { packageVisibleTo } from '../../services/packages/compose/package-read.js';
-import { ownerScopeViewAdmitting, readsAsOwner, readAsOwnerOmitted } from '../../services/owner/scope-read.js';
+import { ownerScopeViewAdmitting, readsAsOwner, readAsOwnerOmitted } from '../../services/owner-scope/scope-read.js';
 import { shownMemoryValue } from '../../services/secret/records.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { refuseOtherAccountsInstance } from '../../services/packages/install/instance-known-to.js';
+import { refuseOtherAccountsInstance } from '../../services/managed-install/instance-known-to.js';
 import { purchaseRefusal } from '../../services/packages/sale/package-account-entitlement.js';
 import type { PeerInfo } from '../../services/federation.js';
 

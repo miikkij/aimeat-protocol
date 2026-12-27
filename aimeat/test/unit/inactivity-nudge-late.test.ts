@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The nightly reminder and an account that is erased, given to somebody else, disabled or
- *   given another address while the pass runs (services/inactivity-nudge.ts, security review portion 64,
+ *   given another address while the pass runs (services/onboarding/inactivity-nudge.ts, security review portion 64,
  *   F-422e67b79e), on a real storage of each provider: no mail, and no record under the name.
  * @usage cd aimeat && pnpm exec vitest run test/unit/inactivity-nudge-late.test.ts
  * @version-history
@@ -22,7 +22,7 @@ const nodeContext = vi.hoisted(() => vi.fn(() => ({ scheduler: null, email: { en
 vi.mock('../../src/services/node/context.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/node/context.js')>()), nodeContext,
 }));
-const { runInactivityNudgeJob } = await import('../../src/services/inactivity-nudge.js');
+const { runInactivityNudgeJob } = await import('../../src/services/onboarding/inactivity-nudge.js');
 
 requirePostgresWhenAsked('inactivity-nudge-late');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

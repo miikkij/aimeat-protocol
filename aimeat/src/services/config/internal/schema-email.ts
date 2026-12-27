@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-10-20 — Moved from config-schema.ts, unchanged.
  */
 import { EMAIL_TRANSPORTS, isValidClientId, isValidTenantId, type smtpDefaults } from '../../../config/smtp.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { isValidEmail } from '../../../utils/email-validator.js';
 import { oneOf } from '../schema-validators.js';
 

@@ -32,7 +32,7 @@
  *   nothing tells the hosts of, in an account whose provider has moved before, gets an empty list: it
  *   is held until the owner allows the address.
  *
- *   THE HOSTS. A fixed type's host is the constant (services/ai/types.ts), whatever override or region
+ *   THE HOSTS. A fixed type's host is the constant (services/ai-record/types.ts), whatever override or region
  *   the call uses: "anthropic" means Anthropic. A local or OpenAI-compatible provider's is the host and
  *   port of its address, so a changed path keeps the key. An extension's are its manifest's.
  *
@@ -68,15 +68,15 @@ import type { Storage, MemoryRecord, ExtensionRecord } from '../../storage/inter
 import { decrypt, getEncryptionKey } from '../encryption.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { findExtension } from '../component/address.js';
-import { aiProviderDeclarationOf } from '../extension/ai-provider-declaration.js';
+import { findExtension } from '../component-address/address.js';
+import { aiProviderDeclarationOf } from '../extension-record/ai-provider-declaration.js';
 import { updatePrivateRecord } from '../record/private-record.js';
 import { UNCHANGED } from '../record-cas.js';
-import { DecideError } from '../decide/errors.js';
-import { AiCompletionError } from './errors.js';
+import { DecideError } from '../decide-record/errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { isObj, providerIdOf } from './provider-common.js';
 import { PROVIDER_PREFIX } from './providers.js';
-import { FIXED_BASE_URLS, isFixedType } from './types.js';
+import { FIXED_BASE_URLS, isFixedType } from '../ai-record/types.js';
 
 export const PROVIDER_KEY_PREFIX = 'ai.apikey.provider.';
 export const AGENT_KEY_PREFIX = 'ai.apikey.agent.';

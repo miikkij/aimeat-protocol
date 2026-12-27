@@ -53,7 +53,7 @@
  *   v1.41.0 — 2026-11-22 — The served app's #aimeat-app-ref carries `tour_invite: false` when the owner
  *     switched the guided tour's invitation off.
  *   v1.40.1 — 2026-11-20 — The app host's path form `/<owner>/<name>` serves `<name>.html` too
- *     (services/app/app-ref.ts); it took only `/<owner>/<name>.html`.
+ *     (services/app-record/app-ref.ts); it took only `/<owner>/<name>.html`.
  *   v1.40.0 — 2026-11-15 — A draft link whose draft is gone answers a browser with the not-found page
  *     too; serveDraftPreview takes the request for that.
  *   v1.39.0 — 2026-11-09 — An unknown app, portfolio or company address answers a browser with the
@@ -250,14 +250,14 @@ import { servePortfolio, portfolioMarks } from './serve-portfolio.js';
 import { ownerTagsFor, withOwnerTags, ownerTagsIntoHtml } from '../services/visibility/analytics-tags.js';
 import { verifyDraftToken, verifyFrameToken, DraftTokenError } from '../services/app/draft-token.js';
 import { appAccessGranted } from '../services/app/access-token.js';
-import { appIsOwnerOnly } from '../services/app/access.js';
+import { appIsOwnerOnly } from '../services/app-access/access.js';
 import { prefersMarkdown } from '../services/node-docs/markdown-negotiation.js';
-import { serveAppAgentFace } from '../services/agent/face.js';
+import { serveAppAgentFace } from '../services/app/agent-face.js';
 import { formatMdLang } from '../services/app/format-md.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName, resolveIdentity } from '../utils/gaii.js';
-import { primaryDomainOf } from '../services/app-domains/registry.js';
+import { primaryDomainOf } from '../services/app-domains-record/registry.js';
 import { registerAppOriginWebmcp } from './subdomain-webmcp.js';
 import { registerAppOriginDocs, appOriginFor } from './subdomain-origin-docs.js';
 import { servedPageLocale, type Locale } from '../i18n.js';
@@ -272,12 +272,12 @@ import { apexServesSite } from '../services/subdomain/site-origin.js';
 import { siteOfOrigin } from '../services/subdomain/origin-site.js';
 import { withFrameShim } from '../utils/app-frame-assets.js';
 import { opensSharedFrame, sendSharedFrameHost } from './apps/inline-frame.js';
-import { appOriginScheme } from '../services/app/urls.js';
+import { appOriginScheme } from '../services/app-address/urls.js';
 import {
   RESERVED_SUBDOMAINS, SUBDOMAIN_RE, DRAFT_LABEL_SUFFIX, draftBaseLabel, ensureAppSubdomain,
 } from '../services/subdomain/names.js';
-import { appDisplayName, findAppFilename } from '../services/app/app-ref.js';
-import { stableIdOfApp } from '../services/app-space/identity.js';
+import { appDisplayName, findAppFilename } from '../services/app-record/app-ref.js';
+import { stableIdOfApp } from '../services/app-record/app-space-identity.js';
 
 // RESERVED_SUBDOMAINS, SUBDOMAIN_RE, DRAFT_LABEL_SUFFIX, draftBaseLabel and ensureAppSubdomain
 // moved unchanged to services/subdomain/names.ts (codebase analysis 2026-11-03, item D-d).
@@ -673,7 +673,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
 
     // An app's draft origin (DRAFT_LABEL_SUFFIX): the app's unpublished draft, against a draft-preview
     // token and nothing else. The published app is never served here, no frame grant widens the
-    // policy, and the silent sign-in treats code from here as unpublished (services/app/origin-target.ts).
+    // policy, and the silent sign-in treats code from here as unpublished (services/app-address/origin-target.ts).
     const draftOf = draftBaseLabel(sub);
     if (draftOf !== null) {
       const draftSite = await storage.getSubdomainSite(draftOf);
@@ -798,7 +798,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     if (named.includes('..')) return next();
     const bareOwner = localAccountName(owner);
     // Only an app's HTML file is an app request here: `/<owner>/<name>.html`, or `/<owner>/<name>`
-    // when that owner has `<name>.html` (services/app/app-ref.ts). Anything else (API segments like
+    // when that owner has `<name>.html` (services/app-record/app-ref.ts). Anything else (API segments like
     // /v1/..., assets) falls through to normal routing.
     // A name with any other extension (`/lib/x.js`) is never looked up, so an asset costs no query.
     const isHtml = (f: string) => appDisplayName(f) !== f;

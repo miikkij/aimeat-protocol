@@ -7,7 +7,7 @@
  *   following the identity provider's directory) for an AI. On all three surfaces: the node's MCP
  *   endpoint (src/mcp/organism-groups.ts), the connector MCP and the CLI dispatch
  *   (src/tool-dispatch/tool-call-defs-organism-groups.ts), the last two over GET, PATCH, PUT and DELETE
- *   /v1/organisms/:id/groups[/:groupId]. One implementation: services/organism/groups.ts.
+ *   /v1/organisms/:id/groups[/:groupId]. One implementation: services/organism-groups/groups.ts.
  * @structure organismGroupTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history

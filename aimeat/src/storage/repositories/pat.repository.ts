@@ -11,7 +11,7 @@
  * @usage Implemented by each storage provider (SQLite, MongoDB) and composed into the Storage interface.
  * @version-history
  * 2026-12-25 - setPatScopesIf: the scope list written on the list that was read, for the once-only step
- *   that keeps the callers of extensions working (services/extension/caller-scope-keep.ts).
+ *   that keeps the callers of extensions working (services/scope-keep/caller-scope-keep.ts).
  * 2026-12-13 - parentId: the token whose session made this one, so a revoke reaches the tokens it
  *   made; listPats takes includeRevoked (security review M3).
  * 2026-10-25 - getPatById: a JWT exchanged from a PAT names the PAT's id, and the credential check

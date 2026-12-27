@@ -8,7 +8,7 @@
  *   owner_scope record at visibility private over the node MCP, then read it back. aimeat_memory_read
  *   answered "Memory not found" and aimeat_memory_list did not list it, because reading a private
  *   record of the owner takes memory:read-as-owner, which full access does not carry. The answer now
- *   names that permission and where the person gives it (services/owner/scope-read.ts
+ *   names that permission and where the person gives it (services/owner-scope/scope-read.ts
  *   hiddenOwnerRecordRefusal), a list says how many records it left out, and with the word granted
  *   the read returns the value. Asserted, on the node MCP and on REST:
  *     1. the write lands in the owner's namespace;

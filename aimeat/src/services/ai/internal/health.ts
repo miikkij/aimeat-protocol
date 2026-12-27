@@ -34,7 +34,7 @@
  *     portion 31, F-32b2bf8374).
  *   v1.0.0 — 2026-09-28 — Initial (V3 of the System 2 plan).
  */
-import type { AiCapability } from '../types.js';
+import type { AiCapability } from '../../ai-record/types.js';
 import type { HealthStatus } from '../providers.js';
 
 /** What went wrong with one attempt, as the routing rules name it. */

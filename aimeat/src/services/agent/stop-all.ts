@@ -50,15 +50,15 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
-import { siemEmit } from '../node-admin/siem-export.js';
-import { recordOperatorNodeAct, recordOperatorAction } from '../operator/access-audit.js';
+import { siemEmit } from '../siem/siem-export.js';
+import { recordOperatorNodeAct, recordOperatorAction } from '../operator-record/access-audit.js';
 import { logger } from '../../utils/logger.js';
 import { leaveToStopStep, setAgentStopped, wakeStartedAgent } from './stop.js';
-import { isStopped, ownStopped, stopIsOwners, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
+import { isStopped, ownStopped, stopIsOwners, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from '../agent-record/stop-rules.js';
 import { changeStopState } from './stop-state.js';
 import { knownOrganism } from '../place/known-to.js';
 import { surveyAgents, surveyPlace, nodeAgents, type StopSurvey } from './internal/stop-survey.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { reportBody, writeStopReport, endStopReport, siemState, type StopReport, type StopReach, type StopKind } from './stop-report.js';
 
 export interface StopAllDeps { storage: Storage; config: AimeatConfig }

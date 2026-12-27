@@ -76,7 +76,7 @@ import { INVOICE_ATTACH_REFUSAL, INVOICE_ATTACH_WORD, mayAttachInvoice } from '.
 import { denyScope403 } from '../auth/deny.js';
 import { resolveCompanyScope } from '../services/finance/company-scope.js';
 import { FinanceError } from '../services/finance/errors.js';
-import { requireInvoiceMailApproved } from '../services/finance/invoice-mail.js';
+import { requireInvoiceMailApproved } from '../services/outbound/invoice-mail.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { mailboxHolderFor } from '../services/connections/access.js';
 import { resolveSendingCompany } from '../services/outbound/company-sender-access.js';
@@ -343,7 +343,7 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
         denyScope403(req, res, [INVOICE_ATTACH_WORD], INVOICE_ATTACH_REFUSAL);
         return;
       }
-      // And the way it goes: an agent's mail of an invoice the owner approved another way waits (finance/internal/send-method.ts).
+      // And the way it goes: an agent's mail of an invoice the owner approved another way waits (finance/send-method.ts).
       if (b.invoice_id) {
         await requireInvoiceMailApproved({ config, storage }, resolve(req), b.invoice_id,
           { inPerson: isOwnerInPerson(req.auth!), principal: resolveIdentity(req.auth!, config.nodeId) });

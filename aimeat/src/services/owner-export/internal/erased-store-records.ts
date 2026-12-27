@@ -48,23 +48,23 @@
  *     the erasure deletes as the person's own).
  */
 import type { AimeatConfig } from '../../../config.js';
-import { remoteLogOf, storedHomeLog } from '../../identity/person-store.js';
-import { moveRecordsOf } from '../../identity/move-store.js';
+import { remoteLogOf, storedHomeLog } from '../../identity-record/person-store.js';
+import { moveRecordsOf } from '../../identity-record/move-store.js';
 import { readBook } from '../../mandate/book.js';
 import type { MemoryRecord, Storage } from '../../../storage/interface.js';
 import { appDesignSpecRecordsOf, appDesignSpecHistoryOf } from '../../app/design-spec.js';
 import { appRoadmapRecordsOf } from '../../app/roadmap.js';
 import { appPlanRecordsOf } from '../../app/plan.js';
-import { appProductRecordsOf } from '../../app/products.js';
+import { appProductRecordsOf } from '../../app-record/products.js';
 import { productPurchasesOf } from '../../../commerce/product-sale.js';
 import { appFeedbackRecordsOf, feedbackGivenBy } from '../../app/feedback.js';
 import { appMembershipOf } from '../../app/member-erasure.js';
-import { appDocsOfOwner } from '../../compliance/docs.js';
-import { listDomainsOfOwner } from '../../app-domains/store.js';
+import { appDocsOfOwner } from '../../compliance-record/docs.js';
+import { listDomainsOfOwner } from '../../app-domains-record/store.js';
 import { approvalOf, readApprovals, readOwnerStores } from '../../file-store/owner-file-store.js';
 import { entitlementsOfAccount } from '../../entitlement/erasure.js';
 import { packageRecordsOf } from '../../packages/sale/package-erasure.js';
-import { ledgerIds, readLine } from '../../operator-services/ledger.js';
+import { ledgerIds, readLine } from '../../operator-services-record/ledger.js';
 import { exceptionsOfOwner } from '../../classification/exceptions.js';
 import { heldContentOfOwner } from '../../publish-requests/public-update-content.js';
 import type { WhoExports } from './erased-store-tables.js';

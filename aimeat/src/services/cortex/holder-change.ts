@@ -26,7 +26,7 @@
  *     holder hears the answer either way and reads the question as pending.
  *   - The library route asks heldForRequest(): a lib request whose page is one of those apps
  *     (its Origin or Referer, matched to this node's app addresses) answers 404 until the app's owner
- *     allowed it (publish-requests/internal/apply-cortex-holder.ts). Every other request is served as before.
+ *     allowed it (publish-decisions/internal/apply-cortex-holder.ts). Every other request is served as before.
  *
  *   NO DEAD END (rule 1: the owner always has a way to release the hold).
  *   - While an app is held and no question waits for its owner (none could be filed, the question
@@ -58,7 +58,7 @@
  *     publish queue: the two could wait for each other for good (security review portion 76).
  *   2026-12-26 — moveAppInHolderChanges: a held app that moves to another owner stays held, and the new
  *     owner is asked. An answer is written into the record as it stands (security review portion 76).
- *   2026-12-25 — appRefOfRequest moved to services/app/request-app.ts, which the component names read too.
+ *   2026-12-25 — appRefOfRequest moved to services/app-address/request-app.ts, which the component names read too.
  *   v1.1.0 — 2026-10-30 — No dead end: a held app with no waiting question files it again on its next
  *     library request (once a day per owner and holder; a full queue is tried again once a minute), and
  *     a Don't allow is released by approving the same request later (coordinator, round 8c).
@@ -68,7 +68,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, MemoryRecord } from '../../storage/interface.js';
 import { isFreedRelease } from '../../storage/types/component-versions.js';
 import { dependentsOf } from '../dependency-map.js';
-import { appRefOfRequest } from '../app/request-app.js';
+import { appRefOfRequest } from '../app-address/request-app.js';
 import { fileAsk, accountGhii } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState } from '../publish-requests/store.js';
 import { askerKind } from '../permission/approval-standard.js';

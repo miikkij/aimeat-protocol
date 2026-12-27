@@ -46,7 +46,7 @@ import {
 import { templateAnswer, templateIndex, unknownTemplateMessage } from '../services/node/templates.js';
 import { toolError } from './tool-error.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { appToll } from '../services/app/pacing.js';
+import { appToll } from '../services/app-record/pacing.js';
 import { templateSourceApp } from '../services/appdev/template-source.js';
 import { templateHowToStart } from '../services/appdev/template-start.js';
 

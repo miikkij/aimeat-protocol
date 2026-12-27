@@ -29,8 +29,8 @@ import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { getPaymentHandler } from '../../../commerce/payment-handlers.js';
 import { TEST_MONEY_HANDLER_ID } from '../../../commerce/test-money-handler.js';
 import { MONEY_SCALE } from '../../../commerce/money.js';
-import { readAppProducts } from '../products.js';
-import { getCarryPlan } from '../members.js';
+import { readAppProducts } from '../../app-record/products.js';
+import { getCarryPlan } from '../../app-members/members.js';
 import { legalReadiness } from '../../app-build/legal-readiness.js';
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
 

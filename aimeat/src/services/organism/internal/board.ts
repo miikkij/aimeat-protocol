@@ -25,7 +25,7 @@
  */
 import type { Storage, OrganismRecord, BoardRecord } from '../../../storage/interface.js';
 import { emitChange } from '../../event-bus.js';
-import { boardOrganismAudience } from '../../boards/read-access.js';
+import { boardOrganismAudience } from '../../boards-read/read-access.js';
 
 /** The board visibility an organism at `visibility` gives its discussion board. */
 export function organismBoardVisibility(organismId: string, visibility: string): BoardRecord['visibility'] {

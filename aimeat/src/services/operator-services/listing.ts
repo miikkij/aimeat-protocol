@@ -48,8 +48,8 @@ import { askOperator, OPERATOR_AGENT_REFUSAL, type OperatorCaller } from '../ope
 import { nodeColleagues } from '../contact/colleagues.js';
 import { parseGaiiLoose, localAccountOf, isForeignPrincipal } from '../../utils/gaii.js';
 import { OPERATOR_ADMIN_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE } from '../../utils/scope-coverage.js';
-import { entriesNow, entryById, inAudience, isRequired, privateReadGranted, type ServiceEntryNow } from './entries.js';
-import { readLedger, readLine, type LedgerLine } from './ledger.js';
+import { entriesNow, entryById, inAudience, isRequired, privateReadGranted, type ServiceEntryNow } from '../operator-services-record/entries.js';
+import { readLedger, readLine, type LedgerLine } from '../operator-services-record/ledger.js';
 
 export const ACCOUNTS_PAGE_DEFAULT = 100;
 export const ACCOUNTS_PAGE_MAX = 500;

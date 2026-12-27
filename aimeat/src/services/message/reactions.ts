@@ -40,7 +40,7 @@
  *   const out = await reactToMessage(ctx, actor, { messageId, reaction, remove });
  * @version-history
  *   v1.2.1 — 2026-12-23 — An agent reacts through a 1:1 message newer than itself, and a mark on a message
- *     a removed agent of its name wrote does not wake it (services/agent/dm-since.ts; security review
+ *     a removed agent of its name wrote does not wake it (services/agent-record/dm-since.ts; security review
  *     portion 31, D6).
  *   v1.2.0 — 2026-12-15 — A mark for a node with no direct link goes through the hub of a network both
  *     are in (services/federation/network/relay-send.ts; federation phase 5.1).
@@ -50,20 +50,20 @@
  *   v1.0.0 — 2026-10-26 — Initial (wish-kuittausreaktiot-yksitt-isiin-viesteihin-viestit-ketjuissa).
  */
 import type { DirectMessageRecord, MessageReactionRecord, MessageReactionSummary, ConversationRecord } from '../../storage/interface.js';
-import type { DeliveryCtx } from './delivery.js';
+import type { DeliveryCtx } from '../message-delivery/delivery.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
-import { isParticipant } from '../conversation/group.js';
+import { isParticipant } from '../message-record/participant.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
 import { parseGaiiLoose, isSameOwner } from '../../utils/gaii.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
-import { peerTakesMessages } from '../federation/peer-gate.js';
+import { peerTakesMessages } from '../federation-record/peer-gate.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { relaySend } from '../federation/network/relay-send.js';
 import { logger } from '../../utils/logger.js';
 import { accountLimiter } from '../account/limits.js';
-import { agentHolds } from '../agent/dm-since.js';
+import { agentHolds } from '../agent-record/dm-since.js';
 
 /** The longest symbol, as board reactions (BOARD_LIMITS.reactionMax). */
 export const REACTION_MAX = 32;

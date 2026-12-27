@@ -43,13 +43,13 @@ import { legalAudienceOf, legalReadiness, type LegalAudience } from '../../app-b
 import { appSellsForMoney } from '../legal.js';
 import { saleReadiness } from './sale-readiness.js';
 import { scopeGaps, type ScopeGap, type ScopeGapKind } from '../../compliance/scope-gaps.js';
-import { appAiSignals } from '../../compliance/app-signals.js';
-import { effectiveQuestionnaire, openQuestions } from '../../compliance/register.js';
+import { appAiSignals } from '../../data-map-record/app-signals.js';
+import { effectiveQuestionnaire, openQuestions } from '../../compliance-record/register.js';
 import { savedAnswersOf } from '../../compliance/usecase-answers.js';
 import { readAppDataMap } from '../../data-map/data-map-store.js';
-import { aiAnswersOf, heldRows, personalMarkOf, textOf } from '../../data-map/map-read.js';
+import { aiAnswersOf, heldRows, personalMarkOf, textOf } from '../../data-map-record/map-read.js';
 import { COMPLIANCE_READ_SCOPE } from '../../../utils/scope-coverage.js';
-import { appDataMapId } from '../app-ref.js';
+import { appDataMapId } from '../../app-record/app-ref.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 

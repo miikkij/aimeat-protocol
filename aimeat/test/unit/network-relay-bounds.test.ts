@@ -42,12 +42,12 @@ import { signNodeRequest } from '../../src/services/signed-node-request.js';
 import { createNetwork, getHubNetwork, issueCredential, saveMembership, NETWORK_GAII, type Membership } from '../../src/services/federation/network/store.js';
 import { defaultRoles, type SignedDocument } from '../../src/services/federation/network/documents.js';
 import { AGREEMENT_KIND, putAgreement, type AgreementRecord, type NetworkAgreement } from '../../src/services/federation/network/agreement.js';
-import { buildEnvelope } from '../../src/services/federation/network/internal/relay-envelope.js';
+import { buildEnvelope } from '../../src/services/federation/network/relay-envelope.js';
 import { relayFromPartner } from '../../src/services/federation/network/relay-agreement.js';
-import { receiveRelayed } from '../../src/services/federation/network/relay-receive.js';
+import { receiveRelayed } from '../../src/services/federation-intake/relay-receive.js';
 import { memberGrantRefusal } from '../../src/services/federation/network/relay-attachments.js';
 import { dropHeld, heldFor, holdEnvelope } from '../../src/services/federation/network/relay-hold.js';
-import { takeInboundMessage } from '../../src/services/message/inbound-limits.js';
+import { takeInboundMessage } from '../../src/services/message-record/inbound-limits.js';
 
 const KB = 1024; const MB = 1024 * KB;
 const memory = () => createStorage({ provider: 'sqlite', sqlitePath: ':memory:' });

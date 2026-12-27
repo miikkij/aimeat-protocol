@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { nodeOnlyGaps } from '../../src/services/compliance/scope-gaps.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 import { readDocOp } from '../../src/services/compliance/docs-ops.js';
 import { A, DAY, startAgreementsNode, type AgreementsNode } from './agreements-fixture.js';
 

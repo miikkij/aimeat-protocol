@@ -41,7 +41,7 @@
  *   v1.4.1 — 2026-11-08 — runProduct records every source item's label address, not the highest-ranked
  *     one (secaudit2026nov08b round 15).
  *   v1.4.0 — 2026-11-08 — runProduct records the strictest label of the source items with the version
- *     (datapackage/source-labels.ts), so a labelled record copied into the package keeps its readers
+ *     (datapackage-record/source-labels.ts), so a labelled record copied into the package keeps its readers
  *     (secaudit2026nov08 round 14).
  *   v1.3.1 — 2026-11-03 — AUDIENCE_WIDER_THAN_SOURCE over a restricted workspace says who can widen it
  *     (secaudit2026nov02d round 13b).
@@ -51,10 +51,10 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9).
  */
 import type { CallerContext } from '../../caller-context.js';
-import type { PublishInput, TableSchema } from '../../datapackage/contract.js';
-import type { HistoryOrigin } from '../../datapackage/audience-record.js';
+import type { PublishInput, TableSchema } from '../../datapackage-record/contract.js';
+import type { HistoryOrigin } from '../../datapackage-record/audience-record.js';
 import { publishPackage, VERSION_MOVED } from '../../datapackage/store.js';
-import { versionSourceTargets } from '../../datapackage/source-labels.js';
+import { versionSourceTargets } from '../../datapackage-record/source-labels.js';
 import { inferSchema, validateRows, type ValidationIssue } from '../../datapackage/table.js';
 import { datapackagePublishGate, askAfterPublish } from '../../datapackage/publish-ask.js';
 import { requesterOf } from '../../publish-requests/ask.js';
@@ -65,7 +65,7 @@ import { dataHolderFor } from '../../datapackage/data-holder.js';
 import { PERSONAL_DATA_PUBLIC } from '../../datapackage/personal-guard.js';
 import { PACKAGE_WITHDRAWN } from '../../datapackage/version-audience.js';
 import { emitChange } from '../../event-bus.js';
-import { DataProductError, scheduleLabelOf, type DataProductDefinition, type SourceShape } from '../definition.js';
+import { DataProductError, scheduleLabelOf, type DataProductDefinition, type SourceShape } from '../../dataproduct-record/definition.js';
 import { combineSources, type Combined } from './combine.js';
 import { currentTablesOf, columnHadValue } from '../../datapackage/current-tables.js';
 import { settleSource, settleTables, shapeRefusal, usesColumn, type ShapeChange } from './shape.js';
@@ -73,7 +73,7 @@ import { affectedBy, consumersOf } from '../data-links.js';
 import {
     audienceRefusal, columnTaken, dayIn, historyBase, historyTooLarge, markDay, mergeHistory, nextState, personalOutputs, personalRefusal, pruneHistory,
 } from './history.js';
-import { zoneOf } from '../history-clock.js';
+import { zoneOf } from '../../dataproduct-record/history-clock.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
 import { readRecordsSource, readAppSource, readMemorySource } from './sources-memory.js';
 import { readExtensionSource, readFileSource, readDatapackageSource } from './sources-io.js';
@@ -332,7 +332,7 @@ async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): P
     // the package had, and the request is filed after.
     const gate = await datapackagePublishGate(store, ctx.caller, ctx.app, ownerGhii, def.name, def.visibility);
     if (gate.kind === 'refused') throw new DataProductError(gate.code, gate.message, gate.status);
-    // The version keeps the labels of the items its rows were copied from (datapackage/source-labels.ts).
+    // The version keeps the labels of the items its rows were copied from (datapackage-record/source-labels.ts).
     const labelSource = await versionSourceTargets(store, [...prepared.sources.flatMap(s => s.labelSources ?? []), ...(prepared.history?.labelSources ?? [])]);
     const out = await publishPackage(store, ownerGhii, { ...prepared.input, ...(gate.visibility !== undefined ? { visibility: gate.visibility } : {}) }, {
         gaii: ctx.caller.principal, kind: 'dataproduct', ref: `dataproducts.${def.name}`,

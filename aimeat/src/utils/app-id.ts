@@ -29,7 +29,7 @@
  * @usage const id = newAppId(); const owner = appSpaceOwner(id, 'live');   // 'app:app_0193…'
  * @version-history
  *   v1.1.0 — 2026-12-09 — APP_SPACE_KEY_PREFIX and APP_SPACE_FILE_PREFIX moved here from
- *     services/app-space/prefixes.ts, so the storage totals count by the same strings (app space phase 5).
+ *     services/app-space-record/prefixes.ts, so the storage totals count by the same strings (app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { v7 as uuidv7 } from 'uuid';
@@ -40,7 +40,7 @@ export const APP_SPACE_PREFIX = 'app:';
 /**
  * Every key of an app space is stored under this prefix, and every file under the next. Defined here
  * so the storage providers count a space's own content by the same strings the services write it
- * under (services/app-space/prefixes.ts re-exports them).
+ * under (services/app-space-record/prefixes.ts re-exports them).
  */
 export const APP_SPACE_KEY_PREFIX = 'appspace.';
 export const APP_SPACE_FILE_PREFIX = 'appspace/';

@@ -347,7 +347,7 @@ async function providerWithOffering(label: string): Promise<{ owner: Awaited<Ret
 
 await test('an offering that belongs to ANOTHER PROVIDER is refused, not carried on their tab', async () => {
     // The test above passes a nonexistent id, which hits the "no such listed offering" branch. The
-    // cross-provider branch — `o.providerOwner !== input.providerOwner` in services/grant-sync.ts —
+    // cross-provider branch — `o.providerOwner !== input.providerOwner` in services/app/grant-sync.ts —
     // was exercised by nothing: this file registered a second owner for it and then never used them
     // (`void theirs`). Delete that comparison and an app owner approves a member onto ANOTHER
     // provider's listing; issueGrant runs with the REAL provider's ghii, so the member calls free on

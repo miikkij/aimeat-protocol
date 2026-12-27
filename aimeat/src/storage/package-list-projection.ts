@@ -33,7 +33,7 @@ export const PACKAGE_LIST_LIMITS = {
   bundle: 512 * 1024,
 } as const;
 
-/** The spec word an install bundle's JSON carries (services/install/set-spec.ts BUNDLE_SPEC). */
+/** The spec word an install bundle's JSON carries (services/install-set/set-spec.ts BUNDLE_SPEC). */
 export const BUNDLE_SPEC_TEXT = 'aimeat.install-bundle/1';
 
 /** In place of a bundle over the limit: a bundle by its spec, and no more. */

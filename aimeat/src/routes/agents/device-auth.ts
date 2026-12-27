@@ -185,13 +185,13 @@ import { DEVICE_AUTH_EXPIRY_MS, DEVICE_AUTH_EXPIRY_SECONDS } from './constants.j
 import { VALID_MODES } from '../../models/agent-onboarding-schemas.js';
 import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
-import { openDeviceCredentials } from '../../services/agent/outbound-secrets.js';
+import { openDeviceCredentials } from '../../services/agent-messages/outbound-secrets.js';
 import { proofVerifies, spendReturnProof, markReturnProven, returnProven } from '../../services/sign-in/device-return-proof.js';
 import { recordTrailEvent } from '../../services/activity/place-trail.js';
 import { callerOf } from '../../middleware/caller.js';
 import { operatorServiceDecision, SERVICE_AGENT_NOTE } from '../../services/operator-services/eligibility.js';
-import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
-import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
+import { isOperatorServiceAgent } from '../../services/operator-services-record/agent-check.js';
+import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services-record/service-key.js';
 import { approveForOperatorService } from './device-auth-operator-service.js';
 import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
 import { agentHiddenFrom } from '../../services/known/agent.js';
@@ -412,7 +412,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     const targetScopes: string[] = existingTarget?.defaultScopes ?? [];
     // An agent an operator service made: only the operator-service branch connects it again. Any other
     // request for it is refused here, before a row exists, so nobody approves it later on /verify
-    // (services/operator-services/service-key.ts; approveDeviceAuth asks the same for every caller).
+    // (services/operator-services-record/service-key.ts; approveDeviceAuth asks the same for every caller).
     if (existingTarget && service.kind !== 'approve') {
       const serviceKey = await serviceKeyRefusal(storage, config, targetGaii, 'connecting it again with a new key');
       if (serviceKey) {
@@ -505,7 +505,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
         || existingTarget.registeredBy === req.auth!.sub;
       // An agent an operator service made is never an approver: a sibling it asks for would be named by
       // no ledger line, so the person's off switch, the sweep and the setting would never remove it
-      // (services/operator-services/agent-check.ts).
+      // (services/operator-services-record/agent-check.ts).
       const serviceAgent = principal.kind === 'agent' && await isOperatorServiceAgent(storage, config, req.auth!.sub);
       if (serviceAgent) {
         autoApproveNote = SERVICE_AGENT_NOTE;

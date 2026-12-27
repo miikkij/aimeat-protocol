@@ -72,7 +72,7 @@ import { limitAskees } from './limit-askees.js';
 import { tellPaying, judgeHeld } from './cost-guards.js';
 import { notify } from '../../notify.js';
 import { openItemLink } from '../../notifications/links.js';
-import { loc } from '../engine-util.js';
+import { loc } from '../../workflow-authority/engine-util.js';
 import { logger } from '../../../utils/logger.js';
 
 /** What the loop half needs of the engine: its storage, config, a save of the run log before a change, and the word to the owner of a step that failed. */

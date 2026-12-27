@@ -10,7 +10,7 @@
  *   replicate, the headers of a package request, a dozen formats). The ML-DSA-65 signature does not
  *   repeat each of them: it covers the method, the target host and path, a time, and the SHA-256 of
  *   the exact body bytes, which hold every field the Ed25519 signature covers. So one function on the
- *   sending side (utils/peer-fetch.ts, and the senders that use safeFetch: attachment-duplication.ts,
+ *   sending side (utils/peer-fetch.ts, and the senders that use safeFetch: message-attachments/duplication.ts,
  *   federation/remote-templates.ts, the package requests through packages/peer/package-node-auth.ts
  *   signedPackageHeaders, and the sale requests in packages/sale/package-sale-client.ts) signs every message,
  *   and one check on the receiving side verifies any of them (decision of 2026-12-03, "A post-quantum

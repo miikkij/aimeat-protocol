@@ -30,7 +30,7 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorOverride } from '../operator/override.js';
 import { noteStandingUse } from '../ai-standing/use.js';
-import { knowsBoard } from './known-to.js';
+import { knowsBoard } from '../boards-read/known-to.js';
 import { setBoardMembers, type BoardMembersResult, type BoardWriteDeps } from './write.js';
 
 /** Change the reader list when this caller may, or say why not. */

@@ -35,7 +35,7 @@ import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiSettingsActor } from '../middleware/ai-settings-caller.js';
-import { AiCompletionError } from '../services/ai/errors.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
 import { setRoles } from '../services/ai/roles.js';
 import { aiRolesView, appRolesView, knownRoleProviders } from '../services/ai/roles-view.js';
 import { aiCallerOf } from './ai-policy.js';

@@ -14,7 +14,7 @@
  * @usage await tellPostWaits({ storage }, attempt, connection);
  * @version-history
  *   v1.0.1 — 2026-12-25 — tellMaker takes the node's config: the secrets of an agent's delivery targets are
- *     stored sealed (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
+ *     stored sealed (services/agent-messages/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -26,7 +26,7 @@ import { askerKind, closeQuestion } from '../permission/approval-standard.js';
 import type { AnswerOutcome } from '../notifications/answers.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
-import { sendAgentV2Message } from '../agent/v2-messaging.js';
+import { sendAgentV2Message } from '../agent-messages/v2-messaging.js';
 
 /** The page that lists the posts that wait: Access, the part about accounts elsewhere. */
 export const WAITING_POSTS_LINK = '/v1/profile?tab=access&section=ac-accounts';

@@ -26,7 +26,7 @@
  * @structure liaFacts() · nodeLiaFacts() · liaDraftItem() · nodeLiaDraftItem() · liaIdFor()
  * @usage const item = liaDraftItem(config, reading, register, 'fi');
  * @version-history
- *   v1.1.2 — 2026-12-24 — The rows of the data map are read by data-map/map-read.ts, so a row marked
+ *   v1.1.2 — 2026-12-24 — The rows of the data map are read by data-map-record/map-read.ts, so a row marked
  *     `true` counts as personal data here too (security review portion 52, F-69c6e23fb5 and coherence C2).
  *   v1.1.1 — 2026-12-23 — A Spanish test names the server's safeguards in Spanish (measures-es.ts).
  *   v1.1.0 — 2026-12-17 — nodeLiaFacts() and nodeLiaDraftItem(): the test of a register of the node itself.
@@ -36,12 +36,12 @@ import type { AimeatConfig } from '../../../config.js';
 import { missingOperatorConfig } from '../../../config/operator.js';
 import type { LiaLang } from '../../../data/compliance-lia.js';
 import { LIA_SECTIONS } from '../../../data/compliance-lia.js';
-import type { DataMapRow } from '../../data-map/data-map-types.js';
-import { familyOf, heldRows, personalMarkOf, textOf } from '../../data-map/map-read.js';
+import type { DataMapRow } from '../../data-map-record/data-map-types.js';
+import { familyOf, heldRows, personalMarkOf, textOf } from '../../data-map-record/map-read.js';
 import { measuresInLanguage } from './measures-es.js';
-import type { ComplianceRegister } from '../docs-schemas.js';
-import type { ComplianceLia, ComplianceLiaFacts } from './lia-schemas.js';
-import type { AppLiaReading } from './lia-need.js';
+import type { ComplianceRegister } from '../../compliance-record/docs-schemas.js';
+import type { ComplianceLia, ComplianceLiaFacts } from '../../compliance-record/lia-schemas.js';
+import type { AppLiaReading } from '../lia-need.js';
 
 /** The id a register's test gets when the caller names none. */
 export const liaIdFor = (registerId: string): string => `lia-${registerId}`.slice(0, 120);

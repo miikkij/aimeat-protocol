@@ -216,15 +216,15 @@ import { journalRun } from './internal/team-run.js';
 import { readTeamEntry } from './team-registry.js';
 import { evalSignal, keyFailure, recordProgress, evalRunSignals } from './internal/engine-observe.js';
 import { validateWorkflow, listRuns, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
-import { readRun } from './run-store.js';
+import { readRun } from '../workflow-authority/run-store.js';
 import { persistRun } from './internal/engine-persist.js';
-import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
+import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from '../workflow-authority/step-authority.js';
 import { eventVars, coalesces } from './internal/workflow-event.js';
 import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, readWatchedRuns, reconcileActiveRun, dropEndedRun, isInFlight } from './lifecycle.js';
 import {
   fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaitingIfFree, type TriggerDeps,
 } from './internal/engine-triggers.js';
-import { template, resolveRunVars } from './engine-util.js';
+import { template, resolveRunVars } from '../workflow-authority/engine-util.js';
 import { isAgentStep } from './internal/engine-reachability.js';
 import { onStepFail, clearRunOutputs, type StepDeps } from './internal/engine-steps.js';
 import { runPass } from './internal/engine-pass.js';
@@ -238,19 +238,23 @@ import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
 import { capUsd, pinCostEstimates, aiCallAnswered, callIdOf, staleCall } from './run-cost.js';
 import { answerCostCap, refuseUncappedStart, judgeHeld, tellRaised } from './internal/cost-guards.js';
 import { repeatedStepModels } from './internal/call-model.js';
-import { refuseTriggerStart, clearRefusal } from './trigger-authority.js';
+import { refuseTriggerStart, clearRefusal } from '../workflow-authority/trigger-authority.js';
 import { runPrincipalAtStart, dispatchGate, askFirst, type DispatchGate } from './internal/dispatch-authority.js';
 import { resumeRuns } from './internal/engine-resume.js';
 import { sweepSteps, sweepWhatGoesOn } from './internal/engine-sweep.js';
 import { branchesGoOn } from './internal/join-rule.js';
 import { initLoops, answerLoopLimit, type LoopDeps } from './internal/engine-loops.js';
 import { branchAnswered, branchTaskEnded, waitsForTasks, type FanDeps } from './internal/engine-fanout.js';
-import { RunLock } from './engine-lock.js';
+import { RunLock } from '../process/run-lock.js';
 import { claimedSweep, otherProcessAlive } from '../process-lease.js';
 import { aiCallerForStart } from './internal/ai-caller.js';
 import type {
   WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowRunParent,
 } from '../../models/workflow-schemas.js';
+
+declare module '../node/context.js' {
+  interface NodeContext { readonly workflow: WorkflowEngine | null }
+}
 
 export { isAgentReachable } from './internal/engine-reachability.js';
 
@@ -271,7 +275,7 @@ import { startChild, settleChildren, cancelChildren } from './internal/engine-ch
 import { treeAnswered, type RootRef } from './internal/tree-ledger.js';
 import { admitPaid } from './internal/call-bound.js';
 import { sweepExpiredLogs } from './run-retention.js';
-import { readWorkflow } from './def-versions.js';
+import { readWorkflow } from '../workflow-record/def-versions.js';
 
 /** What rerunStep answers when it did not continue the run: engine-ops.ts, where rerunStep's body moved. */
 export type { RerunDenied } from './internal/engine-ops.js';

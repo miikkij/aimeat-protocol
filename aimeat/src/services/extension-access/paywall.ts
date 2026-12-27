@@ -15,7 +15,7 @@
  *   one-time token, and retries with `x-aimeat-pay-token`; the paywall verifies + consumes it (D1/D3).
  * @structure enforcePaywall · PaywallOutcome
  * @version-history
- *   2026-12-25 — The binding an internal pass names is read for its app (component/app-name-context.ts), and a
+ *   2026-12-25 — The binding an internal pass names is read for its app (component-address/app-name-context.ts), and a
  *     capability that names its registrant's own `<owner>/<name>` plainly covers the call: the caller had paid
  *     for the tool and was charged for the action too.
  *   2026-12-17 — 3.04: a money-priced action that declares `commercial.trial` runs free for a caller with no pay
@@ -99,24 +99,24 @@ import { paymentChallenge } from '../../commerce/x402.js';
 import { checkExtPayToken, consumeExtPayToken, accrueTokenShare } from './ext-pay-token.js';
 import type { DynamicDesignation } from '../../commerce/beneficiary-split.js';
 import { settleViaEntitlement, settleMeteredCoordinate } from './internal/entitlement-gate.js';
-import { getCarryPlan } from '../app/members.js';
+import { getCarryPlan } from '../app-members/members.js';
 import { pricedAppToolsFor, type PricedBinding } from './priced-binding.js';
 import { readEntitlementForCall, computeCharge, type MeteredEntitlement } from '../metered/entitlements.js';
 import type { BeneficiaryAccrual } from '../metered/settlement.js';
 import { consumeInternalPass, type InternalPass } from './internal-pass.js';
 import { AppToolsDocSchema, appToolsKey } from '../../models/app-tool-schemas.js';
-import { listInterfaceVersions } from '../app/tool-interfaces.js';
+import { listInterfaceVersions } from '../app-record/tool-interfaces.js';
 import { appSpendRefusal } from '../metered/access.js';
 import { respondMeteredRefusal } from './metered-response.js';
 import { burnPacingToll, refusePacingShortfall, resolvePacingToll } from './pacing.js';
 import { resolveGatedAppRef } from './members-only.js';
-import { appFilenameCandidates } from '../app/app-ref.js';
+import { appFilenameCandidates } from '../app-record/app-ref.js';
 import { membersOnlyRefusal, MEMBERS_ONLY_MESSAGE } from './members-only.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { findBackingCapability, findExtension } from '../component/address.js';
-import { appNameContext } from '../component/app-name-context.js';
-import { writtenInCapability } from '../component/name-context.js';
+import { findBackingCapability, findExtension } from '../component-address/address.js';
+import { appNameContext } from '../component-address/app-name-context.js';
+import { writtenInCapability } from '../component-address/name-context.js';
 import { takeTrialCall } from './trial.js';
 
 type ExtAction = ExtensionRecord['actions'][number];
@@ -530,7 +530,7 @@ export async function enforcePaywall(args: {
       return { ok: false };
     }
     // `notes/search` names the tool sold as `notes.html · search`: the name as given first, then with
-    // `.html` (services/app/app-ref.ts appFilenameCandidates).
+    // `.html` (services/app-record/app-ref.ts appFilenameCandidates).
     if (named) {
       const soldAs = appFilenameCandidates(named.appId).find(c => sold.some(s => s.appId === c && s.tool === named.tool));
       if (soldAs) named.appId = soldAs;

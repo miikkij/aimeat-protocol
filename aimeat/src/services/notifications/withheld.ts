@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The node's notice of a direct message quotes the message: its sender, its subject, its
  *   first words and the conversation it is in. Who may read those is the mailbox's decision
- *   (services/owner/mailbox-reader.ts), so a reader without that permission gets the notice, its type,
+ *   (services/owner-scope/mailbox-reader.ts), so a reader without that permission gets the notice, its type,
  *   its time and whether it is read, with `withheld` naming the permission, and none of the message.
  *
  *   Asked where a memory value is shown (services/classification/present-memory.ts), so a `notif.`
@@ -17,7 +17,7 @@
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32, F-70a23f8c4b).
  */
-import { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf, type MailboxPrincipal } from '../owner/mailbox-reader.js';
+import { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf, type MailboxPrincipal } from '../owner-scope/mailbox-reader.js';
 import { sourceOf } from './settings.js';
 
 /** The key prefix of a notice (services/notify.ts NOTIF_PREFIX, which this file cannot import). */

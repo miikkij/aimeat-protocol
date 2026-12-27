@@ -2,7 +2,7 @@
  * @file e2e-compliance-report-mail.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description E2E for the compliance report by email (services/compliance/report-mail.ts,
+ * @description E2E for the compliance report by email (services/compliance-report/report-mail.ts,
  *   routes/admin/compliance-mail.ts). The suite runs its own node with mail on, pointed at a fake SMTP
  *   server in this process.
  *

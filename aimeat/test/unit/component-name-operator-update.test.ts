@@ -3,14 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An operator who has their own `<operator>/<name>` updates that one by its plain name, not
- *   the record another account holds under the plain name (services/component/address.ts extensionToUpdate,
+ *   the record another account holds under the plain name (services/component-address/address.ts extensionToUpdate,
  *   cortexToUpdate).
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-name-operator-update.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cortexToUpdate, extensionToUpdate, placeCortexInstall, placeExtensionInstall } from '../../src/services/component/address.js';
+import { cortexToUpdate, extensionToUpdate, placeCortexInstall, placeExtensionInstall } from '../../src/services/component-address/address.js';
 import type { CortexExtensionRecord, ExtensionRecord, Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 

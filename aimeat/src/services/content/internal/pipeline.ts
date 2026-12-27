@@ -79,24 +79,24 @@ import { takeReadTurn, READ_TURN_RETRY_SECONDS } from './read-turns.js';
 import { readTechnicalFacts } from './technical.js';
 import { videoFrames, videoAudio } from './extract-video.js';
 import { measureText } from './extract-text.js';
-import { aiMarksOf } from './provenance-read.js';
+import { aiMarksOf } from '../../content-record/provenance-read.js';
 import {
   getFacts, putFacts, putText, keptTextOf, textHashOf, getProfileDetail, putProfileDetail, removeFactsOf, sourceStored, sourceIdOf,
-} from '../facts-store.js';
+} from '../../content-record/facts-store.js';
 import { profileItem, keepCorrections, MIN_PROFILE_CHARS } from './profile.js';
-import { workspaceDocOfKey, workspaceItemOfKey } from '../shared-profile-key.js';
+import { workspaceDocOfKey, workspaceItemOfKey } from '../../place/shared-profile-key.js';
 import { readSettings } from './settings.js';
-import { listClasses, addProposal, decideProposal, entityFor } from './classes.js';
+import { listClasses, addProposal, decideProposal, entityFor } from '../../content-record/classes.js';
 import { fieldsOf } from './correct-fields.js';
 import { describeItem, classifyItem, extractClass, proposeClass, type StageCtx, type StageItem } from './ai-stages.js';
 import {
   AI_STAGES, type ContentFacts, type ContentSource, type ContentSettings, type StageName, type SettingStage, type ClassProposal,
   type ProfileSection,
-} from '../types.js';
+} from '../../content-record/types.js';
 import { runRiskStage, openMarksNow } from './marks-stage.js';
 import { riskBackFromBin } from '../risk-bin.js';
-import { riskTextOf } from './risk-text.js';
-import type { RiskPoint } from '../risk-types.js';
+import { riskTextOf } from '../../content-risk/risk-text.js';
+import type { RiskPoint } from '../../content-risk/risk-types.js';
 import { shownMemoryValue } from '../../secret/records.js';
 import { createHash } from 'node:crypto';
 import { notify } from '../../notify.js';

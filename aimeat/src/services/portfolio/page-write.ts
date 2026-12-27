@@ -16,11 +16,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../storage/interface.js';
-import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
-import { staysInDatabase } from '../app-space/file-write.js';
+import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
+import { staysInDatabase } from '../app-space-record/file-write.js';
 import { checkStorageQuota } from '../quota.js';
 import { fileRoom, writeInRoom } from '../quota/room.js';
-import { PORTFOLIO_HTML_KEY } from './config.js';
+import { PORTFOLIO_HTML_KEY } from '../portfolio-record/config.js';
 import { dropEarlierPages } from './one-page.js';
 import { logger } from '../../utils/logger.js';
 

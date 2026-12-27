@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description aimeat_own_node on the node MCP (federation phase C.1): the functions of
- *   services/federation/network/own-nodes.ts that the routes of routes/federation-peer/own-nodes.ts call,
+ *   services/federation-admin/own-nodes.ts that the routes of routes/federation-peer/own-nodes.ts call,
  *   for the signed-in account, with the word those routes ask (tunnel:connect).
  * @structure registerOwnNodeTools(mcp, storage, config, peers, caller)
  * @usage registerOwnNodeTools(mcp, storage, config, peers, caller);
@@ -22,7 +22,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
-import { listOwnNodes, ownNodeCode, removeOwnNode } from '../services/federation/network/own-nodes.js';
+import { listOwnNodes, ownNodeCode, removeOwnNode } from '../services/federation-admin/own-nodes.js';
 import { endHomeAccount } from '../services/home-link/account-access.js';
 import { listHomeComputers, removeHomeComputer } from '../services/home-link/ops.js';
 

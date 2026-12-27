@@ -19,12 +19,12 @@
  *   wish-data-ownership-code-defects-leave-over-mcp-keeps-access-app- asks for the tools.
  *
  *   WHAT IT MUST AGREE WITH. routes/memory/bulk.ts (export, import, bulk, bulk-delete, bundle, copy),
- *   routes/memory/key.ts (delete, restore, the deleted list, TTL on read), services/memory/bin.ts and
- *   memory-bin-sweep.ts (the bin and its window), routes/memory-hands.ts (who wrote it),
+ *   routes/memory/key.ts (delete, restore, the deleted list, TTL on read), services/memory-bin/bin.ts and
+ *   memory-bin/sweep.ts (the bin and its window), routes/memory-hands.ts (who wrote it),
  *   routes/owners/export.ts (the account export), routes/owners.ts and services/owner/erasure.ts
  *   (erasure), routes/agents/management.ts (agent export, import, port), services/archive.ts and
  *   routes/organisms/workspace-transfer.ts (archive, organism and workspace export and import),
- *   services/workspace-rows/row-space.ts (row retention), services/core-jobs/core-jobs.ts (the TTL job).
+ *   services/place/row-space.ts (row retention), services/core-jobs/core-jobs.ts (the TTL job).
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
@@ -69,7 +69,7 @@
  *   2026-12-24 — Section 6: a home account's permission ends with the erasure too.
  *   2026-12-27 — Section 6: so do a team's records in the bin and their earlier versions.
  *   2026-12-24 — Section 6: the records a team keeps name the pseudonym (services/team/erasure.ts),
- *     and so does who wrote down a permission to use AI (services/ai-permission/record.ts).
+ *     and so does who wrote down a permission to use AI (services/ai-permission-record/record.ts).
  *   2026-12-24 — Section 6: erasure ends the join of the person's home computers (services/home-link/ops.ts).
  *   2026-12-24 — A suspicion is kept at least as long as the customer card it names (Jouni, 2026-12-24).
  *   2026-12-24 — Section 6: erasure takes the person out of the compliance records
@@ -110,7 +110,7 @@
  *   2026-12-22 — Section 4: a record in the bin takes no room in the memory quota (Jouni, 2026-12-22).
  *   2026-12-21 — Section 6: the sweep after the erasure also takes the person's workflow runs and their logs,
  *     and a run that was worked on when the erasure removed it is not saved again and starts no further step
- *     (workflow/run-store.ts, workflow/internal/dispatch-authority.ts).
+ *     (workflow-authority/run-store.ts, workflow/internal/dispatch-authority.ts).
  *   2026-12-17 — Section 6: the terms an erased author sold packages on stay with a pseudonym and without the
  *     support addresses (services/packages/sale/package-erasure.ts; secaudit portion 28, F-88fbe66a7a).
  *   2026-12-21 — Section 6: the sweep after the erasure takes what was made before it ended and leaves
@@ -123,7 +123,7 @@
  *   2026-12-16 — Section 4: a restored workspace document returns to its place in its section
  *     (services/workspace/member-changes.ts refileRestoredDocument).
  *   2026-12-16 — Section 4: a workspace document's comments stay while a copy can come back and go with its
- *     last copy (services/workspace/operations/document-purge.ts).
+ *     last copy (services/place/document-purge.ts).
  *   2026-12-16 — Section 6: the plan's `outside` also names what the app's data map says has already
  *     left this server (an application on a Microservices Central), and how it is taken off there.
  *   2026-12-15 — Section 6: erasure removes the person's mandate book; the signed mandates stay and answer
@@ -159,7 +159,7 @@
  *     operator's approval (services/owner/erasure.ts step own_file_stores).
  *   v1.3.14 — 2026-12-12 — Section 6: the erasure takes back AI functions shared with the person by name, and their run counts.
  *   v1.3.13 — 2026-12-12 — Section 4: a restore answers OWNER_APPROVES_SITES, PUBLISH_NOT_ALLOWED and WORKFLOW_SPACE
- *     as the write and the workflow routes do (services/memory/bin.ts, review in portions unit M1).
+ *     as the write and the workflow routes do (services/memory-bin/bin.ts, review in portions unit M1).
  *   v1.3.12 — 2026-12-12 — Section 2: an import counts the total memory quota, and a refused entry
  *     names quota.memory_mb (routes/memory/bulk.ts, F-c3b15990c3).
  *   v1.3.12 — 2026-12-12 — Section 6: erasure removes the feedback the person gave on other people's apps
@@ -176,7 +176,7 @@
  *   v1.3.7 — 2026-12-06 — Section 6: what a person wrote into a group's workspaces stays with the group at an
  *     erasure and at a departure, the export plan says how much (stays_after_erasure), and they can
  *     delete it first (services/workspace/place-held.ts).
- *   v1.3.6 — 2026-12-06 — Section 4: a delete of something that is not there asks no lead (services/memory/bin.ts,
+ *   v1.3.6 — 2026-12-06 — Section 4: a delete of something that is not there asks no lead (services/memory-bin/bin.ts,
  *     services/workspace-rows/row-service.ts, services/workspace/records-delete-op.ts).
  *   v1.3.5 — 2026-12-05 — Section 6: leaving an organism ends a person's place in its groups and holds a
  *     workspace workflow's step given to them; erasure removes their name from the organisms' groups and
@@ -186,8 +186,8 @@
  *     deletes their certificates (services/owner/erasure.ts step app_domains).
  *   2026-11-28 — Section 4: unpaid checkout sessions expire, and the person deletes an unfinished one;
  *     a paid or paying one answers SESSION_COMPLETED or SESSION_COMPLETING (commerce/session-record.ts,
- *     services/memory/bin.ts, routes/memory/bulk.ts). Section 2: an imported manifest that newly names
- *     an organism its writer is not in fails (services/knowledge/manifest-write.ts; secaudit2026nov26).
+ *     services/memory-bin/bin.ts, routes/memory/bulk.ts). Section 2: an imported manifest that newly names
+ *     an organism its writer is not in fails (services/knowledge-record/manifest-write.ts; secaudit2026nov26).
  *   2026-11-27 — Section 6: the person's packages stay with a pseudonym as the author, a purchase stays
  *     in the seller's sales under a pseudonym, and their seller list and package subscriptions go
  *     (services/packages/sale/package-erasure.ts, secaudit2026nov26).
@@ -199,10 +199,10 @@
  *   2026-11-26 — Section 4: an operator service's agent deletes and restores as the person only under its
  *     entry's key prefixes; section 6: erasure takes the person's line out of each service's ledger.
  *   2026-11-25 — Section 2: an import or a copy of a knowledge package manifest the package schema
- *     refuses fails with SCHEMA_VALIDATION_FAILED (services/knowledge/manifest-write.ts).
+ *     refuses fails with SCHEMA_VALIDATION_FAILED (services/knowledge-record/manifest-write.ts).
  *   2026-11-21 — Section 6: who accepted content risk marks in a workspace gets the pseudonym too.
  *   2026-11-21 — Section 4: a restore of an app tool manifest that binds an action marked `decision: person`
- *     answers PERSON_DECIDES (services/app-tools/decision-binding.ts, services/memory/bin.ts).
+ *     answers PERSON_DECIDES (services/app-tools-record/decision-binding.ts, services/memory-bin/bin.ts).
  *   2026-11-21 — Section 6: the content risk marks of what the person wrote into others' places stay
  *     with the content under a pseudonym (services/content/risk-erasure.ts).
  *   2026-11-20 — Section 6: erasure removes the person's value signals and data counts; a record their
@@ -211,10 +211,10 @@
  *     erased person afterwards: the site change log and reviews name a pseudonym, flags on their
  *     content and their appeals go, the activity feed drops their app events (services/owner/erasure.ts).
  *   2026-11-19 — The account export's row names the records it carries since 2026-11-19 (routes/owners/export-records.ts).
- *   2026-11-19 — Section 4: customer due diligence records answer KYC_RETAINED on delete and restore, and the organism delete KYC_RECORDS_RETAINED (services/memory/bin.ts, routes/organisms/crud.ts).
+ *   2026-11-19 — Section 4: customer due diligence records answer KYC_RETAINED on delete and restore, and the organism delete KYC_RECORDS_RETAINED (services/memory-bin/bin.ts, routes/organisms/crud.ts).
  *   2026-11-15 — An imported agent's trust score is capped on import, not "on the way in".
  *   2026-11-15 — Section 4: an AI's delete in a team waits for a lead while the team's approval gate
- *     is on (services/team/action-gate.ts, team setup T7).
+ *     is on (services/team-record/action-gate.ts, team setup T7).
  *   2026-11-15 — Section 6: erasure also removes the people registered to the person's apps without an
  *     account and what they kept (services/owner-erasure.ts step app_parties).
  *   2026-11-14 — Section 6: erasure also removes the person's questions in Ask someone who knows and
@@ -241,7 +241,7 @@
  *   2026-11-01 — Section 4: a data package is withdrawn with aimeat_datapackage_withdraw, and with purge
  *     its files are deleted at once (plan doc-mvwxcas3dom3, D0.3).
  *   2026-10-31 — Section 3: an app's write is named as the app in the hands, not as the person
- *     (secaudit2026oct31w2 round 10, services/data-map/tally-writer.ts, routes/memory/bulk.ts).
+ *     (secaudit2026oct31w2 round 10, services/value/tally-writer.ts, routes/memory/bulk.ts).
  *   2026-10-29 — Section 6: the old portfolio address clears the old page's browser storage the same way
  *     (secaudit2026oct26 round 8c, origin-handed-to-next-name-holder).
  *   2026-10-27 — Section 6: erasure also takes back an accountant role and the beneficiary check, and an
@@ -258,7 +258,7 @@
  *     utils/reserved-keys.ts, services/memory-bin.ts, routes/memory/bulk.ts).
  *   2026-10-21 — Section 4: a delete settles the record's waiting publish requests `outdated`, and an
  *     approval is refused when the record's content changed after the request (secaudit 2026-10,
- *     services/memory-bin.ts, services/publish-requests/internal/apply-memory.ts).
+ *     services/memory-bin.ts, services/publish-decisions/internal/apply-memory.ts).
  *   2026-10-20 — Section 5: a restore passes the visibility rules a write passes, so putting a public
  *     record back can answer PUBLISH_NOT_ALLOWED or LABEL_CAPS_AUDIENCE, or come back at members on a
  *     closed node. Each is named, because an agent that cannot explain the refusal reads it as the

@@ -2,7 +2,7 @@
  * @file test/unit/quota-room-edges.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The edges of the bin's bound (services/memory/bin-room.ts) and of the room of a write
+ * @description The edges of the bin's bound (services/quota/bin-room.ts) and of the room of a write
  *   (services/quota/room.ts): what the bin gives up, for whom, and for which writes.
  * @structure many removed checkouts · a batch that adds nothing · a write that stores nothing · the owner in person
  * @usage cd aimeat && pnpm exec vitest run test/unit/quota-room-edges.test.ts   (DATABASE_URL adds PostgreSQL)
@@ -16,7 +16,7 @@ import type { CheckoutSessionRecord } from '../../src/commerce/types.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { writeMemoryBatch } from '../../src/services/memory/batch-write.js';
-import { deleteMemoryRecord } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord } from '../../src/services/memory-bin/bin.js';
 import { createMemoryDbService } from '../../src/services/db/index.js';
 import { sessionRecordKey, writeSessionWithinCeilings } from '../../src/commerce/session-record.js';
 import { removeSession } from '../../src/commerce/session-service.js';

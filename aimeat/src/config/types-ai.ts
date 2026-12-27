@@ -16,7 +16,7 @@
  *   2026-12-16 — aiPrivacyDemoNotice: a demonstration server says so on its privacy page.
  *   2026-11-07 — aiAllowedModels and aiModelsLocked: the operator's model rules (Jouni, 2026-11-07).
  *   2026-11-01 — aiRegionMode: the buyer's AI region choice (Jouni, 2026-11-01).
- *   2026-10-31 — aiGenRules: the operator's level per generation rule (services/ai/gen-rules.ts).
+ *   2026-10-31 — aiGenRules: the operator's level per generation rule (services/ai-record/gen-rules.ts).
  *   2026-10-31 — aiOpenrouterRegion, aiOpenrouterRegionFallback, aiOpenrouterRegions,
  *     aiOpenrouterRegionPersonChoice: where the node's OpenRouter calls are processed (Jouni, 2026-10-31).
  *   2026-10-25 — aiFreeModelLastResort (secaudit2026oct22 follow-up, the developer's ruling on the free model).
@@ -197,7 +197,7 @@ export interface AiCapabilityConfig extends DecideConfig {
    */
   aiModelsLocked: boolean;
   /**
-   * The operator's level for each generation rule (services/ai/gen-rules.ts), as
+   * The operator's level for each generation rule (services/ai-record/gen-rules.ts), as
    * `<rule>=off|on|required` pairs separated by commas. A rule not named is `off`: an owner may
    * switch it on. Empty on a fresh node.
    */

@@ -20,7 +20,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { resolveFinanceOwner, listAccountants } from '../../src/services/finance/accountant-access.js';
 import { askUncertainAccountantGrantsOnce } from '../../src/services/finance/accountant-grant-ask.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 
 const NODE = 'grant-ask-node';

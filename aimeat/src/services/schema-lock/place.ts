@@ -37,7 +37,7 @@ import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { lockBytes, lockRowKey } from '../../storage/schema-lock-size.js';
 import type { AccountsNow } from '../account/late-write.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
-import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
+import { isOwnersLock } from '../component-memory/package-component-collisions.js';
 import { lockRoom, lockRoomRefusal, organismLockRefusal, organismOfKey, type LockLimitRefusal, type LockRoom } from '../place/lock-room.js';
 import { lockAccountFor } from './account.js';
 import { accountLockLimitRefusal, SchemaLockLimitError, type LockRow } from './limit.js';

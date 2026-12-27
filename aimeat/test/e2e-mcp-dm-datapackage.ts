@@ -569,7 +569,7 @@ await test('23. aimeat_datapackage_publish writes a version, and the REST twin r
 });
 
 await test('24. Publishing the SAME content again is reported as no change', async () => {
-    // `changes` is part of the content identity (services/datapackage/contract.ts contentHashOf), so
+    // `changes` is part of the content identity (services/datapackage-record/contract.ts contentHashOf), so
     // a re-publish that says something different is a NEW version by design. This is the
     // deterministic-producer case: the same run, the same words.
     const r = await callTool(botSession, 'aimeat_datapackage_publish', {

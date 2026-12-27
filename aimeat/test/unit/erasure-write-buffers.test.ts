@@ -37,11 +37,11 @@ import type { Storage } from '../../src/storage/interface.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { twoProviders, NODE, now, people, holdFirst, eraseDuring, until, type People } from './erasure-test-kit.js';
-import { initConsentAuditBuffer, bufferConsentAudit, flushConsentAudit, shutdownConsentAuditBuffer } from '../../src/services/consent/audit-buffer.js';
+import { initConsentAuditBuffer, bufferConsentAudit, flushConsentAudit, shutdownConsentAuditBuffer } from '../../src/services/consent-audit/audit-buffer.js';
 import { initUsageBuffer, recordUsageCall, flushUsageBuffer, resetUsageBuffer } from '../../src/services/usage/usage-buffer.js';
-import { initWriteTallyBuffer, recordMemoryTouch, flushWriteTallyBuffer, resetWriteTallyBuffer } from '../../src/services/data-map/write-tally-buffer.js';
+import { initWriteTallyBuffer, recordMemoryTouch, flushWriteTallyBuffer, resetWriteTallyBuffer } from '../../src/services/value/write-tally-buffer.js';
 import { initScopeUse, noteScopeUse, flushScopeUse, SCOPE_USE_KEY } from '../../src/services/scope/use.js';
-import { initAgentRefusals, noteAgentRefusal, flushAgentRefusals, agentRefusalsKey } from '../../src/services/agent/refusals.js';
+import { initAgentRefusals, noteAgentRefusal, flushAgentRefusals, agentRefusalsKey } from '../../src/services/agent-record/refusals.js';
 
 requirePostgresWhenAsked('erasure-write-buffers');
 
@@ -57,7 +57,7 @@ describe.each(names)('%s: a write buffer and an account erasure', provider => {
     resetWriteTallyBuffer();
   });
 
-  // ── The consent audit (services/consent/audit-buffer.ts) ──
+  // ── The consent audit (services/consent-audit/audit-buffer.ts) ──
   const audit = (owner: string, accessor: string) => ({
     id: randomUUID(), consentId: 'none', ownerGaii: owner, accessorGaii: accessor,
     memoryKey: 'notes.a', action: 'read' as const, timestamp: now(), allowed: false,
@@ -126,7 +126,7 @@ describe.each(names)('%s: a write buffer and an account erasure', provider => {
     expect(await s.listUsageCalls({ ownerGhii: p.aliceGhii })).toEqual([]);
   });
 
-  // ── The memory write tally (services/data-map/write-tally-buffer.ts) ──
+  // ── The memory write tally (services/value/write-tally-buffer.ts) ──
   const tally = (s: Storage, ownerGaii: string, key?: string) => s.listMemoryWriteTally({ ownerGaii, ...(key ? { key } : {}) });
   /**
    * The first sighting writes the key's row and the family's row, and only then counts the pair as
@@ -214,7 +214,7 @@ describe.each(names)('%s: a write buffer and an account erasure', provider => {
     expect(await s.getMemory(p.aliceGhii, SCOPE_USE_KEY)).toBeNull();
   });
 
-  // ── The agent refusal notes (services/agent/refusals.ts) ──
+  // ── The agent refusal notes (services/agent-record/refusals.ts) ──
   const refused = (p: People, call: string) => noteAgentRefusal({ sub: p.scout, roles: ['agent'] }, ['memory:write'], false, call);
   const refusalNote = (s: Storage, p: People) => s.getMemory(p.aliceGhii, agentRefusalsKey('scout'));
 

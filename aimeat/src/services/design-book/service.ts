@@ -51,7 +51,7 @@
  *     that organism (security review M15, F-eb86ccc3b2).
  *   v1.17.0 — 2026-12-04 — ADDITIVE: keep() ends its `next` with the offer of a harvest reading,
  *     because the owner saying an app turned out well is the moment a Cultivar part can be
- *     harvested from it (builder/atelier-cultivar.ts).
+ *     harvested from it (design-book/atelier-cultivar.ts).
  *   v1.16.0 — 2026-12-03 — list() rows and get() carry `preview_unavailable` ({ code, why }) for a
  *     grown genre whose preview cannot be shown (grown-genre.ts grownGenrePreviewGap): the gallery
  *     framed the preview route's 404 JSON for a genre whose app was parked or closed for forking.
@@ -125,11 +125,11 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { resolveAppOwnerScope } from '../app/owner-scope.js';
-import { systemGhiiFor } from '../compliance/register.js';
+import { resolveAppOwnerScope } from '../app-rights/owner-scope.js';
+import { systemGhiiFor } from '../compliance-record/register.js';
 import { updateMemoryRecord, UNCHANGED, casPause, CAS_ATTEMPTS } from '../record-cas.js';
-import { provenanceForWrite } from '../ai/provenance.js';
-import { AppUiService, type WriteProvenance } from '../app-ui/service.js';
+import { provenanceForWrite } from '../ai-provenance/provenance.js';
+import { AppUiService, type WriteProvenance } from '../app-ui-service/ui-service.js';
 import {
   DesignBookError, validatePartInput, PART_STATUSES,
   type PartInput, type PartKind, type PartStatus,
@@ -137,7 +137,7 @@ import {
 import { POST_MAX } from '../../data/atelier-effects.js';
 import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { buildDesignBookMap } from './map.js';
-import { DesignBookReasons } from './reasons.js';
+import { DesignBookReasons } from '../design-book-record/reasons.js';
 import { componentAsRead, componentBench, componentSnippet, type ComponentBenchRead, type ComponentBody } from './component.js';
 import { assertShelfRoom, genreShownTo, partShownTo, proposedByFirst, shelfReaderOf } from './shelf.js';
 import { genreReaderOf, grownGenrePage, grownGenrePreviewGap, grownGenrePublishing, isGrownGenreBody, type GrownGenrePage, type GenreReader, type PreviewUnavailable } from './grown-genre.js';
@@ -147,7 +147,7 @@ import { kitReach, kitReadable, kitSnippet, kitStatusOnPropose, kitVisibility, t
 import { avatarPartSnippet, type AvatarBody } from './internal/avatar.js';
 // Where a part is stored lives beside what a generic memory door answers for one (utils/own-door-keys.ts).
 import { DESIGN_BOOK_PART_PREFIX as PART_KEY_PREFIX } from '../../utils/own-door-keys.js';
-import { CULTIVAR_HARVEST_OFFER_AFTER_KEEP } from '../builder/atelier-cultivar.js';
+import { CULTIVAR_HARVEST_OFFER_AFTER_KEEP } from './atelier-cultivar.js';
 
 export { PART_KEY_PREFIX };
 export const USAGE_KEY_PREFIX = 'atelier.book.usage.';
@@ -781,7 +781,7 @@ export class DesignBookService {
         + 'A general one is published by itself ONLY IF THE OWNER HAS OPENED THE APP FOR FORKING, because a genre gives the page\'s whole source to every builder on this node. That is theirs to allow and never yours: '
         + 'ask them in one plain sentence whether other people\'s AIs may start from this page, and if they say yes they turn forking on for the app. The answer to the propose says what is still missing.'
       : '';
-    // The owner's word is also when a harvest reading is offered (builder/atelier-cultivar.ts).
+    // The owner's word is also when a harvest reading is offered (design-book/atelier-cultivar.ts).
     return { app: out.app, kept: out.kept, version: out.version, took: out.took, made: out.made, next: next + genre + (kept ? CULTIVAR_HARVEST_OFFER_AFTER_KEEP : '') };
   }
 

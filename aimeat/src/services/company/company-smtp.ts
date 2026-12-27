@@ -78,7 +78,7 @@ import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
 import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { isValidEmail } from '../../utils/email-validator.js';
-import { CompanyError, requireOwnCompany } from './company-service.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import { entraTokenSource, type EntraTokenSource } from '../email/entra-app-token.js';
 import { isValidClientId, isValidTenantId } from '../../config/smtp.js';

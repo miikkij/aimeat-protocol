@@ -67,7 +67,7 @@
  *     MCP OAuth grants end (security review portion 18, F-86b592ac49, coherence C2, C3, remark 1).
  */
 import type { Storage, AgentRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
-import type { GaiiCutReason } from '../connect-tunnel/revocation.js';
+import type { GaiiCutReason } from '../tunnel-hooks/revocation.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { endDevicesRegisteredBy } from '../notifications/push-devices.js';
 import { nodeContext } from '../node/context.js';
@@ -100,7 +100,7 @@ export interface CredentialCut {
   endTargetsItRegistered?: boolean;
   /**
    * Why its connector tunnel is cut: 'rekeyed' keeps the agent on its connector, 'moved' and 'deleted'
-   * make the connector forget it (services/connect-tunnel/revocation.ts). null leaves the tunnel as it
+   * make the connector forget it (services/tunnel-hooks/revocation.ts). null leaves the tunnel as it
    * is, for a caller whose connector replaces the identity with the new credential itself.
    */
   tunnel: GaiiCutReason | null;

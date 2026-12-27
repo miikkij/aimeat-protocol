@@ -46,9 +46,9 @@ import { emailTemplateLang, inviteEmailHtml, inviteEmailSubject, type InviteEmai
 import { mailHeld, mailRefusalStatus, takeInviteEmailOnNode } from '../account/limits.js';
 import { sendMail, type ThirdPartyCount } from '../mail-gate.js';
 import { googleSignInOffered } from '../sign-in/oidc-providers.js';
-import { readTeamRecord, teamDisplayName } from '../team/record.js';
-import { inMemberListOrder } from '../organism/member-list-lock.js';
-import { blockedSenderAccount } from '../contact/same-account.js';
+import { readTeamRecord, teamDisplayName } from '../team-record/record.js';
+import { inMemberListOrder } from '../organism-record/member-list-lock.js';
+import { blockedSenderAccount } from '../contact-record/same-account.js';
 import {
   InvitationError, findWorkspaceEntry, hashInviteToken, inviteEmailHash, resolveInvitationReturnTarget,
   INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS, INVITE_MAX_PENDING_PER_ORG,
@@ -236,7 +236,7 @@ async function inviteMailArgs(
 ): Promise<InviteEmailArgs> {
   const { existing } = plan;
   return {
-    // A team is named in the email's language (services/team/record.ts); another organism by its name.
+    // A team is named in the email's language (services/team-record/record.ts); another organism by its name.
     orgName: teamDisplayName(await readTeamRecord(storage, organism.id), plan.locale, organism.name),
     inviterName: plan.inviterName,
     acceptUrl,

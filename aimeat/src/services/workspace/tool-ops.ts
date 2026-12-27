@@ -39,7 +39,7 @@
  *   2026-12-23 — The index names an entry held from an AI reader by its id, with `held` and no title, and
  *     `q` does not find it by its title (content/risk-titles.ts; security review portion 41).
  *   2026-12-23 — writeWorkspaceDraftsOp refuses a held item written back without its words (409
- *     CONTENT_HELD, the whole batch), and never stores the read's `_contentRisk` (content/risk-echo.ts;
+ *     CONTENT_HELD, the whole batch), and never stores the read's `_contentRisk` (content-risk/risk-echo.ts;
  *     security review portion 41).
  *   2026-12-23 — A draft opened beside its published copy carries its own content risk marks
  *     (`draft_content_risk`), and a held draft is left out: only the published copy was asked, so another
@@ -200,7 +200,7 @@ import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { agentPolicyFields } from '../place/agent-policy.js';
 import { filePublishApproval, publishGateOf } from './operations/publish-approval.js';
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
-import type { RowObjectType } from '../workspace-rows/row-space.js';
+import type { RowObjectType } from '../place/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './operations/write-guards.js';
 import { archivedRecords, isRecordArchived, recordBaseOf, RECORD_ARCHIVED } from '../archive.js';
 import { memoryRoom, reserveRoom, valueBytesOf } from '../quota/room.js';
@@ -210,21 +210,22 @@ import {
   readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE, normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
 } from './meta.js';
 import { isMemoryBackedSpace, type WorkspaceMetaReader } from '../place/meta-read.js';
-import { loadWorkspaceContent } from './content.js';
+import { loadWorkspaceContent } from '../workspace-read/content.js';
 import type { ContentReader } from '../classification/reader.js';
-import { warningFieldSnake } from '../classification-exits.js';
+import { warningFieldSnake } from '../classification-answer/exits.js';
 import { readStoredSections } from './operations/sections.js';
 import { emitChange, emitWorkspaceChange } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../record/doc-images.js';
 import { scopeRecordFilesToWorkspace } from '../record/record-files.js';
 import { normalizeWriteItems, resolveWriteItem, resolveSpaceNamespace, type ResolvedWriteItem } from './write-items.js';
-import { workflowSpaceRefusal } from './operations/workflow-space.js';
-import { findWorkspaceRecord, writeWorkspaceRecord } from './write.js';
+import { workflowSpaceRefusal } from '../place/workflow-space.js';
+import { writeWorkspaceRecord } from './write.js';
+import { findWorkspaceRecord } from '../place/find-record.js';
 import { fileDocumentInSection, isRefusal } from './member-changes.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../ai/provenance-result.js';
-import { sharedPublishedProvenanceIds } from '../share/provenance.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
+import { sharedPublishedProvenanceIds } from './shared-provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes, documentContentBytes } from '../../utils/memory-content.js';
 import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from '../place/record-key.js';
@@ -232,7 +233,7 @@ import { logger } from '../../utils/logger.js';
 import { barredByPermission } from '../../utils/request-context.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../page/html-page.js';
 import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
-import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
+import { heldEchoRefusal, withoutRiskMark } from '../content-risk/risk-echo.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { isPageStale } from './operations/opened.js';
 import { directiveFields } from '../place/directives.js';
@@ -246,16 +247,18 @@ const pageLifeOf = (cur: MemoryRecord, lastOpened: string | undefined): Record<s
     ...(isPageStale(lastOpened, cur.updatedAt) ? { stale: true } : {}),
 });
 import {
-    refuse, denyReason, memberRoleOf, fencedOpRefusal,
-    type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpResult,
+  denyReason, memberRoleOf, fencedOpRefusal, type WorkspaceOpsDeps, type WorkspaceOpsCaller,
+  type WorkspaceOpResult,
 } from './ops-caller.js';
+import { refuse } from '../place/op-refusal.js';
 
 type ObjType = { name: string; namespace?: string; backing?: string; mode?: string; kind?: string; versioned?: boolean; create_only?: boolean; maxVersions?: number };
 type Manifest = { objectTypes?: ObjType[] } & Record<string, unknown>;
 
 // The caller, the verdict types, workspaceCallerOf and the membership checks moved to
 // ./workspace-ops-caller.ts (max-file-lines) and are re-exported for their importers.
-export { workspaceCallerOf, type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpRefusal, type WorkspaceOpResult } from './ops-caller.js';
+export { workspaceCallerOf, type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpResult } from './ops-caller.js';
+export type { WorkspaceOpRefusal } from '../place/op-refusal.js';
 
 const wsRoot = (orgId: string, ws: string) => `organism.${orgId}.w.${ws}`;
 
@@ -321,7 +324,7 @@ export async function readWorkspaceOp(
     const cursorAt = bounded?.cursor ? decodeCursor(bounded.cursor) : undefined;
     if (bounded?.cursor && !cursorAt) return refuse(400, 'INVALID_INPUT', '`cursor` is not a next_cursor this read gave. Read the index again and pass the next_cursor of the space you are paging.');
     if (cursorAt && !space) return refuse(400, 'INVALID_INPUT', 'A `cursor` continues one space: pass `space` with it, the space whose next_cursor this is.');
-    // The one loader (services/workspace/content.ts): it loads, decides the read with
+    // The one loader (services/workspace-read/content.ts): it loads, decides the read with
     // decideWorkspaceRead, and passes the classification reader. The manifest decision is made with
     // the owner GHII, as this operation always has, so a grant naming the owner works for their agent.
     // A batch-open loads the rows without their values and reads the values of the records it opens
@@ -546,7 +549,7 @@ export async function readWorkspaceOp(
         // The AI rules of this workspace and its organism, and which acts wait for a person here
         // (services/place/agent-policy.ts). On the index only, as the directive is.
         ...await agentPolicyFields(deps, organismId, ws),
-        // More rows than one read loads: the index is not the whole workspace (services/workspace/content.ts).
+        // More rows than one read loads: the index is not the whole workspace (services/workspace-read/content.ts).
         ...(got.truncated ? { truncated: true } : {}),
         // Every warning-classified record this read showed, the manifest and meta records included.
         ...(args.reader.warnings.length ? { classification_warnings: args.reader.warnings } : {}),
@@ -663,7 +666,7 @@ export async function writeWorkspaceDraftsOp(
             { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension }, key, 'write', undefined, { act: 'auto' });
         if (itemRefusal) return refuse(itemRefusal.status, itemRefusal.code, `${batch ? `items[${i}]: ` : ''}${itemRefusal.message}`, itemRefusal.details);
     }
-    // An item held from this caller, written back as the read gave it: without its words (content/risk-echo.ts).
+    // An item held from this caller, written back as the read gave it: without its words (content-risk/risk-echo.ts).
     const emptied = await heldEchoRefusal({ storage, config }, caller, resolved.map(item => ({ key: `${root}.${item.namespace}.${item.instanceId}.draft`, value: item.value })));
     if (emptied) return refuse(emptied.status, emptied.code, `${batch ? `items[${emptied.at}]: ` : ''}${emptied.message}`, emptied.details);
     const planned: { key: string; v: unknown; item: ResolvedWriteItem }[] = [];

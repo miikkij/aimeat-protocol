@@ -168,7 +168,7 @@ await test('Owner B has NO draft for the same filename (preview-token → 404)',
 // would reach A's unpublished bytes, overwrite them and publish them as A's live app. B's token had
 // never been sent at /v1/apps/{ownerAName}/… anywhere in this suite.
 await test('Owner B is refused A\'s draft: the write, the preview token and the promotion', async () => {
-    // B holds no development right on A's apps (services/app/dev-grant.ts).
+    // B holds no development right on A's apps (services/app-rights/dev-grant.ts).
     const write = await json(`/v1/apps/${ownerAName}/${APP}/draft`, bAuthed({
         method: 'PUT', body: JSON.stringify({ content: b64('<h1>B OVERWROTE THE DRAFT</h1>') }),
     }));

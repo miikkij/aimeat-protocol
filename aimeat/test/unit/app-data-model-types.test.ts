@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the node makes of the parts of a data model that hold more than one plain value: the check at
- *   publish (services/app/internal/data-model-types.ts), the browser reading of the same block, what a change is called, the
+ *   publish (services/app-model/data-model-types.ts), the browser reading of the same block, what a change is called, the
  *   app tools an AI reads and the data map. The two readings agree: every value the check takes as a default is one
  *   the page's own check (sdk-libs/data/model-fields.js) takes in a record.
  * @version-history
@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { AppToolsDocSchema } from '../../src/models/app-tool-schemas.js';
-import { parseAppModel, modelBlock, diffModels, type AppModel } from '../../src/services/app/data-model.js';
+import { parseAppModel, modelBlock, diffModels, type AppModel } from '../../src/services/app-model/data-model.js';
 import { modelReport } from '../../src/services/app/data-model-report.js';
 import { toolsFromModel } from '../../src/services/app-model-tools/internal/tools.js';
 import { isModelTool } from '../../src/services/app-model-tools/binding.js';

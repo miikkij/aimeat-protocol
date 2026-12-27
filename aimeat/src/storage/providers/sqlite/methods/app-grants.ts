@@ -31,7 +31,7 @@ import { sameScopeList } from '../../../scope-list.js';
 
 /**
  * The condition "the app id in `column` is the named parameter @appId": the owner part (before the
- * first slash) compares without case, the rest with case, as equalAppId (services/app/record-keys.ts)
+ * first slash) compares without case, the rest with case, as equalAppId (services/app-record/record-keys.ts)
  * does. The Postgres twin is appIdIs in postgres-kysely/helpers.ts.
  */
 export function appIdIsSql(column: string): string {

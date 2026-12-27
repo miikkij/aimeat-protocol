@@ -34,7 +34,7 @@ import { isSameOwner } from '../../utils/gaii.js';
 import { holdOn } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
 import { areColleagues } from './colleagues.js';
-import { acceptedSameAccount } from './same-account.js';
+import { acceptedSameAccount } from '../contact-record/same-account.js';
 import { shareClosedOrganism } from './internal/shared-organism.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'membersSeeEachOther' | 'nodeId'> };

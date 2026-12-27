@@ -15,16 +15,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { heldFromReader, heldFromReaderMany, recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { hashText, markText } from '../../src/services/content/internal/risk-core.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
 import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
-import { getRiskMarks, putRiskMarks } from '../../src/services/content/risk-store.js';
+import { getRiskMarks, putRiskMarks } from '../../src/services/content-record/risk-store.js';
 import { contentRiskAfterWrite, flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { inspectSource, memoryValueText } from '../../src/services/content/internal/pipeline.js';
-import { getFacts, ownWriter, putFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
-import { markFp } from '../../src/services/content/risk-rules.js';
+import { getFacts, ownWriter, putFacts, sourceIdOf } from '../../src/services/content-record/facts-store.js';
+import { markFp } from '../../src/services/content-record/risk-rules.js';
 import { readWorkspaceOp, workspaceCallerOf } from '../../src/services/workspace/tool-ops.js';
 import { readerForAgent } from '../../src/services/classification/reader.js';
-import type { RiskMarks } from '../../src/services/content/risk-types.js';
+import type { RiskMarks } from '../../src/services/content-risk/risk-types.js';
 import { INJECTION, ORG, PHRASE, ROOT, WS, aiOf, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 let w: RiskWorld;

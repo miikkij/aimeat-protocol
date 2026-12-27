@@ -20,9 +20,9 @@ import type { Storage } from '../../storage/interface.js';
 import { agentGaiiFromIdentifier } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor } from '../classification/reader.js';
-import { createTask } from '../agent/task-write.js';
+import { createTask } from '../task/task-write.js';
 import { siblingActRefusal } from '../agent/sibling-act.js';
-import { recordAgentAct } from '../agent/act-feed.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 import { HELLO_TEST_TASK } from './capability-test.js';
 
 export type CapabilityTestAskOutcome =

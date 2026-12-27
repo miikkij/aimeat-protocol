@@ -9,25 +9,25 @@
  *   WHO OPENS IT. A person opens a group as themselves. An agent opens it as itself, or, with
  *   `asOwner`, in its owner's name: the owner is then the manager and the sender of the first message,
  *   and that message names the agent that wrote it (sentByAgent), the rule a 1:1 sent in the owner's
- *   name follows (services/message/send-as-owner.ts). The endpoint decides whether `asOwner` is allowed
+ *   name follows (services/conversation/send-as-owner.ts). The endpoint decides whether `asOwner` is allowed
  *   (`messages:send-as-owner`); this function takes the answer.
  * @structure groupActor() · openGroupAs()
  * @usage const r = await openGroupAs(ctx, { principal, scopes, members, subject, body, pipeline: 'rest.messages_group_create' });
  * @version-history
  *   2026-12-22 — groupErrorStatus takes any code: a member change answers the team approval's own too
  *     (security review portion 32, F-6bf89ca395).
- *   v1.1.0 — 2026-11-15 — The team approval gate before the send turn (services/team/action-gate.ts, T7).
+ *   v1.1.0 — 2026-11-15 — The team approval gate before the send turn (services/team-record/action-gate.ts, T7).
  *   v1.0.0 — 2026-10-21 — Initial: user-created group chat (wish-ryhm-keskustelu-viestit-puolelle).
  */
 import type { ConversationRecord } from '../../storage/interface.js';
-import type { DeliveryCtx } from '../message/delivery.js';
-import type { DeclaredProvenance } from '../ai/provenance.js';
-import { provenanceDeclarationRefusal } from '../ai/provenance.js';
+import type { DeliveryCtx } from '../message-delivery/delivery.js';
+import type { DeclaredProvenance } from '../ai-provenance/provenance.js';
+import { provenanceDeclarationRefusal } from '../ai-provenance/provenance.js';
 import { mintMessageProvenance } from '../message/provenance.js';
-import { takeSendTurn } from '../message/send-limit.js';
+import { takeSendTurn } from '../message-record/send-limit.js';
 import { startGroupConversation, type GroupManageError, type MemberOutcome } from './group-manage.js';
 import { ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
-import { teamAgentGate } from '../team/action-gate.js';
+import { teamAgentGate } from '../team-record/action-gate.js';
 
 /**
  * The identity that acts in a group change: the caller, or with `asOwner` the account behind an
@@ -82,7 +82,7 @@ export async function openGroupAs(ctx: DeliveryCtx, req: OpenGroupRequest): Prom
   });
   if (refusal) return { ok: false, status: 403, code: refusal.code, message: refusal.message };
 
-  // A group opened by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7).
+  // A group opened by an agent that works for a team waits for a lead (services/team-record/action-gate.ts, T7).
   const teamHeld = await teamAgentGate(ctx, req.principal, 'send',
     { group: req.members, subject: req.subject, body: req.body }, 'open a group conversation');
   if (teamHeld) return { ok: false, status: teamHeld.status, code: teamHeld.code, message: teamHeld.message };

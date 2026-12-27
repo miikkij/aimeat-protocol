@@ -2,7 +2,7 @@
  * @file test/unit/datapackage-source-labels.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The label source a data package version keeps (services/datapackage/source-labels.ts) and
+ * @description The label source a data package version keeps (services/datapackage-record/source-labels.ts) and
  *   the label trail of an extension run (services/datapackage/label-trail.ts), against
  *   SqliteStorage(':memory:') with classification on for every scope: a version recorded by round 14 (one
  *   target) still reads; a read asks the reader about one item per effective label; above the bound a
@@ -19,7 +19,7 @@ import { serviceRecords } from '../../src/services/service-records.js';
 import {
     SOURCE_LABELS_PREFIX, SOURCE_TARGETS_KEPT, versionSourceTargets, recordVersionLabelSource, versionLabelSources,
     hiddenByLabelSources, hiddenBySourceLabel,
-} from '../../src/services/datapackage/source-labels.js';
+} from '../../src/services/datapackage-record/source-labels.js';
 import { COMPACT_AT, makeLabelTrail, tracedReader } from '../../src/services/datapackage/label-trail.js';
 import type { ContentLabelTarget } from '../../src/storage/interface.js';
 import type { ContentReader } from '../../src/services/classification/reader.js';

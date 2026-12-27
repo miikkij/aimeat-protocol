@@ -40,7 +40,7 @@ import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
 import { reverseVoucher } from '../services/finance/vouchers.js';
 import { VoucherSchema, bookVoucherRequest, attachFiles } from '../services/finance/voucher-requests.js';
-import { CompanyError } from '../services/company/company-service.js';
+import { CompanyError } from '../services/company-record/own-company.js';
 import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
 import { ensureVatCodesSeeded } from '../services/finance/vat-codes.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';

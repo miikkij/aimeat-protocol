@@ -582,7 +582,7 @@ export interface ExtensionRecord {
   /**
    * When this record took its name, written once by the install that created it and never by an update.
    * Absent on a record stored before 2026-12-25, on one the node ships and on a bare name its holder took
-   * back. services/component/address.ts compares it with the moment an app was created, so a plain name
+   * back. services/component-address/address.ts compares it with the moment an app was created, so a plain name
    * in code older than the owner's own `<owner>/<name>` goes on meaning what it meant.
    */
   nameSince?: string;
@@ -757,7 +757,7 @@ export interface CortexLibComponent {
   api_surface: string;
   /**
    * True for a file the library needs beside its entry script (a stylesheet, a worker, a
-   * WebAssembly module): it declares no exports and is no capability (services/cortex/library.ts).
+   * WebAssembly module): it declares no exports and is no capability (services/cortex-record/library.ts).
    */
   asset?: boolean;
 }
@@ -848,7 +848,7 @@ export interface OperatorReviewRecord {
   packageId: string;          // The packages/{uuid}/manifest key
   /**
    * The namespace of the manifest copy the review was made on, so the review stays with that package
-   * (services/knowledge/review-reach.ts). Null on a review stored before 2026-12-13 whose package was
+   * (services/knowledge-record/review-reach.ts). Null on a review stored before 2026-12-13 whose package was
    * gone at the upgrade; such a review is the operator's alone.
    */
   subjectGaii?: string | null;

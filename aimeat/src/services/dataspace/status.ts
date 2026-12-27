@@ -18,7 +18,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { trustedIssuersProblem } from '../../config/dataspace.js';
-import { DSP_PATH, DSP_VERSION } from './contract.js';
+import { DSP_PATH, DSP_VERSION } from '../dataspace-record/contract.js';
 import { authMethods, callbackOrigins, nodeParticipantId, tckModeVerdict, trustedIssuers } from './settings.js';
 import { tckOwnerGhii } from './tck.js';
 

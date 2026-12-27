@@ -8,7 +8,7 @@
  *   v1.0.0 — 2026-12-03 — Created, from the case test/e2e-app-roadmap.ts can no longer set up.
  */
 import { describe, it, expect } from 'vitest';
-import { appKeySegment, equalAppId, legacyAppSegment } from '../../src/services/app/record-keys.js';
+import { appKeySegment, equalAppId, legacyAppSegment } from '../../src/services/app-record/record-keys.js';
 import { appRoadmapKey } from '../../src/services/app/roadmap.js';
 
 describe('app record keys', () => {

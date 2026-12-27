@@ -10,7 +10,7 @@
  *   v1.1.0 — 2026-12-26 — A tool the model binds to an action of the app's own extension carries `fromModel`.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
-import type { ModelTool } from '../app/data-model.js';
+import type { ModelTool } from '../app-model/data-model.js';
 
 /** How the `action_id` of a tool made from a data model begins. */
 export const MODEL_BINDING = 'model:';

@@ -45,7 +45,7 @@ import { generateEnvContent, generateIniContent, generateJsonContent } from './i
 import { askCoreSettings } from './init-wizard/steps-core.js';
 import { askOperatorSettings } from './init-wizard/steps-operator.js';
 import { askAllAdvancedSettings, askEconomySettings } from './init-wizard/steps-advanced.js';
-import { parseInstallSet } from '../services/install/set-spec.js';
+import { parseInstallSet } from '../services/install-set/set-spec.js';
 import { ALL_CONFIG_MAP, ENV_TO_DOT_PATH } from '../services/config/schema.js';
 import { isSecretField } from '../services/config/sealing.js';
 

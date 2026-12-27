@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The gate for one rule: how an app's name relates to its `.html` file is decided in
- *   src/services/app/app-ref.ts, and nowhere else.
+ *   src/services/app-record/app-ref.ts, and nowhere else.
  *
  *   WHY. An app is stored as `lifecycle-central.html` and everybody names it `lifecycle-central`.
  *   Until 2026-11-20 about forty places added or removed the extension each in its own way, two of
@@ -40,7 +40,7 @@ import ts from 'typescript';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The rule's home. */
-const HOME = 'src/services/app/app-ref.ts';
+const HOME = 'src/services/app-record/app-ref.ts';
 
 export interface Finding { line: number; shape: string; text: string }
 
@@ -121,10 +121,10 @@ export const ALLOWED: Record<string, Record<string, string>> = {
     '`terms.${l}.html`': 'The node\'s own localised static page.',
     '`connect.${l}.html`': 'The node\'s own localised static page.',
   },
-  'src/services/ai/gen-rules.ts': {
+  'src/services/ai-record/gen-rules.ts': {
     '/^[a-z0-9][a-z0-9._-]{0,99}\\/[a-z0-9][a-z0-9._-]{0,150}\\.html$/i': 'Validates the stored form after the inputs resolved the name (services/app/app-ref-inputs.ts aimeat_ai_gen_rules_set and PUT /v1/ai/gen-rules); a bare name that is still bare names no published app.',
   },
-  'src/services/apps-backup-import.ts': {
+  'src/services/apps-backup/import.ts': {
     'file.endsWith(\'.html\')': 'The media type of one version file inside a backup archive, for an archive that names none. The file name is the archive\'s own entry; no app is named or opened by it.',
   },
   'src/services/company/company-page-key.ts': {

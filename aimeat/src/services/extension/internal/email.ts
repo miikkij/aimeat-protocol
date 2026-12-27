@@ -39,7 +39,7 @@ import type { EmailService } from '../../email.js';
 import addressparser from 'nodemailer/lib/addressparser';
 import { logger } from '../../../utils/logger.js';
 import { extensionConsentHolds } from './consent.js';
-import { provenOwnerAddress } from '../../owner/mail-address.js';
+import { provenOwnerAddress } from '../../email/owner-mail-address.js';
 import { mailHeld } from '../../account/limits.js';
 import { sendMail, type MailIntent } from '../../mail-gate.js';
 import { rateBuckets } from '../../rate-buckets.js';

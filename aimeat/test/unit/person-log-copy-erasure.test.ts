@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Erasing a member account forgets this node's copy of its person's log
- *   (services/identity/person-store.ts keepRemoteLog, services/owner/erasure.ts). The visited node
+ *   (services/identity-record/person-store.ts keepRemoteLog, services/owner/erasure.ts). The visited node
  *   keeps a copy of the log of each person who has a member account here; the erasure of that
  *   account removes the account and must not leave the copy, which names the person's address and
  *   identifier, behind under the system identity.
@@ -24,9 +24,9 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { homeLogOf, remoteLogOf } from '../../src/services/identity/person-store.js';
-import { vouchedPerson } from '../../src/services/identity/person-vouch.js';
-import { ensureMemberAccount } from '../../src/services/federation/member-account/account.js';
+import { homeLogOf, remoteLogOf } from '../../src/services/identity-record/person-store.js';
+import { vouchedPerson } from '../../src/services/identity-record/person-vouch.js';
+import { ensureMemberAccount } from '../../src/services/federation-accounts/account.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';

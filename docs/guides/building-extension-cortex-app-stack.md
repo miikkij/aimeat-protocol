@@ -337,7 +337,7 @@ curl -X POST https://node/v1/extensions/mytool/activate -H "Authorization: Beare
 ### 5.1 Spec (`manifest.yaml` for cortex)
 
 The cortex manifest is k8s-style and strictly validated (`parseCortexManifest` in
-`src/services/cortex/manifest.ts`): `apiVersion` must be exactly
+`src/services/cortex-record/manifest.ts`): `apiVersion` must be exactly
 `cortex.aimeat.org/v1`, `kind` must be `Extension`, `metadata.name` AND
 `metadata.namespace` are required, and libs are declared as `spec.components`
 entries of `type: lib`. `exports` + `api_surface` feed the capability aggregator;
@@ -371,7 +371,7 @@ serves the file exactly as it was installed (`serveLib` in
 `src/routes/cortex.ts`): there is no cortex runtime, no wrapper and no
 injected helper. The install only warns when a lib contains `eval()`,
 `new Function()`, `document.cookie` or a `fetch()` to an outside address
-(`UNSAFE_PATTERNS` in `src/services/cortex/manifest.ts`).
+(`UNSAFE_PATTERNS` in `src/services/cortex-record/manifest.ts`).
 
 Everything a cortex needs comes from the served `aimeat-data.js` library,
 which the app loads before the cortex together with `aimeat-auth.js`:
@@ -638,7 +638,7 @@ domains its scopes cover (`src/auth/sse-domain-scopes.ts`): `memory` with
 
 Each extension also has a live domain of its own, `ext:<installer>/<name>`.
 The extension sends it with `ctx.changed({ owners })`
-(`src/services/extension-live/changed.ts`): the node tells the open pages of
+(`src/services/extension/live-changed.ts`): the node tells the open pages of
 the named owners of this node, or the caller's owner when `owners` is left
 out, that the data this extension serves changed for them. The call answers
 how many owners it told, at most 100. It reaches a page only when the page's

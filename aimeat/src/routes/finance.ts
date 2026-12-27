@@ -61,13 +61,13 @@ import {
 } from '../services/finance/invoice-requests.js';
 import { originalNumberOf } from '../services/finance/credit-notes.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
-import { mailInvoice } from '../services/finance/invoice-mail.js';
+import { mailInvoice } from '../services/outbound/invoice-mail.js';
 import { OutboundError } from '../services/outbound/outbound-service.js';
 import { buildFinvoiceXml } from '../services/finance/finvoice.js';
 import { renderInvoicePdf, invoiceSaveName } from '../services/finance/invoice-pdf.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { resolveFinanceOwner } from '../services/finance/accountant-access.js';
-import { CompanyError } from '../services/company/company-service.js';
+import { CompanyError } from '../services/company-record/own-company.js';
 import { validateBody } from '../models/schemas.js';
 
 /**
@@ -128,7 +128,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     }
   });
 
-  // Mail a numbered invoice to its buyer, with the PDF and the e-invoice file (services/finance/invoice-mail.ts).
+  // Mail a numbered invoice to its buyer, with the PDF and the e-invoice file (services/outbound/invoice-mail.ts).
   // Two words: the books are written (the delivery state) and a mail leaves in the owner's name.
   // An agent's mail of an invoice the owner approved another way waits for the owner: 202, nothing sent.
   router.post('/v1/finance/invoices/:id/mail', requireAuth(), requireScope('finance:write'), requireScope('outbound:send'), async (req, res) => {

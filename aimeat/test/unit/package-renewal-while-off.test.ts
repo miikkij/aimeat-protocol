@@ -39,7 +39,7 @@ import * as cat from '../../src/services/packages/sale/package-sale-catalogue.js
 import { runAutoRenewals } from '../../src/services/packages/sale/package-renewals.js';
 import { packageSellableResolver } from '../../src/services/packages/sale/package-sale-checkout.js';
 import { placeBuyer, PLACE_PURCHASE_PURPOSE } from '../../src/services/packages/sale/package-place-purchase.js';
-import { signedSaleHeaders } from '../../src/services/packages/sale/package-sale-auth.js';
+import { signedSaleHeaders } from '../../src/services/package-grants/package-sale-auth.js';
 import { registerPackageTools } from '../../src/mcp/packages.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
 

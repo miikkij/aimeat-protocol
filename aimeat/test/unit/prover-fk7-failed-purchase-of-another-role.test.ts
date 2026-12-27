@@ -30,7 +30,7 @@ const refundOf = (payment: string) => ({
   id: `ch_of_${payment}`, payment_intent: payment, amount: 500, amount_captured: 500, amount_refunded: 500, refunded: true, currency: 'eur', description: 'AIMEAT checkout unit',
 });
 
-const { putMember } = await import('../../src/services/app/members.js');
+const { putMember } = await import('../../src/services/app-members/members.js');
 
 describe('a purchase of a higher role that fails while it is written', () => {
   it.each([

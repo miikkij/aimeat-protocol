@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Whether background work goes on for the agent or the app that started it
- *   (services/workflow/starter-now.ts), driven through its two callers on real SQLite: a refinery batch and
+ *   (services/workflow-authority/starter-now.ts), driven through its two callers on real SQLite: a refinery batch and
  *   a decision run. The owner removes the agent, takes a permission from it, revokes the app, or connects a
  *   new agent of the same name while the first item is with the decision model; what follows is not sent
  *   (coherence review of portion 42, C3).
@@ -16,7 +16,7 @@
  *   v1.0.0 — 2026-12-23 — Initial, with the fix.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { WorkspaceRowError } from '../../src/services/workspace-rows/row-space.js';
+import { WorkspaceRowError } from '../../src/services/place/row-space.js';
 
 type Json = Record<string, unknown>;
 const box = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>(), down: new Set<string>() }));
@@ -57,7 +57,7 @@ import { startRun } from '../../src/services/refinery/runs.js';
 import type { RefineryCaller } from '../../src/services/refinery/pipeline.js';
 import { getDecideRun, listDecideRuns, resumeDecideRun, runViewerOf, startDecideRun, type DecideRun, type StartRunInput } from '../../src/services/decide/runs.js';
 import type { DecideCaller } from '../../src/services/decide/service.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 
 const WORDS = ['connections:read-through', 'ai:use', 'organism:rows', 'memory:write'];
 const APP = 'alice/mail.html';

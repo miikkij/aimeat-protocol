@@ -29,7 +29,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { emitChange } from '../../event-bus.js';
 import { UNCHANGED } from '../../record-cas.js';
-import { BOOKING_HOLD_MS, agreementStands, callbackUrl, dspBody, locatePid, withHistory, type AgreementSale, type NegotiationRecord, type NegotiationState } from '../contract.js';
+import { BOOKING_HOLD_MS, agreementStands, callbackUrl, dspBody, locatePid, withHistory, type AgreementSale, type NegotiationRecord, type NegotiationState } from '../../dataspace-record/contract.js';
 import { bookAgreementSale } from './agreement.js';
 import { paymentAccounts } from '../../../commerce/payment-accounts.js';
 import { sendCallback } from './callbacks.js';

@@ -38,17 +38,17 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { UNCHANGED } from '../record-cas.js';
-import { rosterContext, rosterAudit, rosterBucketOf, type RosterCaller } from '../app/roster-context.js';
-import { done, refuse, type AppOpOutcome } from '../app/op-outcome.js';
-import { getMember, putMember, removeMember } from '../app/members.js';
-import { isManagerRole, roleShapeError } from '../app/member-rules.js';
+import { rosterContext, rosterAudit, rosterBucketOf, type RosterCaller } from '../app-rights/roster-context.js';
+import { done, refuse, type AppOpOutcome } from '../app-record/op-outcome.js';
+import { getMember, putMember, removeMember } from '../app-members/members.js';
+import { isManagerRole, roleShapeError } from '../app-rights/member-rules.js';
 import { parsePartyRef, partyRefOf } from '../parties/contract.js';
 import { findParty as findOwnerParty } from '../parties/store.js';
 import { emitChange } from '../event-bus.js';
 import { APP_PARTIES_PREFIX, appPartyView, fromPartyRow, parseAppPartiesValue, type AppPartyRegistration } from './contract.js';
 import { appIdOf, changeAppParties, changeAppParty, findParty, partyLimit, readAppParties, registrationMode, signupOpen } from './store.js';
-import { appNotFoundMessage } from '../app/app-ref.js';
-import { appClosedNow } from '../app/access.js';
+import { appNotFoundMessage } from '../app-record/app-ref.js';
+import { appClosedNow } from '../app-access/access.js';
 import { deactivatedSince } from '../account/deactivated.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

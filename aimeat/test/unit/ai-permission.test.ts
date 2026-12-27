@@ -19,7 +19,7 @@ import { readerFor, systemReader } from '../../src/services/classification/reade
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
 import { grantsOf } from '../../src/services/team/internal/setup.js';
-import { readTeamRecord, type TeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord, type TeamRecord } from '../../src/services/team-record/record.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
 import { runWeeklyStartMessages, sendStartMessages, setWeeklyStart } from '../../src/services/team/start-message.js';
 import { acceptProposals, proposeToTeam, readProposals } from '../../src/services/team/proposals.js';
@@ -27,7 +27,7 @@ import { forgetPersonInTeams } from '../../src/services/team/erasure.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { deleteOrganismRecords } from '../../src/services/organism/lifecycle.js';
 import { wipeWorkspaceStores } from '../../src/services/workspace/operations/delete-op.js';
-import { changeAiPermission, hasEnded, readAiPermission } from '../../src/services/ai-permission/record.js';
+import { changeAiPermission, hasEnded, readAiPermission } from '../../src/services/ai-permission-record/record.js';
 import { clearPermission, readPermission, setPermission, type PermissionInput } from '../../src/services/ai-permission/service.js';
 import { sweepPermissionEnds } from '../../src/services/ai-permission/ending.js';
 import { requestContext, type BarredNotice } from '../../src/utils/request-context.js';

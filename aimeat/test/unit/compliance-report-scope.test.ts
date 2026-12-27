@@ -11,10 +11,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { complianceStore, ghii, NODE, type ComplianceStore } from './compliance-apps-fixture.js';
-import { buildComplianceReport, type ComplianceReport } from '../../src/services/compliance/report.js';
-import { runComplianceMonthlyReport, previousMonth } from '../../src/services/compliance/monthly-job.js';
-import { effectiveQuestionnaire, listStoredReports, USECASES_KEY, type ComplianceUseCase } from '../../src/services/compliance/register.js';
-import { writeDoc, type ComplianceScope } from '../../src/services/compliance/docs.js';
+import { buildComplianceReport, type ComplianceReport } from '../../src/services/compliance-report/report.js';
+import { runComplianceMonthlyReport, previousMonth } from '../../src/services/compliance-report/monthly-job.js';
+import { effectiveQuestionnaire, listStoredReports, USECASES_KEY, type ComplianceUseCase } from '../../src/services/compliance-record/register.js';
+import { writeDoc, type ComplianceScope } from '../../src/services/compliance-record/docs.js';
 import { listOwnerNotifications } from '../../src/services/notifications/sweeps.js';
 
 let s: ComplianceStore;

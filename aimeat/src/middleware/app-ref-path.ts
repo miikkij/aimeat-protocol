@@ -9,7 +9,7 @@
  *   WHY HERE. About a hundred routes in sixteen router files take `:owner/:filename`. Resolving the
  *   name in each handler is a hundred places to forget it in. This middleware runs once, before the
  *   routers, and rewrites the filename segment of the URL to the stored filename when the name as
- *   given names no app of that owner but the name with `.html` does (services/app/app-ref.ts, THE
+ *   given names no app of that owner but the name with `.html` does (services/app-record/app-ref.ts, THE
  *   RULE). The routes then see the filename they always saw.
  *
  *   WHAT IT LEAVES ALONE. A segment that already ends in `.html` or `.htm`, a name that matches an app
@@ -43,7 +43,7 @@
  */
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { Storage } from '../storage/interface.js';
-import { findAppFilename, isHtmlAppFile, nameAsSent } from '../services/app/app-ref.js';
+import { findAppFilename, isHtmlAppFile, nameAsSent } from '../services/app-record/app-ref.js';
 import { isForeignPrincipal, localAccountName, localAccountOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { isAppId } from '../utils/app-id.js';

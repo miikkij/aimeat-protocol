@@ -46,7 +46,7 @@
 import {
   CATALOG_TYPES, type CatalogModel, type CatalogSource, type CatalogStatus, type CatalogType, type ModelCaps,
   type ModelPrice, type PriceField,
-} from '../types.js';
+} from '../../../ai-catalog/types.js';
 
 type Json = Record<string, unknown>;
 

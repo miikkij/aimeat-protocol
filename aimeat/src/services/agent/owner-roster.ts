@@ -20,14 +20,14 @@
  *   const roster = await ownerRoster(storage, req.auth!, req.query.run_mode);   // a tool: caller().auth
  *   if (!roster.ok) refuse(roster.code);
  * @version-history
- *   v1.1.0 — 2026-12-21 — A connector's anchor is left out of the roster (services/agent/anchor.ts).
+ *   v1.1.0 — 2026-12-21 — A connector's anchor is left out of the roster (services/agent-record/anchor.ts).
  *   v1.0.0 — 2026-11-13 — Moved from routes/agents/profile-metadata.ts and mcp/core.ts, which each held
  *     the read and the filter (structure programme 2026-11, unit 2b).
  */
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
-import { isAnchor } from './anchor.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { isAnchor } from '../agent-record/anchor.js';
 
 /** The account's agents the caller may list, filtered by run mode, or the app refusal. */
 export async function ownerRoster(
@@ -39,7 +39,7 @@ export async function ownerRoster(
         return { ok: false, code: 'APP_NEEDS_TASK_READ' };
     }
     // A connector's anchor holds a computer's connection and does no work, so the agent list leaves it
-    // out: a runtime reading this roster never starts it (services/agent/anchor.ts).
+    // out: a runtime reading this roster never starts it (services/agent-record/anchor.ts).
     const all = (await loadOwnerAgents(storage, auth.owner)).filter(a => !isAnchor(a));
     return { ok: true, agents: runMode ? all.filter(a => (a.runMode ?? '') === runMode) : all };
 }

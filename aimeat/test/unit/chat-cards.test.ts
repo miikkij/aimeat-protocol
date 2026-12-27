@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-08-16 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { cardFromToolResult } from '../../src/services/chat/cards.js';
+import { cardFromToolResult } from '../../src/services/goose/cards.js';
 // @ts-expect-error a browser module under public/ with no declaration file
 import { outsideHost } from '../../public/components/ResultCard.js';
 

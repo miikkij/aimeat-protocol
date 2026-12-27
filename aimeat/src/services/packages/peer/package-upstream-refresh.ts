@@ -72,14 +72,14 @@ import { firstNoticeFor } from '../compose/internal/package-notices.js';
 import { actOnWithdrawn, installedPages } from '../compose/package-withdrawals.js';
 import { nodeContext } from '../../node/context.js';
 import { defaultRepository, distributionOf } from '../catalogue/default-repository.js';
-import { installSetRepositories } from '../../install/set-trust.js';
+import { installSetRepositories } from '../../install-set/set-trust.js';
 
 
 /** What a caller is told on a node that has nowhere to get a newer version from. */
 export const NO_PACKAGE_SOURCE = 'This node does not exchange packages with other nodes, so there is no source to check.';
 
 /** Whether an install here can have a source: package federation, the default repository, or the
- *  repository an install set named, which stay sources with federation off (install/set-trust.ts). */
+ *  repository an install set named, which stay sources with federation off (install-set/set-trust.ts). */
 export async function hasPackageSource(storage: Storage, config: AimeatConfig): Promise<boolean> {
   return config.packageFederationEnabled || !!defaultRepository(config) || (await installSetRepositories(storage)).size > 0;
 }

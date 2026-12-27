@@ -31,7 +31,7 @@ import type { CompanyFacts } from '../../company-public/facts.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { WEEKDAYS, type Weekday } from '../../company-public/facts.js';
 import type { AnswerKind, AnswerSuggestionCode, AnswerVerdict } from '../../../models/answer-test-schemas.js';
-import { catalogModel } from '../../ai/catalog/store.js';
+import { catalogModel } from '../../ai-catalog/store.js';
 import { logger } from '../../../utils/logger.js';
 
 export interface AnswerService {

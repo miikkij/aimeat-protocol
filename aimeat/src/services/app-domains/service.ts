@@ -35,19 +35,19 @@
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { randomBytes } from 'node:crypto';
-import { recordAppAudit } from '../app/audit.js';
+import { recordAppAudit } from '../app-audit/audit.js';
 import { ensureAppSubdomain } from '../subdomain/names.js';
 import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { changed } from './remove-all.js';
 import { normalizeDomain } from './names.js';
 import { domainsMode, attachUnder, readiness } from './internal/policy.js';
-import { readDomain, recordOf, listDomainsOfApp, insertDomain, updateDomain, removeRow, UNCHANGED, type DomainCtx } from './store.js';
+import { readDomain, recordOf, listDomainsOfApp, insertDomain, updateDomain, removeRow, UNCHANGED, type DomainCtx } from '../app-domains-record/store.js';
 import { claimToken, holdsNameNow, proofRecord, takenMessage } from './internal/claim.js';
-import { keptSuspension, KEPT_BY } from './internal/suspensions.js';
+import { keptSuspension, KEPT_BY } from '../app-domains-record/suspensions.js';
 import { checkDomain, checkChanged } from './internal/check.js';
 import { tellOperators, tellOwner } from './internal/notify.js';
-import { APP_DOMAIN_SPEC, withEvent, cleared, suspendedByOperator, type AppDomainRecord, type AppDomainApproval } from './internal/contract.js';
+import { APP_DOMAIN_SPEC, withEvent, cleared, suspendedByOperator, type AppDomainRecord, type AppDomainApproval } from '../app-domains-record/contract.js';
 
 /** Who acts: the principal, the account it acts for, and whether that account is an operator's. */
 export interface DomainActor {

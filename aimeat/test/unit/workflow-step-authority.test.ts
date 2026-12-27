@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The words a workflow's steps cost the principal that saves or starts it
- *   (services/workflow/step-authority.ts): each kind of step costs what its own door asks, the owner
+ *   (services/workflow-authority/step-authority.ts): each kind of step costs what its own door asks, the owner
  *   in person passes as requireScope lets them, a check asks only about the records it reads and the
  *   model, a workflow that reads the owner's records costs memory:read and memory:read-as-owner, and
  *   a wildcard covers what it covers at every other door.
@@ -20,7 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     missingStepScopes, stepScopeRefusal, ownerInPerson, STEP_KIND_SCOPES, WORKFLOW_AUTHORITY_VERSION,
-} from '../../src/services/workflow/step-authority.js';
+} from '../../src/services/workflow-authority/step-authority.js';
 
 const def = (kinds: Array<string | undefined>, llmApproved = false) => ({
     steps: kinds.map((kind, i) => ({ id: `s${i}`, ...(kind ? { action: { kind } } : {}) })) as never,

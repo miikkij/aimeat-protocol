@@ -39,7 +39,7 @@ import { stampFor } from './data-map-check.js';
 import { followsModel } from './data-map-from-model.js';
 import {
   appDataMapKey, publicDataMap, DATA_MAP_SPEC, type DataMap, type DataMapStamp,
-} from './data-map-types.js';
+} from '../data-map-record/data-map-types.js';
 
 /** Read one app's map, or null when it has none. Null is a real answer and is rendered as one. */
 export async function readAppDataMap(

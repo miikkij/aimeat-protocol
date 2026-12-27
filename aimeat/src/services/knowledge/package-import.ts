@@ -50,11 +50,11 @@ import type { CallerContext } from '../caller-context.js';
 import { checkAudienceWrite } from '../publishing/audience-write.js';
 import {
   KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, packageAudienceOf, manifestRecordVisibility, entryRecordVisibility,
-} from './audience.js';
-import { validateManifest } from './manifest-validator.js';
+} from '../knowledge-record/audience.js';
+import { validateManifest } from '../knowledge-record/manifest-validator.js';
 import { emitChange } from '../event-bus.js';
-import { recordPublicActivity } from '../public-activity.js';
-import { provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai/provenance.js';
+import { recordPublicActivity } from '../activity/public-activity.js';
+import { provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { parseDeclaredProvenanceInput } from '../ai/provenance-input.js';
 import { RECORD_SHORT_TEXT } from '../../tool-catalog/ai-provenance-schema.js';
 import { logger } from '../../utils/logger.js';

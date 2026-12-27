@@ -21,7 +21,7 @@
  *     size (413 MESSAGE_TOO_LARGE) and a new conversation asks the memory quota (413 QUOTA_EXCEEDED):
  *     services/chat/limits.ts and turns.ts. DELETE stops the turn of the conversation.
  *   2026-12-22 — While a removed chat agent is not all cleared, GET /v1/chat/status and POST
- *     /v1/chat/threads answer 503 RETRY and start nothing (services/agents/free-name.ts; security review
+ *     /v1/chat/threads answer 503 RETRY and start nothing (services/agent/free-name.ts; security review
  *     portion 31, round 11).
  *   v1.15.0 — 2026-11-07 — GET /v1/chat/status answers `state` (ready, no_agent, no_ai), `fix`, `technical`,
  *     `operator_contact` and `ai` (the key, the model and the region, and what the person may change
@@ -82,7 +82,7 @@ import { readerFor } from '../services/classification/reader.js';
 import { chatEnabled, runChatTurn, resetChatSession, endChatSession } from '../services/chat/session.js';
 import { chatAiStatus } from '../services/chat/chat-status.js';
 import { ensureChatAgent } from '../services/chat/agent.js';
-import { NameNotReadyError } from '../services/agents/free-name.js';
+import { NameNotReadyError } from '../services/agent/free-name.js';
 import { readAllowance, remainingOf } from '../services/ai/allowance.js';
 import { allowanceShown } from '../services/ai/node-key-balance.js';
 import { ownKeyCoverage } from '../services/own-key-coverage.js';
@@ -110,7 +110,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status,
             r.retryAfterSec !== undefined ? { retry_after_sec: r.retryAfterSec } : undefined));
     };
-    /** The person's chat agent, made when it is not there; false when the answer is sent (services/agents/free-name.ts). */
+    /** The person's chat agent, made when it is not there; false when the answer is sent (services/agent/free-name.ts). */
     const chatAgentReady = async (req: Request, res: Response): Promise<boolean> => {
         try {
             await ensureChatAgent(storage, config, owner(req));

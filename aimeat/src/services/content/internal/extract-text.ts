@@ -16,7 +16,7 @@
  *     overflowed the stack on aimeat.io.
  *   v1.0.0 — 2026-10-20 — Initial.
  */
-import type { TextFacts } from '../types.js';
+import type { TextFacts } from '../../content-record/types.js';
 
 /**
  * Characters (code points), words and lines of a text, in one pass with no regular expression and no

@@ -43,10 +43,10 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { ownerAppliedRecords, appliedSetsOfPlaces, isSetPackageInstance, type AppliedRecord } from './set-apply.js';
-import { ownerRecordPrefix } from './set-record-key.js';
-import { rowHash, spaceLabelsOf, type ExampleRows, type SpaceKind } from './set-examples.js';
-import { readWorkspaceManifest, listOrganismWorkspaceEntries } from '../workspace/meta.js';
-import { readWorkspaceMetaRecord } from '../place/meta-read.js';
+import { ownerRecordPrefix } from '../install-set/set-record-key.js';
+import { rowHash, spaceLabelsOf, type ExampleRows, type SpaceKind } from '../install-set/set-examples.js';
+import { listOrganismWorkspaceEntries } from '../workspace/meta.js';
+import { readWorkspaceMetaRecord, readWorkspaceManifest } from '../place/meta-read.js';
 import { memberRoleOf } from '../workspace/share.js';
 import { isOrganismOwner } from '../place/owners.js';
 

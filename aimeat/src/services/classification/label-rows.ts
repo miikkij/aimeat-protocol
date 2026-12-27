@@ -27,7 +27,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage, ContentLabelRow, ContentLabelTarget, ContentLabelKind } from '../../storage/interface.js';
 import { labelById, type ClassificationPolicy } from './defaults.js';
 import { scopeOrganism } from './policy.js';
-import { rowSpaceOf } from './internal/row-address.js';
+import { rowSpaceOf } from './row-address.js';
 
 /** The suffixes a workspace document or an organism record is stored under besides its bare key. */
 const COPY_SUFFIX = /^(organism\.[^.]+\.(.+))\.(?:draft|latest|version\.\d+)$/;

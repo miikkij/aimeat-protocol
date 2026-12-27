@@ -34,10 +34,10 @@ import { effectiveLabels } from '../../classification/effective.js';
 import { memoryTarget, targetId } from '../../classification/labels.js';
 import { refusesExternalAi } from '../../classification/levels.js';
 import { activePolicies, readerFor, type ContentReader } from '../../classification/reader.js';
-import { loadWorkspaceContent } from '../../workspace/content.js';
+import { loadWorkspaceContent } from '../../workspace-read/content.js';
 import { riskReaderOfContent } from '../../content/risk-read.js';
 import { heldRecords } from '../../content/risk-titles.js';
-import type { TeamRecord } from '../record.js';
+import type { TeamRecord } from '../../team-record/record.js';
 
 /**
  * `at`: the latest change. `created`: when the matter was first written, in any of its copies. `rec`: the

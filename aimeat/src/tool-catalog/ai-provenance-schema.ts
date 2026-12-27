@@ -23,7 +23,7 @@
  *     F-0b0ffc752b).
  *   v1.4.0 — 2026-11-07 — `level` names `machine` (a program, no model) in its description.
  *   v1.3.0 — 2026-10-31 — Optional `rules_followed`: the generation rules a declarer followed for an
- *     image or a video it made elsewhere (services/ai/gen-rules.ts).
+ *     image or a video it made elsewhere (services/ai-record/gen-rules.ts).
  *   v1.2.0 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.1.0 — 2026-10-08 — AiProvenanceBodyFields: ai_provenance and ai_provenance_id for a REST body
  *     schema to spread (aiprov D5).

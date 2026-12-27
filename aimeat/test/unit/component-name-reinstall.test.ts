@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description An account that uninstalls its `<account>/<name>` and installs it again keeps what its
  *   published apps reach: its own extension and library, not the ones another account holds under the
- *   plain name (services/component/address.ts, newPlace).
+ *   plain name (services/component-address/address.ts, newPlace).
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-name-reinstall.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial.
@@ -16,8 +16,8 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig } from '../../src/config.js';
 import { newAppId } from '../../src/utils/app-id.js';
 import type { CortexExtensionRecord, ExtensionRecord, Storage } from '../../src/storage/interface.js';
-import { cortexMeantInPage, findExtension, placeCortexInstall, placeExtensionInstall } from '../../src/services/component/address.js';
-import { appNameContext } from '../../src/services/component/app-name-context.js';
+import { cortexMeantInPage, findExtension, placeCortexInstall, placeExtensionInstall } from '../../src/services/component-address/address.js';
+import { appNameContext } from '../../src/services/component-address/app-name-context.js';
 import { uninstallExtension } from '../../src/services/extension/lifecycle.js';
 import { removeCortex } from '../../src/services/cortex/lifecycle.js';
 

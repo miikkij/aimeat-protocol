@@ -28,7 +28,7 @@ vi.mock('../../src/utils/url-validator.js', async (orig) => ({
 
 const { membershipShop, eventually, CLUB, PRICES, DAY } = await import('../helpers/membership-shop.js');
 const { noticesOf, recordOf, ALICE, BOB, SHOP_NODE } = await import('../helpers/checkout-fixture.js');
-const { putMember } = await import('../../src/services/app/members.js');
+const { putMember } = await import('../../src/services/app-members/members.js');
 const { listInvites, applyAppInvitesForVerifiedEmail } = await import('../../src/services/app/member-invites.js');
 const { openGuestPurchase, completeGuestPurchase } = await import('../../src/commerce/membership-guest.js');
 const { inviteEmailHash } = await import('../../src/services/invitations.js');

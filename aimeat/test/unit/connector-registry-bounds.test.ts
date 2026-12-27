@@ -39,7 +39,7 @@ vi.mock('../../src/services/basic-agents.js', async (importOriginal) => {
 });
 
 const { recordPlacement, setWanted, wantedInstalls, CONNECTORS_KEY } = await import('../../src/services/connector/registry.js');
-const { reportAgentPrograms } = await import('../../src/services/connector/programs.js');
+const { reportAgentPrograms } = await import('../../src/services/connector-programs/programs.js');
 const { recordProgramDecision } = await import('../../src/services/connector/program-decision.js');
 const { agentSessionCaller } = await import('../../src/services/caller-context.js');
 const { onChangeEvent, offChangeEvent } = await import('../../src/services/event-bus.js');

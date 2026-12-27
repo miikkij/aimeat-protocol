@@ -38,7 +38,7 @@
  *   removals (removal-entries.ts) with the steps that failed and the time of its removal, and the run throws:
  *   the claim is released, the caller logs it and the node starts (server-bootstrap/once-only-keep-steps.ts).
  *   The next start tries again, once per start, and a new agent of the name does it before that
- *   (services/agents/free-name.ts). Every start runs what a removal left in that list, whether or not this
+ *   (services/agent/free-name.ts). Every start runs what a removal left in that list, whether or not this
  *   step has run its one time. An entry whose agent has a record is dropped and nothing is cleared for it:
  *   the removal stopped before its delete, so the agent lives, or a new agent has the name.
  * @structure REMOVED_AGENT_GRANTS_KEY · clearRemovedAgentGrantsOnce(storage, config) ·
@@ -63,7 +63,7 @@ import { ANONYMOUS_ACCOUNT } from '../../auth/anonymous-principal.js';
 import { buildGAII, isValidAgentName, parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { STANDING_KEY } from '../ai-standing/settings.js';
-import { MSC_ROLES_NS } from '../app/msc-roles/records.js';
+import { MSC_ROLES_NS } from '../app-record/msc-roles-records.js';
 import { COMPANY_PAGE_WRITERS_PREFIX } from '../company/company-page-key.js';
 import { CONNECTORS_KEY } from '../connector/registry.js';
 import { GOAL_PREFIX } from '../goals/goals-types.js';
@@ -72,7 +72,7 @@ import { claimOnceOnlyStep } from '../once-only-step.js';
 import { PLACE_DEFAULT_KEY } from './place-agent-scopes.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/records.js';
 import { WORKFLOW_CONSENT_PREFIX } from '../workflow/team-consent.js';
-import { RemovalOvertaken, type RemovalStep } from './clearing.js';
+import { RemovalOvertaken, type RemovalStep } from '../agent-record/clearing.js';
 import { forgetAgentGrants } from './internal/forget-agent-grants.js';
 import { PROPOSAL_KEY_PREFIX } from './proposals.js';
 import { agentNamed, dropRemovals, noteLeftBehind, readRemovalEntries, runRemoval, type RemovalEntry } from './removal-entries.js';

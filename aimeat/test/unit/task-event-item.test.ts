@@ -19,7 +19,7 @@ import type { Storage, AgentTaskRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { registerAgentTaskTools } from '../../src/mcp/agent-tasks.js';
-import { titleOfValue } from '../../src/services/agent/internal/task-event-item.js';
+import { titleOfValue } from '../../src/services/task/internal/task-event-item.js';
 
 const NODE = 'node-test';
 const ALICE = `alice@${NODE}`;

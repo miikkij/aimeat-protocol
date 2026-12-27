@@ -17,9 +17,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 import { buildFindings, gatherFacts } from '../../src/services/data-intermediation/internal/findings.js';
-import type { IntermediationItem } from '../../src/services/compliance/docs-schemas.js';
+import type { IntermediationItem } from '../../src/services/compliance-record/docs-schemas.js';
 
 const N = 'test-node';
 const review = (id: string, note: string): IntermediationItem => ({ id, type: 'review', decision: 'dismissed', note } as IntermediationItem);

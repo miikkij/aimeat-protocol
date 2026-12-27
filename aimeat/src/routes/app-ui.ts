@@ -44,8 +44,8 @@ import { requireAuth, requireScope, optionalAuth } from '../auth/middleware.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { callerOf } from '../middleware/caller.js';
 import { success, error } from '../middleware/envelope.js';
-import { appIsOwnerOnly } from '../services/app/access.js';
-import { hiddenFromReader, readerOfCaller, signInGateOf, SIGN_IN_REFUSAL } from '../services/app/read-gate.js';
+import { appIsOwnerOnly } from '../services/app-access/access.js';
+import { hiddenFromReader, readerOfCaller, signInGateOf, SIGN_IN_REFUSAL } from '../services/app-access/read-gate.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { resolveIdentity, ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
@@ -53,7 +53,7 @@ import { buildUiCatalogue } from '../services/app-ui/catalogue.js';
 import { buildUiCatalogueView, catalogueMode } from '../services/app-ui/catalogue-index.js';
 import { layoutReaderAnswer } from '../services/app/closed-layout.js';
 import { validateUiLayout, AppUiError } from '../services/app-ui/validate.js';
-import { AppUiService, type WriteProvenance } from '../services/app-ui/service.js';
+import { AppUiService, type WriteProvenance } from '../services/app-ui-service/ui-service.js';
 
 /** One worded answer per AppUiError; anything else is genuinely unexpected. */
 function answer(config: AimeatConfig, res: Response, err: unknown): void {

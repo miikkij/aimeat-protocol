@@ -38,7 +38,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 const { text, warningLines } = await import('../../src/services/ai/gateway.js');
 const { logger } = await import('../../src/utils/logger.js');
-import type { AiTarget } from '../../src/services/ai/types.js';
+import type { AiTarget } from '../../src/services/ai-record/types.js';
 
 const target: AiTarget = { type: 'openai-compatible', baseUrl: 'http://127.0.0.1:9', key: undefined };
 

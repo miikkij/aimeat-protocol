@@ -5,7 +5,7 @@
  * @description The record a waiting question is about (`about_key`), for a caller who may read it. The list of
  *   waiting questions costs workflow:read, and the record is the owner's or the workspace's, so its content is
  *   given by the record's own rule: a personal workflow's record to a caller who reads the owner's records as the
- *   owner, or to whom its visibility shows it (services/owner/scope-read.ts); a workspace workflow's record to a
+ *   owner, or to whom its visibility shows it (services/owner-scope/scope-read.ts); a workspace workflow's record to a
  *   caller who reads the workspace. Everybody else gets the question with the key.
  * @structure readAboutRecord()
  * @usage const stored = await readAboutRecord({ storage, config }, caller, input);
@@ -17,7 +17,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { readsAsOwner, visibleToSameOwnerReader } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import type { PendingHumanInput } from './lifecycle.js';
 import { resolveTeamKey } from './internal/team-data.js';

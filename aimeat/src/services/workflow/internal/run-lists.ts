@@ -13,8 +13,8 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowRun, WorkflowStep } from '../../../models/workflow-schemas.js';
 import { SUBFLOW_MAX_DEPTH } from '../../../models/workflow-subflow.js';
-import { template } from '../engine-util.js';
-import { readRun } from '../run-store.js';
+import { template } from '../../workflow-authority/engine-util.js';
+import { readRun } from '../../workflow-authority/run-store.js';
 
 /** One record a list was read from: the member whose record it is, and its key with the run's prefix. */
 export interface RunList { holderGhii: string; key: string }

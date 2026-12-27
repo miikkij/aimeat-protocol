@@ -30,7 +30,7 @@ import { createNetwork, getHubNetwork } from '../../src/services/federation/netw
 import { admitToNetwork } from '../../src/services/federation/network/admission.js';
 import { NETWORK_GAII } from '../../src/services/federation/network/store.js';
 import { holdEnvelope, heldFor, HOLD_PER_MEMBER, HOLD_PER_SENDER } from '../../src/services/federation/network/relay-hold.js';
-import { revokeOp } from '../../src/services/federation/network/operations.js';
+import { revokeOp } from '../../src/services/federation-admin/network-operations.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('relay-hold');

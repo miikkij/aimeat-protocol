@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
  */
 import { describe, it, expect } from 'vitest';
-import { checkCompliance, regionOfCall, regionAllowed, highRiskArea, breakingChanges, functionFindings } from '../../../src/services/ai-functions/internal/compliance.js';
+import { checkCompliance, regionOfCall, regionAllowed, highRiskArea, breakingChanges, functionFindings } from '../../../src/services/ai-functions-record/compliance.js';
 import { contentVerdict } from '../../../src/services/ai-functions/internal/guard.js';
 import { placesOf, type TraceRun } from '../../../src/services/ai-functions/internal/trace.js';
 

@@ -2,7 +2,7 @@
  * @file test/unit/datapackage-audience-degraded.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A start where the audience boot step failed (services/datapackage/audience-record.ts,
+ * @description A start where the audience boot step failed (services/datapackage-record/audience-record.ts,
  *   secaudit m11, F-c1930019d6): the step was claimed and released, so its first-seen record stands
  *   and the step record does not. Against SqliteStorage(':memory:'):
  *     a pointer stored since the first try, with no record behind it, reads as private, and the catalogue
@@ -19,10 +19,10 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { publishPackage, openPackage } from '../../src/services/datapackage/store.js';
-import { DATAPACKAGE_AUDIENCE_STEP_KEY, recordedAudiencesOf } from '../../src/services/datapackage/audience-record.js';
+import { DATAPACKAGE_AUDIENCE_STEP_KEY, recordedAudiencesOf } from '../../src/services/datapackage-record/audience-record.js';
 import { ruleSinceKey } from '../../src/services/once-only-step.js';
-import { withAudienceTag } from '../../src/services/datapackage/audience.js';
-import { descriptorKey, latestKey } from '../../src/services/datapackage/contract.js';
+import { withAudienceTag } from '../../src/services/datapackage-record/audience.js';
+import { descriptorKey, latestKey } from '../../src/services/datapackage-record/contract.js';
 
 const N = 'dp-m11-degraded';
 const ALICE = `alice@${N}`;

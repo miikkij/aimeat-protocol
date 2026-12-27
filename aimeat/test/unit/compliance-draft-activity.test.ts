@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The register draft's evidence of who generated and who published
- *   (services/compliance/internal/draft.ts readActivity), at the number of records a busy node has.
+ *   (services/compliance/draft.ts readActivity), at the number of records a busy node has.
  *
  *   WHAT GROWS. Provenance records: 81 000 in thirty days on the node this was measured on
  *   (2026-11-26), 2 567 of them public. The draft read the newest 2 000 records and the newest 2 000
@@ -21,7 +21,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AiProvenance } from '../../src/models/ai-provenance-schemas.js';
-import { draftRegisterFromActivity } from '../../src/services/compliance/internal/draft.js';
+import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
 
 const NODE = 'test-node';
 const OWNER = `alice@${NODE}`;

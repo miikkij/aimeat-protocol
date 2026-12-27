@@ -25,7 +25,7 @@ vi.mock('../../src/services/usage/usage-buffer.js', async original => ({
 }));
 
 const { createStorage } = await import('../../src/storage/storage-factory.js');
-const { configureSiem, flushSiem, setListedTargets } = await import('../../src/services/node-admin/siem-export.js');
+const { configureSiem, flushSiem, setListedTargets } = await import('../../src/services/siem/siem-export.js');
 const { deleteEventTarget, setEventTarget, testEventTarget } = await import('../../src/services/node-admin/event-targets/service.js');
 const { readTargets } = await import('../../src/services/node-admin/event-targets/store.js');
 

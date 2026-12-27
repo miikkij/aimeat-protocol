@@ -21,7 +21,7 @@ import { registerOrganismIntakeRoutes } from '../../src/routes/organisms/intake.
 import { registerOrganismIntakeThreadRoutes } from '../../src/routes/organisms/intake-thread.js';
 import { newThreadToken, threadIdOf } from '../../src/services/intake/thread.js';
 import { receive } from '../../src/services/receivers/receive.js';
-import { getRiskMarks } from '../../src/services/content/risk-store.js';
+import { getRiskMarks } from '../../src/services/content-record/risk-store.js';
 import { INJECTION, NODE, ORG, ROOT, WS, ghii } from '../helpers/content-risk-world.js';
 import { makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';
 

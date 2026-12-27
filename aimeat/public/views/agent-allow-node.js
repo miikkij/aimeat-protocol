@@ -5,7 +5,7 @@
  * @description The person lets their home server act for them on another server where they have a
  *   member account, at /v1/allow?act_node=<node id> (federation phase 3, decision V5: once per
  *   server, with one press). The person's AI hands this address when a forwarded call answered
- *   CONSENT_REQUIRED (services/federation/member-act/internal/consent.ts).
+ *   CONSENT_REQUIRED (services/federation-acts/internal/consent.ts).
  *
  *   Allow is POST /v1/consent with the act consent (data pattern `_act`, reach `auth`, recipient
  *   `node:<id>`, purpose `federation_act`); Don't allow changes nothing. The person takes it back on

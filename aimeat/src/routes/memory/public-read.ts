@@ -17,16 +17,16 @@
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
- *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
+ *     only with the tools for sale (services/app-rights/tools-manifest-reach.ts appRecordFor).
  *   2026-12-25 — A signed-in account that names itself by its bare name reads its own record under its full
  *     identity when the bare name has none: a cortex's part, or with cortex.private_parts on any record.
  *   2026-12-25 — `ext:<name>` read from a published app is the memory of the app owner's extension of that
- *     name where the app means it (services/component/address.ts readExtensionMemory).
+ *     name where the app means it (services/component-address/address.ts readExtensionMemory).
  *   2026-12-23 — The answer carries content_risk to an AI reader, and the value of a record held from
  *     that reader is null, as GET /v1/memory/:key answers (security review portion 41, C2). A caller
  *     without a session is not asked.
  *   2026-12-16 — The workspace links of an app behind an access code answer as a missing key to anyone
- *     but the app's account and an operator (services/app/tools-manifest-reach.ts; decision 2026-12-17).
+ *     but the app's account and an operator (services/app-rights/tools-manifest-reach.ts; decision 2026-12-17).
  *   v1.2.0 — 2026-12-11 — A reader the access guard refuses gets 404 NOT_FOUND (or the soft 200), the
  *     answer of a missing key: 403 CONSENT_DENIED and 403 NOT_ORGANISM_MEMBER told anybody that a
  *     private record exists under a known key (f-2026-11-26-public-memory-read-private-record-existence).
@@ -36,7 +36,7 @@
  *     reader) moved unchanged to services/memory/record-read.ts, which the knowledge package export asks
  *     too; the route maps each refusal to the answer it gave (secaudit2026nov26 F7).
  *   2026-11-14 — The tool manifest of an app the operator hid (apps.<file>.tools) answers as absent to
- *     anyone but the app's account and the operator (services/app/tools-manifest-reach.ts; unit 2b, B12).
+ *     anyone but the app's account and the operator (services/app-rights/tools-manifest-reach.ts; unit 2b, B12).
  *   2026-10-26 — A signed-in account reads its own extension's memory by the short name too:
  *     `ext:<name>` falls back to `ext:<account>/<name>` when the account holds that extension (owner
  *     namespaces, secaudit2026oct22).
@@ -64,7 +64,7 @@ import type { MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { refuseClassified } from '../../middleware/refusals.js';
-import { warningField } from '../../services/classification-exits.js';
+import { warningField } from '../../services/classification-answer/exits.js';
 import { readStoredRecord } from '../../services/memory/record-read.js';
 import { recordsForReader } from '../../services/content/risk-read.js';
 import { ownDoorRefusal } from '../../utils/own-door-keys.js';
@@ -73,9 +73,9 @@ import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../
 import { type MemoryRouteCtx, visibilityToZone } from './shared.js';
 import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
-import { readExtensionMemory } from '../../services/component/address.js';
-import { nameReaderOfRequest } from '../../services/component/app-name-context.js';
-import { appRecordFor } from '../../services/app/tools-manifest-reach.js';
+import { readExtensionMemory } from '../../services/component-address/address.js';
+import { nameReaderOfRequest } from '../../services/component-address/app-name-context.js';
+import { appRecordFor } from '../../services/app-rights/tools-manifest-reach.js';
 
 export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, stats, resolve } = ctx;
@@ -105,7 +105,7 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     }
 
     // A signed-in account that names its own extension's memory by the short name, `ext:weather`
-    // for `alice/weather`, reads `ext:alice/weather` (services/component/address.ts), as its calls do;
+    // for `alice/weather`, reads `ext:alice/weather` (services/component-address/address.ts), as its calls do;
     // so does a published app for its owner's, whoever opens it (app-name-context.ts).
     const signedIn = !!req.auth?.owner && !isAnonymousPrincipal(req.auth);
     const who = gaii.startsWith('ext:')
@@ -125,7 +125,7 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     // The records of an app the operator hid, and the workspace links of an app behind an access code,
     // answer as absent to anyone but the app's account and the operator, and the tools of an app that opens
     // for some answer them, as the catalogue, the WebMCP listing and the app's config read answer
-    // (services/app/tools-manifest-reach.ts).
+    // (services/app-rights/tools-manifest-reach.ts).
     const stored = found && await appRecordFor(storage, config, found,
       { owner: signedIn ? req.auth!.owner as string : null, auth: signedIn ? req.auth : null });
     if (!stored) { miss(); return; }

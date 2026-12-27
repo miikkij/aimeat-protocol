@@ -38,9 +38,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { createT, LOCALES, type Locale } from '../../i18n.js';
 import { displayPrefsFor } from '../display-prefs.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { freeModelOf } from './openrouter-region.js';
-import type { AiCapability } from './types.js';
+import type { AiCapability } from '../ai-record/types.js';
 
 export type CapabilityReason =
   | 'NO_MODEL' | 'NO_PROVIDER_SUPPORTS' | 'NO_KEY' | 'KEY_HELD' | 'POLICY_EMPTY' | 'BUDGET_EXHAUSTED' | 'RETIRED_MODEL'

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description `aimeat connect anchor`: give this computer's connector an anchor, the holder of its
- *   connection that is not a working agent (services/agent/anchor.ts on the node).
+ *   connection that is not a working agent (services/agent-record/anchor.ts on the node).
  *
  *   WHAT IT DOES. Generates an Ed25519 key here, asks the node to make the anchor with the public
  *   half (POST /v1/agents/v2/anchor, the owner in person), and writes the private half and the

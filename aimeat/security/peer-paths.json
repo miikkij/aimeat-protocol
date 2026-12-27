@@ -53,7 +53,7 @@
       "count": 2,
       "why": "removePeer, behind the operator role on REST and operator:admin on MCP: sets de-peering status with its grace end, once on the grace path and once at the start of an emergency removal, so one that stops part way stays refused (2026-12-23). Status and the grace end only."
     },
-    "src/services/federation/support-switch.ts": {
+    "src/services/federation-admin/support-switch.ts": {
       "count": 2,
       "why": "Which peer answers support here, chosen by the operator (requireOperator on REST, operator:admin on MCP). Both writes store supportUpstream and no other field, on a peer that is held already: off on the peers that had it, and the choice itself on the named one. Never the url or the key (2026-12-24; the first moved from routes/federation-peer/peers.ts)."
     },
@@ -77,7 +77,7 @@
       "count": 1,
       "why": "claimPackageHere, behind requireOperatorPrincipal with operator:admin on POST /v1/package-claims and resolveOperatorAgentName on MCP: after the repository accepted this node's signed claim, the repository's existing peer record is saved with shareCatalogue true, so pulls reach it. Only that flag changes; the url and key are the ones linkPackagePeer pinned after the repository's own card answered with them (2026-10-02)."
     },
-    "src/services/peer/decide-request.ts": {
+    "src/services/federation/decide-request.ts": {
       "count": 2,
       "why": "decidePeeringRequest, the operator's decision on a peering request (requireOperator on REST, the operator check of aimeat_admin_federation_request_decide on MCP). One write updates only the url, while the stored row still holds the key of the request; the other is a new peer with the key and url the request was signed with. A peer held under another key is replaced only when the operator named the held key (replace_key), through registry.ts replaceStoredPeer (security review portion 47, 2026-12-23)."
     },
@@ -111,11 +111,11 @@
       "count": 2,
       "why": "again answers a second allow of a computer already joined only when the held key equals the key that signed the request and the record is the same account's; removal compares the peer's url with the one made for that record, so another peer of the same id is never removed. No request is sent to either (2026-12-24)."
     },
-    "src/services/home-link/store.ts": {
+    "src/services/home-link-record/store.ts": {
       "count": 1,
       "why": "homeComputerOfPeer reads the id out of a home address (hc-<16 hex>.home.invalid) and takes it only with a recorded origin home-computer; the account comes from that record, never from the address (2026-12-24)."
     },
-    "src/services/federation/member-act/forward.ts": {
+    "src/services/federation-acts/forward.ts": {
       "count": 2,
       "why": "forwardToolCall reads the url and the pinned Ed25519 key of the peer the caller named, only when that peer is active: it sends the person's call through peerFetch to that url, signed by this node, and verifies the receipt of the answer against the pinned key before anything of the answer is used (BAD_RECEIPT otherwise). The url carries nothing this node trusts (federation phase 3, 2026-12-13)."
     },
@@ -227,7 +227,7 @@
       "count": 1,
       "why": "Redirects a ported agent to an active peer whose url origin matches the pointer the agent's owner wrote; the peer only supplies its own address."
     },
-    "src/services/attachment-duplication.ts": {
+    "src/services/message-attachments/duplication.ts": {
       "count": 2,
       "why": "A storage-grant request goes only to a peer that takes messages (peerTakesMessages: active or degraded, messaging on), through safeFetch."
     },
@@ -251,7 +251,7 @@
       "count": 6,
       "why": "Assembling the book reads node cards from active, non-private peers through safeFetch, and the peer's url stands in for a card's own when that is no web address; verifying a book uses the issuer peer's pinned key alone, and only of a peer whose link the operator has not stopped or parked (primary-doc.ts, 2026-12-23); the same key names the version-jump incident. readPeerOperators (2026-11-15, E2E audit M181, approved by the developer) reads the node card of an active peer whose broadcast already passed gatePeer('allowBroadcast') and the signature, through safeFetch with validateOutboundUrl, to learn whether the sender is that node's operator."
     },
-    "src/services/federation/peer-gate.ts": {
+    "src/services/federation-record/peer-gate.ts": {
       "count": 2,
       "why": "gatePeer refuses a peer with no key; peerTakesMessages reads no url or key beyond that. 2026-12-23 (security review portion 47): directLinkRefusal, for a relayed envelope and a member's download request, compares the pinned key of a peer gatePeer let through with the key the sender's hub-signed credential names, and refuses another key (KEY_MISMATCH); moved here from network/relay-receive.ts. Nothing is sent to the peer."
     },
@@ -283,7 +283,7 @@
       "count": 1,
       "why": "A federation broadcast goes to active, non-private peers; a packages-only or contact peer is private (peerMode), so it receives none."
     },
-    "src/services/message/delivery.ts": {
+    "src/services/message-delivery/delivery.ts": {
       "count": 3,
       "why": "Messages and read receipts go only to a peer that takes messages (peerTakesMessages: active or degraded, messaging on); the plain fetch is the federation carve-out of security/outbound-fetch-exemptions.json (2026-10-01)."
     },
@@ -307,7 +307,7 @@
       "count": 4,
       "why": "The once-only start step (claimOnceOnlyStep under system@<nodeId>) binds a grant written before grants held a key to the key of the peer its node id names only on positive evidence: the peer's status is active, its key is a usable Ed25519 key, and its recorded origin is the operator's own link, the grant's own group, the grant's author or one of the author's seller nodes, or older than the grant; a pending registration counts only when this grant wrote it and it has not expired. Anything else stays bound to no key, is not served, and is named on the Security page (secaudit2026nov26)."
     },
-    "src/services/packages/sale/package-sale-auth.ts": {
+    "src/services/package-grants/package-sale-auth.ts": {
       "count": 2,
       "why": "A seller node's signed sale request verified with its pinned key; the seller must also be named by the package's author (isSellerFor)."
     },
@@ -327,11 +327,11 @@
       "count": 1,
       "why": "A relay claim verified with the pinned key of the peer that signed it."
     },
-    "src/services/federation/member-act/act.ts": {
+    "src/services/federation-acts/act.ts": {
       "count": 2,
-      "why": "Reads the url and the pinned key of the active peer whose signature on the forwarded call verified (checkNodeRequest), to ask that peer for the person's log at the address of its own peer record and to check that the log names that key as the person's home key (services/identity/person-vouch.ts); nothing from the request picks the address (federation phase 4, 4.1, 2026-12-14)."
+      "why": "Reads the url and the pinned key of the active peer whose signature on the forwarded call verified (checkNodeRequest), to ask that peer for the person's log at the address of its own peer record and to check that the log names that key as the person's home key (services/identity-record/person-vouch.ts); nothing from the request picks the address (federation phase 4, 4.1, 2026-12-14)."
     },
-    "src/services/identity/person-vouch.ts": {
+    "src/services/identity-record/person-vouch.ts": {
       "count": 3,
       "why": "vouchedPerson takes the peer whose attestation or forwarded call already verified against its pinned key: it fetches the person's log only from that peer record's url (peerFetch), and accepts the log only when it names the peer's node id and pinned key as the person's home (federation phase 4, 4.1, 2026-12-14)."
     },
@@ -343,7 +343,7 @@
       "count": 2,
       "why": "The new home of a move reads the old home's peer record: it asks only an active peer, at that record's url, and takes the confirmed move only from the peer it asked, whose signature verified against its pinned key, and only when the log names this node and its own key as the person's home (federation phase 4, 4.2, 2026-12-14)."
     },
-    "src/services/identity/move-wire.ts": {
+    "src/services/identity-record/move-wire.ts": {
       "count": 3,
       "why": "personMoveRefusal takes a move message only from an active peer, verified against the Ed25519 key (and the ML-DSA key once pinned) this node holds for it, over the kind, the request id and the body hash; sendMove posts only to the url of the peer record the caller passed (federation phase 4, 4.2, 2026-12-14)."
     }

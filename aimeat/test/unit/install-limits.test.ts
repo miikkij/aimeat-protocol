@@ -2,7 +2,7 @@
  * @file test/unit/install-limits.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The two limits on what people install (services/install/quotas.ts), on real SQLite
+ * @description The two limits on what people install (services/quota/install-quotas.ts), on real SQLite
  *   storage, at the numbers a node runs with by default: what the node ships counts nowhere, the
  *   node-wide limit grows with the accounts, a number the operator set is the limit as it is, 0 refuses
  *   every new install, and an account past its limit from before is refused only a new one.
@@ -18,7 +18,7 @@ import { applyConfigOverrides, loadConfig, type AimeatConfig } from '../../src/c
 import { ConfigProvenance } from '../../src/services/config/provenance.js';
 import type { CortexExtensionRecord, ExtensionRecord, OwnerRecord, Storage } from '../../src/storage/interface.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
-import { cortexInstallRefusal, extensionInstallRefusal } from '../../src/services/install/quotas.js';
+import { cortexInstallRefusal, extensionInstallRefusal } from '../../src/services/quota/install-quotas.js';
 
 type TestStorage = Storage & { close(): void | Promise<void> };
 let storage: TestStorage;

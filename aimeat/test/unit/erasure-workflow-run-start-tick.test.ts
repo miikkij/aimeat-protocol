@@ -17,7 +17,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 }));
 
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { listStoredRuns } from '../../src/services/workflow/run-store.js';
+import { listStoredRuns } from '../../src/services/workflow-authority/run-store.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

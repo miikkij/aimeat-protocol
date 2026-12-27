@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-15 — Moved from ./store.ts by pure extraction, to keep that file under the
  *     800-line limit (F-13af3a5d43).
  */
-import type { Descriptor } from '../contract.js';
+import type { Descriptor } from '../../datapackage-record/contract.js';
 
 /** Who produced this version. Every road knows it; none of them may make it up. */
 export interface ProducedBy {

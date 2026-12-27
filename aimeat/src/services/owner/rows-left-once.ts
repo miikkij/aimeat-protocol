@@ -39,13 +39,13 @@ import { validateOwnerName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { parseRecordedTime } from '../../utils/recorded-time.js';
 import { loggedErasures } from '../compliance/logged-erasures.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { HELD_NAMES_INCIDENT_TYPE } from '../account-name/held-account-names.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident, securityIncidentsOfType, type IncidentEntry, type SecurityIncidentValue } from '../security-incident.js';
 import { eraseOwner } from './erasure.js';
 import { ERASURE_PENDING_PREFIX, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
-import { isErasureReservation } from './erasure-reservation.js';
+import { isErasureReservation } from '../account/erasure-reservation.js';
 import { NAMES_LEFT_INCIDENT_TYPE } from './names-left-once.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
@@ -143,7 +143,7 @@ function entryOf(nodeId: string, name: string, places: Found, registered: string
   const { rows, parts } = wordsOf(places);
   const account = `${name}@${nodeId}`;
   return {
-    // `<group>/<account>`, the form an erasure of that account replaces (services/incident/person-names.ts).
+    // `<group>/<account>`, the form an erasure of that account replaces (services/incident-record/person-names.ts).
     id: `rows/${name}`, kind: registered ? 'rows_older_than_account' : 'rows_without_account', where: account, action: 'delete', status: 'open',
     what: registered
       ? `${rows} record(s) are stored as ${account}'s and are older than the account, which was registered on ${registered}: ${parts}`

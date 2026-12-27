@@ -20,7 +20,7 @@ import {
   approveCustomer, decideHit, listCustomers, openCustomer, readCustomer, recordIdentity, rescreenAll, reviewCustomer, screenCustomer, updateCustomer,
 } from '../../src/services/kyc/cards.js';
 import { keys } from '../../src/services/kyc/store.js';
-import { systemGhiiFor } from '../../src/services/compliance/register.js';
+import { systemGhiiFor } from '../../src/services/compliance-record/register.js';
 import { kycFixture, NODE, storeList, type KycFixture } from '../helpers/kyc-fixture.js';
 
 let f: KycFixture;

@@ -89,7 +89,7 @@ export function requestIdMiddleware() {
         const a = req.auth;
         return a ? { sessionId: a.sessionId, app_grant: a.app_grant, pat: a.pat, mcp_grant: a.mcp_grant } : undefined;
       },
-      // Read when a statement about content is made (services/ai/provenance-rights.ts).
+      // Read when a statement about content is made (services/ai-provenance/provenance-rights.ts).
       get appGrant() {
         const a = req.auth;
         return a?.roles?.includes('app') ? { owner: a.owner, scopes: a.scopes ?? [], ...(a.app ? { app: a.app } : {}) } : undefined;

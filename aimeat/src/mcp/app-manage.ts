@@ -116,10 +116,10 @@ import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/op
 import { ownerAppSeo } from '../services/app/seo.js';
 import { ownerAppMarks } from '../services/app/marks.js';
 import { ownerAppLegal } from '../services/app/legal.js';
-import { ownerAppAudit } from '../services/app/audit.js';
+import { ownerAppAudit } from '../services/app/audit-read.js';
 import { ownerAppSettings, SETTINGS_FIELDS, SETTINGS_OFFERING_FIELDS } from '../services/app/settings.js';
 import { listAppVersionsView } from '../services/app/versions.js';
-import { callerAppReader, mayPassAppCode } from '../services/app/read-gate.js';
+import { callerAppReader, mayPassAppCode } from '../services/app-access/read-gate.js';
 import { appLineageView } from '../services/app/lineage.js';
 import { captureAppScreenshot } from '../services/headless/screenshot-capture.js';
 import { storeAppScreenshot, clearAppScreenshot } from '../services/app/screenshot-store.js';
@@ -129,17 +129,17 @@ import { mintDraftPreview } from '../services/app/draft-preview.js';
 import { AppVisitorsError, clampDays, readAppVisitors, setAppMeasurement } from '../services/app/visitors.js';
 import { readAppStatistics } from '../services/app/statistics.js';
 import { postHoldersOf } from '../services/connections/access.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner } from '../services/owner-scope/scope-read.js';
 import { ownAppErrors } from '../services/app/error-reports.js';
 import { ownerAppErrorsOverview } from '../services/app/error-overview.js';
 import { buildUiCatalogueView } from '../services/app-ui/catalogue-index.js';
-import { AppUiService } from '../services/app-ui/service.js';
+import { AppUiService } from '../services/app-ui-service/ui-service.js';
 import { AppUiError } from '../services/app-ui/validate.js';
 import { appCostView } from '../services/app/cost.js';
 import { getAppConfig, setAppConfig } from '../services/app/config.js';
 import { deployAppAgent, appAgentInstances, appAgentStatus } from '../services/app/agent-deploy.js';
 import { listActiveAppGrants } from '../services/app/grant-list.js';
-import { exportAppsBackupToStorage } from '../services/apps-backup-export.js';
+import { exportAppsBackupToStorage } from '../services/apps-backup/export.js';
 import {
     listSubdomainSites, createSubdomainSite, updateSubdomainSite, deleteSubdomainSite,
 } from '../services/subdomain/sites.js';

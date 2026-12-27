@@ -147,7 +147,7 @@ file that is not public and `ctx.datapackage.open` and `rows` of a private packa
 and `ctx.datapackage.publish` and `fail` ask `storage:write` and `memory:write`
 (`aimeat/src/services/extension/internal/caller-scope-ask.ts`). On its first start with this rule the node gives
 those words once to what used such an extension before it
-(`aimeat/src/services/extension/caller-scope-keep.ts`):
+(`aimeat/src/services/scope-keep/caller-scope-keep.ts`):
 
 - a published app whose code, or a cortex library it loads, calls the extension by its name, or that
   the usage records show calling it;

@@ -24,7 +24,7 @@ import type { CallerContext } from '../../src/services/caller-context.js';
 import { runHelpSweep } from '../../src/services/help/sweep.js';
 import { closeQuestion } from '../../src/services/help/close.js';
 import { respondToQuestion } from '../../src/services/help/respond.js';
-import { holdAsDraft, recordAnswer } from '../../src/services/help/thread-reply.js';
+import { holdAsDraft, recordAnswer } from '../../src/services/help-record/thread-reply.js';
 
 requirePostgresWhenAsked('help-route-answer-kept');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

@@ -12,7 +12,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 import { settleChildren } from '../../src/services/workflow/internal/engine-child.js';
-import { saveRun } from '../../src/services/workflow/run-store.js';
+import { saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { workflowUnit } from '../helpers/workflow-engine-unit.js';
 
 const told: Array<{ who: string; type: string; body: string }> = [];

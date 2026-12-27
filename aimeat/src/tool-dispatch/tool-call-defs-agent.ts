@@ -797,7 +797,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
     },
     {
         // Send a federated DM AS THE OWNER (consented delegation) through POST /v1/messages/as-owner, the
-        // route the node MCP tool's service answers too (services/message/send-as-owner.ts). Until
+        // route the node MCP tool's service answers too (services/conversation/send-as-owner.ts). Until
         // 2026-10-17 this posted to POST /v1/messages and so sent as the agent, not the owner.
         name: 'aimeat_dm_send_as_owner',
         description: 'Send a federated direct message in the owner\'s name (Reply-with-AI). The message says which agent sent it.',
@@ -849,7 +849,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
     },
     {
         // Owner AI budget and model choices. Every call goes to POST /v1/ai/config, the node MCP tool's
-        // propose-then-confirm function (services/ai/operator-ai-config.ts): with no field it answers
+        // propose-then-confirm function (services/operator-ai/operator-ai-config.ts): with no field it answers
         // the current settings, with fields and no confirm_token it answers the proposal and changes
         // nothing, and with the token it applies. The route asks an agent memory:write-reserved, as the
         // tool does. Until 2026-12-15 a budget alone applied at once through POST /v1/ai/settings and

@@ -27,7 +27,7 @@ export interface OwnerRepository {
   createOwner(owner: OwnerRecord): Promise<OwnerRecord>;
   getOwner(name: string): Promise<OwnerRecord | null>;
   listOwners(): Promise<OwnerRecord[]>;
-  /** How many accounts the node holds, without the rows: a limit that grows with them (services/install/quotas.ts). */
+  /** How many accounts the node holds, without the rows: a limit that grows with them (services/quota/install-quotas.ts). */
   countOwners(): Promise<number>;
   /**
    * The names of the accounts an operator disabled (disabledAt set), at most `opts.limit`, oldest

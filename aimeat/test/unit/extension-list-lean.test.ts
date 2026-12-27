@@ -28,7 +28,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { registerExtensionCrudRoutes } from '../../src/routes/extensions/crud.js';
-import { extensionInstallRefusal } from '../../src/services/install/quotas.js';
+import { extensionInstallRefusal } from '../../src/services/quota/install-quotas.js';
 import { registerExtensionsTools } from '../../src/mcp/extensions.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
 

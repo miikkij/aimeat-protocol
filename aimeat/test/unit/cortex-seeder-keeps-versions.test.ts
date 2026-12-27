@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, CortexExtensionRecord } from '../../src/storage/interface.js';
 import { seedBundledCortexes } from '../../src/services/cortex/seeder.js';
-import { resolveCortexLib } from '../../src/services/component/versions.js';
+import { resolveCortexLib } from '../../src/services/component-address/versions.js';
 
 const NODE_ID = 'seeder-versions-node';
 const SYSTEM = `system@${NODE_ID}`;

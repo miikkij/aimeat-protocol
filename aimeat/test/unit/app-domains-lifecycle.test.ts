@@ -17,7 +17,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { Storage } from '../../src/storage/interface.js';
-import type { DnsSeen, AppDomainRecord } from '../../src/services/app-domains/internal/contract.js';
+import type { DnsSeen, AppDomainRecord } from '../../src/services/app-domains-record/contract.js';
 
 /** What the next DNS checks see, by name, and how long each takes. */
 const seen = vi.hoisted(() => ({ answers: new Map<string, Record<string, unknown>>(), delayMs: 0, running: 0, most: 0 }));
@@ -35,7 +35,7 @@ vi.mock('../../src/services/app-domains/internal/dns.js', async (original) => ({
 const { sweepAppDomains } = await import('../../src/services/app-domains/sweep.js');
 const { taskWork } = await import('../../src/services/app-domains/cert-task.js');
 const { removeDomainsOfApp } = await import('../../src/services/app-domains/remove-all.js');
-const { refreshAppDomains, servedDomain, isUnservedDomain, primaryDomainOf } = await import('../../src/services/app-domains/registry.js');
+const { refreshAppDomains, servedDomain, isUnservedDomain, primaryDomainOf } = await import('../../src/services/app-domains-record/registry.js');
 const { addDomain } = await import('../../src/services/app-domains/service.js');
 const { suspendDomain } = await import('../../src/services/app-domains/operator.js');
 

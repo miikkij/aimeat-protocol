@@ -22,7 +22,7 @@
  * @version-history
  *   v1.7.1 — 2026-12-24 — An answer its question does not know counts as open, as the server counts it
  *     (isAnswered; security review portion 52, F-95aec2a29d).
- *   v1.7.0 — 2026-12-23 — The total is the node's (report.open_items, services/compliance/internal/open-items.ts),
+ *   v1.7.0 — 2026-12-23 — The total is the node's (report.open_items, services/compliance-report/internal/open-items.ts),
  *     so the page, the notification and the e-mailed report print one number; openItems is gone. ownGaps
  *     leaves out the apps of other accounts, which wait for their makers.
  *   v1.6.0 — 2026-12-16 — openItems: the page's total counts one app once. An app with personal data and
@@ -136,7 +136,7 @@ export function ownGaps(gaps, waiting) {
 /**
  * How an answer is keyed into `implies` and `askedWhen`: booleans as the strings the set uses. Null for
  * no answer and for a value the question does not know, which is no answer either: the page's copy of
- * answerFor in services/compliance/register.ts (F-95aec2a29d).
+ * answerFor in services/compliance-record/register.ts (F-95aec2a29d).
  */
 function answerKey(q, v) {
   if (q && q.type === 'boolean') return v === true || v === 'true' ? 'true' : v === false || v === 'false' ? 'false' : null;

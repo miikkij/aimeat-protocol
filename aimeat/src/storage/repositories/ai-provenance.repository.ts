@@ -155,7 +155,7 @@ export interface AiProvenanceRepository {
    * `unreviewedPublicOnly` is the population the sweep and the report's detail list decide about —
    * a record whose content is publicly readable and where nobody reviewed the substance. Whether
    * each one owes a label is decided by the caller for the content as it is now, not read from the
-   * block stored at mint (services/ai/transparency-report.ts).
+   * block stored at mint (services/transparency/transparency-report.ts).
    */
   listAiProvenance(query?: AiProvenanceListQuery): Promise<{ items: AiProvenanceRecordRow[]; total: number }>;
 
@@ -165,7 +165,7 @@ export interface AiProvenanceRepository {
    * one of these records (`ids`) or a record with this content hash (`contentHash`). A share link
    * serves such a record to anyone without changing its stored visibility, so the SQL rule above
    * cannot see it; whether the share actually opens a candidate is decided in
-   * services/share/provenance.ts, by the same collectors the share routes serve with. Applies no
+   * services/workspace/shared-provenance.ts, by the same collectors the share routes serve with. Applies no
    * authorization: a candidate is not an answer. At most `limit` rows (default 200, at most 1000).
    * The candidates of a hash come in the order of findAiProvenanceByHash, at most
    * HASH_LINKS_PER_ACCOUNT of each account; those of ids in the order of the ids and the keys.

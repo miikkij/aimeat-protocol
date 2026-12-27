@@ -36,8 +36,8 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { publicUrl } from '../contract.js';
-import type { ResourceInput } from '../contract.js';
+import { publicUrl } from '../../datapackage-record/contract.js';
+import type { ResourceInput } from '../../datapackage-record/contract.js';
 
 /** The column a reader looks for first. Numbered siblings carry the later pages of one thing. */
 export const SOURCE_IMAGE_COLUMN = 'source_image';

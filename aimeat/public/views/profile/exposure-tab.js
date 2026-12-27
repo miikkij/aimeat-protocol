@@ -116,12 +116,12 @@ const enc = encodeURIComponent;
 /** A storage key as a path: each segment encoded, the slashes kept. */
 const keyPath = (key) => String(key).split('/').map(enc).join('/');
 
-/** The report's levels (services/exposure/exposure-types.ts LEVELS): the four widest first, then `named`. */
+/** The report's levels (services/classification/exposure-types.ts LEVELS): the four widest first, then `named`. */
 const LEVELS = ['public', 'link', 'signed-in', 'organism', 'named'];
 /** The widest-first order a classification's cap reads; `named` stands outside it (WP4's ruling). */
 const CAP_LEVELS = LEVELS.filter((lv) => lv !== 'named');
 
-/** The kinds the report lists, as the person knows them (services/exposure/exposure-types.ts KINDS). */
+/** The kinds the report lists, as the person knows them (services/classification/exposure-types.ts KINDS). */
 const KINDS = ['memory', 'file', 'app', 'workspace_share', 'organism', 'board', 'knowledge', 'package',
   'datapackage', 'skill', 'portfolio', 'company', 'exchange', 'agent', 'named_share', 'outside_party'];
 

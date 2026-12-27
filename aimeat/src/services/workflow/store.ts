@@ -126,17 +126,17 @@ import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { buildGAII, parseGEAI } from '../../utils/gaii.js';
 import { isReservedServerKey, RESERVED_OWNER_KEY_PREFIXES, SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES } from '../../utils/reserved-keys.js';
-import { template } from './engine-util.js';
-import { findExtension } from '../component/address.js';
+import { template } from '../workflow-authority/engine-util.js';
+import { findExtension } from '../component-address/address.js';
 import { triggerErrors, eventVarNames } from './internal/workflow-event.js';
-import { missingStepScopes, stepScopeRefusal, saverFromCaller, WORKFLOW_AUTHORITY_VERSION, type WorkflowCaller } from './step-authority.js';
+import { missingStepScopes, stepScopeRefusal, saverFromCaller, WORKFLOW_AUTHORITY_VERSION, type WorkflowCaller } from '../workflow-authority/step-authority.js';
 import { servedRun, withheldFor } from './internal/run-served.js';
 import type { ContentReader } from '../classification/reader.js';
-import { scheduleCountRefusal, scheduleIntervalRefusal } from '../schedule/load-limits.js';
-import { cronProblem } from '../schedule/cron-check.js';
+import { scheduleCountRefusal, scheduleIntervalRefusal } from '../schedule-record/load-limits.js';
+import { cronProblem } from '../schedule-record/cron-check.js';
 import { deleteRunSummary } from './run-retention.js';
-import { readRun, listStoredRuns, deleteRunsOf } from './run-store.js';
-import { DEF_VERSIONS_KEEP } from './def-versions.js';
+import { readRun, listStoredRuns, deleteRunsOf } from '../workflow-authority/run-store.js';
+import { DEF_VERSIONS_KEEP } from '../workflow-record/def-versions.js';
 import { logger } from '../../utils/logger.js';
 import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } from './team-rules.js';
 import { teamGroupErrors, teamOwnerError } from './internal/team-groups.js';
@@ -157,7 +157,7 @@ import {
 // ── memory keys ────────────────────────────────────────────────────────────────
 export const defKey = (id: string): string => `workflows.def.${id}`;
 // A run's memory key, which a run not yet moved to the run table still has (run-store.ts).
-export { runKeyPrefix, runKey } from './run-store.js';
+export { runKeyPrefix, runKey } from '../workflow-authority/run-store.js';
 export const DEF_LIST_PREFIX = 'workflows.def.';
 
 /** Vars the engine always provides to key templates (no declaration needed). See resolveVars. */
@@ -166,7 +166,7 @@ export const BUILTIN_VARS = ['run', 'date'] as const;
 // ── pure validation helpers (exported for unit tests) ──────────────────────────
 
 // collectSignalKeys and collectVarRefs live in signal-keys.ts (moved unchanged, landing L5) and are re-exported here.
-import { collectSignalKeys, collectVarRefs } from './internal/signal-keys.js';
+import { collectSignalKeys, collectVarRefs } from '../workflow-authority/signal-keys.js';
 import { functionStepErrors, pinFunctionStepsAtSave } from './internal/function-step-validation.js';
 import { workflowSignalsRefusal } from '../../utils/signal-limits.js';
 export { collectSignalKeys, collectVarRefs };
@@ -444,7 +444,7 @@ export async function validateWorkflow(
         // Refused at SAVE so the author is told while they are writing it rather than at 06:00 in a
         // run log. It is checked again at run time (services/extension/system-run.ts): `installedBy`
         // is decided at install, and a delete-and-reinstall by a different owner outlives this gate.
-        // The owner's own first (services/component/address.ts), as the run reads it.
+        // The owner's own first (services/component-address/address.ts), as the run reads it.
         const ext = await findExtension(storage, a.extension, ownerName, 'manage');
         if (!ext || ext.installedBy !== ownerName) {
           // Same wording either way: which extensions exist is not a stranger's business.

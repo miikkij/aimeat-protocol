@@ -30,12 +30,12 @@ import { serialByKey } from '../../../utils/serial-by-key.js';
 import { emitChange } from '../../event-bus.js';
 import { syncFolders } from '../../folder-share/lists.js';
 import { LIVENESS_RECOVERABLE, notePeerRecovered, type PeerInfo } from '../../federation.js';
-import { isHomePeer } from '../../federation/tiers.js';
+import { isHomePeer } from '../../federation-record/tiers.js';
 import { checkNodeRequest, type NodeRequestCheck } from '../../signed-node-request.js';
 import { HomeConnection } from './connection.js';
-import { CLOSE, HOME_SOCKET_PURPOSE, PING_MS, SOCKET_REFUSAL } from '../contract.js';
+import { CLOSE, HOME_SOCKET_PURPOSE, PING_MS, SOCKET_REFUSAL } from '../../home-link-record/contract.js';
 import { encodeFrame } from './frames.js';
-import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, type HomeComputer } from '../store.js';
+import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, type HomeComputer } from '../../home-link-record/store.js';
 
 export interface HubDeps { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }
 type Refusal = Extract<NodeRequestCheck, { ok: false }>;

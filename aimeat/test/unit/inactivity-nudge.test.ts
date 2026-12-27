@@ -33,7 +33,7 @@ vi.mock('../../src/services/node/context.js', async (importOriginal) => ({
 
 const {
     runInactivityNudgeJob, lastSeenAt, mayEmailOwner, INACTIVITY_DAYS, NUDGE_COOLDOWN_DAYS,
-} = await import('../../src/services/inactivity-nudge.js');
+} = await import('../../src/services/onboarding/inactivity-nudge.js');
 
 const DAY = 24 * 3600 * 1000;
 const NOW = Date.parse('2026-09-01T12:00:00Z');

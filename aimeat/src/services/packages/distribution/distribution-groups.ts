@@ -48,7 +48,7 @@ import type { PeerInfo } from '../../federation.js';
 import type { AimeatConfig } from '../../../config.js';
 import { accountsNow, type AccountsNow } from '../../account/late-write.js';
 import type { PackageEntitlement } from '../sale/package-entitlements.js';
-import { readGrants } from '../sale/package-grant-shards.js';
+import { readGrants } from '../../package-grants/package-grant-shards.js';
 import { linkPackagePeer } from '../peer/package-peer-register.js';
 import { applyGrant, pairsOfGroup } from './distribution-grants.js';
 import { knowsPackage } from '../compose/package-read.js';

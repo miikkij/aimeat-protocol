@@ -43,7 +43,7 @@ import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput,
 import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-store.js';
 import { exportFinding, watchExportFailures } from './internal/export.js';
 import { configureSteps, stepsForFinding, type SetAgentStopped } from './steps.js';
-import { configureEnforce } from './steps-enforce.js';
+import { configureEnforce } from '../usage-watch-record/steps-enforce.js';
 import { assessFinding } from './internal/model-assist.js';
 import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 
@@ -53,7 +53,7 @@ function isFullConfig(c: WatchConfig): c is AimeatConfig {
 }
 import { describeWindow, effectiveRules, judged, matches as matchesRule, RuleCounter, type Trigger } from './rules-engine.js';
 import type { WatchRenamer } from './person-names.js';
-import type { WatchEvent, WatchFinding, WatchRule } from './types.js';
+import type { WatchEvent, WatchFinding, WatchRule } from '../usage-watch-record/types.js';
 
 type WatchConfig = Pick<AimeatConfig, 'nodeId' | 'usageWatchMode' | 'usageWatchParts' | 'usageWatchRetentionDays' |
   'usageWatchKnownSources' | 'usageWatchRuleSettings' | 'usageWatchCustomRules' | 'ipPrecisionV4' | 'ipPrecisionV6'>;

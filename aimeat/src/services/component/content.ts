@@ -25,8 +25,8 @@ import type { Storage, PackageComponentType, ContentLabelTarget, MemoryRecord } 
 import { logger } from '../../utils/logger.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
-import { fetchSkillComponentContent, skillFileTargets } from '../packages/install/package-skill-component.js';
-import { fetchFunctionComponentContent } from '../packages/install/package-function-component.js';
+import { fetchSkillComponentContent, skillFileTargets } from './package-skill-component.js';
+import { fetchFunctionComponentContent } from './package-function-component.js';
 
 // ── Fetch component content ──────────────────────────────────────────
 

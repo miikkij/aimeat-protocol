@@ -27,7 +27,7 @@
  *  - 2026-11-21: check:overrides, a dependency override's value stays inside one major (docs/pitfalls.md §59, now deleted).
  *  - 2026-11-21: check:no-nul, no raw NUL byte in tracked source text under src/, test/, scripts/ and public/ (docs/pitfalls.md §69, now deleted).
  *  - 2026-11-21: check:css-facts (an undefined custom property without a fallback, an .ak- root in two kit sheets, a phone view pinned to the page; docs/pitfalls.md §4, §36, §125) and check:env-names (the AIMEAT_* names the node's start-time warning knows, §23).
- *  - 2026-11-20: check:app-ref, an app's name and its `.html` file are related only in src/services/app/app-ref.ts.
+ *  - 2026-11-20: check:app-ref, an app's name and its `.html` file are related only in src/services/app-record/app-ref.ts.
  *  - 2026-11-20: check:feature-reach, every MCP tool, served library and seeded package is named in docs/AIMEAT-Feature-List.md, the capability list an AI reads (feature-documentation.md row 5).
  *  - 2026-11-20: check:partial-defaults, no zod .partial() in src/ or public/: a partial-update schema is patchOf() (src/utils/zod-patch.ts), because .partial() keeps the defaults and a PATCH reset the fields it left out (docs/pitfalls.md §127, now deleted).
  *  - 2026-11-19: `githubOnly: true` on check:field-reach, the CodeQL pass (793 s of the slow eight's 1527 s). `pnpm ready` runs every other check here before it pushes (check:fast --before-push, about three minutes); the CodeQL pass stays on GitHub.
@@ -216,7 +216,7 @@ export const FAST_CHECKS = [
     { script: 'check:identity-shortening', label: 'An identity is cut to an account name only by localAccountName or localAccountOf' },
     // 2026-11-20: about forty places added or removed `.html` on an app name each in its own way, and
     // the endpoints that did neither refused `lifecycle-central` for `lifecycle-central.html`.
-    { script: 'check:app-ref', label: 'An app name and its .html file are related only in services/app/app-ref.ts' },
+    { script: 'check:app-ref', label: 'An app name and its .html file are related only in services/app-record/app-ref.ts' },
     // Secaudit2026oct31w2, after round 10: a data package read decided on the latest.json pointer an
     // app can rewrite, twice; its audience comes from the service's record.
     { script: 'check:datapackage-pointer-reads', label: 'A data package\'s audience is read from the service\'s record, never from latest.json, beyond the listed reads' },

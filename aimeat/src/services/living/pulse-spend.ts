@@ -14,13 +14,13 @@
  *
  *   WHO SPENDS. A config an agent or an ecosystem app holds in its own namespace: that holder. A config
  *   in the owner's own namespace: its latest writer of this owner from the memory write tally (an app
- *   grant is recorded as `eco:<app>#<owner>@<node>`, data-map/tally-writer.ts). The owner's own latest
+ *   grant is recorded as `eco:<app>#<owner>@<node>`, value/tally-writer.ts). The owner's own latest
  *   save, a config with no tally row, and a writer holding ai:use spend as before.
  *
  *   THE ONE PRESS (services/permission/approval-standard.ts). The pulse does not call the model for the config
  *   (the ledger says `derive-waiting`, the config's status carries `ai_spend_request`), and a request
  *   of kind `living-ai-spend` asks the owner in plain words; an agent of the owner holding ai:use may
- *   answer. Allow (publish-requests/internal/apply-living-ai-spend.ts): that writer may spend for this config,
+ *   answer. Allow (publish-decisions/internal/apply-living-ai-spend.ts): that writer may spend for this config,
  *   and the next pulse runs as before. Don't allow, or no answer before the request expires: the
  *   pulse keeps not calling the model for that writer's config, and does not ask again. The owner's own
  *   save of the config, or ai:use given to the writer, lets it run.
@@ -67,7 +67,7 @@ import { appSlug, isGEAI, isSameOwner, localAccountName, parseGAII, parseGaiiLoo
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
 import { logger } from '../../utils/logger.js';
-import { settleWriteTally } from '../data-map/write-tally-buffer.js';
+import { settleWriteTally } from '../value/write-tally-buffer.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState, settleRequestsForRemovedAgent } from '../publish-requests/store.js';

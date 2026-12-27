@@ -36,7 +36,7 @@ import { askerKind, type AskerKind } from '../permission/approval-standard.js';
 import type { CallerContext } from '../caller-context.js';
 import { fileTarget } from '../classification/labels.js';
 import { systemReader } from '../classification/reader.js';
-import { localIdentityExists } from '../local-identity.js';
+import { localIdentityExists } from '../account-name/local-identity.js';
 import { scheduleActor } from '../schedule/actor.js';
 import { labelledAppOf, readDelegationApp } from './delegation-binding.js';
 import { publisherRefusal } from './delegation-caller.js';

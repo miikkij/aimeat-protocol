@@ -11,7 +11,7 @@
  *   read and the invoke by id hid only 'private', so they served it to anyone with the id. Writes now
  *   take only private, owner or public (services/capabilities/record.ts), and a capability with any
  *   other word is closed to everyone but its owner's side and the operator
- *   (services/capabilities/reach.ts; secaudit2026oct22, developer decision 2026-10-26).
+ *   (services/capabilities-record/reach.ts; secaudit2026oct22, developer decision 2026-10-26).
  *
  *   WHY THE OWNER AND NOT THE OPERATOR. Only the owner knows whom the word was meant for. The first
  *   version of this step asked the operator on the Security page to make each one private or keep the
@@ -36,7 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { isKnownCapabilityVisibility } from './reach.js';
+import { isKnownCapabilityVisibility } from '../capabilities-record/reach.js';
 import { notify } from '../notify.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */

@@ -14,7 +14,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { OrganismMembershipRecord, OrganismRecord } from '../../src/storage/types/organisms-federation.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 import { appendVersion, readVersions, versionAsOf, writeSettings } from '../../src/services/kyc/store.js';
 import { openCustomer, readCustomer } from '../../src/services/kyc/cards.js';
 import { acceptLink, createLink, describeLink } from '../../src/services/kyc/identify.js';

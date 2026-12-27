@@ -34,16 +34,16 @@ import { datasetLandingUrl, type DatasetFacts } from './catalogue-facts.js';
 import { visiblePackages, viewerOf, type PackageViewer } from './visible.js';
 import type { CallerContext } from '../caller-context.js';
 import { packageFreshness } from './freshness-read.js';
-import { freshnessBrief, type FreshnessBrief } from './freshness.js';
-import { saleTermsOf } from './sale-terms-record.js';
+import { freshnessBrief, type FreshnessBrief } from '../datapackage-record/freshness.js';
+import { saleTermsOf } from '../datapackage-record/sale-terms-record.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf } from '../parties/shares.js';
 import { parsePartyRef } from '../parties/contract.js';
 import { readParties } from '../parties/store.js';
 import { readStats30, type ReadStats30 } from '../parties/read-stats.js';
-import { DATAPRODUCT_KEY_PREFIX } from '../dataproduct/definition.js';
+import { DATAPRODUCT_KEY_PREFIX } from '../dataproduct-record/definition.js';
 import { listOfferings } from '../exchange/market.js';
 import { listAllEntitlements } from '../metered/entitlements.js';
-import { offeringDeliversData } from '../data-intermediation/contract.js';
+import { offeringDeliversData } from '../data-intermediation-rule/contract.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

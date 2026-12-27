@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as strip from '../../src/services/ai/llm-strip.js';
-import { extractHtml } from '../../src/services/visibility/behaviour-fixer.js';
+import { extractHtml } from '../../src/services/app/behaviour-fixer.js';
 import { parseWelcomeMat } from '../../src/services/welcome/mat-parse.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 

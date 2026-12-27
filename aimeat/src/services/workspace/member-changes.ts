@@ -273,7 +273,7 @@ export async function unfileDeletedDocument(
 /**
  * File a document restored from the bin back at the place its delete took it out of
  * (unfileDeletedDocument keeps it beside the index). Housekeeping, as the unfiling is: the restore has
- * already passed the bin's rules (services/memory/bin.ts restoreMemoryRecord), so no member change rule
+ * already passed the bin's rules (services/memory-bin/bin.ts restoreMemoryRecord), so no member change rule
  * is asked. With no former place, or when its section is gone, the document stays where a newly
  * written document of the space stands, in no section; one somebody filed again since is left there.
  * The former place is used once. Never throws: the restore it follows has already happened.

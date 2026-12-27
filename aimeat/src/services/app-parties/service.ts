@@ -23,7 +23,7 @@
  *   an hour to one address over the node (services/email/sign-in-mail-limit.ts). A request made while a
  *   link is open mails the same link again, so nobody ends a link a person has just received.
  *   Opening it activates a pending party, puts it on
- *   the app's roster with the registration's role (services/app/members.ts; no exchange grant, since a
+ *   the app's roster with the registration's role (services/app-members/members.ts; no exchange grant, since a
  *   party has no account to carry), and answers the session: a purpose token naming the app and the
  *   party's epoch. Only that first opening makes the roster row; a later sign-in link leaves the roster
  *   as the owner or a manager left it. A password-free passkey sign-in can join here later as a second way to answer
@@ -54,7 +54,7 @@
  *     missing one, and a deactivated owner's app takes no signup, link or verify (F-b11eeb15a8).
  *   v1.5.0 — 2026-12-01 — An app's own addresses (services/app-domains/): a party's sign-in is accepted
  *     from them, and the link mail opens the app's primary own address when it has one.
- *   v1.4.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
+ *   v1.4.1 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-15 — The parties are rows (storage AppParty): a signup inserts under the node's cap
  *     in one transaction, a link is found by its hash's index and a request reads its one row, never the
@@ -81,11 +81,11 @@ import { isValidEmail } from '../../utils/email-validator.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 import { nodeContext } from '../node/context.js';
 import { sendMail } from '../mail-gate.js';
-import { resolveAppUrls } from '../app/urls.js';
-import { primaryDomainOf, servedDomainsOf } from '../app-domains/registry.js';
+import { resolveAppUrls } from '../app-address/urls.js';
+import { primaryDomainOf, servedDomainsOf } from '../app-domains-record/registry.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { logger } from '../../utils/logger.js';
-import { getMember, putMember, removeMember } from '../app/members.js';
+import { getMember, putMember, removeMember } from '../app-members/members.js';
 import { newPartyUid } from '../parties/keys.js';
 import { partyRefOf, PARTY_TOKEN_PREFIX } from '../parties/contract.js';
 import { mintPartyToken, verifyPartyToken } from '../parties/token.js';
@@ -96,10 +96,10 @@ import {
 import { appIdOf, changeAppParty, findParty, partyLimit, readAppParties, readParty, registrationMode, signupOpen } from './store.js';
 import { deactivatedSince } from '../account/deactivated.js';
 import { accountsNow } from '../account/late-write.js';
-import { appClosedNow } from '../app/access.js';
+import { appClosedNow } from '../app-access/access.js';
 import { takeSignInLinkMail } from '../email/sign-in-mail-limit.js';
 import { pseudonymKey } from '../security/pseudonym-key.js';
-import { appDisplayName } from '../app/app-ref.js';
+import { appDisplayName } from '../app-record/app-ref.js';
 import { emailIdentity, maskEmailSigner } from '../docsign/email-party.js';
 
 export type AppPartyAnswer<T> = { ok: true; status?: number; data: T } | { ok: false; status: number; code: string; message: string };
@@ -123,7 +123,7 @@ const same = (a: string, b: string): boolean => a.length === b.length && timingS
 
 /**
  * The app's owner GHII, or the refusal for a malformed name or an app that does not exist. An app the
- * operator hid answers as one that does not exist, as its page does (services/app/access.ts): its people
+ * operator hid answers as one that does not exist, as its page does (services/app-access/access.ts): its people
  * and what they keep stay, and all of it works again when the app is shown again.
  */
 async function appOf(deps: Deps, ref: AppRef): Promise<{ ok: true; ownerGhii: string; appId: string } | Refusal> {

@@ -112,7 +112,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { AiCompletionError } from '../errors.js';
+import { AiCompletionError } from '../../ai-record/errors.js';
 import { chooseModel, freeModelAllowed, type LoadedPolicy, type PolicyCallContext } from '../policy-gate.js';
 import { parseModelRef } from '../policy.js';
 import {
@@ -123,10 +123,10 @@ import { AGENT_KEY_PREFIX, heldKeyRefusal, heldKeysOf, keyHostsOf, providerKeyRe
 import { healthKey, nodeSkipReason, seedHealth, skipReason, statusOf } from './health.js';
 import { nodeDefaultModels } from '../model-defaults.js';
 import { defaultsFor, type LoadedRouting, type RoutingRules } from '../routing.js';
-import { isFixedType, type AiCapability, type AiOp, type AiTarget } from '../types.js';
+import { isFixedType, type AiCapability, type AiOp, type AiTarget } from '../../ai-record/types.js';
 import { UNSET_MODEL } from './unset-model.js';
-import { catalogModel } from '../catalog/store.js';
-import { textPricePerMtok } from '../catalog/price.js';
+import { catalogModel } from '../../ai-catalog/store.js';
+import { textPricePerMtok } from '../../ai-catalog/price.js';
 import { estimatedCallPrice, inputPriceUsd, type CallEstimate } from './call-estimate.js';
 import { answersAsSameModel, equivalentModels } from '../catalog/equivalence.js';
 import { extensionRunner } from './extension-provider.js';

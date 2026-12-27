@@ -30,8 +30,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { Descriptor } from './contract.js';
-import { PACKAGE_NAME_RE } from './contract.js';
+import type { Descriptor } from '../datapackage-record/contract.js';
+import { PACKAGE_NAME_RE } from '../datapackage-record/contract.js';
 import { openPackage } from './store.js';
 import { logger } from '../../utils/logger.js';
 import { datasetLandingUrl, publicDatasetPages, publicDatasetFacts } from './catalogue-facts.js';

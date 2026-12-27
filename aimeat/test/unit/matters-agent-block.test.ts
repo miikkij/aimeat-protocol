@@ -5,7 +5,7 @@
  * @description A block on one agent and shared matters (services/matters/actions.ts startMatter and
  *   sendWork, notBlocked), on SQLite: when bob blocked alice's agent itself, the matter that agent starts
  *   and the draft it sends are refused 403 NOT_POSSIBLE, the rule messages use
- *   (contact/same-account.ts blockedSenderAccount), and nothing reaches bob; alice in person, whom bob did
+ *   (contact-record/same-account.ts blockedSenderAccount), and nothing reaches bob; alice in person, whom bob did
  *   not block, still starts one, and another of her agents is not held by it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/matters-agent-block.test.ts
  * @version-history

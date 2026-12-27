@@ -39,22 +39,22 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { NS_INSTALL_SETS } from './set-trust.js';
+import { NS_INSTALL_SETS } from '../install-set/set-trust.js';
 import type { AppliedRecord } from './set-apply.js';
 import { ownerSetRecords, readSetState, setIdOf, otherRecordsOf, type RemovalPlan, type SetInstallState } from './set-view.js';
-import { rowHash } from './set-examples.js';
+import { rowHash } from '../install-set/set-examples.js';
 import { removePackageInstance, type KeptRecord } from '../packages/install/package-remove.js';
 import { dependentsOf } from '../packages/install/package-dependencies.js';
 import { deleteOrganismRecords } from '../organism/lifecycle.js';
 import { retainedUntil } from '../kyc/store.js';
-import { teamDeleteGate } from '../team/action-gate.js';
+import { teamDeleteGate } from '../team-record/action-gate.js';
 import { wipeWorkspaceStores } from '../workspace/operations/delete-op.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { memberRoleOf } from '../workspace/share.js';
 import { emitChange } from '../event-bus.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
+import { dropWorkspaceRiskEntry } from '../content-risk/risk-keys.js';
 import { logger } from '../../utils/logger.js';
 
 export interface SetRemoveCaller {

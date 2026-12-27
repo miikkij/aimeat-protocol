@@ -14,10 +14,10 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { MemoryRecord, Storage } from '../../../storage/interface.js';
-import { memoryPartsOf } from '../../content/risk-holder.js';
-import { listKept, workspaceRiskKey } from '../../content/risk-store.js';
+import { memoryPartsOf } from '../../content-record/risk-holder.js';
+import { listKept, workspaceRiskKey } from '../../content-record/risk-store.js';
 import { heldRecords } from '../../content/risk-titles.js';
-import { systemOwnerOf } from '../../content/shared-profile-key.js';
+import { systemOwnerOf } from '../../place/shared-profile-key.js';
 import { spaceRowAt } from '../../place/record-key.js';
 
 /** The most pages one answer names; the count says how many there are. */

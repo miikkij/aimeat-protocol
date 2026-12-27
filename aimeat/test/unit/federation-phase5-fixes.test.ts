@@ -18,9 +18,9 @@ vi.mock('../../src/utils/peer-fetch.js', () => ({
     }),
 }));
 
-import { inboundMessageTooLarge, takeInboundMessage, INBOUND_MESSAGE_LIMITS } from '../../src/services/message/inbound-limits.js';
+import { inboundMessageTooLarge, takeInboundMessage, INBOUND_MESSAGE_LIMITS } from '../../src/services/message-record/inbound-limits.js';
 import { peerRegistry, livePeersOf } from '../../src/services/peer/registry.js';
-import { deliverDirectMessage } from '../../src/services/message/delivery.js';
+import { deliverDirectMessage } from '../../src/services/message-delivery/delivery.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 
 describe('M1: the limits a message from another node meets', () => {

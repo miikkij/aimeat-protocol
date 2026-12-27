@@ -21,7 +21,7 @@
  */
 import { logger } from '../../../../utils/logger.js';
 import { PRICE_CEILING } from './normalize.js';
-import type { CatalogModel, ModelPrice, PriceField } from '../types.js';
+import type { CatalogModel, ModelPrice, PriceField } from '../../../ai-catalog/types.js';
 
 /** Two refreshes agree when they are this far apart: under the daily cadence, over an operator's second press. */
 export const AGREE_AFTER_MS = 20 * 3_600_000;

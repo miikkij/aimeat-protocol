@@ -21,7 +21,7 @@
  *   v1.0.0 — 2026-09-24 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { memoryComponentWriteRefusal, memoryWordsFor } from '../../src/services/packages/install/package-memory-component.js';
+import { memoryComponentWriteRefusal, memoryWordsFor } from '../../src/services/component-memory/package-memory-component.js';
 
 const OWNER = 'alice@node-1';
 const MEMORY = [{ id: 'seed', type: 'memory' as const }];

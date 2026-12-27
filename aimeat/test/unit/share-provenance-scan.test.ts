@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the compliance counts read to find the records an open workspace share serves
- *   (services/share/provenance.ts sharePublicInScope), at the shape a busy node has.
+ *   (services/workspace/shared-provenance.ts sharePublicInScope), at the shape a busy node has.
  *
  *   WHAT GROWS. Published workspace records that carry a provenance record, and the workspaces they
  *   are in. On the node this was measured on (2026-11-26) the scan found 5 237 such records in 52
@@ -27,7 +27,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AiProvenance } from '../../src/models/ai-provenance-schemas.js';
-import { sharePublicInScope, shareOpenedProvenanceIds, findShareOpenedProvenanceByHash, SHARE_SCAN_LIMIT } from '../../src/services/share/provenance.js';
+import { sharePublicInScope, shareOpenedProvenanceIds, findShareOpenedProvenanceByHash, SHARE_SCAN_LIMIT } from '../../src/services/workspace/shared-provenance.js';
 import { createPublicCollectors } from '../../src/services/workspace/operations/public-collectors.js';
 import { readShareMetaOf } from '../../src/services/workspace/share.js';
 import { readerFor } from '../../src/services/classification/reader.js';

@@ -20,7 +20,7 @@
  *     at once: revokeToken tells them on the event bus and each files it in its revocation cache, which
  *     held a "not revoked" answer for 60 seconds before (F-11e7b25b3c).
  *   v1.15.0 — 2026-12-13 — The `relay` claim: the home node a forwarded call of a member account came
- *     through (services/federation/member-act/act.ts). Grants nothing; classification reads it, so what
+ *     through (services/federation-acts/act.ts). Grants nothing; classification reads it, so what
  *     may not leave an organism does not go back to that node (federation phase 3).
  *   v1.14.0 — 2026-12-08 — The `app_space: 'draft'` claim of an app token minted for the app's draft
  *     origin (routes/app-grants.ts), read by services/app-space/access.ts. It grants nothing.
@@ -164,7 +164,7 @@ export interface JWTPayload {
    *  audience is another resource. */
   aud?: string;
   /** The home node a forwarded call of a member account came through (federation phase 3). Written
-   *  only by services/federation/member-act/act.ts on the short token it runs the call with. Grants
+   *  only by services/federation-acts/act.ts on the short token it runs the call with. Grants
    *  nothing: classification reads it as a reader whose answer leaves this node for that one. */
   relay?: string;
   /** The MCP OAuth grant this access token was minted under (services/mcp/oauth-grant-lineage.ts).

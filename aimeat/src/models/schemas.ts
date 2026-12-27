@@ -392,7 +392,7 @@ export const PeeringDecisionSchema = z.object({
     decision: z.enum(['approve', 'reject']),
     reason: z.string().max(10_000).optional(),
     // The key of the peer this node holds under the request's node id, when the approval replaces it
-    // (services/peer/decide-request.ts).
+    // (services/federation/decide-request.ts).
     replace_key: z.string().max(200).optional(),
 });
 

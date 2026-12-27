@@ -41,7 +41,7 @@
  *     aimeat_app_tool_invoke does: the 400 lists the accepted fields and the app's bound skills, and a
  *     signed-in caller's refusal is recorded on the tool's usage coordinate.
  *   2026-11-14 — POST .../webmcp/tools/:tool reads the manifest through loadPublicToolManifest
- *     (services/app-tools/manifest-read.ts), which aimeat_app_tool_invoke asks too: a public manifest
+ *     (services/app-tools-record/manifest-read.ts), which aimeat_app_tool_invoke asks too: a public manifest
  *     that does not parse answers 422 INVALID_TOOL_MANIFEST, not 404 (structure programme 2026-11, unit 2b, B14).
  *   2026-11-08 — A failed tool call carries the backing route's error details, so a refusal the
  *     extension's script named reads EXTENSION_REFUSED with its reason (extension-access/script-refusal.ts).
@@ -106,16 +106,16 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import { requireAuth, optionalAuth } from '../auth/middleware.js';
 import { callerOf } from '../middleware/caller.js';
-import { readerOfCaller, signInGateOf, SIGN_IN_REFUSAL } from '../services/app/read-gate.js';
+import { readerOfCaller, signInGateOf, SIGN_IN_REFUSAL } from '../services/app-access/read-gate.js';
 import { callAuthority } from '../auth/effective-scopes.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { appToolBindingRefusal } from '../services/capabilities/invoke.js';
 import { resolveIdentity, callerPrincipal, localAccountName } from '../utils/gaii.js';
 import { appToolsKey, isToolPriced, toolMoneyPrices, applyLockedInput, type AppTool } from '../models/app-tool-schemas.js';
-import { loadPublicToolManifest } from '../services/app-tools/manifest-read.js';
+import { loadPublicToolManifest } from '../services/app-tools-record/manifest-read.js';
 import { appToolClosedByHide } from '../services/app-tools/hidden-app.js';
-import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
+import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app-record/custody-gate.js';
 import { paymentChallenge } from '../commerce/x402.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { pacingReceipt } from '../services/metered/settlement.js';
@@ -124,8 +124,8 @@ import { checkAppToolInputOrRefuse } from '../services/app/tool-input-refusal.js
 import { refuseAppToolInvokeWithoutWord } from './webmcp-invoke-gate.js';
 import { mintInternalPass } from '../services/extension-access/internal-pass.js';
 import { logger } from '../utils/logger.js';
-import { findBackingCapability } from '../services/component/address.js';
-import { appNameContext } from '../services/component/app-name-context.js';
+import { findBackingCapability } from '../services/component-address/address.js';
+import { appNameContext } from '../services/component-address/app-name-context.js';
 import { invokeMeteredAppTool } from '../services/app-tools/metered-invoke.js';
 import { buildAppAgentSurface } from '../services/app/agent-surface.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
@@ -271,7 +271,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     const ownerName = localAccountName(decodeURIComponent(req.params.owner as string));
     const filename = decodeURIComponent(req.params.filename as string);
     const toolName = decodeURIComponent(req.params.tool as string);
-    // The read aimeat_app_tool_invoke asks (services/app-tools/manifest-read.ts): a manifest that does
+    // The read aimeat_app_tool_invoke asks (services/app-tools-record/manifest-read.ts): a manifest that does
     // not parse is INVALID_TOOL_MANIFEST on both, as the checkout resolver answers it.
     const signedIn = req.auth && !isAnonymousPrincipal(req.auth) ? req.auth : null;
     const manifest = await loadPublicToolManifest(storage, config, ownerName, filename,
@@ -382,7 +382,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
         return;
       }
       // A bare extension name means what it means in the app: the platform's, or the app owner's own
-      // (services/component/app-name-context.ts).
+      // (services/component-address/app-name-context.ts).
       const cap = await findBackingCapability(storage, tool.action_id, ownerName, appNameContext({ storage, config }, `${ownerName}/${filename}`, null));
       if (!cap) {
         res.status(404).json(error(config.nodeId, 'CAPABILITY_NOT_FOUND', `Backing capability not found: ${tool.action_id}`));

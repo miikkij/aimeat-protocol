@@ -12,7 +12,7 @@
  *   payment link whose return address could not be the app, a payment check and a signing key in an
  *   extension, and a test that accepted the owner's own demo path on the live address.
  *
- *   The facts come from services/app/products.ts and commerce/product-sale.ts (one thing sold once),
+ *   The facts come from services/app-record/products.ts and commerce/product-sale.ts (one thing sold once),
  *   services/app/internal/sale-readiness.ts (the check), commerce/membership-sale.ts and
  *   static/sdk-libs/iam/membership.js (a membership), commerce/subscriptions.ts (a plan of the app's
  *   extension) and static/sdk-libs/commerce/ (the calls). test/unit/app-payments-guide.test.ts holds
@@ -27,7 +27,7 @@
  *   2026-12-26 — The same 404 for an app only its owner opens.
  *   2026-12-16 — The 404 a hidden app's product list and new purchases answer (security review portion 22, C2).
  *   v1.1.0 — 2026-12-08 — APP_IN_CUSTODY, and a purchase still opens an app that moved to another owner
- *     (services/app/transfer/former-names.ts).
+ *     (services/app-rights/former-names.ts).
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 

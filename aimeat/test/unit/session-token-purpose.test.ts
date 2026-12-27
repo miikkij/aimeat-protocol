@@ -71,7 +71,7 @@ beforeAll(async () => {
     const download = await import('../../src/services/stored-files/download-token.js');
     const share = await import('../../src/services/share/token.js');
     const draft = await import('../../src/services/app/draft-token.js');
-    const confirm = await import('../../src/services/operator/confirm.js');
+    const confirm = await import('../../src/services/operator-record/confirm.js');
     const appAccess = await import('../../src/services/app/access-token.js');
     const external = await import('../../src/services/sso/external-login.js');
     download.initDownloadTokenKeys(privateKey, publicKey);

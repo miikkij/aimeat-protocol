@@ -126,7 +126,7 @@ export function scopeListIs(column: string, expected: readonly string[]) {
 
 /**
  * The condition "the app id in `column` is `appId`": the owner part (before the first slash)
- * compares without case, the rest with case, as equalAppId (services/app/record-keys.ts) does.
+ * compares without case, the rest with case, as equalAppId (services/app-record/record-keys.ts) does.
  * The SQLite twin is appIdIsSql in sqlite/methods/app-grants.ts.
  */
 export function appIdIs(column: string, appId: string) {

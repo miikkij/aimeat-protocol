@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The end of a connected home account, or the erasure of the account at home, while an answer of
  *   the joined AIMEAT is on its way: the late answer writes nothing on the person's membership map
- *   (services/home-link/home-account.ts, services/federation/member-act/forward.ts), and the erasure leaves
+ *   (services/home-link/home-account.ts, services/federation-acts/forward.ts), and the erasure leaves
  *   no record that names the person in the bin.
  * @usage cd aimeat && pnpm exec vitest run test/unit/home-account-end-while-open.test.ts
  * @version-history
@@ -31,15 +31,16 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => ({
   peerFetch: (url: string, init: { body: string }) => answer(url, JSON.parse(init.body) as Record<string, unknown>),
 }));
 
-const { forwardToolCall } = await import('../../src/services/federation/member-act/forward.js');
+const { forwardToolCall } = await import('../../src/services/federation-acts/forward.js');
 const { inputHash, signReceipt } = await import('../../src/services/federation/member-act/wire.js');
-const { MEMBERSHIPS_KEY, readMemberships, recordMembershipsWhile, sameAccount } = await import('../../src/services/federation/member-act/memberships.js');
+const { MEMBERSHIPS_KEY, readMemberships } = await import('../../src/services/member-account/memberships.js');
+const { recordMembershipsWhile, sameAccount } = await import('../../src/services/federation/member-act/memberships.js');
 const { endAccountLink, forgetLinkedAccount, refreshAccountLink } = await import('../../src/services/home-link/home-account.js');
-const { changeAccountLink } = await import('../../src/services/home-link/link-store.js');
-const { registerHomeLinks } = await import('../../src/services/home-link/registry.js');
+const { changeAccountLink } = await import('../../src/services/home-link-record/link-store.js');
+const { registerHomeLinks } = await import('../../src/services/home-link-record/registry.js');
 const { forgetHomeComputersOf } = await import('../../src/services/home-link/ops.js');
 const { NS_PEER_ORIGIN, recordPeerOrigin } = await import('../../src/services/peer/origin.js');
-const { deriveTierFlags } = await import('../../src/services/federation/tiers.js');
+const { deriveTierFlags } = await import('../../src/services/federation-record/tiers.js');
 const { eraseOwner } = await import('../../src/services/owner/erasure.js');
 
 requirePostgresWhenAsked('home-account-end-while-open');

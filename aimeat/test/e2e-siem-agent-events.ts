@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E for how an organisation's security team sees this node's agents
- *   (services/agent/lifecycle-events.ts, services/node-admin/siem-export.ts, routes/scim/scim-agents.ts,
+ *   (services/agent/lifecycle-events.ts, services/siem/siem-export.ts, routes/scim/scim-agents.ts,
  *   services/sso/scim-agents.ts, services/sso/internal/agents-visible.ts), against a syslog receiver this suite
  *   listens with on UDP.
  *   SIEM:

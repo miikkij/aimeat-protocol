@@ -23,7 +23,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { ecoMayWriteKey } from '../ecosystem/access.js';
+import { ecoMayWriteKey } from '../ecosystem-record/access.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isKeyArchived } from '../archive.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
@@ -32,8 +32,8 @@ import { canonicalJson, documentContentBytes, memoryContentHashes } from '../../
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
 import { logger } from '../../utils/logger.js';
-import { contentHashOf } from './provenance.js';
-import { namesOtherContent } from './provenance-rights.js';
+import { contentHashOf } from '../ai-provenance/provenance.js';
+import { namesOtherContent } from '../ai-provenance/provenance-rights.js';
 
 /** How many times an attach reads the record again after another write of it. */
 const ATTACH_ATTEMPTS = 10;

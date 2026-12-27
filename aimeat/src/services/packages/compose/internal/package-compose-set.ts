@@ -25,7 +25,7 @@
  *   2026-12-26 — The composing account is read once, before the first app: every package of the set and
  *     the bundle are stored only while it stands, 410 ACCOUNT_GONE (security review portion 60).
  *   v1.2.2 — 2026-12-07 — The note names the apps' "descriptions for AIs", not the project's own name.
- *   v1.2.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
+ *   v1.2.1 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.2.0 — 2026-10-17 — The visibility check is package-create.ts packageVisibilityRefusal: members and
  *     organism:<id> pass, an organism the author is not in is a problem (plan doc-mvcn6c7e4e5q, V3.7).
@@ -46,9 +46,9 @@ import {
 import { packageCapabilities, type CapabilitySummary } from '../../install/package-capabilities.js';
 import { parseBundledCrews } from '../../../app/bundled-crews.js';
 import { checkAppConfigValues, type AppConfigSchema } from '../../../app/config.js';
-import { parseInstallBundle, BUNDLE_SPEC } from '../../../install/set-spec.js';
+import { parseInstallBundle, BUNDLE_SPEC } from '../../../install-set/set-spec.js';
 import type { AppWorkspaceDeclaration } from '../../../app/workspaces.js';
-import { appDisplayName } from '../../../app/app-ref.js';
+import { appDisplayName } from '../../../app-record/app-ref.js';
 import { accountsNow } from '../../../account/late-write.js';
 
 export interface ComposeSetInput {

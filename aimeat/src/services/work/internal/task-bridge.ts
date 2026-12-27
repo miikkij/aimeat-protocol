@@ -17,7 +17,7 @@
 import type { Storage, WorkRecord, AgentTaskRecord } from '../../../storage/interface.js';
 import { randomUUID } from 'node:crypto';
 import { emitDelivery } from '../../event-bus.js';
-import { isWorkPayload } from '../work-payload.js';
+import { isWorkPayload } from '../../work-record/work-payload.js';
 import { workTaskDescription, withWorkTaskRequester } from '../../../storage/work-task-text.js';
 
 /** A field value as text: text stays as it is, anything else (a number, an object, an array) is its JSON. */

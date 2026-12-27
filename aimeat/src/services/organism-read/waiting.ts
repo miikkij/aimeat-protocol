@@ -50,7 +50,7 @@ import { mayReviewJoinRequests, openJoinRequests } from '../organism-join-reques
 import { isMemberChangeAction, ownerNameOf } from '../workspace/operations/suggestion-notices.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { visibleApprovals } from '../workspace/operations/suggestions.js';
-import { readTeamRecord } from '../team/record.js';
+import { readTeamRecord } from '../team-record/record.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../place/agent-policy.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }

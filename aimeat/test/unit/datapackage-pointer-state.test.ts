@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The one-time step that copies each data package pointer's sale terms and withdrawal mark
- *   onto the service's records (services/datapackage/sale-terms-record.ts recordPointerStateOnce; WP9e).
+ *   onto the service's records (services/datapackage-record/sale-terms-record.ts recordPointerStateOnce; WP9e).
  *   Before the step, saleTermsOf answers the pointer's terms as the reads did; the step waits while the
  *   audience records are not in place; it copies terms only where a pointer has them and no record
  *   exists, skips a pointer that is not JSON, and copies a withdrawal onto the audience record. After it,
@@ -20,8 +20,8 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { recordDatapackageAudiencesOnce, recordPackageAudience, trustedPackageOf } from '../../src/services/datapackage/audience-record.js';
-import { recordPointerStateOnce, saleTermsOf, saleTermsKey } from '../../src/services/datapackage/sale-terms-record.js';
+import { recordDatapackageAudiencesOnce, recordPackageAudience, trustedPackageOf } from '../../src/services/datapackage-record/audience-record.js';
+import { recordPointerStateOnce, saleTermsOf, saleTermsKey } from '../../src/services/datapackage-record/sale-terms-record.js';
 import { isServiceOwnedKey } from '../../src/utils/reserved-keys.js';
 
 const SQLITE_PATH = `./test/.dppointerstate-${process.pid}.db`;

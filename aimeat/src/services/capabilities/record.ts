@@ -94,7 +94,7 @@ import { logger } from '../../utils/logger.js';
 import { AccountGoneError, accountsNow, type AccountsNow } from '../account/late-write.js';
 import { normalizeCapabilityCost } from '../morsel/toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
-import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from './reach.js';
+import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from '../capabilities-record/reach.js';
 import { capabilityUnknownTo } from './capability-for.js';
 import { redactInput, redactedFieldsRefusal } from './internal/redaction.js';
 import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
@@ -130,7 +130,7 @@ export interface CapabilityCreateInput extends Omit<CapabilityInput, 'source'> {
     source?: unknown;
     /** 'draft' (the default) or 'active'. A public capability on a moderated node still waits. */
     status?: CapabilityRecord['status'];
-    /** An AI function's definition (services/ai-functions/definition.ts); the record becomes its row. */
+    /** An AI function's definition (services/ai-functions-record/definition.ts); the record becomes its row. */
     function?: unknown;
 }
 
@@ -362,7 +362,7 @@ export async function createCapability(
     const accounts = await accountsNow(storage, caller.gaii);
 
     // The visibility word first: a word the node does not know was stored as given, and the read
-    // and the list then read it two ways (services/capabilities/reach.ts; secaudit2026oct22). Absent
+    // and the list then read it two ways (services/capabilities-record/reach.ts; secaudit2026oct22). Absent
     // means the default, private.
     if (input.visibility !== undefined && input.visibility !== null) {
         const refusal = capabilityVisibilityRefusal(input.visibility);

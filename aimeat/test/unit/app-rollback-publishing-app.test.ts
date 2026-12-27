@@ -17,7 +17,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { rollbackAppFor } from '../../src/services/app/rollback-ops.js';
-import { readAppAudit } from '../../src/services/app/audit.js';
+import { readAppAudit } from '../../src/services/app-audit/audit.js';
 import { ownAppConsentNeed } from '../../src/services/app/own-app-consent.js';
 
 const stores: SqliteStorage[] = [];

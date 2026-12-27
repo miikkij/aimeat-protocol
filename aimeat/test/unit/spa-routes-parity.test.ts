@@ -31,7 +31,7 @@ const ONE_SIDE: Record<string, string> = {
     // routes/portal.ts serves GET /v1/portal itself (with its canonical link and markdown), so it is
     // not in SPA_PAGE_PATHS; ROUTES uses it as the view every unknown address falls back to.
     '/v1/portal': 'served by its own route in routes/portal.ts',
-    // The public app list a search engine reads (data/public-pages.ts, services/page/body-live.ts
+    // The public app list a search engine reads (data/public-pages.ts, services/portfolio/body-live.ts
     // writes its crawler body, the sitemap names it). No view owns the address: the server answers
     // every caller with the shell and the server-written text, and the SPA moves a person on to
     // /v1/appcat?view=community (spa.html CLIENT_REDIRECTS, ruled 2026-11-21). The node's own links

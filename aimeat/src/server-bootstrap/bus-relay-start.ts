@@ -8,8 +8,8 @@
  *     federation peers   `federation`          services/federation/peer-end.ts refreshPeers
  *     internet openings  `internet-openings`   services/internet-opening/opening-registry.ts refreshOpenings
  *     maintenance mode   `maintenance`         services/node/maintenance-cache.ts refresh (the 5 s re-read stays)
- *     stored settings    `config`              services/config/reload.ts
- *     AI model catalogue `ai-catalog`          services/ai/catalog/store.ts loadCatalog
+ *     stored settings    `config`              services/hooks/settings-reload.ts
+ *     AI model catalogue `ai-catalog`          services/ai-catalog/store.ts loadCatalog
  *   Each registry was loaded at boot before this runs. On SQLite (one process per database) it starts
  *   nothing.
  * @structure registryReloads(deps, reloadSettings) · startNodeBusRelay(deps)
@@ -32,9 +32,9 @@ import type { MaintenanceCache } from '../services/node/maintenance-cache.js';
 import { startBusRelay, type RemoteReload } from '../services/process/bus-relay.js';
 import { refreshPeers } from '../services/federation/peer-end.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
-import { refreshAppDomains } from '../services/app-domains/registry.js';
-import { createStoredConfigReload } from '../services/config/reload.js';
-import { loadCatalog } from '../services/ai/catalog/store.js';
+import { refreshAppDomains } from '../services/app-domains-record/registry.js';
+import { createStoredConfigReload } from '../services/hooks/settings-reload.js';
+import { loadCatalog } from '../services/ai-catalog/store.js';
 import { singleProcess } from '../services/process-lease.js';
 import { logger } from '../utils/logger.js';
 

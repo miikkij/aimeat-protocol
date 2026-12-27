@@ -11,7 +11,7 @@
  *
  *   On an ask the door applies everything but the one change the request is about: the switch when the
  *   page is off (the page CONTENT is stored, the page stays off), else `access`. The applier
- *   (publish-requests/internal/apply-portfolio.ts) makes that change as the owner through the write
+ *   (publish-decisions/internal/apply-portfolio.ts) makes that change as the owner through the write
  *   PUT /v1/portfolio/config makes. The request carries when the stored page was written, so a page
  *   replaced after the request is not made public by its approval.
  * @structure PortfolioChange · portfolioRaiseAsk · filePortfolioAsk
@@ -24,7 +24,7 @@
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4: portfolio).
  */
 import type { CallerContext } from '../caller-context.js';
-import { portfolioSwitchState } from './config.js';
+import { portfolioSwitchState } from '../portfolio-record/config.js';
 import { pageAccessOf } from '../page/access.js';
 import { publishAskOf, fileAsk } from '../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';

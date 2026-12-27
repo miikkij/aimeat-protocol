@@ -44,7 +44,7 @@ import { requesterFromMeta } from '../services/stored-files/publish.js';
 import { pageWriterFromMeta } from '../services/stored-files/page-keys.js';
 import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
-import type { DeclaredProvenance } from '../services/ai/provenance.js';
+import type { DeclaredProvenance } from '../services/ai-provenance/provenance.js';
 import { logger } from '../utils/logger.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
 import { pubEmbedUrl, pubEmbedMarkdown } from '../services/record/doc-images.js';

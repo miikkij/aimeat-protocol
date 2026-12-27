@@ -2,7 +2,7 @@
  * @file test/unit/app-code-parallel.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Wrong access codes sent at the same moment (src/services/app/access-code.ts through
+ * @description Wrong access codes sent at the same moment (src/services/app-access/access-code.ts through
  *   src/utils/guess-delay.ts checkGuessedSecret), on real storage. The check read the caller's count,
  *   compared, and counted only afterwards, so forty wrong codes sent at once from one caller all
  *   passed the read and were all compared (limit ten); the app's own count had the same gap, so none
@@ -24,7 +24,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { registerSessionAuth } from '../../src/auth/node-auth.js';
-import { appCodeMatches, APP_CODE_TRIES } from '../../src/services/app/access-code.js';
+import { appCodeMatches, APP_CODE_TRIES } from '../../src/services/app-access/access-code.js';
 import { GUESS_DELAY_MAX_MS, GUESS_DELAY_STEP_MS } from '../../src/utils/guess-delay.js';
 
 requirePostgresWhenAsked('app-code-parallel');

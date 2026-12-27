@@ -35,7 +35,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { AgentRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { PERMISSIONS_ADD_SCOPE } from '../../utils/scope-coverage.js';
-import { recordAgentAct } from './act-feed.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 import { knownAgent } from '../known/agent.js';
 import { siblingActRefusal, type SiblingActRefusal } from './sibling-act.js';
 import { emitChange } from '../event-bus.js';

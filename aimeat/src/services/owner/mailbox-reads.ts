@@ -48,7 +48,7 @@
  *   v1.5.3 — 2026-12-23 — A delegated read writes the owner's feed line too (security review portion 38,
  *     F-910faa33af).
  *   v1.5.2 — 2026-12-22 — readOwnerThread marks a group's name for an app or an agent reading in the owner's name.
- *   v1.5.1 — 2026-12-22 — mailboxReaderOf and its types moved to services/owner/mailbox-reader.ts, unchanged,
+ *   v1.5.1 — 2026-12-22 — mailboxReaderOf and its types moved to services/owner-scope/mailbox-reader.ts, unchanged,
  *     and are exported from here as before (security review portion 32).
  *   v1.5.0 — 2026-12-15 — The four reads take { storage, config } and mark an outside sender's words for an
  *     app or an agent reading in the owner's name, as aimeat_dm_thread and the agent's own reads do; the
@@ -71,17 +71,17 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, DirectMessageRecord, ConversationRecord } from '../../storage/interface.js';
 import { isSameOwner, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
-import { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf, type MailboxPrincipal, type MailboxReader, type MailboxReaderKind } from './mailbox-reader.js';
+import { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf, type MailboxPrincipal, type MailboxReader, type MailboxReaderKind } from '../owner-scope/mailbox-reader.js';
 import { createMessagingDbService, type OwnerConversation } from '../db/messaging-db-service.js';
 import { createMessagesInboxService, type InboxOverview } from '../db/messages-inbox-db-service.js';
 import type { AgentRecordView } from '../agent/record-view.js';
 import { withMessageProvenance } from '../message/provenance.js';
 import { readAgentDmThread } from '../agent/dm-reads.js';
 import { withReactions } from '../message/reactions.js';
-import { isParticipant } from '../conversation/group.js';
+import { isParticipant } from '../message-record/participant.js';
 import { groupsForReader } from '../conversation/group-risk.js';
 import { riskForRead, messageRiskItems, withRisk, type ReadItem, type RiskReader } from '../content/risk-read.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 import type { InboxRequest } from '../db/messages-inbox-db-service.js';
 import { noteStandingUse } from '../ai-standing/use.js';
 import { logger } from '../../utils/logger.js';
@@ -158,7 +158,7 @@ async function markRowsAndRequests<R extends OwnerConversation>(
   };
 }
 
-// Who may read is decided in services/owner/mailbox-reader.ts, which has no read in it.
+// Who may read is decided in services/owner-scope/mailbox-reader.ts, which has no read in it.
 export { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf };
 export type { MailboxPrincipal, MailboxReader, MailboxReaderKind };
 

@@ -2,7 +2,7 @@
  * @file test/unit/app-space-part-live.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The live event of a key or a file of an app's own space (services/app-space/part-live.ts),
+ * @description The live event of a key or a file of an app's own space (services/app-space-record/part-live.ts),
  *   over a real SQLite storage and the real write paths (memory.ts writeSpaceKey and deleteSpaceKey,
  *   files.ts uploadSpaceFile and deleteSpaceFile): each write and delete fires one change whose domain
  *   names the app, the side, the kind and the key or path, carries the part's audience from the data
@@ -26,7 +26,7 @@ import { writeSpaceKey, deleteSpaceKey } from '../../src/services/app-space/memo
 import { uploadSpaceFile, deleteSpaceFile } from '../../src/services/app-space/files.js';
 import { appSpaceHearing } from '../../src/services/app-space/live.js';
 import { onChangeEvent, offChangeEvent, type ChangeEvent } from '../../src/services/event-bus.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 
 const SQLITE_PATH = `./test/.app-space-part-live-${process.pid}.db`;
 const NODE = 'ai-node';

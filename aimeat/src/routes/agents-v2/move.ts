@@ -38,7 +38,7 @@
  *     person's own sign-in), so revoking that token ends the key it gave (services/owner/pat-approvals.ts;
  *     security review M3).
  *   v1.2.0 — 2026-11-26 — An agent an operator service made, required or not, is not moved: 403
- *     OPERATOR_SERVICE_KEY (services/operator-services/service-key.ts).
+ *     OPERATOR_SERVICE_KEY (services/operator-services-record/service-key.ts).
  *   v1.1.0 — 2026-10-11 — A resident agent moved to a connector that keeps no agent running
  *     becomes spawn, and the answer says so (`run_mode`, `run_mode_corrected`). It kept `resident`
  *     and nobody ran it.
@@ -53,8 +53,9 @@ import { offerEnrolment, enrolCandidateOf } from '../../services/agent/enrolment
 import { findConnector, setWanted } from '../../services/connector/registry.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
-import { approvingPat, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { serviceKeyRefusal } from '../../services/operator-services-record/service-key.js';
+import { approvingPat } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 
 /** The refusals that mean the named connector is not connected. */
 const NOT_CONNECTED = new Set(['NO_DAEMON', 'DAEMON_NOT_CONNECTED']);
@@ -73,7 +74,7 @@ export function registerAgentMoveRoute(router: Router, config: AimeatConfig, sto
     }
     const label = record.displayName ?? name;
     // A move replaces the key an operator service holds for its agent, required or not
-    // (services/operator-services/service-key.ts).
+    // (services/operator-services-record/service-key.ts).
     const serviceKey = await serviceKeyRefusal(storage, config, record.gaii, 'moving it to another machine');
     if (serviceKey) {
       res.status(403).json(error(config.nodeId, serviceKey.code, serviceKey.message));

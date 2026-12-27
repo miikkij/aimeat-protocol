@@ -110,7 +110,7 @@ export function dataAccessDefaults() {
     // Whether this node runs a data intermediation service (EU 2022/868), and who provides it
     // (services/data-intermediation/). report, the code default, refuses nothing.
     dataIntermediation: parseDataIntermediationMode(process.env.AIMEAT_DATA_INTERMEDIATION),
-    // Whether the node asks for the balancing test of an app on legitimate interests (services/compliance/internal/lia-need.ts).
+    // Whether the node asks for the balancing test of an app on legitimate interests (services/compliance/lia-need.ts).
     // optional, the default: the test is there to use and nothing asks for it.
     balancingTest: parseBalancingTestMode(process.env.AIMEAT_COMPLIANCE_BALANCING_TEST),
     // What an outside AI model gets of a regulated domain's content, per domain (services/compliance/regulated-ai.ts).

@@ -5,7 +5,7 @@
  * @description Who is connected right now: the two owner-scoped roster reads over the tunnel
  *   manager's connection map.
  *
- *   PURE EXTRACTION from connect-tunnel.ts, which passed the 800-line cap when `daemonsForOwner`
+ *   PURE EXTRACTION from connect-tunnel/manager.ts, which passed the 800-line cap when `daemonsForOwner`
  *   was added. The bodies are the same bodies; they take the connection map instead of reading
  *   `this`, and the manager's methods now call these. Nothing else changed, which is what makes the
  *   diff a move and lets the existing tests still prove it.
@@ -21,7 +21,7 @@
  *     the connector registry shows to the owner.
  *   v1.1.0 — 2026-10-02 — A daemon reports the run modes its connector presented (parseRunModes), so a
  *     proposal can be corrected to a mode the connector runs.
- *   v1.0.0 — 2026-09-01 — Extracted from connect-tunnel.ts (max-file-lines), with the install-id
+ *   v1.0.0 — 2026-09-01 — Extracted from connect-tunnel/manager.ts (max-file-lines), with the install-id
  *     grouping that prompted the split.
  */
 import { WebSocket } from 'ws';

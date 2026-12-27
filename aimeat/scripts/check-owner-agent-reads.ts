@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Holds the number of direct `storage.getAgentsByOwner(...)` calls in src/services/ at
  *   its baseline, so an owner's agent list is read through loadOwnerAgents
- *   (src/services/db/owner-identity.ts), which reads it once per read scope and shares it.
+ *   (src/services/owner-scope/owner-identity.ts), which reads it once per read scope and shares it.
  *
  *   WHY. A page's composite read the same owner's agent list from several services: twice in one
  *   GET /v1/overview, GET /v1/home/agents and GET /v1/memory/tab, and up to five times in a request
@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVICES = path.join(ROOT, 'src', 'services');
-const ALLOWED = path.join(SERVICES, 'db', 'owner-identity.ts');
+const ALLOWED = path.join(SERVICES, 'owner-scope', 'owner-identity.ts');
 
 /** The direct calls on 2026-11-10, after the overview, the Home agents band and the Memory page moved over. It may only fall. */
 const BASELINE = 40;
@@ -55,7 +55,7 @@ function main(): void {
   const found = directReads();
   if (found.length > BASELINE) {
     console.error(`✗ src/services/ calls storage.getAgentsByOwner directly ${found.length} times, above the baseline of ${BASELINE}.`);
-    console.error('  Read an owner\'s agents with loadOwnerAgents(storage, owner) from src/services/db/owner-identity.ts,');
+    console.error('  Read an owner\'s agents with loadOwnerAgents(storage, owner) from src/services/owner-scope/owner-identity.ts,');
     console.error('  inside runInReadScope when the caller composes several parts. The calls:');
     for (const f of found) console.error(`    ${f}`);
     process.exit(1);

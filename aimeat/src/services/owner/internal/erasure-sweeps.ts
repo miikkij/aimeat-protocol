@@ -59,7 +59,7 @@ import { eraseBook as eraseMandateBook } from '../../mandate/book.js';
 import { keepErasureNotices, releaseErasureNotices } from '../../federation/publications/erased.js';
 import { erasePublicationsOf } from '../../federation/publications/store.js';
 import { eraseSubscriptionsOf } from '../../ecosystem/events.js';
-import { forgetEarlierHomeLog } from '../../identity/person-store.js';
+import { forgetEarlierHomeLog } from '../../identity-record/person-store.js';
 import { endInvitationsSentBy } from '../../invitation/erasure.js';
 import { forgetFullDaysOf } from '../../signals/full-days.js';
 import { forgetPersonZone } from '../../account-facts/person-zone.js';
@@ -71,7 +71,7 @@ import { forgetPersonInWatch } from '../../usage-watch/erasure.js';
 import { eraseFromMatters } from '../../matters/store.js';
 import { emitChange } from '../../event-bus.js';
 import { cancelRunsWithoutParent, forgetAskedInOpenRuns } from '../../workflow/erased-holder.js';
-import { isErasureReservation } from '../erasure-reservation.js';
+import { isErasureReservation } from '../../account/erasure-reservation.js';
 
 /** The account that was erased: its freed name, the GHII the name gives, and its agents. */
 export interface ErasedAccount {
@@ -289,7 +289,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    after, and still finds the account until the commit, so it keeps the log. It is forgotten here
   //    unless it belongs to the account that holds the name now (made here after that account was
   //    created), so a new holder's own log is never touched; a homeLogOf that writes after this finds
-  //    the account gone or newer than its request, and forgets its own log (identity/person-store.ts).
+  //    the account gone or newer than its request, and forgets its own log (identity-record/person-store.ts).
   const homeLog = await forgetEarlierHomeLog(storage, nodeId, ghii)
     .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the home log was not swept after the commit', { name, error: String(err) }); return false; });
   if (homeLog) deletionLog.push('person_log_after_commit');

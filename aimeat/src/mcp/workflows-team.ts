@@ -28,7 +28,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
-import type { WorkflowCaller } from '../services/workflow/step-authority.js';
+import type { WorkflowCaller } from '../services/workflow-authority/step-authority.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -40,7 +40,7 @@ import { listRuns } from '../services/workflow/store.js';
 import { computeHealth, HEALTH_TREND_RUNS, HEALTH_TOOL } from '../services/workflow/health.js';
 import { readTeamEntry } from '../services/workflow/team-registry.js';
 import { teamWhereOf, type TeamWhere } from '../services/workflow/team-rules.js';
-import { resolveTeamTarget, listConsentsOf, decideStepConsent, type TeamTarget } from '../services/workflow/team-ops.js';
+import { resolveTeamTarget, listConsentsOf, decideStepConsent, type TeamTarget } from '../services/workflow-team/team-ops.js';
 import {
   teamStanding, mayWriteWorkspace, saveTeamDraft, publishTeamWorkflow, readTeamWorkflow, listTeamWorkflows,
   deleteTeamWorkflow, stepDoersOf, type TeamRefusal,

@@ -18,7 +18,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, now, NODE, type People, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { appendAuditEntry } from '../../src/services/disputes/audit.js';
+import { appendAuditEntry } from '../../src/services/disputes-record/audit.js';
 import { openDispute } from '../../src/services/disputes/moves.js';
 import type { WorkRecord } from '../../src/storage/interface.js';
 

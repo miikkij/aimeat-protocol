@@ -28,10 +28,10 @@
  *   v1.7.1 — 2026-12-24 — A data map with a field of another type gives a register from what it does
  *     say, and stops no other app's (F-69c6e23fb5); a place that names a country outside the EU and the
  *     EEA beside a member state is outside (F-3499dd1bb4); the personal-data mark is read by
- *     services/data-map/map-read.ts (coherence C2; security review portion 52).
+ *     services/data-map-record/map-read.ts (coherence C2; security review portion 52).
  *   v1.7.0 — 2026-12-06 — nodeHosting(), nodeStorePlaces() and the store words: the hosting and the
  *     node's file stores as one reading, which the privacy proof takes instead of a copy of its own.
- *   v1.6.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.6.1 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.6.0 — 2026-11-19 — An organism that declared itself an anti-money-laundering obliged entity
  *     gets the draft register `org-kyc` of its customer due diligence (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
@@ -69,14 +69,14 @@ const REGION_TRANSFER_NOTE: Readonly<Record<OpenRouterRegion, string>> = {
   any: 'Prompts and answers can be processed by the model\'s provider in any country; transfers outside the EEA rest on the SCC in OpenRouter\'s data processing agreement.',
 };
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { appAiSignals } from './app-signals.js';
-import { appReach, type AppReachReading } from './internal/app-reach.js';
-import { classifyUseCase, type ComplianceRiskVerdict } from './register.js';
+import { appAiSignals } from '../data-map-record/app-signals.js';
+import { appReach, type AppReachReading } from './app-reach.js';
+import { classifyUseCase, type ComplianceRiskVerdict } from '../compliance-record/register.js';
 import { COMPLIANCE_FRAMEWORKS } from '../../data/compliance-frameworks.js';
-import { readDoc } from './docs.js';
-import type { ComplianceFrameworkAnswers, ComplianceProcessor, ComplianceRegister } from './docs-schemas.js';
-import { familyOf, heldRows, leavesOf, personalMarkOf, textOf } from '../data-map/map-read.js';
-import { appDataMapId } from '../app/app-ref.js';
+import { readDoc } from '../compliance-record/docs.js';
+import type { ComplianceFrameworkAnswers, ComplianceProcessor, ComplianceRegister } from '../compliance-record/docs-schemas.js';
+import { familyOf, heldRows, leavesOf, personalMarkOf, textOf } from '../data-map-record/map-read.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 import { readNodeStores } from '../file-store/node-file-stores.js';
 import type { StoreTarget } from '../file-store/store-target.js';
 

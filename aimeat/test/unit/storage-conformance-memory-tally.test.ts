@@ -26,7 +26,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import {
   initWriteTallyBuffer, recordMemoryTouch, flushWriteTallyBuffer, shutdownWriteTallyBuffer, resetWriteTallyBuffer,
-} from '../../src/services/data-map/write-tally-buffer.js';
+} from '../../src/services/value/write-tally-buffer.js';
 
 const SQLITE_PATH = `./test/.conformance-memory-tally-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';

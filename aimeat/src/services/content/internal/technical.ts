@@ -39,9 +39,9 @@ import { readC2pa } from './extract-c2pa.js';
 import { mediaReadLimits } from './media-read-bounded.js';
 import { probeVideo } from './extract-video.js';
 import { measureText } from './extract-text.js';
-import { aiMarksOf } from './provenance-read.js';
+import { aiMarksOf } from '../../content-record/provenance-read.js';
 import { boundTechnical } from './meta-text.js';
-import type { AiMarks, TechnicalFacts, TextFacts } from '../types.js';
+import type { AiMarks, TechnicalFacts, TextFacts } from '../../content-record/types.js';
 
 /** The file name's extension, lower case, without the dot; '' when there is none. */
 function extOf(filename: string): string {

@@ -37,7 +37,7 @@ import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { resolveIdentity, parseGaiiLoose } from '../utils/gaii.js';
 import { messagePreview } from '../utils/messaging.js';
-import type { DeliveryCtx } from '../services/message/delivery.js';
+import type { DeliveryCtx } from '../services/message-delivery/delivery.js';
 import {
   createTrackedResponse, getTrackedResponse, listTrackedResponses, cancelTrackedResponse,
   markReplied, evaluateOwnerTrackedResponses, evaluateTrackedKey, TRACKED_RESPONSE_SPEC,

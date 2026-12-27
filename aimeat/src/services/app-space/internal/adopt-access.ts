@@ -25,8 +25,8 @@ import type { Storage, StorageFileRecord, MemoryRecord } from '../../../storage/
 import type { CallerContext } from '../../caller-context.js';
 import { aiFileRefusal } from '../../ai/read-viewer.js';
 import { readerForAgent } from '../../classification/reader.js';
-import { storedFileShownTo } from '../../datapackage/source-labels.js';
-import { ownerScopeViewAdmitting, readsAsOwner, READ_AS_OWNER_NOTE } from '../../owner/scope-read.js';
+import { storedFileShownTo } from '../../datapackage-record/source-labels.js';
+import { ownerScopeViewAdmitting, readsAsOwner, READ_AS_OWNER_NOTE } from '../../owner-scope/scope-read.js';
 import { serviceAsk } from '../../permission-ask.js';
 import { WRITE_AS_OWNER_SCOPE } from '../../../utils/scope-coverage.js';
 

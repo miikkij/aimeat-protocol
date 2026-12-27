@@ -2,7 +2,7 @@
  * @file src/services/evals/internal/eval-run.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Run a stored eval set (services/evals/eval-sets.ts) against what its target is now,
+ * @description Run a stored eval set (services/evals-record/eval-sets.ts) against what its target is now,
  *   and score it against the run of the revision before.
  *
  *   WHOSE AI ANSWERS. The node calls no model for an eval. The AI that builds with the skill or the
@@ -67,16 +67,16 @@ import { readerFor } from '../../classification/reader.js';
 import { getLibraryPacks } from '../../../data/library-packs.js';
 import { crewTryStart, crewTryWait, resolveCrewAgent, type CrewCaller } from '../../crews/ops.js';
 import { readCrewState } from '../../crews/def-store.js';
-import { readFunction } from '../../ai-functions/store.js';
-import { functionRef, parseFunctionRef, type AiFunctionRecord } from '../../ai-functions/definition.js';
+import { readFunction } from '../../ai-functions-record/store.js';
+import { functionRef, parseFunctionRef, type AiFunctionRecord } from '../../ai-functions-record/definition.js';
 import { reachableFunction } from '../../ai-functions/job.js';
 import { runAiFunction, FunctionRunError } from '../../ai-functions/run.js';
 import { aiCallerOfPrincipal } from '../../ai/caller-context.js';
 import { watchAccount } from '../../ai/account-watch.js';
-import { saverAuthority } from '../../workflow/trigger-authority.js';
+import { saverAuthority } from '../../workflow-authority/trigger-authority.js';
 import { uncoveredScopes } from '../../../utils/scope-coverage.js';
-import { readEvalSet, RUNS_KEPT, updateEvalSet, type ArmResult, type EvalCase, type EvalRun, type EvalSet, type EvalTarget } from '../eval-sets.js';
-import { gradeAnswer } from '../grade.js';
+import { readEvalSet, RUNS_KEPT, updateEvalSet, type ArmResult, type EvalCase, type EvalRun, type EvalSet, type EvalTarget } from '../../evals-record/eval-sets.js';
+import { gradeAnswer } from '../../evals-record/grade.js';
 
 /**
  * A library pack's revision: what the eval measures is its AI text, and the served SDK packs carry

@@ -27,7 +27,7 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { otherRingKeys } from '../owner/secrets.js';
+import { otherRingKeys } from '../secret/vault.js';
 import { isBase64Text, withoutWhitespace } from '../../utils/base64.js';
 import type {
   SecretShareFormat, SecretShareProtection, SecretShareRecipients, SecretShareRetention,

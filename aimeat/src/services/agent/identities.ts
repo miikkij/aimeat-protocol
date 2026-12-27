@@ -44,9 +44,9 @@ import { withKeyLock } from '../signals/signal-service.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { agentGaiiFromIdentifier, mayActOnAgent, parseGAII } from '../../utils/gaii.js';
-import type { OwnerActRefusal } from './acts-for-owner.js';
+import type { OwnerActRefusal } from '../permission/acts-for-owner.js';
 import { siblingActRefusal } from './sibling-act.js';
-import { recordAgentAct } from './act-feed.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 
 export interface IdentityDeps {
     storage: Storage;

@@ -15,21 +15,21 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId, validateOwnerName } from '../../src/utils/gaii.js';
 import { provideNodeService } from '../../src/services/node/context.js';
-import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
+import { bindStopState, NO_STOPS } from '../../src/services/agent-record/stop-rules.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { watchAgentLifecycle } from '../../src/services/agent/lifecycle-events.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { deleteSecurityIncident, listSecurityIncidents, securityOwner } from '../../src/services/security-incident.js';
 import { decideStep, sweepSteps, takeStep } from '../../src/services/usage-watch/steps.js';
-import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch/steps-store.js';
+import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch-record/steps-store.js';
 import { flushFindings, queueFinding, resetFindingsStoreForTest } from '../../src/services/usage-watch/findings-store.js';
 import { watchRenamer } from '../../src/services/usage-watch/person-names.js';
 import { confirmFinding } from '../../src/services/usage-watch/investigate.js';
 import { configureUsageWatch, resetUsageWatchForTest } from '../../src/services/usage-watch/watch.js';
-import type { WatchFinding, WatchStep } from '../../src/services/usage-watch/types.js';
+import type { WatchFinding, WatchStep } from '../../src/services/usage-watch-record/types.js';
 
 const events: Array<{ event?: string; agent?: string }> = [];
-vi.mock('../../src/services/node-admin/siem-export.js', async (orig) => ({
+vi.mock('../../src/services/siem/siem-export.js', async (orig) => ({
   ...await orig<object>(),
   siemEmit: (kind: string, fields: { event?: string; agent?: string }) => { if (kind === 'agent') events.push(fields); return null; },
 }));

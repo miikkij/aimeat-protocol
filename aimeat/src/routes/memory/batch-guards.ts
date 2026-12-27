@@ -10,7 +10,7 @@
  *   2026-12-26 — An import with content_only still brings the list of the records a package brought, which
  *     is reserved now (security review portion 72).
  *   2026-12-26 — batchWriteAsks: an entry that turns a team's approval gate off, by anything but a person in
- *     person, waits for a lead (services/team/gate-hold.ts; security review portion 80).
+ *     person, waits for a lead (services/team-record/gate-hold.ts; security review portion 80).
  *   2026-12-24 — batchKeyRefusal moved to services/memory/key-refusal.ts, unchanged, and is exported from
  *     here still: the records of a home move ask it too (security review portion 53).
  *   2026-12-03 — organismWriteRefusalFor asks the organism's and the workspace's agent policy
@@ -37,7 +37,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isPackageListKey, isReservedServerKey } from '../../utils/reserved-keys.js';
 import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
-import { teamRecordWriteGate } from '../../services/team/gate-hold.js';
+import { teamRecordWriteGate } from '../../services/team-record/gate-hold.js';
 import type { ManifestWrite } from '../../services/place/fenced-space.js';
 import type { BatchPublishRequest } from '../../services/memory/batch-write.js';
 import { publishAskOf, type PublishAsk } from '../../services/publish-requests/ask.js';
@@ -48,7 +48,7 @@ import type { CompanyFactsWriter } from '../../services/company/company-facts-ke
 import { resolveIdentity } from '../../utils/gaii.js';
 import { MemoryWriteSchema } from '../../models/schemas.js';
 import { MEMORY_WRITE_VISIBILITIES } from '../../utils/visibility-words.js';
-import { memoryCapRefusal } from '../../services/memory/publish-gate.js';
+import { memoryCapRefusal } from '../../services/memory-gate/publish-gate.js';
 import { memoryTarget } from '../../services/classification/label-rows.js';
 import { audienceOfVisibility } from '../../services/classification/audience-cap.js';
 import { memoryWriteAsks, fileMemoryWriteAsks, type MemoryWriteAsk } from '../../services/memory/write-asks.js';
@@ -114,7 +114,7 @@ export function organismWriteRefusalFor(ctx: { storage: Storage; config: AimeatC
 
 /**
  * The publish gate for a memory route (services/publish-requests/ask.ts publishAskOf, the gate
- * POST /v1/memory asks through services/memory/publish-gate.ts): allowed, refused (nobody on this node
+ * POST /v1/memory asks through services/memory-gate/publish-gate.ts): allowed, refused (nobody on this node
  * to ask), or ask the owner. Asked once per request; whether a given entry RAISES its record to public
  * is decided where the stored level is known.
  */

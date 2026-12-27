@@ -14,7 +14,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { runTeamWeeklyReports } from '../../src/services/team/weekly-report.js';
-import { writeTeamRecord, TEAM_RECORD_TYPE } from '../../src/services/team/record.js';
+import { writeTeamRecord, TEAM_RECORD_TYPE } from '../../src/services/team-record/record.js';
 import { memoryTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { writePolicy } from '../../src/services/classification/policy-admin.js';
 

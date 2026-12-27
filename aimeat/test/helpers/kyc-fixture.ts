@@ -14,7 +14,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { OrganismMembershipRecord, OrganismRecord } from '../../src/storage/types/organisms-federation.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 import { writeSettings } from '../../src/services/kyc/store.js';
 import { saveList } from '../../src/services/kyc/screening/store.js';
 import type { SanctionsEntry, SanctionsSource } from '../../src/services/kyc/screening/internal/index.js';

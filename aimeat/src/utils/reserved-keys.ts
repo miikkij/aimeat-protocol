@@ -12,7 +12,7 @@
  *   never write these; the owner manages them via the dedicated owner-only routes
  *   (`/v1/openrouter/settings`, `/v1/ghii`, `/v1/finance/accountants`, `/v1/commerce/payout/*`), and
  *   an agent through the named commerce tools. Mirrors the ecosystem path's `ecoMayWriteKey`
- *   (services/ecosystem/access.ts). See
+ *   (services/ecosystem-record/access.ts). See
  *   docs/coding-guidelines/security-development-dna.md invariant #2.
  * @structure RESERVED_OWNER_KEY_PREFIXES · isReservedServerKey(key) ·
  *   SERVER_WRITTEN_KEYS · SERVER_WRITTEN_KEY_PREFIXES · SERVICE_OWNED_KEY_PREFIXES · SERVICE_OWNED_KEYS ·
@@ -71,7 +71,7 @@
  *     account holder allowed to run a remote MCP tool with their own sign-in (services/mcp-client/
  *     capability-consent.ts; secaudit2026nov02d round 13). A new prefix, so nothing wrote it before.
  *   2026-11-01 -- `datapkg-exchange.` is service-owned: the EXCHANGE sale terms of a data package, written
- *     only by the data package service (services/datapackage/sale-terms-record.ts; WP9e). A new prefix.
+ *     only by the data package service (services/datapackage-record/sale-terms-record.ts; WP9e). A new prefix.
  *   2026-11-01 -- `company-page-writers.` is service-owned: which writers without company:write the owner
  *     allowed to change a company's page through the file routes (services/company/company-page-key.ts;
  *     secaudit2026oct31w2 round 11). A new prefix, so nothing wrote it through the memory API before.
@@ -90,7 +90,7 @@
  *   2026-11-01 -- `dataproducts.` is reserved and service-owned: a data product definition, which a
  *     schedule acts on; only services/dataproduct/ writes it (plan doc-mvwxcas3dom3, D9).
  *   2026-10-31 -- `datapkg-audience.` is service-owned: who reads a data package, written only by the data
- *     package service (services/datapackage/audience-record.ts; secaudit2026oct31w2 round 10). A new
+ *     package service (services/datapackage-record/audience-record.ts; secaudit2026oct31w2 round 10). A new
  *     prefix, so nothing wrote it through the memory API before.
  *   2026-10-31 -- `living-spend-hold.` is service-owned: whether a living document set up by a writer
  *     without ai:use may refresh itself with the owner's AI (services/living-pulse-spend.ts;
@@ -238,7 +238,7 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // under `notifications.<owner>` is gone (2026-08-30), so nothing legitimate writes this prefix
   // through the memory API any more.
   'notifications.',
-  // `audit.apps.<filename>` is the per-app audit log (services/app/audit.ts): what the owner shows
+  // `audit.apps.<filename>` is the per-app audit log (services/app-audit/audit.ts): what the owner shows
   // when asked what was in force on a given day. Only the service writes it, server-side; a
   // granted app or a delegated agent must not be able to erase or forge the record of its own
   // changes. Measured 2026-08-29: nothing wrote an `audit.*` key through the memory API.
@@ -342,7 +342,7 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   'publish.requests.',
   // 2026-09-25: `workflows.def.<id>` is a workflow definition and `workflows.run.<id>.<runId>` a run's
   // record. A trigger runs the saved definition on the authority of the principal it names as its
-  // saver (`savedBy`, services/workflow/trigger-authority.ts), and the engine advances a run in flight
+  // saver (`savedBy`, services/workflow-authority/trigger-authority.ts), and the engine advances a run in flight
   // from its record, pinned definition included. Written past the workflow doors, either would name
   // its own saver and its own steps. The writers are the workflow service and its routes, straight to
   // storage; nothing in the source, the browser libraries or the Python package writes this prefix
@@ -400,7 +400,7 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // Searched 2026-12-17: new.
   'ext.trial.',
   // 2026-12-17: `apptool.iface.<hash>.v<n>` is a frozen version of a tool an owner sells, and `.latest`
-  // its pointer (services/app/tool-interfaces.ts). The node ACTS on it: a contract that pins a version
+  // its pointer (services/app-record/tool-interfaces.ts). The node ACTS on it: a contract that pins a version
   // runs that version's binding, and the paywall accepts an internal pass whose action a frozen version
   // binds. An app or agent the owner granted memory:write could otherwise rewrite a version a contract
   // pinned, or plant one that binds a dearer action (security review portion 25, F-f3f1bab4ba,
@@ -546,13 +546,13 @@ export const SERVER_WRITTEN_KEY_PREFIXES: readonly string[] = ['notif.'];
  * broke the operator's figure. The account holder in person still removes one of their own.
  *
  * `datapkg-audience.` (2026-10-31, secaudit2026oct31w2 round 10) is who reads a data package and each
- * of its versions (services/datapackage/audience-record.ts). The package reads decide on it, in place
+ * of its versions (services/datapackage-record/audience-record.ts). The package reads decide on it, in place
  * of the `latest.json` pointer and the descriptor tag, which the generic storage routes write. The
  * service's writeLatest is its one writer, straight to storage. A new prefix: nothing wrote it through
  * the memory API before this.
  *
  * `datapkg-exchange.` (2026-11-01, WP9e) is the EXCHANGE sale terms of a data package
- * (services/datapackage/sale-terms-record.ts): the price, the model and the usage terms a buyer signs
+ * (services/datapackage-record/sale-terms-record.ts): the price, the model and the usage terms a buyer signs
  * under. They lived on the `latest.json` pointer, which an app with storage:write rewrites. The
  * service's setPackageExchange is its one writer, straight to storage; a new prefix, so nothing wrote it
  * through the memory API before this.

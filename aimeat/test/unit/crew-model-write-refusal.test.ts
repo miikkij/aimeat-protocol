@@ -17,8 +17,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory/bin.js';
-import { crewModelWriteRefusal } from '../../src/services/crews/llm-guard.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
+import { crewModelWriteRefusal } from '../../src/services/crews-record/llm-guard.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 
 const N = 'test-node';

@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { shareFinishedWork } from '../../src/services/agent/workplace.js';
 import { workplaceKey, WORKPLACE_SPEC } from '../../src/services/agent/ties.js';
-import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
+import { bindStopState, NO_STOPS } from '../../src/services/agent-record/stop-rules.js';
 
 const NODE = 'aimeat-workplace-stop';
 const OWNER = `alice@${NODE}`;

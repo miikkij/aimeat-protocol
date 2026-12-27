@@ -35,7 +35,7 @@
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { RunLock } from '../workflow/engine-lock.js';
+import { RunLock } from '../process/run-lock.js';
 import { serviceNamespaceOf, serviceRecords } from '../service-records.js';
 import { MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -273,7 +273,7 @@ const unansweredLocks = new WeakMap<Storage, RunLock>();
 /**
  * Run `reach`, the write that makes a matter reach `other` (a start, or a draft sent), only while
  * `starter` holds fewer than UNANSWERED_WITH_ONE matters with them that they have not joined. The count
- * and the write are one step for each starter and person: the run lock of services/workflow/engine-lock.ts
+ * and the write are one step for each starter and person: the run lock of services/process/run-lock.ts
  * in this process and its lease across processes, named by a hash of the two names, as
  * services/moderation-flags.ts takes it. Without it, starts sent at the same moment each read the count
  * before any of them wrote, and together passed the bound (change-prover of security review portion 69).

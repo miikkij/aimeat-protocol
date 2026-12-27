@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeDefChange, defInputOf } from '../../src/services/workflow/def-versions.js';
+import { describeDefChange, defInputOf } from '../../src/services/workflow-record/def-versions.js';
 import type { WorkflowDef } from '../../src/models/workflow-schemas.js';
 
 // What one version of a workflow changed against the one before it, as step ids and setting names.

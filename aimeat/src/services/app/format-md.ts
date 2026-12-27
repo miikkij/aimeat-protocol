@@ -18,7 +18,7 @@
  *   it does not have, and stores `manifest.formatMd`. The address form also lands the extension in
  *   the app's dependency map (services/dependency-map.ts), so the catalogue lists it as a need.
  *
- *   THE RUN. buildAppAgentFace (services/agent/face.ts) calls renderAppMarkdown first. The action runs
+ *   THE RUN. buildAppAgentFace (services/app/agent-face.ts) calls renderAppMarkdown first. The action runs
  *   unattended in the owner's name (runExtensionActionAsSystem: only the owner's own extension, no
  *   wallet, no paywall) with the input `{ format: 'md', app, lang? }` (`lang` is the reader's
  *   `?lang=`, given only when it reads as a language tag), and returns `{ markdown }` (a bare
@@ -57,15 +57,15 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
-import { takeExtensionRunSlot, visitorRunShareKey } from '../extension/run-slots.js';
-import { findExtension } from '../component/address.js';
+import { takeExtensionRunSlot, visitorRunShareKey } from '../extension-record/run-slots.js';
+import { findExtension } from '../component-address/address.js';
 import { logger } from '../../utils/logger.js';
 import { withoutComments } from '../../utils/html-blocks.js';
 import { metaTagsNamed } from '../../utils/html-tag-scan.js';
 
 export interface FormatMdDeclaration { extension: string; action: string }
 
-/** The same cap a stored agent face has (services/agent/face.ts AGENT_FACE_MAX_BYTES). */
+/** The same cap a stored agent face has (services/app/agent-face.ts AGENT_FACE_MAX_BYTES). */
 const MAX_BYTES = 256 * 1024;
 /** The extension's name, or `<owner>/<name>` as an install is named since 2026-10-25. */
 const NAME = /^(?:[a-z0-9][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/;
@@ -95,7 +95,7 @@ export function parseFormatMdMeta(html: string): FormatMdDeclaration | { error: 
 
 /** Why the declaration cannot be used for this owner, or null when it can. */
 export async function formatMdRefusal(storage: Storage, ownerName: string, decl: FormatMdDeclaration): Promise<string | null> {
-  // The owner's own first, as the unattended run reads it (services/component/address.ts).
+  // The owner's own first, as the unattended run reads it (services/component-address/address.ts).
   const ext = await findExtension(storage, decl.extension, ownerName, 'manage');
   if (!ext) return `the extension "${decl.extension}" is not installed on this node`;
   if (ext.installedBy !== ownerName) return `the extension "${decl.extension}" belongs to another owner; an app answers ?format=md only with its owner's own extension`;

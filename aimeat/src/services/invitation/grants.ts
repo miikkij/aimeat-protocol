@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The workspace roles an invitation carries, applied when it becomes a membership. Moved
  *   from services/invitations.ts unchanged, so the shared activation of a membership
- *   (services/organism/seat-member.ts) and the join request review can apply them without importing the
+ *   (services/organism-seat/seat-member.ts) and the join request review can apply them without importing the
  *   invitation service, which imports both.
  * @structure findWorkspaceEntry(storage, orgId, ws) · applyInvitationWorkspaceGrants(storage, config, args)
  * @usage const granted = await applyInvitationWorkspaceGrants(storage, config, { orgId, grants, grantee, invitedBy });

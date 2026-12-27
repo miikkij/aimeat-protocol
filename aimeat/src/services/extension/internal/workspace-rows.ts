@@ -43,7 +43,7 @@ import type { UnattendedReader } from '../system-run.js';
 import { workspaceDeclarationOf, type WorkspaceDeclaration } from '../workspace-declaration.js';
 import { appendRows, readRows, readRow, WorkspaceRowError, type RowCaller } from '../../workspace-rows/row-service.js';
 import { tracedReader, type LabelTrail } from '../../datapackage/label-trail.js';
-import type { ReadTrail } from '../read-trail.js';
+import type { ReadTrail } from '../../datapackage/read-trail.js';
 
 /** A refusal a capability made, kept so the code path can answer with the service's status. */
 export interface ExtensionWorkspaceRefusal { status: number; code: string; message: string }

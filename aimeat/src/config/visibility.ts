@@ -66,7 +66,7 @@ export interface VisibilityConfig extends ContentDefaultsConfig {
    */
   behaviourEnabled: boolean;
   /**
-   * The error reporter on every owner's apps (services/app/error-report-script.ts): an uncaught page
+   * The error reporter on every owner's apps (services/app-record/error-report-script.ts): an uncaught page
    * error goes to POST /v1/signals/errors and into the app owner's error record. On by default; each
    * owner switches it off per app (marks.errorReports), and false here removes it for everybody.
    */

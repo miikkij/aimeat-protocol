@@ -29,7 +29,7 @@ import type { Storage, AgentTaskRecord, AgentTaskTodo, AgentMessageRecord } from
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { AgentTaskRequestChangesSchema } from '../../models/agent-task-schemas.js';
 import { autoStartEvent, decideTaskStart, mayMoveFrom, resolveAutoActivation, taskWakeId } from '../agent/task-rules.js';
-import { recordAgentAct, type AgentActName } from '../agent/act-feed.js';
+import { recordAgentAct, type AgentActName } from '../agent-record/act-feed.js';
 import { pushAgentMessage } from '../agent/message-push.js';
 import { recordTaskStarted } from '../activity/activity-recorder.js';
 import type { CallerContext } from '../caller-context.js';
@@ -38,7 +38,7 @@ import { emitResourceUpdated } from '../resource-events.js';
 import { parseGAII } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { knownTask } from '../known/task.js';
-import { moveTask } from './move.js';
+import { moveTask } from '../agent-tasks/move.js';
 import { taskManageRefusal } from './internal/manage-rule.js';
 
 export interface TaskManageDeps {

@@ -106,7 +106,7 @@ export const PROVIDER_TYPES = {
   extension: CAPS,
 };
 
-/** The provider types whose models the node's catalogue lists (services/ai/catalog/types.ts
+/** The provider types whose models the node's catalogue lists (services/ai-catalog/types.ts
  *  CATALOG_TYPES that an owner's provider can have). A local, OpenAI-compatible or extension
  *  provider's models are its own, so its model stays a typed id. */
 export const CATALOGUED = ['openrouter', 'openai', 'anthropic', 'mistral', 'xai'];

@@ -38,7 +38,7 @@ import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { LegacyMemoryAdapter } from '../../storage/adapter/legacy-memory-adapter.js';
 import { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
 import { MemoryDbService } from './memory-db-service.js';
-import { resolveOwnerIdentities, loadOwnerAgents } from './owner-identity.js';
+import { resolveOwnerIdentities, loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { metaRowView, summarizeMemory, type MemorySummary } from './memory-tab-summary.js';
 import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';

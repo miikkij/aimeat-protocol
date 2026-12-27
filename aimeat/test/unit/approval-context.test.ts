@@ -6,7 +6,7 @@
  *   lines added and removed, the headings whose text changed or went (fenced code is not a heading),
  *   the record fields that changed whatever order their keys are in, the requester's note, and the
  *   target read from the arguments each kind of approval stores, and the target a delete stores
- *   (services/team/action-gate.ts deleteTargetOf).
+ *   (services/team-record/action-gate.ts deleteTargetOf).
  * @usage cd aimeat && pnpm exec vitest run test/unit/approval-context.test.ts
  * @version-history
  *   v1.1.0 — 2026-12-07 — A delete's target, stored and read (wish-poistopyynt-kertoo-mit-poistetaan).
@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { lineChange, sectionChange, fieldChange, cleanApprovalNote, approvalTargetOf, APPROVAL_NOTE_MAX } from '../../src/services/organism/operations/approval-context.js';
-import { deleteTargetOf } from '../../src/services/team/action-gate.js';
+import { deleteTargetOf } from '../../src/services/team-record/action-gate.js';
 import type { PendingApprovalRecord } from '../../src/storage/interface.js';
 
 const approval = (action: string, args: Record<string, unknown>): PendingApprovalRecord => ({

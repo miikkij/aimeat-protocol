@@ -5,24 +5,24 @@
  * @description Records of several members at one workspace key, each with its own decisions (security
  *   review portion 41). The marks were kept per key, so an approver's own record released another
  *   member's hold, an acceptance of one record counted for another member's, and taking one back took back
- *   every one at the key. An entry is about one holder's record (services/content/risk-holder.ts).
+ *   every one at the key. An entry is about one holder's record (services/content-record/risk-holder.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-two-members.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory-bin/bin.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { settleWorkspaceRisks } from '../../src/services/content/risk-bin.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
 import { hashText } from '../../src/services/content/internal/risk-core.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
-import { markFp } from '../../src/services/content/risk-rules.js';
-import { fitRiskItems, getRiskMarks, putRiskMarks, RECORD_LIMIT_BYTES } from '../../src/services/content/risk-store.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
+import { markFp } from '../../src/services/content-record/risk-rules.js';
+import { fitRiskItems, getRiskMarks, putRiskMarks, RECORD_LIMIT_BYTES } from '../../src/services/content-record/risk-store.js';
 import { acceptRiskFor, releaseHeldFor, unacceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { contentRiskAfterWrite } from '../../src/services/content/risk-intake.js';
-import type { RiskMarks } from '../../src/services/content/risk-types.js';
+import type { RiskMarks } from '../../src/services/content-risk/risk-types.js';
 import { INJECTION, PHRASE, aiOf, ghii } from '../helpers/content-risk-world.js';
 import { KEY, KEY_REF, doc, hashOf, makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';
 

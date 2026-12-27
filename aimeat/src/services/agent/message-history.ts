@@ -38,7 +38,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentMessageRecord } from '../../storage/interface.js';
 import { mayActOnAgent } from '../../utils/gaii.js';
 import { riskForRead, agentMessageRiskItems, withRisk, type RiskReader } from '../content/risk-read.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 import { ownReadHeld } from './own-work-reads.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

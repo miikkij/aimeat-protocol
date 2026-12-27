@@ -18,8 +18,8 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { defineProduct, deleteProduct, getProduct, runStored, type DataProductCtx } from '../../src/services/dataproduct/service.js';
 import { readRows } from '../../src/services/datapackage/search.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
-import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
+import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage-record/audience-record.js';
 
 /** The extension's action reads the item its input names: a private one for `secret`, a public one otherwise. */
 vi.mock('../../src/services/extension/system-run.js', async importOriginal => ({

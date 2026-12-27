@@ -36,14 +36,14 @@ import type { Storage } from '../../storage/interface.js';
 import { appSlug } from '../../utils/gaii.js';
 import type { OperatorCaller } from '../operator/principal.js';
 import { complianceDocAccess } from './docs-access.js';
-import { listDocs, readDoc, scopeAllows, type ComplianceScope } from './docs.js';
+import { listDocs, readDoc, scopeAllows, type ComplianceScope } from '../compliance-record/docs.js';
 import { derivedProcessors, frameworkVerdicts, processorsView, transfersOf } from './derived.js';
-import { COMPLIANCE_DOC_KINDS, isComplianceDocKind, type ComplianceDocKind, type ComplianceDocs } from './docs-schemas.js';
+import { COMPLIANCE_DOC_KINDS, isComplianceDocKind, type ComplianceDocKind, type ComplianceDocs } from '../compliance-record/docs-schemas.js';
 import { ComplianceDocError } from './docs-ops.js';
 import { withAgreementState } from './internal/processor-agreement.js';
-import { registerDrafts } from './internal/register-drafts.js';
-import { reportReads } from './internal/report-reads.js';
-import { scanApps } from './internal/app-scan.js';
+import { registerDrafts } from './register-drafts.js';
+import { reportReads } from './report-reads.js';
+import { scanApps } from './app-scan.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

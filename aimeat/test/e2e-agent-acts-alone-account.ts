@@ -422,7 +422,7 @@ await test('6b. REFUSED: the agent does not switch it off, and an agent without 
   assert((await lia()).ownerApproves === true, 'an agent took the owner\'s choice off');
   await ok('PATCH', liaPath(), alice.token, { set: { ownerApproves: false } });
   expectRefusal(await call('PATCH', liaPath(), plain.token, { set: { ownerApproves: true } }), 403, 'SCOPE_DENIED');
-  // No app can be granted compliance:write (services/app/grant-vocabulary.ts), so an app never holds the word.
+  // No app can be granted compliance:write (services/app-record/grant-vocabulary.ts), so an app never holds the word.
   expectRefusal(await call('PATCH', liaPath(), appToken, { set: { ownerApproves: true } }), 403, 'SCOPE_DENIED');
   assert((await lia()).ownerApproves === undefined, 'a refused call switched it on');
 });

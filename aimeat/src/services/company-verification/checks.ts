@@ -35,7 +35,7 @@ import type { CompanyRecord } from '../../models/company-schemas.js';
 import type {
   CompanyCheck, CompanyCheckReason, CompanyCheckSource, CompanySignatory, CompanyVerification, CompanyVerificationFields,
 } from '../../models/company-verification-schemas.js';
-import { CompanyError, requireOwnCompany } from '../company/company-service.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 import { finnishBusinessId, euVatNumber } from '../../utils/business-id.js';
 import { lookupBusinessId, lookupVatNumber, type RegisterAnswer } from './internal/registers.js';
 import { usageLimitOf } from '../../config/usage-limits.js';

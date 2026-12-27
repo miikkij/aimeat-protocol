@@ -20,7 +20,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, PackageRecord, MemoryRecord } from '../../src/storage/interface.js';
 import { setOffer, readOffer, isOfferAuthor, type PackageOffer } from '../../src/services/packages/sale/package-offer.js';
 import { erasePackageRecordsOf, packageRecordsOf, scrubOffersOfErasedAuthors } from '../../src/services/packages/sale/package-erasure.js';
-import { NS_PACKAGE_ENTITLEMENTS } from '../../src/services/packages/sale/package-grant-shards.js';
+import { NS_PACKAGE_ENTITLEMENTS } from '../../src/services/package-grants/package-grant-shards.js';
 import { NS_PACKAGE_ACCOUNT_SALES } from '../../src/services/packages/sale/package-account-entitlement.js';
 import { notePlacePayment, NS_PLACE_PAYMENTS } from '../../src/services/packages/sale/package-place-refund.js';
 

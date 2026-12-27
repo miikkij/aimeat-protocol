@@ -85,7 +85,7 @@ export async function inheritSourceLabels(deps: Deps, ownerGaii: string, copies:
       for (const [scope, targets] of byScope) {
         const policy = await policyOf(scope);
         // The EFFECTIVE label: a note with no label of its own in a confidential workspace is
-        // confidential to its readers, and a memory copy of it carries that (classification-exits.ts
+        // confidential to its readers, and a memory copy of it carries that (classification-answer/exits.ts
         // carryLabelToCopy). The copy's own current label below stays its own row.
         const labels = await effectiveLabels(deps.storage, policy, targets);
         for (const t of targets) {

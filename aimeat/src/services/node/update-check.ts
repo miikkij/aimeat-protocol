@@ -43,8 +43,8 @@ import { getSoftwareVersion } from '../../utils/version.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
-import { compareVersions } from '../federation/overview.js';
-import { readChangelog, type ChangelogEntry } from '../page/body-live.js';
+import { compareVersions } from './compare-versions.js';
+import { readChangelog, type ChangelogEntry } from '../portfolio/body-live.js';
 import { asReleaseDate, buildNodeUpdatePrompt, type InstallMethod } from './internal/update-prompt.js';
 
 const PACKAGE = 'aimeat';

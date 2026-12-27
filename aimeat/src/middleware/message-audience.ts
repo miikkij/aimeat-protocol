@@ -201,7 +201,7 @@ export const NEXT_STEP_BY_CODE: Readonly<Record<string, string>> = Object.freeze
     PROVIDER_ERROR: 'The service behind this did not answer. Not your doing — try again shortly.',
     OPENROUTER_ERROR: 'The AI service did not answer. Not your doing — try again shortly.',
     // The AI provider answered, and said no. Sending the same call again gets the same no, so none of
-    // these says "try again" (services/ai/errors.ts providerStatusError; aiprov plan, A1).
+    // these says "try again" (services/ai-record/errors.ts providerStatusError; aiprov plan, A1).
     PROVIDER_REJECTED: 'The same call fails again as it is. Change the model, the format or the voice, then send it.',
     CONTENT_REFUSED: 'The AI provider will not make this. Change what you ask for; another try with the same words gets the same answer.',
     PROVIDER_NO_CREDIT: 'The key that pays has no credit left with the AI provider. Add credit there, or use another key.',

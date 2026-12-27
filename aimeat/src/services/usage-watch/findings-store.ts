@@ -48,7 +48,7 @@ import { securityOwner } from '../security-incident.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { watchRenamer } from './person-names.js';
-import { SEVERITY_RANK, type WatchClass, type WatchFinding, type WatchSeverity } from './types.js';
+import { SEVERITY_RANK, type WatchClass, type WatchFinding, type WatchSeverity } from '../usage-watch-record/types.js';
 
 export const FINDINGS_PREFIX = 'security.watch.findings.';
 const CORRECTIONS_KEY = 'security.watch.corrections';

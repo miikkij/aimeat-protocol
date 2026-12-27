@@ -19,10 +19,10 @@
  *   2026-12-16 — The task's agent PATCHing `todos` writes on the task's version and merges into the plan
  *     as stored, so a todo tick that lands between the read and the write is kept (F-2549d462f9).
  *   2026-12-16 — PATCH, queue, request-changes and pause move the task only from the status they read
- *     (services/task/move.ts) and answer 409 INVALID_STATE when another writer moved it first; the
+ *     (services/agent-tasks/move.ts) and answer 409 INVALID_STATE when another writer moved it first; the
  *     from-lists are task-rules.ts TASK_MOVES_FROM. The task's agent PATCHing `todos` keeps the steps
  *     already done, holds a task the node started on its own when the plan declares an effect, and
- *     writes the plan's event (services/agent/task-write.ts agentPlanEdit; security review portion 19,
+ *     writes the plan's event (services/task/task-write.ts agentPlanEdit; security review portion 19,
  *     C3, C4).
  *   2026-11-19 — POST .../start marks the request recorded when the service wrote its own
  *     task.started_by_app trail entry (services/task/internal/app-start-notice.ts).
@@ -59,8 +59,8 @@
  */
 
 import type { Response, Router } from 'express';
-import { applyProposedPlan, agentPlanEdit, recordAgentPlanEdit, type ProposedTodoInput, type AgentPlanEdit } from '../../services/agent/task-write.js';
-import { moveTask, moveTaskOnVersion } from '../../services/task/move.js';
+import { applyProposedPlan, agentPlanEdit, recordAgentPlanEdit, type ProposedTodoInput, type AgentPlanEdit } from '../../services/task/task-write.js';
+import { moveTask, moveTaskOnVersion } from '../../services/agent-tasks/move.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskTodo } from '../../storage/interface.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -185,12 +185,12 @@ export function registerTaskLifecycleRoutes(
       }));
       // The task's agent changes a plan under the rules a proposed plan keeps: the steps already done
       // stay, and a plan that declares an effect holds a task the node started on its own
-      // (services/agent/task-write.ts agentPlanEdit). The owner's edit of a waiting task is as sent.
+      // (services/task/task-write.ts agentPlanEdit). The owner's edit of a waiting task is as sent.
       if (isOwnerSession) updates.todos = sent;
       else sentPlan = sent;
     }
 
-    // Only from the status read (services/task/move.ts): a task that moved meanwhile answers 409. An
+    // Only from the status read (services/agent-tasks/move.ts): a task that moved meanwhile answers 409. An
     // agent's plan merges into the plan as stored, on its version: a todo tick that lands meanwhile is
     // read again and kept, as two ticks at once are (setTodoStatus).
     const plan = sentPlan;
@@ -380,7 +380,7 @@ export function registerTaskLifecycleRoutes(
     }
     const task = found.task;
     // The whole acceptance — the live-plan guard, the preserved history, the renumbering, the status
-    // move and the auto-activation tail — is services/agent/task-write.ts, because it belongs to
+    // move and the auto-activation tail — is services/task/task-write.ts, because it belongs to
     // ACCEPTING A PLAN rather than to this door. aimeat_task_propose_todos wrote its own copy.
     const proposeBody = req.body as { todos?: ProposedTodoInput[] };
     const result = await applyProposedPlan(

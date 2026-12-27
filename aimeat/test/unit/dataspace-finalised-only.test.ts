@@ -43,7 +43,7 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { changeParty } from '../../src/services/parties/store.js';
-import { PULL_FORMAT, agreementIdOf, datasetIdOf, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { PULL_FORMAT, agreementIdOf, datasetIdOf, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { changeNegotiation, listNegotiations, listTransfers, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { providerAgree, requestNegotiation, terminateNegotiation, verifyAgreement } from '../../src/services/dataspace/negotiation.js';
 import { requestTransfer } from '../../src/services/dataspace/transfer.js';

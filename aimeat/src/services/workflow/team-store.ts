@@ -60,8 +60,8 @@ import { workflowSignalsRefusal } from '../../utils/signal-limits.js';
 import {
   validateWorkflow, validatorOf, prepareWorkflowSave, writePreparedSave, getWorkflow, deleteWorkflow, listRuns, defKey, type PreparedSave, type SaveResult,
 } from './store.js';
-import { readWorkflow } from './def-versions.js';
-import type { WorkflowCaller } from './step-authority.js';
+import { readWorkflow } from '../workflow-record/def-versions.js';
+import type { WorkflowCaller } from '../workflow-authority/step-authority.js';
 import { costGuardAtSave } from './internal/cost-save.js';
 import type { CostView, TasksView } from './internal/cost-estimate.js';
 import { integrityAtSave } from './internal/integrity-graph.js';
@@ -74,7 +74,7 @@ import { draftBindingOfRecord } from '../place/draft-binding.js';
 import { fresherRec } from '../place/record-helpers.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import { groupAskees } from './internal/team-groups.js';
-import { findGroupNow } from '../organism/groups.js';
+import { findGroupNow } from '../organism-groups/groups.js';
 import {
   installedIdOf, readTeamEntry, listTeamEntries, claimTeamEntry, removeTeamEntry, noteTeamDraft, clearTeamDraft, TEAM_ID_MAX, type TeamEntry,
 } from './team-registry.js';

@@ -12,7 +12,7 @@
  *
  *   THE LEVELS, narrowest first:
  *     private    the person, their agents, or people they named (a sharing group, a workspace roster,
- *                a board's chosen members). Not exposure, the same as services/exposure/exposure-types.ts.
+ *                a board's chosen members). Not exposure, the same as services/classification/exposure-types.ts.
  *     organism   the members of one organism (`organismId`).
  *     signed-in  any account of this server.
  *     code       anyone with the address and a code or a password (`secret`: 'code' | 'password').

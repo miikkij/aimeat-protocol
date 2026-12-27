@@ -30,10 +30,10 @@ import type { Storage, OrganismRecord, WorkRecord } from '../../src/storage/inte
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { deactivateOwner } from '../../src/services/owner/lifecycle.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { isErasureReservation } from '../../src/services/owner/erasure-reservation.js';
+import { isErasureReservation } from '../../src/services/account/erasure-reservation.js';
 import { createAccountRows } from '../../src/services/owner/provisioning.js';
 import { deliverWork } from '../../src/services/work/lifecycle.js';
-import { recordAppAudit, readAppAudit } from '../../src/services/app/audit.js';
+import { recordAppAudit, readAppAudit } from '../../src/services/app-audit/audit.js';
 import { PostgresKyselyStorage } from '../../src/storage/providers/postgres-kysely/index.js';
 import { logger } from '../../src/utils/logger.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';

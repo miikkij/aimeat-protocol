@@ -83,7 +83,7 @@ import { mcpClientPool } from './internal/pool.js';
 import { withPersonalSignIn } from './personal-sign-in.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
-import { operatorActor, recordOperatorNodeAct } from '../operator/access-audit.js';
+import { operatorActor, recordOperatorNodeAct } from '../operator-record/access-audit.js';
 import { organismOwners } from '../place/owners.js';
 import { listWorkspaceMemberRoles } from '../place/roles.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';

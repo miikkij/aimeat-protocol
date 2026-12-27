@@ -165,7 +165,7 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
                     ...(body.app_id !== undefined ? { app_id: String(body.app_id) } : {}),
                     ...(body.on_done ? { on_done: { extension: body.on_done.extension as string, action: body.on_done.action as string } } : {}),
                     // Passed on as strings; the service checks the op and which fields go with it
-                    // (services/ai-jobs/op.ts), so every code path refuses the same combinations.
+                    // (services/ai-record/op.ts), so every code path refuses the same combinations.
                     ...(body.op !== undefined ? { op: String(body.op) } : {}),
                     ...(body.provider !== undefined ? { provider: String(body.provider) } : {}),
                     // As given, not String()ed: op.ts refuses a role that is not a string of 1 to 300.

@@ -29,7 +29,7 @@
  *   v1.1.0 — 2026-11-27 — Re-approving a member into the role they hold continues from the end of the
  *     running term, not from now; a purchase passes its paid term (`paid`) to the row
  *     (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
- *   v1.0.2 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead of a regex of this file's own; no change in behaviour.
+ *   v1.0.2 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead of a regex of this file's own; no change in behaviour.
  *   v1.0.1 — 2026-10-01 — A seat limit of 0 is refused as "the plan allows no seats", not "all 0 seats are taken".
  *   v1.0.0 — 2026-10-01 — Extracted from routes/app-members.ts POST .../members. Adds the role-change
  *     notification (A4), the notices in the member's language (B4) and the audit row (B2).
@@ -37,12 +37,12 @@
 import type { Storage } from '../../storage/interface.js';
 import {
   getMember, putMember, removeRequest, forgetVisit, getCarryPlan, seatsTaken, slugOf, type AppMemberRecord, type MemberPaid,
-} from './members.js';
-import { syncGrantsForMember } from '../grant-sync.js';
-import { recordAppAudit } from './audit.js';
+} from '../app-members/members.js';
+import { syncGrantsForMember } from './grant-sync.js';
+import { recordAppAudit } from '../app-audit/audit.js';
 import { sendMemberNotice } from './member-notices.js';
-import { appDisplayName } from './app-ref.js';
-import { appDeepLink } from './deep-link.js';
+import { appDisplayName } from '../app-record/app-ref.js';
+import { appDeepLink } from '../app-record/deep-link.js';
 import { takeLock } from '../ephemeral-claims.js';
 import { logger } from '../../utils/logger.js';
 

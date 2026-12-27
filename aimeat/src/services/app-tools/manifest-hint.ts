@@ -5,7 +5,7 @@
  * @description The app ids an owner publishes a tool manifest for: the signpost an APP_TOOLS_NOT_FOUND
  *   answer carries, for aimeat_app_tools_get (services/app-tools/read.ts) and aimeat_app_tool_invoke
  *   (mcp/exchange-run.ts). A file of its own because it asks who an app opens for
- *   (services/app/tools-manifest-reach.ts), which reads organisms and workspaces, and manifest-read.ts is
+ *   (services/app-rights/tools-manifest-reach.ts), which reads organisms and workspaces, and manifest-read.ts is
  *   imported by the write path those import (check:import-cycles).
  * @structure appToolManifestIds
  * @usage const near = await appToolManifestIds(storage, ownerGhii, includePrivate, config);
@@ -15,10 +15,10 @@
 import type { Storage } from '../../storage/interface.js';
 import type { ContentAccess } from '../../config/visibility.js';
 import { servedAsPublic } from '../closed-node-level.js';
-import { withoutHiddenToolManifests } from '../app/tools-manifest-reach.js';
+import { withoutHiddenToolManifests } from '../app-rights/tools-manifest-reach.js';
 import { appIdFromToolsKey } from '../../models/app-tool-schemas.js';
 import { logger } from '../../utils/logger.js';
-import { appDisplayName, splitAppRef } from '../app/app-ref.js';
+import { appDisplayName, splitAppRef } from '../app-record/app-ref.js';
 
 /**
  * The app ids this owner publishes a tool manifest for — the signpost on an APP_TOOLS_NOT_FOUND.
@@ -30,11 +30,11 @@ export async function appToolManifestIds(
 ): Promise<string[]> {
     try {
         const all = await storage.listMemory(ownerGhii, { prefix: 'apps.' });
-        // Another account's hint names no manifest of an app the operator hid (services/app/tools-manifest-reach.ts).
+        // Another account's hint names no manifest of an app the operator hid (services/app-rights/tools-manifest-reach.ts).
         // Only the manifests go through it: the hint names nothing else, and the rule reads an app for
         // each workspace-links record it is handed.
         const recs = includePrivate ? all : await withoutHiddenToolManifests(storage, all.filter(r => appIdFromToolsKey(r.key) !== null), null);
-        // Shown as a caller may send them, without `.html` (services/app/app-ref.ts). The twelve are the
+        // Shown as a caller may send them, without `.html` (services/app-record/app-ref.ts). The twelve are the
         // ones nearest the name asked, not the first twelve in the alphabet: an owner with more
         // manifests than that never saw the right one named (2026-11-20, `lifecycle-central`).
         const want = asked ? appDisplayName(splitAppRef(asked).name).toLowerCase() : '';

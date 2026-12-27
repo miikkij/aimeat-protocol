@@ -17,7 +17,7 @@
  *   workspaces when the member's account is erased or the member leaves.
  *
  *   WHO READS IT. A workspace read lists every holder's rows under the workspace prefix
- *   (services/workspace/content.ts), and `organism:<id>` visibility admits the organism's active
+ *   (services/workspace-read/content.ts), and `organism:<id>` visibility admits the organism's active
  *   members for a holder that names no account (services/place/visibility.ts authorStillMember).
  *
  *   THE WRITER OF A ROW THE ORGANISM HOLDS. A workspace row's holder used to say who wrote it. A row

@@ -7,7 +7,7 @@
  *
  *   A tool of tool-catalog/member-node.ts that names `node` (another node), or an organism this node
  *   does not hold and the person's membership map places on another node, is sent there by
- *   services/federation/member-act/forward.ts forwardToolCall, the same service POST
+ *   services/federation-acts/forward.ts forwardToolCall, the same service POST
  *   /v1/federation/forward runs. The answer is `{ node, result }`, so the AI sees which node it came
  *   from; a refusal keeps the other node's code (`toolError`). Any other call runs the tool's own
  *   handler here, without `node`.
@@ -29,8 +29,8 @@
  */
 import type { AimeatConfig } from '../config.js';
 import { isForwardedTool } from '../tool-catalog/member-node.js';
-import { forwardingDeps, forwardToolCall, nodeForCall } from '../services/federation/member-act/forward.js';
-import { discoverOnMemberNodes } from '../services/federation/member-act/discover.js';
+import { forwardingDeps, forwardToolCall, nodeForCall } from '../services/federation-acts/forward.js';
+import { discoverOnMemberNodes } from '../services/federation-acts/discover.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { toolError } from './tool-error.js';

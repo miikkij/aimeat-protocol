@@ -42,7 +42,7 @@
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   v2.13.0 -- 2026-11-02 -- `storeIn`: an ecosystem app's picture stays in its own namespace while its
  *     owner pays for it (secaudit2026nov02d round 13).
- *   v2.12.0 -- 2026-10-31 -- The generation rules (services/ai/gen-rules.ts): the directives of the
+ *   v2.12.0 -- 2026-10-31 -- The generation rules (services/ai-record/gen-rules.ts): the directives of the
  *     rules in force for the owner, the app and the agent go after the prompt; `genRulesBypass` lifts
  *     a rule for one picture, the owner in person only, refused 403 GEN_RULE_BYPASS_REFUSED before
  *     anything is spent otherwise. The result and the provenance record carry what each rule did.
@@ -64,7 +64,7 @@
  *   v2.9.0 -- 2026-10-08 -- The stored picture names its provenance record (setStorageFileProvenance after
  *     settlement), so /v1/pub serves its marks and a public picture's record resolves for anyone.
  *   v2.8.0 -- 2026-10-08 -- The record states `mediaKind: image` and the picture's type, decided against the stored visibility.
- *   v2.7.0 -- 2026-10-08 -- A provider failure goes through providerFailureOf (services/ai/errors.ts):
+ *   v2.7.0 -- 2026-10-08 -- A provider failure goes through providerFailureOf (services/ai-record/errors.ts):
  *     a moderation refusal is 422 CONTENT_REFUSED, another 4xx 422 PROVIDER_REJECTED (aiprov plan, A1).
  *     The result carries the picture's width and height from its header (A13).
  *   v2.6.0 -- 2026-10-07 -- A provider's key refusal is 424 INVALID_API_KEY, not 401 (PROVIDER_KEY_REFUSED_STATUS).
@@ -97,10 +97,10 @@ import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../st
 import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
 import { image as gatewayImage, type MaskMode } from './gateway.js';
-import type { ImageInput } from './call-files.js';
+import type { ImageInput } from '../ai-record/image-input.js';
 import type { AiRoute } from './internal/route-run.js';
-import { providerFailureOf } from './errors.js';
-import { contentHashOf } from './provenance.js';
+import { providerFailureOf } from '../ai-record/errors.js';
+import { contentHashOf } from '../ai-provenance/provenance.js';
 import type { CallerClass } from './policy.js';
 import type { RequestLanguage } from './ai-fix-words.js';
 import { logger } from '../../utils/logger.js';
@@ -109,7 +109,7 @@ import { fileFilePublishRequest, type StoragePublishGate } from '../stored-files
 import type { StoragePublishOutcome } from '../stored-files/write.js';
 import { assertPictureMayBeStored, picturePlace, storePicture, type PictureTarget } from './internal/image-store.js';
 import { publishAskOf } from '../publish-requests/ask.js';
-import { directiveText, type GenRuleBypass, type GenRuleMark } from './gen-rules.js';
+import { directiveText, type GenRuleBypass, type GenRuleMark } from '../ai-record/gen-rules.js';
 import { genRulesForCall } from './gen-rules-store.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 import { MAX_IMAGE_PROMPT_CHARS, fitImagePrompt } from './catalog/internal/image-prompt-limits.js';
@@ -166,12 +166,12 @@ export interface GenerateForOwnerOptions {
    *  (services/account/limits.ts). */
   limit?: AiCallLimitMark;
   /** Pictures the model works from (a character sheet, a setting, the previous page, a style
-   *  sample), read by the caller with readImageInputs (services/ai/call-files.ts). */
+   *  sample), read by the caller with readImageInputs (services/ai-inputs/call-files.ts). */
   references?: ImageInput[];
   /** A PNG whose transparent pixels mark the area of the first reference to redraw. */
   mask?: ImageInput;
   /** Skip these generation rules for this one picture, with the reason. Only the owner in person
-   *  may (services/ai/gen-rules.ts); anyone else is refused before anything is spent. */
+   *  may (services/ai-record/gen-rules.ts); anyone else is refused before anything is spent. */
   genRulesBypass?: GenRuleBypass;
 }
 
@@ -295,7 +295,7 @@ export async function generateForOwner(
   const requester = await publicPictureRequester(storage, config, gaii, opts);
   // POST /v1/ai/image and aimeat_image_generate both arrive here: one count per account, before any
   // spend. With reference pictures the caller has counted already, before it read them
-  // (countCallBeforeFiles, services/ai/call-files.ts), and says 'exempt'.
+  // (countCallBeforeFiles, services/ai-inputs/call-files.ts), and says 'exempt'.
   await requireAiCallTurnOnNode(config, gaii, opts.limit);
   // Where the picture lives: the payer's storage, or the caller's own namespace when that differs. A key
   // the caller may not write and a full account are refused now, with nothing spent.
@@ -337,13 +337,13 @@ export async function generateForOwner(
     ...(opts.signal ? { signal: opts.signal } : {}),
     ...(opts.references?.length ? { references: opts.references } : {}),
     ...(opts.references?.length && opts.mask ? { mask: opts.mask } : {}),
-    // The one status table every AI path uses (services/ai/errors.ts): a moderation refusal is 422
+    // The one status table every AI path uses (services/ai-record/errors.ts): a moderation refusal is 422
     // CONTENT_REFUSED, another 4xx 422 PROVIDER_REJECTED, never 502 "try again".
   })).catch((e: unknown) => { throw providerFailureOf(e); });
   const { result, answered, route } = call;
 
   // The provider's own charge, then the catalogue's price for the picture or its tokens, then what the
-  // call held (services/ai/catalog/price.ts settledCost).
+  // call held (services/ai-catalog/price.ts settledCost).
   const price = call.priceOf({ model: result.model, images: 1, promptTokens: result.inputTokens, completionTokens: result.outputTokens, reported: result.costUsd });
   const costExact = price.costSource === 'provider';
   const costUsd = price.costUsd;

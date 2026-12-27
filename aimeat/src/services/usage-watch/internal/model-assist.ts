@@ -34,10 +34,10 @@ import { logger } from '../../../utils/logger.js';
 import { completeForOwner } from '../../ai/completion.js';
 import { listOperatorGhiis } from '../../operators.js';
 import { rateBuckets } from '../../rate-buckets.js';
-import { parseJsonAnswer } from '../../refinery/message.js';
+import { parseJsonAnswer } from '../../refinery-record/message.js';
 import { actShape, codeShape } from './act-shape.js';
 import { updateFinding } from '../findings-store.js';
-import { CLASSES, SEVERITY_RANK, type WatchClass, type WatchFinding } from '../types.js';
+import { CLASSES, SEVERITY_RANK, type WatchClass, type WatchFinding } from '../../usage-watch-record/types.js';
 
 // process-local: a count for this process's log only; a second process logs its own first fault.
 let faults = 0;

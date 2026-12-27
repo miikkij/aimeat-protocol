@@ -18,7 +18,7 @@
  */
 import type { ConnectionsConfig } from '../../../config/types-connections.js';
 import { GOOGLE_CONNECT_SERVICES, MICROSOFT_CALENDAR_SERVICES, PUBLISH_HISTORY_RETENTION } from '../../../config/load-connections.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 /**
  * Every entry a Google service the node knows. An empty list is valid: the node's app then offers

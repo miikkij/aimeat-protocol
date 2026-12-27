@@ -65,7 +65,7 @@ import { maventaOperator, MAVENTA_PRODUCTION_URL } from './internal/finvoice-ope
 import type { FinvoiceOperator } from './internal/finvoice-operator-types.js';
 import { sharedAccountBlocker } from './internal/shared-einvoice-account.js';
 import { openCompanyEinvoiceAccount, ownAccountPossible } from '../company/company-einvoice-account.js';
-import { CompanyError } from '../company/company-service.js';
+import { CompanyError } from '../company-record/own-company.js';
 
 export type { FinvoiceOperator } from './internal/finvoice-operator-types.js';
 

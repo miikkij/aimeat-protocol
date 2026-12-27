@@ -29,12 +29,12 @@ import type { WorkflowDef } from '../../../models/workflow-schemas.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { callerFromAuth, type CallerContext } from '../../caller-context.js';
-import { DATAPRODUCT_KEY_PREFIX, asDefinition, normaliseDefinition } from '../../dataproduct/definition.js';
+import { DATAPRODUCT_KEY_PREFIX, asDefinition, normaliseDefinition } from '../../dataproduct-record/definition.js';
 import { defineProduct, deleteProduct } from '../../dataproduct/service.js';
 import { afterWorkflowDelete } from '../../workflow/after-save.js';
-import { defInputOf } from '../../workflow/def-versions.js';
+import { defInputOf } from '../../workflow-record/def-versions.js';
 import { DEF_LIST_PREFIX, deleteWorkflow, saveWorkflow } from '../../workflow/store.js';
-import type { MoveDeps, NotMoved } from '../move-store.js';
+import type { MoveDeps, NotMoved } from '../../identity-record/move-store.js';
 
 type Deps = Pick<MoveDeps, 'storage' | 'config'>;
 

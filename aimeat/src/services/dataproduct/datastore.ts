@@ -17,8 +17,8 @@
  */
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { safeFetch } from '../../utils/url-validator.js';
-import type { FieldType } from '../datapackage/contract.js';
-import { parseFilter } from '../datapackage/odata.js';
+import type { FieldType } from '../datapackage-record/contract.js';
+import { parseFilter } from '../datapackage-record/odata.js';
 import { count, fileTooLarge, TableFileError, type TableSurvey } from '../table-file/contract.js';
 import { totalsIn } from '../table-file/survey.js';
 import { eurostatPart, isEurostatTable, surveyEurostat } from './eurostat.js';

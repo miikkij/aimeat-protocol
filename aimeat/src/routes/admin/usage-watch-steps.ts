@@ -34,7 +34,7 @@ import { ReviewBody, StepDecisionBody, TakeStepBody } from '../../models/usage-w
 import { callerOf } from '../../middleware/caller.js';
 import { autoStepsOf } from '../../services/usage-watch/steps-policy.js';
 import { answerReview, decideStep, listSteps, requestReview, stepsOfPerson, takeStep, type StepAnswer } from '../../services/usage-watch/steps.js';
-import { NEVER_AUTOMATIC, type StepKind } from '../../services/usage-watch/types.js';
+import { NEVER_AUTOMATIC, type StepKind } from '../../services/usage-watch-record/types.js';
 import { findingsOfPerson } from '../../services/usage-watch/bundle.js';
 
 const STATUSES = ['proposed', 'active', 'lifted', 'declined', 'expired'];

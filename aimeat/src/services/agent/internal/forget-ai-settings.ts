@@ -35,7 +35,7 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { isValidAgentName } from '../../../utils/gaii.js';
-import { GEN_RULES_KEY } from '../../ai/gen-rules-store.js';
+import { GEN_RULES_KEY } from '../../ai-provenance/arrival-rules.js';
 import { AGENT_KEY_PREFIX } from '../../ai/key-binding.js';
 import { POLICY_KEY } from '../../ai/policy-store.js';
 import { agentRoutingKey } from '../../ai/routing.js';
@@ -45,8 +45,8 @@ import { PROVIDER_CHOICE_RECORD } from '../../decide/providers.js';
 import { emitChange } from '../../event-bus.js';
 import { updatePrivateRecord } from '../../record/private-record.js';
 import { deleteFrom, UNCHANGED } from '../../record-cas.js';
-import { agentKeyRecord } from '../ai-keys.js';
-import { clearStep, type ClearingScope, type RemovalStep } from '../clearing.js';
+import { agentKeyRecord } from '../../ai/agent-keys.js';
+import { clearStep, type ClearingScope, type RemovalStep } from '../../agent-record/clearing.js';
 
 /** The records that hold every agent's setting in one map, and the field the map is in. */
 const SHARED: ReadonlyArray<readonly [what: RemovalStep, key: string, field: string]> = [

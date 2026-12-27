@@ -2,7 +2,7 @@
  * @file test/unit/extension-caller-keep-records.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Proofs against services/extension/caller-scope-keep.ts: who the once-only step takes as an
+ * @description Proofs against services/scope-keep/caller-scope-keep.ts: who the once-only step takes as an
  *   earlier caller of an extension, and who is told when its first run stops halfway. The calls run through
  *   the real invokeExtensionAction and enforcePaywall, so the usage rows are the ones the node writes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-caller-keep-records.test.ts
@@ -17,8 +17,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { invokeExtensionAction } from '../../src/services/extension/invoke.js';
 import { enforcePaywall } from '../../src/services/extension-access/paywall.js';
 import { createRefusalRecorder } from '../../src/services/extension-access/metered-response.js';
-import { keepExtensionCallersOnce, EXTENSION_CALLER_KEEP_KEY } from '../../src/services/extension/caller-scope-keep.js';
-import { readAppScopeAllowance } from '../../src/services/app/scope-allowance-store.js';
+import { keepExtensionCallersOnce, EXTENSION_CALLER_KEEP_KEY } from '../../src/services/scope-keep/caller-scope-keep.js';
+import { readAppScopeAllowance } from '../../src/services/app-record/scope-allowance-store.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import { flushUsageBuffer, initUsageBuffer, recordUsageCall, resetUsageBuffer } from '../../src/services/usage/usage-buffer.js';

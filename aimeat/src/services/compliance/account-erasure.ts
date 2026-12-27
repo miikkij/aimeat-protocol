@@ -30,13 +30,13 @@
 import type { Storage } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { emitChange } from '../event-bus.js';
-import { renamer } from '../incident/person-names.js';
+import { renamer } from '../incident-record/person-names.js';
 import { UNCHANGED, updateMemoryRecord, updateRecord } from '../record-cas.js';
 import { forgetOnboardingRemindersOf } from './ai-act-status.js';
 import { forgetMakerAsksOf } from './ask-makers.js';
-import { removeAppDocsOfOwner, scopeOfKey } from './docs.js';
-import { COMPLIANCE_DOC_KINDS } from './docs-schemas.js';
-import { systemGhiiFor, USECASES_KEY, type ComplianceUseCase } from './register.js';
+import { removeAppDocsOfOwner, scopeOfKey } from '../compliance-record/docs.js';
+import { COMPLIANCE_DOC_KINDS } from '../compliance-record/docs-schemas.js';
+import { systemGhiiFor, USECASES_KEY, type ComplianceUseCase } from '../compliance-record/register.js';
 import { forgetInStoredReports } from './stored-reports.js';
 
 type Register = { usecases: ComplianceUseCase[] };

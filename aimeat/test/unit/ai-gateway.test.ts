@@ -19,7 +19,7 @@ import {
   startFakeAiProvider, chatJson, chatErrorBody, transcriptionJson, imageJson, type FakeAiProvider,
 } from '../helpers/fake-ai-provider.js';
 import { text, image, transcribeAudio } from '../../src/services/ai/gateway.js';
-import type { AiTarget } from '../../src/services/ai/types.js';
+import type { AiTarget } from '../../src/services/ai-record/types.js';
 
 let provider: FakeAiProvider;
 const envBefore = { egress: process.env.AIMEAT_ALLOW_PRIVATE_EGRESS, orKey: process.env.OPENROUTER_API_KEY };

@@ -61,8 +61,8 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { generateDownloadToken } from './stored-files/download-token.js';
 import { fileTarget } from './classification/labels.js';
 import type { ContentReader } from './classification/reader.js';
-import { packageFileHiddenBySourceLabel } from './datapackage/source-labels.js';
-import { ownExtensionFileKey } from './component/address.js';
+import { packageFileHiddenBySourceLabel } from './datapackage-record/source-labels.js';
+import { ownExtensionFileKey } from './component-address/address.js';
 import { localAccountName } from '../utils/gaii.js';
 import type { MailboxReader } from './owner/mailbox-reads.js';
 import { mailboxAttachmentReadable } from './mailbox/attachment-read.js';
@@ -173,7 +173,7 @@ async function resolveFileRefExact(
 
     let file = await storage.getStorageFile(gaii, key);
     // The account's own extension named by its short name (`ext/weather/...` for `alice/weather`) is
-    // stored under `ext/alice/weather/...` (services/component/address.ts). Read so for the account
+    // stored under `ext/alice/weather/...` (services/component-address/address.ts). Read so for the account
     // and its agents only, and only when the key as written names no file.
     const account = localAccountName(gaii);
     if (!file && accessor.owner === account) {
@@ -223,7 +223,7 @@ async function resolveFileRefExact(
     }
     // The classification reader: a file this caller may not see answers as an absent one.
     // A data package version's file is also asked about the labels the version keeps, as GET /v1/pub
-    // asks (datapackage/source-labels.ts).
+    // asks (datapackage-record/source-labels.ts).
     const [shown] = await accessor.reader.show([file], () => fileTarget(gaii, key, file.workspaceRef));
     if (!shown || await packageFileHiddenBySourceLabel({ storage, config }, accessor.reader, gaii, key)) {
         return { access: 'missing', ref: canonical, ownerGaii: gaii, key, reason: 'not_found' };

@@ -109,7 +109,7 @@ import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { placeAgentScopes } from './place-agent-scopes.js';
 import { readStanding, standingWordsFor } from '../ai-standing/settings.js';
 import { withCrewRuntimeScopes } from '../../data/crew-runtime-scopes.js';
-import { addItem, listItems, closeItem } from '../goals/open-items.js';
+import { addItem, listItems, closeItem } from '../open-items/open-items.js';
 import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
@@ -126,9 +126,9 @@ import { checkProposalDefinition, pickCrewValidator, type ProposalDefCheck } fro
 import { checkProposalScopes, mergeCounted, scopeCheckWarnings, type ProposalScopeCheck } from './internal/proposal-scope-check.js';
 import { browserDomainsError } from '../crews/browser-domains.js';
 import { withInvitesSentence } from './internal/invites.js';
-import { isValidCron } from '../schedule/gate.js';
+import { isValidCron } from '../schedule-record/gate.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { serviceNameRefusal } from '../operator-services/service-key.js';
+import { serviceNameRefusal } from '../operator-services-record/service-key.js';
 
 /**
  * The warning for a proposal whose permissions hold every task of the agent for the owner's OK
@@ -469,7 +469,7 @@ export async function proposeAgent(
   if (existing.some(a => a.name === name)) {
     return fail(409, 'NAME_TAKEN', `You already have an agent called "${name}".`);
   }
-  // An operator service's name is its service's while the entry exists (services/operator-services/service-key.ts).
+  // An operator service's name is its service's while the entry exists (services/operator-services-record/service-key.ts).
   const reserved = serviceNameRefusal(config, name);
   if (reserved) return fail(reserved.status, reserved.code, reserved.message);
 

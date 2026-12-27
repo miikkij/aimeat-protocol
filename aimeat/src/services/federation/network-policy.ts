@@ -47,7 +47,7 @@ interface SignedVisitingCaps {
 
 /**
  * The visiting limits were a setting of this policy until 2026-12-26. Nothing applied them, so the setting is
- * gone: what a visiting peer may do is decided by its tier (services/federation/tiers.ts) alone. The four
+ * gone: what a visiting peer may do is decided by its tier (services/federation-record/tiers.ts) alone. The four
  * fields are still part of the text the policy is signed over, because a node of an earlier version signs and
  * verifies the text with them, and fills in these values where a policy has none. So policySignString() puts
  * these values in for a policy without the fields, and a policy that was signed with other values keeps them,

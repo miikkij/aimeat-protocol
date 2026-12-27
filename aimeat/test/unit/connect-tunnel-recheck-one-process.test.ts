@@ -37,7 +37,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, initRevocationStorage, issueJWT, revokeTokenFamily, verifyJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { ConnectTunnelManager } from '../../src/services/connect-tunnel.js';
+import { ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
 import { emitRemote } from '../../src/services/event-bus.js';
 
 const NODE_ID = 'aimeat-tunnel-recheck-test';

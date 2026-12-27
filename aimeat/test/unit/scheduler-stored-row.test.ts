@@ -43,7 +43,7 @@ import { Scheduler } from '../../src/services/scheduler.js';
 import { missedFire } from '../../src/services/schedule/catch-up.js';
 import { updateScheduleRecord, type ScheduleWriteCaller } from '../../src/services/schedule/write.js';
 import { instructionHoldAtFire } from '../../src/services/schedule/instruction-hold.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import type { ScheduledJobRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

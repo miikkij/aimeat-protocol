@@ -29,7 +29,7 @@
  *     OpenAI-compatible server gets the OpenAI images API's `/images/edits` multipart. A call with no
  *     input picture is the same request as before (Comicland v3 A-1, A-2).
  *   v4.1.0 — 2026-10-08 — A non-OK answer carries its status, its Retry-After and its reason by the one
- *     policy (services/ai/errors.ts providerReason: 4 KB read, the JSON message, redacted, 300
+ *     policy (services/ai-record/errors.ts providerReason: 4 KB read, the JSON message, redacted, 300
  *     characters), where it carried up to 64 KB of the raw body, and the model list carried none. A
  *     picture is sniffed as PNG, GIF, WebP or JPEG with its pixel size; a verbose transcription returns
  *     its timed segments, and its `duration` when usage gives no seconds (aiprov plan, A2, A13).
@@ -81,8 +81,8 @@
 import { logger } from '../../utils/logger.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
-import { httpStatusField, providerReason, providerReasonFromText, retryAfterHeader } from './errors.js';
-import { isOpenRouterApiUrl } from './types.js';
+import { httpStatusField, providerReason, providerReasonFromText, retryAfterHeader } from '../ai-record/errors.js';
+import { isOpenRouterApiUrl } from '../ai-record/types.js';
 
 /** The most of one answer this node reads from the AI provider: a model list, a transcript, images
  *  as base64. Read under a ceiling so the provider does not decide how much memory a call takes
@@ -97,12 +97,12 @@ const MODEL_LIST_TIMEOUT_MS = 30_000;
 /** A provider's non-OK answer as an error carrying its status, its Retry-After and its reason. */
 export interface ProviderStatusError extends Error {
   status: number;
-  /** The reason by the one policy (services/ai/errors.ts): at most 4 KB read, redacted, 300 characters. */
+  /** The reason by the one policy (services/ai-record/errors.ts): at most 4 KB read, redacted, 300 characters. */
   providerMessage: string;
   retryAfter?: number;
 }
 
-/** Read the reason out of a non-OK response (services/ai/errors.ts providerReason) and name the status. */
+/** Read the reason out of a non-OK response (services/ai-record/errors.ts providerReason) and name the status. */
 async function statusError(resp: Response): Promise<ProviderStatusError> {
   const reason = await providerReason(resp);
   const retryAfter = retryAfterHeader(resp.headers);
@@ -363,7 +363,7 @@ export interface TranscriptionResult {
   };
 }
 
-/** The default base URL of every call here. The other providers' addresses: services/ai/types.ts. */
+/** The default base URL of every call here. The other providers' addresses: services/ai-record/types.ts. */
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 const TIMEOUT_MS = 1_800_000; // 30 minutes
 /** Transcription is bounded work, and OpenRouter's upstream provider timeout is 60 s per request.

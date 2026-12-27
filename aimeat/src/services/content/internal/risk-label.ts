@@ -16,15 +16,15 @@
  * @structure LabelAddress · labelAddressOf
  * @usage const a = await labelAddressOf(deps, subject); if (a.target) await reader.useForAi([a.target], …);
  * @version-history
- *   v1.0.1 — 2026-12-23 — A row's label is looked up at the space's namespace (classification/internal/row-address.ts).
+ *   v1.0.1 — 2026-12-23 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41): the row's part moved from risk-excerpts.ts.
  */
 import type { Storage, ContentLabelTarget } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { fileTarget, memoryTarget, rowTarget, fileAddressOf } from '../../classification/labels.js';
 import { boardPostTarget } from '../../classification/containers.js';
-import { readWorkspaceManifest } from '../../workspace/meta.js';
-import type { RiskSubject } from '../risk-store.js';
+import { readWorkspaceManifest } from '../../place/meta-read.js';
+import type { RiskSubject } from '../../content-record/risk-store.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

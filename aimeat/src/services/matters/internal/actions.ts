@@ -127,7 +127,7 @@ function put(m: Matter, points: MatterPoint[]): void {
 /**
  * A block works in both directions here, and the answer does not say whose it is. The other person's
  * block on the calling agent (or app) alone refuses it too, as a message from it is refused
- * (contact/same-account.ts blockedSenderAccount); the owner in person is not refused by that block.
+ * (contact-record/same-account.ts blockedSenderAccount); the owner in person is not refused by that block.
  */
 async function notBlocked(deps: MatterDeps, caller: CallerContext, other: string, who: string): Promise<void> {
   const own = caller.ownerGhii;

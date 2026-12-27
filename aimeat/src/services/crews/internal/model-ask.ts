@@ -15,7 +15,7 @@
  *   agents set any choice at once, as before.
  *
  *   WHAT AN APPROVAL WRITES. Exactly the choice that was asked, checked again (crew-menu.ts
- *   checkLlmChoice), for the same agent, as the owner (publish-requests/internal/apply-crew-model.ts).
+ *   checkLlmChoice), for the same agent, as the owner (publish-decisions/internal/apply-crew-model.ts).
  * @structure isAppCaller · needsOwnerForChoice · askOwnerForCrewModel
  * @usage
  *   if (needsOwnerForChoice(caller.roles, valid)) return { ok: true, key, cleared: false, ...await askOwnerForCrewModel(ctx, ...) };
@@ -24,7 +24,7 @@
  */
 import { fileAsk, publishRequestedBody } from '../../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../../publish-requests/store.js';
-import { choiceAddresses } from '../llm-guard.js';
+import { choiceAddresses } from '../../crews-record/llm-guard.js';
 import { logger } from '../../../utils/logger.js';
 
 /** The largest choice a request carries; a real one is a few hundred characters. */

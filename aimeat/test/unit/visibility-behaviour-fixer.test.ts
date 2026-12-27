@@ -2,7 +2,7 @@
  * @file test/unit/visibility-behaviour-fixer.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The fixing agent (services/visibility/behaviour-fixer.ts, runBehaviourFix) and the
+ * @description The fixing agent (services/app/behaviour-fixer.ts, runBehaviourFix) and the
  *   behaviour findings an anonymous beacon can forge. A beacon names its dead and rage click elements
  *   itself, so a finding is untrusted text: the fixer's prompt carries the findings as a JSON data block
  *   the model is told are measurements, not instructions, and a dead or rage finding on an element the
@@ -30,7 +30,7 @@ vi.mock('../../src/services/ai/completion.js', () => ({ completeForOwner: (...a:
 vi.mock('../../src/services/app/lifecycle.js', () => ({ stageAppDraft: (...a: unknown[]) => stage(...a) }));
 vi.mock('../../src/services/account/events.js', () => ({ recordAccountEvent: async () => undefined }));
 
-const { runBehaviourFix } = await import('../../src/services/visibility/behaviour-fixer.js');
+const { runBehaviourFix } = await import('../../src/services/app/behaviour-fixer.js');
 
 const OWNER = 'alice@node-1';
 const APP = 'shop.html';

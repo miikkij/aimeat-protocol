@@ -11,9 +11,9 @@
  *   implementation behind POST /v1/admin/seo/indexnow and aimeat_seo_announce, so the grouping,
  *   the stamp on each app and the log happen in one place.
  *
- *   A file of its own, beside indexnow.ts, because of one arrow: the plan reads the
- *   search-visibility decision from app-seo.ts, and app-seo.ts calls announceApp from indexnow.ts.
- *   Putting the plan in indexnow.ts closed that into a cycle.
+ *   A file of its own, beside search-announce/indexnow.ts, because of one arrow: the plan reads the
+ *   search-visibility decision from app-seo.ts, and app-seo.ts calls announceApp from search-announce/indexnow.ts.
+ *   Putting the plan in search-announce/indexnow.ts closed that into a cycle.
  *
  * @structure
  *   - planAnnouncement(config, storage, scope, listed?) — what "everything" would send, without sending
@@ -35,8 +35,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { AppSummaryRecord } from '../../storage/types/apps.js';
 import { indexedPages } from '../../data/public-pages.js';
 import { appSeoListable } from '../app/seo.js';
-import { submitToIndexNow, appSubmitUrls, groupByHost, stampAnnounced } from '../indexnow.js';
-import type { IndexNowRun } from './indexnow-log.js';
+import { submitToIndexNow, appSubmitUrls, groupByHost, stampAnnounced } from '../search-announce/indexnow.js';
+import type { IndexNowRun } from '../search-announce/indexnow-log.js';
 import { indexedDatasetPages } from '../datapackage/copy-origin.js';
 
 /** What "everything" means: the pages, or the pages and every findable application. */

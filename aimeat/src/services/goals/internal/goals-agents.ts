@@ -16,10 +16,10 @@
 import type { AgentRecord } from '../../../storage/interface.js';
 import { buildGAII, parseGAII } from '../../../utils/gaii.js';
 import { getTodayUsage, parseUsageRecord, todayKey } from '../../ai/usage-record.js';
-import { loadOwnerAgents } from '../../db/owner-identity.js';
+import { loadOwnerAgents } from '../../owner-scope/owner-identity.js';
 import { LIVE_TASK_STATUSES } from '../../../storage/types/agents-messaging.js';
 import { logger } from '../../../utils/logger.js';
-import { isStopped } from '../../agent/stop-rules.js';
+import { isStopped } from '../../agent-record/stop-rules.js';
 import type { GoalDeps } from '../goals-store.js';
 import type { GoalRecord, GoalWork } from '../goals-types.js';
 

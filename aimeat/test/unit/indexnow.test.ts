@@ -36,9 +36,9 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { submitToIndexNow, announceApp, appSubmitUrls } from '../../src/services/indexnow.js';
+import { submitToIndexNow, announceApp, appSubmitUrls } from '../../src/services/search-announce/indexnow.js';
 import { planAnnouncement, announceEverything } from '../../src/services/seo/indexnow-site.js';
-import { readIndexNowRuns, readIndexNowLastRun, INDEXNOW_RUNS_KEPT } from '../../src/services/seo/indexnow-log.js';
+import { readIndexNowRuns, readIndexNowLastRun, INDEXNOW_RUNS_KEPT } from '../../src/services/search-announce/indexnow-log.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AppSummaryRecord } from '../../src/storage/types/apps.js';

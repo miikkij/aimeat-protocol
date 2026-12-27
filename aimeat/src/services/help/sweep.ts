@@ -26,8 +26,8 @@ import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { sendStatusLine } from './internal/delivery.js';
 import { routeOnward } from './respond.js';
-import { emitHelpChange, runHelpHook } from './internal/events.js';
-import { addDays, addHours, topicsMatch, ANSWERED_GRACE_DAYS, CLOSED_RETENTION_DAYS, type HelpDeps } from './rules.js';
+import { emitHelpChange, runHelpHook } from '../help-record/events.js';
+import { addDays, addHours, topicsMatch, ANSWERED_GRACE_DAYS, CLOSED_RETENTION_DAYS, type HelpDeps } from '../help-record/rules.js';
 
 export interface HelpSweepResult { rerouted: number; nobody: number; reminded: number; expired: number; staled: number; purged: number; topicNotices: number }
 

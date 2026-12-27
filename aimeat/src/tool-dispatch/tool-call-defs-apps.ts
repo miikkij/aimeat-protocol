@@ -24,7 +24,7 @@
  *     (wish-omistaja-tekee-omia-sovelluspohjia-ja-aloittaa-seuraavan-app).
  *   2026-11-21 -- aimeat_appdev_pitfall_report forwards evidence, seen_version, tags, supersedes,
  *     confirm_new, kind and retired_by; aimeat_appdev_overview and aimeat_appdev_pitfall_list send `areas`.
- *   2026-11-20 -- aimeat_app_get finds an app named without `.html` (services/app/app-ref.ts order).
+ *   2026-11-20 -- aimeat_app_get finds an app named without `.html` (services/app-record/app-ref.ts order).
  *   2026-11-15 -- aimeat_app_fork forwards access_code to POST /v1/apps/:owner/:filename/fork (E2E audit M093).
  *   2026-11-13 -- aimeat_app_draft_save forwards mime_type (unit 3b).
  *   2026-11-13 -- aimeat_cortex_list forwards namespace and visibility to GET /v1/cortex (unit 3b).
@@ -93,7 +93,7 @@ import type { CommandDef } from '../services/iam/app-commands.js';
 import { appSettingsTools } from './tool-call-defs-apps-settings.js';
 import { DRAFT_NOTICE_PARAM, draftNoticeBody } from './tool-call-defs-app-draft-edit.js';
 import { installCortexOverHttp } from './extension-install.js';
-import { appFilenameCandidates } from '../services/app/app-ref.js';
+import { appFilenameCandidates } from '../services/app-record/app-ref.js';
 import { withoutParked } from './app-answer-listing.js';
 
 const refuse = (code: string, message: string): ApiResponse => ({ ok: false, error: { code, message } });
@@ -277,12 +277,12 @@ export const appTools: ConnectCliToolDefinition[] = [
             if (resp.ok === false) return resp;
             const apps = ((resp.data ?? {}) as { apps?: Array<Record<string, unknown>> }).apps ?? [];
             // `starwars` names `starwars.html`: the name as given first, then with `.html`, the order
-            // the node resolves it in (services/app/app-ref.ts).
+            // the node resolves it in (services/app-record/app-ref.ts).
             const ownersApps = apps.filter(a => a.owner === owner || a.ownerName === owner);
             const found = appFilenameCandidates(filename).map(c => ownersApps.find(a => a.filename === c)).find(Boolean);
             // The listing leaves out hidden, unlisted and (for a visitor) community apps; an app behind an
             // access code is listed with `protected`, and its detail is its owner's, as the node's MCP
-            // aimeat_app_get answers it (services/app/visibility.ts; QA audit W15).
+            // aimeat_app_get answers it (services/app-access/visibility.ts; QA audit W15).
             const ownApp = !!found && (config.owner === found.owner || String(config.owner).startsWith(`${String(found.owner)}@`));
             const app = found && (found.protected !== true || ownApp) ? found : undefined;
             if (!app) {

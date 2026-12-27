@@ -45,9 +45,9 @@ import { success, error } from '../../../middleware/envelope.js';
 import { emitChange } from '../../event-bus.js';
 import { watchSignal } from '../../usage-watch/watch.js';
 import { disputedAmount, takeBackFromProvider } from '../../morsel/morsel.js';
-import { ACTIVE_DISPUTE, appendAuditEntry, canonicalJson, resolveDisputeOnce } from '../../disputes/audit.js';
-import { escalateDispute, refusalOf, writeCounter, writeOffer, writeRedelivery, writeRejection, type StatementResult } from '../../disputes/statements.js';
-import { tellProvider } from '../../disputes/notices.js';
+import { ACTIVE_DISPUTE, appendAuditEntry, canonicalJson, resolveDisputeOnce } from '../../disputes-record/audit.js';
+import { escalateDispute, refusalOf, writeCounter, writeOffer, writeRedelivery, writeRejection, type StatementResult } from '../../disputes-record/statements.js';
+import { tellProvider } from '../../disputes-record/notices.js';
 import { creditRequester, outcomeRefusal, refundInProgress, reopenAfterRefund } from './dispute-refund.js';
 import { ackFor, type WorkStep } from './wire.js';
 

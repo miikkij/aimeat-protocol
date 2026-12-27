@@ -86,7 +86,7 @@ import { initNodeKeys, getNodeCryptoKeys } from './jwt.js';
 import { deriveNodeMlDsaKey } from './node-pq-key.js';
 import { setRequestSigningKey } from './pq-request.js';
 import { initUploadTokenKeys } from '../services/upload/token.js';
-import { initConfirmTokenKeys } from '../services/operator/confirm.js';
+import { initConfirmTokenKeys } from '../services/operator-record/confirm.js';
 import { initDownloadTokenKeys } from '../services/stored-files/download-token.js';
 import { initShareTokenKeys } from '../services/share/token.js';
 import { initPartyTokenKeys } from '../services/parties/token.js';

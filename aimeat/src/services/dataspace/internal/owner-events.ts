@@ -20,7 +20,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { logger } from '../../../utils/logger.js';
 import { appShare, recordAccountEvent } from '../../account/events.js';
-import { didWebHost, type NegotiationRecord } from '../contract.js';
+import { didWebHost, type NegotiationRecord } from '../../dataspace-record/contract.js';
 import { listNegotiations } from './store.js';
 
 const MAX_EVENTS_PER_DAY = 10;

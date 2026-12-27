@@ -14,7 +14,7 @@
  */
 // The site presence part of the config type, not AimeatConfig, as config-schema-ai.ts does.
 import type { SitePresenceConfig } from '../../../config/site-presence.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 
 export const SEO_CONFIG_FIELDS: ConfigFieldShape<keyof SitePresenceConfig>[] = [

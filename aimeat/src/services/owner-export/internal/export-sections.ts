@@ -30,7 +30,7 @@
  *   2026-10-15 — Initial (feature-list audit #160).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { purchaseReceiptsOf } from '../../app/purchase-receipts.js';
+import { purchaseReceiptsOf } from '../../app-record/purchase-receipts.js';
 
 /** Rows read per page from a paged listing. Far above what one account holds in practice. */
 const PAGE = 500;

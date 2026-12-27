@@ -28,7 +28,7 @@ import { standingAfterSettings } from '../ai-standing/node-switch.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
 import { placeDefaultAfterSettings } from '../agent/place-agent-scopes.js';
 import { PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, TWO_STEP_REQUIRED_PATH } from '../sign-in/sign-in-policy.js';
-import type { SwitchCaller } from '../classification-run/switch.js';
+import type { SwitchCaller } from './classification-switch.js';
 import { changeNodeSettings, type ConfigViewDeps } from './admin-view.js';
 import { recordSettingsChange } from './settings-trail.js';
 import { valueRefusal } from './apply.js';

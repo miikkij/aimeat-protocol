@@ -53,7 +53,7 @@ import { runAsNode } from '../utils/gaii.js';
 import { createGenesisSyncService } from '../services/genesis/sync.js';
 import { startCacheCleanupJob } from '../services/federation-sync/cache-cleanup.js';
 import { startSyncScheduler } from '../services/federation-sync/sync-scheduler.js';
-import { startMessageRetryJob } from '../services/message/delivery.js';
+import { startMessageRetryJob } from '../services/message-delivery/delivery.js';
 import { startTrackedResponseReconciler, evaluateTrackedKey } from '../services/message/tracked-response.js';
 import { rebuildTrackRegistry, isTracked } from '../services/message/track-registry.js';
 import { onMemoryWrittenEvent, isRemoteEvent } from '../services/event-bus.js';
@@ -61,7 +61,7 @@ import { isRunStatsKey, tellToolLimitReached } from '../services/crews/tool-limi
 import { seedCoreScheduledJobs } from '../services/core-jobs/job-seeding.js';
 import { backfillExtensionJobOwnerScope } from '../services/extension/schedules.js';
 import { backfillDependencyMap } from '../services/dependency-map.js';
-import { backfillComponentVersions } from '../services/component/versions.js';
+import { backfillComponentVersions } from '../services/component-address/versions.js';
 import { resumeOutbox } from '../services/webhook/outbox.js';
 import { startProcessLease } from '../services/process-lease.js';
 import { trackBootSeed } from './boot-seed-lock.js';

@@ -48,7 +48,7 @@ import type { PeerInfo } from '../../federation.js';
 import { LIVENESS_RECOVERABLE } from '../../peer/registry.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { OUTBOX_NS } from '../work/outbox.js';
-import { isHomePeer } from '../tiers.js';
+import { isHomePeer } from '../../federation-record/tiers.js';
 import { PerNode } from '../../../auth/node-auth.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';

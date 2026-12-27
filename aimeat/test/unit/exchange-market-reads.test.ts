@@ -22,7 +22,7 @@ import type { MemoryRecord } from '../../src/storage/interface.js';
 import { bookPayable, listPayables } from '../../src/commerce/payable-book.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 import { listAllOfferings, listBids, listNeeds, listOfferings, putBid, putNeed, putOffering, type Offering } from '../../src/services/exchange/market.js';
-import { browseOfferings } from '../../src/services/exchange/offering-read.js';
+import { browseOfferings } from '../../src/services/exchange-read/offering-read.js';
 import { listProposalsForOwner, proposeChange } from '../../src/services/exchange/proposals.js';
 import { listWorkByConsumer, listWorkByProvider, putWork, type AgentWork } from '../../src/services/exchange/work.js';
 import { startWork } from '../../src/services/exchange/work-start.js';

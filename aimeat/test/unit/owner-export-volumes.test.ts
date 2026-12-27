@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The two pieces of the data export that decide whether a large account can be written at
- *   all: the ZIP volumes (services/owner-export/zip-volumes.ts) close at their size and each opens by
+ *   all: the ZIP volumes (services/export-files/zip-volumes.ts) close at their size and each opens by
  *   itself with its SHA-256 right, and the JSON writer (json-stream.ts) writes a list read in pages as
  *   the same JSON JSON.stringify writes, a piece at a time.
  * @version-history
@@ -16,7 +16,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yauzl from 'yauzl';
-import { VolumeWriter } from '../../src/services/owner-export/zip-volumes.js';
+import { VolumeWriter } from '../../src/services/export-files/zip-volumes.js';
 import { ExportList } from '../../src/services/owner-export/account-sections.js';
 import { jsonPieces, ndjsonPieces, sectionsAsJsonObject } from '../../src/services/owner-export/json-stream.js';
 

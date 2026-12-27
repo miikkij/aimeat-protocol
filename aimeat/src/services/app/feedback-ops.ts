@@ -49,16 +49,16 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { emitChange } from '../event-bus.js';
 import { windowCounter } from '../ephemeral-claims.js';
-import { takeSendTurn, type SendTurn } from '../message/send-limit.js';
+import { takeSendTurn, type SendTurn } from '../message-record/send-limit.js';
 import { conversationPath } from '../message/address.js';
-import { accountOf } from './members.js';
-import { resolveAppTarget } from './dev-grant.js';
+import { accountOf } from '../app-members/members.js';
+import { resolveAppTarget } from '../app-rights/dev-grant.js';
 import {
   APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, appDisplayName as bareName, appFilenameCandidates, appOwnerName, resolveAppFilename,
-} from './app-ref.js';
+} from '../app-record/app-ref.js';
 import { addRoadmapEntry, removeRoadmapEntry } from './roadmap.js';
 import { actsForThisApp, appAudienceStanding } from './news.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from '../app-record/op-outcome.js';
 import {
   APP_FEEDBACK_OPEN_PER_ACCOUNT, APP_FEEDBACK_PER_DAY, FEEDBACK_KINDS, FEEDBACK_REPLY_MAX, FEEDBACK_STATUSES,
   FEEDBACK_TEXT_MAX, appFeedbackMode, appFeedbackRecordsOf, changeAppFeedback, isOpen, isStale, liveItems,
@@ -69,9 +69,9 @@ import {
   type FeedbackStatusLine, type SendingAgent,
 } from './feedback-notice.js';
 import { mintMessageProvenance } from '../message/provenance.js';
-import { ProvenanceScopeError } from '../ai/provenance.js';
+import { ProvenanceScopeError } from '../ai-provenance/provenance.js';
 import { parseDeclaredProvenanceInput } from '../ai/provenance-input.js';
-import type { DeclaredProvenance } from '../ai/provenance.js';
+import type { DeclaredProvenance } from '../ai-provenance/provenance.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dailyTurns = windowCounter('app-feedback');

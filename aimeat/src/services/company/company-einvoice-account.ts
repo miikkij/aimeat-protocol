@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CompanyEinvoiceAccountPublic } from '../../models/company-einvoice-account-schemas.js';
 import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
-import { CompanyError, requireOwnCompany } from './company-service.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 

@@ -35,8 +35,8 @@ import { notify } from '../notify.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { nameableTo } from './internal/matters-read.js';
-import { ProposalRefusal } from './proposals.js';
-import { teamDisplayName, updateTeamRecord, type TeamRecord } from './record.js';
+import { ProposalRefusal } from '../team-record/proposal-refusal.js';
+import { teamDisplayName, updateTeamRecord, type TeamRecord } from '../team-record/record.js';
 import { activeLink, leadsOf, requireLead, teamUnitPath } from './unit-links.js';
 import { answerRecordId, answerWords, decisionAnswer, readMatter, readMatters, takenRecordId } from './unit-view.js';
 

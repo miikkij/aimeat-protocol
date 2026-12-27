@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Deleting an SSO connection deletes the directory groups it pushed: they are kept under
- *   the node's own principal (services/sso/directory-groups.ts), nothing reads them once the
+ *   the node's own principal (services/sso-record/directory-groups.ts), nothing reads them once the
  *   connection is gone, and without this they stayed in storage for good. Another connection's
  *   groups stay.
  * @version-history
@@ -14,7 +14,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, SsoConnectionRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { deleteSsoConnectionAdmin } from '../../src/services/sso/connections.js';
-import { updateDirectoryGroups, directoryKey } from '../../src/services/sso/directory-groups.js';
+import { updateDirectoryGroups, directoryKey } from '../../src/services/sso-record/directory-groups.js';
 
 const NODE = 'node-test';
 const config = { nodeId: NODE, ssoConnectionsLocked: false } as unknown as AimeatConfig;

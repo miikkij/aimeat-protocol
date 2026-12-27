@@ -23,7 +23,7 @@ import { resetClassificationAudit } from '../../src/services/classification/audi
 import { makeLabelTrail, tracedReader } from '../../src/services/datapackage/label-trail.js';
 import { makeExtensionDataPackage } from '../../src/services/datapackage/ext-capability.js';
 import { readAllRows } from '../../src/services/datapackage/store.js';
-import { versionLabelSources } from '../../src/services/datapackage/source-labels.js';
+import { versionLabelSources } from '../../src/services/datapackage-record/source-labels.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 
 const N = 'test-node';

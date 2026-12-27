@@ -33,7 +33,7 @@ vi.mock('../../src/services/ai/completion.js', async (original) => ({
 }));
 
 import { functionNode, defOf, NODE, type FunctionNode } from './ai-functions/function-node.js';
-import { runFunctionScheduleJob } from '../../src/services/ai-functions/schedule-job.js';
+import { runFunctionScheduleJob } from '../../src/services/schedule/function-job.js';
 import { runAiJob } from '../../src/services/schedule/ai-job.js';
 import { runAgentTaskJob } from '../../src/services/schedule/agent-task.js';
 import { schedulePromptOf } from '../../src/services/schedule/prompt.js';

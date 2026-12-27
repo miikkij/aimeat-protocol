@@ -24,7 +24,7 @@
  */
 import type { AppTool } from '../../../models/app-tool-schemas.js';
 import { bindingOf } from '../binding.js';
-import { MODEL_TOOLS, type AppModel, type ModelField, type ModelKind, type ModelText, type ModelTool } from '../../app/data-model.js';
+import { MODEL_TOOLS, type AppModel, type ModelField, type ModelKind, type ModelText, type ModelTool } from '../../app-model/data-model.js';
 
 /** The longest `action_id` a manifest takes (models/app-tool-schemas.ts). */
 const MAX_BINDING = 200;

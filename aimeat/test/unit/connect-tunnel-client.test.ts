@@ -55,7 +55,7 @@ interface MockServerOptions {
   onRequest?: (frame: MockFrame, ws: ServerWebSocket) => void;
   /**
    * How the node answers `attach`. Default accepts. Return a code to refuse with, exactly as
-   * services/connect-tunnel.ts does: an `error` frame carrying the id and the agent it refuses.
+   * services/connect-tunnel/manager.ts does: an `error` frame carrying the id and the agent it refuses.
    */
   refuseAttach?: (frame: MockFrame) => string | null;
 }
@@ -757,7 +757,7 @@ describe('a 401 that is not about the caller\'s credential', () => {
 describe('an error frame that answers a forward', () => {
   it('resolves that forward at once instead of waiting out the request timeout', async () => {
     // The node answers a request for an identity the socket does not carry with an `error` frame
-    // carrying the request's id (services/connect-tunnel.ts). The client logged it and let the
+    // carrying the request's id (services/connect-tunnel/manager.ts). The client logged it and let the
     // forward sit for 35 s, every call, for the life of the run.
     const server = await startServer({
       welcome: { multiplex: true, request_timeout_ms: 5_000 },

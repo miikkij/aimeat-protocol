@@ -31,7 +31,7 @@ import { applyMemoryTotals } from '../../src/storage/providers/sqlite/schema-mem
 import { fileKey, manifestKey, versionKey, wsFileKey, wsVersionKey } from '../../src/services/skill/refs.js';
 import { memoryCeilings } from '../../src/services/memory/ceilings.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { endAppGrant } from '../../src/services/app/grant-end.js';
+import { endAppGrant } from '../../src/services/app-access/grant-end.js';
 import { loadConfig } from '../../src/config.js';
 
 const SQLITE_PATH = `./test/.skill-versions-quota-${process.pid}.db`;

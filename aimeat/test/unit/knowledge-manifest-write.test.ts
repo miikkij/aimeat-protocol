@@ -3,13 +3,13 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which memory writes are checked as knowledge package manifests, and which are refused
- *   (src/services/knowledge/manifest-write.ts): the key alone does not decide, a data package's
+ *   (src/services/knowledge-record/manifest-write.ts): the key alone does not decide, a data package's
  *   catalogue manifest is left alone, and a manifest already stored that fails stays writable.
  * @version-history
  *   v1.0.0 — 2026-11-25 — Initial (wish-tietopaketin-manifesti-tarkistetaan-muistin-kirjoituksessa-j).
  */
 import { describe, expect, it } from 'vitest';
-import { isKnowledgeManifestWrite, knowledgeManifestWriteRefusal } from '../../src/services/knowledge/manifest-write.js';
+import { isKnowledgeManifestWrite, knowledgeManifestWriteRefusal } from '../../src/services/knowledge-record/manifest-write.js';
 import { KNOWLEDGE_SEEDS } from '../../src/services/prompt-defaults/internal/knowledge.js';
 
 const KEY = 'packages/0d2ad8dd-1111-4222-8333-944445555666/manifest';

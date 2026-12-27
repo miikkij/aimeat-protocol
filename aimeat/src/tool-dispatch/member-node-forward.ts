@@ -5,7 +5,7 @@
  * @description A forwarded tool (tool-catalog/member-node.ts) goes through the home node's POST
  *   /v1/federation/forward, on the connector MCP and the CLI dispatch alike (federation phase 3): a call
  *   that names `node` is sent to that node, and a call that names an `organism_id` asks the route, which
- *   decides the node as the node MCP does (services/federation/member-act/forward.ts nodeForCall: an
+ *   decides the node as the node MCP does (services/federation-acts/forward.ts nodeForCall: an
  *   organism this node does not hold and the person's membership map places on another node). When the
  *   route answers `forwarded: false` the tool's own handler runs here, unchanged; so does any other
  *   call. aimeat_discover always asks, and the route answers the person's other nodes' findings. One wrapper on the assembled table (index.ts), so neither surface can miss it; the route

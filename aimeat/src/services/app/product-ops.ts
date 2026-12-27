@@ -20,9 +20,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { rosterContext, type RosterCaller } from './roster-context.js';
-import { done, refuse, type AppOpOutcome } from './op-outcome.js';
-import { readAppProducts, writeAppProducts, type AppProduct } from './products.js';
+import { rosterContext, type RosterCaller } from '../app-rights/roster-context.js';
+import { done, refuse, type AppOpOutcome } from '../app-record/op-outcome.js';
+import { readAppProducts, writeAppProducts, type AppProduct } from '../app-record/products.js';
 import { saleReadiness } from './internal/sale-readiness.js';
 import { listProductPurchases } from '../../commerce/product-sale.js';
 

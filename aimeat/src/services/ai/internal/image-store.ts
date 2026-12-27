@@ -40,7 +40,7 @@ import { pageKeyWriteRefusal, pageWriterOf } from '../../stored-files/page-keys.
 import { appOwnedKeyRefusal, writeStorageFile, type StoragePublishOutcome } from '../../stored-files/write.js';
 import type { PublishRequester } from '../../publish-requests/store.js';
 import type { ClosedNodeWarning } from '../../closed-node-level.js';
-import { AiCompletionError } from '../errors.js';
+import { AiCompletionError } from '../../ai-record/errors.js';
 import { aiFileReplaceRefusal, type AiUseActor } from '../use-reach.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

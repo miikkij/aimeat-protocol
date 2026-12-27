@@ -12,7 +12,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { versionsToRemove, pruneAppVersions, sweepAppVersions } from '../../src/services/app/version-retention.js';
-import { OWNER_NOTES_PREFIX } from '../../src/services/design-book/reasons.js';
+import { OWNER_NOTES_PREFIX } from '../../src/services/design-book-record/reasons.js';
 
 const NODE_ID = 'retention-node';
 const OWNER = 'alice';

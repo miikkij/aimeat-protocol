@@ -39,7 +39,7 @@ function verdict(v: ReturnType<typeof validatorFor>, body: unknown): string {
 
 describe('POST /v1/agents/{name}/tasks/{id}/event', () => {
     const v = validatorFor('POST', '/v1/agents/bot/tasks/7b0c9f2e-1d1a-4a43-9a51-0f3b5f6d2c11/event');
-    // recordTaskEvent (services/agent/task-write.ts) parses the body with AgentTaskEventSchema.
+    // recordTaskEvent (services/task/task-write.ts) parses the body with AgentTaskEventSchema.
     const taken = [
         { type: 'started', message: 'Starting the scheduled run' },
         { type: 'message', message: 'Read 12 records', details: { telemetry: { ai_calls: 1, tokens_in: 900, tokens_out: 120, duration_seconds: 4 } } },
@@ -100,7 +100,7 @@ describe('POST /v1/federation/catalogue-sync', () => {
 
 describe('POST /v1/federation/message', () => {
     const v = validatorFor('POST', '/v1/federation/message');
-    // buildMessagePayload (services/message/delivery.ts) sends every optional field the record lacks
+    // buildMessagePayload (services/message-delivery/delivery.ts) sends every optional field the record lacks
     // as null: a message without attachments carries `attachments: null`.
     const wire = {
         id: '5f1d3a52-7c1e-4bb3-9d0a-6a3d2b1c0e9f', conversationId: 'c1', subject: null,

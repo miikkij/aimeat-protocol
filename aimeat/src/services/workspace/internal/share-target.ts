@@ -18,7 +18,7 @@
  *     no end date, and one cut the target at its first slash, so the page's label was not asked.
  */
 import type { Storage } from '../../../storage/interface.js';
-import { findWorkspaceRecord } from '../write.js';
+import { findWorkspaceRecord } from '../../place/find-record.js';
 
 /** The longest target a share takes: a space's name and a page's id, each within a memory key. */
 const TARGET_MAX = 1024;

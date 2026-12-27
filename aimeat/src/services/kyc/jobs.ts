@@ -36,7 +36,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { listOperatorGhiis } from '../operators.js';
 import { heldSince } from '../account/instance.js';
-import { readAmlDeclarations } from '../aml/gate.js';
+import { readAmlDeclarations } from '../aml-record/gate.js';
 import { serverDoesKyc } from './access.js';
 import { rescreenAll } from './cards.js';
 import type { KycSettings } from './contract.js';

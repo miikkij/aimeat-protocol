@@ -98,7 +98,7 @@
  *   2026-10-27 — The kind `schedule-instruction`: a sibling agent's new instruction to another agent's
  *     ai schedule waits for the owner (services/schedule-instruction-hold.ts; secaudit2026oct26).
  *   2026-10-27 — The kind `refinery-definition`: where a mail refinery reads and files mail, changed by
- *     an app or an agent that may not run it, waits for the owner (refinery/definition-ask.ts; secaudit2026oct26).
+ *     an app or an agent that may not run it, waits for the owner (refinery-record/definition-ask.ts; secaudit2026oct26).
  *   2026-10-27 — A second ask that moves a waiting question under the approval standard to other
  *     content (version, digest) asks its approvers again: the old notices and list items close as
  *     outdated and new ones go out under the same request id (secaudit2026oct26).
@@ -136,7 +136,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { addItem, closeItem, getItem } from '../goals/open-items.js';
+import { addItem, closeItem, getItem } from '../open-items/open-items.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { approverGhiis, closeQuestion, tellAsker, type Approver, type ApprovalOutcome } from '../permission/approval-standard.js';
@@ -152,8 +152,8 @@ import { publishRequestLink } from './internal/request-link.js';
 import { mayStand } from '../ai-standing/words.js';
 import { standingPageUrl } from '../ai-standing/page.js';
 import { PUBLISH_PUBLIC_SCOPE } from '../../utils/scope-coverage.js';
-import { publicUpdateItemView, publicUpdateRevision, publicUpdateSentence, type PublicUpdateItem } from './internal/public-update-types.js';
-import { announcePublicUpdate } from './internal/public-update-notice.js';
+import { publicUpdateItemView, publicUpdateRevision, publicUpdateSentence, type PublicUpdateItem } from './public-update-types.js';
+import { announcePublicUpdate } from './public-update-notice.js';
 import { dropHeldContent } from './public-update-content.js';
 
 /** The path of the "Allow always" section for publish:public, as a notice's link. */

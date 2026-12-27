@@ -15,7 +15,7 @@
  *     services/knowledge/package-read.ts, which GET /v1/knowledge/:id/entries asks too, so the CLI
  *     dispatch answers the entries with their values as this tool does.
  *   2026-12-13 — aimeat_knowledge_get and the knowledge resource take the manifest from ownPackageCopy
- *     (services/knowledge/package-copy.ts), the rule GET /v1/knowledge/:id and its siblings read the
+ *     (services/knowledge-record/package-copy.ts), the rule GET /v1/knowledge/:id and its siblings read the
  *     owner's package by too, so the two surfaces answer alike (decision 1 of 2026-12-13).
  *   2026-12-13 — aimeat_knowledge_links answers an incoming link from a package the agent may not read
  *     with `source_hidden: true` in place of its source, as GET /v1/knowledge/:id/links does (security
@@ -95,7 +95,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { packageLinksFor } from '../services/knowledge/package-links.js';
 import { presentKnowledgeManifest } from '../services/morsel/toll-morsels-names.js';
-import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
+import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner-scope/scope-read.js';
 import { importKnowledgePackage } from '../services/knowledge/package-import.js';
 import { toolError } from './tool-error.js';
 
@@ -123,7 +123,7 @@ export function registerKnowledgeTools(
     // GHII (web UI import) or any of their agents, and which duplicate key wins is a priority order
     // that has to be the same answer on both surfaces.
     // An agent reads the owner's and its siblings' records only as the visibility rule admits, unless
-    // it reads as the owner (memory:read-as-owner; services/owner/scope-read.ts). Applied before the
+    // it reads as the owner (memory:read-as-owner; services/owner-scope/scope-read.ts). Applied before the
     // GHII-first dedupe (appdev-kb.ts), as GET /v1/memory/:key?owner_scope=true applies it.
     // `omitted` counts what the visibility rule left out, so an answer that is shorter, or "not
     // found", says why and names the permission that shows it (READ_AS_OWNER_NOTE), as the librarian

@@ -49,7 +49,7 @@ export function applyExtensionColumns(safeAddColumn: SafeAddColumn): void {
   safeAddColumn('cortex_extensions', 'partsFollowVisibility', 'INTEGER');
   safeAddColumn('actions', 'visibility', 'TEXT');
   // When a record took its name: NULL on every record stored before the column, which is what keeps a
-  // plain name in older code reaching the record it reached (services/component/address.ts). Mirrors
+  // plain name in older code reaching the record it reached (services/component-address/address.ts). Mirrors
   // Postgres 0189.
   safeAddColumn('extensions', 'nameSince', 'TEXT');
   safeAddColumn('cortex_extensions', 'nameSince', 'TEXT');

@@ -6,7 +6,7 @@
  * @version-history
  *   2026-12-26 — AgentEnrolmentGrantRecord.approvedByPat, and createdBy names an operator who pressed
  *     (security review portion 73, F-0137bd5d27).
- *   2026-12-25 — AgentRecord.webhookSecret holds the sealed form (services/agent/outbound-secrets.ts;
+ *   2026-12-25 — AgentRecord.webhookSecret holds the sealed form (services/agent-messages/outbound-secrets.ts;
  *     security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — AgentRecord.platformVersion may be null, which clears it (security review portion 58).
  *   2026-12-25 — EcosystemAppRecord.boundRef may be null, which clears it (security review portion 58).
@@ -151,7 +151,7 @@ export interface AgentRecord {
   capabilityMap?: AgentCapabilityMap;
   // Webhook delivery (Phase A push layer)
   webhookUrl?: string;
-  /** Stored sealed with the node's data key; services/agent/outbound-secrets.ts seals and opens it. */
+  /** Stored sealed with the node's data key; services/agent-messages/outbound-secrets.ts seals and opens it. */
   webhookSecret?: string;
   webhookEnabled?: boolean;
   webhookLastSuccess?: string;

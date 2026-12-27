@@ -70,13 +70,13 @@ import { capabilityFor } from '../services/capabilities/capability-for.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { accountsNow } from '../services/account/late-write.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
-import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
+import { isCapabilityOwnersSide } from '../services/capabilities-record/reach.js';
 import { capabilityForReader } from '../services/capabilities/public-view.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
 import { remoteFunctionRef, remoteCallerOf, runRemoteFunction, localFunctionId } from '../services/ai-functions/remote.js';
-import { FunctionRunError } from '../services/ai-functions/run-error.js';
+import { FunctionRunError } from '../services/ai-functions-record/run-error.js';
 import { toolError } from './tool-error.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -176,7 +176,7 @@ export function registerCapabilitiesTools(
             annotations: annotationsFor('aimeat_capabilities_get'),
         },
         async ({ id }) => {
-            // The REST twin's rule (services/capabilities/reach.ts): this tool served any capability by
+            // The REST twin's rule (services/capabilities-record/reach.ts): this tool served any capability by
             // id, a private one or a draft of another owner included (secaudit2026oct22).
             const found = await capabilityForSession(id, 'read');
             if (!found.ok) return { content: [{ type: 'text' as const, text: `Capability not found: ${id}` }], isError: true };
@@ -221,7 +221,7 @@ export function registerCapabilitiesTools(
             // What the read path hides, invoke hides too, and it answers "not found" rather than
             // "forbidden" so the id is not confirmed: a private capability, an unknown visibility word
             // and a capability never published reach the owner's side and the operator only
-            // (services/capabilities/reach.ts; secaudit2026oct22). This tool once invoked anything by
+            // (services/capabilities-record/reach.ts; secaudit2026oct22). This tool once invoked anything by
             // id, including another owner's private manual webhook capability.
             // An id that names this node with its owner is this node's own function.
             const found = await capabilityForSession(localFunctionId(args.id, config.nodeId), 'invoke');

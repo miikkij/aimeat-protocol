@@ -19,13 +19,13 @@ vi.mock('../../../src/services/ai/completion.js', async (original) => ({
 }));
 
 import { functionNode, defOf, sessionOf, refusalOf, type FunctionNode, NODE } from './function-node.js';
-import { AiCompletionError } from '../../../src/services/ai/errors.js';
+import { AiCompletionError } from '../../../src/services/ai-record/errors.js';
 import { runAiFunction } from '../../../src/services/ai-functions/run.js';
 import { runFunctionJob } from '../../../src/services/ai-functions/job.js';
 import { setOwnerAiPolicy } from '../../../src/services/ai/policy-store.js';
 import { putOwnerAiProvider } from '../../../src/services/ai/provider-store.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';
-import type { AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
+import type { AiFunctionRecord } from '../../../src/services/ai-functions-record/definition.js';
 
 const ALICE = `alice@${NODE}`;
 const BOB = `bob@${NODE}`;

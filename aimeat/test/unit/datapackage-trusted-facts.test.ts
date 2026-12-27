@@ -27,18 +27,18 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { publishPackage, openPackage, listVersions, type ProducedBy } from '../../src/services/datapackage/store.js';
-import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
+import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage-record/audience-record.js';
 import { versionAudienceOf } from '../../src/services/datapackage/odps-read.js';
 import { allDatasetFacts, catalogueKeyRoot, invalidateDatasetFacts } from '../../src/services/datapackage/catalogue-facts.js';
 import { datasetPageOf } from '../../src/services/datapackage/landing-page.js';
-import { latestKey, type LatestPointer } from '../../src/services/datapackage/contract.js';
+import { latestKey, type LatestPointer } from '../../src/services/datapackage-record/contract.js';
 import { registerDatapackageResource } from '../../src/mcp/datapackage-resource.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { setLabel, memoryTarget, type LabelActor } from '../../src/services/classification/labels.js';
 import { hideFromAiOnNode, HIDDEN_LABEL } from './classification-fixtures.js';
 
 const indexNow = vi.hoisted(() => ({ urls: [] as string[] }));
-vi.mock('../../src/services/indexnow.js', async (orig) => ({
+vi.mock('../../src/services/search-announce/indexnow.js', async (orig) => ({
     ...(await orig() as object),
     submitToIndexNow: async (_c: unknown, _s: unknown, urls: string[]) => { indexNow.urls.push(...urls); return { ok: true }; },
 }));

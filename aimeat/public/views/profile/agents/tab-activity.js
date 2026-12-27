@@ -114,7 +114,7 @@ function typeWord(type) {
 
 /**
  * What a memory_write or app_publish event changed, as the node recorded it (details.item, from
- * services/agent/internal/task-event-item.ts): the record's or the app's title, else its key or app name.
+ * services/task/internal/task-event-item.ts): the record's or the app's title, else its key or app name.
  */
 function itemName(ev) {
   const item = ev?.details?.item;

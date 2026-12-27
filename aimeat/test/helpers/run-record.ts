@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A suite that writes a run record the way an older node left it: the run is read and saved
- *   through services/workflow/run-store.ts, as the node does, since runs moved to the run table on
+ *   through services/workflow-authority/run-store.ts, as the node does, since runs moved to the run table on
  *   2026-12-08 and are no memory key a suite can rewrite.
  * @structure dropRunFields(storage, holder, workflowId, runId, fields)
  * @usage const rec = await dropRunFields(storage, owner.gaii, 'held-old-wf', runId, ['principal']);
@@ -12,7 +12,7 @@
  */
 import type { Storage } from '../../src/storage/interface.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
-import { readStoredRun, saveRun } from '../../src/services/workflow/run-store.js';
+import { readStoredRun, saveRun } from '../../src/services/workflow-authority/run-store.js';
 
 /**
  * Save one run without the named fields, as a run recorded before those fields existed. Returns the run

@@ -36,7 +36,7 @@
  *   componentAsRead(body, bench, proposer) · componentPreviewHtml(body) · componentSnippet(body)
  * @usage const body = validateComponentBody(raw);
  * @version-history
- *   v1.18.1 — 2026-11-20 — The from_app refusal names the app without `.html` (services/app/app-ref.ts).
+ *   v1.18.1 — 2026-11-20 — The from_app refusal names the app without `.html` (services/app-record/app-ref.ts).
  *   v1.18.0 — 2026-09-26 — Beside a <ul>, <ol> or <menu>, every counter-reset names list-item and `all` is revert or
  *     revert-layer (component-lists.ts listResetRefusal); there list-item in a counter-reset passes.
  *   v1.17.0 — 2026-09-26 — A list item stays in a list of the component (component-lists.ts): an <li> outside a

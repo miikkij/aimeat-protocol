@@ -39,7 +39,7 @@
  *     game-without-phaser-base; wish-julkaisu-varoittaa-phaser-pelist-ilman-aimeat-phaseria).
  *   v1.0.0 — 2026-11-28 — Initial (wish-atelier-peliss-pelin-kym-on-koko-sivu-ei-verkkosivu-jonka-si).
  */
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { metaMatchAfterName, tagAttributes } from '../../../utils/html-tag-scan.js';
 
 const PITFALL = 'game-in-a-page';

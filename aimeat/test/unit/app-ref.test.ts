@@ -1,7 +1,7 @@
 /**
  * @file test/unit/app-ref.test.ts
  * @description An app named without `.html` reaches the stored app: the resolver
- *   (services/app/app-ref.ts) and the REST path middleware (middleware/app-ref-path.ts).
+ *   (services/app-record/app-ref.ts) and the REST path middleware (middleware/app-ref-path.ts).
  *
  *   The cases that matter are the ones that would hide one app behind another: an app whose
  *   filename has no extension must keep winning over a same-named `.html` app, a prefix naming
@@ -16,7 +16,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   appDisplayName, appFilenameCandidates, splitAppRef, resolveAppFilename, findAppFilename, nameAsSent,
-} from '../../src/services/app/app-ref.js';
+} from '../../src/services/app-record/app-ref.js';
 import {
   appRefPathMiddleware, APP_OWNER_FILENAME_PATHS, RESERVED_APP_OWNER_SEGMENTS,
 } from '../../src/middleware/app-ref-path.js';

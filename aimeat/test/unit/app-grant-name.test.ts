@@ -9,7 +9,7 @@
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, expect, it } from 'vitest';
-import { grantedApp } from '../../src/services/app/grant-name.js';
+import { grantedApp } from '../../src/services/app-record/grant-name.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const store = (grant: unknown, app: unknown = null) => ({

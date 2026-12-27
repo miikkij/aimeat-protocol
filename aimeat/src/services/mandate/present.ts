@@ -37,7 +37,7 @@ import type { CallerContext } from '../caller-context.js';
 import { notify } from '../notify.js';
 import { localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { takeSendTurn } from '../message/send-limit.js';
+import { takeSendTurn } from '../message-record/send-limit.js';
 import { updateBook } from './book.js';
 import { checkMandate, checkRemoteMandate, loadMandate, standingNow } from './check.js';
 import { mandatesOn } from './manage.js';

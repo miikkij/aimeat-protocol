@@ -8,7 +8,7 @@
  *   control, and the anti-money-laundering regulation (AMLR). The EU AI Act stays where it is, as the use-case register's own set
  *   (data/compliance-questionnaire.ts).
  *
- *   THE SAME CLASSIFIER. Each framework is a ComplianceQuestionnaire, and services/compliance/register.ts
+ *   THE SAME CLASSIFIER. Each framework is a ComplianceQuestionnaire, and services/compliance-record/register.ts
  *   classifyUseCase reads it as it reads the AI Act set: an answer implies a class, the most severe
  *   wins, and ANY UNANSWERED QUESTION LEAVES THE FRAMEWORK UNCLASSIFIED rather than "does not apply".
  *   Silence is not a considered no. A question whose answer decides nothing implies nothing.
@@ -34,7 +34,7 @@
  *     scopes: one yes makes the organisation an obliged entity (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C6.1–C6.8).
  */
-import type { ComplianceQuestionnaire } from '../services/compliance/register.js';
+import type { ComplianceQuestionnaire } from '../services/compliance-record/register.js';
 
 export interface ComplianceFramework {
   id: string;
@@ -236,7 +236,7 @@ export const COMPLIANCE_FRAMEWORKS: readonly ComplianceFramework[] = [
   },
   {
     // The obliged entities of AMLR art. 3, one question per group. The organism's own declaration in
-    // the compliance document `aml` (services/aml/gate.ts) is what turns the KYC tools on; this set
+    // the compliance document `aml` (services/aml-record/gate.ts) is what turns the KYC tools on; this set
     // only says whether the law asks for one.
     id: 'amlr', name: { fi: 'Rahanpesun estäminen (AMLR)', en: 'Anti-money-laundering (AMLR)', es: 'Prevención del lavado de dinero (AMLR)' },
     laws: ['Regulation (EU) 2024/1624', 'Directive (EU) 2024/1640'], jurisdictions: ['eu'], scopes: ['node', 'organism'],

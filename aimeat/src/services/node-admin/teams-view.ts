@@ -20,12 +20,12 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { organismOwners } from '../place/owners.js';
-import { readTeamRecord, teamDisplayName, TEAM_ORGANISM_TYPES } from '../team/record.js';
+import { readTeamRecord, teamDisplayName, TEAM_ORGANISM_TYPES } from '../team-record/record.js';
 import { teamWeekRecords } from '../team/weekly-report.js';
 import { structureKey } from '../structure/snapshot.js';
 import { readTeamLiteracy, literacySummary } from '../team/onboarding.js';
-import { appUse } from '../team/tools-store.js';
-import { allAiPermissions } from '../ai-permission/record.js';
+import { appUse } from '../team-record/tools-store.js';
+import { allAiPermissions } from '../ai-permission-record/record.js';
 
 /** How many organisms one read looks through for teams; `complete` says whether it saw them all. */
 export const ADMIN_TEAMS_SCAN = 1000;

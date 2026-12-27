@@ -11,8 +11,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { parseRowSearch, unknownSearchOptions } from '../../src/services/datapackage/search.js';
-import { searchRows } from '../../src/services/datapackage/odata.js';
-import { readContent, timeColumnOf, checkContent, periodOf } from '../../src/services/datapackage/content.js';
+import { searchRows } from '../../src/services/datapackage-record/odata.js';
+import { readContent, timeColumnOf, checkContent, periodOf } from '../../src/services/datapackage-record/content.js';
 // @ts-expect-error a browser module under public/ with no declaration file
 import { filterOf, periodRange, searchOf } from '../../public/views/profile/offers/data-search.js';
 

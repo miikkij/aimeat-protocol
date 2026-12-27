@@ -30,7 +30,7 @@
  *   can be told apart as the app's on every read without asking anything more:
  *   - INCLUDED: memory records and stored files held in the app's own namespace,
  *     `eco:<slug>#<owner>@<node>`. An ecosystem app writes there (its flat working keys,
- *     services/ecosystem/access.ts), and that identity is the one a hosted app of the same slug calls
+ *     services/ecosystem-record/access.ts), and that identity is the one a hosted app of the same slug calls
  *     as (utils/gaii.ts callerPrincipal), so the namespace names the app on every record in it.
  *   - LEFT OUT: what a hosted app writes through its owner's app grant. That lands in the OWNER's
  *     namespace (resolveIdentity; "Storage keeps using resolveIdentity, so no app's data moves",
@@ -60,7 +60,7 @@ import { decideWorkspaceRead, isOrgManager } from '../place/access.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { ClassificationError, rolesOf, type ClassificationDeps, type LabelActor } from './label-core.js';
 import { ownerOfScope, scopeOrganism } from './policy.js';
-import { parseRowKey } from './internal/row-address.js';
+import { parseRowKey } from './row-address.js';
 
 /** The containers a label can be set on, in the order the surfaces list them. */
 export const CONTAINER_KINDS = ['organism', 'workspace', 'board', 'app'] as const;

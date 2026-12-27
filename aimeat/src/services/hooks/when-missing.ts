@@ -55,7 +55,7 @@ const isGate = (name: string) => name.startsWith('pre_');
 
 /**
  * One stored row into the running config, at start (server-bootstrap/config-init.ts) and when the
- * stored config is read again (services/config/reload.ts). Answers false for a row that is not one.
+ * stored config is read again (services/hooks/settings-reload.ts). Answers false for a row that is not one.
  */
 export function applyStoredWhenMissing(config: AimeatConfig, key: string, raw: string): boolean {
   const m = KEY_RE.exec(key);
@@ -91,7 +91,7 @@ export async function setHookWhenMissing(
   const name = hookName as HookName;
   const mode = value as HookWhenMissing;
   // Written as a row in both cases: the reload on another process applies a changed row and ignores a
-  // removed one (services/config/reload.ts), so a removal would not reach it.
+  // removed one (services/hooks/settings-reload.ts), so a removal would not reach it.
   await storeHookRow(config, storage, hookWhenMissingKey(name), mode, () => {
     config.extensionHookWhenMissing = { ...config.extensionHookWhenMissing, [name]: mode };
   });

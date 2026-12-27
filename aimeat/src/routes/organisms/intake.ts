@@ -98,7 +98,7 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { SchemaPatternUndecided, schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
-import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
+import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/place/undeclared-space.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader } from '../../services/place/meta-read.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/place/fenced-space.js';
 import { callerOf } from '../../middleware/caller.js';

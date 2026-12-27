@@ -27,7 +27,7 @@ import type { ConversationSummary } from '../../storage/repositories/direct-mess
 import { canReadWorkspace } from '../place/access.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { listedAgents } from '../catalogue/catalogue-read.js';
 import { presence } from './presence.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';

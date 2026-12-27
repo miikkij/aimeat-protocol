@@ -29,7 +29,7 @@
 /** Shared type alias for all AIMEAT component types that can be included in a package. */
 /**
  * `skill`: an app's operating guide, a SKILL.md pack bound to one app component of the same package
- * (services/packages/install/package-skill-component.ts). The installer publishes it in their own skill registry,
+ * (services/component/package-skill-component.ts). The installer publishes it in their own skill registry,
  * bound to their installed copy of that app.
  */
 export type PackageComponentType = 'csm' | 'extension' | 'cortex' | 'app' | 'msm' | 'memory' | 'translation' | 'skill' | 'function';
@@ -65,7 +65,7 @@ export interface PackageAppMeta {
   icon?: string;
   usesCortex?: string[];
   /**
-   * The app's data map, spec `aimeat.datamap/2` (services/data-map/data-map-types.ts).
+   * The app's data map, spec `aimeat.datamap/2` (services/data-map-record/data-map-types.ts).
    *
    * Typed loosely HERE and nowhere else: a storage type may not import a service's, and a package is
    * somebody else's file besides. The installer validates the spec and every field before a byte is
@@ -288,7 +288,7 @@ export interface PackageInstanceRecord {
    * How the owner may change what this install registered.
    *
    * `managed`: the code and layout of every component come from the package. A local edit is refused
-   * (services/packages/install/package-managed.ts) and an update replaces every component. The owner still changes the
+   * (services/managed-install/package-managed.ts) and an update replaces every component. The owner still changes the
    * settings: an app's name, description, access code, parking, search visibility and legal texts.
    * `editable`: the owner may edit anything, and an update keeps what they edited.
    *

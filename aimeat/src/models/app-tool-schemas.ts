@@ -277,7 +277,7 @@ export function isToolOffered(t: Parameters<typeof isToolPriced>[0] & Parameters
 /**
  * Does the owner sell this tool to others: it has a money price, or its manifest says `exchange: true`.
  * A listing made by hand is not asked: its own public offering names the tool and its schema. Such a tool is named to everybody by its owner's own choice, also when the app opens for some only
- * (services/app/tools-manifest-reach.ts).
+ * (services/app-rights/tools-manifest-reach.ts).
  */
 export function isToolForSale(t: Parameters<typeof isToolPriced>[0] & { exchange?: boolean | null }): boolean {
   return t.exchange === true || isToolPriced(t);

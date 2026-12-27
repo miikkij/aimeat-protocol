@@ -6,14 +6,14 @@
  *   PATCH /v1/apps/:filename (rename/access-code/parked/forkable/protection/cortex), DELETE /v1/apps/:filename.
  *   Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
+ *   2026-12-26 — The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-26 — DELETE /v1/apps/:filename with a version that names none (no number, below 1, empty) answers
  *     400 and deletes nothing; it deleted every version (security review, decision U3-9).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The fork's access code is counted against the request's address; past ten wrong codes
  *     in fifteen minutes the answer is 429 TOO_MANY_TRIES (security review portion 22, F-b23b94a075).
  *   2026-11-20 — PATCH and DELETE /v1/apps/:filename take the app's name without `.html`
- *     (services/app/app-ref.ts); the caller is the owner, so the path middleware cannot.
+ *     (services/app-record/app-ref.ts); the caller is the owner, so the path middleware cannot.
  *   2026-11-19 — DELETE /v1/apps/:filename passes the config to deleteOwnedApp, which now removes what the app leaves.
  *   2026-11-19 — POST .../fork answers the app read's own 403 ACCESS_DENIED (401 SIGN_IN_REQUIRED
  *     without an account) when the app's audience does not admit the caller (forkSourceFor gate
@@ -49,7 +49,7 @@
  *   v1.9.1 — 2026-10-05 — The account holder in person is asked with isOwnerInPerson (utils/gaii.ts; secaudit 2026-10, C4).
  *   v1.9.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
  *   v1.8.0 — 2026-09-28 — PATCH refuses `cortex` (the bundled crew-defs) on an app a managed package
- *     install owns, 409 MANAGED_BY_PACKAGE (services/packages/install/package-managed.ts); the settings stay open.
+ *     install owns, 409 MANAGED_BY_PACKAGE (services/managed-install/package-managed.ts); the settings stay open.
  *   v1.7.0 — 2026-09-27 — PATCH writes name, description, descriptions, access_code, parked,
  *     forkable and protection through services/app-settings.ts (applyOwnerSettingsUpdate), and
  *     patchRefusal validates them with its parseOwnerSettingsInput, so the MCP tool
@@ -94,8 +94,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { numberQuery, wholeQuery } from '../../middleware/single-query.js';
 import { emitChange } from '../../services/event-bus.js';
 import { forkApp, deleteOwnedApp } from '../../services/app/lifecycle.js';
-import { openToAnswer } from '../../services/app/access.js';
-import { managedChangeRefusal } from '../../services/packages/install/package-managed.js';
+import { openToAnswer } from '../../services/app-access/access.js';
+import { managedChangeRefusal } from '../../services/managed-install/package-managed.js';
 import { resolveIdentity, localAccountName, isOwnerInPerson } from '../../utils/gaii.js';
 import {
     applyOwnerSettingsUpdate, appSettingsState, appDownloadUrl, parseOwnerSettingsInput, appAccessMembershipRefusal,
@@ -109,18 +109,18 @@ import { appInstallReadiness } from '../../services/app/install-readiness.js';
 import {
     applyOwnerLegalUpdate, appLegalState, legalReadiness, appSellsForMoney, parseLegalInput, legalUpdateRefusal,
 } from '../../services/app/legal.js';
-import { recordAppAudit, type AppAuditAction } from '../../services/app/audit.js';
+import { recordAppAudit, type AppAuditAction } from '../../services/app-audit/audit.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { appTargetOr, type AppTargetFor, type CanonicalOwner } from './helpers.js';
 import { forkSourceFor } from '../../services/app/fork-gate.js';
-import { APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
-import { SIGN_IN_REFUSAL } from '../../services/app/read-gate.js';
+import { APP_CODE_TOO_MANY } from '../../services/app-access/access-code.js';
+import { SIGN_IN_REFUSAL } from '../../services/app-access/read-gate.js';
 import { callerOf } from '../../middleware/caller.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { fileAppPublishAsk, appAskedNote, publishAskedFields, askedStatus } from '../../services/app/publish-gate.js';
 import { appSettingsGate, appSettingsCapRefusal } from '../../services/app/settings-gate.js';
 import { publishAskOf } from '../../services/publish-requests/ask.js';
-import { resolveAppFilename } from '../../services/app/app-ref.js';
+import { resolveAppFilename } from '../../services/app-record/app-ref.js';
 
 /** What PATCH /v1/apps/:filename answers when the body cannot be carried out, before it writes. */
 interface PatchRefusal { status: number; code: string; message: string; }
@@ -239,7 +239,7 @@ export function registerForkManageRoutes(
                 const suffix = refusal.gate === 'missing' && version ? ` (version ${version})` : '';
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${sourceFilename}" not found for owner "${sourceOwner}"${suffix}`));
             } else if (refusal.gate === 'audience') {
-                // The refusal the app's own read sends this caller (services/app/read-gate.ts).
+                // The refusal the app's own read sends this caller (services/app-access/read-gate.ts).
                 const r = refusal.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;
                 res.status(r.status).json(error(config.nodeId, r.code, r.message));
             } else if (refusal.gate === 'not-forkable') {
@@ -370,7 +370,7 @@ export function registerForkManageRoutes(
         }
         // The bundled crew-defs are code. On an app a managed package install owns they come from
         // the package, and everything else in this PATCH is a setting the owner keeps
-        // (services/packages/install/package-managed.ts). Asked before the first write, like the refusals above.
+        // (services/managed-install/package-managed.ts). Asked before the first write, like the refusals above.
         if ('cortex' in body) {
             const managed = await managedChangeRefusal(storage, owner, 'app', filename, 'code');
             if (managed) {
@@ -418,7 +418,7 @@ export function registerForkManageRoutes(
         // Each field is independent and only touched when present in the body, so a
         // parked-only PATCH never clears the access code (and vice-versa).
         const notes: string[] = [];
-        // Every change to how this app is offered lands in its audit log (services/app/audit.ts),
+        // Every change to how this app is offered lands in its audit log (services/app-audit/audit.ts),
         // under the principal that made it — the agent's GAII when an agent did, so the owner can
         // tell their own hand from their agents'.
         const audit = (action: AppAuditAction, detail?: Record<string, string | number | boolean | null>) =>

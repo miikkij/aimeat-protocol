@@ -29,7 +29,7 @@
  *   routing, settlement or directory listing, on both sides.
  *
  *   The state record lives under a system identity no person holds, as the link invites do
- *   (services/link-invites.ts), and is written on its version (record-cas.ts).
+ *   (services/federation/link-invites.ts), and is written on its version (record-cas.ts).
  * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · supportKind() · registerSupportPeers() · supportIsSelf() · readSupportUpstreamState() ·
  *   linkSupportUpstream() · startSupportUpstreamLink() · noteSupportUpstreamChoice()
  * @usage
@@ -54,10 +54,10 @@ import { audienceProof } from '../signed-node-request.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { isPeerId, peerError, peerSays } from '../../utils/peer-words.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
-import { deriveTierFlags } from './tiers.js';
+import { deriveTierFlags } from '../federation-record/tiers.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { resolveSupportRoute, type SupportRoutablePeer } from '../message/alias.js';
+import { resolveSupportRoute, type SupportRoutablePeer } from '../message-record/support-route.js';
 import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { PerNode } from '../../auth/node-auth.js';
 import { logger } from '../../utils/logger.js';

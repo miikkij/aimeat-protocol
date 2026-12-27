@@ -26,7 +26,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, CortexExtensionRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { fileAsk } from '../../src/services/publish-requests/ask.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { readPublishRequest } from '../../src/services/publish-requests/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 

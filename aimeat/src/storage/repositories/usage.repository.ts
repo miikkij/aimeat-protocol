@@ -128,7 +128,7 @@ export interface UsageRepository {
    * rollup row of APP_VISIT_ROLLUP_CUTS with surface 'app' that names somebody is added into the row
    * beside it that names nobody, and removed; and in the APP_USE_CUT row of that person, day and app
    * only the opens move, so a paid call stays with whoever paid. Every open is still counted
-   * afterwards. services/usage/visit-retention.ts decides the day and says why.
+   * afterwards. services/app/visit-retention.ts decides the day and says why.
    */
   foldNamedAppVisits(args: { beforeDay: string; batch: number }): Promise<UsageVisitFoldResult>;
 

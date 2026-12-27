@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The one place that decides what a credential looks like in text and in a field
  *   name, for every code path that writes text it did not author: the node log (utils/logger.ts),
- *   a provider's refusal shown to a caller (services/ai/errors.ts), an upstream error kept for the
+ *   a provider's refusal shown to a caller (services/ai-record/errors.ts), an upstream error kept for the
  *   operator (Stripe, the e-invoicing operator, the fault report). A leaf module: it imports nothing,
  *   so the logger can use it without a cycle.
  *
@@ -19,7 +19,7 @@
  *   v1.1.0 — 2026-12-26 — The credential of a Basic, Digest, AWS4-HMAC-SHA256 or key scheme goes with the
  *     scheme's name, and a file store's secret keys are known by name, in text and as a field (security
  *     review portion 76).
- *   v1.0.0 — 2026-10-09 — Moved here from services/ai/errors.ts (redactKeyShaped) and widened for the
+ *   v1.0.0 — 2026-10-09 — Moved here from services/ai-record/errors.ts (redactKeyShaped) and widened for the
  *     logger: vendor prefixes with underscores (sk_live_, whsec_, rk_), the node's own token prefixes,
  *     JWTs, AES-GCM ciphertext, credential query parameters, and a recursive, cycle-safe field
  *     walk (secrets audit 2026-10-09, 07-side-channels d1 and d5).

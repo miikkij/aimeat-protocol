@@ -120,7 +120,7 @@ export async function computeServiceSummary(
         }));
 
     // A public CSM only, as for boards: a peer is no account of this node, and a private, members or
-    // organism CSM answers as a missing one to anyone it refuses (csm-service.ts ruling 2 of 2026-11-07).
+    // organism CSM answers as a missing one to anyone it refuses (csm/csm-service.ts ruling 2 of 2026-11-07).
     const csms: ServiceSummaryCsm[] = allCsms
         .filter(c => c.federate === true && (c.visibility ?? 'public') === 'public')
         .map(c => ({

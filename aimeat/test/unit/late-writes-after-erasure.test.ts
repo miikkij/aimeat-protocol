@@ -29,7 +29,7 @@ import { setActiveEmailService, type EmailService } from '../../src/services/ema
 import { ensureContact, sendOutbound } from '../../src/services/outbound/outbound-service.js';
 import { requireSenderAccount } from '../../src/services/outbound/sender-account.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
-import { sendGroupMessage } from '../../src/services/conversation/group.js';
+import { sendGroupMessage } from '../../src/services/message-group/group.js';
 import { addContact } from '../../src/services/contacts.js';
 import { forwardToHome } from '../../src/services/federation/member-account/forward-home.js';
 import { OUTBOX_NS } from '../../src/services/federation/work/outbox.js';

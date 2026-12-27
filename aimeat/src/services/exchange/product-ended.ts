@@ -28,7 +28,7 @@
  * @usage
  *   const owed = await tellPaidProductEnded(storage, { sellerGhii, why: 'withdrawn', at: withdrawnAt, contracts });
  * @version-history
- *   2026-12-25 — productPage is imported from account/product-page.ts, where it moved; no change in behaviour.
+ *   2026-12-25 — productPage is imported from exchange/product-page.ts, where it moved; no change in behaviour.
  *   2026-12-24 — A priced data space agreement the provider ends (`agreement_ended`, recorded once per
  *     agreement), paidLeftWords, and settleOwedPart for a payment that went back in full (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36, the product that ends in a paid term).
@@ -40,8 +40,8 @@ import { changePaymentRecord, keepPaymentRecord, plainText, quoted, readPaymentR
 import { UNDELIVERED_PREFIX } from '../../commerce/undelivered-payment.js';
 import { localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { productPage } from '../account/product-page.js';
-import { mailPartyContact } from '../datapackage/share-notices.js';
+import { productPage } from './product-page.js';
+import { mailPartyContact } from '../parties/contact-mail.js';
 import type { MeteredEntitlement } from '../metered/entitlements.js';
 import { paidLeft, type GivenUp } from '../metered/meter.js';
 import { notify, type NotifyInput } from '../notify.js';

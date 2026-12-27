@@ -14,9 +14,9 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { describe, expect, it } from 'vitest';
-import { detectRiskRules, excerptOf, MAX_SCAN_CHARS, RULE_PATTERNS } from '../../src/services/content/risk-rules.js';
-import { looksLikeSecretValue, maskSecretValues } from '../../src/services/content/internal/risk-secrets.js';
-import { RISK_KINDS } from '../../src/services/content/risk-types.js';
+import { detectRiskRules, excerptOf, MAX_SCAN_CHARS, RULE_PATTERNS } from '../../src/services/content-record/risk-rules.js';
+import { looksLikeSecretValue, maskSecretValues } from '../../src/services/content-record/internal/risk-secrets.js';
+import { RISK_KINDS } from '../../src/services/content-risk/risk-types.js';
 
 /**
  * The most processor time of this thread that one text may take. It is not the time on the clock: on a

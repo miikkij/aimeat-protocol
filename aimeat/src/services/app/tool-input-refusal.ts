@@ -34,11 +34,11 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../caller-facts.js';
 import { localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import type { OperatorAuth } from '../operator/override.js';
-import { tokenOfThisApp } from './record-keys.js';
-import { toolsReadableBy } from './tools-manifest-reach.js';
+import { tokenOfThisApp } from '../app-record/record-keys.js';
+import { toolsReadableBy } from '../app-rights/tools-manifest-reach.js';
 import { logger } from '../../utils/logger.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { appDisplayName } from './app-ref.js';
+import { appDisplayName } from '../app-record/app-ref.js';
 import { checkAppToolInput, type AppToolInputCheck } from './internal/tool-input.js';
 
 export interface AppToolInputArgs {

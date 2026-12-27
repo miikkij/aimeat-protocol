@@ -2,7 +2,7 @@
  * @file test/unit/app-members-concurrent.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An app's own roster when two writes meet (services/app/members.ts, member-approve.ts,
+ * @description An app's own roster when two writes meet (services/app-members/members.ts, member-approve.ts,
  *   member-sweep.ts, roster-write.ts), on real storage:
  *   - removeMember deleted the row it had decided on without its version, so a development right
  *     granted between the decision and the delete went with it (F-055e57a776);
@@ -30,11 +30,11 @@ import { registerSessionAuth } from '../../src/auth/node-auth.js';
 import {
   removeMember, putMember, getMemberRow, updateMemberRow, writePrivateRecord, getCarryPlan, listMembers,
   NS_MEMBER, NS_PLAN, planKey, memberKey,
-} from '../../src/services/app/members.js';
+} from '../../src/services/app-members/members.js';
 import { approveMember } from '../../src/services/app/member-approve.js';
 import { sweepLapsedMemberships } from '../../src/services/app/member-sweep.js';
 import { setCarryPlan } from '../../src/services/app/roster-write.js';
-import type { AppOpCaller } from '../../src/services/app/op-outcome.js';
+import type { AppOpCaller } from '../../src/services/app-record/op-outcome.js';
 
 requirePostgresWhenAsked('app-members-concurrent');
 

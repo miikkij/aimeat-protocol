@@ -57,7 +57,7 @@
  *   2026-11-21 — publishSkill answers `toolFieldIssues` for a skill bound to an app: each field its
  *     written calls send that the app's tool manifest refuses (skill/tool-fields.ts).
  *   2026-11-20 — A binding `app:owner/name` is stored and listed with the app's file name
- *     (services/app/app-ref.ts); a binding written without `.html` was never listed.
+ *     (services/app-record/app-ref.ts); a binding written without `.html` was never listed.
  *   2026-11-14 — A node skill whose `metadata.requires_config` switch is off reads as FEATURE_OFF.
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
@@ -129,7 +129,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage, MemoryRecord } from '../storage/interface.js';
-import { validateSkillFiles, SkillValidationError, SKILL_NAME_RE } from './skill/md.js';
+import { validateSkillFiles, SKILL_NAME_RE } from './skill/md.js';
 import { canReadWorkspace } from './place/access.js';
 import { assertWsSkillWrite, mayActOnEveryWsSkillCopy, wsWriteCaller } from './skill/workspace-gate.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -156,11 +156,16 @@ import {
 export { parseSkillRef, formatSkillRef, scopeOwnerGhii, readNodeSkillBody, type SkillScope, type SkillRef } from './skill/refs.js';
 
 // The stored and returned shapes and SkillAccessError live in skill-types.ts (max-file-lines).
-import { resolveBindingRef } from './app/app-ref.js';
+import { resolveBindingRef } from './app-record/app-ref.js';
 import { skillToolFieldIssues } from './skill/tool-fields.js';
 import { skillOwnerScopeIssues } from './skill/owner-scope-check.js';
-import { SkillAccessError, skillFeatureOff, type SkillVersionSnapshot, type SkillPackageTag, type SkillManifestValue, type SkillSummary, type SkillVersionEntry, type ResolvedSkill, type SkillAccessor } from './skill/types.js';
-export { SkillAccessError, type SkillPackageTag, type SkillManifestValue, type SkillSummary, type ResolvedSkill, type SkillAccessor } from './skill/types.js';
+import {
+  skillFeatureOff, type SkillVersionSnapshot, type SkillPackageTag, type SkillManifestValue, type SkillSummary,
+  type SkillVersionEntry, type ResolvedSkill, type SkillAccessor,
+} from './skill/types.js';
+import { SkillAccessError, SkillValidationError } from './skill-record/errors.js';
+export { SkillAccessError } from './skill-record/errors.js';
+export type { SkillPackageTag, SkillManifestValue, SkillSummary, ResolvedSkill, SkillAccessor } from './skill/types.js';
 
 /**
  * What one account's memory may hold beside its memory quota before a publish is refused. A skill's files
@@ -293,7 +298,7 @@ async function publishHolding(
   // and copied to the manifest top level for filtering.
   const binding = parsed.frontmatter.metadata?.binding;
   assertSkillBinding(binding, opts.scope, opts.owner);
-  // `app:alice/notes` names `app:alice/notes.html` (services/app/app-ref.ts): the manifest keeps the
+  // `app:alice/notes` names `app:alice/notes.html` (services/app-record/app-ref.ts): the manifest keeps the
   // app's file name, the form every reader builds the binding in.
   const storedBinding = typeof binding === 'string' ? await resolveBindingRef(storage, binding) : undefined;
 
@@ -611,7 +616,7 @@ export async function listSkills(
 export async function listSkillsByBinding(
   storage: Storage, config: AimeatConfig, asked: string, accessor: SkillAccessor,
 ): Promise<SkillSummary[]> {
-  // `app:alice/notes` reads the skills bound to `app:alice/notes.html` (services/app/app-ref.ts).
+  // `app:alice/notes` reads the skills bound to `app:alice/notes.html` (services/app-record/app-ref.ts).
   const binding = await resolveBindingRef(storage, asked);
   const systemGhii = scopeOwnerGhii(config, 'node');
   // The manifests that carry this binding, every owner's, compared in SQL: no file or version row

@@ -25,7 +25,7 @@ import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { resolveAppFilename } from './app-ref.js';
+import { resolveAppFilename } from '../app-record/app-ref.js';
 import { APP_ERRORS_PREFIX, appErrorsKey, dropOld, parseRecord } from './error-reports.js';
 
 export type ReviewAnswer =

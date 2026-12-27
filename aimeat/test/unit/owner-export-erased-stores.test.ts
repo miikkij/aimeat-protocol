@@ -28,11 +28,11 @@ import { ownerExportSections } from '../../src/services/owner-export/account-sec
 import { sectionsAsJsonObject } from '../../src/services/owner-export/json-stream.js';
 import { ERASURE_STEPS_IN_EXPORT, CASCADE_TABLES_IN_EXPORT } from '../../src/services/owner-export/erasure-map.js';
 import { ERASED_ACCOUNT_RECORDS } from '../../src/storage/erased-account-records.js';
-import { appKeySegment } from '../../src/services/app/record-keys.js';
+import { appKeySegment } from '../../src/services/app-record/record-keys.js';
 import { APP_FEEDBACK_SPEC } from '../../src/services/app/feedback.js';
 import { NS_ENTITLEMENT } from '../../src/services/metered/entitlements.js';
-import { ledgerKey } from '../../src/services/operator-services/ledger.js';
-import { heldMemoryKey } from '../../src/services/publish-requests/internal/public-update-types.js';
+import { ledgerKey } from '../../src/services/operator-services-record/ledger.js';
+import { heldMemoryKey } from '../../src/services/publish-requests/public-update-types.js';
 
 const SQLITE_PATH = `./test/.owner-export-erased-stores-${process.pid}.db`;
 const NODE = 'ai-node';

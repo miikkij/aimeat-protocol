@@ -162,7 +162,7 @@ export interface AimeatPerAgentConfig {
   /** Optional: poll interval in seconds (default: 30). LOCAL EXECUTION. */
   poll_interval?: number;
   /**
-   * Optional: this identity is the computer's connector anchor (services/agent/anchor.ts): it holds
+   * Optional: this identity is the computer's connector anchor (services/agent-record/anchor.ts): it holds
    * the connection and does no work. Written by `aimeat connect anchor`, shown as `anchor: true` on
    * its serve.json row, so a local runtime never starts, lists or retires it as an agent. The node's
    * tag is the authority; this is the local copy a program reads without a node call.

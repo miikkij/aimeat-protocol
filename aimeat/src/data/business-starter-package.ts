@@ -8,7 +8,7 @@
  *   price, and its customers, each list with a few example rows, plus a space for notes.
  *
  *   WHY IT IS HERE. It is the smallest whole example of an install bundle that carries example rows
- *   (services/install/set-spec.ts `rows`, set-examples.ts): a person sees on the Packages page what a
+ *   (services/install-set/set-spec.ts `rows`, set-examples.ts): a person sees on the Packages page what a
  *   package of this kind makes before they install it, and after it what to say to their AI so that
  *   the examples become their own details (skill aimeat-package-fill). The content is invented and
  *   belongs to no trade; a package for one trade is made outside this repository, the same way.
@@ -105,7 +105,7 @@ const WORKSPACE = {
 
 /**
  * The same place, workspace, readme and example rows in Finnish and Spanish, by the bundle's own keys
- * (services/install/set-texts.ts). An install writes them for an owner whose account is in that
+ * (services/install-set/set-texts.ts). An install writes them for an owner whose account is in that
  * language. Prices, minutes, contacts and row ids are the ones above; the content is as invented.
  */
 const TEXTS = {

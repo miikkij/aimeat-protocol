@@ -27,7 +27,7 @@ import { initSessionAuth, optionalAuth } from '../../src/auth/middleware.js';
 import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
-import { mintProvenance, type MintProvenanceInput } from '../../src/services/ai/provenance.js';
+import { mintProvenance, type MintProvenanceInput } from '../../src/services/ai-provenance/provenance.js';
 
 export const NODE_ID = 'aimeat-provenance-unit';
 export const ghiiOf = (owner: string): string => `${owner}@${NODE_ID}`;

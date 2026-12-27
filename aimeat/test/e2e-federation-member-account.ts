@@ -46,13 +46,13 @@ import type { Storage } from '../src/storage/interface.js';
 import { audienceProof, signNodeRequest } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
-import { memberAccountName, findMemberAccount, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY } from '../src/services/federation/member-account/account.js';
+import { memberAccountName, findMemberAccount, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY } from '../src/services/federation-accounts/account.js';
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
-import { forgetHomeLog } from '../src/services/identity/person-store.js';
+import { forgetHomeLog } from '../src/services/identity-record/person-store.js';
 
 const stamp = Date.now().toString(36);
 const H_ID = `aimeat-home-mh-${stamp}`;

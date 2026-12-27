@@ -22,7 +22,7 @@
 
 /**
  * The grant already gives this scope: the same word, or the word for one data package while the grant
- * holds storage:read, which reads every one (services/app/grant-scopes.ts beyondGrant).
+ * holds storage:read, which reads every one (services/app-record/grant-scopes.ts beyondGrant).
  * @param {{ scopes?: string[] }|null} grant
  * @param {string} scope
  * @returns {boolean}

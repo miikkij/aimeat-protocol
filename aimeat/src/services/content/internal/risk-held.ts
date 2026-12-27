@@ -41,13 +41,13 @@ import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { CallerContext } from '../../caller-context.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
-import { detectRiskRules } from '../risk-rules.js';
+import { detectRiskRules } from '../../content-record/risk-rules.js';
 import { isApprover, marksKnownTo, openMarks } from './risk-core.js';
-import { hasPhraseOf, releaseCovers } from './risk-entry.js';
+import { hasPhraseOf, releaseCovers } from '../../content-record/risk-entry.js';
 import { contentRiskWaiting, type ArrivedAt } from '../risk-intake.js';
-import { homeOf, type RiskHome, type RiskSubject } from '../risk-store.js';
-import { workspaceDocCopyOfKey, systemOwnerOf } from '../shared-profile-key.js';
-import type { ResolvedRisk, RiskMark, RiskMarks } from '../risk-types.js';
+import { homeOf, type RiskHome, type RiskSubject } from '../../content-record/risk-store.js';
+import { workspaceDocCopyOfKey, systemOwnerOf } from '../../place/shared-profile-key.js';
+import type { ResolvedRisk, RiskMark, RiskMarks } from '../../content-risk/risk-types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

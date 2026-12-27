@@ -18,7 +18,7 @@
  *     security review portion 31, F-6857f5f329).
  *   2026-11-05 — Moved unchanged from src/services/ai-embed.ts to src/services/ai/embed.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
- *   v1.6.0 -- 2026-10-08 -- A provider failure goes through providerFailureOf (services/ai/errors.ts):
+ *   v1.6.0 -- 2026-10-08 -- A provider failure goes through providerFailureOf (services/ai-record/errors.ts):
  *     a permanent 4xx is 422 PROVIDER_REJECTED with the provider's reason (aiprov plan, A1).
  *   v1.5.0 -- 2026-10-07 -- A provider's key refusal is 424 INVALID_API_KEY, not 401 (PROVIDER_KEY_REFUSED_STATUS).
  *   v1.4.0 — 2026-10-05 — The AI call limit is counted per account in the service, so the MCP tools share it (secaudit 2026-10, C5).
@@ -33,8 +33,8 @@ import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
 import { embed as gatewayEmbed } from './gateway.js';
 import type { AiRoute } from './internal/route-run.js';
-import { providerFailureOf } from './errors.js';
-import { callCost, filledTokens } from './catalog/price.js';
+import { providerFailureOf } from '../ai-record/errors.js';
+import { callCost, filledTokens } from '../ai-catalog/price.js';
 import type { CallerClass } from './policy.js';
 import type { RequestLanguage } from './ai-fix-words.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
@@ -102,7 +102,7 @@ export async function embedForOwner(
   const call = await runHeldCall(
     { storage, config, gaii, plan, appId: opts.appId, source: 'ai-embed', ...(opts.signal ? { signal: opts.signal } : {}) },
     (c) => gatewayEmbed({ target: c.target, model: c.model, input, ...(opts.signal ? { signal: opts.signal } : {}) }),
-    // The one status table every AI path uses (services/ai/errors.ts).
+    // The one status table every AI path uses (services/ai-record/errors.ts).
   ).catch((e: unknown) => { throw providerFailureOf(e); });
   const { result, answered, route } = call;
 

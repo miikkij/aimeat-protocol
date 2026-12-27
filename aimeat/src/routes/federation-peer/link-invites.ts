@@ -6,7 +6,7 @@
  *
  *   The invite is how a node you PROVISION becomes a peer without its future operator having to
  *   approve a request from you on a screen they have not seen yet. Why the tier lives on the invite
- *   rather than in the introduce body, and why the token is hashed at rest: services/link-invites.ts.
+ *   rather than in the introduce body, and why the token is hashed at rest: services/federation/link-invites.ts.
  * @structure
  *   - POST   /v1/federation/link-invites      — mint one; the token is returned ONCE
  *   - GET    /v1/federation/link-invites      — what exists, without tokens
@@ -25,8 +25,8 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
-import { coerceTier, type PeerTier } from '../../services/federation/tiers.js';
-import { mintLinkInvite, listLinkInvites, revokeLinkInvite, DEFAULT_INVITE_TTL_HOURS } from '../../services/link-invites.js';
+import { coerceTier, type PeerTier } from '../../services/federation-record/tiers.js';
+import { mintLinkInvite, listLinkInvites, revokeLinkInvite, DEFAULT_INVITE_TTL_HOURS } from '../../services/federation/link-invites.js';
 
 /** Tiers an invite may name. Deliberately not `genesis` or `member`: an invite is presented by an
  *  unauthenticated caller at introduce time, and full federation is a relationship an operator agrees

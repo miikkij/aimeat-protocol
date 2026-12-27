@@ -15,11 +15,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { appIsOwnerOnly } from '../app/access.js';
+import { appIsOwnerOnly } from '../app-access/access.js';
 import { isNodeAccount } from '../audience.js';
 import { companyAtAddress } from '../../utils/company-served.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
-import { resolvePublishedPortfolio } from '../portfolio/published.js';
+import { resolvePublishedPortfolio } from '../portfolio-record/published.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { AccessRequestTarget } from './requests.js';

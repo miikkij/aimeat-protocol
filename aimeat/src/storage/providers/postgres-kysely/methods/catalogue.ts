@@ -87,7 +87,7 @@ export const catalogueMethods = {
   ): Promise<CsmRecord | null> {
     // The UPDATE names the expected version, so of two writers holding the same version one updates a
     // row and the other none; the history row is written only by the one that did, in its transaction.
-    // A transaction the caller holds is joined (csm-service.ts updateCsmAs holds the account).
+    // A transaction the caller holds is joined (csm/csm-service.ts updateCsmAs holds the account).
     return this.transaction(async () => {
       const db = this.db;
       const rows = await db.updateTable('Csm').set({

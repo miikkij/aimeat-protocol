@@ -17,7 +17,7 @@
  *   write. A consent to a named reader is not asked: this decision changes only `*`.
  *
  *   WHICH ITEMS. The keys a consent read matches: a memory key, `storage:<key>` for a stored file
- *   (services/access-guard.ts) and `board:<id>` for a board (services/boards/read-access.ts). An item
+ *   (services/access-guard.ts) and `board:<id>` for a board (services/boards-read/read-access.ts). An item
  *   that is public already is not raised, so the cap is not asked for it. Records written after the
  *   consent are not asked here.
  * @structure everyoneConsentCapRefusal(ctx, ownerGaii, dataPattern, by, where)

@@ -24,7 +24,7 @@ import { slowReads } from './slow-reads.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';
-import { mintLinkInvite, consumeLinkInvite } from '../../src/services/link-invites.js';
+import { mintLinkInvite, consumeLinkInvite } from '../../src/services/federation/link-invites.js';
 import { reportPeerIncident } from '../../src/services/peer/incidents.js';
 import { NS_PEER_ORIGIN } from '../../src/services/peer/origin.js';
 import { SECURITY_INCIDENT_PREFIX, securityOwner } from '../../src/services/security-incident.js';

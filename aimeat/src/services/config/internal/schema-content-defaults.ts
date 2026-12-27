@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V5.1-V5.6, V5.8).
  */
 import { CONTENT_DEFAULT_VALUES, type ContentDefaultsConfig } from '../../../config/content-defaults.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 
 const V = CONTENT_DEFAULT_VALUES;

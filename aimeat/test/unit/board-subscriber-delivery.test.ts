@@ -28,8 +28,8 @@ import type { BoardSubscriptionRecord, Storage } from '../../src/storage/interfa
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { deliverBoardPost } from '../../src/services/boards/internal/subscribers.js';
 import { subscribeToBoard } from '../../src/services/boards/subscriptions.js';
-import { boardPostsPage } from '../../src/services/boards/posts-page.js';
-import { keepBoardReadersOnce } from '../../src/services/boards/read-scope.js';
+import { boardPostsPage } from '../../src/services/boards-read/posts-page.js';
+import { keepBoardReadersOnce } from '../../src/services/boards-read/read-scope.js';
 import { boardTarget } from '../../src/services/classification/containers.js';
 import { hideFromAiOnNode, HIDDEN_LABEL } from './classification-fixtures.js';
 

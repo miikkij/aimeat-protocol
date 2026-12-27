@@ -28,16 +28,16 @@ import type { WorkflowRun, WorkflowStep } from '../../src/models/workflow-schema
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { watchAccount } from '../../src/services/ai/account-watch.js';
 import { inBudgetTurn } from '../../src/services/ai/budget-hold.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
-import { checkDefinition, functionRef, type AiFunctionRecord } from '../../src/services/ai-functions/definition.js';
-import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
+import { checkDefinition, functionRef, type AiFunctionRecord } from '../../src/services/ai-functions-record/definition.js';
+import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions-record/store.js';
 import { runJobOp } from '../../src/services/ai-jobs/internal/run-op.js';
 import type { AiJobRecord } from '../../src/services/ai-jobs/types.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { dispatchAiStep } from '../../src/services/workflow/internal/engine-ai-step.js';
 import { dispatchFunctionStep } from '../../src/services/workflow/internal/engine-function-step.js';
 import { buildEvalCtx } from '../../src/services/workflow/internal/eval-context.js';
-import { saveRun } from '../../src/services/workflow/run-store.js';
+import { saveRun } from '../../src/services/workflow-authority/run-store.js';
 
 let node: AiUnitNode;
 let n = 0;

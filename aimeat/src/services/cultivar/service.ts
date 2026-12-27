@@ -57,7 +57,7 @@ import { accountsNow, AccountGoneError } from '../account/late-write.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { takeOfferLease, takeRunLease, RUN_BUSY_MESSAGE } from './internal/run-lease.js';
 import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
-import { appFilenameCandidates, splitAppRef } from '../app/app-ref.js';
+import { appFilenameCandidates, splitAppRef } from '../app-record/app-ref.js';
 import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.js';
 import { LIB_PATH_RE } from './internal/promise-page.js';
 import { runPromises, summarise, type PromiseCount, type PromiseRun } from './internal/promise-run.js';

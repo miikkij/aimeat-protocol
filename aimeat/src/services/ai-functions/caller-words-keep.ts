@@ -2,7 +2,7 @@
  * @file src/services/ai-functions/caller-words-keep.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The AI functions of the once-only step services/extension/caller-scope-keep.ts. A function
+ * @description The AI functions of the once-only step services/scope-keep/caller-scope-keep.ts. A function
  *   whose body is an extension action runs it with a caller's permission words (body-extension.ts), so
  *   since 2026-12-25 the action asks for storage:write and memory:write where it publishes a data package,
  *   and an ecosystem app for storage:read. What ran before that date keeps running (Jouni, 2026-12-25).
@@ -41,9 +41,9 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { principalKindOf } from '../caller-facts.js';
 import { eachUsageCall, type AskingExtension, type AskingExtensions } from '../extension/asking-extensions.js';
 import { madeBefore } from '../once-only-step.js';
-import { saverAuthority } from '../workflow/trigger-authority.js';
-import { functionRef, parseFunctionRef, withDefaults, type AiFunctionDefinition, type AiFunctionRecord, type AiFunctionVersion, type KeptWord } from './definition.js';
-import { functionRecords } from './store.js';
+import { saverAuthority } from '../workflow-authority/trigger-authority.js';
+import { functionRef, parseFunctionRef, withDefaults, type AiFunctionDefinition, type AiFunctionRecord, type AiFunctionVersion, type KeptWord } from '../ai-functions-record/definition.js';
+import { functionRecords } from '../ai-functions-record/store.js';
 import { readRuns, TRACE_DAYS, TRACE_MAX } from './internal/trace.js';
 
 /** What ctx.datapackage.publish asks its caller for (services/extension/internal/caller-scope-ask.ts). */

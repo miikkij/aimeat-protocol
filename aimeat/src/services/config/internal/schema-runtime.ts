@@ -30,7 +30,7 @@
 // Typed by the keys alone, not AimeatConfig: config-types.ts reaches config-schema.ts, so importing
 // the config type here would close an import cycle (config-schema-rate-limits.ts says the same).
 // config-schema.ts spreads these rows into CONFIG_FIELDS, where each key is checked against AimeatConfig.
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 
 /** A whole number at or above `min`. */

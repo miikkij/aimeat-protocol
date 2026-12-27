@@ -22,7 +22,7 @@ import { markPaid } from '../../src/services/finance/invoice-service.js';
 import { draftInvoice, sendInvoice } from '../../src/services/finance/invoice-requests.js';
 import { resolveBooks, resolveInvoiceCompanyScope } from '../../src/services/finance/company-scope.js';
 import { operatorForInvoice } from '../../src/services/finance/finvoice-operator.js';
-import { mailInvoice } from '../../src/services/finance/invoice-mail.js';
+import { mailInvoice } from '../../src/services/outbound/invoice-mail.js';
 import { resetVatSeedCache } from '../../src/services/finance/vat-codes.js';
 import { encrypt } from '../../src/services/encryption.js';
 

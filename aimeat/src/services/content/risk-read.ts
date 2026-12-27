@@ -66,16 +66,16 @@ import { createHash } from 'node:crypto';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { cleanWhy, excerptOf } from './risk-rules.js';
+import { cleanWhy, excerptOf } from '../content-record/risk-rules.js';
 import { hashText, resolveForHome, openMarks } from './internal/risk-core.js';
-import { entryFor } from './internal/risk-entry.js';
+import { entryFor } from '../content-record/risk-entry.js';
 import { contentRiskAfterRead } from './risk-intake.js';
 import { wordsOf } from './internal/risk-excerpts.js';
-import { setHeldFromWriter } from './risk-echo.js';
+import { setHeldFromWriter } from '../content-risk/risk-echo.js';
 import { HoldRead, placeOfItem, rulesFor, type HoldAnswer, type ItemPlace, type ReadItem, type RiskReader } from './internal/risk-held.js';
-import { entryIdOf, homeOf, isPartial, getRiskMarksMany, type RiskHome, type RiskSubject } from './risk-store.js';
-import { isTextFile, riskTextOf } from './internal/risk-text.js';
-import type { ContentRisk, ResolvedRisk, RiskMark, RiskMarks } from './risk-types.js';
+import { entryIdOf, homeOf, isPartial, getRiskMarksMany, type RiskHome, type RiskSubject } from '../content-record/risk-store.js';
+import { isTextFile, riskTextOf } from '../content-risk/risk-text.js';
+import type { ContentRisk, ResolvedRisk, RiskMark, RiskMarks } from '../content-risk/risk-types.js';
 
 export type { ReadItem, RiskReader } from './internal/risk-held.js';
 

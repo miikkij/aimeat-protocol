@@ -34,13 +34,13 @@
  *     seller's accounts are the ones it started with, 410 ACCOUNT_GONE (commerce/payment-accounts.ts;
  *     security review portion 60).
  *   2026-12-25 — The purchase and sales lists read receipts page by page, without the copy of the app each
- *     keeps (services/app/purchase-receipts.ts; security review portion 60, F-0346e883b7).
+ *     keeps (services/app-record/purchase-receipts.ts; security review portion 60, F-0346e883b7).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The purchase's access code is counted against the request's address
- *     (services/app/access-code.ts; security review portion 22, F-b23b94a075).
- *   v1.5.2 — 2026-12-08 — A licence is read under the app's former names too (services/app/transfer/former-names.ts).
+ *     (services/app-access/access-code.ts; security review portion 22, F-b23b94a075).
+ *   v1.5.2 — 2026-12-08 — A licence is read under the app's former names too (services/app-rights/former-names.ts).
  *   v1.5.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
- *   2026-11-20 — /purchase and /license-check take the app named without `.html` (services/app/app-ref.ts).
+ *   2026-11-20 — /purchase and /license-check take the app named without `.html` (services/app-record/app-ref.ts).
  *   2026-10-27 — POST /purchase asks the app's own gates first (services/app-purchase-gate.ts): a hidden
  *     app answers 404, an app open to chosen people refuses a buyer outside them, and without the right
  *     access code (X-Access-Code, ?code= or `code` in the body) the receipt holds no copy of the app
@@ -84,7 +84,7 @@ import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { limitCallerOf } from '../middleware/rate-limit.js';
 import { ownerCoordinate, localAccountName } from '../utils/gaii.js';
-import { resolveAppFilename } from '../services/app/app-ref.js';
+import { resolveAppFilename } from '../services/app-record/app-ref.js';
 import { emitChange } from '../services/event-bus.js';
 import { sign } from '../auth/keypair.js';
 import { actsForOperatorAccount } from '../services/operator/override.js';
@@ -94,14 +94,14 @@ import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { paymentAccounts } from '../commerce/payment-accounts.js';
 import { paymentChallenge } from '../commerce/x402.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
-import { appToll } from '../services/app/pacing.js';
+import { appToll } from '../services/app-record/pacing.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
-import { appPurchaseGate } from '../services/app/purchase-gate.js';
-import { accountAppReader } from '../services/app/read-gate.js';
-import { keptFromStranger } from '../services/app/stranger-gate.js';
+import { appPurchaseGate } from '../services/app-access/purchase-gate.js';
+import { accountAppReader } from '../services/app-access/read-gate.js';
+import { keptFromStranger } from '../services/app-rights/stranger-gate.js';
 import { appNameShown } from '../services/app/name-shown.js';
-import { purchaseReceiptsOf } from '../services/app/purchase-receipts.js';
-import { hasLicenseUnderAnyName, singleReceiptUnderAnyName } from '../services/app/transfer/former-names.js';
+import { purchaseReceiptsOf } from '../services/app-record/purchase-receipts.js';
+import { hasLicenseUnderAnyName, singleReceiptUnderAnyName } from '../services/app-rights/former-names.js';
 import { takeLock } from '../services/ephemeral-claims.js';
 
 /** How long one purchase may hold the buyer's turn, and how long the next one waits for it. */
@@ -143,7 +143,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'app_owner is required'));
             return;
         }
-        // `shop` names `shop.html` (services/app/app-ref.ts); the licence is kept under the file name.
+        // `shop` names `shop.html` (services/app-record/app-ref.ts); the licence is kept under the file name.
         const app_filename = await resolveAppFilename(storage, { ownerName: localAccountName(app_owner) }, namedApp);
 
         // Look up the app
@@ -155,7 +155,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         const parties = [buyerGaii, app.ownerGaii];
         // The app's own gates, before anything else is said about it and before any morsel moves: the
         // operator's hiding and who the app opens for refuse as the apex read does; without the right
-        // access code the receipt carries no copy of the app (services/app/purchase-gate.ts;
+        // access code the receipt carries no copy of the app (services/app-access/purchase-gate.ts;
         // secaudit2026oct26). The code is read where the apex read reads it, or from the body.
         const sentCode = [req.headers['x-access-code'], req.query.code, req.body?.code, req.body?.access_code]
             .find((c): c is string => typeof c === 'string' && c.length > 0);

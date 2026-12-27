@@ -48,7 +48,7 @@
  *     off, as with an extension its owner switched off (services/feature-switch/shipped.ts; U8).
  *   2026-12-25 — A renewal charged while the seller's account was erased gives no period and books nothing
  *     under the erased name: its charge goes back, or the operator is told.
- *   2026-12-25 — A plan is bought by every address of its extension (services/component/address.ts) and kept
+ *   2026-12-25 — A plan is bought by every address of its extension (services/component-address/address.ts) and kept
  *     under the stored name.
  *   2026-12-23 — A renewal whose subscription ended while the card was being charged (the account was erased, or
  *     an earlier payment was refunded) gives no period and its charge goes back. A charge is noted before it is
@@ -115,8 +115,8 @@ import { CommerceError } from './errors.js';
 import { getPaymentHandler, listPaymentHandlers } from './payment-handlers.js';
 import { integerMicros, percentFee, formatMoneyMajor } from './money.js';
 import { resolveGatedAppRef } from '../services/extension-access/members-only.js';
-import { findExtension } from '../services/component/address.js';
-import { appSaleRefused } from '../services/app/purchase-gate.js';
+import { findExtension } from '../services/component-address/address.js';
+import { appSaleRefused } from '../services/app-access/purchase-gate.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { isSameAccount } from '../utils/same-account.js';

@@ -21,7 +21,7 @@
  *   2026-11-14 — aimeat_board_members passes the session's caller object to setBoardMembersAs.
  *   2026-11-14 — aimeat_board_members calls services/boards/board-members.ts, which PATCH
  *     /v1/boards/:id/members calls too (developer approval 2026-11-14).
- *   2026-11-13 — The aimeat://boards/{id} resource reads through services/boards/posts-page.ts, the
+ *   2026-11-13 — The aimeat://boards/{id} resource reads through services/boards-read/posts-page.ts, the
  *     read and the gate GET /v1/boards/:id/posts and aimeat_board_read ask: a reader holding the
  *     board owner's consent reads the posts there too, and a refused read writes the consent-denial
  *     row (structure programme 2026-11, unit 2b, phase B).
@@ -87,7 +87,7 @@ import { createBoardReply, deleteBoardPost, boardPostPrice, DEFAULT_TTL_HOURS } 
 import { setBoardVisibilityAs } from '../services/boards/visibility.js';
 import { isOneBoardChange, ONE_BOARD_CHANGE } from '../tool-catalog/definitions/boards.js';
 import { toolError } from './tool-error.js';
-import { boardPostsPage } from '../services/boards/posts-page.js';
+import { boardPostsPage } from '../services/boards-read/posts-page.js';
 import {
     createBoard, reactToBoardPost, unreactToBoardPost,
     deleteBoardById, boardRulesBlock, type BoardWriteCaller,
@@ -95,7 +95,7 @@ import {
 import { subscribeToBoard } from '../services/boards/subscriptions.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
 import { boardsVisibleTo } from '../services/boards/board-list.js';
-import { boardListReader } from '../services/boards/keeper.js';
+import { boardListReader } from '../services/boards-read/keeper.js';
 import { riskForRead, boardRiskItems, withRisk } from '../services/content/risk-read.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
@@ -200,7 +200,7 @@ export function registerBoardsTools(
             const boardId = decodeURIComponent(variables.boardId as string);
             // The board read, who may read it (boardReadRefusal: a reader holding the owner's consent
             // for the board passes, and a refused read writes the consent-denial row), the hiding rule
-            // and the board's classification: services/boards/posts-page.ts, the same read
+            // and the board's classification: services/boards-read/posts-page.ts, the same read
             // GET /v1/boards/:id/posts and aimeat_board_read run. The resource keeps its own refusal.
             const read = await boardPostsPage({ storage, config }, { reader: anonymous ? undefined : agentGaii, viewer: agentGaii, auth: caller().auth },
                 boardId, { limit: 50 });
@@ -244,7 +244,7 @@ export function registerBoardsTools(
         },
         async () => {
             const visible = await visibleBoards();
-            // Who is given a board's reader list: services/boards/keeper.ts, as GET /v1/boards asks it.
+            // Who is given a board's reader list: services/boards-read/keeper.ts, as GET /v1/boards asks it.
             const readerListOf = await boardListReader(storage, listReader());
             return {
                 content: [{
@@ -332,7 +332,7 @@ export function registerBoardsTools(
                         ...(changed.publishRequest ? { publish_request: changed.publishRequest } : {}), ...(changed.warnings ? { warnings: changed.warnings } : {}) })
                     : toolError(changed.code, changed.message);
             }
-            // The board read, the keeper rule (services/boards/keeper.ts, or an operator, whose act is
+            // The board read, the keeper rule (services/boards-read/keeper.ts, or an operator, whose act is
             // on the operator trail) and the write are
             // services/boards/board-rules.ts, which PATCH /v1/boards/:id/rules calls too.
             const out = await setBoardRulesAs({ storage, config }, { gaii: agentGaii, auth: caller().auth }, board_id, rules);

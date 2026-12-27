@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-12-24 — Initial. The type rules moved here from dataproduct/internal/sources-io.ts, with
  *     identifiers and decimal commas, which the publish refused before.
  */
-import type { FieldType } from '../datapackage/contract.js';
+import type { FieldType } from '../datapackage-record/contract.js';
 import { TableFileError, count, tableTooLarge, tooManyCells, tooManyRows, type TableRead } from './contract.js';
 
 const INTEGER = /^-?\d+$/;

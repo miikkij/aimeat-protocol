@@ -38,7 +38,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
-import { deriveTierFlags, type PeerTier } from './tiers.js';
+import { deriveTierFlags, type PeerTier } from '../federation-record/tiers.js';
 import { performKeyExchange } from './helpers.js';
 import { emitChange } from '../event-bus.js';
 import { validateOutboundUrl, safeFetch, stripTrailingSlashes } from '../../utils/url-validator.js';

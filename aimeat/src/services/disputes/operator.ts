@@ -29,7 +29,7 @@
 import type { Storage, DisputeAuditEntry, DisputeRecord } from '../../storage/interface.js';
 import type { DisputeListRow } from '../../storage/repositories/dispute.repository.js';
 import { disputedAmount, takeBackFromProvider } from '../morsel/morsel.js';
-import { checkAuditChain, resolveDisputeOnce, type AuditChainCheck } from './audit.js';
+import { checkAuditChain, resolveDisputeOnce, type AuditChainCheck } from '../disputes-record/audit.js';
 import type { AimeatConfig } from '../../config.js';
 import { resolveAcross } from '../federation/work/dispute.js';
 import { outcomeRefusal } from '../federation/work/dispute-refund.js';

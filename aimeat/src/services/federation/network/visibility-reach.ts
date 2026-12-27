@@ -10,7 +10,7 @@
  *   (an identity of that node), or a member account here of a person whose home is that node, and its
  *   agents (the relay agent of a forwarded call too). This node's own people do not: a capability for
  *   the network is for the network's other nodes, and its owner's side reaches it anyway
- *   (capabilities/reach.ts).
+ *   (capabilities-record/reach.ts).
  *
  *   WHEN THE HOME NODE COUNTS. It holds a live link this node made through a network (not dropped, not
  *   expired) that shares the catalogue (the rules' shareCatalogue), or it is a live member of a network
@@ -33,7 +33,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { homeOfMemberAccount } from '../member-account/lookup.js';
+import { homeOfMemberAccount } from '../../member-account/lookup.js';
 import { isLiveMember, listHubNetworks, listMemberships, type MemberConnection, type Membership } from './store.js';
 import { usableAgreements } from './internal/agreement-usable.js';
 import { hubSideFlags } from './admission.js';

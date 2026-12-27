@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (secaudit-80b).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { readTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord } from '../../src/services/team-record/record.js';
 import { shareTeamDecision } from '../../src/services/team/share-decision.js';
 import { answerDecision, markForTeams } from '../../src/services/team/unit-acts.js';
 import { answerTeam, askUnit } from '../../src/services/team/unit-links.js';

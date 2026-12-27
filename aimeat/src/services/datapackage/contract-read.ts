@@ -42,13 +42,14 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5.3).
  */
 import type { StoreDeps } from './store.js';
-import type { DatapackageReader } from './audience.js';
-import { datapackageReadable } from './audience.js';
-import { trustedPackageOf } from './audience-record.js';
-import { bare } from './contract.js';
+import type { DatapackageReader } from '../datapackage-record/audience.js';
+import { datapackageReadable } from '../datapackage-record/audience.js';
+import { trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { bare } from '../datapackage-record/contract.js';
 import { readEntitlementForCall, type MeteredEntitlement } from '../metered/entitlements.js';
 import { authoriseMeteredCall, type MeteredOutcome } from '../metered/access.js';
-import { contractVersionHashes, datapackageCoordinate } from '../exchange/datapackage.js';
+import { datapackageCoordinate } from '../exchange/datapackage.js';
+import { contractVersionHashes } from '../datapackage-record/contract-hashes.js';
 import { resolveIdentity, isForeignPrincipal, localAccountOf } from '../../utils/gaii.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { logger } from '../../utils/logger.js';

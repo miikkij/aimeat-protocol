@@ -47,6 +47,7 @@
  *   const { blocking, warnings } = await lintAppArtifact(html, config);
  *   if (blocking.length) return refusal;
  * @version-history
+ *   2026-12-27 — AppArtifactFinding moved to app-record/artifact-finding.ts (folder boundaries).
  *   2026-12-21 — checkTheme: a page that loads the Atelier kit and draws in its --ak-* tokens uses the
  *     theme whether or not it declares the track; its hex fallbacks no longer warn hardcoded-theme-colors.
  *   2026-12-20 — cdn-libs-blocked stays quiet for an address the hand-rolled hint names with the
@@ -135,7 +136,7 @@
 import type { AimeatConfig } from '../../config.js';
 import { extractInlineScripts, moduleGoalAvailable, parseSource, selfTest } from '../../utils/inline-script-parse.js';
 import { logger } from '../../utils/logger.js';
-import { isAppGrantable } from './grant-vocabulary.js';
+import { isAppGrantable } from '../app-record/grant-vocabulary.js';
 import { registerIsOwed } from './internal/build-level-meta.js';
 import { undeclaredScopeFindings } from './scope-needs.js';
 import { readTextCapped } from '../../utils/read-capped.js';
@@ -145,22 +146,10 @@ import { kitCalledButNotLoaded, KIT_NOT_LOADED_MESSAGE } from './internal/lint-k
 import { pageCodeFindings } from './internal/page-code-lint.js';
 import { generatedCodeFindings } from './generated-code-lint.js';
 import { servedHere } from './internal/hand-rolled-more.js';
+import { type AppArtifactFinding } from '../app-record/artifact-finding.js';
 
 /** The most of one cortex lib the scope check reads; a larger one is not read (its calls are not seen). */
 const LIB_READ_MAX_BYTES = 2 * 1024 * 1024;
-
-/**
- * One finding, shaped so an agent can act on it without prose parsing: a curated pitfall id, the
- * URL that explains it in full, and a message written for whoever built the app.
- */
-export interface AppArtifactFinding {
-  /** A curated appdev-pitfall id — GET /v1/appdev/pitfalls/{pitfall} has the full entry. */
-  pitfall: string;
-  severity: 'critical' | 'warn';
-  message: string;
-  /** Where the full entry lives. Node-relative, like every other link in a publish response. */
-  url: string;
-}
 
 export interface AppArtifactLintResult {
   /** Proven-broken. The publish is refused and these are the reasons. */

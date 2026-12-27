@@ -20,7 +20,7 @@
  *     L3  GET /v1/memory/files/:key.
  *     L4  POST /v1/memory/bundle: the file is not bundled.
  *     L5  POST /v1/docsign/requests from the stored file.
- *     L6  POST /v1/ai/transcribe from the stored file (the AI input loader, services/ai/inputs.ts).
+ *     L6  POST /v1/ai/transcribe from the stored file (the AI input loader, services/ai-inputs/inputs.ts).
  *     U1  Before and after the change: A reads the mix CSV on every one of these reads while A is inside
  *         both labels; A reads the open CSV on every read after the audience change; C's wallet start on
  *         the open request answers as before; with classification off A reads the mix CSV everywhere.

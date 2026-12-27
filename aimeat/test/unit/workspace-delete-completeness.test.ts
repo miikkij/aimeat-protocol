@@ -18,8 +18,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { workspaceCallerOf, deleteRecordsBatchOp } from '../../src/services/workspace/tool-ops.js';
 import { deleteWorkspaceInstance } from '../../src/services/workspace/write.js';
-import { workspaceRiskKey } from '../../src/services/content/risk-keys.js';
-import { sharedProfileKeyOf } from '../../src/services/content/shared-profile-key.js';
+import { workspaceRiskKey } from '../../src/services/content-risk/risk-keys.js';
+import { sharedProfileKeyOf } from '../../src/services/place/shared-profile-key.js';
 import type { OrganismRecord, OrganismMembershipRecord, GHIIRecord, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

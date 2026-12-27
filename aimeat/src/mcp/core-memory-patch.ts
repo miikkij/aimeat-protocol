@@ -24,7 +24,7 @@ import { patchMemoryRecord } from '../services/memory-patch/patch.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { toolError } from './tool-error.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
-import type { DeclaredProvenance } from '../services/ai/provenance.js';
+import type { DeclaredProvenance } from '../services/ai-provenance/provenance.js';
 
 export interface WriteToolPatchArgs {
     key: string;

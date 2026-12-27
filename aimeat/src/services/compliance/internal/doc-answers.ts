@@ -17,10 +17,10 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { stableStringify } from '../../../utils/stable-json.js';
 import { appRegisterDraft, derivedProcessors, nodeRegistersDraft, organismRegisterDraft } from '../derived.js';
-import { markSenders, needsProof, type AnswerSender, type Entry } from './doc-stamps.js';
-import type { ComplianceScope } from '../docs.js';
-import { isSingleDocKind, type ComplianceDocKind, type ComplianceDocs } from '../docs-schemas.js';
-import { appPartiesRegister } from './register-drafts.js';
+import { markSenders, needsProof, type AnswerSender, type Entry } from '../../compliance-record/doc-stamps.js';
+import type { ComplianceScope } from '../../compliance-record/docs.js';
+import { isSingleDocKind, type ComplianceDocKind, type ComplianceDocs } from '../../compliance-record/docs-schemas.js';
+import { appPartiesRegister } from '../register-drafts.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 const map = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});

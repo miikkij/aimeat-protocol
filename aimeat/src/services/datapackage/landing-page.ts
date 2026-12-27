@@ -42,7 +42,7 @@ import { versionAudienceOf } from './odps-read.js';
 import { readPointer } from './version-audience.js';
 import { schemaOrgDataset } from './internal/schema-org.js';
 import { datasetLandingUrl, catalogueEntryShownToAnyone } from './catalogue-facts.js';
-import { PACKAGE_NAME_RE, type Descriptor } from './contract.js';
+import { PACKAGE_NAME_RE, type Descriptor } from '../datapackage-record/contract.js';
 import { copyOriginOf } from './copy-origin.js';
 import { logger } from '../../utils/logger.js';
 import { replaceLinks } from '../../utils/markdown-link.js';

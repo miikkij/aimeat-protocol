@@ -41,7 +41,7 @@
  *   2026-12-22 — recordClearanceChange, moved unchanged out of setAgentClearance: a confirmed proposal
  *     writes the clearance with its other fields (operator-configure.ts) and records the same row.
  *   v1.2.0 — 2026-11-26 — Lowering the clearance of a required operator service's agent is refused with
- *     403 OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts); raising it stays open.
+ *     403 OPERATOR_SERVICE_REQUIRED (services/operator-services-record/required.ts); raising it stays open.
  *   v1.1.0 — 2026-10-25 — clearanceBoundByApprover(): the stricter of an agent's clearance and its
  *     approving agent's (secaudit2026oct22, agent-approver-sibling-skips-clearance).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L2.1, L2.3).
@@ -55,8 +55,8 @@ import { policyFor } from '../classification/policy.js';
 import { recordClassificationAudit } from '../classification/audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { requiredAgentRefusal } from '../operator-services/required.js';
-import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
+import { requiredAgentRefusal } from '../operator-services-record/required.js';
+import { isOperatorServiceAgent } from '../operator-services-record/agent-check.js';
 import { serviceAsk } from '../permission-ask.js';
 import { PERMISSIONS_ADD_SCOPE } from '../../utils/scope-coverage.js';
 

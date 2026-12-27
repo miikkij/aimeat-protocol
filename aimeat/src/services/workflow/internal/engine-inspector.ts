@@ -26,7 +26,7 @@ import type { createWebhookDispatcher } from '../../webhook-dispatcher.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../../models/workflow-schemas.js';
 import { buildGAII } from '../../../utils/gaii.js';
 import { emitDelivery } from '../../event-bus.js';
-import { isStopped } from '../../agent/stop-rules.js';
+import { isStopped } from '../../agent-record/stop-rules.js';
 import { withoutObservedValues } from './run-redaction.js';
 
 /**
@@ -59,7 +59,7 @@ export async function dispatchInspector(deps: InspectorDeps, ownerGhii: string, 
   const inspector = await deps.storage.getAgent(inspectorGaii);
   if (!inspector) return null;
   // A stopped inspector inspects nothing, the same answer as no inspector: the task below is born
-  // active, and a stopped agent starts no work (services/agent/stop-rules.ts).
+  // active, and a stopped agent starts no work (services/agent-record/stop-rules.ts).
   if (isStopped(inspector)) return null;
 
   const runPath = `/v1/workflows/${encodeURIComponent(run.workflowId)}/runs/${encodeURIComponent(run.runId)}`;

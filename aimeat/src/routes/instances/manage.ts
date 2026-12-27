@@ -25,11 +25,11 @@
  *   v1.6.0 — 2026-10-02 — GET /v1/instances/:id carries `approval`: what the install was approved to do
  *     and by whom (services/packages/install/package-approvals.ts). DELETE removes that record with the install.
  *   v1.5.0 — 2026-09-30 — DELETE with removeComponents removes a skill component only when this
- *     instance published it (services/packages/install/package-skill-component.ts).
+ *     instance published it (services/component/package-skill-component.ts).
  *   v1.4.0 — 2026-09-28 — PATCH /v1/instances/:id (label, auto_update) and POST /v1/instances/check-updates
  *     (services/packages/peer/package-upstream-refresh.ts), install packages phase 3.
  *   v1.3.0 — 2026-09-28 — POST /v1/instances/:id/fork: a managed install becomes editable in place and
- *     stops receiving updates (services/packages/install/package-managed.ts).
+ *     stops receiving updates (services/managed-install/package-managed.ts).
  *   v1.2.0 — 2026-09-14 — requireLocalSession on every door. Each one compares `instance.owner`
  *     against `req.auth.owner`, and a federated login mints that as the local part of the visitor's
  *     HOME name — so a visitor read, updated and removed the instances of whoever here shares it.
@@ -55,12 +55,13 @@ import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { planInstanceUpdate } from '../../services/packages/install/package-update-plan.js';
-import { forkPackageInstance, setPackageInstance } from '../../services/packages/install/package-managed.js';
+import { forkPackageInstance, setPackageInstance } from '../../services/managed-install/package-managed.js';
 import { refreshInstalledPackages, hasPackageSource, NO_PACKAGE_SOURCE } from '../../services/packages/peer/package-upstream-refresh.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { listInstancesFor } from '../../services/packages/compose/package-read.js';
-import { approvalOf, INSTALL_CODE_SCOPE } from '../../services/packages/install/package-approvals.js';
-import { refuseOtherAccountsInstance } from '../../services/packages/install/instance-known-to.js';
+import { approvalOf } from '../../services/packages/install/package-approvals.js';
+import { INSTALL_CODE_SCOPE } from '../../services/managed-install/scope.js';
+import { refuseOtherAccountsInstance } from '../../services/managed-install/instance-known-to.js';
 import { removePackageInstance } from '../../services/packages/install/package-remove.js';
 import { isOwnerInPerson } from '../../auth/effective-scopes.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -204,7 +205,7 @@ export function registerManageRoutes(
   });
 
   // PATCH /v1/instances/:id — the owner's label for an install, and whether the daily package check
-  // updates it by itself (services/packages/install/package-managed.ts).
+  // updates it by itself (services/managed-install/package-managed.ts).
   router.patch('/v1/instances/:id', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const out = await setPackageInstance(storage, {
@@ -233,7 +234,7 @@ export function registerManageRoutes(
   });
 
   // POST /v1/instances/:id/fork — A managed install becomes the owner's own editable copy, in place.
-  // Every address and record stays; the package's updates stop (services/packages/install/package-managed.ts).
+  // Every address and record stays; the package's updates stop (services/managed-install/package-managed.ts).
   router.post('/v1/instances/:id/fork', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
     const id = req.params.id as string;
     const out = await forkPackageInstance(storage, { owner: req.auth!.owner }, id);

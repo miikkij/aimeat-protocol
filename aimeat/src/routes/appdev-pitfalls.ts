@@ -58,7 +58,7 @@ import {
 import { reportLearnedPitfall } from '../services/appdev/kb-report.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { readerFor } from '../services/classification/reader.js';
-import { readsAsOwner, READ_AS_OWNER_SCOPE } from '../services/owner/scope-read.js';
+import { readsAsOwner, READ_AS_OWNER_SCOPE } from '../services/owner-scope/scope-read.js';
 
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 25;

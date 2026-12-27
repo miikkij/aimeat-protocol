@@ -27,7 +27,7 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { appDisplayName, appFilenameCandidates } from '../app/app-ref.js';
+import { appDisplayName, appFilenameCandidates } from '../app-record/app-ref.js';
 import { logger } from '../../utils/logger.js';
 import { blocksIn } from './marks.js';
 import { summarise } from './internal/promise-run.js';

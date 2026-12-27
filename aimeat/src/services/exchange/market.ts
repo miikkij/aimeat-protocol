@@ -37,7 +37,7 @@
  *     for their own holder (firstWritten), and lists hold one row per id; putPublic keeps a row's
  *     creation time across rewrites. Another account's row under the same id stood in for the seller's
  *     listing and took a requester's need (secaudit2026dec11, exchange first copy).
- *   2026-11-15 — acceptBid asks the team approval gate before it mints (services/team/action-gate.ts, T7).
+ *   2026-11-15 — acceptBid asks the team approval gate before it mints (services/team-record/action-gate.ts, T7).
  *   2026-11-01 — A datapackage offering carries its `freshness` (plan D6).
  *   2026-11-01 — A fourth kind, `datapackage` (a data package sold as a metered feed, priced from its
  *     listing by resolveDatapackagePricing), and `deliversData` on every offering (plan D5.1, D5.5).
@@ -87,12 +87,12 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { EntitlementUnit, PricingSpec, AppToolSurface, AgentWorkSurface, SellableSurface } from '../metered/entitlements.js';
 import type { Provenance, OdpsExtras } from '../../models/odps-schemas.js';
-import type { FreshnessBrief } from '../datapackage/freshness.js';
+import type { FreshnessBrief } from '../datapackage-record/freshness.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { resolvePacingToll } from '../metered/settlement.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
-import { mayOpenApp } from '../app/access.js';
+import { mayOpenApp } from '../app-access/access.js';
 import type { AudienceAuth } from '../audience.js';
 import { resolveDatapackagePricing } from './datapackage.js';
 import { offeringNamesItsSource } from './internal/offering-source.js';

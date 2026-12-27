@@ -48,7 +48,7 @@
  *     package code (F-25b9afcdde); a label over 200 characters is 400 INVALID_INPUT, the rename's limit
  *     (F-aa491e61ce); one install's dependency tree shares one budget of installs (F-50d7741f7a).
  *   2026-12-19 — A cortex part that asks for the node's own shelf of libraries is refused to anyone but
- *     an operator before anything registers, with its own status and code (services/cortex/library.ts).
+ *     an operator before anything registers, with its own status and code (services/cortex-record/library.ts).
  *   2026-12-12 — A `function` component keeps its own name, as a skill does (AI functions phase 5).
  *   2026-12-05 — Which copy of a named package an install uses follows package-dependencies.ts v1.1.0:
  *     the set install's own, the one the caller names in `dependencyInstances`, or the owner's only
@@ -62,7 +62,7 @@
  *     (package-dependencies.ts; wish-a-package-install-reuses-an-extension-the-same-author-s-earl).
  *   2026-11-26 — An operator service's agent installs no package that writes the person's memory
  *     (services/operator-services/write-fence.ts).
- *   2026-11-20 — An app component's file name comes from htmlFilenameOf (services/app/app-ref.ts); no change in behaviour.
+ *   2026-11-20 — An app component's file name comes from htmlFilenameOf (services/app-record/app-ref.ts); no change in behaviour.
  *   2026-11-08 — A cortex schema part asks the schema lock rule as the installer before anything
  *     registers, on a dry run too: a node-wide pattern, another organism's records or a key another
  *     account's lock governs is refused with the rule's code (package-schema-lock.ts; secaudit2026nov08
@@ -124,7 +124,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import { componentTypeOff, featureOff } from '../../feature-switch/switch.js';
-import type { AppGrantStep } from '../../install/set-grants.js';
+import type { AppGrantStep } from '../../install-set/set-grants.js';
 import type {
     Storage,
     PackageRecord,
@@ -139,9 +139,9 @@ import {
     fetchComponentContent,
     computeHash,
 } from '../../component/registrar.js';
-import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from './package-memory-component.js';
+import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../component-memory/package-memory-component.js';
 import { operatorServiceWholeRefusal } from '../../operator-services/write-fence.js';
-import { componentCollision } from '../compose/package-component-collisions.js';
+import { componentCollision } from '../../component-memory/package-component-collisions.js';
 import { packageCapabilities, type PackageCapabilities } from './package-capabilities.js';
 import { codeInstallRefusal, combinedRefusal, packageSourceOf, recordApproval, isOwnPackage } from './package-approvals.js';
 import { registerExtensionSchedules } from '../../extension/schedules.js';
@@ -150,24 +150,24 @@ import { expectsOf, missingExpects, expectsMissingMessage, type PackageExpects }
 import { emitChange } from '../../event-bus.js';
 import { packageVisibleTo } from '../compose/package-read.js';
 import { listedSaleRefusal } from '../sale/package-account-entitlement.js';
-import { skillComponentName } from './package-skill-component.js';
-import { functionComponentName } from './package-function-component.js';
+import { skillComponentName } from '../../component/package-skill-component.js';
+import { functionComponentName } from '../../component/package-function-component.js';
 import { proposeBundledAgentsOfApps, type BundledAgentProposal } from '../../app/agent-propose.js';
 import type { AppRecord } from '../../../storage/types/apps.js';
 import type { Scheduler } from '../../scheduler.js';
 import { logger } from '../../../utils/logger.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
 import { accountsNow, ACCOUNT_GONE, AccountGoneError, type AccountsNow } from '../../account/late-write.js';
-import { installRoleRefusal } from '../../extension/install-role.js';
-import { packageLockCaller, cortexLockRuleRefusal, packageLockLimitRefusal } from './package-schema-lock.js';
-import { cortexComponentsOf } from '../compose/package-component-collisions.js';
-import { shelfRefusal } from '../../cortex/library.js';
-import { ownerPrefixed } from '../../csm-service.js';
-import { htmlFilenameOf } from '../../app/app-ref.js';
+import { installRoleRefusal } from '../../extension-record/install-role.js';
+import { packageLockCaller, cortexLockRuleRefusal, packageLockLimitRefusal } from '../../component/package-schema-lock.js';
+import { cortexComponentsOf } from '../../component-memory/package-component-collisions.js';
+import { shelfRefusal } from '../../cortex-record/library.js';
+import { ownerPrefixed } from '../../csm/csm-service.js';
+import { htmlFilenameOf } from '../../app-record/app-ref.js';
 import type { PeerInfo } from '../../federation.js';
 import { resolveDependencies, dependencyChoiceOf, type DependencyEntry, type DependencyChoice, type DependencyBudget } from './package-dependencies.js';
 import { removePackageInstance, takeBackParts } from './package-remove.js';
-import { INSTALL_LABEL_MAX } from './package-managed.js';
+import { INSTALL_LABEL_MAX } from '../../managed-install/package-managed.js';
 
 export interface PackageInstallDeps {
     storage: Storage;
@@ -341,7 +341,7 @@ function sortByDependencies(components: PackageComponent[]): string[] {
  *
  * Only NEW installs. An app already installed under a bare filename keeps it.
  *
- * A CSM's name is node-global and starts with its owner's account and a dot (csm-service.ts ruling 1
+ * A CSM's name is node-global and starts with its owner's account and a dot (csm/csm-service.ts ruling 1
  * of 2026-11-07), so a CSM component's name gets the installer's prefix: a package named
  * `bob.weather` installed by mallory is `mallory.bob.weather-…`, not a name in bob's prefix. A CSM
  * already installed keeps its name (secaudit2026nov08 round 14).
@@ -502,7 +502,7 @@ export async function installPackage(
 
     // ── Refuse before anything is written ────────────────────────────
     // A memory component names its own keys, and they land in THIS installer's namespace. None may be
-    // a key the node reads and trusts (services/packages/install/package-memory-component.ts). Every component is
+    // a key the node reads and trusts (services/component-memory/package-memory-component.ts). Every component is
     // checked before the first one registers, so a refusal leaves nothing to roll back, and a dry run
     // gives the same answer. The owner pressing install is refused too: the author is not the owner.
     for (const planned of plannedComponents) {
@@ -525,7 +525,7 @@ export async function installPackage(
         if (comp.type === 'cortex') {
             const ruled = await cortexLockRuleRefusal({ storage, config }, lockCaller, comp.content, comp.id);
             if (ruled) return { ok: false, status: ruled.status, code: ruled.code, message: `${ruled.message} Nothing was installed.` };
-            // Nor the node's own shelf of libraries, which only an operator fills (services/cortex/library.ts):
+            // Nor the node's own shelf of libraries, which only an operator fills (services/cortex-record/library.ts):
             // asked here so the refusal keeps its own status and code; the registrar asks again.
             const shelf = shelfRefusal(cortexComponentsOf(comp.content).manifestStr, lockCaller.isOperator);
             if (shelf) return { ok: false, status: shelf.status, code: shelf.code, message: `Component "${comp.id}": ${shelf.message} Nothing was installed.` };

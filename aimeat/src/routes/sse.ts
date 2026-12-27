@@ -31,7 +31,7 @@
  *     written or deleted, live and in a catch-up (services/live/public-workspace-hearing.ts). A page
  *     open without an account kept showing old records until a reload.
  *   2026-12-09 -- A key or a file of an app's own space (`appspace:<appId>/keys:<key>`, `.../files:<path>`)
- *     is told by the same rule as a row space (services/app-space/part-live.ts).
+ *     is told by the same rule as a row space (services/app-space-record/part-live.ts).
  *   2026-12-08 -- A row space of an app's own space (`appspace:<appId>/<space>`) is told only to the
  *     streams whose holder reads it, live and in a catch-up; the ticket keeps who holds the stream
  *     (services/app-space/live.ts).
@@ -113,7 +113,7 @@ import { onChangeEvent, offChangeEvent, onAppChangeEvent, offAppChangeEvent, WOR
 import { hearsPublicWorkspaceChange } from '../services/live/public-workspace-hearing.js';
 import type { ChangeEvent, AppChangeEvent } from '../services/event-bus.js';
 import { appStreamTopic, type AppStreamTopic, type AppViewerAuth } from '../services/app/news.js';
-import { equalAppId } from '../services/app/record-keys.js';
+import { equalAppId } from '../services/app-record/record-keys.js';
 import { rateLimit, ipRateKey } from '../middleware/rate-limit.js';
 import { streamPlaces, streamClientLeft } from '../services/live/stream-places.js';
 import { createPositionSeal } from '../services/live/position-seal.js';
@@ -130,7 +130,7 @@ import { logger } from '../utils/logger.js';
 import { endOnDrain } from '../services/node/lifecycle.js';
 import { createChangeJournal } from '../services/live/change-journal.js';
 import { NODE_TOTALS_DOMAIN } from '../services/live/node-totals.js';
-import { appNotFoundMessage } from '../services/app/app-ref.js';
+import { appNotFoundMessage } from '../services/app-record/app-ref.js';
 import { appSpaceHearing, type StreamHolder } from '../services/app-space/live.js';
 
 interface Ticket {

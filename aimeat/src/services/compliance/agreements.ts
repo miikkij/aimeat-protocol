@@ -44,7 +44,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { systemGhiiFor } from './register.js';
+import { systemGhiiFor } from '../compliance-record/register.js';
 import { AgreementError } from './internal/agreements-error.js';
 import { AgreementSchema, HISTORY_MAX, type Agreement, type AgreementParty, type AgreementStatus, type AgreementTerms, type AgreementVersion } from './internal/agreements-schemas.js';
 

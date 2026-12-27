@@ -26,13 +26,13 @@
  *   other records that say what it may do for a person (services/app-rename/kept-permissions.ts).
  *
  *   WHAT STAYS WITH THE FORMER OWNER. Receipts and sales records (a buyer's access follows the app
- *   through its former names, services/app/transfer/former-names.ts), the usage ledger, the former
+ *   through its former names, services/app-rights/former-names.ts), the usage ledger, the former
  *   owner's other AI settings, agents and skills (a skill bound to the app is the former owner's
  *   published work), fork lineage and the site change log.
  *
  *   A RECORD IS WRITTEN AFRESH. A re-keyed platform record gets a new creation time: the design spec
  *   and the roadmap are read only when they are younger than their owner's account
- *   (services/app/record-keys.ts readAuthorAppRecord), so a record moved with its old time to an
+ *   (services/app-record/record-keys.ts readAuthorAppRecord), so a record moved with its old time to an
  *   older account would be dropped on its first read.
  *
  *   STEP BY STEP. The first step moves the app itself, and its failure ends the move: nothing after it
@@ -61,7 +61,7 @@
  *   2026-12-25 — A failure of 'versions and identity' ends the move; it was named and the owner's records
  *     moved without the app (security review portion 60, F-f324b0eba6).
  *   2026-12-24 — The compliance documents that move are the app's own, not every one under its slug
- *     (compliance/docs.ts moveAppDocs; security review portion 52, F-2a071410e1).
+ *     (compliance-record/docs.ts moveAppDocs; security review portion 52, F-2a071410e1).
  *   2026-12-23 — Step 'AI settings' reads the one list the delete reads too (services/app/internal/ai-settings-names.ts):
  *     another person's model list for the app and exception from the generation rules name its new
  *     address as well (security review portion 38, coherence C2).
@@ -84,7 +84,7 @@ import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, MemoryRecord } from '../../../../storage/interface.js';
 import { logger } from '../../../../utils/logger.js';
 import { inSavepoint } from '../../../record/tolerant-step.js';
-import { appKeySegment, equalAppId } from '../../record-keys.js';
+import { appKeySegment, equalAppId } from '../../../app-record/record-keys.js';
 import { APP_PLATFORM_RECORDS, legacyRowsOf } from '../../internal/platform-records.js';
 import { appConfigKey } from '../../config.js';
 import { appWorkspacesKey } from '../../workspaces.js';
@@ -93,24 +93,24 @@ import { agentFaceKey } from '../../../agent/face-key.js';
 import { appToolsKey } from '../../../../models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../../../models/behaviour-schemas.js';
 import { appErrorsKey } from '../../error-reports.js';
-import { appDataMapKey } from '../../../data-map/data-map-types.js';
+import { appDataMapKey } from '../../../data-map-record/data-map-types.js';
 import { closeMapWithApp } from '../../../data-map/data-map-store.js';
 import { closeLayoutWithApp } from '../../../app-ui/closed-record.js';
 import { mosaicKey } from '../../../app-ui/keys.js';
 import { streamKey, monthKeyPrefix } from '../../../../models/signal-schemas.js';
 import { pageStreamId } from '../../../signals/page-views.js';
-import { OWNER_NOTES_PREFIX } from '../../../design-book/reasons.js';
-import { appDataMapId } from '../../app-ref.js';
+import { OWNER_NOTES_PREFIX } from '../../../design-book-record/reasons.js';
+import { appDataMapId } from '../../../app-record/app-ref.js';
 import { openingKey, openingOwner } from '../../../internet-opening/opening-types.js';
 import { refreshOpenings } from '../../../internet-opening/opening-registry.js';
 import { removeDomainsOfApp } from '../../../app-domains/remove-all.js';
 import { appTarget } from '../../../classification/containers.js';
-import { moveAppDocs } from '../../../compliance/docs.js';
+import { moveAppDocs } from '../../../compliance-record/docs.js';
 import { renameAppInAiSettings } from '../../internal/ai-settings-names.js';
 import { CAS_ATTEMPTS, updateMemoryRecord, UNCHANGED } from '../../../record-cas.js';
 import { reconcileOwnerOfferings } from '../../../exchange/projection.js';
 import { cancelAppInviteLinks } from '../../invite-link.js';
-import { putDevGrant, APP_DEV_LEVELS } from '../../dev-grant.js';
+import { putDevGrant, APP_DEV_LEVELS } from '../../../app-rights/dev-grant.js';
 import { sendTransferNotice } from './notices.js';
 import { renameAppInItsHolds, renameAppInItsPermissions } from '../../../app-rename/kept-permissions.js';
 import { forgetDependencies, refreshAppDependencies } from '../../../dependency-map.js';
@@ -231,7 +231,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
   },
   {
     // What the page loads and calls, under its new reference. After the former name, which says whose a
-    // plain extension or cortex name in it is (services/component/app-name-context.ts).
+    // plain extension or cortex name in it is (services/component-address/app-name-context.ts).
     name: 'dependency map', run: async c => {
       const app = await c.storage.getAppByOwnerName(c.to.ownerName, c.filename);
       if (app) await refreshAppDependencies(c.storage, app);
@@ -427,7 +427,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
   {
     // The app's own domains: the offer's choice (plan §5). Moved, the DNS records stay the former
     // owner's to keep; removed, the new owner adds their own. The move changes the rows' columns, which
-    // say whose address it is (app-domains/store.ts recordOf); moveApp reads the served addresses again
+    // say whose address it is (app-domains-record/store.ts recordOf); moveApp reads the served addresses again
     // after the transaction, when the label and the domains both name the new owner.
     name: 'own domains', run: async c => {
       if (c.choices.domains === 'move') return c.storage.moveAppDomains(c.fromRef, c.toRef, c.to.ownerGhii);
@@ -451,7 +451,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
   },
   {
     // Its compliance documents (privacy notice, terms) move and are marked: they name the former owner
-    // until the new owner reviews them (spec §9). Which records are this app's is compliance/docs.ts's to
+    // until the new owner reviews them (spec §9). Which records are this app's is compliance-record/docs.ts's to
     // say: another app of either owner may have the same slug.
     name: 'compliance documents', run: c => moveAppDocs(c.storage, c.nodeId, { kind: 'app', ownerName: c.from.ownerName, app: c.filename }, c.to.ownerName,
       v => (v && typeof v === 'object' ? { ...(v as object), ownerChanged: { from: c.from.ownerName, at: new Date().toISOString() } } : v)),

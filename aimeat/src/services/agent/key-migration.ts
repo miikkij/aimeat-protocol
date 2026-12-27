@@ -23,10 +23,10 @@ import { credentialHealthForOwner } from './credential-health.js';
 import { connectedDaemons } from '../basic-agents.js';
 import { enrolTarget, enrolCandidateOf, openEnrolmentGrant, enrolmentOfferFor, sendEnrolmentOffer } from './enrolment-offer.js';
 import { emitChange } from '../event-bus.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { logger } from '../../utils/logger.js';
-import { serviceKeyRefusal } from '../operator-services/service-key.js';
-import { PAT_GONE } from '../owner/pat-approvals.js';
+import { serviceKeyRefusal } from '../operator-services-record/service-key.js';
+import { PAT_GONE } from '../credentials/pat-gone.js';
 
 /**
  * How many cards POST /v1/agents/v2/enrol takes in one submission (routes/agents-v2/enrolment.ts,
@@ -107,7 +107,7 @@ export async function migrationCandidates(
       continue;
     }
     // A migration replaces the key an operator service holds for its agent, required or not
-    // (services/operator-services/service-key.ts): skipped, with the reason.
+    // (services/operator-services-record/service-key.ts): skipped, with the reason.
     const serviceKey = await serviceKeyRefusal(storage, config, agent.gaii, 'moving it to a key of your own');
     if (serviceKey) {
       skipped.push({ name: agent.name, reason: serviceKey.message });

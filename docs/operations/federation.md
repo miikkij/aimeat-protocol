@@ -78,7 +78,7 @@ computer, signed in, on the page the computer gives them (`/v1/home-computers/ap
 
 - **What crosses.** Messages with files, the public offering and work without payment, in both directions.
   Memory copies, payments, broadcasts and sign-ins do not, and no edit of the peer turns them on (tier
-  `home`, `aimeat/src/services/federation/tiers.ts`).
+  `home`, `aimeat/src/services/federation-record/tiers.ts`).
 - **The settings.** Admin Config, group Home computers: `home_computers.enabled`
   (`AIMEAT_HOME_COMPUTERS_ENABLED`, on by default) and `home_computers.max_per_account`
   (`AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT`, 50 by default, 0 for no limit; an account that has more

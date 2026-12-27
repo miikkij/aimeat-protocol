@@ -18,7 +18,7 @@ import type { Storage } from '../../src/storage/interface.js';
 
 vi.mock('../../src/utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('../../src/services/notifications/push.js', () => ({}));
-vi.mock('../../src/services/operator/access-audit.js', () => ({ recordOperatorNodeAct: vi.fn() }));
+vi.mock('../../src/services/operator-record/access-audit.js', () => ({ recordOperatorNodeAct: vi.fn() }));
 const live: Array<[string, string | undefined]> = [];
 vi.mock('../../src/services/event-bus.js', async (original) => ({
     ...(await original<typeof import('../../src/services/event-bus.js')>()),

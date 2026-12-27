@@ -166,13 +166,13 @@ export interface NodeLimitsConfig {
    */
   appRendersAtOnce: number;
   /**
-   * The most schedules one owner keeps, their agents' and apps' included (services/schedule/load-limits.ts).
+   * The most schedules one owner keeps, their agents' and apps' included (services/schedule-record/load-limits.ts).
    * AIMEAT_SCHEDULE_MAX_PER_OWNER, default 1000; 0 is no limit. Schedules that exist stay; the limit
    * decides only the next one (secaudit2026oct31w2 round 10).
    */
   scheduleMaxPerOwner: number;
   /**
-   * The most cortexes one account installs, package installs included (services/install/quotas.ts).
+   * The most cortexes one account installs, package installs included (services/quota/install-quotas.ts).
    * AIMEAT_MAX_CORTEX_PER_OWNER, default -1, automatic: 100, and no limit per account where the operator
    * set the node-wide number. A number set is the limit as it is; 0 leaves installing to an operator's
    * account, which it never binds. An account already past it keeps what it has: only one more new
@@ -199,7 +199,7 @@ export interface NodeLimitsConfig {
    */
   scheduleMinIntervalSeconds: number;
   /**
-   * The most kB one schedule stores as its input, prompt and run limits (services/schedule/load-limits.ts).
+   * The most kB one schedule stores as its input, prompt and run limits (services/schedule-record/load-limits.ts).
    * AIMEAT_SCHEDULE_MAX_INPUT_KB, default 256; 0 is no limit. A schedule stored over it goes on working
    * and can be paused, made smaller or deleted (security review portion 40, F-5ec6a6c37e).
    */

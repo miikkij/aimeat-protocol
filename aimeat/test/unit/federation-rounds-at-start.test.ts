@@ -23,8 +23,8 @@ vi.mock('../../src/services/federation/network/store.js', async (o) => ({ ...(aw
 vi.mock('../../src/services/federation/network/agreement-member.js', async (o) => ({ ...(await o<object>()), syncAgreementLinks: note('agreements') }));
 vi.mock('../../src/services/federation/network/agreement-handover.js', async (o) => ({ ...(await o<object>()), followHandovers: note('handovers') }));
 vi.mock('../../src/services/federation/anchor/operations.js', async (o) => ({ ...(await o<object>()), syncAnchors: note('anchors') }));
-vi.mock('../../src/services/federation/network/distribution.js', async (o) => ({ ...(await o<object>()), syncAllNetworkGroups: note('groups') }));
-vi.mock('../../src/services/federation/network/own-nodes.js', async (o) => ({ ...(await o<object>()), sweepOwnNodes: note('own-nodes') }));
+vi.mock('../../src/services/federation-admin/network-distribution.js', async (o) => ({ ...(await o<object>()), syncAllNetworkGroups: note('groups') }));
+vi.mock('../../src/services/federation-admin/own-nodes.js', async (o) => ({ ...(await o<object>()), sweepOwnNodes: note('own-nodes') }));
 vi.mock('../../src/services/federation/network/agreement-hub.js', async (o) => ({ ...(await o<object>()), tellRefusals: note('refusals') }));
 vi.mock('../../src/services/federation/network/handover-ask.js', async (o) => ({ ...(await o<object>()), tellHandovers: note('hub-handovers') }));
 

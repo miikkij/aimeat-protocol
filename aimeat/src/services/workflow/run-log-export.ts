@@ -16,7 +16,7 @@
  *   read from the row kept for it, until that row's time is up.
  *
  *   WHAT IS WITHHELD. A caller that does not read the owner's records as the owner (the same test the
- *   run route applies to a run's observed values, services/owner/scope-read.ts) gets every event, and not
+ *   run route applies to a run's observed values, services/owner-scope/scope-read.ts) gets every event, and not
  *   the text an event copied out of the work: a failure's message, a person's pick, the engine's reason,
  *   and the output fingerprint (`output_hash` reads 'withheld': an unkeyed sha256 confirms a guessed value).
  *   The event hashes are made of those fields, so they read 'withheld' from the first such event on. The
@@ -37,7 +37,7 @@
  */
 import type { Storage, WorkflowRunEventRow } from '../../storage/interface.js';
 import type { ContentReader } from '../classification/reader.js';
-import { readRun, readRunHead } from './run-store.js';
+import { readRun, readRunHead } from '../workflow-authority/run-store.js';
 import { hiddenFailureSteps, saysOnlyTheLabel, WITHHELD_CLASSIFIED } from './internal/run-served.js';
 import { verifyLog, type LogVerdict } from './internal/run-log-chain.js';
 import { MAX_EVENTS_PER_RUN } from './internal/run-log.js';

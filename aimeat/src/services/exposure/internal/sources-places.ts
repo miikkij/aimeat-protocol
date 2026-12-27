@@ -10,13 +10,13 @@
  *
  *   - An app: an access code shuts everyone out who lacks it, so such an app is not counted, and an
  *     app an operator hid is served to nobody. Otherwise the app's own `open_to` (`access` on the
- *     record, read by services/app/access.ts appAccessOf) names who opens it: signed-in or one
+ *     record, read by services/app-access/access.ts appAccessOf) names who opens it: signed-in or one
  *     organism; for 'anyone' a listed app is public, and a community or unlisted app opens for anyone
- *     holding its address (services/app/visibility.ts: "a link opens the app in all three").
+ *     holding its address (services/app-access/visibility.ts: "a link opens the app in all three").
  *     The node's own signed-in setting is applied to every kind by the report.
  *   - A workspace share: what the share routes hand an anonymous visitor, asked of their own
  *     collectors (services/workspace/operations/public-collectors.ts) with the anonymous classification reader,
- *     as services/share/provenance.ts does. An open share is 'link', an account share 'signed-in'.
+ *     as services/workspace/shared-provenance.ts does. An open share is 'link', an account share 'signed-in'.
  *     A password share is not counted: a stranger needs the password too.
  *   - An organism: its visibility, and its member roster when the roster is set public.
  *   - The welcome page while it is switched on, and a company front page while the address serves
@@ -45,8 +45,8 @@
  */
 import type { OrganismRecord } from '../../../storage/interface.js';
 import { appListingOf, type AppRecord } from '../../../storage/types/apps.js';
-import { appAccessOf } from '../../app/access.js';
-import { resolveAppUrls } from '../../app/urls.js';
+import { appAccessOf } from '../../app-record/access-facts.js';
+import { resolveAppUrls } from '../../app-address/urls.js';
 import { readShareMetaOf, publicViewerPath } from '../../workspace/share.js';
 import { createPublicCollectors } from '../../workspace/operations/public-collectors.js';
 import { readerFor } from '../../classification/reader.js';
@@ -54,18 +54,18 @@ import { workspaceRegistrations } from '../../place/meta-read.js';
 import { isOrganismOwner } from '../../place/owners.js';
 import { companyAddress } from '../../company/company-service.js';
 import { listPublishedMembers } from '../../portfolio/members.js';
-import { portfolioSwitchState } from '../../portfolio/config.js';
+import { portfolioSwitchState } from '../../portfolio-record/config.js';
 import { pageAccessLevel } from '../../page/access.js';
 import { appTarget, boardTarget, organismTarget, workspaceTarget } from '../../classification/containers.js';
 import {
   type ExposureContext, type ExposureFound, type ExposureItem, type ExposureLevel, type ExposureSource,
   levelOfVisibility, ownerIdentities, closeAs,
-} from '../exposure-types.js';
+} from '../../classification/exposure-types.js';
 
 const enc = encodeURIComponent;
 
 /**
- * The level the app's own `open_to` names (services/app/access.ts appAccessOf), or 'listing' when it
+ * The level the app's own `open_to` names (services/app-access/access.ts appAccessOf), or 'listing' when it
  * is 'anyone' and the listing decides. Null when only the owner opens the app: nobody else reads it, so
  * the report has nothing to say. The node's own signed-in setting is applied by the report.
  */

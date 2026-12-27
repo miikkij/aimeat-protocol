@@ -35,7 +35,7 @@ import { memoryTarget, setLabel, type LabelActor } from '../../src/services/clas
 import { readerFor, systemReader } from '../../src/services/classification/reader.js';
 import { resetClassificationAudit } from '../../src/services/classification/audit.js';
 import { collectWorkspace } from '../../src/services/workspace/operations/export.js';
-import { leaveMemoriesToPeer, WITHHELD_REASON } from '../../src/services/classification-exits.js';
+import { leaveMemoriesToPeer, WITHHELD_REASON } from '../../src/services/classification-answer/exits.js';
 import { safeUnzip, BACKUP_ZIP_LIMITS } from '../../src/services/compression/safe-zip.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { registerOwnerExportRoute } from '../../src/routes/owners/export.js';

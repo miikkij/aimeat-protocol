@@ -34,7 +34,7 @@ import { openStripeCheckout, stripeCheckoutHandler } from '../../src/commerce/st
 import { stripePaymentHandler } from '../../src/commerce/stripe-handler.js';
 import { readAdult } from '../../src/services/account-facts/adult-assurance.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 
 const config = { encryptionKey: null, totpSecretEncryptionKey: null, baseUrl: 'https://node.test' };

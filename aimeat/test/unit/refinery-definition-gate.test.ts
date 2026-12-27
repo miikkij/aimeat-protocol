@@ -21,7 +21,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { readPublishRequest, type PublishRequest } from '../../src/services/publish-requests/store.js';
 import { approvalDecisionRefusal } from '../../src/services/publish-requests/policy.js';
-import { applyRefineryDefinition } from '../../src/services/publish-requests/internal/apply-refinery-definition.js';
+import { applyRefineryDefinition } from '../../src/services/publish-decisions/internal/apply-refinery-definition.js';
 
 const NODE = 'aimeat-refinery-gate-001';
 const OWNER = `alice@${NODE}`;

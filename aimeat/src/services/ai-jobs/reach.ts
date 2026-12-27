@@ -30,8 +30,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { readsAsOwner } from '../owner/scope-read.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { readsAsOwner } from '../owner-scope/scope-read.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { AiJobError, type AiJobService } from './index.js';
 import type { AiJobLogEntry, AiJobRecord, AiJobState, AiJobViewer } from './types.js';
 import { liveKey } from './internal/store.js';

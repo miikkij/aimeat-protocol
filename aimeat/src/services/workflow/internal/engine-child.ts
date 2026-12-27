@@ -62,16 +62,17 @@ import { branchAnswered, waitsForTasks, type FanDeps } from './engine-fanout.js'
 import { branchesGoOn, cameToItsEnd, RUN_OVER_STATES } from './join-rule.js';
 import { evalSignal, keyFailure } from './engine-observe.js';
 import { judgeHeld, tellStoppedAtCap } from './cost-guards.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { failDownstream } from './engine-readiness.js';
 import { setFailure, checkFailure, type StepFailureInput } from './step-outcome.js';
-import { callIdOf, runCapUsd, spentUsd, stopAtCostCap, usd } from '../run-cost.js';
+import { callIdOf, runCapUsd, stopAtCostCap, usd } from '../run-cost.js';
+import { spentUsd } from '../../workflow-record/spent.js';
 import { findChild, childDefAt } from './subflow-validation.js';
-import { readRun } from '../run-store.js';
+import { readRun } from '../../workflow-authority/run-store.js';
 import { listOf, listsAbove } from './run-lists.js';
 import { mayRunIn } from '../team-store.js';
-import { principalActor } from '../../publish-actors.js';
-import { notifyRunEnded } from '../run-end.js';
+import { principalActor } from '../../publish-requests/actors.js';
+import { notifyRunEnded } from '../../workflow-authority/run-end.js';
 
 /** What the start of a child needs of the engine beside the step services: its start, and a word to the parent. */
 export interface ChildDeps extends StepDeps {

@@ -23,7 +23,8 @@ import { standingAccount } from '../helpers/standing-account.js';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { createCompany, updateCompany, setFrontPage, CompanyError } from '../../src/services/company/company-service.js';
+import { createCompany, updateCompany, setFrontPage } from '../../src/services/company/company-service.js';
+import { CompanyError } from '../../src/services/company-record/own-company.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('company-update-concurrent');

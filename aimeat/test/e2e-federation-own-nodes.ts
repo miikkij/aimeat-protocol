@@ -34,7 +34,7 @@ import { hubKeyFingerprint } from '../src/services/federation/network/documents.
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { getHubNetwork, getMembership } from '../src/services/federation/network/store.js';
-import { sweepOwnNodes } from '../src/services/federation/network/own-nodes.js';
+import { sweepOwnNodes } from '../src/services/federation-admin/own-nodes.js';
 import { bootNode, setupOperator, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';

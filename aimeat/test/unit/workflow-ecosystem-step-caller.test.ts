@@ -15,7 +15,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { dispatchEcosystemStep } from '../../src/services/workflow/internal/engine-steps.js';
-import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../src/services/connect-tunnel.js';
+import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
 import type { WorkflowRun, WorkflowSaver, WorkflowStep } from '../../src/models/workflow-schemas.js';
 
 const NODE = 'test-node';

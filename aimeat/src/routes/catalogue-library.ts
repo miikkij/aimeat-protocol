@@ -39,10 +39,10 @@ import { firstPackageCopy } from './knowledge/helpers.js';
 import { classificationWarningOf } from '../services/classification/present-memory.js';
 import { datasetFactsOf, datapackageListing, type DatasetFacts } from '../services/datapackage/catalogue-facts.js';
 import { packageFreshness } from '../services/datapackage/freshness-read.js';
-import { freshnessBrief, type FreshnessBrief } from '../services/datapackage/freshness.js';
+import { freshnessBrief, type FreshnessBrief } from '../services/datapackage-record/freshness.js';
 import { visiblePackages, viewerOf, type PackageViewer, type VisiblePackage, type PackageReach } from '../services/datapackage/visible.js';
 import { sharedKnowledgeFor } from '../services/knowledge/shared.js';
-import { firstPackageCopies } from '../services/knowledge/package-copy.js';
+import { firstPackageCopies } from '../services/knowledge-record/package-copy.js';
 import { readStats30 } from '../services/parties/read-stats.js';
 import { partyCredentialOf, verifyParty } from '../services/parties/verify.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -129,7 +129,7 @@ export function publicKnowledgeRows(items: readonly MemoryRecord[], firstCopies?
 
 /**
  * publicKnowledgeRows over the public scan `items`, kept to the rows that are the package at their key:
- * the first copy on this node of any visibility (services/knowledge/package-copy.ts firstPackageCopies),
+ * the first copy on this node of any visibility (services/knowledge-record/package-copy.ts firstPackageCopies),
  * when that copy is public. The public scan alone listed another account's younger public record at a
  * private package's key as the package, which GET /v1/knowledge/:id answers 404 (decision 2 of 2026-12-13).
  */

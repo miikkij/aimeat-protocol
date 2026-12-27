@@ -57,7 +57,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { PORTFOLIO_HTML_KEY, portfolioReadGaiis } from './config.js';
+import { PORTFOLIO_HTML_KEY, portfolioReadGaiis } from '../portfolio-record/config.js';
 import { fileAsk, requesterOf } from '../publish-requests/ask.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 import { askedOf, type AppPublishAsked } from '../app/publish-gate.js';

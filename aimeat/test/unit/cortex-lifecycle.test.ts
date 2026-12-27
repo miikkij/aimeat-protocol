@@ -13,7 +13,7 @@
  *   2026-12-25 — The activation double answers the account and the agent, which an activation now reads
  *     when it starts. No assertion changed.
  *   2026-12-21 — The install double answers getMemory and createMemoryIfAbsent, which the ceiling's name
- *     reservation writes (install/quotas.ts; F-5b86eef8f8). No assertion changed.
+ *     reservation writes (quota/install-quotas.ts; F-5b86eef8f8). No assertion changed.
  *   2026-12-20 — The uninstall doubles answer an empty dependency listing: deleteCortex now asks the
  *     dependency map whether an app loads the cortex (test/unit/cortex-delete-in-use.test.ts).
  *   v1.5.0 — 2026-09-26 — The uninstall deletes a seed record under the principal that activated the
@@ -72,7 +72,7 @@ function fakeStorage() {
         setCortexLibFile: async (name: string, file: string) => { writes.push(`lib:${name}/${file}`); },
         saveComponentVersion: async () => {},
         replaceDependencyEdges: async () => {},
-        // The ceiling's name reservation (install/quotas.ts), which the install now writes.
+        // The ceiling's name reservation (quota/install-quotas.ts), which the install now writes.
         getMemory: async () => null,
         createMemoryIfAbsent: async () => true,
     } as unknown as Storage;

@@ -6,7 +6,7 @@
  *   (store.ts removeRow), which hands the certificates the task got to its removal list and keeps an
  *   operator's suspension. The app delete sweep (services/app/delete-sweep.ts), an app transfer
  *   (services/app/transfer/internal/steps.ts) and account erasure (services/owner/erasure.ts) call these. They
- *   live apart from service.ts because service.ts records the app audit log (services/app/audit.ts),
+ *   live apart from service.ts because service.ts records the app audit log (services/app-audit/audit.ts),
  *   whose module chain reaches the delete sweep, and an import back from the sweep closed a cycle.
  * @structure changed · removeDomainsOfApp · removeDomainsOfOwner
  * @usage await removeDomainsOfApp({ storage, config }, 'alice', 'calendar.html');
@@ -15,13 +15,13 @@
  *     goes the same way (portion 30, the shapes the change-prover named).
  *   v1.1.0 — 2026-12-22 — Each row goes through removeRow: only a name with a certificate of the task's is
  *     handed to it, and an operator's suspension stays (security review portion 30, F-a7bee05be2, F-b9b1be5f52).
- *   v1.0.0 — 2026-12-02 — Moved unchanged from service.ts to break the import cycle through app/audit.ts.
+ *   v1.0.0 — 2026-12-02 — Moved unchanged from service.ts to break the import cycle through app-audit/audit.ts.
  */
 import { emitChange } from '../event-bus.js';
 import type { AppDomainRow } from '../../storage/interface.js';
-import { removeRow, type DomainCtx } from './store.js';
-import { refreshAppDomains } from './registry.js';
-import { appIdOf, type AppDomainRecord } from './internal/contract.js';
+import { removeRow, type DomainCtx } from '../app-domains-record/store.js';
+import { refreshAppDomains } from '../app-domains-record/registry.js';
+import { appIdOf, type AppDomainRecord } from '../app-domains-record/contract.js';
 
 /** Read the served addresses again and tell the pages. */
 export async function changed(ctx: DomainCtx): Promise<void> {

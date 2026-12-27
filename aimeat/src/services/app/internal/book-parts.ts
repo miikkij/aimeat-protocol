@@ -32,16 +32,16 @@
  *   v1.1.1 — 2026-12-11 — The layout block is found by utils/html-blocks.ts scriptBlockById, in linear
  *     time: the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.1.0 — 2026-09-20 — The builder's REASONS ride the same publish (#aimeat-build-notes,
- *     app-build-notes.ts → design-book/reasons.ts): what it took, what it passed over and what it
+ *     app-build-notes.ts → design-book-record/reasons.ts): what it took, what it passed over and what it
  *     made by hand, each with why. A page that names parts and gives no reasons is asked for them.
  *   v1.0.0 — 2026-09-20 — Initial.
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { AppUiService, type WriteProvenance } from '../../app-ui/service.js';
+import { AppUiService, type WriteProvenance } from '../../app-ui-service/ui-service.js';
 import { DesignBookService } from '../../design-book/service.js';
-import { DesignBookReasons } from '../../design-book/reasons.js';
-import { buildNotesDeclared } from '../build-notes.js';
+import { DesignBookReasons } from '../../design-book-record/reasons.js';
+import { buildNotesDeclared } from '../../design-book-record/build-notes.js';
 import { declaredLevel } from './build-level-meta.js';
 import { logger } from '../../../utils/logger.js';
 import { scriptBlockById } from '../../../utils/html-blocks.js';
@@ -118,7 +118,7 @@ export async function recordBookParts(
         + 'If you arranged it from nothing, say so in the build notes (`made`, with why no fill in the Book was near): it is a fill the next app could start from, '
         + 'and it is offered to the Book when the owner is satisfied with this app, not because the build is finished.');
     }
-    // The reasons, written down with the version they belong to (design-book/reasons.ts). A page
+    // The reasons, written down with the version they belong to (design-book-record/reasons.ts). A page
     // that names parts or carries a layout and says nothing about WHY is asked for it: a count
     // with no reason says an AI favoured a part, and nothing about whether the part is any good.
     if (written) {

@@ -313,7 +313,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/utils/app-id.ts': {
     "value.slice(0, at) ← value.indexOf('@')": 'Parses an app\'s cross-node address `app_<uuidv7>@<node>` into the app id and the node; the first part must pass isAppId, so no account name or principal of this node ever comes out of it.',
   },
-  'src/services/component/address.ts': {
+  'src/services/component-address/address.ts': {
     "raw.slice(0, at) ← raw.lastIndexOf('@')": 'Takes the version pin off an extension name (`weather@1.0.0` is `weather`), the form splitPinnedName in component-versions.ts reads; an extension name holds no identity.',
   },
   // ── The connector CLI: it runs on the person's own machine, not on the node ──
@@ -352,7 +352,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/routes/agent-integration.ts': {
     "since.substring(0, atIdx) ← since.lastIndexOf('@')": 'An inbox paging cursor, `timestamp@id`; not an identity.',
   },
-  'src/services/component/versions.ts': {
+  'src/services/component-address/versions.ts': {
     "raw.slice(0, at) ← raw.lastIndexOf('@')": 'A pinned component reference, `name@1.2.0`; not an identity.',
   },
 
@@ -379,7 +379,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/services/discovery/normalize.ts': {
     '{ owner, node } = parseGaiiLoose(idOrName)': 'Turns an agent\'s identity into its owner\'s GHII on the SAME node; the node is kept, so nothing is cut to an account name.',
   },
-  'src/services/local-identity.ts': {
+  'src/services/account-name/local-identity.ts': {
     '{ agent, owner, node } = parseGaiiLoose(id)': 'Names the owner and the node together in the sentence that says why an address did not resolve; nothing is looked up by it.',
   },
 };

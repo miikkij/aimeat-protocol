@@ -51,7 +51,7 @@ import {
   filePublishRequest, approveUrl, memoryValueDigest,
   type PublishRequest, type PublishRequestDraft, type PublishRequester, type PublishStoreCtx,
 } from './store.js';
-import { userSkillContent, cortexContentDigest, storedFileDigest } from './internal/content-digests.js';
+import { userSkillContent, cortexContentDigest, storedFileDigest } from './content-digests.js';
 import { logger } from '../../utils/logger.js';
 import { noteStandingUse } from '../ai-standing/use.js';
 import { PUBLISH_PUBLIC_SCOPE } from '../../utils/scope-coverage.js';
@@ -98,7 +98,7 @@ export function publishAskOf(ctx: PublishStoreCtx, caller: CallerContext, app?: 
  *
  * The other kinds keep binding nothing in that case, because their version cannot come back: a
  * memory record or knowledge entry gets a higher version on every write, a binned one included
- * (storage setMemory), and every delete an agent reaches settles the requests on it (memory/bin.ts,
+ * (storage setMemory), and every delete an agent reaches settles the requests on it (memory-bin/bin.ts,
  * settleRequestsForBinnedRecord); a skill's version only goes up (skills.ts bumpPatch), and deleting
  * it settles its requests (settleRequestsForRemovedTarget).
  */

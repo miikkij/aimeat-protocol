@@ -39,7 +39,7 @@ import { logger } from '../../utils/logger.js';
 import { nameHeldSince } from '../account/instance.js';
 import { CLAIM_MS, isAbandonedClaim, isLiveClaim } from '../invitation/use.js';
 import { cancelEmailInvitation, cancelNameInvitation, InvitationError } from '../invitations.js';
-import { readTeamRecordWithVersion, updateTeamRecord, type EndDayFor, type TeamRecord } from './record.js';
+import { readTeamRecordWithVersion, updateTeamRecord, type EndDayFor, type TeamRecord } from '../team-record/record.js';
 
 const EMAIL = 'email:', ACCOUNT = 'account:';
 export const accountEndKey = (account: string): string => `${ACCOUNT}${account}`;

@@ -2,7 +2,7 @@
  * @file test/unit/usage-watch-open-routes.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What stays open while a step of the usage watch holds (services/usage-watch/open-routes.ts),
+ * @description What stays open while a step of the usage watch holds (services/usage-watch-record/open-routes.ts),
  *   asked through the request guard as a request asks it. A limited account reads, exports and erases, and
  *   gets the same answer for a tool and for the route that tool calls: every tool of the catalogue is
  *   called here and the two are compared, so a new tool or route that reads by POST cannot be on one
@@ -26,10 +26,10 @@ import { openApiDocument } from '../../src/services/node-docs/openapi-file.js';
 import { getAimeatToolDefinition } from '../../src/tool-catalog/definitions.js';
 import { CONNECT_CLI_TOOLS } from '../../src/tool-dispatch/index.js';
 import { SPA_PAGE_PATHS } from '../../src/data/spa-page-paths.js';
-import { isSignInRoute, READS_BY_POST, toolOnlyReads } from '../../src/services/usage-watch/open-routes.js';
-import { configureEnforce, isReadingRequest } from '../../src/services/usage-watch/steps-enforce.js';
+import { isSignInRoute, READS_BY_POST, toolOnlyReads } from '../../src/services/usage-watch-record/open-routes.js';
+import { configureEnforce, isReadingRequest } from '../../src/services/usage-watch-record/steps-enforce.js';
 import { configureSteps, takeStep } from '../../src/services/usage-watch/steps.js';
-import { stopStepsSync, writeSteps } from '../../src/services/usage-watch/steps-store.js';
+import { stopStepsSync, writeSteps } from '../../src/services/usage-watch-record/steps-store.js';
 
 const NODE = 'uwo-node';
 let storage: Storage;

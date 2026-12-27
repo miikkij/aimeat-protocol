@@ -21,8 +21,8 @@
  *     speech rate (security review portion 31).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, F-6857f5f329, F-16d70d9927).
  */
-import type { AiCapability } from '../types.js';
-import { callCost, uncataloguedTextCost, type CallPrice } from '../catalog/price.js';
+import type { AiCapability } from '../../ai-record/types.js';
+import { callCost, uncataloguedTextCost, type CallPrice } from '../../ai-catalog/price.js';
 
 /** A call's size, as its caller knows it before the call. */
 export interface CallEstimate {

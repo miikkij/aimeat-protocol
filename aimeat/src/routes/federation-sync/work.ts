@@ -24,7 +24,7 @@ import { error } from '../../middleware/envelope.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { badInput, bodyOf } from '../../auth/credential-strategies-node.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../../services/signed-node-request.js';
-import { WORK_STEP_PEERS } from '../../services/federation/peer-gate.js';
+import { WORK_STEP_PEERS } from '../../services/federation-record/peer-gate.js';
 import { workTransportText } from '../../services/federation/work/send.js';
 import { receiveWorkStep } from '../../services/federation/work/receive.js';
 import { WORK_STEP_MAX_BYTES } from '../../services/federation/work/wire.js';

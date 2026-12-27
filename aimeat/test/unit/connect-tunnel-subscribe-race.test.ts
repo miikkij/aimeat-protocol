@@ -11,8 +11,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { ConnectTunnelManager } from '../../src/services/connect-tunnel.js';
-import { SPACE_SUBSCRIPTIONS_MAX } from '../../src/services/connect-tunnel/wire.js';
+import { ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
+import { SPACE_SUBSCRIPTIONS_MAX } from '../../src/services/tunnel-hooks/wire.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { VerifiedToken } from '../../src/auth/jwt.js';

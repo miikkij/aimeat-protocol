@@ -14,7 +14,7 @@
  * @version-history
  *   2026-12-25 — The storage double answers that the installer's account is there; no assertion changed.
  *   2026-12-21 — The storage double answers getMemory and createMemoryIfAbsent, which the ceiling's name
- *     reservation writes (install/quotas.ts; F-5b86eef8f8). No assertion changed.
+ *     reservation writes (quota/install-quotas.ts; F-5b86eef8f8). No assertion changed.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import { describe, it, expect } from 'vitest';
@@ -63,7 +63,7 @@ function raceStorage(takenBy: string | null) {
         },
         saveComponentVersion: async () => {},
         replaceDependencyEdges: async () => {},
-        // The ceiling's name reservation (install/quotas.ts), which the create branch now writes.
+        // The ceiling's name reservation (quota/install-quotas.ts), which the create branch now writes.
         getMemory: async () => null,
         createMemoryIfAbsent: async () => true,
     } as unknown as Storage;

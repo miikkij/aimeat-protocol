@@ -20,7 +20,7 @@ import { collectApprovalRows } from '../../src/services/approvals-export/interna
 import type { ApprovalRow } from '../../src/services/approvals-export/internal/rows.js';
 import { setTeamEntry } from '../../src/services/workflow/team-registry.js';
 import { appendRunLog } from '../../src/services/workflow/internal/run-log.js';
-import { keepLogOnly, deleteRun, saveRun } from '../../src/services/workflow/run-store.js';
+import { keepLogOnly, deleteRun, saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { runSummaryKey, summariseRun } from '../../src/services/workflow/run-retention.js';
 import { workflowUnit, until } from '../helpers/workflow-engine-unit.js';
 

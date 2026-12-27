@@ -16,7 +16,7 @@
  *     limit.
  */
 import type { SystemRunResult } from '../extension/system-run.js';
-import { template } from './engine-util.js';
+import { template } from '../workflow-authority/engine-util.js';
 import type { WorkflowStep } from '../../models/workflow-schemas.js';
 
 /**

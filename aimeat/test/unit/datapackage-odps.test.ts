@@ -24,7 +24,7 @@ import addFormats from 'ajv-formats';
 import { parse as parseYaml } from 'yaml';
 import { descriptorToOdps, odpsToYamlDocument } from '../../src/services/datapackage/odps.js';
 import { inferSchema, toCsv } from '../../src/services/datapackage/table.js';
-import { bytesHash, type Descriptor } from '../../src/services/datapackage/contract.js';
+import { bytesHash, type Descriptor } from '../../src/services/datapackage-record/contract.js';
 
 const odpsSchema = JSON.parse(readFileSync(new URL('../fixtures/odps-v4.2.schema.json', import.meta.url), 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });

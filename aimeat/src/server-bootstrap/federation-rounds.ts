@@ -19,14 +19,14 @@ import type { MemberDeps } from '../services/federation/network/member.js';
 import { assembleBook, pullBook } from '../services/federation/book.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { listMemberships } from '../services/federation/network/store.js';
-import { heldReceiver } from '../services/federation/network/relay-receive.js';
-import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
+import { heldReceiver } from '../services/federation-intake/relay-receive.js';
+import { sweepOwnNodes } from '../services/federation-admin/own-nodes.js';
 import { tellRefusals } from '../services/federation/network/agreement-hub.js';
 import { tellHandovers } from '../services/federation/network/handover-ask.js';
 import { syncAgreementLinks } from '../services/federation/network/agreement-member.js';
 import { followHandovers } from '../services/federation/network/agreement-handover.js';
 import { syncAnchors } from '../services/federation/anchor/operations.js';
-import { syncAllNetworkGroups } from '../services/federation/network/distribution.js';
+import { syncAllNetworkGroups } from '../services/federation-admin/network-distribution.js';
 import { claimedSweep } from '../services/process-lease.js';
 import { logger } from '../utils/logger.js';
 
@@ -67,10 +67,10 @@ export function startFederationRounds(deps: { storage: Storage; config: AimeatCo
       .then(() => readVouches(deps))
       .catch(err => logger.warn('Network sync failed', { error: String(err) }));
     // On the hub: each network's AIMEAT group follows its live members, so an expired one leaves it
-    // (services/federation/network/distribution.ts, federation phase 3).
+    // (services/federation-admin/network-distribution.ts, federation phase 3).
     syncAllNetworkGroups({ storage, config, peers }).catch(err => logger.warn('Network group sync failed', { error: String(err) }));
     // On the hub: a person's own node goes when their account closes, their home node leaves or the
-    // rule stops allowing it (services/federation/network/own-nodes.ts, federation phase C.1).
+    // rule stops allowing it (services/federation-admin/own-nodes.ts, federation phase C.1).
     sweepOwnNodes({ storage, config, peers }).catch(err => logger.warn('Own node round failed', { error: String(err) }));
     // On the hub: a refused agreement whose proposer did not answer is told to it again (agreement-hub.ts).
     tellRefusals({ storage, config }).catch(err => logger.warn('Telling refused agreements failed', { error: String(err) }));

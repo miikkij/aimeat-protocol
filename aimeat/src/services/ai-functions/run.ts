@@ -61,18 +61,18 @@ import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { completeForOwner } from '../ai/completion.js';
-import { AiCompletionError } from '../ai/errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { functionRef, LIMITS, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
+import { functionRef, LIMITS, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from '../ai-functions-record/definition.js';
 import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './internal/cache.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
 import { extensionBodyRunner } from './body-extension-hook.js';
-import { ownerRunsBody } from './internal/contract.js';
+import { ownerRunsBody } from '../ai-functions-record/contract.js';
 import { inputFieldNames } from './log-input.js';
 import { versionForOutsider } from './internal/version-terms.js';
-import { closedError, FunctionRunError } from './run-error.js';
+import { closedError, FunctionRunError } from '../ai-functions-record/run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
 import { assertDataOwnerPolicy, payContextFor, type PayContext } from './internal/pay.js';
 import { giveBackQuotaTurn, takeQuotaTurn } from './internal/quota.js';
@@ -252,7 +252,7 @@ async function ownerWordsNow(storage: Storage, rec: AiFunctionRecord, def: AiFun
     let writerHolds = (_word: string): boolean => true;
     if (principalKindOf(by) !== 'person') {
       // Loaded here, with the workflow bodies, for the reason the bodies are (the comment at runWorkflowBody).
-      const { saverAuthority } = await import('../workflow/trigger-authority.js');
+      const { saverAuthority } = await import('../workflow-authority/trigger-authority.js');
       const now = await saverAuthority(storage, { kind: principalKindOf(by) === 'eco' ? 'ecosystem' : 'agent', id: by });
       if (now.gone) {
         throw new FunctionRunError('SCOPE_DENIED', 403, `${ref} runs in its owner's name with the words its writer held, and ${now.name} is no longer connected to the account. Its owner publishes the version again.`);

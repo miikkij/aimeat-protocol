@@ -122,7 +122,7 @@ import { logger } from './utils/logger.js';
 import { runAsNode } from './utils/gaii.js';
 import { isThisMachineUrl } from './utils/blocked-ip.js';
 import { TunnelManager } from './services/personal-node/personal-tunnel.js';
-import { ConnectTunnelManager } from './services/connect-tunnel.js';
+import { ConnectTunnelManager } from './services/connect-tunnel/manager.js';
 import { RealtimeManager } from './services/realtime/manager.js';
 import { Scheduler } from './services/scheduler.js';
 
@@ -181,7 +181,7 @@ export interface ConfigSources {
  * would answer for the wrong node without anyone noticing. Three things run outside what this
  * reaches, and they name their node themselves: a request (see the first middleware of buildServer);
  * an event-bus listener, which runs as whoever emitted the event (routes/sse.ts, process-buffers.ts,
- * background-jobs.ts, services/connect-tunnel.ts); and a WebSocket upgrade and each handler of an
+ * background-jobs.ts, services/connect-tunnel/manager.ts); and a WebSocket upgrade and each handler of an
  * open socket that reaches storage or an identity (index-start.ts, and the connect-tunnel,
  * personal-tunnel and realtime-manager services).
  *
@@ -268,7 +268,7 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
     // (2026-09-08, e2e-mcp-dm-datapackage and e2e-mcp-extensions-apps).
     // /v1/ai/image takes reference pictures as data: URLs, which the small limit answered with 413 after
     // two or three pages; stored pictures by key are read on the node and count only against
-    // IMAGE_INPUT_LIMITS (services/ai/call-files.ts).
+    // IMAGE_INPUT_LIMITS (services/ai-inputs/call-files.ts).
     // /v1/secret-shares carries a secret file inline (up to security.secret_share_max_bytes, 25 MB at most).
     // /v1/ai/transcribe takes inline audio up to its own 8 MB cap (routes/ai.ts), whose 400
     // AUDIO_TOO_LARGE names the storage upload instead; at the small limit express answered 413 first

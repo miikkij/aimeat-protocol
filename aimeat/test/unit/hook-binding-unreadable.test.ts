@@ -20,7 +20,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { executeHooks } from '../../src/services/hooks/hooks.js';
 import { buildHooksOverview, setHookActions } from '../../src/services/hooks/hooks-overview.js';
-import { createStoredConfigReload } from '../../src/services/config/reload.js';
+import { createStoredConfigReload } from '../../src/services/hooks/settings-reload.js';
 import { logger } from '../../src/utils/logger.js';
 
 const REF = 'gone#bot#alice@node';

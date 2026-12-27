@@ -80,7 +80,7 @@
  *     (services/app/acceptance-criteria.ts).
  *   2026-11-26 — rollback: an earlier version back as the newest, with the reason in the audit log
  *     (services/app/rollback-ops.ts); `version` and `note` describe it.
- *   2026-11-20 — `filename` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
+ *   2026-11-20 — `filename` is the app's name without `.html`; the file name works too (services/app-record/app-ref.ts).
  *   2026-11-15 — icon_upload, with the icon and storage_key fields: the app's PNG icon over MCP, as
  *     POST /v1/apps/:owner/:filename/icon sets it; marks also answers whether the app can be installed
  *     and by whom (wish-kirjautumista-vaativa-sovellus-asentuu-puhelimeen-ja-agentti).

@@ -54,7 +54,7 @@
  *     One whose plain name another install took meanwhile is placed once more (create-placed.ts). An
  *     uninstall takes the untouched seed records an operator's activation stored under the operator.
  *   2026-12-25 — Uninstall leaves a private seed record the person changed, of a cortex with that mark.
- *   2026-12-25 — installCortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
+ *   2026-12-25 — installCortex answers 429 CORTEX_LIMIT past the account's own limit (quota/install-quotas.ts).
  *   2026-12-25 — installCortex stores a cortex whose plain name another account holds as
  *     `<owner>/<name>`, and says so in `warnings`, where it answered 403.
  *   2026-12-26 — An install whose account is erased before its first version is kept answers 410 too, and a
@@ -68,10 +68,10 @@
  *     places for structure locks after the first question (services/schema-lock/limit.ts).
  *   2026-12-25 — Activate, deactivate and uninstall answer another account's private cortex as a missing
  *     name (notYoursRefusal, missingCortex), as the detail read does; a public one stays 403.
- *   2026-12-21 — removeCortex frees the place the install reserved (install/quotas.ts
+ *   2026-12-21 — removeCortex frees the place the install reserved (quota/install-quotas.ts
  *     releaseInstallReservation), so the node's last place is free at once after an uninstall.
  *   2026-12-21 — installCortex asks the node's cortex ceiling again before the insert, with the name
- *     reserved (install/quotas.ts `reserve`), so two installs at once cannot both take the last free
+ *     reserved (quota/install-quotas.ts `reserve`), so two installs at once cannot both take the last free
  *     place (security review portion 29, F-5b86eef8f8).
  *   2026-12-20 — deleteCortex refuses 409 CORTEX_IN_USE while the dependency map records a published
  *     app that loads the cortex (stored name, owner alias or a pinned version), naming the apps the
@@ -79,7 +79,7 @@
  *     tool both pass it here (plan of 2026-12-04, item 2).
  *   2026-12-19 — installCortex refuses `spec.shelf: node` from anyone but an operator before its
  *     first write, and a library on the node's shelf takes a file up to the node's file size; a
- *     binary file is measured by the bytes it serves (services/cortex/library.ts).
+ *     binary file is measured by the bytes it serves (services/cortex-record/library.ts).
  *   2026-12-16 — The header says both doors give the same operator answer (comment only).
  *   2026-12-14 — installCortex's publishGate may be the answer a ZIP upload address carried (DoorGate).
  *   2026-11-21 — canSeeCortex lets a shipped cortex through by the `system@` prefix
@@ -143,13 +143,13 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, CortexActivationArtifacts } from '../../storage/interface.js';
-import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
-import { cortexInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
+import { parseCortexManifest, validateNamespaceOwnership } from '../cortex-record/manifest.js';
+import { cortexInstallRefusal, releaseInstallReservation } from '../quota/install-quotas.js';
 import { emitChange } from '../event-bus.js';
 import { activateExtension, activationRefusal, deactivateExtension, type CortexActor } from './activation.js';
 import { refreshCortexDependencies, forgetDependencies, dependentsOf, visibleAppRefs, appRef } from '../dependency-map.js';
-import { snapshotCortexVersion, forgetVersions } from '../component/versions.js';
-import { accountPrincipals } from '../db/owner-identity.js';
+import { snapshotCortexVersion, forgetVersions } from '../component-address/versions.js';
+import { accountPrincipals } from '../owner-scope/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
 import { keptPartsHolders, seedUntouched } from './parts.js';
@@ -157,13 +157,13 @@ import { createPlacedCortex } from './internal/create-placed.js';
 import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
-import { bundledCortexNames } from './seeder.js';
-import { placeCortexInstall, releaseName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE } from '../component/address.js';
-import { nodePrefixRefusal } from '../component/name-prefix.js';
+import { bundledCortexNames } from '../component-address/bundled-cortex-names.js';
+import { placeCortexInstall, releaseName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE } from '../component-address/address.js';
+import { nodePrefixRefusal } from '../component-address/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
+import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from '../cortex-record/library.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { featureOff } from '../feature-switch/switch.js';
@@ -387,7 +387,7 @@ export async function installCortex(
     /** `publishGate`: the door's caller. A manifest asking for `public` by one the node asks the owner
      *  about installs the cortex private (services/cortex/visibility.ts). `accounts`: the installing
      *  account, read by a caller that did other work first (an upload reads its body).
-     *  `restoreAs`: an app backup's restore (services/apps-backup-import.ts). The cortex is installed
+     *  `restoreAs`: an app backup's restore (services/apps-backup/import.ts). The cortex is installed
      *  under `name`, and a namespace that is the backup's own owner becomes the caller's; every rule
      *  below then reads that name and that namespace. Whether its parts take its visibility is the
      *  backup's answer, not this node's setting for a new cortex. */
@@ -413,11 +413,11 @@ export async function installCortex(
             `Manifest size ${Math.round(manifestSizeKb)}KB exceeds limit of ${config.cortexMaxLibSizeKb}KB`);
     }
 
-    // The node's own shelf of libraries is the operator's to fill (services/cortex/library.ts).
+    // The node's own shelf of libraries is the operator's to fill (services/cortex-record/library.ts).
     const shelf = shelfRefusal(manifest, caller.isOperator);
     if (shelf) return refuse(shelf.status, shelf.code, shelf.message);
 
-    // The node's and the account's cortex ceilings, from services/install/quotas.ts.
+    // The node's and the account's cortex ceilings, from services/quota/install-quotas.ts.
     const who = { owner: caller.ownerName, isOperator: caller.isOperator };
     const overQuota = await cortexInstallRefusal({ storage, config }, true, who);
     if (overQuota) return refuse(overQuota.status, overQuota.code, overQuota.message);
@@ -466,7 +466,7 @@ export async function installCortex(
             + `Use your own namespace "${caller.ownerName}" or "community".`);
     }
 
-    // Where it lands (services/component/address.ts): the manifest's plain name while it is free, else
+    // Where it lands (services/component-address/address.ts): the manifest's plain name while it is free, else
     // `<owner>/<name>`, and `notice` says so. A manifest name carrying another account's prefix is
     // installed under the installer's own, with a warning.
     const placed = await placeCortexInstall(storage, { owner: caller.ownerName, operator: caller.isOperator }, ext);
@@ -509,7 +509,7 @@ export async function installCortex(
     if (ask?.kind === 'refused') return refuse(ask.status, ask.code, ask.message);
     if (ask) ext.visibility = 'private';
     // The ceiling once more, now with the name reserved with the count: two installs at the same
-    // moment both passed the count above at the last free place (install/quotas.ts; F-5b86eef8f8).
+    // moment both passed the count above at the last free place (quota/install-quotas.ts; F-5b86eef8f8).
     const lastPlace = await cortexInstallRefusal({ storage, config }, true, who, { reserve: ext.name });
     if (lastPlace) return refuse(lastPlace.status, lastPlace.code, lastPlace.message);
 
@@ -661,7 +661,7 @@ export async function deactivateCortex(
  * The app refs the dependency map records as loading this cortex, under every address that reaches
  * the record: its stored name, the `<holder>/<name>` alias of a bare record (`system/<name>` for a
  * shipped one), and the bare short name of a namespaced record when a bare address reaches it
- * (services/component/address.ts). A pinned edge (`<name>@1.2.0`) is recorded under the name, so it
+ * (services/component-address/address.ts). A pinned edge (`<name>@1.2.0`) is recorded under the name, so it
  * is counted too: removeCortex drops the kept versions with the record.
  */
 async function appsLoadingCortex(storage: Storage, ext: CortexExtensionRecord): Promise<string[]> {
@@ -754,7 +754,7 @@ export async function removeCortex(
 
     // Uninstall removes seed-data; deactivation deliberately does not. An activation wrote each seed
     // record under the principal that activated the cortex, which is any principal of the installing
-    // account (services/db/owner-identity.ts accountPrincipals). A seed key is an ordinary key
+    // account (services/owner-scope/owner-identity.ts accountPrincipals). A seed key is an ordinary key
     // (`recipes.welcome`), so under the principals other than the bare account name only a record
     // this cortex seeded goes: the activation tags it `seed-data` and the cortex's name. Of a cortex whose
     // parts take its visibility, a private seed the person changed since is their own record and stays
@@ -783,9 +783,9 @@ export async function removeCortex(
 
     const removed = await storage.deleteCortexExtension(name);
     // A bare name stays its holder's: written down so only they install under it again
-    // (services/component/address.ts).
+    // (services/component-address/address.ts).
     if (removed) await releaseName(storage, 'cortex', name, ext.installedBy, ext.nameSince);
-    // The place its install reserved is free at once (install/quotas.ts).
+    // The place its install reserved is free at once (quota/install-quotas.ts).
     await releaseInstallReservation(storage, 'cortex', name)
         .catch(err => logger.warn('removeCortex: install reservation not freed', { name, error: String(err) }));
     await forgetDependencies(storage, 'cortex', name)

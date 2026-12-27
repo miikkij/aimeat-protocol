@@ -15,6 +15,7 @@
  * @structure EMAIL_RE · mailPartyContact · SHARE_MAIL · mailParties · noticeSuperseded · noticeWithdrawn
  * @usage void noticeSuperseded(deps, ownerGhii, name, previousHash, newHash);
  * @version-history
+ *   2026-12-27 — EMAIL_RE, mailPartyContact moved to parties/contact-mail.ts (folder boundaries).
  *   2026-12-23 — mailPartyContact: one counted mail to one party, for the notice of a paid product that
  *     ended (services/exchange/product-ended.ts; security review portion 36).
  *   v1.1.0 — 2026-12-23 — One mail per party and event, and each takes a turn of the account's mail
@@ -28,7 +29,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D6.2).
  */
 import type { ConsentRecord, Storage } from '../../storage/interface.js';
-import { bare } from './contract.js';
+import { bare } from '../datapackage-record/contract.js';
 import { nodeContext } from '../node/context.js';
 import { sendMail } from '../mail-gate.js';
 import { takeMailSendOnNode } from '../account/limits.js';
@@ -38,35 +39,12 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { isLiveShare, packageOfPattern, shareMetaOf } from '../parties/shares.js';
 import { readParties } from '../parties/store.js';
-import type { PartyRecord } from '../parties/contract.js';
+import { EMAIL_RE } from '../parties/contact-mail.js';
 
 /** The store this needs; ./store.ts imports this file, so its StoreDeps is not imported back. */
 type StoreDeps = { storage: Storage };
 
-/** A contact the node mails: one address, nothing around it. */
-export const EMAIL_RE = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
-
 interface ShareMail { subject: string; body: (partyName: string) => string }
-/**
- * Mail one party of `ownerGhii` at its contact, one turn of the owner's mail allowance. False when the contact is
- * no address, the node sends no mail, no turn is left, or the send failed.
- */
-export async function mailPartyContact(ownerGhii: string, party: PartyRecord, subject: string, body: string): Promise<boolean> {
-    const mail = nodeContext().email;
-    const to = party.contact?.trim();
-    if (!mail?.enabled || !to || !EMAIL_RE.test(to)) return false;
-    try {
-        const turn = await takeMailSendOnNode(ownerGhii);
-        if (!turn.ok) {
-            logger.warn('datapackage share notice: the account has used its mail allowance, the party is not mailed', { owner: ownerGhii, party: party.name });
-            return false;
-        }
-        return await sendMail(mail, { kind: 'third-party', to, count: { turn } }, { form: 'notification', subject, body }) === 'sent';
-    } catch (err) {
-        logger.warn('datapackage share notice: a mail could not be sent', { party: party.name, error: String(err) });
-        return false;
-    }
-}
 
 /**
  * The two mails. A party has no stored language, so they are in the owner's: the owner wrote the
@@ -120,7 +98,7 @@ export const SHARE_MAIL: Record<Locale, {
 /**
  * Mail each party of `shares` once, however many of the shares are its own. Answers how many mails
  * were sent. Each mail takes a turn of the account's mail allowance, as the party link does
- * (parties/invite.ts sendShareLink): the contact is an address the owner typed. With no turn left the
+ * (party-service/invite.ts sendShareLink): the contact is an address the owner typed. With no turn left the
  * rest are not mailed and the log says how many (security review portion 37, C5).
  */
 async function mailParties(

@@ -13,7 +13,7 @@
  *   v1.1.1 — 2026-12-25 — A name another account holds is installed as `<account>/<name>`, which page the bare
  *     address serves it in, and the full extension name in a library.
  *   v1.1.0 — 2026-12-19 — ADDITIVE: how an operator adds a third-party library to the node's own
- *     shelf (spec.shelf, the licence fields, asset files, a .wasm; services/cortex/library.ts).
+ *     shelf (spec.shelf, the licence fields, asset files, a .wasm; services/cortex-record/library.ts).
  *   v1.0.1 — 2026-10-25 — ADDITIVE: the owner is part of a cortex's address too (`owner`, `full_name`,
  *     `/v1/cortex/<account>/<name>/libs/<file>`); the bare address keeps working (owner namespaces
  *     wish, secaudit2026oct22; reworded 2026-10-26 when the owner became additive).

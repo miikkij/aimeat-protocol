@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An agent that has the name of a removed one reads the 1:1 direct messages that arrived
- *   when it existed, and none of its predecessor's (Jouni, 2026-12-23; services/agent/dm-since.ts).
+ *   when it existed, and none of its predecessor's (Jouni, 2026-12-23; services/agent-record/dm-since.ts).
  *     1. Alice's agent scout exchanges messages with bob, is asked a question, sends a broadcast. Alice
  *        removes it and connects a new scout.
  *     2. The new scout's inbox, thread, broadcast result, reaction and answer hold nothing of the old

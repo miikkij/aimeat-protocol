@@ -31,8 +31,8 @@
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/ai-voice-audio.ts to src/services/ai/internal/voice-audio.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-08 — Initial (aiprov plan, A4, A6).
  */
-import { AiCompletionError } from '../errors.js';
-import { catalogModel } from '../catalog/store.js';
+import { AiCompletionError } from '../../ai-record/errors.js';
+import { catalogModel } from '../../ai-catalog/store.js';
 import type { AiCandidate } from './route-plan.js';
 
 /** What the caller needs to play the bytes: their type and, for PCM, the sample layout. */

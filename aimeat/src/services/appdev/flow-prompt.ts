@@ -19,7 +19,7 @@
  */
 
 import type { AimeatConfig } from '../../config.js';
-import { FLOW_PHASES, FLOW_SKIP_PHRASE, FLOW_TOOLS, buildFinishChecklist } from './flow-constants.js';
+import { FLOW_PHASES, FLOW_SKIP_PHRASE, FLOW_TOOLS, buildFinishChecklist } from '../builder/flow-constants.js';
 
 export function buildAppdevFlowPrompt(config: AimeatConfig): string {
     const nodeUrl = config.baseUrl.replace(/\/+$/, '');

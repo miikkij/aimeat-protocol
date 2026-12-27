@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { readUseCases, writeUseCases } from '../../src/services/compliance/register.js';
+import { readUseCases, writeUseCases } from '../../src/services/compliance-record/register.js';
 import { patchUseCase, UseCasePatchError } from '../../src/services/compliance/usecase-patch.js';
 import { removeAppFromUseCases } from '../../src/services/compliance/usecase-app-removal.js';
 

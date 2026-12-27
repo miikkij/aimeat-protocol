@@ -30,8 +30,8 @@ vi.mock('../../src/services/ai/completion.js', () => {
 
 const { AiJobService } = await import('../../src/services/ai-jobs/service.js');
 const { buildExtensionFnCall } = await import('../../src/services/ai-functions/ext-fn.js');
-const { functionRecords, rowFor, upsertRow } = await import('../../src/services/ai-functions/store.js');
-const { checkDefinition } = await import('../../src/services/ai-functions/definition.js');
+const { functionRecords, rowFor, upsertRow } = await import('../../src/services/ai-functions-record/store.js');
+const { checkDefinition } = await import('../../src/services/ai-functions-record/definition.js');
 
 /** A prompt function of `ownerGhii`, written as the store writes it. */
 async function plantFunction(storage: Storage, ownerGhii: string): Promise<string> {

@@ -18,7 +18,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { startWaitingTask } from '../../src/services/task/start-op.js';
-import { applyProposedPlan } from '../../src/services/agent/task-write.js';
+import { applyProposedPlan } from '../../src/services/task/task-write.js';
 import type { AgentTaskRecord, AgentTaskTodo } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('task-start-plan-race');

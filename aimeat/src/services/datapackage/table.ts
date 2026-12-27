@@ -32,7 +32,7 @@
  *     and where a spreadsheet reader is sent instead (decision 3 of 2026-12-14). No code change.
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, A4/B1).
  */
-import type { FieldType, SchemaField, TableSchema } from './contract.js';
+import type { FieldType, SchemaField, TableSchema } from '../datapackage-record/contract.js';
 
 /** One thing wrong, at the coordinate where it is wrong. */
 export interface ValidationIssue {

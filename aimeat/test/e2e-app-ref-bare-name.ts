@@ -6,7 +6,7 @@
  *   WHY THIS SUITE EXISTS. An app is stored by its filename (`lifecycle-central.html`) and every
  *   person and AI names it without the extension. aimeat_app_tools_get and aimeat_app_tool_invoke
  *   answered APP_TOOLS_NOT_FOUND to `lifecycle-central`, and their hint, cut at twelve names in
- *   alphabetical order, never named the right one. services/app/app-ref.ts is now the one rule
+ *   alphabetical order, never named the right one. services/app-record/app-ref.ts is now the one rule
  *   (exact filename first, then `.html`), and middleware/app-ref-path.ts applies it to every
  *   `/v1/apps/<owner>/<name>` path. Seen red on the code before the change: tests 2 to 7 failed.
  *

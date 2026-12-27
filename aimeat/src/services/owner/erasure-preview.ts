@@ -25,7 +25,7 @@ import { erasurePlanOf } from '../app/transfer/erasure-plan.js';
 import { organismOwners } from '../place/owners.js';
 import { listOperatorGhiis } from '../operators.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
-import { readExportJob } from '../owner-export/job-store.js';
+import { readExportJob } from '../export-files/job-store.js';
 import { exportPrincipals, measureExport } from '../owner-export/parts.js';
 import { countPlaceContent, countRowsThatStay, departingIdentities } from '../workspace/place-held.js';
 import { confirmationFor, RECENT_SIGN_IN_MINUTES } from './erasure-confirmation.js';

@@ -45,7 +45,7 @@ import {
     DSP_PATH, HTTP_ENDPOINT_TYPE, PULL_FORMAT, TRANSFER_TERMINAL, agreementStands, callbackUrl, dspBody,
     locateAgreement, locatePid, newProcessHex, transferAck, transferError, transferNext, transferPid, withHistory,
     type NegotiationRecord, type TransferRecord, type TransferState,
-} from './contract.js';
+} from '../dataspace-record/contract.js';
 import { callbackAllowed, later, sendCallback } from './internal/callbacks.js';
 import { changeTransfer, createTransfer, listTransfers, readNegotiation, readTransfer, sweepArchive } from './internal/store.js';
 import { tckModeOn } from './settings.js';

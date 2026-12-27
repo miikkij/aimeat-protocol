@@ -15,7 +15,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { memoryTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { writePolicy } from '../../src/services/classification/policy-admin.js';
-import { readTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord } from '../../src/services/team-record/record.js';
 import { runWeeklyStartMessages, sendStartMessages, setWeeklyStart } from '../../src/services/team/start-message.js';
 import { continuePrompt, type StartFacts } from '../../src/services/team/internal/start-text.js';
 import { runTeamWeeklyReports } from '../../src/services/team/weekly-report.js';

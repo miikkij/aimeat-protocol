@@ -24,7 +24,7 @@
  */
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import type { Storage, MemoryRecord } from '../src/storage/interface.js';
-import { WORKSPACE_READ_ROWS } from '../src/services/workspace/content.js';
+import { WORKSPACE_READ_ROWS } from '../src/services/workspace-read/content.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The three routes where an agent signs in with its own key answer the same account rules
- *   (services/agent/key-sign-in.ts): POST /v1/auth/token, POST /v1/agents/v2/token and the signature
+ *   (services/identity/key-sign-in.ts): POST /v1/auth/token, POST /v1/agents/v2/token and the signature
  *   path of GET /v1/mcp/authorize.
  *   - An agent whose ML-DSA-65 key is pinned is refused with its Ed25519 signature alone, 401
  *     PQ_SIGNATURE_REQUIRED (Core 2026-12 §13.1, PQ-09), and nothing is pinned, minted or spent.
@@ -33,7 +33,7 @@ import { initStats } from '../../src/services/stats.js';
 import { deriveNodeMlDsaKey, mlDsaJws } from '../../src/auth/node-pq-key.js';
 import { provisionOwner, emailHashOf } from '../../src/services/owner/provisioning.js';
 import { generateAgentKey, signCompact, AGENT_KEY_GRANT, type AgentKey } from '../../src/cli/connect/agent-key.js';
-import { putMoveOut } from '../../src/services/identity/move-store.js';
+import { putMoveOut } from '../../src/services/identity-record/move-store.js';
 import { authRouter } from '../../src/routes/auth.js';
 import { registerAgentV2TokenRoute } from '../../src/routes/agents-v2/token.js';
 import { registerOAuthRoutes } from '../../src/mcp/oauth.js';

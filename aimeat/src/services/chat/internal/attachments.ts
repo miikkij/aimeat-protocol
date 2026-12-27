@@ -27,8 +27,8 @@
  *   v1.0.0 -- 2026-08-17 -- Initial: pure extraction out of chat-session, plus office and PDF files.
  *   v1.1.0 -- 2026-09-29 -- Files are read through readAiFile with a classification reader (TARGET-082).
  */
-import { aiFileDeps, readAiFile, type AiFileSource } from '../../ai/inputs.js';
-import { IMAGE_INPUT_LIMITS } from '../../ai/call-files.js';
+import { aiFileDeps, readAiFile, type AiFileSource } from '../../ai-inputs/inputs.js';
+import { IMAGE_INPUT_LIMITS } from '../../ai-inputs/call-files.js';
 import type { ContentReader } from '../../classification/reader.js';
 import type { PromptImage } from '../../goose/acp.js';
 import { extractFileText, extractableKind, isLegacyOfficeFile, NAME, type ExtractOptions } from '../../file-text/index.js';
@@ -48,7 +48,7 @@ export const MAX_ATTACHMENTS_PER_TURN = 4;
 /** How much of a text file is quoted into the prompt. Beyond this the model is told what it has. */
 const MAX_TEXT_BYTES = 200 * 1024;
 
-/** How much the files a turn loads whole may be together: what an image call takes (services/ai/call-files.ts). */
+/** How much the files a turn loads whole may be together: what an image call takes (services/ai-inputs/call-files.ts). */
 const MAX_LOADED_BYTES = IMAGE_INPUT_LIMITS.maxTotalBytes;
 
 /** A name or a short line that stands outside a file's own block: one line, and never a note of the node. */
@@ -117,7 +117,7 @@ export async function readAttachments(
             out.notes.push(`An attached file (${name}, ${(meta.size / 1048576).toFixed(1)} MB) was not read: the files of one message can be ${MAX_LOADED_BYTES / 1048576} MB together. Tell the person to send it in a message of its own, or to make it smaller.`);
             continue;
         }
-        // The one loader of what a model reads (services/ai/inputs.ts): classification first.
+        // The one loader of what a model reads (services/ai-inputs/inputs.ts): classification first.
         const file = await readAiFile(source, reader, gaii, key, {
             capability: 'text', ...(whole ? {} : { firstBytes: readableAsText(meta.mimeType, key) ? MAX_TEXT_BYTES : 1 }),
         });

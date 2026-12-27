@@ -39,15 +39,15 @@ import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../storage
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk, type AppSpaceDecision, type AppSpaceSide } from './access.js';
-import { audienceOfPart } from '../data-map/app-space-parts.js';
+import { audienceOfPart } from '../data-map-record/app-space-parts.js';
 import { checkAppSpaceQuota } from './quota.js';
 import { secretFindings } from '../app/generated-code-lint.js';
-import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
-import { announceSpacePart } from './part-live.js';
+import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
+import { announceSpacePart } from '../app-space-record/part-live.js';
 import { recordSpaceOperatorRead } from './audit.js';
 import { cursorAfter, listCursor } from './internal/list-cursor.js';
-import { withSpaceWriteLock } from './internal/write-lock.js';
-import { SPACE_KEY_PREFIX } from './prefixes.js';
+import { withSpaceWriteLock } from '../app-space-record/write-lock.js';
+import { SPACE_KEY_PREFIX } from '../app-space-record/prefixes.js';
 
 export { SPACE_KEY_PREFIX };
 const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;

@@ -32,7 +32,7 @@ import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { decideRouter } from '../../src/routes/ai-decide.js';
 import { decideAvailableFor } from '../../src/services/decide/settings.js';
 import { encrypt, getEncryptionKey } from '../../src/services/encryption.js';
-import { writeAgentKey } from '../../src/services/agent/ai-keys.js';
+import { writeAgentKey } from '../../src/services/ai/agent-keys.js';
 
 const ALICE = 'alice@node-test';
 const IN_PERSON = { sub: 'alice', owner: 'alice', roles: ['owner'], scopes: [] };

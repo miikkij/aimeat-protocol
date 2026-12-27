@@ -9,7 +9,7 @@
  *   2026-12-26 — A capability of kind mcp tells the remote call which publisher's app asks (security review
  *     portion 76).
  *   2026-12-25 — A plain extension name in a capability registered after its owner installed their own of
- *     that name means theirs (component/name-context.ts writtenInCapability).
+ *     that name means theirs (component-address/name-context.ts writtenInCapability).
  *   2026-12-25 — `case 'app-model'`: a tool made from an app's data model runs as its caller
  *     (services/app-model-tools/run.ts).
  *   2026-12-22 — The second version of a comparison runs with the model and the payer the caller picked, as
@@ -113,13 +113,13 @@ import { ecosystemCallRefusal } from '../ecosystem/eco-capability-approvals.js';
 import { personalSignInCapabilityRefusal } from '../mcp-client/capability-consent.js';
 import { takesPersonalSignIn } from '../../models/mcp-server-schemas.js';
 import { splitExtensionRef } from './extension-ref.js';
-import { resolveExtensionForCall } from '../component/versions.js';
-import { writtenInCapability } from '../component/name-context.js';
+import { resolveExtensionForCall } from '../component-address/versions.js';
+import { writtenInCapability } from '../component-address/name-context.js';
 import { logger } from '../../utils/logger.js';
-import { PERSON_DECIDES } from '../extension/decision-mark.js';
+import { PERSON_DECIDES } from '../extension-record/decision-mark.js';
 import { runAiFunction, checkFunctionOutput, FunctionRunError, type FunctionCaller } from '../ai-functions/run.js';
 import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
-import { loadFunctionForRow } from '../ai-functions/store.js';
+import { loadFunctionForRow } from '../ai-functions-record/store.js';
 import { runModelTool } from '../app-model-tools/run.js';
 
 export interface InvokeResult {
@@ -300,7 +300,7 @@ export async function invokeCapability(
       const segments = splitExtensionRef(capability.source.ref);
       // The ref is the registrant's: a bare name in it is the bare record, else the registrant's own
       // extension of that name, and their own first in a capability registered after they took the name
-      // (services/component/name-context.ts). The request below carries the stored name, so the route
+      // (services/component-address/name-context.ts). The request below carries the stored name, so the route
       // reads the same record and never the caller's own of that name.
       const resolved = segments
         ? await resolveExtensionForCall(storage, segments.pinned, writtenInCapability(capability))

@@ -113,7 +113,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../../services/email.js';
 import type { PeerInfo } from '../../services/federation.js';
-import { coerceTier, tierCeiling } from '../../services/federation/tiers.js';
+import { coerceTier, tierCeiling } from '../../services/federation-record/tiers.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { fromNodeMachine } from '../../auth/loopback-pass.js';
 import { success, error } from '../../middleware/envelope.js';

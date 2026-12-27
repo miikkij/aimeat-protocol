@@ -17,7 +17,7 @@
  *   key (catalogue.ts). Linking a service reads it once, which proves the key may read the service;
  *   a grant reads it again and is refused for a role the service does not declare.
  *
- *   EVERY CHANGE IS AUDITED in the app's audit log (services/app/audit.ts, actions `msc.*`), with the
+ *   EVERY CHANGE IS AUDITED in the app's audit log (services/app-audit/audit.ts, actions `msc.*`), with the
  *   service, the role and the subject, never the key, and emits the change domain `apps`, on which an
  *   open app page reads the roles again. Grants that no longer stand (standing.ts) are
  *   dropped by the next change.
@@ -32,23 +32,23 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, ExtensionRecord } from '../../../storage/interface.js';
-import { findExtension } from '../../component/address.js';
+import { findExtension } from '../../component-address/address.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
 import { parseGAII, localAccountOf } from '../../../utils/gaii.js';
-import { recordAppAudit } from '../audit.js';
+import { recordAppAudit } from '../../app-audit/audit.js';
 import { emitChange } from '../../event-bus.js';
 import { UNCHANGED } from '../../record-cas.js';
-import { appKnownToCaller } from '../stranger-gate.js';
-import { mayActOnAppHolding, managesOrganism, localAccountOfPrincipal } from '../organism-binding/internal/gate.js';
-import { storedGroupIds } from '../../organism/groups.js';
+import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
+import { mayActOnAppHolding, managesOrganism, localAccountOfPrincipal } from '../../app-rights/organism-gate.js';
+import { storedGroupIds } from '../../organism-groups/groups.js';
 import {
   readMscRoles, updateMscRoles, grantKey, MSC_SERVICE_RE, MSC_ROLE_RE, MSC_SERVICES_MAX, MSC_GRANTS_MAX,
   type MscRoleGrant, type MscRolesRecord, type MscSubjectKind,
-} from './records.js';
-import { appPeopleOf, personStanding, lapseOf, type AppPeople } from './internal/standing.js';
-import { centralOf, originOfAddress } from './internal/central.js';
+} from '../../app-record/msc-roles-records.js';
+import { appPeopleOf, personStanding, lapseOf, type AppPeople } from '../../app-msc-roles/standing.js';
+import { centralOf, originOfAddress } from '../../app-msc-roles/central.js';
 import { readCatalogue } from './internal/catalogue.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -134,7 +134,7 @@ export async function linkMscService(deps: Deps, ask: Ask & { service: unknown; 
     if (!origin) return refuse(400, 'INVALID_ADDRESS', 'address is the origin the service is also served at, such as https://prices.example: https, or http to localhost, with no path.');
     address = origin;
   }
-  // The record of exactly that name first, then the owner's own `<owner>/<name>` (component/address.ts).
+  // The record of exactly that name first, then the owner's own `<owner>/<name>` (component-address/address.ts).
   // The link keeps the stored name, which every read of the link asks for.
   const theirs = (e: ExtensionRecord | null) => (e?.installedBy.toLowerCase() === m.people.ownerAccount ? e : null);
   const ext = theirs(await deps.storage.getExtension(asked)) ?? theirs(await findExtension(deps.storage, asked, m.people.ownerAccount, 'manage'));

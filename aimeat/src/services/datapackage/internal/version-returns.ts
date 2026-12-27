@@ -18,7 +18,7 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { updateRecord } from '../../record-cas.js';
-import { bare } from '../contract.js';
+import { bare } from '../../datapackage-record/contract.js';
 
 /** One return: the version the package came back to, when, and the version it left. */
 export interface VersionReturn { contentHash: string; at: string; from?: string }

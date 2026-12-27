@@ -43,8 +43,8 @@
  *     larger than one model response, and continue one it published a week ago (aimeat_app_get does
  *     not return source, and stageAppDraft only ever took bytes from its caller).
  */
-import { bareOwner } from './members.js';
-import { resolveAppTarget } from './dev-grant.js';
+import { bareOwner } from '../app-members/members.js';
+import { resolveAppTarget } from '../app-rights/dev-grant.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppDraftRecord, AppDraftNotice } from '../../storage/interface.js';
 import type { PublishAppRefusal } from './publish.js';

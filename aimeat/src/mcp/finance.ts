@@ -47,7 +47,7 @@ import { withCaughtError } from './tool-fault.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
 import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
-import { CompanyError } from '../services/company/company-service.js';
+import { CompanyError } from '../services/company-record/own-company.js';
 import { createCreditNote, deleteDraft } from '../services/finance/invoice-service.js';
 import {
   draftInvoice, patchDraft, listInvoicePage, readInvoice, sendInvoice, payInvoice, deliverInvoice,

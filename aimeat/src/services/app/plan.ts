@@ -61,8 +61,8 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-sovelluksen-rakenne-ja-tila-sivu-luonnoksesta-asti-josta-voi).
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId, canonicalAppId, listAppRecords } from './record-keys.js';
-import { appDisplayName, isHtmlAppFile } from './app-ref.js';
+import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId, canonicalAppId, listAppRecords } from '../app-record/record-keys.js';
+import { appDisplayName, isHtmlAppFile } from '../app-record/app-ref.js';
 import { UI_LAYOUT_PRESETS } from '../app-ui/layouts.js';
 import { NAV_MODES, LOOKS, APP_FRAMES, APP_MOMENTS, KIT_NAV_MATCH } from '../app-ui/registry.js';
 

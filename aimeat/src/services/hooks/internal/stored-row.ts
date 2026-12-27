@@ -5,7 +5,7 @@
  * @description The one write of a hook's stored row (`hooks.<name>`, `hooks.<name>.when_missing`). The
  *   row is saved first and the running node takes the value only then, so a save that fails changes
  *   nothing, and no reload of the rows runs between the two (services/config/stored-rows.ts). The node's other processes follow the row on the `config` event the caller sends
- *   (services/config/reload.ts), where a binding without a row is an event nothing is bound to.
+ *   (services/hooks/settings-reload.ts), where a binding without a row is an event nothing is bound to.
  * @structure writeHookRow(config, storage, key, raw) · storeHookRow(config, storage, key, raw, take)
  * @usage await storeHookRow(config, storage, `hooks.${name}`, JSON.stringify(list), () => { config.extensionHooks[name] = list; });
  * @version-history

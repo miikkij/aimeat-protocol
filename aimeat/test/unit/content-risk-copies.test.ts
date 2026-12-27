@@ -16,21 +16,21 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory-bin/bin.js';
 import { setMemoryRemovalHooks } from '../../src/services/memory/removal-hooks.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { sweepMemoryBin } from '../../src/services/memory-bin-sweep.js';
+import { sweepMemoryBin } from '../../src/services/memory-bin/sweep.js';
 import { contentAfterMemoryRemove, contentAfterMemoryRestore, flushContentIntake } from '../../src/services/content/intake.js';
 import { hashText } from '../../src/services/content/internal/risk-core.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
-import { markFp } from '../../src/services/content/risk-rules.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
+import { markFp } from '../../src/services/content-record/risk-rules.js';
 import { settleWorkspaceRisks } from '../../src/services/content/risk-bin.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
 import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
-import { getRiskMarks, putRiskMarks } from '../../src/services/content/risk-store.js';
+import { getRiskMarks, putRiskMarks } from '../../src/services/content-record/risk-store.js';
 import { heldFromReader, recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { contentRiskAfterWrite, flushContentRisk } from '../../src/services/content/risk-intake.js';
-import type { RiskMarks } from '../../src/services/content/risk-types.js';
+import type { RiskMarks } from '../../src/services/content-risk/risk-types.js';
 import { INJECTION, ORG, ROOT, SYSTEM, WS, aiOf, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 let w: RiskWorld;

@@ -34,7 +34,7 @@
  */
 import { logger } from '../../../utils/logger.js';
 import { DEFAULT_MEDIA_READ_LIMITS, MediaReadLimitReached, readC2paBounded, type MediaReadLimits } from './media-read-bounded.js';
-import type { AiMarks } from '../types.js';
+import type { AiMarks } from '../../content-record/types.js';
 
 type C2paFacts = NonNullable<AiMarks['c2pa']>;
 

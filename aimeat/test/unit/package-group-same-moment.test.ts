@@ -19,7 +19,7 @@ import type { DistributionGroupRow, PackageRecord, Storage } from '../../src/sto
 import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { grantEntitlement, readEntitlements, revokeEntitlement, type PackageEntitlement } from '../../src/services/packages/sale/package-entitlements.js';
-import { writeGrant } from '../../src/services/packages/sale/package-grant-shards.js';
+import { writeGrant } from '../../src/services/package-grants/package-grant-shards.js';
 import { rebindNodeGrants } from '../../src/services/packages/sale/package-grant-keys.js';
 import { applyGrant } from '../../src/services/packages/distribution/distribution-grants.js';
 import { addMember, distributePackage, removeMember } from '../../src/services/packages/distribution/distribution-groups.js';

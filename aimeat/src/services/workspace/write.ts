@@ -38,6 +38,7 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-27 — findWorkspaceRecord moved to place/find-record.ts (folder boundaries).
  *   2026-12-26 — `ifVersion: null` counts a copy of any holder at the moment of the write: two people who
  *     created one new record at once each stored a copy, and both were told that theirs landed.
  *     `perHolder` for a key that may be held once per holder (security review portion 62).
@@ -45,7 +46,7 @@
  *     the bin: only the freshest copy's was carried, and the rest stayed in the list of what waits (security
  *     review portion 41).
  *   2026-12-23 — The content risk entry of a deleted copy stays with the copy while it is in the bin: a
- *     delete and a restore ended a hold. The entry is kept per holder (content/risk-holder.ts): a delete
+ *     delete and a restore ended a hold. The entry is kept per holder (content-record/risk-holder.ts): a delete
  *     leaves another member's as it is, and a write that gives the key another holder takes it along
  *     (security review portion 41).
  *   2026-12-16 — dropDeletedDocumentMarks removes the content risk entry of a deleted draft and bare copy,
@@ -86,15 +87,16 @@
 import { valueBytes } from '../value/signal-buffer.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { fresherRec, collapseKeyTo } from '../place/record-helpers.js';
+import { collapseKeyTo } from '../place/record-helpers.js';
 import { afterMemoryWrite } from '../memory/write.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
-import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../content/shared-profile-key.js';
-import { binGoneRiskEntries, carryRiskEntries } from '../content/risk-holder.js';
+import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../place/shared-profile-key.js';
+import { binGoneRiskEntries, carryRiskEntries } from '../content-record/risk-holder.js';
 import { logger } from '../../utils/logger.js';
 import { withoutWriterTag, isAnOrganismNamespace } from '../place/own-namespace.js';
+import { findWorkspaceRecord } from '../place/find-record.js';
 
 export interface WorkspaceWriteDeps {
     storage: Storage;
@@ -157,18 +159,6 @@ export interface WorkspaceWriteOutcome {
     written: boolean;
     /** The version now at the key: the one this write created, or the one that beat it. */
     version: number;
-}
-
-/**
- * The freshest existing record at an EXACT key, whichever identity owns it.
- *
- * Memory is keyed by (ownerGaii, key), so a key ever written under two identities — a GHII and an
- * agent GAII — has duplicate copies. Every workspace read and write resolves across owners and
- * carries the freshest forward; {@link writeWorkspaceRecord} then collapses the rest.
- */
-export async function findWorkspaceRecord(storage: Storage, key: string): Promise<MemoryRecord | null> {
-    const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
-    return items.filter(r => r.key === key).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
 }
 
 /**
@@ -335,7 +325,7 @@ export async function workspaceInstanceHasRows(storage: Storage, args: { base: s
 /**
  * The shared fingerprint of a document goes when no copy of its published version is left
  * (services/content/internal/shared-profile.ts). The content risk marks of each copy (bare, draft, published) go
- * when that holder's own row is gone (content/risk-holder.ts); a copy of another member that stays keeps
+ * when that holder's own row is gone (content-record/risk-holder.ts); a copy of another member that stays keeps
  * its own. A copy goes into the bin, and so does what was decided on its marks: a restore brings both back.
  * The fingerprint is keyed by namespace and id, which the base alone cannot split, so the fingerprints
  * of the workspace are read once per workspace and matched on the document key they name. `nodeId` is this node's own

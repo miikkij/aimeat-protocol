@@ -67,7 +67,7 @@ import { OTHER_OWNERS_SECTION, OTHER_OWNERS_POINTER } from './internal/atelier-o
 import { AI_PATH_SECTION, APP_TOOLS_SECTION } from './internal/atelier-ai-path.js';
 import { kitComponent, kitIndex } from './internal/atelier-kit.js';
 import { libIndex, libPage } from './internal/lib-reference.js';
-import { ATELIER_CULTIVAR_PLATFORM_SECTION } from './atelier-cultivar.js';
+import { ATELIER_CULTIVAR_PLATFORM_SECTION } from '../design-book/atelier-cultivar.js';
 import { REUSE_SECTION } from './internal/atelier-reuse.js';
 import { SOURCE_MATERIAL_SECTION } from './internal/atelier-source-material.js';
 

@@ -27,7 +27,7 @@ beforeEach(async () => { resetVatSeedCache(); stripe.reset(); shop = await membe
 afterEach(() => { vi.restoreAllMocks(); });
 const daysTo = (iso: string | null | undefined): number => Math.round((Date.parse(iso ?? '') - Date.now()) / DAY);
 
-const { putDevGrant, removeDevGrant } = await import('../../src/services/app/dev-grant.js');
+const { putDevGrant, removeDevGrant } = await import('../../src/services/app-rights/dev-grant.js');
 const { cancelSubscription } = await import('../../src/commerce/subscriptions.js');
 const { membershipExt } = await import('../../src/commerce/membership-sale.js');
 

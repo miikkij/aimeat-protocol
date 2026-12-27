@@ -6,7 +6,7 @@
  *   (routes/commerce.ts CHECKOUT_SCOPES).
  *
  *   AIMEAT.commerce.openCheckout, subscribe and buyOffer open the session with the app's own token.
- *   That route asked commerce:buy alone, which no app grant can hold (services/app/grant-vocabulary.ts),
+ *   That route asked commerce:buy alone, which no app grant can hold (services/app-record/grant-vocabulary.ts),
  *   while the card page and the completion already took contract:spend. So an app the owner allowed
  *   to pay could not open what it pays for. Since 2026-11-21 the open, list, read and change routes
  *   take contract:spend as well; an app without it is still refused at the open.

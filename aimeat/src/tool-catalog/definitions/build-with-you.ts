@@ -11,7 +11,7 @@
  * @version-history
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.5.0 — 2026-12-05 — aimeat_trail_list takes export, reach, organism_id and lang: the approvals
- *     package of the account or of an organism (services/approvals-export/ops.ts).
+ *     package of the account or of an organism (services/owner-export/approvals-export-ops.ts).
  *   v1.4.0 — 2026-12-02 — With a build code the submit keeps the request with the code for the operator,
  *     and the person connects nothing else; BUILD_CONNECT_FIRST is gone (Solo walk B5).
  *   v1.3.1 — 2026-12-02 — aimeat_build_request_submit says that on a store place the request is the buyer's

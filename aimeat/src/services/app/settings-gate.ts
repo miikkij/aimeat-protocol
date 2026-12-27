@@ -23,7 +23,7 @@
  */
 import type { AppRecord } from '../../storage/interface.js';
 import { appListingOf } from '../../storage/interface.js';
-import { appAccessOf } from './access.js';
+import { appAccessOf } from '../app-record/access-facts.js';
 import {
   parseOwnerSettingsInput, applyOwnerSettingsUpdate, SETTINGS_FIELDS, type AppSettingsInput, type AppSettingsTarget,
 } from './settings.js';

@@ -20,7 +20,7 @@
  *   2026-12-25 -- commentPrefix, removeCommentRow and removeDocumentThread moved unchanged to
  *     ./comment-thread.ts: the recycle bin's import of this file closed an import cycle.
  *   2026-12-23 -- A deleted comment's content risk entry stays with it while it is in the bin
- *     (content/risk-keys.ts; security review portion 41).
+ *     (content-risk/risk-keys.ts; security review portion 41).
  *   v1.6.0 -- 2026-12-16 -- removeDocumentThread(): the thread of a document whose last copy the bin
  *     sweep purged goes, by the same removal step deleteComment takes (removeCommentRow); it stayed
  *     for good (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -52,7 +52,7 @@ import { commentPrefix, removeCommentRow } from '../../place/comment-thread.js';
 import { memoryCeilings } from '../../memory/ceilings.js';
 import { heldWhenMeasured, memoryRoom, writeInRoom, type RoomWriter } from '../../quota/room.js';
 import { checkMemoryQuotaAlarm } from '../../quota-alarm.js';
-import { storeHeldProvenance } from '../../ai/provenance.js';
+import { storeHeldProvenance } from '../../ai-provenance/provenance.js';
 import type { AiProvenanceRecordRow } from '../../../storage/interface.js';
 
 /** A comment its writer's storage limit does not take: nothing was stored. */
@@ -101,7 +101,7 @@ export async function addComment(
     ws: string; space: string; instanceId: string; body: string; anchor?: unknown; parentId?: unknown;
     /** TARGET-058: the provenance record describing this comment's body. Absent means UNSTATED. */
     aiProvenanceId?: string;
-    /** The provenance records held back until the comment is stored (services/ai/provenance.ts `held`). */
+    /** The provenance records held back until the comment is stored (services/ai-provenance/provenance.ts `held`). */
     held?: AiProvenanceRecordRow[];
     /** The session that writes, for what may leave the bin to make room (services/quota/room.ts mayEndBinned). */
     writer?: RoomWriter;

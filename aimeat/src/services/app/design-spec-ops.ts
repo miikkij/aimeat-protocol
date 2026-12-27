@@ -46,17 +46,17 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { accountOf } from './members.js';
+import { accountOf } from '../app-members/members.js';
 import { emitChange } from '../event-bus.js';
-import { recordAppAudit } from './audit.js';
-import { buildTargetFor } from './dev-grant.js';
+import { recordAppAudit } from '../app-audit/audit.js';
+import { buildTargetFor } from '../app-rights/dev-grant.js';
 import {
   APP_DESIGN_SPEC_TEMPLATE, SPEC_HISTORY_KEEP, checkDesignSpecMarkdown, deleteAppDesignSpec, designSpecMeaning, designSpecStamp,
   isDesignSpecStale, readAppDesignSpec, readAppDesignSpecHistory, removedSpecLines, writeAppSpecParts, writeAppDesignSpec,
 } from './design-spec.js';
 import { acceptanceOf, checkCriteria, confirmCriteria, criteriaCounts, openCriteriaIds } from './acceptance-criteria.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
-import { appNotFoundMessage } from './app-ref.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from '../app-record/op-outcome.js';
+import { appNotFoundMessage } from '../app-record/app-ref.js';
 
 
 /** The app an operation addresses: the `:owner` (`me` or empty for the caller's own) and `:filename`. */

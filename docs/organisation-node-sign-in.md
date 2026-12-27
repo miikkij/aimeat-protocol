@@ -482,7 +482,7 @@ while the setting is on too, and the change applies at once. Whoever controls th
 signing keys, can then connect an AI to every account of that connection in a listed group. The node
 has not been tested against a real identity provider. Every check is listed on
 [04 Identity and access](it-adoption/04-identity-access.md#mcp-enterprise-managed-authorization-the-identity-provider-decides-who-connects-an-ai)
-(`aimeat/src/services/sso/ema/grant.ts`, `aimeat/src/services/sso/ema/scopes.ts`).
+(`aimeat/src/services/sso/ema/grant.ts`, `aimeat/src/services/sso-record/scopes.ts`).
 
 ## 8. Where this is in the code
 

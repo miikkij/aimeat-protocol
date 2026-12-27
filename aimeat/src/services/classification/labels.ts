@@ -74,7 +74,7 @@
  *     F-b4b65367ba).
  *   v1.12.1 — 2026-11-28 — labelActorOf refuses the minted anonymous token too (isAnonymousPrincipal), which the reader kind reads as an AI (secaudit2026nov26).
  *   v1.12.0 — 2026-11-20 — namedTargetOf: a hosted app named without `.html` is resolved before the
- *     target is made, unless an ecosystem app has that exact name (services/app/app-ref.ts).
+ *     target is made, unless an ecosystem app has that exact name (services/app-record/app-ref.ts).
  *   v1.11.1 — 2026-10-27 — setLabel and reviewLabel follow memory:read-as-owner as readContentLabel
  *     does: on a record the caller may not read with owner_scope, a label write applies nothing and
  *     waits as a suggestion for the person (PERSON_REVIEWS), answering the policy default and
@@ -131,7 +131,7 @@ import { isSameOwner, isForeignPrincipal, callerPrincipal, localAccountOf, isGEA
 import { agentBarred } from '../place/agent-access.js';
 import { decideWorkspaceRead, isOrgManager } from '../place/access.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
-import { ecoMayReadKey, ecoMayWriteKey } from '../ecosystem/access.js';
+import { ecoMayReadKey, ecoMayWriteKey } from '../ecosystem-record/access.js';
 import { labelById, type ClassificationLabel, type ClassificationPolicy } from './defaults.js';
 import { weakerFields } from './levels.js';
 import { ownerOfScope, policyFor, scopeOrganism, scopeOwner } from './policy.js';
@@ -147,18 +147,18 @@ import {
 } from './label-core.js';
 import { carriedLabel, currentRow, labelAddressOf, memoryTarget, targetId } from './label-rows.js';
 import { assertDecidesOn, decidesOn } from './internal/decides-on.js';
-import { isRowSpaceTarget, parseRowKey } from './internal/row-address.js';
-import { namedRowTarget, NOT_A_READER, type NamedRow } from './internal/row-target.js';
+import { isRowSpaceTarget, parseRowKey } from './row-address.js';
+import { namedRowTarget, NOT_A_READER, type NamedRow } from './row-target.js';
 import {
   assertMayLabelContainer, containerTargetOf, isContainerKind, resolveContainer, CONTAINER_KINDS,
 } from './containers.js';
 import { decidingLabels, effectiveLabels, type EffectiveLabel } from './effective.js';
 import { ownerScopeLabelView, READ_AS_OWNER_NOTE } from './owner-scope-labels.js';
-import { resolveAppFilename } from '../app/app-ref.js';
+import { resolveAppFilename } from '../app-record/app-ref.js';
 
 export { ClassificationError, isAppActor, isOwnerPerson, appNameOf, type ClassificationDeps, type LabelActor } from './label-core.js';
 export { documentKeyOf, memoryTarget, labelAddressOf, documentContentKeys, labelsFor, targetId } from './label-rows.js';
-export { rowTarget, rowSpaceTarget } from './internal/row-address.js';
+export { rowTarget, rowSpaceTarget } from './row-address.js';
 
 /** How many changes a label row keeps; the oldest go first (TARGET-082 review finding 7). */
 const HISTORY_MAX = 50;
@@ -760,7 +760,7 @@ function namedRow(input: TargetInput): NamedRow {
 /**
  * targetOf, with a row's space looked up in its workspace (row-target.ts), and an app named without
  * `.html` resolved first: `notes` labels the hosted app
- * `notes.html` (services/app/app-ref.ts). An ecosystem app of exactly that name keeps it, because
+ * `notes.html` (services/app-record/app-ref.ts). An ecosystem app of exactly that name keeps it, because
  * `app` names either kind and an ecosystem app's name is never a filename. The REST route, the MCP
  * tool and the exception admin all ask this one.
  */

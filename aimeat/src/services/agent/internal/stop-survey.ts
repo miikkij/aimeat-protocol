@@ -27,16 +27,16 @@ import type { Storage, AgentRecord, OrganismRecord } from '../../../storage/inte
 import type { AimeatConfig } from '../../../config.js';
 import { parseGAII, ownerGhiiOf, localAccountName } from '../../../utils/gaii.js';
 import { nodeContext } from '../../node/context.js';
-import { requiredServiceOf } from '../../operator-services/required.js';
-import { entriesNow, isRequired } from '../../operator-services/entries.js';
+import { requiredServiceOf } from '../../operator-services-record/required.js';
+import { entriesNow, isRequired } from '../../operator-services-record/entries.js';
 import { listWorkflows } from '../../workflow/store.js';
 import { readEventTriggers } from '../../workflow/lifecycle.js';
 import { globToRegExp } from '../../workflow/signal-eval.js';
 import { listGoals } from '../../goals/goals-store.js';
 import { goalSettled, workSettled } from '../../goals/goals-types.js';
 import { logger } from '../../../utils/logger.js';
-import { isStopped, STOP_POINTS, type StopPoint } from '../stop-rules.js';
-import { loadOwnerAgents } from '../../db/owner-identity.js';
+import { isStopped, STOP_POINTS, type StopPoint } from '../../agent-record/stop-rules.js';
+import { loadOwnerAgents } from '../../owner-scope/owner-identity.js';
 
 export interface SurveyDeps { storage: Storage; config: AimeatConfig }
 

@@ -2,7 +2,7 @@
  * @file test/unit/component-name-levels.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Two levels of names for extensions and cortexes (services/component/address.ts,
+ * @description Two levels of names for extensions and cortexes (services/component-address/address.ts,
  *   name-context.ts; Jouni, 2026-12-25): where an install lands under 'shared' and under 'own', and what
  *   a plain name written in code means, by when the code was created, who owns it, where it came from
  *   and who runs it. What a plain name reaches on records from before is component-name-table.test.ts.
@@ -20,9 +20,9 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, ExtensionRecord, CortexExtensionRecord } from '../../src/storage/interface.js';
 import {
     cortexToUpdate, extensionHoldersOf, extensionToUpdate, findCortex, findExtension, placeCortexInstall, placeExtensionInstall, type Installer,
-} from '../../src/services/component/address.js';
-import { useComponentNaming, writtenByOwner, type NameContext } from '../../src/services/component/name-context.js';
-import { bundledCortexNames } from '../../src/services/cortex/seeder.js';
+} from '../../src/services/component-address/address.js';
+import { useComponentNaming, writtenByOwner, type NameContext } from '../../src/services/component-address/name-context.js';
+import { bundledCortexNames } from '../../src/services/component-address/bundled-cortex-names.js';
 
 requirePostgresWhenAsked('component-name-levels');
 

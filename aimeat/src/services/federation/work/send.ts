@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description How one signed work step reaches the other server (federation phase 5.3), the way a
- *   direct message does (services/message/delivery.ts): over the direct link when there is one, and
+ *   direct message does (services/message-delivery/delivery.ts): over the direct link when there is one, and
  *   through the hub of a shared network when there is none (decision V1, "Viesti ja työ käyttävät samaa
  *   reittiä").
  *

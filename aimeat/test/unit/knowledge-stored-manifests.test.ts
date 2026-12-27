@@ -18,9 +18,9 @@ import type { MemoryRecord, OrganismRecord, OrganismMembershipRecord } from '../
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { knowledgeRouter } from '../../src/routes/knowledge.js';
 import { readStoredRecord } from '../../src/services/memory/record-read.js';
-import { moveManifestEntryValuesOnce, MANIFEST_ENTRY_VALUES_STEP_KEY } from '../../src/services/knowledge/manifest-entry-values.js';
+import { moveManifestEntryValuesOnce, MANIFEST_ENTRY_VALUES_STEP_KEY } from '../../src/services/knowledge-record/manifest-entry-values.js';
 import { sharedKnowledgeFor } from '../../src/services/knowledge/shared.js';
-import { restoreMemoryRecord } from '../../src/services/memory/bin.js';
+import { restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
 import { clearCache } from '../../src/services/cache.js';
 
 const N = 'n';

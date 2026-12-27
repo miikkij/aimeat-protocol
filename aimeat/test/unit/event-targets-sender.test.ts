@@ -2,7 +2,7 @@
  * @file test/unit/event-targets-sender.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The sender of the node's event targets (services/node-admin/event-targets/sender.ts):
+ * @description The sender of the node's event targets (services/siem/sender.ts):
  *   a TCP target gets the events that arrived before its connection was made, in order; a receiver
  *   that answers an error keeps its events in the queue, is told to the listeners once, and gets
  *   them all when it takes events again; a full queue drops and counts what arrives; an OTLP target
@@ -20,8 +20,8 @@ import { createServer as createTlsServer } from 'node:tls';
 import {
     enqueue, flushTargets, onTargetFailure, onTargetRecovered, parseSyslogAddress, QUEUE_MAX, resetSenderForTest, sendNow, targetStatus,
     type SendTarget,
-} from '../../src/services/node-admin/event-targets/sender.js';
-import type { SiemEvent } from '../../src/services/node-admin/siem-wire.js';
+} from '../../src/services/siem/sender.js';
+import type { SiemEvent } from '../../src/services/siem/siem-wire.js';
 import { makeCert, name, pem } from '../fixtures/docsign/pdf-sign.js';
 
 const NODE = 'test-node';

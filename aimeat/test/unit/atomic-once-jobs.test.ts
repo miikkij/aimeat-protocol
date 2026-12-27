@@ -56,7 +56,7 @@ vi.mock('../../src/services/connections/access.js', async (importOriginal) => ({
     requireOwnConnection: async () => true,
 }));
 vi.mock('../../src/services/workspace-rows/row-service.js', async (importOriginal) => {
-    const { WorkspaceRowError } = await import('../../src/services/workspace-rows/row-space.js');
+    const { WorkspaceRowError } = await import('../../src/services/place/row-space.js');
     return {
         ...(await importOriginal<object>()),
         readRow: async () => { throw new WorkspaceRowError('NOT_FOUND', 404, 'no such row'); },

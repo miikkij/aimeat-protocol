@@ -11,7 +11,7 @@
  *   payment handlers settle (EUR and USD):
  *   - an offer of one of the owner's agents, when it is public (`offer:<agent>:<offer>`);
  *   - a priced tool of one of the owner's public apps (`app-tool:<owner>/<app>:<tool>`);
- *   - a product an app sells once (services/app/products.ts), while the app's sale is open
+ *   - a product an app sells once (services/app-record/products.ts), while the app's sale is open
  *     (`app-product:<owner>/<app>:<product>`);
  *   - an item of a shop the owner runs as an extension that publishes a public `catalog` record
  *     (`{ currency, items: [{ sku, name, description, priceMinor, image }] }`, the shape the shop
@@ -39,7 +39,7 @@
  * @version-history
  *   2026-12-26 — The products and tools of an app only its owner opens are left out.
  *   2026-12-16 — The products of an app the operator hid are left out, as its tools already were
- *     (services/app/purchase-gate.ts appSaleRefused; security review portion 22, C2).
+ *     (services/app-access/purchase-gate.ts appSaleRefused; security review portion 22, C2).
  *   2026-12-13 — The offers are read per agent of this owner and the app tools from this owner's own
  *     manifests. Both were read from a node-wide window (2000 records, 2000 tools) and kept the owner's
  *     afterwards, so other accounts' records could push the owner's products out of every feed and
@@ -47,7 +47,7 @@
  *   v2.0.0 — 2026-12-05 — The euro beside the dollar (a listing is made for one currency), an app's
  *     one-time products and a shop extension's items beside offers and app tools, a reason code on
  *     every product left out, and the feed writers moved to merchant-feed-formats.ts.
- *   v1.0.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
+ *   v1.0.1 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.0.0 — 2026-10-08 — Initial (layer E).
  *   v1.0.1 — 2026-10-10 — oneLine drops tags until nothing changes, then any `<` or `>` left (code
@@ -63,10 +63,10 @@ import { listPaymentHandlers } from '../../commerce/payment-handlers.js';
 import { MONEY_CURRENCIES, moneyPricesOf, type MoneyCurrency } from '../../commerce/money.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { appDisplayName } from '../app/app-ref.js';
-import { listProductAppsOf, readAppProducts } from '../app/products.js';
-import { appSaleRefused } from '../app/purchase-gate.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { appDisplayName } from '../app-record/app-ref.js';
+import { listProductAppsOf, readAppProducts } from '../app-record/products.js';
+import { appSaleRefused } from '../app-access/purchase-gate.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 
 /** A currency a feed can show: one the money core prices in. */
 export type FeedCurrency = MoneyCurrency;
@@ -303,8 +303,8 @@ export async function listOwnerProducts(
     }
   }
 
-  // The products the owner's apps sell once (services/app/products.ts). An app the operator hid sells
-  // nothing new, so its products are left out as its tools are (services/app/purchase-gate.ts).
+  // The products the owner's apps sell once (services/app-record/products.ts). An app the operator hid sells
+  // nothing new, so its products are left out as its tools are (services/app-access/purchase-gate.ts).
   for (const appRef of await listProductAppsOf(storage, owner)) {
     const declared = await readAppProducts(storage, appRef);
     const filename = appRef.slice(appRef.indexOf('/') + 1);

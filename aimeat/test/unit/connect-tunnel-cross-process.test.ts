@@ -18,7 +18,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { ConnectTunnelManager } from '../../src/services/connect-tunnel.js';
+import { ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
 import { emitRemote, onTunnelControlEvent, offTunnelControlEvent, type TunnelControlEvent } from '../../src/services/event-bus.js';
 import { tokenIdOf, type VerifiedToken } from '../../src/auth/jwt.js';
 import type { AimeatConfig } from '../../src/config.js';

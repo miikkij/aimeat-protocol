@@ -16,11 +16,9 @@
  */
 import { createHash } from 'node:crypto';
 import { describe, it, expect, afterEach } from 'vitest';
-import {
-    runMcpOnboardingRescueJob,
-    FIRST_MCP_CALL_KEY,
-    MCP_RESCUE_SENT_KEY,
-} from '../../src/services/onboarding/funnel.js';
+import { FIRST_MCP_CALL_KEY } from '../../src/services/onboarding/funnel.js';
+import { runMcpOnboardingRescueJob } from '../../src/services/home/onboarding-rescue.js';
+import { MCP_RESCUE_SENT_KEY } from '../../src/services/onboarding/markers.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { buildAiToolSetup } from '../../src/services/ai/tool-setup.js';
 import { standingAccountReads } from '../helpers/standing-account.js';

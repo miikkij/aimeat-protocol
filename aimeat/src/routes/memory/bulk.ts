@@ -7,7 +7,7 @@
  *   2026-12-26 — A company's public facts are written and removed with company:write (F-625e24d7b2).
  *   2026-12-26 — An entry is not bound to a sharing group the writer neither owns nor is in, unless its
  *     record has that group already, as the single write allows.
- *   2026-12-26 — GET /v1/memory/discover hands on the caller's session (services/memory/discover.ts).
+ *   2026-12-26 — GET /v1/memory/discover hands on the caller's session (services/discovery/public-memory.ts).
  *   2026-12-26 — An entry whose ttl_hours is not a number fails by itself on /bulk and /import, as on the
  *     single write; it was stored with no end. An import restores a record over a limit made after it was
  *     stored: its lifetime, its ODPS addresses, its offers' signals (security review U8).
@@ -20,7 +20,7 @@
  *   2026-12-23 — A bulk delete tells the removal hooks per record (services/memory/removal-hooks.ts;
  *     security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — A bulk write and an import refuse a crew's model choice (crews.llm.*) the crew route
- *     refuses, by entry (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
+ *     refuses, by entry (crews-record/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — POST /v1/memory/import takes `content_only`: settings, waiting jobs and notifications of
  *     another server's copy are left out and counted in `left_out`.
  *   2026-12-22 — POST /v1/memory/bulk and /import answer `quota` with the figures when entries did not fit
@@ -45,17 +45,17 @@
  *     (commerce/session-record.ts; secaudit2026nov26).
  *   2026-11-28 — Both bulk writes refuse a knowledge package manifest entry that newly names an
  *     organism the writer is not in, and the schema exemption asks the stored record's tags
- *     (services/knowledge/manifest-write.ts; secaudit2026nov26 F5, F9).
+ *     (services/knowledge-record/manifest-write.ts; secaudit2026nov26 F5, F9).
  *   2026-11-25 — Both bulk writes refuse a knowledge package manifest entry the manifest schema
- *     refuses, as the single write does (services/knowledge/manifest-write.ts).
+ *     refuses, as the single write does (services/knowledge-record/manifest-write.ts).
  *   2026-11-21 — Both bulk writes refuse an app tool manifest entry that binds an action marked
- *     `decision: person` (services/app-tools/decision-binding.ts).
+ *     `decision: person` (services/app-tools-record/decision-binding.ts).
  *   2026-11-21 — POST /v1/memory/import: each written record gets its content risk marks at the intake point.
- *   2026-11-15 — POST /v1/memory/bulk-delete asks the team approval gate (services/team/action-gate.ts, T7).
+ *   2026-11-15 — POST /v1/memory/bulk-delete asks the team approval gate (services/team-record/action-gate.ts, T7).
  *   2026-11-14 — GET /v1/memory/discover names the tool manifest of an app the operator hid only to that
  *     app's account and the operator (services/memory-discover.ts; unit 2b, B12).
  *   2026-11-08 — The bundle asks the labels a data package version keeps of a package file, as GET /v1/pub
- *     does (datapackage/source-labels.ts storedFileShownTo; secaudit2026nov08b round 15b).
+ *     does (datapackage-record/source-labels.ts storedFileShownTo; secaudit2026nov08b round 15b).
  *   2026-11-08 — The schema lock is asked with the caller, on bulk and on import: a CSM's own lock does not
  *     govern a caller that CSM's visibility refuses (secaudit2026nov08b round 15).
  *   2026-11-05 — A bulk entry at 'group' that names no group and finds none on the record fails by name,
@@ -65,7 +65,7 @@
  *     (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — The bulk write and the import announce with emitRecordChangePriorUnknown: the same
  *     streams hear them, and the read cache drops as before (codebase analysis 2026-11-03, item C4).
- *   2026-10-31 — The write tally names an app grant as the app (data-map/tally-writer.ts; secaudit2026oct31w2 round 10).
+ *   2026-10-31 — The write tally names an app grant as the app (value/tally-writer.ts; secaudit2026oct31w2 round 10).
  *   2026-10-27 — An entry of POST /v1/memory/bulk or /import of the welcome page's switch
  *     (portfolio.config) asks the publish gate as PUT /v1/portfolio/config does: all but the change
  *     that makes the served page public is stored, and the request is in `publish_requests`
@@ -128,7 +128,7 @@
  *     `export` after show(), so an organism's record held under the person's name stays behind; the
  *     export answers `left_out` and the bundle's manifest says `classified` per item. copy reads the
  *     source through presentMemory (hidden answers 404 like a read) and carries the source's label
- *     onto the copy, never lower (services/classification-exits.ts carryLabelToCopy).
+ *     onto the copy, never lower (services/classification-answer/exits.ts carryLabelToCopy).
  *   v1.10.0 — 2026-09-29 — bulk-delete leaves a service-owned key (the classification policy) in
  *     place, and refuses one named in `keys` with 403 RESERVED_KEY (TARGET-082 review finding 2).
  *     bulk, import and copy already refuse it through isServerWrittenKey.
@@ -164,8 +164,8 @@ import { requireAuth, requireScope, requireExternalPrincipal, requireLocalSessio
 import { success, error } from '../../middleware/envelope.js';
 import { singleQuery } from '../../middleware/single-query.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
-import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
-import { tallyWriterOf } from '../../services/data-map/tally-writer.js';
+import { recordMemoryTouch } from '../../services/value/write-tally-buffer.js';
+import { tallyWriterOf } from '../../services/value/tally-writer.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitMemoryWritten, emitRecordChange, emitRecordChangePriorUnknownAt } from '../../services/event-bus.js';
@@ -174,21 +174,21 @@ import { isServiceOwnedKey, isOwnerRemovableServiceKey, serverWrittenKeyRefusal 
 import { SESSION_KEY_PREFIX, sessionRemovalRefusal, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { storedFileShownTo } from '../../services/datapackage/source-labels.js';
-import { leaveMemories } from '../../services/classification-exits.js';
-import { undeclaredSpaceForKey } from '../../services/workspace/write-items.js';
+import { storedFileShownTo } from '../../services/datapackage-record/source-labels.js';
+import { leaveMemories } from '../../services/classification-answer/exits.js';
+import { undeclaredSpaceForKey } from '../../services/place/undeclared-space.js';
 import { fencedKeysRefusal } from '../../services/place/fenced-space.js';
-import { bulkDeleteKeyRefusal } from '../../services/memory/bin.js';
+import { bulkDeleteKeyRefusal } from '../../services/memory-bin/bin.js';
 import { callerOf } from '../../middleware/caller.js';
 import { odpsWriteRefusal } from '../../services/exchange/odps-write.js';
 import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { lifetimeFormProblem } from '../../utils/memory-lifetime.js';
 import { legacyPacingWriteRefusal } from '../../services/morsel/legacy-pacing-write.js';
-import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';
+import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge-record/manifest-write.js';
 import type { AudienceAuth } from '../../services/audience.js';
-import { decisionToolRefusal } from '../../services/app-tools/decision-binding.js';
+import { decisionToolRefusal } from '../../services/app-tools-record/decision-binding.js';
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
-import { crewModelWriteRefusal } from '../../services/crews/llm-guard.js';
+import { crewModelWriteRefusal } from '../../services/crews-record/llm-guard.js';
 import type { BulkWriteItem } from '../../services/db/memory-db-service.js';
 import { type MemoryRouteCtx } from './shared.js';
 import { logger } from '../../utils/logger.js';
@@ -205,7 +205,7 @@ import { isOwnerInPerson, isForeignPrincipal } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/place/visibility.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../../services/sharing-groups/reach.js';
-import { discoverMemory } from '../../services/memory/discover.js';
+import { discoverMemory } from '../../services/discovery/public-memory.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 
 /** GET /v1/memory/discover calls one caller makes in a minute. */
@@ -214,10 +214,10 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { memoryVisibilityDefault } from '../../services/content-defaults.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
-import { teamDeleteGate } from '../../services/team/action-gate.js';
+import { teamDeleteGate } from '../../services/team-record/action-gate.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import { sizeWords, type QuotaFigures } from '../../services/quota/full-words.js';
-import { heldEchoRefusal, withoutRiskMark } from '../../services/content/risk-echo.js';
+import { heldEchoRefusal, withoutRiskMark } from '../../services/content-risk/risk-echo.js';
 import type { AimeatConfig } from '../../config.js';
 
 /**
@@ -249,7 +249,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // The organism rule for a key this file writes (batch-guards.ts organismWriteRefusalFor).
   const organismWriteRefusal = organismWriteRefusalFor(ctx);
   // A knowledge package manifest the schema refuses, as the single write refuses it
-  // (services/knowledge/manifest-write.ts). The stored record is read only for a manifest key.
+  // (services/knowledge-record/manifest-write.ts). The stored record is read only for a manifest key.
   // One that newly names an organism its writer is not in is refused too (secaudit2026nov26 F5).
   // `visibility` is the level the entry is written at; an operator's restrict holds the record's own
   // visibility too (security review 2026-12-13, F-13edda7f8b).
@@ -569,7 +569,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         if (archive.archived) { failed.push({ key, reason: `ARCHIVED: This ${archive.level} is archived (read-only). Unarchive it before writing.` }); continue; }
         const undeclared = await undeclaredSpaceForKey(storage, key);
         if (undeclared) { failed.push({ key, reason: `UNDECLARED_SPACE: ${undeclared.message}` }); continue; }
-        // An item held from this caller, restored as a read gave it: without its words (content/risk-echo.ts).
+        // An item held from this caller, restored as a read gave it: without its words (content-risk/risk-echo.ts).
         const echo = await heldEchoRefusal({ storage, config }, callerOf(req, config.nodeId, storage), [{ key, value: (entry as { value?: unknown }).value }]);
         if (echo) { failed.push({ key, reason: `${echo.code}: ${echo.message}` }); continue; }
         (entry as { value?: unknown }).value = withoutRiskMark((entry as { value?: unknown }).value);
@@ -755,7 +755,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
 
-    // The bin's per-key rules, as DELETE /v1/memory/:key asks them (services/memory/bin.ts
+    // The bin's per-key rules, as DELETE /v1/memory/:key asks them (services/memory-bin/bin.ts
     // bulkDeleteKeyRefusal): a credential record, a reserved owner key for an app grant, an event of an
     // append-only space. A key named outright refuses the request before anything is removed; a key a
     // prefix matched stays in place (secaudit2026oct26, bulk-delete-skips-bin-refusals). Decided for
@@ -782,7 +782,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       }
       keep.add(`${r.ownerGaii}\u0000${r.key}`);
     }
-    // An AI's delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7):
+    // An AI's delete in a team's workspaces waits for a lead (services/team-record/action-gate.ts, T7):
     // one team key in the request holds the whole request, before the first delete.
     const held = await teamDeleteGate({ storage, config }, session,
       records.filter(r => (!keys || keys.has(r.key)) && !keep.has(`${r.ownerGaii}\u0000${r.key}`)).map(r => r.key));

@@ -39,8 +39,8 @@ import {
   matchOfferings, presentOffering, resolveExtActionPricing,
 } from './market.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
-import { appDisplayName } from '../app/app-ref.js';
-import { findExtension } from '../component/address.js';
+import { appDisplayName } from '../app-record/app-ref.js';
+import { findExtension } from '../component-address/address.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { moneyPriceOf } from './accept.js';
 import { MARKET_LIMITS, overLimit } from './market-limits.js';
@@ -163,7 +163,7 @@ export async function placeBid(deps: { storage: Storage }, i: BidInput): Promise
   if (!n) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such need' };
   if (n.state !== 'open') return { ok: false, status: 409, code: 'NEED_CLOSED', message: `Need is ${n.state}` };
   if (!i.ext || !i.action) return { ok: false, status: 400, code: 'BAD_REQUEST', message: 'ext and action are required' };
-  // The bidder's own first (services/component/address.ts).
+  // The bidder's own first (services/component-address/address.ts).
   const extRec = await findExtension(storage, i.ext, i.bidderOwner, 'manage');
   if (!extRec || extRec.installedBy !== i.bidderOwner) {
     return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Bid only with an action your extension owns' };

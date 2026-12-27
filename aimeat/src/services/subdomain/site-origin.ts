@@ -19,7 +19,7 @@
  * @version-history
  *   v1.0.2 — 2026-12-17 — trimDashes is exported: new-app-name.ts held a copy of it (security review
  *     portion 24, remark 1). Exported here, not from names.ts, which imports this file.
- *   v1.0.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
+ *   v1.0.1 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22): publisher labels leave the apex namespace.
  *     autoLabelCandidates moved unchanged out of routes/subdomains.ts ensureAppSubdomain.
@@ -29,7 +29,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { SubdomainSiteRecord, SubdomainSiteOrigin } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX } from '../../storage/erased-party.js';
 import { isNodeApexLabel } from './node-labels.js';
-import { appDisplayName } from '../app/app-ref.js';
+import { appDisplayName } from '../app-record/app-ref.js';
 
 /**
  * The labels ensureAppSubdomain tries for an app, in order: the filename's base, the owner-prefixed

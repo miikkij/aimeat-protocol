@@ -19,10 +19,10 @@
  *     (that file is at the line ceiling).
  *   v1.0.0 — 2026-09-28 — Initial (V5 of the System 2 plan).
  */
-import { catalogModel } from '../../ai/catalog/store.js';
+import { catalogModel } from '../../ai-catalog/store.js';
 import { parseModelRef } from '../../ai/policy.js';
-import { declarationLacksModel, type DeclaredProvenance } from '../../ai/provenance.js';
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import { declarationLacksModel, type DeclaredProvenance } from '../../ai-provenance/provenance.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 
 /** The hint a declaration earns when it says a model made the app and not which model. */
 export function provenanceModelFindings(declared: DeclaredProvenance | undefined): AppArtifactFinding[] {

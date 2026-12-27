@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The daily limit a member may put on their consent to a step of a workspace workflow
- *   (services/workflow/internal/team-daily-limit.ts), on a real storage and with the real engine: without one nothing is
+ *   (services/workflow/team-daily-limit.ts), on a real storage and with the real engine: without one nothing is
  *   counted; with one the step waits when the day is full and goes on the next day or when the member raises it; a
  *   list counts once per item; the limit outlives a new version; only the member sets it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-daily-limit.test.ts
@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';
 import { readStepConsents } from '../../src/services/workflow/team-consent.js';
-import { decideStepConsent, listConsentsOf } from '../../src/services/workflow/team-ops.js';
+import { decideStepConsent, listConsentsOf } from '../../src/services/workflow-team/team-ops.js';
 import type { WorkflowStep } from '../../src/models/workflow-schemas.js';
 import { until } from '../helpers/workflow-engine-unit.js';
 import { TEAM_NODE, spaceKey, workflowTeamUnit } from '../helpers/workflow-team-unit.js';

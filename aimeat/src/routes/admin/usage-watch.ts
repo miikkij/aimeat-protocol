@@ -34,7 +34,7 @@ import {
   confirmFinding, correctFinding, demoProfileChanges, dismissFinding, readFinding, readFindings, readTimeline,
   watchOverview, type WatchActor,
 } from '../../services/usage-watch/investigate.js';
-import { CLASSES, SEVERITIES, type WatchClass, type WatchSeverity } from '../../services/usage-watch/types.js';
+import { CLASSES, SEVERITIES, type WatchClass, type WatchSeverity } from '../../services/usage-watch-record/types.js';
 import { usageWatchStepsRouter } from './usage-watch-steps.js';
 import { validateBody } from '../../models/schemas.js';
 import { FindingDecisionBody, ProfileBody } from '../../models/usage-watch-schemas.js';

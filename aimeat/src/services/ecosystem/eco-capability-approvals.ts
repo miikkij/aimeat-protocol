@@ -29,7 +29,7 @@
  *
  *   WHO ANSWERS. The account holder signed in, and an agent of theirs holding account:security, alone
  *   (Jouni, 2026-12-25). The agent whose call caused the question never answers it, and neither does an
- *   app, the outside app itself or the account that asks (services/agent/acts-for-owner.ts).
+ *   app, the outside app itself or the account that asks (services/permission/acts-for-owner.ts).
  * @structure EcoQuestion · ecoCapabilityAllowUrl · findEcoCapabilityApproval · ecosystemCallRefusal ·
  *   readEcoCapabilityApproval · approveEcoCapabilityUse · declineEcoCapabilityUse ·
  *   withdrawEcoCapabilityApproval
@@ -61,8 +61,8 @@ import type { Storage, CapabilityRecord, EcosystemAppRecord, EcoCapabilityApprov
 import { notify, type NotifyInput } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { tellAsker, closeQuestion } from '../permission/approval-standard.js';
-import { ownerActRefusal } from '../agent/acts-for-owner.js';
-import { recordAgentAct } from '../agent/act-feed.js';
+import { ownerActRefusal } from '../permission/acts-for-owner.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
 import { ACCOUNT_SECURITY_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName, localAccountOf, ownerGhiiOf, parseGAII } from '../../utils/gaii.js';

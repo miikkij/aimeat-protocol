@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromModelsDev, fromOpenRouter, fromLiteLLM, mergeSources, applyLifecycle, groupByType, recordSize } from '../src/services/ai/catalog/internal/normalize.js';
 import { DEFAULT_SOURCE_URLS } from '../src/services/ai/catalog/internal/sources.js';
-import type { CatalogModel } from '../src/services/ai/catalog/types.js';
+import type { CatalogModel } from '../src/services/ai-catalog/types.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SEED = join(ROOT, 'src', 'data', 'ai-catalog', 'seed.json');

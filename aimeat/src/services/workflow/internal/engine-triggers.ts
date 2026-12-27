@@ -43,7 +43,7 @@ import { globToRegExp } from '../signal-eval.js';
 import { workflowEvent, rowIdsField, type WorkflowEvent } from './workflow-event.js';
 import { holdEvent, takeWaitingEvent, readWaitingEvents } from './engine-coalesce.js';
 import { getWorkflow } from '../store.js';
-import { placeStopOf } from '../../agent/stop-rules.js';
+import { placeStopOf } from '../../agent-record/stop-rules.js';
 
 /** A registered `trigger.kind:'event'` entry, as lifecycle.ts indexes it. */
 export interface EventTriggerEntry {
@@ -111,7 +111,7 @@ export async function fireOfferOrdered(deps: TriggerDeps, ownerGhii: string, off
  * permission.
  */
 export async function fireWorkspaceRows(deps: TriggerDeps, evt: RowsAppendedEvent): Promise<void> {
-  // The agents' work in this place is stopped (services/agent/stop-rules.ts, point 6): rows written
+  // The agents' work in this place is stopped (services/agent-record/stop-rules.ts, point 6): rows written
   // there start no workflow until the place's lead starts the work again. The rows stay; no run is queued.
   if (placeStopOf(evt.organismId)) {
     logger.info('workspace.rows trigger held: the work of agents in this place is stopped', { organismId: evt.organismId, wsId: evt.wsId });

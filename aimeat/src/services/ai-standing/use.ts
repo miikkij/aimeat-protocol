@@ -14,7 +14,7 @@
  *   tool wrapper (mcp/tool-usage-wrap.ts) the words of a tool an agent ran, and the publish gate
  *   (services/publish-requests/ask.ts) an agent that made something public on publish:public. A word
  *   asked inside the work is noted by the one function that asks it: readsAsOwner
- *   (services/owner/scope-read.ts), consentHolderOf, connectionHoldersOf, the mailbox reads,
+ *   (services/owner-scope/scope-read.ts), consentHolderOf, connectionHoldersOf, the mailbox reads,
  *   seesOwnersGroups, setBoardMembersAs, the share gate and assertAiUseAllowed. All are
  *   synchronous and buffered, as services/scope/use.ts is: a call never waits on this, and a failed
  *   write never fails a call. The first act after a flush is written within FIRST_ACT_DELAY_MS, the

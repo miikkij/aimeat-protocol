@@ -6,7 +6,7 @@
  *   to auto-create/update capability records.
  * @version-history
  *   v1.10.3 - 2026-12-26 - An app that opens for some people only makes capabilities of the tools it
- *     sells and of no other: anybody reads the registry (services/app/tools-manifest-reach.ts).
+ *     sells and of no other: anybody reads the registry (services/app-rights/tools-manifest-reach.ts).
  *   v1.10.2 - 2026-12-26 - The tools of an app only its owner opens make no capability, and
  *     removeAppToolCapabilities (services/app/internal/tool-capabilities.ts) takes the rows they had away when the owner closes the app.
  *   v1.10.1 - 2026-12-26 - The cleanup step leaves a row written after the scan began, and reads an
@@ -63,10 +63,10 @@ import type { Storage, CapabilityRecord, CortexLibComponent, CortexPromptCompone
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
-import { cortexLibPath } from '../component/address.js';
+import { cortexLibPath } from '../component-address/address.js';
 import { publicManifestTools } from '../../commerce/app-tool-catalog.js';
 import { isToolForSale, type AppTool } from '../../models/app-tool-schemas.js';
-import { appPairKey, appsKeptFrom } from '../app/tools-manifest-reach.js';
+import { appPairKey, appsKeptFrom } from '../app-rights/tools-manifest-reach.js';
 import { OffersDocSchema, normalizeOfferPacing, TOLL_MORSELS_MAX, type Offer, type OffersDoc } from '../../models/offer-schemas.js';
 
 /**

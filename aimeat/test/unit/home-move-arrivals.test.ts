@@ -18,15 +18,15 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const hub = vi.hoisted(() => ({ fn: null as null | ((...a: unknown[]) => Promise<unknown>) }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 
 import { moveWorld, type MoveWorld } from '../helpers/home-move-nodes.js';
 import { confirmMoveOut, moveRound } from '../../src/services/identity/move-home.js';
 import { moveStatus, receiveMoveConfirmed, startMoveIn } from '../../src/services/identity/move-new.js';
-import { getMoveIn, getMoveOut, putMoveIn } from '../../src/services/identity/move-store.js';
+import { getMoveIn, getMoveOut, putMoveIn } from '../../src/services/identity-record/move-store.js';
 
 let w: MoveWorld;
 beforeAll(async () => {

@@ -37,7 +37,7 @@ const { EXTENSION_FETCH_MAX_BYTES_CEILING, OUTBOUND_READ_MAX_BYTES, inflateCappe
 const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { executeExtensionAction } = await import('../../src/services/extension/runtime.js');
 const { buildExtensionRecordFromManifest } = await import('../../src/services/extension/manifest.js');
-const { capabilitiesOfRecord } = await import('../../src/services/extension/capability-declaration.js');
+const { capabilitiesOfRecord } = await import('../../src/services/extension-record/capability-declaration.js');
 
 const config = {
     nodeId: 'node-1', encryptionKey: null, totpSecretEncryptionKey: null,

@@ -14,8 +14,8 @@
  *   v1.0.0 — 2026-12-25 — Initial: moved from mcp/core-datapackage.ts, so the REST route answers the same.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { DescriptorResource, TableSchema } from './contract.js';
-import { contentView } from './content.js';
+import type { DescriptorResource, TableSchema } from '../datapackage-record/contract.js';
+import { contentView } from '../datapackage-record/content.js';
 import { parseRef, type OpenedPackage } from './store.js';
 import { localAccountName } from '../../utils/gaii.js';
 
@@ -85,7 +85,7 @@ export function resourceAddressAnswer(config: AimeatConfig, ref: string, opened:
                 + 'The CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula.',
         },
         // GET /v1/pub serves a package's files on the package's audience: only a public
-        // package's address works with no credential (services/datapackage/audience.ts).
+        // package's address works with no credential (services/datapackage-record/audience.ts).
         open_to_anyone: opened.openToAnyone,
         note: opened.openToAnyone
             ? 'Permanent, no authentication, answers byte ranges. Pass this address on rather than the rows.'

@@ -26,13 +26,13 @@
  */
 import { stringify as stringifyYaml } from 'yaml';
 import type { ExtensionRecord } from '../../storage/interface.js';
-import { SECRET_KEYS_FIELD } from './secrets.js';
+import { SECRET_KEYS_FIELD } from '../extension-record/secrets.js';
 import { WORKSPACE_DECLARATION_KEY } from './workspace-declaration.js';
-import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY } from './capability-declaration.js';
-import { NETWORK_HOST_FIELDS_KEY, type NetworkHostField } from './network-hosts.js';
-import { USES_SECRETS_KEY } from './secret-uses.js';
+import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY } from '../extension-record/capability-declaration.js';
+import { NETWORK_HOST_FIELDS_KEY, type NetworkHostField } from '../extension-record/network-hosts.js';
+import { USES_SECRETS_KEY } from '../extension-record/secret-uses.js';
 import { personDataOf } from './person-data-declaration.js';
-import { AI_PROVIDER_DECLARATION_KEY, type ExtensionAiProviderDeclaration } from './ai-provider-declaration.js';
+import { AI_PROVIDER_DECLARATION_KEY, type ExtensionAiProviderDeclaration } from '../extension-record/ai-provider-declaration.js';
 import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
 
 /** The manifest's price field names, keyed by the record's (manifest.ts PRICE_FIELDS, reversed). */

@@ -15,7 +15,7 @@ mistake, so start by naming which one you are writing.
 | **Extension** | the node, QuickJS WASM sandbox | manifest + `scripts/` | `/v1/ext/<name>/<action>`, or exactly `/v1/ext/<owner>%2F<name>/<action>` |
 | **Library pack** | the browser (vendored third-party) | `public/lib/` + registry entry | `/lib/<name>@<major>.js` |
 
-**The owner is part of the address too** (since 2026-10-25, `src/services/component/address.ts`):
+**The owner is part of the address too** (since 2026-10-25, `src/services/component-address/address.ts`):
 every bare address keeps working, and answers keep `name` and add `owner` and `full_name`. A name
 another account holds or removed is no obstacle: the install lands as `<owner>/<name>`, and the full
 address always reaches it. A bare name in an app means the platform's record, or the app owner's own
@@ -63,7 +63,7 @@ is refused; it serves from the bare name.
 - Cortex is the layer that reads extension data and calls extension actions. It never bypasses the
   extension, and an app never bypasses cortex.
 - **A third-party library an operator adds to a running node is a cortex pack, not a file under
-  `public/lib/`** (since 2026-12-19, `src/services/cortex/library.ts`). Its manifest says
+  `public/lib/`** (since 2026-12-19, `src/services/cortex-record/library.ts`). Its manifest says
   `spec.shelf: node`, with `spec.license`, `spec.copyright` and `spec.source`; a lib component with
   `asset: true` is a file beside the entry script (`.js`, `.mjs`, `.css`, `.json`, `.wasm`), served
   with the content type of its extension, and a `.wasm` is base64 in the `libs` map and the file as

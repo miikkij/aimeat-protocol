@@ -16,7 +16,7 @@
  *   2026-12-20 — aimeat_cortex_delete takes `force` and passes it to deleteCortex, which refuses
  *     CORTEX_IN_USE while published apps load the cortex.
  *   2026-12-19 — The upload address of an operator's agent takes a library for the node's shelf
- *     (services/cortex/library.ts).
+ *     (services/cortex-record/library.ts).
  *   2026-12-16 — aimeat_cortex_activate, _deactivate and _delete pass the operator answer of this agent
  *     (an operator account's agent holding operator:admin), as their REST routes do; the three passed
  *     false and refused that agent another person's cortex (security review portion 16, C3).

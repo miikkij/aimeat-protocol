@@ -58,11 +58,11 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { escapeHtml } from '../../utils/html-escape.js';
-import { resolveAppOwnerScope } from '../app/owner-scope.js';
-import { signInGateOf, accountAppReader } from '../app/read-gate.js';
+import { resolveAppOwnerScope } from '../app-rights/owner-scope.js';
+import { signInGateOf, accountAppReader } from '../app-access/read-gate.js';
 import type { AudienceAuth } from '../audience.js';
 import { DesignBookError } from './internal/errors.js';
-import { DesignBookReasons } from './reasons.js';
+import { DesignBookReasons } from '../design-book-record/reasons.js';
 
 export interface GrownGenreBody {
   app: { owner: string; filename: string };

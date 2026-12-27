@@ -11,12 +11,12 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { expect } from 'vitest';
-import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory-bin/bin.js';
 import { setMemoryRemovalHooks } from '../../src/services/memory/removal-hooks.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { contentAfterMemoryRemove, contentAfterMemoryRestore, flushContentIntake } from '../../src/services/content/intake.js';
 import { hashText } from '../../src/services/content/internal/risk-core.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
 import { listRiskItemsFor, type RiskItem, type RiskItemStatus } from '../../src/services/content/internal/risk-hold.js';
 import { heldFromReaderMany, recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { contentRiskAfterWrite, flushContentRisk } from '../../src/services/content/risk-intake.js';

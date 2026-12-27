@@ -19,7 +19,7 @@ import type { AgentRecord } from '../../src/storage/interface.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { dispatchEcosystemStep } from '../../src/services/workflow/internal/engine-steps.js';
 import { runReader } from '../../src/services/workflow/internal/run-reader.js';
-import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../src/services/connect-tunnel.js';
+import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { WorkflowRun, WorkflowSaver, WorkflowStep } from '../../src/models/workflow-schemas.js';
 

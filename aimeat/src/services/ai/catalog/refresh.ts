@@ -37,8 +37,8 @@ import { recommendedModelsOf } from '../policy-store.js';
 import { fetchSource, sourceUrls, type SourceName } from './internal/sources.js';
 import { fromModelsDev, fromOpenRouter, fromLiteLLM, mergeSources, carryFailed, applyOverrides, applyLifecycle } from './internal/normalize.js';
 import { keepPaidPrices } from './internal/price-guard.js';
-import { catalogMeta, catalogModels, writeCatalog } from './store.js';
-import type { CatalogMeta, CatalogModel, CatalogSource, ModelPrice } from './types.js';
+import { catalogMeta, catalogModels, writeCatalog } from '../../ai-catalog/store.js';
+import type { CatalogMeta, CatalogModel, CatalogSource, ModelPrice } from '../../ai-catalog/types.js';
 
 const SOURCE_LABEL: Record<SourceName, CatalogSource> = { modelsDev: 'models.dev', openRouter: 'openrouter', liteLlm: 'litellm' };
 

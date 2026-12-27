@@ -48,8 +48,8 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { DIRECT_WRITE_SCOPE } from '../place/fenced-space.js';
 import { companyFactsWriteRefusal, isCompanyFactsKey } from '../company/company-facts-key.js';
-import { functionListNote, listedRights } from './step-authority.js';
-import { saverAuthority } from './trigger-authority.js';
+import { functionListNote, listedRights } from '../workflow-authority/step-authority.js';
+import { saverAuthority } from '../workflow-authority/trigger-authority.js';
 
 /** The writer, in the shape services/memory/write.ts MemoryWriteCaller takes. */
 export interface StepWriter {

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The support server was away and is back, and this node has not asked it yet: it is still
  *   `offline` (or `degraded`) in the peer list. It still answers support here (services/message/alias.ts
- *   resolveSupportRoute) and its signed message is taken (services/federation/peer-gate.ts gatePeer). Its
+ *   resolveSupportRoute) and its signed message is taken (services/federation-record/peer-gate.ts gatePeer). Its
  *   operator's reply lands in the ticket the person opened, as services/message/internal/thread-binding.ts says:
  *   "A reply from that node lands in the ticket a person here opened with support@<that node>".
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/prover-fr-support-reply-thread.test.ts
@@ -23,8 +23,8 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
-import { gatePeer } from '../../src/services/federation/peer-gate.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
+import { gatePeer } from '../../src/services/federation-record/peer-gate.js';
 import { resolveGroupTarget } from '../../src/services/message/alias.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
 import { receiveFederatedMessage } from '../../src/services/message/federated-intake.js';

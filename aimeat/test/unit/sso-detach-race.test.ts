@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createSsoConnection, updateSsoConnectionAdmin } from '../../src/services/sso/connections.js';
-import { setGroupsDirectorySettings } from '../../src/services/organism/groups.js';
+import { setGroupsDirectorySettings } from '../../src/services/organism-groups/groups.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';

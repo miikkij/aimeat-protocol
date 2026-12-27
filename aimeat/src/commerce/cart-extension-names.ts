@@ -5,7 +5,7 @@
  * @description The extension a checkout line names, as its stored name. A line of kind `ext-call` or
  *   `subscription` names an extension in `app`, and a page that opens the checkout writes the name the way
  *   its calls do. So a plain name is read for the app the request comes from, else for the buyer
- *   (services/component/app-name-context.ts), and the checkout keeps the stored name: the price, the
+ *   (services/component-address/app-name-context.ts), and the checkout keeps the stored name: the price, the
  *   gate that asks which app a plan serves, and the completion then all read one record.
  *   A name that reaches nothing stays as sent, and the resolver answers for it.
  * @structure extensionAsMeant · cartAsMeant
@@ -15,8 +15,8 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { findExtension } from '../services/component/address.js';
-import { nameReaderOfRequest } from '../services/component/app-name-context.js';
+import { findExtension } from '../services/component-address/address.js';
+import { nameReaderOfRequest } from '../services/component-address/app-name-context.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 type NamingRequest = Parameters<typeof nameReaderOfRequest>[1];

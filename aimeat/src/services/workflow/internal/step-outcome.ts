@@ -27,7 +27,7 @@
 import { redactKeyShaped } from '../../../utils/redact-credentials.js';
 import type { AgentTaskScope } from '../../../storage/interface.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowStep, StepState } from '../../../models/workflow-schemas.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { innermostLoop } from './loop-validation.js';
 import { loopRoundVar } from '../../../models/workflow-loop.js';
 import type { WorkflowRunBranch } from '../../../models/workflow-fanout.js';

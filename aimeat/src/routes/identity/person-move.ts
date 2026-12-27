@@ -45,9 +45,9 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { validateBody } from '../../models/schemas.js';
 import { cancelMoveOut, confirmMoveOut, filesOfMove, moveDone, receiveMoveRequest, recordsPage, type MoveDeps } from '../../services/identity/move-home.js';
 import { confirmArrived, moveStatus, receiveMoveConfirmed, startMoveIn } from '../../services/identity/move-new.js';
-import { receivePersonMoved } from '../../services/identity/moved-notice.js';
-import { createMoveKey, PersonStoreError } from '../../services/identity/person-store.js';
-import type { MoveKind } from '../../services/identity/move-wire.js';
+import { receivePersonMoved } from '../../services/federation-accounts/moved-notice.js';
+import { createMoveKey, PersonStoreError } from '../../services/identity-record/person-store.js';
+import type { MoveKind } from '../../services/identity-record/move-wire.js';
 import { moveWithKey } from '../../services/identity/move-key.js';
 import { KeyMoveAgentsSchema, PersonLogSchema } from '../../models/person-move.js';
 

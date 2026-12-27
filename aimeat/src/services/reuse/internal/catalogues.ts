@@ -11,7 +11,7 @@
  *
  *   BOTH ARE ASKED FOR ANY OF THE WORDS. A query is a sentence in the person's language and in English,
  *   so a catalogue that wants every word finds nothing. What comes back is ranked here with the rest
- *   (services/discovery/purpose-match.ts), because data.europa.eu answers hundreds of thousands of loose
+ *   (services/text-match/purpose-match.ts), because data.europa.eu answers hundreds of thousands of loose
  *   matches for two common words.
  *
  *   A CATALOGUE'S ANSWER IS SOMEBODY ELSE'S TEXT. Each field is read by type, cut to length, and an

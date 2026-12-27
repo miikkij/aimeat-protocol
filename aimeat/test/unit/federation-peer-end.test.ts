@@ -40,8 +40,8 @@ import { signWorkStep, type WorkStep } from '../../src/services/federation/work/
 import { linkRefusal, sendWorkStep, workTransportText } from '../../src/services/federation/work/send.js';
 import { saveMembership, type Membership } from '../../src/services/federation/network/store.js';
 import { MEMBERSHIP_KIND, RULES_KIND, defaultRoles, signDocument, type MembershipCredential, type NetworkRules } from '../../src/services/federation/network/documents.js';
-import { buildEnvelope } from '../../src/services/federation/network/internal/relay-envelope.js';
-import { receiveRelayed } from '../../src/services/federation/network/relay-receive.js';
+import { buildEnvelope } from '../../src/services/federation/network/relay-envelope.js';
+import { receiveRelayed } from '../../src/services/federation-intake/relay-receive.js';
 
 const HERE = 'aimeat-peerend-here';
 const PEER = 'aimeat-peerend-peer';

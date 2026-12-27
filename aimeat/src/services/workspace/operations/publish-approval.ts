@@ -29,7 +29,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Storage, PendingApprovalRecord } from '../../../storage/interface.js';
 import { emitChange } from '../../event-bus.js';
-import { readPublishSpace, type UndeclaredSpaceRefusal } from '../write-items.js';
+import { readPublishSpace, type UndeclaredSpaceRefusal } from '../../place/undeclared-space.js';
 import { readDraftBinding, draftBindingOf, sameDraftBinding } from '../../place/draft-binding.js';
 
 /** How many times a repeated call reads the waiting approval again before it files one of its own. */

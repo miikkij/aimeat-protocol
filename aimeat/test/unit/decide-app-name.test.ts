@@ -34,7 +34,7 @@ vi.mock('../../src/services/connections/read.js', async (original) => ({
 vi.mock('../../src/services/connections/access.js', async (original) => ({ ...(await original<object>()), requireOwnConnection: async () => true }));
 /** The batch's workspace: no row there yet, and each one is taken. */
 vi.mock('../../src/services/workspace-rows/row-service.js', async (original) => {
-    const { WorkspaceRowError } = await import('../../src/services/workspace-rows/row-space.js');
+    const { WorkspaceRowError } = await import('../../src/services/place/row-space.js');
     return { ...(await original<object>()), readRow: async () => { throw new WorkspaceRowError('NOT_FOUND', 404, 'no such row'); }, appendRows: async () => ({ namespace: 'mail.items' }) };
 });
 vi.mock('../../src/services/content/risk-intake.js', async (original) => ({ ...(await original<object>()), contentRiskAfterWrite: () => {} }));
@@ -44,9 +44,9 @@ import { decideRouter } from '../../src/routes/ai-decide.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { aiCallerFromCredential } from '../../src/services/ai/caller-context.js';
 import { startRun } from '../../src/services/refinery/runs.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 import { OUTSIDE_APP_MAP_KEY } from '../../src/services/data-map/outside-app-map.js';
-import { readProgramMap, stateProgramMap, type DataMapCaller } from '../../src/services/data-map/data-map-access.js';
+import { readProgramMap, stateProgramMap, type DataMapCaller } from '../../src/services/compliance/data-map-access.js';
 import { listOwnerEcosystemApps, revokeOwnerEcosystemApp } from '../../src/services/ecosystem/owner-apps.js';
 
 type Auth = Record<string, unknown>;

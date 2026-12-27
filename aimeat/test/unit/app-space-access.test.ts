@@ -20,9 +20,9 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, AppRecord, MemoryRecord } from '../../src/storage/interface.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { decideAppSpace, type AppSpaceAsk } from '../../src/services/app-space/access.js';
-import { putDevGrant, APP_DEV_LEVELS } from '../../src/services/app/dev-grant.js';
-import { putMember as putRosterMember } from '../../src/services/app/members.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { putDevGrant, APP_DEV_LEVELS } from '../../src/services/app-rights/dev-grant.js';
+import { putMember as putRosterMember } from '../../src/services/app-members/members.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 
 const SQLITE_PATH = `./test/.app-space-access-${process.pid}.db`;
 const NODE = 'ai-node';

@@ -28,8 +28,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { generateDraftToken } from './draft-token.js';
-import { appOriginUrl } from './urls.js';
-import { DRAFT_LABEL_SUFFIX } from './origin-target.js';
+import { appOriginUrl } from '../app-address/urls.js';
+import { DRAFT_LABEL_SUFFIX } from '../app-address/origin-target.js';
 
 /** How long a preview token stays valid, in seconds. */
 const PREVIEW_TTL_SECONDS = 600;

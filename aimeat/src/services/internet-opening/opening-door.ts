@@ -6,7 +6,7 @@
  *   caller object, and send an agent's or an app's opening through the owner first. Opening an app to
  *   the internet is making something public, so the node's publish gate (services/publishing/publish-gate.ts)
  *   decides whether an agent or an app may do it on its own; when it may not, the opening becomes a
- *   request the owner approves (kind 'internet-opening', publish-requests/internal/apply-internet-opening.ts),
+ *   request the owner approves (kind 'internet-opening', publish-decisions/internal/apply-internet-opening.ts),
  *   and after the owner's approval it goes the way the owner's own opening would.
  * @structure actorOf · openingDoor
  * @usage const r = await openingDoor(ctx, caller, { filename, reason, days });

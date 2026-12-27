@@ -10,7 +10,7 @@
  *   accessible (mirrors GET /v1/agents); the sensitive billing export stays owner-only.
  *   Backs the AGENCY FLEET COST/USAGE tab.
  *
- *   This router is read-only. Usage is written by the ingest path (services/usage/metering.ts
+ *   This router is read-only. Usage is written by the ingest path (services/usage-metering/metering.ts
  *   via the telemetry llm_call event); the backend never renders UI (protocol-only rule).
  * @structure
  *   - GET /v1/ledger/usage       — daily aggregates grouped by day|agent|model|provider|organism|workspace|scope
@@ -26,7 +26,7 @@
  *   v1.7.0 -- 2026-12-23 -- Runs and capabilities are summed by the database over every call
  *     (services/ledger/usage-groups.ts); a plain date as `to` is the whole day; `complete` says whether
  *     every run or capability is in the answer (security review portion 43, F-43e65d13fa).
- *   v1.6.2 -- 2026-12-22 -- group_by=scope groups by the key as stated (usage/key-scope.ts), so a call an
+ *   v1.6.2 -- 2026-12-22 -- group_by=scope groups by the key as stated (usage-read/key-scope.ts), so a call an
  *     agent reported stays where it was (security review portion 31).
  *   v1.6.1 -- 2026-12-06 -- The CSV download is named through attachmentDisposition.
  *   v1.6.0 -- 2026-10-05 -- The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
@@ -52,8 +52,8 @@ import { runInReadScope } from '../storage/read-scope/read-scope.js';
 import { getOwnerBudgetStatus } from '../services/ledger/budget.js';
 import { getOwnerMonthlyBilling, billingToCsv } from '../services/ledger/billing.js';
 import { usageCapabilities, usageRuns } from '../services/ledger/usage-groups.js';
-import { getAdminLedger } from '../services/ledger/admin.js';
-import { statedKeyScope } from '../services/usage/key-scope.js';
+import { getAdminLedger } from '../services/usage/ledger-admin.js';
+import { statedKeyScope } from '../services/usage-read/key-scope.js';
 
 type GroupDim = 'day' | 'agent' | 'model' | 'provider' | 'organism' | 'workspace' | 'scope';
 

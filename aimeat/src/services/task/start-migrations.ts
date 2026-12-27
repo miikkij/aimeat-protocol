@@ -21,7 +21,7 @@
  *      reach an app already had and gives none it did not. Agents are NOT given it: the word holds
  *      every task of an agent that has it, so handing it to every agent with `memory:delete` (the
  *      default) would stop every task-runner. An agent that needs it is refused once, and its card
- *      offers the word with one press (services/agent/refusals.ts).
+ *      offers the word with one press (services/agent-record/refusals.ts).
  * @structure migrateBasicAgentsTaskStartOnce() · grantPurgeToAppGrantsOnce() · basicAgentsStartNotice()
  * @usage
  *   migrateBasicAgentsTaskStartOnce(storage, config).catch(err => logger.error(…));

@@ -1,5 +1,5 @@
 /**
- * @file connect-tunnel.ts
+ * @file connect-tunnel/manager.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Read-only operator route exposing ConnectTunnelManager metrics

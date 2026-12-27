@@ -65,7 +65,7 @@ import { isSecretRecordKey } from '../secret/records.js';
 import { companyFactsReachRefusal } from '../company/company-facts-key.js';
 import { COMPANY_PAGE_WRITE_SCOPE } from '../company/company-page-key.js';
 import { newPartyKey, hashPartyKey } from '../parties/keys.js';
-import { getCsmCompiled, csmMayRead, type CsmUse } from '../csm-service.js';
+import { getCsmCompiled, csmMayRead, type CsmUse } from '../csm/csm-service.js';
 import {
     RECEIVERS_READ_SCOPE, RECEIVERS_MANAGE_SCOPE, RECEIVER_KEY_PREFIX, RECEIVER_MAXIMA, RECEIVER_DEFAULTS,
     normalizeReceiverInput, receiverView, effectiveState, validateReceiverName,
@@ -77,8 +77,7 @@ import {
 import { flushReceiverLogs, flushAllReceiverLogs, readReceiverLog, deleteReceiverLog, type ReceiverLog } from './deliveries.js';
 import { receiversModeOf } from './internal/policy.js';
 import { applyPending, isApproved, pendingView, splitChange } from './internal/pending-change.js';
-import { readWorkspaceManifest } from '../workspace/meta.js';
-import { isRowBackedSpace, type WorkspaceManifest } from '../place/meta-read.js';
+import { isRowBackedSpace, type WorkspaceManifest, readWorkspaceManifest } from '../place/meta-read.js';
 import { fencesOf } from '../place/fenced-space.js';
 
 export interface ReceiverDeps { storage: Storage; config: AimeatConfig }
@@ -586,7 +585,7 @@ export async function operatorDecide(
 /**
  * The receivers that check messages against a CSM, as "receiver owner/name" with the owning account.
  * The CSM delete refuses while the registering account has any; another account's receiver keeps its
- * own copy of the schema and its owner is told instead (csm-service.ts deleteCsmAs, ruling 2 of 2026-11-08).
+ * own copy of the schema and its owner is told instead (csm/csm-service.ts deleteCsmAs, ruling 2 of 2026-11-08).
  */
 export async function receiversUsingCsm(storage: Storage, csmName: string): Promise<CsmUse[]> {
     const all = await listAllReceivers(storage);

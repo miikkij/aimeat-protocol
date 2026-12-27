@@ -25,7 +25,7 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
 import { getWorkflow, readAgentOffers } from '../services/workflow/store.js';
-import { loc } from '../services/workflow/engine-util.js';
+import { loc } from '../services/workflow-authority/engine-util.js';
 
 /** The offers that can be a step, one line each, for the chat that cannot read them itself. */
 async function agentsAndOffers(storage: Storage, config: AimeatConfig, ownerName: string): Promise<string> {

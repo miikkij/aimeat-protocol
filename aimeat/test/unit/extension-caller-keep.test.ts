@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The once-only step that keeps the callers of an extension working when its scripts begin to
  *   ask the calling credential for storage:read (ctx.files.read, ctx.datapackage.open / rows) and for
- *   storage:write and memory:write (ctx.datapackage.publish / fail); services/extension/caller-scope-keep.ts.
+ *   storage:write and memory:write (ctx.datapackage.publish / fail); services/scope-keep/caller-scope-keep.ts.
  *
  *   APPS: one that names such an extension in a REST path, in AIMEAT.data.action, in a constant or in a
  *   cortex library it loads gets the words that extension asks for; one recorded as having called it gets
@@ -24,8 +24,8 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { UsageCallRecord } from '../../src/storage/types/usage.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { keepExtensionCallersOnce, EXTENSION_CALLER_KEEP_KEY, type CallerKeepResult } from '../../src/services/extension/caller-scope-keep.js';
-import { readAppScopeAllowance, writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app/scope-allowance-store.js';
+import { keepExtensionCallersOnce, EXTENSION_CALLER_KEEP_KEY, type CallerKeepResult } from '../../src/services/scope-keep/caller-scope-keep.js';
+import { readAppScopeAllowance, writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app-record/scope-allowance-store.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';

@@ -63,7 +63,7 @@
  */
 import { ATELIER_DATA_MAP_PROPOSAL_LINE } from './data-map-step.js';
 import { ATELIER_DESIGNS_PROPOSAL_LINE, ATELIER_INTRODUCTION_PROPOSAL_LINE } from '../../app-build/build-introduction-step.js';
-import { ATELIER_CULTIVAR_HARVEST_OFFER, ATELIER_CULTIVAR_PROPOSAL_LINE } from '../atelier-cultivar.js';
+import { ATELIER_CULTIVAR_HARVEST_OFFER, ATELIER_CULTIVAR_PROPOSAL_LINE } from '../../design-book/atelier-cultivar.js';
 import { ATELIER_REUSE_KEEP_OFFER, ATELIER_REUSE_PROPOSAL_LINE } from './atelier-reuse.js';
 
 /**

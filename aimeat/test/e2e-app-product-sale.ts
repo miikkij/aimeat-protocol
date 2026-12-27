@@ -2,7 +2,7 @@
  * @file test/e2e-app-product-sale.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An app sells one product once, to a buyer with no account (services/app/products.ts,
+ * @description An app sells one product once, to a buyer with no account (services/app-record/products.ts,
  *   commerce/product-sale.ts, routes/apps/products.ts). The suite runs a node in this process on the
  *   run's backend, so it can run the sweep with a clock; money moves on the test money rail, and a
  *   refund arrives as a webhook delivery signed with the seller's own secret.

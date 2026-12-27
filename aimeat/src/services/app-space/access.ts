@@ -7,27 +7,27 @@
  *   never a principal; every right in it comes from a person.
  *
  *   WRITERS. The owner and the owner's agents write both sides. A co-developer writes by build level
- *   (services/app/dev-grant.ts): a drafter the draft side only, a publisher or full both sides. The
+ *   (services/app-rights/dev-grant.ts): a drafter the draft side only, a publisher or full both sides. The
  *   app's own token writes only when the person signed in to it is a writer for that side. A token of
  *   another app, an ecosystem app, a visitor from another node and the anonymous caller never write.
  *   An agent writes with `app:write`; the person in person needs no word.
  *
  *   READERS. The draft side: its writers only. The live side: the audience the app's data map gives
- *   the part (data-map/app-space-parts.ts): public, signed-in (an account of this node), members (the
+ *   the part (data-map-record/app-space-parts.ts): public, signed-in (an account of this node), members (the
  *   app's roster) or builders, the default. A token of another app reads public parts only. An agent
  *   reads a part that is not public with `memory:read`.
  *
  *   THE OPERATOR reads any part for moderation; the answer carries `operatorRead` and the route
  *   writes the entry in the app's audit log before it answers. The operator does not write.
  *
- *   AN APP THE OPERATOR HID (services/app/access.ts appClosedNow) keeps its space for its owner and
+ *   AN APP THE OPERATOR HID (services/app-access/access.ts appClosedNow) keeps its space for its owner and
  *   the operator, as it keeps its page; everybody else gets the answer of an app that does not exist,
  *   public parts included. The operator's read is a moderation read, whatever the part's audience.
  *   An app only its owner opens (access 'owner') keeps its space the same way, with one difference: a
  *   caller without a session gets 401 SIGN_IN_REQUIRED, because the owner's own page sends its first
  *   read without one (sdk-libs/_core/public-fetch.js).
  *
- *   AN APP KEPT FROM STRANGERS (services/app/stranger-gate.ts keptFromStranger: behind a code and in no
+ *   AN APP KEPT FROM STRANGERS (services/app-rights/stranger-gate.ts keptFromStranger: behind a code and in no
  *   list). Its declared parts answer as declared. Every refusal for a caller with no relation to it is
  *   that of an app that does not exist, except that a caller without a session gets 401 AUTH_REQUIRED:
  *   the app's own page reads its space without one for a visitor who gave the code.
@@ -52,14 +52,14 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { CallerContext } from '../caller-context.js';
-import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
-import { equalAppId } from '../app/record-keys.js';
-import { getMember } from '../app/members.js';
-import { appClosedNow, appClosureOf } from '../app/access.js';
-import { appKnownToCaller } from '../app/stranger-gate.js';
-import { appDataMapId } from '../app/app-ref.js';
+import { effectiveDevLevel, mayAct } from '../app-rights/dev-grant.js';
+import { equalAppId } from '../app-record/record-keys.js';
+import { getMember } from '../app-members/members.js';
+import { appClosedNow, appClosureOf } from '../app-access/access.js';
+import { appKnownToCaller } from '../app-rights/stranger-gate.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
+import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map-record/app-space-parts.js';
 import { isAppId } from '../../utils/app-id.js';
 import { isGEAI, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { touchSpace } from './internal/touch.js';
@@ -109,7 +109,7 @@ export interface SpaceCaller {
   ownApp: boolean;
   /** A token of another app, or an ecosystem app: a reader of public parts and nothing else. */
   outsider: boolean;
-  /** The app is closed (services/app/access.ts appClosureOf), and the caller is its owner or the operator. */
+  /** The app is closed (services/app-access/access.ts appClosureOf), and the caller is its owner or the operator. */
   closed: boolean;
   /** The caller is let into a closed app as the operator, not as its owner. */
   moderating: boolean;

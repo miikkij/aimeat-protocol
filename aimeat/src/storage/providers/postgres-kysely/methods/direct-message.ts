@@ -284,7 +284,7 @@ export const directMessageMethods = {
     const addressed = this.db.selectFrom('DirectMessage').where(eb => {
       const direct = eb.and([
         eb('recipientGhii', '=', recipientGhii), eb('direction', '=', 'inbound'),
-        // `since`: when the agent came to be (services/agent/dm-since.ts). The group part below is not cut by it.
+        // `since`: when the agent came to be (services/agent-record/dm-since.ts). The group part below is not cut by it.
         ...(opts?.since ? [sql<boolean>`(CASE WHEN "origin" = 'federation' THEN COALESCE("deliveredAt", "createdAt") ELSE "createdAt" END) >= ${new Date(opts.since)}`] : []),
       ]);
       if (!group?.conversationIds.length) return direct;

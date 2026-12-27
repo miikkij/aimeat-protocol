@@ -39,7 +39,7 @@ import { emitChange } from '../event-bus.js';
 import { updatePrivateRecord } from '../record/private-record.js';
 import { checkMemoryQuota } from '../quota.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { DecideError } from './errors.js';
+import { DecideError } from '../decide-record/errors.js';
 import type { JevQuestion } from './limits.js';
 
 export const RUN_PREFIX = 'decide.runs.';

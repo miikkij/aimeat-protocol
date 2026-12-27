@@ -5,7 +5,7 @@
  * @description The owner's decision on one program of one connector: recorded on the connector's row,
  *   and the connector told over its tunnel so it acts at once instead of at its next start.
  *
- *   Its own file so the approval request's applier (publish-requests/internal/apply-connector-program.ts) and
+ *   Its own file so the approval request's applier (publish-decisions/internal/apply-connector-program.ts) and
  *   the direct route (connector-programs.ts) record a decision the same way, without an import cycle
  *   through the request store.
  *

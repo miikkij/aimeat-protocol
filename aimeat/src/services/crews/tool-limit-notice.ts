@@ -44,7 +44,7 @@ import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
 import { RUN_STATS_KEY, recentRunsOf, toolLimitsOf } from './internal/consumption.js';
-import { asObject, unwrapEnvelope, type CrewDefEnvelope } from './def-envelope.js';
+import { asObject, unwrapEnvelope, type CrewDefEnvelope } from '../crews-record/def-envelope.js';
 import { crewKeysFor } from './def-store.js';
 
 /** What a runtime looks for in `node_features` before it leaves the notice to the node. */
@@ -177,7 +177,7 @@ export async function holdToolLimitNoticesForErasure(account: ErasedAccount): Pr
   return release;
 }
 
-/** The agent was removed: what was told about its definition goes with it. A failure is the caller's to note (services/agent/clearing.ts). */
+/** The agent was removed: what was told about its definition goes with it. A failure is the caller's to note (services/agent-record/clearing.ts). */
 export async function forgetToolLimitNotice(storage: Storage, ownerGhii: string, agentName: string): Promise<void> {
   await toldRecords(storage).delete(ownerGhii, agentName);
 }

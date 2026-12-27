@@ -16,10 +16,10 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import type { Signal, WorkflowDef, WorkflowRun } from '../../../models/workflow-schemas.js';
-import { collectSignalKeys } from './signal-keys.js';
+import { collectSignalKeys } from '../../workflow-authority/signal-keys.js';
 import { signalKeyRefusal } from '../signal-eval.js';
 import { recordRefusedStart } from './refused-start.js';
-import { loc } from '../engine-util.js';
+import { loc } from '../../workflow-authority/engine-util.js';
 
 /** The checks of the definition whose keys these variables cannot complete: the step or loop, and why. */
 export function startKeyErrors(def: Pick<WorkflowDef, 'loops'>, resolved: WorkflowRun['resolved'], vars: Record<string, string>): string[] {

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { WorkflowEngine, isAgentReachable } from '../../src/services/workflow/engine.js';
-import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../src/services/connect-tunnel.js';
+import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord, AgentRecord } from '../../src/storage/interface.js';
 import type { WorkflowRun, WorkflowDef, WorkflowRunStep, ResolvedStepSignals, Signal } from '../../src/models/workflow-schemas.js';

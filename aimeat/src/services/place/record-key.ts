@@ -109,7 +109,7 @@ export function declaredNamespaceOf(parsed: string, declared: readonly string[])
  * The parts under `meta.` of a workspace (or of an organism's own root) that the node writes for
  * itself: the manifest, readme, section index, share record, pinned apps, member-change rule, opened
  * marks, sources and config, intake form configs, comments, the shared fingerprints and their setting,
- * the content risk marks (`meta.contentrisk`, services/content/risk-keys.ts), and on the organism root the workspace registry, its structure snapshot and its colours. Any other
+ * the content risk marks (`meta.contentrisk`, services/content-risk/risk-keys.ts), and on the organism root the workspace registry, its structure snapshot and its colours. Any other
  * `meta.<x>` is free for a space: the project shape declares meta.goals, meta.plans and meta.decisions.
  */
 export const NODE_META_PARTS: ReadonlySet<string> = new Set([

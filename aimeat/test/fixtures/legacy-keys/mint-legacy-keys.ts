@@ -76,7 +76,7 @@ async function main(): Promise<void> {
   const upload = await import('../../../src/services/upload/token.js');
   const share = await import('../../../src/services/share/token.js');
   const draft = await import('../../../src/services/app/draft-token.js');
-  const confirm = await import('../../../src/services/operator/confirm.js');
+  const confirm = await import('../../../src/services/operator-record/confirm.js');
   const party = await import('../../../src/services/parties/token.js');
   const pageFrame = await import('../../../src/services/page/frame-token.js');
   const preview = await import('../../../src/services/design-book/preview-token.js');
@@ -155,7 +155,7 @@ async function main(): Promise<void> {
   const setupOnly = await totp.setupTotp(OWNER, totpOnly);
   const atRest = await import('../../../src/services/config/at-rest.js');
   const transport = await import('../../../src/services/mcp-client/transport-secrets.js');
-  const ext = await import('../../../src/services/extension/secrets.js');
+  const ext = await import('../../../src/services/extension-record/secrets.js');
   const protect = await import('../../../src/utils/app-protect.js');
   const nodeAtRest = await import('../../../src/storage/node-key-at-rest.js');
   const keyConfig = { encryptionKey: DATA_KEY_HEX, totpSecretEncryptionKey: TOTP_KEY_HEX };

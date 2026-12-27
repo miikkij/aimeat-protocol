@@ -11,11 +11,11 @@
  *   this when a forwarded tool names `node`, and without `node` when it names an `organism_id`: then
  *   this node picks the node as the node MCP does (nodeForCall), and answers `forwarded: false` when
  *   the call stays here, for the caller to run it here. The node MCP calls the same service in process
- *   (services/federation/member-act/forward.ts). The answer is the other node's result, or its refusal
+ *   (services/federation-acts/forward.ts). The answer is the other node's result, or its refusal
  *   with its status and code.
  *
  *   POST /v1/federation/act (on the node with the member account): the home node's signed call,
- *   credential kind 'member-act' (services/federation/member-act/act.ts). The answer carries the
+ *   credential kind 'member-act' (services/federation-acts/act.ts). The answer carries the
  *   tool's result or refusal, the member account's organisms here, and the receipt this node signs.
  *
  *   POST /v1/federation/act/receipt (on the node with the member account): the home node asks how a call it
@@ -57,11 +57,11 @@ import { acceptCredential, credentialOf } from '../../auth/credential-strategies
 import { logger } from '../../utils/logger.js';
 import { NODE_ID_SCHEMA } from '../../tool-catalog/member-node.js';
 import { actBodySchema, receiptQuerySchema } from '../../services/federation/member-act/wire.js';
-import { runMemberAct, takeForwardedCall } from '../../services/federation/member-act/act.js';
+import { runMemberAct, takeForwardedCall } from '../../services/federation-acts/act.js';
 import { receiptOf } from '../../services/federation/member-act/act-ledger.js';
-import { forwardToolCall, nodeForCall } from '../../services/federation/member-act/forward.js';
+import { forwardToolCall, nodeForCall } from '../../services/federation-acts/forward.js';
 import { isForwardedTool } from '../../tool-catalog/member-node.js';
-import { discoverOnMemberNodes } from '../../services/federation/member-act/discover.js';
+import { discoverOnMemberNodes } from '../../services/federation-acts/discover.js';
 import { recordMemberships, MAX_ORGANISMS_PER_NODE } from '../../services/federation/member-act/memberships.js';
 import { accountLinkAsks, refreshAccountLink } from '../../services/home-link/home-account.js';
 import { hasNodeAuthConsent } from '../../services/federation/auth-consent.js';

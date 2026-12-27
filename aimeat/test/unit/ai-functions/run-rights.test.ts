@@ -25,7 +25,7 @@ import { AiJobService } from '../../../src/services/ai-jobs/service.js';
 import type { AiJobStartedBy } from '../../../src/services/ai-jobs/types.js';
 import { runAiFunction } from '../../../src/services/ai-functions/run.js';
 import { readRuns } from '../../../src/services/ai-functions/internal/trace.js';
-import { runFunctionScheduleJob } from '../../../src/services/ai-functions/schedule-job.js';
+import { runFunctionScheduleJob } from '../../../src/services/schedule/function-job.js';
 import { createScheduleRecord } from '../../../src/services/schedule/write.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';
 

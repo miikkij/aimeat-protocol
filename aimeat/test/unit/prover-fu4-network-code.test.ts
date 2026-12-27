@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Proof run 4 on portion 47, unit FU: a network code shown by a server whose id a private peer
  *   holds makes the server a member with the rights of its role once the operator allows it
- *   (peer/replace-ask.ts, federation/network/admission.ts), and says nothing of a private peer that is leaving
+ *   (federation/replace-ask.ts, federation/network/admission.ts), and says nothing of a private peer that is leaving
  *   (routes/federation-peer/introduce.ts).
  * @usage node node_modules/vitest/vitest.mjs run test/unit/prover-fu4-network-code.test.ts
  * @version-history
@@ -19,9 +19,9 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { createNetwork, getHubNetwork, isLiveMember } from '../../src/services/federation/network/store.js';
-import { decidePeeringRequest } from '../../src/services/peer/decide-request.js';
-import { mintLinkInvite } from '../../src/services/link-invites.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { decidePeeringRequest } from '../../src/services/federation/decide-request.js';
+import { mintLinkInvite } from '../../src/services/federation/link-invites.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

@@ -21,11 +21,11 @@ import { functionNode, type FunctionNode } from './ai-functions/function-node.js
 import { until } from '../helpers/workflow-engine-unit.js';
 import { setStepMemoryWrite } from '../../src/services/workflow/step-write.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { readRun } from '../../src/services/workflow/run-store.js';
+import { readRun } from '../../src/services/workflow-authority/run-store.js';
 import { keepUnattendedActsForOnce } from '../../src/services/extension/acts-for-keep.js';
 import { openPackage, publishPackage } from '../../src/services/datapackage/store.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
-import type { WorkflowCaller } from '../../src/services/workflow/step-authority.js';
+import type { WorkflowCaller } from '../../src/services/workflow-authority/step-authority.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import type { ExtensionRecord, OrganismMembershipRecord, OrganismRecord } from '../../src/storage/interface.js';
 

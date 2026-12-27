@@ -47,8 +47,8 @@ import type { CompanyRecord } from '../../models/company-schemas.js';
 import type {
   CompanySignatories, CompanySignatory, SignatoryProposal, SignatoryRule,
 } from '../../models/company-verification-schemas.js';
-import { CompanyError, requireOwnCompany } from '../company/company-service.js';
-import { readOwnFile } from '../docsign/files.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
+import { readOwnFile } from '../docsign-record/files.js';
 import { completeForOwner } from '../ai/completion.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';

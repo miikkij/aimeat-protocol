@@ -13,7 +13,7 @@
  *     (decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w, security review portion 20).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { isStopped, stoppedView } from '../stop-rules.js';
+import { isStopped, stoppedView } from '../../agent-record/stop-rules.js';
 import { isValidGAII } from '../../../utils/gaii.js';
 
 /** When the caller's own agent record says it was stopped, or null when it is not stopped. */

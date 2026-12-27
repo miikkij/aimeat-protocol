@@ -20,7 +20,7 @@
  *
  *   WHAT AN APPROVAL CONFIRMS. That extension, installed by that account, at that version and with
  *   those action scripts (their digest): code written after the question was asked is not what the
- *   operator saw, and the request ends `outdated` (publish-requests/internal/apply-extension-email-policy.ts).
+ *   operator saw, and the request ends `outdated` (publish-decisions/internal/apply-extension-email-policy.ts).
  * @structure EMAIL_POLICY_KEY · UNRESTRICTED_EMAIL · grantsUnrestrictedEmail · actionCodeDigest ·
  *   manifestAsksUnrestrictedEmail · EmailPolicyAsk · askOperatorsForEmailPolicy
  * @usage

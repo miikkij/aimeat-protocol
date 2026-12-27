@@ -23,12 +23,12 @@
  *   2026-12-23 — aimeat_operator_ai_config passes app_allowlist (security review portion 31, decision D3).
  *   2026-12-15 — aimeat_operator_agent_configure calls services/agent/operator-configure.ts, its handler
  *     body moved out unchanged, which POST /v1/agents/:name/configure runs for the CLI and connector tool.
- *   2026-12-14 — aimeat_operator_ai_config calls services/ai/operator-ai-config.ts, moved out unchanged,
+ *   2026-12-14 — aimeat_operator_ai_config calls services/operator-ai/operator-ai-config.ts, moved out unchanged,
  *     which POST /v1/ai/config runs for the CLI and connector tool.
  *   2026-12-13 — aimeat_operator_ai_config passes the node's baseUrl to resolveMcpWriteTarget, whose
  *     memory:write-as-owner refusal now hands the one-press allow address.
  *   2026-11-26 — aimeat_operator_agent_configure: an agent an operator service made never adds scopes to
- *     another agent (services/operator-services/agent-check.ts); aimeat_operator_ai_config refuses it
+ *     another agent (services/operator-services-record/agent-check.ts); aimeat_operator_ai_config refuses it
  *     the owner's AI settings (services/operator-services/write-fence.ts).
  *   2026-10-29 — aimeat_operator_agent_configure adds scopes for a caller holding agent:permissions-add,
  *     on the rule PATCH /v1/agents/:name/scopes asks (services/agent-scope-add.ts), and tells the
@@ -82,7 +82,7 @@ import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { operatorAiConfig } from '../services/ai/operator-ai-config.js';
+import { operatorAiConfig } from '../services/operator-ai/operator-ai-config.js';
 import { operatorAgentConfigure } from '../services/agent/operator-configure.js';
 import type { CallerContext } from '../services/caller-context.js';
 
@@ -134,7 +134,7 @@ export function registerOperatorConfigTools(
         },
         async ({ daily_budget_usd, model, reasoning_model, execution_model, app_allowlist, confirm_token }) => {
             if (!callerOwner) return err('Could not resolve the calling agent\'s owner');
-            // services/ai/operator-ai-config.ts, which POST /v1/ai/config runs for the CLI and connector tool.
+            // services/operator-ai/operator-ai-config.ts, which POST /v1/ai/config runs for the CLI and connector tool.
             const r = await operatorAiConfig({ storage, config }, {
                 agentGaii, ownerName: callerOwner, scopes: sessionScopes, principalView: caller().principalView,
             }, { daily_budget_usd, model, reasoning_model, execution_model, app_allowlist, confirm_token, pipeline: 'mcp.operator_ai_config' });

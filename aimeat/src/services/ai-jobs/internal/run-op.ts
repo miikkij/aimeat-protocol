@@ -9,7 +9,7 @@
  *   paths. Nothing here writes the result: service.ts does that, for every op the same way.
  *
  *   WHO PAYS AND WHERE THINGS ARE. The job and its result stay in the CALLER's namespace; the money
- *   is the human's (services/agent/ai-keys.ts aiPayerOf), exactly as on POST /v1/ai/complete. So:
+ *   is the human's (services/ai/agent-keys.ts aiPayerOf), exactly as on POST /v1/ai/complete. So:
  *     - a picture lands in the PAYER's storage, where POST /v1/ai/image and the MCP tool put it;
  *     - the audio is read from the CALLER's storage, where POST /v1/ai/transcribe reads it, so one
  *       account cannot transcribe another's file.
@@ -34,7 +34,7 @@
  *   v1.11.0 -- 2026-12-12 -- A job with `function` runs the AI function as the job's principal
  *     (services/ai-functions/job.ts) and answers its output object (AI functions phase 1).
  *   v1.10.2 -- 2026-11-08 -- The transcription's audio read asks the labels a data package version keeps of a
- *     package file (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *     package file (services/ai-inputs/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   v1.10.1 -- 2026-11-04 -- The payer is the job principal's caller facts (`principalCaller(owner).payer`,
  *     services/caller-facts.ts), the answer aiPayerOf gave (codebase analysis 2026-11-03, item B1).
  *   v1.10.0 -- 2026-11-02 -- An ecosystem app's job is paid by its owner (aiPayerOf); its picture stays
@@ -70,17 +70,17 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { completeForOwner } from '../../ai/completion.js';
-import { readAiFile } from '../../ai/inputs.js';
-import { assertStoredAudioSize } from '../../ai/call-files.js';
+import { readAiFile } from '../../ai-inputs/inputs.js';
+import { assertStoredAudioSize } from '../../ai-inputs/call-files.js';
 import { aiFileRefusal, AiInputHiddenError, fileWordError, type AiReadViewer } from '../../ai/read-viewer.js';
 import { jobReader, jobCaller, jobWriter, jobReadViewer } from '../starter.js';
-import { memoryWriterAsk } from '../../memory/publish-gate.js';
+import { memoryWriterAsk } from '../../memory-gate/publish-gate.js';
 import { warningsNote } from '../../classification/reader.js';
 import { withAiContentRank, noteAiContentRank } from '../../classification/ai-use-rank.js';
 import { generateForOwner, type GenerateForOwnerResult } from '../../ai/image.js';
 import { transcribeForOwner } from '../../ai/transcription.js';
 import { principalCaller } from '../../caller-facts.js';
-import { aiOpOf } from '../op.js';
+import { aiOpOf } from '../../ai-record/op.js';
 import { AiJobError, type AiJobRecord, type AiJobClassificationWarnings } from '../types.js';
 import { runFunctionJob } from '../../ai-functions/job.js';
 import { FunctionRunError } from '../../ai-functions/run.js';
@@ -238,7 +238,7 @@ async function runJobOpNow(
         const key = job.audio_key ?? '';
         // Read again here, bytes and all: the start checked the metadata only, and the file may have
         // been deleted while the job queued.
-        // The one loader of what a model reads (services/ai/inputs.ts), as whoever started the job;
+        // The one loader of what a model reads (services/ai-inputs/inputs.ts), as whoever started the job;
         // a job with no starter recorded reads as an AI (starter.ts).
         // The same viewer the start asked (starter.ts jobReadViewer), asked again on the bytes.
         const reader = jobReader({ storage, config }, job);

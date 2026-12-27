@@ -42,7 +42,7 @@
  *     undocumented-model path, which is the headline half of the report.
  */
 import { describe, it, expect } from 'vitest';
-import { buildComplianceReport } from '../../src/services/compliance/report.js';
+import { buildComplianceReport } from '../../src/services/compliance-report/report.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 
@@ -79,7 +79,7 @@ function storageWith(opts: {
 
   return {
     listAllMemoryMeta: async (q: { prefix: string }) => ({ items: Object.keys(memory).filter(k => k.startsWith(q.prefix)).map(key => ({ key })) }),
-    // The records of processing the report's `processing` half lists (services/compliance/docs.ts): none here.
+    // The records of processing the report's `processing` half lists (services/compliance-record/docs.ts): none here.
     listAllMemory: async () => ({ items: [], total: 0 }),
     // The parties records the data intermediation section reads by key (services/data-intermediation/internal/findings.ts): none here.
     getMemoryByKeysAnyOwner: async () => [],
@@ -89,13 +89,13 @@ function storageWith(opts: {
     // The data intermediation section's owner slice counts the account's consents (services/data-intermediation/internal/findings.ts): none here.
     listConsents: async () => [],
     getOrganism: async () => null,
-    // The apps overview names an app's organism (services/compliance/internal/apps-overview.ts): none here.
+    // The apps overview names an app's organism (services/compliance-report/internal/apps-overview.ts): none here.
     getAppIdentityByApp: async () => null,
     aiProvenanceFacets: async () => [],
     listAiProvenance: async () => ({ items: [], total: 0 }),
-    // The records on stored files the unlabelled count reads (services/share/provenance.ts): none here.
+    // The records on stored files the unlabelled count reads (services/workspace/shared-provenance.ts): none here.
     fileProvenanceIds: async () => [],
-    // The share candidates the counts add (services/share/provenance.ts sharePublicInScope): none here.
+    // The share candidates the counts add (services/workspace/shared-provenance.ts sharePublicInScope): none here.
     workspaceProvenanceLinks: async () => [],
     getAiProvenanceMany: async () => [],
     // The draft also reads every AI function (ai-functions/register-feed.ts); these cases have none.
@@ -108,17 +108,17 @@ function storageWith(opts: {
     }),
     getMemory: async (_owner: string, key: string) =>
       (key in memory ? { value: memory[key], version: 1, createdAt: '', updatedAt: '' } : null),
-    // The report reads every app's compliance documents in one batch (services/compliance/internal/report-reads.ts).
+    // The report reads every app's compliance documents in one batch (services/compliance/report-reads.ts).
     getMemoryByKeys: async (ownerGaii: string, keys: string[]) =>
       keys.filter(key => key in memory).map(key => ({ ownerGaii, key, value: memory[key], version: 1, createdAt: '', updatedAt: '' })),
-    // The share scan starts from the stored share records (services/share/provenance.ts): none here.
+    // The share scan starts from the stored share records (services/workspace/shared-provenance.ts): none here.
     listAllMemoryByKeyShape: async () => [],
     // The people registered to an app are table rows since 2026-11-15: none here.
     countAppParties: async () => 0,
     countAppPartiesByApp: async () => ({}),
     // Section 13 reads the customer due diligence state (services/kyc/): no lists and no cards here.
     listMemory: async () => [],
-    // The count of open items asks which accounts run the node (services/compliance/internal/open-items.ts): none here.
+    // The count of open items asks which accounts run the node (services/compliance-report/internal/open-items.ts): none here.
     listOwners: async () => [],
     listMemoryMeta: async () => [],
     // Section 13 reads the cash vouchers across the node (services/aml/internal/cash.ts): none here.

@@ -24,7 +24,7 @@
  *     agent makes is attributed to the agent, as a completion is.
  *   v1.11.0 - 2026-10-08 - The speech record states `mediaKind: audio` and the provider's content type, so its label reads as audio.
  *   v1.10.0 - 2026-10-08 - aiprov plan, workstream A. A provider's refusal goes through the one status
- *     table (services/ai/errors.ts): a permanent 4xx is 422 PROVIDER_REJECTED with the provider's
+ *     table (services/ai-record/errors.ts): a permanent 4xx is 422 PROVIDER_REJECTED with the provider's
  *     reason (read, redacted, logged; the body was cancelled unread), a 429 is RATE_LIMITED with its
  *     Retry-After, and a refused mp3 says to ask for pcm (A1-A3). The speech runs its candidates
  *     through runRoute, so the owner's speech fallback works and failed attempts are recorded (A5);
@@ -43,7 +43,7 @@
  *     the reply and the speech take `provider` (an id or a type, no fallback then).
  *   v1.5.0 - 2026-09-28 - Speech on an extension provider runs its ai.speak action (System 2 plan, V6).
  *   v1.3.0 - 2026-09-28 - A reply the provider did not price is priced from the model catalogue
- *     (services/ai/catalog/price.ts), as every other text call is (System 2 plan, V4).
+ *     (services/ai-catalog/price.ts), as every other text call is (System 2 plan, V4).
  *   v1.2.0 - 2026-09-28 - Providers (System 2 plan, V3): the reply tries the owner's candidates before
  *     the first byte and an Anthropic provider answers through the gateway's converter; the spoken
  *     audio uses the first candidate, whose type speaks OpenAI's /audio/speech (providers.ts).
@@ -61,7 +61,7 @@ import type { Storage } from '../../storage/interface.js';
 import { prepareAiCall, getTodayUsage, AiCompletionError, planFor, type AiCallPlan, type AiCallOutcome } from './completion.js';
 import {
   httpStatusField, providerFailureOf, providerReason, providerReasonFromText, providerStatusError, retryAfterHeader,
-} from './errors.js';
+} from '../ai-record/errors.js';
 import { chatCompletionRaw, speechRaw, generationCost, listModels } from './openrouter.js';
 import { openAiChat, speaksOpenAiChat } from './gateway.js';
 import { runHeldCall, type AttemptMoney, type HeldCall } from './call-run.js';
@@ -69,8 +69,8 @@ import { outputCapOf } from './node-key-hold.js';
 import { SseLineReader, SseTooLargeError } from './sse.js';
 import type { AiCandidate } from './internal/route-plan.js';
 import { checkSpeechVoice, speechAudioOf, speechFormatHint, speechTakesNoVoice } from './internal/voice-audio.js';
-import { callCost, filledTokens, type CallPrice } from './catalog/price.js';
-import { isOpenRouterApiUrl } from './types.js';
+import { callCost, filledTokens, type CallPrice } from '../ai-catalog/price.js';
+import { isOpenRouterApiUrl } from '../ai-record/types.js';
 import { servedProvenanceOf } from './provenance-marks.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
@@ -123,7 +123,7 @@ export interface SpeakOptions extends VoicePolicyCaller {
 
 /**
  * A provider's non-OK answer as the error runRoute classifies and providerFailureOf maps
- * (services/ai/errors.ts): the status, the reason read by the one policy (at most 4 KB, the JSON
+ * (services/ai-record/errors.ts): the status, the reason read by the one policy (at most 4 KB, the JSON
  * message, redacted, 300 characters), and the Retry-After. Until 2026-10-08 the body was cancelled
  * unread and every speech refusal said only "HTTP 400" (aiprov plan, A2).
  */
@@ -213,7 +213,7 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
     if (!r.ok) throw await statusFailure(r, 'The conversation');
     if (!r.body) throw Object.assign(new Error('The conversation provider sent no body.'), { status: 502 });
     return r;
-    // The one status table every AI path uses (services/ai/errors.ts).
+    // The one status table every AI path uses (services/ai-record/errors.ts).
   }).catch((e: unknown) => { throw providerFailureOf(e); });
   const { answered: plan, result: response } = call;
   let content = '', hidden = 0, prompt = 0, completion = 0, cost: number | undefined, finish: string | null = null;
@@ -245,7 +245,7 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
   } finally {
     // A disconnected client does not erase what was already generated or paid for.
     const used = filledTokens({ promptTokens: prompt, completionTokens: completion }, { inputTokens, answerChars: content.length + hidden });
-    // The same pricing every other text call uses (services/ai/catalog/price.ts): the provider's
+    // The same pricing every other text call uses (services/ai-catalog/price.ts): the provider's
     // charge, then the catalogue, then the table and the estimate.
     result = await settled(config, gaii, call, content,
       callCost({ type: plan.providerType, model: plan.model, promptTokens: used.promptTokens, completionTokens: used.completionTokens, reported: cost }),
@@ -340,7 +340,7 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
 
   const call = await runHeldCall({
     storage, config, gaii, plan: first, appId: options.app_id, source: 'voice-speech', signal,
-    // The one status table every AI path uses (services/ai/errors.ts). A model that does not make
+    // The one status table every AI path uses (services/ai-record/errors.ts). A model that does not make
     // mp3 refuses it every time: the refusal says to ask for pcm (A1).
   }, attempt).catch((e: unknown) => { throw providerFailureOf(e, { hint: speechFormatHint(options.response_format) }); });
   const { route } = call;

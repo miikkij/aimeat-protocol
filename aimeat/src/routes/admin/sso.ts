@@ -33,9 +33,9 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { spMetadataXml } from '../../services/sso/saml-sp.js';
 import {
-  createSsoConnection, updateSsoConnectionAdmin,
-  deleteSsoConnectionAdmin, mintScimToken, setIdpMetadata, type SsoAdminRefusal,
+  createSsoConnection, updateSsoConnectionAdmin, deleteSsoConnectionAdmin, mintScimToken, setIdpMetadata,
 } from '../../services/sso/connections.js';
+import { type SsoAdminRefusal } from '../../services/sso-record/detach.js';
 import { buildSsoOverview, buildSsoConnectionRow } from '../../services/sso/overview.js';
 
 export function adminSsoRouter(config: AimeatConfig, storage: Storage): Router {

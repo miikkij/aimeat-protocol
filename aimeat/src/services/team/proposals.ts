@@ -21,6 +21,7 @@
  * @structure ProposalRefusal · teamOfCaller · readProposals · proposeToTeam · acceptProposals ·
  *   dismissProposals · setProposalMode · proposalsWaiting · teamProposalPath
  * @version-history
+ *   2026-12-27 — ProposalRefusal moved to team-record/proposal-refusal.ts (folder boundaries).
  *   v1.3.0 — 2026-12-24 — An agent the organism does not admit gets no team; a yes never writes over a record that is there.
  *   v1.2.0 — 2026-12-24 — A person's yes to what their AI proposed is logged where a permission to use AI is written down (ai-permission/results.ts).
  *   v1.1.0 — 2026-12-24 — Kinds `blocker` and `risk`: an open matter of the team that stops or threatens the work.
@@ -40,18 +41,14 @@ import { agentBarred } from '../place/agent-access.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { identityOf, matterById, teamMatters } from './internal/matters-read.js';
-import { readTeamRecord, teamDisplayName, type TeamRecord } from './record.js';
+import { readTeamRecord, teamDisplayName, type TeamRecord } from '../team-record/record.js';
 import {
   allProposals, changeProposals, proposalIdOf, proposalsOf, proposalText, FROM_WORK_PREFIX, MAX_WAITING_PROPOSALS, type TeamProposal,
-} from './proposals-store.js';
-import { noteTeamAct } from './start-store.js';
+} from '../team-record/proposals-store.js';
+import { noteTeamAct } from '../team-record/start-store.js';
+import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
-
-/** Thrown inside a conditional write, where it stops the write, and turned into an answer outside it. */
-export class ProposalRefusal extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
-}
 
 const recordIdOf = (p: TeamProposal) => `${FROM_WORK_PREFIX}${p.id.slice(3)}`;
 

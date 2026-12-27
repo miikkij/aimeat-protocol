@@ -21,7 +21,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import { INPUT_LIMITS } from '../../../models/input-limits.js';
 import { logger } from '../../../utils/logger.js';
-import { contentHashOf, descriptorKey, type AimeatBlock, type Descriptor, type PublishInput } from '../contract.js';
+import { contentHashOf, descriptorKey, type AimeatBlock, type Descriptor, type PublishInput } from '../../datapackage-record/contract.js';
 
 /** What changed since the previous version: free text a person or a producer writes. */
 export const CHANGES_MAX = INPUT_LIMITS.text;

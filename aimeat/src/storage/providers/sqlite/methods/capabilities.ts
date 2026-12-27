@@ -213,7 +213,7 @@ export const capabilityMethods = {
     const alsoSql = also.length ? ` OR (visibility IN (${also.map(() => '?').join(', ')}) AND status = 'active')` : '';
     if (filters.visibility) { query += ` AND (visibility = ?${alsoSql})`; params.push(filters.visibility, ...also); }
     // Another owner's entry is listed only when it is public AND active, the same rule a single read and
-    // the MCP search apply (services/capabilities/reach.ts); the caller's own entries in any state.
+    // the MCP search apply (services/capabilities-record/reach.ts); the caller's own entries in any state.
     if (filters.publicOrOwner) { query += ` AND ((visibility = ? AND status = ?) OR ownerGhii = ?${alsoSql})`; params.push('public', 'active', filters.publicOrOwner, ...also); }
     if (filters.networkVisible) query += " AND (visibility = 'network' OR visibility LIKE 'tag:%')";
     if (filters.status) { query += ' AND status = ?'; params.push(filters.status); }

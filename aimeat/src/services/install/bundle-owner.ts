@@ -66,9 +66,9 @@
  *     in `app_grants`; the plan names each package's apps and whether the install approves them.
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 4).
  */
-import type { InstallBundle } from './set-spec.js';
-import { bundleOfComponents } from './set-spec.js';
-import { bundleForOwner } from './set-texts.js';
+import type { InstallBundle } from '../install-set/set-spec.js';
+import { bundleOfComponents } from '../install-set/set-spec.js';
+import { bundleForOwner } from '../install-set/set-texts.js';
 import { getPackageFor } from '../packages/compose/package-read.js';
 import { installOrRequest, type PackageActCaller } from '../packages/install/package-install-requests.js';
 import { installPackage } from '../packages/install/package-install.js';
@@ -85,9 +85,9 @@ import {
 import { splitBundleHostDefaults, openHostOffers, hostOfferProblem } from '../packages/compose/package-config.js';
 import type { PackageComponent } from '../../storage/interface.js';
 import { shareSetSkills, skillsForMembers, type SkillForMembers } from './internal/set-skills.js';
-import { exampleRowProblems, placesOfBundle } from './set-examples.js';
+import { exampleRowProblems, placesOfBundle } from '../install-set/set-examples.js';
 import { readSetState, setIdOf, otherRecordsOf, type SetInstallState } from './set-view.js';
-import { NS_INSTALL_SETS } from './set-trust.js';
+import { NS_INSTALL_SETS } from '../install-set/set-trust.js';
 import { emitChange } from '../event-bus.js';
 import { claimRun, finishRun } from './internal/set-run.js';
 import { defaultRepository } from '../packages/catalogue/default-repository.js';

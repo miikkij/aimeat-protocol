@@ -40,7 +40,7 @@
  *     (assessment-gaps.ts); a processor's transfer at the node. A DPIA with no register holds only the
  *     fundamental rights section of an AI use and gets no DPIA gap.
  *   v1.4.2 — 2026-12-03 — The not-accredited gap names EU accreditation (the EU pack).
- *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-13 — An app's register that rests on legitimate interests: a missing, unapproved,
  *     reopened, overdue or negative balancing test, legitimate interests named for special category
@@ -69,27 +69,27 @@ import { appSlug } from '../../utils/gaii.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { readNodePolicy } from '../classification/policy.js';
 import { packStatus } from '../classification/packs.js';
-import { listDocs, readDoc, requestDueAt, type ComplianceScope } from './docs.js';
-import { applyDomainFloors, containersInForce, FLOOR_CONTAINERS_MAX, managerLookup } from './internal/domain-floor.js';
+import { listDocs, readDoc, requestDueAt, type ComplianceScope } from '../compliance-record/docs.js';
+import { applyDomainFloors, containersInForce, FLOOR_CONTAINERS_MAX, managerLookup } from './domain-floor.js';
 import {
   appRegisterDraft, derivedProcessors, frameworkVerdicts, inEea, processorsView,
 } from './derived.js';
-import { UNCLASSIFIED } from './register.js';
+import { UNCLASSIFIED } from '../compliance-record/register.js';
 import { listAgreements } from './agreements.js';
 import { processorAgreement } from './internal/processor-agreement.js';
-import { appAiSignals } from './app-signals.js';
+import { appAiSignals } from '../data-map-record/app-signals.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { heldRows, personalMarkOf } from '../data-map/map-read.js';
-import { scanApps } from './internal/app-scan.js';
+import { heldRows, personalMarkOf } from '../data-map-record/map-read.js';
+import { scanApps } from './app-scan.js';
 import { logger } from '../../utils/logger.js';
-import type { ComplianceBreach, ComplianceDpia, ComplianceRegister, ComplianceRequest } from './docs-schemas.js';
-import { appLiaReading, nodeLiaReading, restsOnLegitimateInterests, trialState } from './internal/lia-need.js';
-import type { ComplianceTrial } from './internal/lia-schemas.js';
+import type { ComplianceBreach, ComplianceDpia, ComplianceRegister, ComplianceRequest } from '../compliance-record/docs-schemas.js';
+import { appLiaReading, nodeLiaReading, restsOnLegitimateInterests, trialState } from './lia-need.js';
+import type { ComplianceTrial } from '../compliance-record/lia-schemas.js';
 import { liasForRead } from './lia-write.js';
-import { appDataMapId } from '../app/app-ref.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 import {
   anonymisationGaps, processorTransferGaps, transferAssessmentGaps, type AssessmentGapKind,
-} from './internal/assessment-gaps.js';
+} from './assessment-gaps.js';
 
 export type ScopeGapKind =
   | 'register-without-legal-basis' | 'register-without-special-basis' | 'register-without-retention'

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The operator trail of an admin route whose act has no service function of its own. A route
  *   calls it after the act, with the session that asked for it, so each line names the exact principal:
- *   the operator in person, or the operator's agent. The records themselves are services/operator/access-audit.ts.
+ *   the operator in person, or the operator's agent. The records themselves are services/operator-record/access-audit.ts.
  * @structure OperatorTrail · operatorTrail(config, storage)
  * @usage
  *   const trail = operatorTrail(config, storage);
@@ -18,7 +18,7 @@ import type { Storage } from '../../storage/interface.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import {
   operatorActor, recordOperatorAction, recordOperatorNodeAct, type OperatorAction, type OperatorNodeAct,
-} from '../../services/operator/access-audit.js';
+} from '../../services/operator-record/access-audit.js';
 
 /** The request's verified session, `req.auth`. */
 type Session = Parameters<typeof resolveIdentity>[0];

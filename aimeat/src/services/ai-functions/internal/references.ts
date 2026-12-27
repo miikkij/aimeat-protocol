@@ -15,14 +15,14 @@
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { getDefVersion } from '../../workflow/def-versions.js';
-import { findExtension } from '../../component/address.js';
-import { functionRef, parseFunctionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../definition.js';
-import { functionRecords } from '../store.js';
+import { getDefVersion } from '../../workflow-record/def-versions.js';
+import { findExtension } from '../../component-address/address.js';
+import { functionRef, parseFunctionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../ai-functions-record/definition.js';
+import { functionRecords } from '../../ai-functions-record/store.js';
 import { reachableFunction } from '../job.js';
 import { pickVersion, FunctionRunError } from '../run.js';
 import { organismMemberGate } from '../../organism-read/member.js';
-import { resolveOwnerAppRef, isHtmlAppFile } from '../../app/app-ref.js';
+import { resolveOwnerAppRef, isHtmlAppFile } from '../../app-record/app-ref.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });

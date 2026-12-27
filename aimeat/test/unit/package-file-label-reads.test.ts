@@ -5,7 +5,7 @@
  * @description The reads of a data package's stored file that ask the labels the version keeps
  *   (secaudit2026nov08b round 15b), against SqliteStorage(':memory:') with classification on for every
  *   scope and a node policy that hides one label from AI (classification-fixtures.ts):
- *     the AI input loader readAiFile (services/ai/inputs.ts), which the AI job, the workflow step and
+ *     the AI input loader readAiFile (services/ai-inputs/inputs.ts), which the AI job, the workflow step and
  *     the transcription, file and image calls read through: the owner's version whose source is a
  *     record carrying the hidden label reads as absent to an agent; an ordinary file, the owner in
  *     person, and classification off read as before;
@@ -23,9 +23,9 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { setLabel, memoryTarget, type LabelActor } from '../../src/services/classification/labels.js';
 import { readerFor, readerForAgent } from '../../src/services/classification/reader.js';
-import { recordVersionLabelSource, packageFileHiddenBySourceLabel } from '../../src/services/datapackage/source-labels.js';
+import { recordVersionLabelSource, packageFileHiddenBySourceLabel } from '../../src/services/datapackage-record/source-labels.js';
 import { registerCoreResources } from '../../src/mcp/core-resources.js';
-import { readAiFile } from '../../src/services/ai/inputs.js';
+import { readAiFile } from '../../src/services/ai-inputs/inputs.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { hideFromAiOnNode, HIDDEN_LABEL } from './classification-fixtures.js';
 

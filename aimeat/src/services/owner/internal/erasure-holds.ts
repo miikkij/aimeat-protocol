@@ -16,15 +16,15 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { holdTelemetryForErasure } from '../../activity/telemetry-buffer.js';
-import { holdConsentAuditForErasure } from '../../consent/audit-buffer.js';
+import { holdConsentAuditForErasure } from '../../consent-audit/audit-buffer.js';
 import { holdUsageForErasure } from '../../usage/usage-buffer.js';
-import { holdWriteTallyForErasure } from '../../data-map/write-tally-buffer.js';
+import { holdWriteTallyForErasure } from '../../value/write-tally-buffer.js';
 import { holdValueSignalsForErasure } from '../../value/signal-buffer.js';
 import { holdDataCountsForErasure } from '../../value/data-buffer.js';
 import { holdScopeUseForErasure } from '../../scope/use.js';
 import { holdStandingUseForErasure } from '../../ai-standing/use.js';
 import { holdServiceReadsForErasure } from '../../operator-services/read-log.js';
-import { holdAgentRefusalsForErasure } from '../../agent/refusals.js';
+import { holdAgentRefusalsForErasure } from '../../agent-record/refusals.js';
 import { holdCallTimingsForErasure } from '../../telemetry/call-timing.js';
 import { holdPartyActivityForErasure } from '../../parties/activity.js';
 import { holdReceiverLogsForErasure } from '../../receivers/deliveries.js';

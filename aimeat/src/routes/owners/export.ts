@@ -65,7 +65,7 @@ import { readerFor } from '../../services/classification/reader.js';
 import { isOperatorCaller, operatorOverride } from '../../services/operator/override.js';
 import { ownerExportSections } from '../../services/owner-export/account-sections.js';
 import { sectionsAsJsonObject } from '../../services/owner-export/json-stream.js';
-import { appendRequest } from '../../services/compliance/docs.js';
+import { appendRequest } from '../../services/compliance-record/docs.js';
 import { logger } from '../../utils/logger.js';
 
 /** Pieces are gathered to about this many characters before one write, so a page of small rows is one write. */

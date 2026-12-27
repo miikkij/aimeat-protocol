@@ -65,16 +65,16 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardPostRecord, BoardRecord } from '../../storage/interface.js';
 import { executeHooks } from '../hooks/hooks.js';
-import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai-provenance/provenance.js';
 import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
-import { dropPersonRiskEntry } from '../content/risk-keys.js';
+import { dropPersonRiskEntry } from '../content-risk/risk-keys.js';
 import { emitChange } from '../event-bus.js';
 import { notifyBoardSubscribers } from './internal/subscribers.js';
-import { boardOrganismAudience, organismBoardAdmits, boardReadRefusal } from './read-access.js';
-import { keepsBoard, managesBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from './keeper.js';
-import { knowsBoard } from './known-to.js';
-import { postForReader } from './posts-page.js';
+import { boardOrganismAudience, organismBoardAdmits, boardReadRefusal } from '../boards-read/read-access.js';
+import { keepsBoard, managesBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from '../boards-read/keeper.js';
+import { knowsBoard } from '../boards-read/known-to.js';
+import { postForReader } from '../boards-read/posts-page.js';
 import { BOARD_RULE_LIMITS } from './write.js';
 import { accountLimiter } from '../account/limits.js';
 
@@ -131,7 +131,7 @@ export const DEFAULT_TTL_HOURS = 168;
  * keeper may narrow either to 'owner' (an announcements board) or a public one to 'members'.
  * An organism board takes posts from whoever may read it; 'owner' narrows it to the keeper.
  *
- * 'anyone' means anyone who may READ the board (services/boards/read-access.ts boardReadRefusal).
+ * 'anyone' means anyone who may READ the board (services/boards-read/read-access.ts boardReadRefusal).
  * On a public board that is every signed-in caller; on a shared board it is the keeper, the
  * keeper's other principals, the roster and a caller the consent layer admits. Until 2026-11-08
  * the 'anyone' rule asked nothing, so a caller that knew a shared board's id posted to a board it
@@ -368,7 +368,7 @@ async function ownPost(
     return { ok: true, board, post };
 }
 
-/** Remove a post with the replies under it, and the content risk marks of each (content/risk-keys.ts; F-9b0e5ccff8). */
+/** Remove a post with the replies under it, and the content risk marks of each (content-risk/risk-keys.ts; F-9b0e5ccff8). */
 async function removePost(deps: { storage: Storage }, board: BoardRecord, postId: string): Promise<void> {
     const { storage } = deps;
     await storage.transaction(async () => {

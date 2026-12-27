@@ -21,6 +21,7 @@
  *   import { nodeContext } from './context.js';
  *   nodeContext().scheduler?.removeJob(id);
  * @version-history
+ *   2026-12-27 — Each service adds its own field to NodeContext, so this file imports no service.
  *   v1.2.0 — 2026-12-25 — extensionRun: the runner of an extension action with nobody present, for the AI
  *     provider code, whose import of it closed an import cycle.
  *   v1.1.0 — 2026-12-15 — mcpSessions: the closer of a principal's open MCP sessions, so a credential cut
@@ -28,37 +29,28 @@
  *   v1.0.0 — 2026-11-04 — Initial: the five service locators become fields of one context
  *     (codebase analysis 2026-11-03, item D-i).
  */
-import type { Scheduler } from '../scheduler.js';
-import type { EmailService } from '../email.js';
-import type { AiJobService } from '../ai-jobs/service.js';
-import type { WorkflowEngine } from '../workflow/engine.js';
-import type { ConnectTunnelManager } from '../connect-tunnel.js';
-import type { runExtensionActionAsSystem } from '../extension/system-run.js';
-
 /** The open MCP sessions and listen streams of this process (mcp/session-registry.ts), closed by principal. */
 export interface McpSessionCloser {
   closeForGaii(principal: string): void;
 }
 
-/** The node's running services. A field is null when the node has not made that service. */
+/**
+ * The node's running services. A field is null when the node has not made that service.
+ *
+ * The type of a service's field is declared in the service's own file (`declare module` there), so this
+ * file imports none of them and a service can read it: scheduler (services/scheduler.ts), email
+ * (email.ts), aiJobs (ai-jobs/index.ts), workflow (workflow/engine.ts), tunnel (connect-tunnel/manager.ts) and
+ * extensionRun (extension/system-run.ts), which runs one extension action with nobody present. The AI
+ * provider code and the end of an AI job run an extension through extensionRun, because an extension run
+ * can itself make an AI call.
+ */
 export interface NodeContext {
-  readonly scheduler: Scheduler | null;
-  readonly email: EmailService | null;
-  readonly aiJobs: AiJobService | null;
-  readonly workflow: WorkflowEngine | null;
-  readonly tunnel: ConnectTunnelManager | null;
   /**
    * Closes a principal's open MCP sessions. A service cannot import the MCP layer, so a credential cut
    * made in a service (services/owner/key-credentials.ts) closes them through this, as a route closes them
    * through routes/agents/pat-approval-hooks.ts.
    */
   readonly mcpSessions: McpSessionCloser | null;
-  /**
-   * Runs one extension action with nobody present (services/extension/system-run.ts). An extension that
-   * serves as an AI provider is run through this (services/ai/internal/extension-provider.ts): an extension run
-   * can itself make an AI call, so an import of the runner there closes an import cycle.
-   */
-  readonly extensionRun: typeof runExtensionActionAsSystem | null;
 }
 
 // process-local: the services this process runs. Each process makes its own at boot; a second process

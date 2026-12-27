@@ -29,8 +29,8 @@ import { readPurchaseLimit, setPurchaseLimit, spentToday } from '../../commerce/
 import { ACCOUNT_SECURITY_SCOPE, PERMISSIONS_ADD_SCOPE } from '../../utils/scope-coverage.js';
 import { agentGaiiFromIdentifier } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
-import { recordAgentAct } from './act-feed.js';
-import { ownerActRefusal } from './acts-for-owner.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
+import { ownerActRefusal } from '../permission/acts-for-owner.js';
 import { siblingActRefusal } from './sibling-act.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

@@ -15,7 +15,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { patchItemOp, readDocOp, writeDocOp } from '../../src/services/compliance/docs-ops.js';
-import { appendRequest, docKey, listDocs, oneMonthAfter, readDoc, removeComplianceDocs, writeDoc } from '../../src/services/compliance/docs.js';
+import { appendRequest, docKey, listDocs, oneMonthAfter, readDoc, removeComplianceDocs, writeDoc } from '../../src/services/compliance-record/docs.js';
 import { nodeOnlyGaps, nodeWideScopeGaps, scopeGaps } from '../../src/services/compliance/scope-gaps.js';
 import { NODE, DAY_AGO, addApp, addOrganism, node, person, type TestNode } from './compliance-integrity-fixture.js';
 

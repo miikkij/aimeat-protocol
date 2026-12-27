@@ -3,9 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Catalog metadata for two operator tools of mcp/admin-federation.ts:
- *   aimeat_admin_federation_request_decide, the answer to a peering request (services/peer/decide-request.ts),
+ *   aimeat_admin_federation_request_decide, the answer to a peering request (services/federation/decide-request.ts),
  *   and aimeat_admin_federation_support_set, which peer answers support here
- *   (services/federation/support-switch.ts); the routes call the same services. Its own file because discovery-work-boards.ts, where the other operator federation tools are,
+ *   (services/federation-admin/support-switch.ts); the routes call the same services. Its own file because discovery-work-boards.ts, where the other operator federation tools are,
  *   would pass the 800-line ceiling with it.
  * @structure federationRequestTools
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS

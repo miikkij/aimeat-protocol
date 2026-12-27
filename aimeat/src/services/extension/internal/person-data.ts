@@ -36,24 +36,24 @@ import type { AimeatConfig } from '../../../config.js';
 import type { ExtensionRecord, MemoryRecord, Storage } from '../../../storage/interface.js';
 import { localAccountOf, parseGEAI } from '../../../utils/gaii.js';
 import { callerFromAuth } from '../../caller-context.js';
-import { auditDataAccess } from '../../consent/consent.js';
+import { auditDataAccess } from '../../consent-audit/audit.js';
 import { memoryTarget } from '../../classification/label-rows.js';
 import { presentMemory } from '../../classification/present-memory.js';
 import { readerForCaller } from '../../classification/reader.js';
 import type { LabelTrail } from '../../datapackage/label-trail.js';
 import { parseFileRef } from '../../file-refs.js';
-import { deleteMemoryRecord } from '../../memory/bin.js';
+import { deleteMemoryRecord } from '../../memory-bin/bin.js';
 import { writeMemoryRecord } from '../../memory/write.js';
-import { getOwnerScopeMemory } from '../../owner/memory.js';
-import { hiddenOwnerRecordRefusal, ownerScopeViewAdmitting, readsAsOwner } from '../../owner/scope-read.js';
+import { getOwnerScopeMemory } from '../../owner-scope/memory.js';
+import { hiddenOwnerRecordRefusal, ownerScopeViewAdmitting, readsAsOwner } from '../../owner-scope/scope-read.js';
 import { withKeyLock } from '../../signals/signal-service.js';
 import { missingWordText } from './caller-scope-ask.js';
 import { makeExtensionFiles } from './files.js';
-import type { ExtensionPersonApi } from './person-bridge.js';
+import type { ExtensionPersonApi } from '../../extension-record/person-bridge.js';
 import { areaCovers, areaId, areasOf, mayReadKey, personDataOf } from '../person-data-declaration.js';
 import { extensionAllowUrl, installOf, permissionFor, personAccessor, recordPersonAsk, type ExtensionInstall } from '../person-permission.js';
-import { SPACE_KEY_RE, spaceRoot } from '../person-space-key.js';
-import type { ReadTrail } from '../read-trail.js';
+import { SPACE_KEY_RE, spaceRoot } from '../../extension-record/person-space-key.js';
+import type { ReadTrail } from '../../datapackage/read-trail.js';
 
 /** The credential behind the run. In a purchased run it is the buying extension, on its owner's account. */
 export interface PersonCaller { gaii: string; owner: string; roles: readonly string[]; scopes: readonly string[] }

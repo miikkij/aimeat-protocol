@@ -10,7 +10,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
-import { parseAppModel } from '../../src/services/app/data-model.js';
+import { parseAppModel } from '../../src/services/app-model/data-model.js';
 import { modelReport } from '../../src/services/app/data-model-report.js';
 import { toolsFromModel } from '../../src/services/app-model-tools/internal/tools.js';
 

@@ -14,12 +14,12 @@ import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import type { AppOpCaller, AppOpOutcome } from '../../src/services/app/op-outcome.js';
+import type { AppOpCaller, AppOpOutcome } from '../../src/services/app-record/op-outcome.js';
 import { writeDesignSpecFor, readDesignSpecHistoryFor, clearDesignSpecFor } from '../../src/services/app/design-spec-ops.js';
 import {
   SPEC_HISTORY_KEEP, appDesignSpecHistoryOf, appDesignSpecKey, eraseAppDesignSpecsOf, removedSpecLines,
 } from '../../src/services/app/design-spec.js';
-import { putDevGrant, APP_DEV_LEVELS } from '../../src/services/app/dev-grant.js';
+import { putDevGrant, APP_DEV_LEVELS } from '../../src/services/app-rights/dev-grant.js';
 import { appManageMemberAction } from '../../src/mcp/app-manage-members.js';
 
 const NODE = 'specguard-test';

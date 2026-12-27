@@ -38,7 +38,7 @@
  *   v1.6.0 — 2026-12-24 — messageId and answeredViaApp, for the answer to an option question
  *     (./option-prompts.ts). A question on a task and its answer also tell the task's live readers.
  *   v1.5.0 — 2026-12-21 — A message to a connector's anchor is refused 409 AGENT_IS_ANCHOR before
- *     anything is written (services/agent/anchor.ts).
+ *     anything is written (services/agent-record/anchor.ts).
  *   v1.4.0 — 2026-12-20 — An inbound message is pushed to the agent's connector as an
  *     `agent.message` delivery (./message-push.ts); it reached the connector only in the next
  *     reconnect's backlog, up to an hour later.
@@ -56,7 +56,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentMessageRecord } from '../../storage/interface.js';
 import { AgentMessageCreateSchema } from '../../models/agent-message-schemas.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { emitChange } from '../event-bus.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
@@ -64,7 +64,7 @@ import { logger } from '../../utils/logger.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
 import { messageListening, type MessageListening } from './message-listening.js';
 import { pushAgentMessage } from './message-push.js';
-import { isAnchor, anchorRefusal } from './anchor.js';
+import { isAnchor, anchorRefusal } from '../agent-record/anchor.js';
 
 export interface AgentMessageSendDeps {
   storage: Storage;
@@ -136,7 +136,7 @@ export async function sendAgentMessage(
   const body = parsed.data;
   const now = new Date().toISOString();
 
-  // A connector's anchor reads no messages (services/agent/anchor.ts): refused before anything is written.
+  // A connector's anchor reads no messages (services/agent-record/anchor.ts): refused before anything is written.
   const anchorTarget = await storage.getAgent(input.agentGaii);
   if (isAnchor(anchorTarget)) return { ok: false, status: 409, code: 'AGENT_IS_ANCHOR', message: anchorRefusal(anchorTarget!).message };
 

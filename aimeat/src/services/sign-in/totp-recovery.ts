@@ -44,7 +44,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { clearTotpAttempts } from './password-check.js';
 import { recordAccountEvent } from '../account/events.js';
-import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
+import { operatorActor, recordOperatorAction } from '../operator-record/access-audit.js';
 import { logger } from '../../utils/logger.js';
 
 /**

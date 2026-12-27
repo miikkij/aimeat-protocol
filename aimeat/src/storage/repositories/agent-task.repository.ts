@@ -68,7 +68,7 @@ export interface AgentTaskRepository {
    * Write the named fields only while the stored task is in one of `when.status` and, when
    * `when.updatedAt` is given, still at that version, in one statement. The task as stored after the
    * write, or null when the condition no longer held (another writer moved it first). Every writer
-   * of a classic task's status goes through this (services/task/move.ts).
+   * of a classic task's status goes through this (services/agent-tasks/move.ts).
    */
   updateAgentTaskIf(id: string, when: { status: readonly string[]; updatedAt?: string }, updates: Partial<AgentTaskRecord>): Promise<AgentTaskRecord | null>;
   /**

@@ -23,10 +23,10 @@
  *   v1.0.0 — 2026-12-23 — Initial: period, conditions and order for the rows of a data product.
  *     readRows moved here from ./store.ts, which keeps the unwindowed readAllRows.
  */
-import { columnsByName, ROW_KEY, parseFilter, parseOrderby, parseSelect, searchRows, type ParsedQuery } from './odata.js';
-import type { TableSchema } from './contract.js';
+import { columnsByName, ROW_KEY, parseFilter, parseOrderby, parseSelect, searchRows, type ParsedQuery } from '../datapackage-record/odata.js';
+import type { TableSchema } from '../datapackage-record/contract.js';
 import { readAllRows, type StoreDeps } from './store.js';
-import type { DatapackageReader } from './audience.js';
+import type { DatapackageReader } from '../datapackage-record/audience.js';
 
 /** Every option of a row search. */
 export const SEARCH_OPTIONS = ['from', 'to', 'filter', 'orderby', 'select', 'offset', 'limit'] as const;

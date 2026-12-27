@@ -23,16 +23,17 @@ import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { AimeatConfig } from '../../config.js';
 import { accountLimiter } from '../account/limits.js';
 import type { CallerContext } from '../caller-context.js';
-import { appFromAddress, appSummaries, opensFor } from '../app/open-to.js';
-import { appAccessOf } from '../app/access.js';
-import { resolveAppUrls } from '../app/urls.js';
+import { appFromAddress, appSummaries, opensFor } from '../app-access/open-to.js';
+import { appAccessOf } from '../app-record/access-facts.js';
+import { resolveAppUrls } from '../app-address/urls.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { isOrganismOwner } from '../place/owners.js';
-import { ProposalRefusal, teamOfCaller } from './proposals.js';
-import { teamDisplayName, type TeamRecord } from './record.js';
+import { teamOfCaller } from './proposals.js';
+import { ProposalRefusal } from '../team-record/proposal-refusal.js';
+import { teamDisplayName, type TeamRecord } from '../team-record/record.js';
 import { activeLink, leadsOf, requireLead } from './unit-links.js';
-import { appUse, dropUse, stateOf, useKey, usesOfTeam, writeUse, type AppUse, type ToolState, type ToolUse } from './tools-store.js';
+import { appUse, dropUse, stateOf, useKey, usesOfTeam, writeUse, type AppUse, type ToolState, type ToolUse } from '../team-record/tools-store.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

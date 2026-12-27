@@ -20,7 +20,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, GHIIRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { prepareAiCall } from '../../src/services/ai/completion.js';
 import { setRouting } from '../../src/services/ai/routing.js';
 import {

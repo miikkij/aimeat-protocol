@@ -29,7 +29,7 @@ import { FinanceError } from '../../finance/errors.js';
 import { reverseVoucher } from '../../finance/vouchers.js';
 import { flushOwner, parseReadLog, readLogKey } from '../../parties/activity.js';
 import { UNCHANGED } from '../../record-cas.js';
-import { BOOKING_HOLD_MS, locatePid, withHistory, type NegotiationRecord } from '../contract.js';
+import { BOOKING_HOLD_MS, locatePid, withHistory, type NegotiationRecord } from '../../dataspace-record/contract.js';
 import { PER_READ_BLOCK } from './policy.js';
 import { changeNegotiation, listNegotiations } from './store.js';
 

@@ -23,7 +23,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AppManifest } from '../../storage/types/apps.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { riskForRead, type RiskReader } from '../content/risk-read.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

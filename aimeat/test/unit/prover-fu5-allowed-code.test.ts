@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Proof run 5 on portion 47, unit FU: the operator's Allow on a network code is about the peer the
- *   question named, so it does not outlast that peer (peer/replace-ask.ts, routes/federation-peer/introduce.ts
+ *   question named, so it does not outlast that peer (federation/replace-ask.ts, routes/federation-peer/introduce.ts
  *   operatorAllowed), and a waiting Allow lets nobody in by a key exchange (routes/federation-peer/lifecycle.ts).
  * @usage node node_modules/vitest/vitest.mjs run test/unit/prover-fu5-allowed-code.test.ts
  * @version-history
@@ -19,9 +19,9 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { createNetwork } from '../../src/services/federation/network/store.js';
-import { decidePeeringRequest } from '../../src/services/peer/decide-request.js';
-import { mintLinkInvite } from '../../src/services/link-invites.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { decidePeeringRequest } from '../../src/services/federation/decide-request.js';
+import { mintLinkInvite } from '../../src/services/federation/link-invites.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { audienceProof } from '../../src/services/signed-node-request.js';
 
 const NODE_ID = 'aimeat-local-001-dev';

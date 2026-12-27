@@ -18,8 +18,8 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { serviceRecords } from '../../service-records.js';
-import type { FunctionQuota } from './contract.js';
-import { FunctionRunError } from '../run-error.js';
+import type { FunctionQuota } from '../../ai-functions-record/contract.js';
+import { FunctionRunError } from '../../ai-functions-record/run-error.js';
 
 interface QuotaRecord { counts: Record<string, number> }
 

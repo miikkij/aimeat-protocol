@@ -32,7 +32,7 @@ import { ownerGhiiOf } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
 import { error, success } from '../middleware/envelope.js';
 import { AiCompletionError } from '../services/ai/completion.js';
-import { nodeFailureOf } from '../services/ai/errors.js';
+import { nodeFailureOf } from '../services/ai-record/errors.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { streamReply, streamSpeech } from '../services/ai/voice.js';
 import { logger } from '../utils/logger.js';
@@ -128,7 +128,7 @@ export function registerVoiceRoutes(router: Router, config: AimeatConfig, storag
     } catch (failure) {
       if (res.destroyed) { logger.debug('[voice] disconnected request settled', { error: String(failure) }); return; }
       // A body that does not parse is the caller's; a typed refusal keeps its own code and status (a
-      // provider's 4xx is 422 PROVIDER_REJECTED, services/ai/errors.ts); anything else is the node's
+      // provider's 4xx is 422 PROVIDER_REJECTED, services/ai-record/errors.ts); anything else is the node's
       // 500 (nodeFailureOf). It was 502 PROVIDER_ERROR, which blamed the provider (aiprov plan, A8).
       const f = failure instanceof z.ZodError
         ? new AiCompletionError('INVALID_BODY', 400, failure.issues.map(issue => issue.path.join('.') + ': ' + issue.message).join('; '))

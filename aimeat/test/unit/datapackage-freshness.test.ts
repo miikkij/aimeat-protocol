@@ -8,7 +8,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D6.1, D6.4).
  */
 import { describe, it, expect } from 'vitest';
-import { freshnessOf, worstOf, type Freshness } from '../../src/services/datapackage/freshness.js';
+import { freshnessOf, worstOf, type Freshness } from '../../src/services/datapackage-record/freshness.js';
 import { doomedVersions } from '../../src/services/datapackage/retention.js';
 
 const daily = { cron: '0 6 * * *', timezone: 'UTC', source: 'producer' as const };

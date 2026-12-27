@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The members-only stance of an app, asked by every route that charges for a call before
  *   it charges. An app whose carry plan says `access: members-only` serves its members and nobody
- *   else, money or no money (services/app/members.ts AppCarryPlan). The raw extension paywall asked
+ *   else, money or no money (services/app-members/members.ts AppCarryPlan). The raw extension paywall asked
  *   this before its till opened, but the routes that charge UPSTREAM of it did not: the checkout,
  *   the MCP app-tool route, the REST app-tool route and an extension buying from another extension
  *   settled first, then reached the paywall with an internal pass that skipped the question. A paying
@@ -23,7 +23,7 @@
  *     extension a capability's plain name means as the call does: a stance on the registrant's own
  *     `<owner>/<name>` was found only after the payment.
  *   v1.2.0 — 2026-11-20 — resolveGatedAppRef: `config.app: alice/club` gates `alice/club.html`
- *     (services/app/app-ref.ts); every runtime reader asks it.
+ *     (services/app-record/app-ref.ts); every runtime reader asks it.
  *   v1.1.0 — 2026-10-25 — membersOnlyRefusalForCapability takes the app's owner and reads a bare binding
  *     as their own extension, as the call does (findBackingCapability; owner namespaces wish, secaudit2026oct22).
  *   v1.0.1 — 2026-10-05 — The installer test is isSameAccount (utils/same-account.ts; secaudit 2026-10, C8).
@@ -34,10 +34,10 @@
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
-import { getCarryPlan, getMember } from '../app/members.js';
-import { findBackingCapability, findExtension } from '../component/address.js';
-import { writtenInCapability, type NameContext } from '../component/name-context.js';
-import { resolveOwnerAppRef } from '../app/app-ref.js';
+import { getCarryPlan, getMember } from '../app-members/members.js';
+import { findBackingCapability, findExtension } from '../component-address/address.js';
+import { writtenInCapability, type NameContext } from '../component-address/name-context.js';
+import { resolveOwnerAppRef } from '../app-record/app-ref.js';
 
 /** What the caller is told, on every route. Nothing has been charged when it is said. */
 export const MEMBERS_ONLY_MESSAGE =
@@ -69,7 +69,7 @@ export function resolveGatedApp(ext: { config?: Record<string, unknown>; install
 }
 
 /**
- * resolveGatedApp, with the app's name resolved to its file (services/app/app-ref.ts): a manifest
+ * resolveGatedApp, with the app's name resolved to its file (services/app-record/app-ref.ts): a manifest
  * that says `config.app: alice/club` gates the roster and the carry plan of `alice/club.html`, which
  * is the key both are kept under. Every runtime reader of the gated app asks this one.
  */
@@ -111,7 +111,7 @@ export async function membersOnlyRefusalForCapability(
   storage: Storage, capabilityId: string | null | undefined, callerGaii: string,
   /** The tool's app owner: a bare `ext:<name>:<action>` binding names their own extension of that name. */
   appOwner?: string,
-  /** The app the tool belongs to (component/app-name-context.ts), which decides whose a plain name is. */
+  /** The app the tool belongs to (component-address/app-name-context.ts), which decides whose a plain name is. */
   app?: NameContext | null,
 ): Promise<{ appId: string } | null> {
   if (!capabilityId) return null;

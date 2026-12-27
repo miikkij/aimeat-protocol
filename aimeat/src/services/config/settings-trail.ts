@@ -5,7 +5,7 @@
  * @description The record a settings change leaves: one line on the operator trail for the whole
  *   request, and the usage watch's signal. Every caller of applyConfigChanges that acts for an operator
  *   writes it: the Config page and aimeat_admin_config_set with the Consul import
- *   (services/config/admin-view.ts), the classification switch (services/classification-run/switch.ts)
+ *   (services/config/admin-view.ts), the classification switch (services/config/classification-switch.ts)
  *   and the theme policy (services/themes/service.ts). In a file of its own, because those last two
  *   are imported by admin-view.ts or stand below it.
  * @structure SettingsActor · recordSettingsChange(config, caller, applied, source)
@@ -17,8 +17,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { ConfigApplyResult } from './apply.js';
-import { recordOperatorNodeAct } from '../operator/access-audit.js';
-import { shownAddress } from '../node-admin/event-targets/sender.js';
+import { recordOperatorNodeAct } from '../operator-record/access-audit.js';
+import { shownAddress } from '../siem/sender.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { watchConfigChanges } from '../usage-watch/config-signal.js';
 

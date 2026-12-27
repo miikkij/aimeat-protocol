@@ -53,7 +53,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
-import { systemGhiiFor } from '../../compliance/register.js';
+import { systemGhiiFor } from '../../compliance-record/register.js';
 import { logger } from '../../../utils/logger.js';
 import { summarise, type PromiseRun } from './promise-run.js';
 

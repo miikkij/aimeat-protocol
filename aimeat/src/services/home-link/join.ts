@@ -33,13 +33,13 @@ import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { emitChange } from '../event-bus.js';
 import { LIVENESS_RECOVERABLE, notePeerRecovered, type PeerInfo } from '../federation.js';
 import { removePeer } from '../federation/peer-remove.js';
-import { deriveTierFlags } from '../federation/tiers.js';
+import { deriveTierFlags } from '../federation-record/tiers.js';
 import { readNodeCard } from '../node/card.js';
 import { listPeerOrigins, recordPeerOrigin } from '../peer/origin.js';
 import { accountLeftWithComputer, accountLinkView, refreshAccountLink } from './home-account.js';
 import { openHomeConnection, type Hello, type HomeConnectionEnd, type OpenConnection } from './internal/client.js';
-import { CLOSE, computerNameOk, encodeJoinRequest, HOME_APPROVE_PATH, JOIN_WINDOW_MS, joinRequestText, SOCKET_REFUSAL } from './contract.js';
-import { changeLink, HOME_LINK_DOMAIN, readLink, systemOf, type EndedWhy, type HomeLink, type HomeLinkDeps } from './link-store.js';
+import { CLOSE, computerNameOk, encodeJoinRequest, HOME_APPROVE_PATH, JOIN_WINDOW_MS, joinRequestText, SOCKET_REFUSAL } from '../home-link-record/contract.js';
+import { changeLink, HOME_LINK_DOMAIN, readLink, systemOf, type EndedWhy, type HomeLink, type HomeLinkDeps } from '../home-link-record/link-store.js';
 
 type Out = { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Out => ({ ok: false, status, code, message });

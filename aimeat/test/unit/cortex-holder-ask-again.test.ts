@@ -23,7 +23,7 @@ import type { Storage, CortexExtensionRecord } from '../../src/storage/interface
 import type { AimeatConfig } from '../../src/config.js';
 import { heldForRequest, askAgainIfDue, HOLDER_CHANGE_KEY, type CortexHolderChange } from '../../src/services/cortex/holder-change.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { readPublishRequest, settlePublishRequest } from '../../src/services/publish-requests/store.js';
 
 const SQLITE_PATH = `./test/.cortex-holder-ask-${process.pid}.db`;

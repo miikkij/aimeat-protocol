@@ -38,7 +38,7 @@
  *   2026-11-04 — The /me endpoints declare the credential strategy acceptCredential('party') instead of
  *     calling partyOf() first in each handler; same answers (codebase analysis 2026-11-03, item B8).
  *   v1.1.0 — 2026-11-01 — The one-time share link: POST /v1/parties/:name/invite, the recipient's
- *     preview and redeem, and `email` on POST /v1/parties/share (services/parties/invite.ts; WP9b).
+ *     preview and redeem, and `email` on POST /v1/parties/share (services/party-service/invite.ts; WP9b).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D2, D3).
  */
 import { Router } from 'express';
@@ -54,10 +54,10 @@ import { deny403 } from '../auth/deny.js';
 import {
     createParty, listParties, getParty, updateParty, stopParty, resumeParty, deleteParty, createKey, deleteKey,
     readsOfParty, type PartyAnswer, type PartyServiceCtx,
-} from '../services/parties/service.js';
-import { previewInvite, redeemInvite, sendShareLink, shareAndSend } from '../services/parties/invite.js';
-import { partyMe, partyConnection, acceptShareTerms, declineShare, rotatePartyKey, partyTokenFor } from '../services/parties/party-self.js';
-import { operatorSetStop } from '../services/parties/admin.js';
+} from '../services/party-service/service.js';
+import { previewInvite, redeemInvite, sendShareLink, shareAndSend } from '../services/party-service/invite.js';
+import { partyMe, partyConnection, acceptShareTerms, declineShare, rotatePartyKey, partyTokenFor } from '../services/party-service/party-self.js';
+import { operatorSetStop } from '../services/party-service/admin.js';
 import { partyCredentialOf, verifyParty, type PartyContext } from '../services/parties/verify.js';
 import { parsePartyUser } from '../services/parties/contract.js';
 import { takeReadSlot } from '../services/parties/activity.js';
@@ -118,7 +118,7 @@ export function partiesRouter(config: AimeatConfig, storage: Storage): Router {
         res.json(await partyTokenFor(v.ctx));
     });
 
-    // ── The one-time share link (services/parties/invite.ts): no credential, the code is the body ──
+    // ── The one-time share link (services/party-service/invite.ts): no credential, the code is the body ──
 
     /** The recipient page opens a link: who shared what, until when. Nothing changes. */
     router.post('/v1/parties/invites/preview', validateBody(PartyInviteCodeSchema, config.nodeId), async (req, res) => {

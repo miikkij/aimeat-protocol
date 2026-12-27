@@ -52,14 +52,14 @@ import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { recordWorkUsage } from './internal/usage.js';
 import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
-import { identitiesActingFor } from '../../db/owner-identity.js';
+import { identitiesActingFor } from '../../owner-scope/owner-identity.js';
 import { findMember } from '../network/relay-send.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
 import { errorOf, linkRefusal, sendWorkStep, stepOutcome } from './send.js';
 import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
-import { WORK_METADATA_MAX_BYTES } from '../../work/work-payload.js';
+import { WORK_METADATA_MAX_BYTES } from '../../work-record/work-payload.js';
 import { withSettlementRoom } from '../../settlement-ceiling.js';
-import { forwardSpentToday, useBudgetOf } from '../member-act/internal/pacing.js';
+import { forwardSpentToday, useBudgetOf } from '../member-act/pacing.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Refusal = { error: string; status: number; code: string; details?: unknown };
@@ -290,7 +290,7 @@ export async function receiveStatus(deps: Deps, fromNode: string, step: WorkStep
     if (ack) await storage.appendWorkStep(work.trackingCode, ack);
     recordWorkUsage(work, 'requester', fromNode, 'ok', '', step.status ?? '');
     if (work.callbackUrl && (move.to === 'delivered' || move.to === 'in_progress' || move.to === 'cancelled')) {
-      const { fireWebhook } = await import('../../work/lifecycle.js');
+      const { fireWebhook } = await import('../../work-record/fire-webhook.js');
       fireWebhook(work.callbackUrl, {
         event: `work.${move.to}`, tracking_code: work.trackingCode, status: move.to,
         ...(move.to === 'delivered' && step.output !== undefined ? { output: step.output } : {}),

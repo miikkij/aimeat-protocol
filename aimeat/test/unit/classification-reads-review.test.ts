@@ -30,7 +30,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { memoryTarget, fileTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { readerFor, readerForAgent } from '../../src/services/classification/reader.js';
 import { resetClassificationAudit, pendingClassificationAudit } from '../../src/services/classification/audit.js';
-import { loadWorkspaceContent } from '../../src/services/workspace/content.js';
+import { loadWorkspaceContent } from '../../src/services/workspace-read/content.js';
 import { collectWorkspaceSummary } from '../../src/services/structure/overview.js';
 import { readWorkspaceOp } from '../../src/services/workspace/tool-ops.js';
 import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';

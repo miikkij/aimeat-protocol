@@ -24,7 +24,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 import { aiUnitNode, chatAnswer, jsonAnswer, onNodeKey, providerNet, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { embedForOwner } from '../../src/services/ai/embed.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { resetRegionModelsForTests } from '../../src/services/ai/openrouter-region.js';
 import { resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';

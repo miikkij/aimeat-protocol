@@ -45,7 +45,7 @@
  */
 import type { Storage, DistributionGroupRow, DistributionMemberRow, DistributionPackageRow } from '../../../storage/interface.js';
 import type { PackageEntitlement, PackageChannel } from '../sale/package-entitlements.js';
-import { readGrants, updateGrant, listAllGrants } from '../sale/package-grant-shards.js';
+import { readGrants, updateGrant, listAllGrants } from '../../package-grants/package-grant-shards.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 

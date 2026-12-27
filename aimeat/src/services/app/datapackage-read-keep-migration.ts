@@ -6,7 +6,7 @@
  *   and whose sign-in does not ask for storage:read, keeps reading its owner's private packages: the
  *   word joins the app's allowance and its live grants.
  *
- *   WHY. secaudit 2026-10 v41 (services/datapackage/audience.ts) made a principal of the owner other
+ *   WHY. secaudit 2026-10 v41 (services/datapackage-record/audience.ts) made a principal of the owner other
  *   than the owner in person read the owner's PRIVATE data package only with storage:read, the word
  *   GET /v1/datapackages and /v1/pub ask for the same bytes. Before, any token carrying the owner's
  *   name read every row. An app grant holds the words its app's aimeat-scopes asks for and its owner

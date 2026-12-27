@@ -53,18 +53,18 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
 import type { setAgentStopped } from '../agent/stop.js';
-import { stopIsOwners } from '../agent/stop-rules.js';
-import { siemEmit } from '../node-admin/siem-export.js';
+import { stopIsOwners } from '../agent-record/stop-rules.js';
+import { siemEmit } from '../siem/siem-export.js';
 import { notify } from '../notify.js';
-import { recordOperatorNodeAct } from '../operator/access-audit.js';
+import { recordOperatorNodeAct } from '../operator-record/access-audit.js';
 import { listOperatorGhiis } from '../operators.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { UNCHANGED } from '../record-cas.js';
 import { updateFinding } from './findings-store.js';
 import { autoStepsOf, isLoopbackNetwork, stepPolicyOf, stepsFor } from './steps-policy.js';
-import { holds, MAX_STEPS, personOf, readSteps, startStepsSync, stopperOf, stopStepOn, writeSteps } from './steps-store.js';
+import { holds, MAX_STEPS, personOf, readSteps, startStepsSync, stopperOf, stopStepOn, writeSteps } from '../usage-watch-record/steps-store.js';
 import { normalTarget } from './internal/steps-target.js';
-import { NEVER_AUTOMATIC, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding, type WatchStep } from './types.js';
+import { NEVER_AUTOMATIC, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding, type WatchStep } from '../usage-watch-record/types.js';
 
 /** The one implementation that stops and starts an agent (../agent/stop.ts). */
 export type SetAgentStopped = typeof setAgentStopped;

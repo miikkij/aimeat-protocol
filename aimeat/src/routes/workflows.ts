@@ -68,7 +68,7 @@
  *   2026-12-05 — GET /:id answers `version` beside the definition, PUT /:id takes `?expected_version=N` (409
  *     VERSION_CONFLICT when the definition is at another version), GET /:id/versions and /:id/versions/:version read
  *     the kept versions, and POST /:id/versions/:version/restore saves one again as the newest
- *     (services/workflow/def-versions.ts). PUT and the restore share saveAndAnswer.
+ *     (services/workflow-record/def-versions.ts). PUT and the restore share saveAndAnswer.
  *   2026-12-05 — GET /:id/history and POST /:id/history/fold: the summary lines of folded runs and the owner's
  *     own fold (services/workflow/run-retention.ts). POST /:id/runs/:runId/steps/:stepId/rerun continues a
  *     partial run from the step that failed (services/workflow/internal/engine-rerun.ts).
@@ -97,7 +97,7 @@
  *     costCapMorsels, which does nothing; the per-run cap is maxCostUsd.
  *   v1.4.0 — 2026-09-24 — PUT /:id and POST /:id/run answer 403 SCOPE_DENIED, the missing words named,
  *     when a step needs a word its own door asks and the saving or starting principal lacks it
- *     (services/workflow/step-authority.ts). workflow:write alone had published owner records and
+ *     (services/workflow-authority/step-authority.ts). workflow:write alone had published owner records and
  *     spent the owner's AI budget through a step. The owner in person passes.
  *   v1.3.0 — 2026-09-09 — POST /:id/run says when nothing started: `skipped: true` with the id of
  *     the run already in flight, and no "run started" row in the account feed. The engine had
@@ -121,13 +121,13 @@ import type { WorkflowEngine } from '../services/workflow/engine.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireScope, requireOwnerPrincipal, requireLocalSession } from '../auth/middleware.js';
 import { denyScope403 } from '../auth/deny.js';
-import type { WorkflowCaller } from '../services/workflow/step-authority.js';
-import { runRefusedAsOwner } from '../services/workflow/trigger-authority.js';
+import type { WorkflowCaller } from '../services/workflow-authority/step-authority.js';
+import { runRefusedAsOwner } from '../services/workflow-authority/trigger-authority.js';
 import { resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
 import { callerOf as callerContextOf } from '../middleware/caller.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner } from '../services/owner-scope/scope-read.js';
 import { noteServiceRead } from '../services/operator-services/read-log.js';
-import { runKey } from '../services/workflow/run-store.js';
+import { runKey } from '../services/workflow-authority/run-store.js';
 import { readerFor } from '../services/classification/reader.js';
 import { emitChange } from '../services/event-bus.js';
 import {
@@ -137,7 +137,7 @@ import {
 import { buildBlueprint } from '../services/workflow/blueprint.js';
 import { afterWorkflowSave, afterWorkflowDelete, noteRunStarted } from '../services/workflow/after-save.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
-import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
+import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow-record/def-versions.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { computeHealth, healthWithMetrics, HEALTH_TREND_RUNS } from '../services/workflow/health.js';
 import { checkWorkflow } from '../services/workflow/integrity-check.js';
@@ -186,7 +186,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   });
   const team = teamWorkflowRoutes(config, storage, scheduler, callerOf);
 
-  /** True when this caller reads the owner's records as the owner (services/owner/scope-read.ts):
+  /** True when this caller reads the owner's records as the owner (services/owner-scope/scope-read.ts):
    *  a run's observed values are the owner's record content, so everyone else is served without them.
    *  A workspace workflow's observed values are workspace records, which its readers read anyway. */
   const readsOwnerRecords = (req: Request): boolean => !!teamTargetOf(req) || readsAsOwner(callerContextOf(req, config.nodeId, storage));
@@ -332,7 +332,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   };
 
   // GET /v1/workflows/:id/versions — the current version and the kept earlier ones, newest first,
-  // each with what it changed (services/workflow/def-versions.ts). `?version=N` adds that kept
+  // each with what it changed (services/workflow-record/def-versions.ts). `?version=N` adds that kept
   // version's whole definition to the answer, as `definition`.
   router.get('/v1/workflows/:id/versions', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;

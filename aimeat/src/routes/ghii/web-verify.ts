@@ -21,7 +21,7 @@
  *   2026-12-24 — register-web keeps the address it gave, unproven, also when another account proved it, so
  *     the new account's profile does not tell (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-22 — A new app agent waits until a removed one is cleared; until then the code and the link
- *     answer 503 RETRY and stay usable (services/agents/free-name.ts; security review portion 31, round 11).
+ *     answer 503 RETRY and stay usable (services/agent/free-name.ts; security review portion 31, round 11).
  *   2026-12-15 — Both SIGN_IN_AT_HOME answers are refuseSignInAtHome(): one plain sentence that names
  *     the server to sign in on, with home_node and start_url in details; the JSON link's answer had
  *     no home. Same code and status.
@@ -166,7 +166,7 @@ import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in/s
 import { evenAnswer } from '../../utils/even-answer.js';
 import { signInHomeOf } from '../../services/owner/session.js';
 import { refuseSignInAtHome } from '../../middleware/refusals.js';
-import { holdNameFree, removedNameRefusal } from '../../services/agents/free-name.js';
+import { holdNameFree, removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { readAccountName, remoteNameRefusal } from '../../utils/login-identifier.js';
 

@@ -66,11 +66,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { getOwnerScopeMemory } from '../owner/memory.js';
+import { getOwnerScopeMemory } from '../owner-scope/memory.js';
 import { readHomeState, type HomeState } from '../home/state.js';
 import { isOutsideMcpAgent } from '../node/resident-agent.js';
 import { getOwnerUsageSummary } from '../usage/summary.js';
-import { loadOwnerAgents, loadOwnerOnboardings } from '../db/owner-identity.js';
+import { loadOwnerAgents, loadOwnerOnboardings } from '../owner-scope/owner-identity.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { logger } from '../../utils/logger.js';
 

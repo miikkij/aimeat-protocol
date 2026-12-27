@@ -22,7 +22,7 @@ import { storageFilesRouter } from '../../src/routes/storage-files.js';
 import { uploadRouter } from '../../src/routes/upload.js';
 import { portfolioRouter } from '../../src/routes/portfolio.js';
 import { aiProvenanceRouter } from '../../src/routes/ai-provenance.js';
-import { buildAiTransparencyReport } from '../../src/services/ai/transparency-report.js';
+import { buildAiTransparencyReport } from '../../src/services/transparency/transparency-report.js';
 import { provenanceUnitNode, ghiiOf, gaiiOf, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';
 
 const ALICE = ghiiOf('alice');

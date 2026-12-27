@@ -10,7 +10,7 @@
  *
  *   NEVER REMOVED, whatever the rule says:
  *   - the live version (the highest number), which is what the app is;
- *   - the version its owner kept for the Design Book (design-book/reasons.ts keptState), which a grown
+ *   - the version its owner kept for the Design Book (design-book-record/reasons.ts keptState), which a grown
  *     genre serves by number (design-book/grown-genre.ts);
  *   - the first version, whose date is the app's first publish: Cultivar counts the app's age from
  *     the oldest version (cultivar/copies.ts, cultivar/overview.ts);
@@ -32,8 +32,8 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppVersionSize } from '../../storage/types/apps.js';
-import { DesignBookReasons } from '../design-book/reasons.js';
-import { formerNamesOf } from './transfer/former-names.js';
+import { DesignBookReasons } from '../design-book-record/reasons.js';
+import { formerNamesOf } from '../app-rights/former-names.js';
 import { logger } from '../../utils/logger.js';
 
 /** keep: the newest versions kept, 0 = no count limit. maxAgeDays: older versions go, 0 = no age limit. */

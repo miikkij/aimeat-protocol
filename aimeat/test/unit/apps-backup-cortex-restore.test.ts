@@ -18,10 +18,10 @@ import { ZipArchive } from 'archiver';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { APPS_BACKUP_VERSION, exportAppsBackup } from '../../src/services/apps-backup-export.js';
-import { inspectAppsBackup, parseAppsBackup, restoreAppsBackup, type ExtSelection } from '../../src/services/apps-backup-import.js';
+import { APPS_BACKUP_VERSION, exportAppsBackup } from '../../src/services/apps-backup/export.js';
+import { inspectAppsBackup, parseAppsBackup, restoreAppsBackup, type ExtSelection } from '../../src/services/apps-backup/import.js';
 import { activateCortex, deleteCortex, installCortex } from '../../src/services/cortex/lifecycle.js';
-import { bundledCortexNames } from '../../src/services/cortex/seeder.js';
+import { bundledCortexNames } from '../../src/services/component-address/bundled-cortex-names.js';
 
 const NODE = 'node-test';
 const config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'http://localhost:40458', cortexMaxInstalled: 1000 } as AimeatConfig;

@@ -21,9 +21,9 @@ import { extensionRunner } from '../../src/services/ai/internal/extension-provid
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { putOwnerAiProvider } from '../../src/services/ai/provider-store.js';
 import { runExtensionActionAsSystem } from '../../src/services/extension/system-run.js';
-import { runSlotsInUse } from '../../src/services/extension/run-slots.js';
+import { runSlotsInUse } from '../../src/services/extension-record/run-slots.js';
 import { provideNodeService } from '../../src/services/node/context.js';
-import type { AiOp } from '../../src/services/ai/types.js';
+import type { AiOp } from '../../src/services/ai-record/types.js';
 import type { AiProvider } from '../../src/services/ai/providers.js';
 
 let node: AiUnitNode;

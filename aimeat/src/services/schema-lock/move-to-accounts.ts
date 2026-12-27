@@ -47,7 +47,7 @@ import { logger } from '../../utils/logger.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { lockHolderAccount } from '../csm/erased-lock-holders.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { isSameLock, schemaOfPart } from '../packages/compose/package-component-collisions.js';
+import { isSameLock, schemaOfPart } from '../component-memory/package-component-collisions.js';
 import { lockAccountFor } from './account.js';
 import { keepAccountLockCount } from './limit.js';
 

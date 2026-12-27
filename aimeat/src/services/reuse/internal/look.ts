@@ -22,7 +22,7 @@ import { termsOfLicence, type ReuseTerms } from '../../datapackage/reuse-terms.j
 import { openPackage, readAllRows } from '../../datapackage/store.js';
 import { licenseOf } from '../../datapackage/version-audience.js';
 import { surveyDatastore } from '../../dataproduct/datastore.js';
-import { DataProductError } from '../../dataproduct/definition.js';
+import { DataProductError } from '../../dataproduct-record/definition.js';
 import { columnsOf, fetchTableFile, kindOfBytes } from '../../dataproduct/source-url.js';
 import type { FileEntry } from '../../folder-share/contract.js';
 import { folderFilesOf, type FolderRow } from '../../folder-share/lists.js';

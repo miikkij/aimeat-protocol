@@ -19,7 +19,7 @@ import { audienceProof } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { invalidateDatasetFacts } from '../src/services/datapackage/catalogue-facts.js';
-import { MEMBERSHIPS_KEY } from '../src/services/federation/member-act/memberships.js';
+import { MEMBERSHIPS_KEY } from '../src/services/member-account/memberships.js';
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';

@@ -48,14 +48,15 @@ import type { CallerContext } from '../caller-context.js';
 import { isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { generateDownloadToken, verifyDownloadToken } from '../stored-files/download-token.js';
 import { UNCHANGED } from '../record-cas.js';
-import { EXPORT_PARTS, DEFAULT_PARTS, PART_WHAT, exportPrincipals, measureExport, partsOf, type ExportPartId } from './parts.js';
-import { changeExportJob, claimExportJob, dequeue, enqueue, placeInTurn, readExportJob, readQueue, slotOfJobId, JOB_ID_PATTERN, type ExportJob } from './job-store.js';
-import { accountFolderName, exportDiskUse, findVolume, freeDiskBytes, removeExportFolder } from './folders.js';
-import { exportRoots } from './export-roots.js';
+import { DEFAULT_PARTS, PART_WHAT, exportPrincipals, measureExport, partsOf } from './parts.js';
+import { EXPORT_PARTS, type ExportPartId } from '../export-files/part-names.js';
+import { changeExportJob, claimExportJob, dequeue, enqueue, placeInTurn, readExportJob, readQueue, slotOfJobId, JOB_ID_PATTERN, type ExportJob } from '../export-files/job-store.js';
+import { accountFolderName, exportDiskUse, findVolume, freeDiskBytes, removeExportFolder } from '../export-files/folders.js';
+import { exportRoots } from '../export-files/export-roots.js';
 import { cancelRunning, kickExports, EXPORT_DOMAIN } from './runner.js';
 import { emitChange } from '../event-bus.js';
 import { countPlaceContent, departingIdentities } from '../workspace/place-held.js';
-import { computerOfPrincipal, computerStanding } from '../backup-computers/standing.js';
+import { computerOfPrincipal, computerStanding } from '../backup-computers-record/standing.js';
 
 export interface ExportDeps { storage: Storage; config: AimeatConfig }
 /** An approved computer, as its verified key names it (auth/credential-strategies.ts 'backup-computer'). */

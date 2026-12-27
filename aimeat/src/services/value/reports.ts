@@ -7,7 +7,7 @@
  *   (services/value/usage-rhythm.ts) for the operator, and `data` (services/value/data-report.ts) for a
  *   person and for the operator. GET /v1/usage/summary and aimeat_usage_report
  *   call readOwnerReport; GET /v1/admin/usage/summary and aimeat_admin_usage reach the node-wide ones
- *   through services/usage/usage-summary.ts. Every other name goes to readUsageReport as before.
+ *   through services/value/usage-summary.ts. Every other name goes to readUsageReport as before.
  * @structure readOwnerReport
  * @version-history
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 2).

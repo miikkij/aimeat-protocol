@@ -14,7 +14,7 @@ import { registerPortfolioTools } from '../../src/mcp/portfolio.js';
 import { homeRouter } from '../../src/routes/home.js';
 import { portfolioRouter } from '../../src/routes/portfolio.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
-import { PORTFOLIO_HTML_KEY } from '../../src/services/portfolio/config.js';
+import { PORTFOLIO_HTML_KEY } from '../../src/services/portfolio-record/config.js';
 import { gaiiOf, ghiiOf, NODE_ID, provenanceUnitNode, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';
 
 let node: ProvenanceUnitNode;

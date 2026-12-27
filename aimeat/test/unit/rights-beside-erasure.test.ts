@@ -21,7 +21,7 @@ import { twoProviders, people, holdFirst, settledOrWaiting, now, NODE, type Peop
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { putOwnerSecret } from '../../src/services/owner/secrets.js';
+import { putOwnerSecret } from '../../src/services/secret/vault.js';
 import { grantConsent } from '../../src/services/consent/write.js';
 import { addSharingGroupMember, createSharingGroup } from '../../src/services/sharing-groups/sharing-group-members.js';
 import { createShare as createGroupShare } from '../../src/services/sharing-groups/group-shares.js';

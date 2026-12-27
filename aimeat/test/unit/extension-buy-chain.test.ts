@@ -24,7 +24,7 @@ const slotsSeen: number[] = [];
 
 vi.mock('../../src/services/metered/access.js', async (importOriginal) => {
     const real = await importOriginal<Record<string, unknown>>();
-    const { runSlotsInUse } = await import('../../src/services/extension/run-slots.js');
+    const { runSlotsInUse } = await import('../../src/services/extension-record/run-slots.js');
     return {
         ...real,
         authoriseMeteredCall: async () => {
@@ -33,7 +33,7 @@ vi.mock('../../src/services/metered/access.js', async (importOriginal) => {
         },
     };
 });
-vi.mock('../../src/services/component/address.js', async (importOriginal) => {
+vi.mock('../../src/services/component-address/address.js', async (importOriginal) => {
     const real = await importOriginal<Record<string, unknown>>();
     return {
         ...real,
@@ -47,7 +47,7 @@ vi.mock('../../src/services/component/address.js', async (importOriginal) => {
 vi.mock('../../src/services/extension-access/members-only.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), membersOnlyRefusalForCapability: async () => null,
 }));
-vi.mock('../../src/services/app-tools/manifest-read.js', async (importOriginal) => ({
+vi.mock('../../src/services/app-tools-record/manifest-read.js', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()), resolveToolManifestId: async () => 'shop',
 }));
 

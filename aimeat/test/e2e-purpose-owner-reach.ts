@@ -13,7 +13,7 @@
  *   packages less than a stranger's agent could, with every suite green, because no suite asserted
  *   the owner's own reach. Each test here names the use and fails when the use is gone.
  *
- *   FAIL FIRST, 2026-10-21, both backends: with services/datapackage/audience.ts datapackageReadable
+ *   FAIL FIRST, 2026-10-21, both backends: with services/datapackage-record/audience.ts datapackageReadable
  *   refusing a principal of the owner without storage:read on every audience (the first wave's
  *   shape), test 3 is red; restored byte for byte.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-purpose-owner-reach

@@ -31,7 +31,7 @@ import { requireAuth, requireAnyScope } from '../auth/middleware.js';
 import { usersOf, requirementsOf, dependencyIndex, usedBySummary, appRef } from '../services/dependency-map.js';
 import { namesForReader } from '../services/cortex/names-for-reader.js';
 import { isOperatorCaller } from '../services/operator/override.js';
-import { resolveOwnerAppRef } from '../services/app/app-ref.js';
+import { resolveOwnerAppRef } from '../services/app-record/app-ref.js';
 
 export function dependenciesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -41,7 +41,7 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
     const extension = str(req.query.extension);
     const cortex = str(req.query.cortex);
     const pack = str(req.query.pack);
-    // `alice/shop` is `alice/shop.html` (services/app/app-ref.ts). The visibility check below is the
+    // `alice/shop` is `alice/shop.html` (services/app-record/app-ref.ts). The visibility check below is the
     // same for either spelling.
     const askedApp = str(req.query.app);
     const app = askedApp ? await resolveOwnerAppRef(storage, askedApp) : undefined;

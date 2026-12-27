@@ -19,8 +19,8 @@
  *   v1.0.0 — 2026-11-13 — Moved from routes/boards.ts and mcp/boards.ts, which each held a copy of the
  *     keeper rule (structure programme 2026-11, unit 2b).
  */
-import { managesBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
-import { knowsBoard } from './known-to.js';
+import { managesBoard, operatorActsOnBoard, type BoardSessionAuth } from '../boards-read/keeper.js';
+import { knowsBoard } from '../boards-read/known-to.js';
 import { setBoardRules, type BoardRulesResult, type BoardWriteDeps } from './write.js';
 
 /** Replace the board's rules when this caller manages the board, or say why not. */

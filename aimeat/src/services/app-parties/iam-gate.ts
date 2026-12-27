@@ -38,8 +38,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { getMember } from '../app/members.js';
-import { done, type AppOpOutcome } from '../app/op-outcome.js';
+import { getMember } from '../app-members/members.js';
+import { done, type AppOpOutcome } from '../app-record/op-outcome.js';
 import { PARTY_TOKEN_PREFIX } from '../parties/contract.js';
 import { verifyPartyToken } from '../parties/token.js';
 import { appPartyView } from './contract.js';

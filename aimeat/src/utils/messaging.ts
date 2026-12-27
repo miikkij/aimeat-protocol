@@ -31,7 +31,7 @@ export function deliveryTargetFor(recipientGhii: string): string {
  *
  * Shape only, and deliberately lenient: it must resolve to an owner and a node, which a human GHII,
  * an agent GAII and an ecosystem app all do. Whether the identity EXISTS is a separate question, and
- * one that can only be asked of a local id (services/local-identity.ts) — a federated recipient lives
+ * one that can only be asked of a local id (services/account-name/local-identity.ts) — a federated recipient lives
  * on a node we cannot interrogate, and refusing it here would make everyone off this node
  * unaddressable.
  */
@@ -53,7 +53,7 @@ export function conversationIdFor(a: string, b: string): string {
 /**
  * How the thread id of another node's support ticket starts when this node gave it an id of its own
  * (services/message/alias.ts). Such a thread is known by another id on that node, and only such a
- * thread, so a delivery asks for the far id of these alone (services/message/delivery.ts).
+ * thread, so a delivery asks for the far id of these alone (services/message-delivery/delivery.ts).
  */
 export const LOCAL_TICKET_PREFIX = 'ticket-';
 

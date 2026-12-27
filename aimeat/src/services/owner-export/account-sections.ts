@@ -53,8 +53,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord, MemoryRecord, OwnerRecord } from '../../storage/interface.js';
 import { calculateTrustScore } from '../trust/trust.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
-import { storedAndPendingConsentAudit } from '../consent/audit-buffer.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { storedAndPendingConsentAudit } from '../consent-audit/audit-buffer.js';
 import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
@@ -64,7 +64,7 @@ import { exportAccountRecords } from './internal/export-records.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { historyForExport } from '../account/verification-history.js';
-import { ownerRunRecords } from '../workflow/run-store.js';
+import { ownerRunRecords } from '../workflow-authority/run-store.js';
 import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './internal/app-spaces.js';
 import { ExportList } from './internal/export-list.js';
 import { recordSections } from './internal/erased-store-records.js';
@@ -151,7 +151,7 @@ export async function* ownerMemoryPages(storage: Storage, reader: ContentReader,
 
 /**
  * The account's workflow runs, as the memory records they were until they moved to the run table on
- * 2026-12-08 (services/workflow/run-store.ts): the same key, value and times, through the same
+ * 2026-12-08 (services/workflow-authority/run-store.ts): the same key, value and times, through the same
  * presentation of memory values, so the export lists every run where it always did. A run whose memory
  * key the export gave already is not given twice.
  */

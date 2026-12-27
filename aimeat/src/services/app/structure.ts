@@ -51,17 +51,17 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { appListingOf } from '../../storage/types/apps.js';
 import { localAccountName, resolveIdentity, isOwnerInPerson } from '../../utils/gaii.js';
-import { accountOf } from './members.js';
+import { accountOf } from '../app-members/members.js';
 import { emitChange } from '../event-bus.js';
-import { buildTargetFor, listDevGrants } from './dev-grant.js';
+import { buildTargetFor, listDevGrants } from '../app-rights/dev-grant.js';
 import { readAppDesignSpec } from './design-spec.js';
-import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
+import { readProgramMap, NODE_READ } from '../compliance/data-map-access.js';
 import { legalReadiness } from './legal.js';
 import { readAppPlan, writeAppPlan, deleteAppPlan, adoptBarePlan, readPlanPatch, listAppPlansOf, allowedChoiceValues, PLAN_CHOICE_KEYS, type AppPlan, type AppPlanChoice, type PlanProposal } from './plan.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from '../app-record/op-outcome.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { modelView } from './data-model-report.js';
-import { appDisplayName, resolveAppFilename } from './app-ref.js';
+import { appDisplayName, resolveAppFilename } from '../app-record/app-ref.js';
 
 
 export const STEP_IDS = ['purpose', 'data', 'layout', 'look', 'build', 'builders', 'visibility', 'requirements'] as const;

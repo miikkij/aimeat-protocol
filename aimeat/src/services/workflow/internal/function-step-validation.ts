@@ -17,7 +17,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowStep } from '../../../models/workflow-schemas.js';
 import type { WorkflowFunctionStepAction } from '../../../models/workflow-function-step.js';
-import { collectVarRefs } from './signal-keys.js';
+import { collectVarRefs } from '../../workflow-authority/signal-keys.js';
 import { reachableFunction } from '../../ai-functions/job.js';
 import { pickVersion, FunctionRunError } from '../../ai-functions/run.js';
 

@@ -19,7 +19,7 @@
 
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { bundledCortexNames } from '../src/services/cortex/seeder.js';
+import { bundledCortexNames } from '../src/services/component-address/bundled-cortex-names.js';
 
 const bearer = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } });
 

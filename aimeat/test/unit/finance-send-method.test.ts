@@ -19,7 +19,7 @@ import type { InvoiceRecord } from '../../src/models/finance-schemas.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { createDraft } from '../../src/services/finance/invoice-service.js';
 import { deliverInvoice, listInvoicePage, readInvoice, sendInvoice, type InvoiceSummary } from '../../src/services/finance/invoice-requests.js';
-import { mailInvoice, requireInvoiceMailApproved } from '../../src/services/finance/invoice-mail.js';
+import { mailInvoice, requireInvoiceMailApproved } from '../../src/services/outbound/invoice-mail.js';
 import { clearSendRequest } from '../../src/services/finance/send-approval.js';
 import { writeFinanceSettings } from '../../src/services/finance/finance-settings.js';
 import { refreshDeliveryStatus } from '../../src/services/finance/finvoice-operator.js';

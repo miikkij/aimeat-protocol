@@ -20,7 +20,7 @@
  *   enumeration from services/workspace/versions.ts) rather than a second scheme.
  * @structure
  *   - crewKeysFor() / CREW_VERSION_WINDOW — the key contract
- *   - crewSitesWriteRefusal() / misdirectedCrewKey() — re-exported from crews/def-envelope.ts
+ *   - crewSitesWriteRefusal() / misdirectedCrewKey() — re-exported from crews-record/def-envelope.ts
  *   - readCrewState() — everything the Crew tab shows, in one read
  *   - saveCrewDraft() / discardCrewDraft()
  *   - publishCrewDef() — snapshot, write live, drop the draft, prune, wake the runtime
@@ -36,7 +36,7 @@
  *     ALREADY_DEFINED when a definition is there, removing their own history copy (security review
  *     portion 71, F-4fbba3817d).
  *   2026-11-13 — The envelope (CrewDefEnvelope, unwrapEnvelope), misdirectedCrewKey and
- *     crewSitesWriteRefusal moved unchanged to crews/def-envelope.ts and are re-exported here, which
+ *     crewSitesWriteRefusal moved unchanged to crews-record/def-envelope.ts and are re-exported here, which
  *     ends the import cycle with memory-write.ts (structure programme 2026-11, unit 4).
  *   2026-11-04 — No per-key getMemory for a storage without getMemoryByKeys: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
@@ -56,11 +56,11 @@ import { writeMemoryRecord, type MemoryWriteResult } from '../memory/write.js';
 import { listVersionRefs, versionNumberOf } from '../workspace/versions.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { ENVELOPE_VERSION, asObject, unwrapEnvelope, type CrewDefEnvelope } from './def-envelope.js';
+import { ENVELOPE_VERSION, asObject, unwrapEnvelope, type CrewDefEnvelope } from '../crews-record/def-envelope.js';
 
-// The envelope and the two write rules live in crews/def-envelope.ts, which memory-write.ts imports
+// The envelope and the two write rules live in crews-record/def-envelope.ts, which memory-write.ts imports
 // without importing this file; re-exported here for every importer of this file.
-export { misdirectedCrewKey, crewSitesWriteRefusal, type CrewDefEnvelope } from './def-envelope.js';
+export { misdirectedCrewKey, crewSitesWriteRefusal, type CrewDefEnvelope } from '../crews-record/def-envelope.js';
 
 export const CREW_REGISTRY_PREFIX = 'crews.registry.';
 export const CREW_RUNTIME_PREFIX = 'crews.runtime.';

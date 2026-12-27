@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The gate for a data package's audience: who may read a package is decided on the
- *   service-owned record (`trustedAudienceOf` in src/services/datapackage/audience-record.ts), never
+ *   service-owned record (`trustedAudienceOf` in src/services/datapackage-record/audience-record.ts), never
  *   on the package's `latest.json` pointer.
  *
  *   WHY. The pointer is an ordinary storage file. POST /v1/storage writes it for any principal with
@@ -40,6 +40,7 @@
  *   cd aimeat && pnpm check:datapackage-pointer-reads          # the gate
  *   cd aimeat && pnpm check:datapackage-pointer-reads --list   # every finding, allowed or not
  * @version-history
+ *   v1.1.3 — 2026-12-27 — The service is two folders, services/datapackage and services/datapackage-record.
  *   v1.1.2 — 2026-12-24 — ALLOWED: the withdrawal mark a notice reads from the pointer its hook was handed (reuse/internal/notices.ts).
  *   v1.0.4 — 2026-12-23 — ALLOWED: a data product's collected history (dataproduct/internal/history.ts).
  *   v1.1.1 — 2026-12-22 — ALLOWED: the read that asks whether a package exists before a failed change run is noted.
@@ -63,8 +64,8 @@ import ts from 'typescript';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The record's own module: it reads the pointer to build the record and to answer before the record exists. */
-const HOME = 'src/services/datapackage/audience-record.ts';
-const SERVICE = 'src/services/datapackage/';
+const HOME = 'src/services/datapackage-record/audience-record.ts';
+const SERVICE = /^src\/services\/datapackage(-record)?\//;
 
 export interface Finding { line: number; shape: string; text: string }
 
@@ -111,13 +112,13 @@ function typedPointer(type: ts.TypeNode | undefined): boolean {
  */
 export function pointerFindings(file: string, source: string): Finding[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const outside = !file.startsWith(SERVICE);
+  const outside = !SERVICE.test(file);
   // Names imported from the datapackage service. Another module's own `latestKey` (app tool
   // interfaces, workspace documents) is not a package pointer.
   const fromService = new Set<string>();
   for (const st of sf.statements) {
     if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
-    if (!/(^|\/)datapackage\//.test(st.moduleSpecifier.text)) continue;
+    if (!/(^|\/)datapackage(-record)?\//.test(st.moduleSpecifier.text)) continue;
     const named = st.importClause?.namedBindings;
     if (named && ts.isNamedImports(named)) for (const el of named.elements) fromService.add(el.name.text);
   }
@@ -206,7 +207,7 @@ export function compareWithAllowed(found: Map<string, Finding[]>, allowed: Recor
  */
 export const ALLOWED: Record<string, Record<string, string>> = {
   // ── Inside the service: the pointer's word is replaced by the record's, or shown only ──
-  'src/services/datapackage/audience.ts': {
+  'src/services/datapackage-record/audience.ts': {
     'pointer?.visibility': 'versionOpenTo\'s `pointer` parameter is trustedAudienceOf(…).pointer at every caller (file-read.ts, store.ts openPackage and the version list), so this is the recorded audience.',
   },
   'src/services/datapackage/store.ts': {
@@ -215,13 +216,13 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/services/datapackage/withdraw.ts': {
     'pointer.status': 'The write path: the withdrawal writes the pointer\'s mark again only when the file lacks it; the record\'s mark, written first, is the one every read decides on.',
   },
-  'src/services/datapackage/sale-terms-record.ts': {
+  'src/services/datapackage-record/sale-terms-record.ts': {
     'pointer.status': 'The once-only boot step that copies the marks existing pointers carried onto their records, so the record holds what the pointer said at the update.',
     'pointer.withdrawnAt': 'The same boot step: the time of the mark it copies onto the record.',
   },
 
   // ── Outside the service: the pointer is read for display, freshness or the record's own input ──
-  'src/services/publish-requests/internal/apply-datapackage.ts': {
+  'src/services/publish-decisions/internal/apply-datapackage.ts': {
     'readPointer(ctx, ownerGhii, name)': 'Tells a deleted package and hands the pointer to trustedAudienceOf; the version, the audience and the answered address are the record\'s.',
   },
   'src/services/discovery/internal/sources/dataset-source.ts': {
@@ -300,7 +301,7 @@ function main(): void {
   if (verdict.fresh.length) {
     console.error('');
     console.error('A data package\'s audience is decided on the service-owned record: trustedAudienceOf() in');
-    console.error('src/services/datapackage/audience-record.ts. The latest.json pointer is a storage file an app can');
+    console.error('src/services/datapackage-record/audience-record.ts. The latest.json pointer is a storage file an app can');
     console.error('write, so its `visibility` decides nothing. If this place reads the pointer for display, freshness or');
     console.error('the write path, add its expression to ALLOWED in scripts/check-datapackage-pointer-reads.ts with the');
     console.error('sentence that says why.');

@@ -34,7 +34,7 @@
  *   2026-11-21 — aimeat_app_tools_get takes `tool` and answers that one tool's entry, and drops a
  *     `user:` prefix from owner, as the node MCP tool does.
  *   2026-11-20 — aimeat_app_tools_get reads the manifest of an app named without `.html`
- *     (services/app/app-ref.ts order); aimeat_app_tools_publish already lands there through the shared
+ *     (services/app-record/app-ref.ts order); aimeat_app_tools_publish already lands there through the shared
  *     memory write (services/app/tools-key.ts).
  *   2026-10-16 — aimeat_commerce_invoice_set proxies PUT /v1/commerce/payout/invoice.
  *   2026-10-16 — aimeat_commerce_psp_delete says the route is the owner's in person; GET /v1/commerce/payout,

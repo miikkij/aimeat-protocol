@@ -39,7 +39,7 @@ import {
   ownTimeSaved, readNodeTimeSaved, familyCounts, isoWeek, TIME_RULE,
   type TimeSaved, type NodeTimeSaved, type NodeFamilyTime,
 } from './time-saved.js';
-import { TALLY_DOORS } from '../data-map/write-tally-buffer.js';
+import { TALLY_DOORS } from './write-tally-buffer.js';
 import { logger } from '../../utils/logger.js';
 
 /** A node-wide group with fewer owners behind it than this is left out of the operator's report. */

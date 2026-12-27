@@ -27,11 +27,11 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
 import { deleteOwnerMessage } from '../../src/services/message/direct-message-delete.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { createGroupConversation } from '../../src/services/conversation/group.js';
+import { createGroupConversation } from '../../src/services/message-group/group.js';
 import { refreshSupportParticipants, SUPPORT_ADDRESS } from '../../src/services/message/alias.js';
 import { receivingDevices, registerDevice } from '../../src/services/notifications/push-devices.js';
 import { createBoardPost, createBoardReply, deleteBoardPost } from '../../src/services/boards/post.js';
-import type { DeliveryCtx } from '../../src/services/message/delivery.js';
+import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 
 requirePostgresWhenAsked('deletes-at-the-same-moment');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

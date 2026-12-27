@@ -45,7 +45,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { AppOpCaller } from '../services/app/op-outcome.js';
+import type { AppOpCaller } from '../services/app-record/op-outcome.js';
 import {
   listRoster, rosterMe, readCarryPlan, dismissGuest, sweepRoster, requestMembership, declineRequest,
   rosterAuditTrail, cancelInvite,

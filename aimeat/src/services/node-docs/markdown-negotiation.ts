@@ -23,7 +23,7 @@
  * @version-history
  *   2026-12-17 - htmlToMarkdown reads its elements in one pass (utils/html-blocks.ts replaceElements,
  *     stripTags, withoutComments). It also converts an app's whole page for an agent when the app
- *     has no description for AIs (services/agent/face.ts), and its lazy patterns cost the square of
+ *     has no description for AIs (services/app/agent-face.ts), and its lazy patterns cost the square of
  *     a page of unclosed tags: one second for 128 kB of `<!--` (security review portion 24, found
  *     by check:page-scan-patterns). A comment now leaves a space, and one that never closes ends
  *     the text, as a browser reads it.
@@ -146,7 +146,7 @@ export function decodeEntities(s: string): string {
  */
 export function htmlToMarkdown(html: string): string {
   // Every element read here is found in one pass (utils/html-blocks.ts replaceElements, stripTags,
-  // withoutComments): this converter also reads an app's whole page for an agent (services/agent/face.ts),
+  // withoutComments): this converter also reads an app's whole page for an agent (services/app/agent-face.ts),
   // and the lazy patterns it used read from every unclosed opener to the end of the page.
   let s = html;
   // Non-content blocks disappear entirely.

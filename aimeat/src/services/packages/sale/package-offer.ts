@@ -48,7 +48,7 @@ import type { AimeatConfig } from '../../../config.js';
 import { NS_PACKAGE_ENTITLEMENTS } from './package-entitlements.js';
 import { packageCapabilities } from '../install/package-capabilities.js';
 import { knowsPackage } from '../compose/package-read.js';
-import { bundleOfComponents } from '../../install/set-spec.js';
+import { bundleOfComponents } from '../../install-set/set-spec.js';
 import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { isValidEmail } from '../../../utils/email-validator.js';

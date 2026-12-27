@@ -10,7 +10,7 @@
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
- *   v1.2.1 — 2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
+ *   v1.2.1 — 2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app-record/app-ref.ts).
  *   v1.2.0 — 2026-11-01 — "share" takes `email` and `locale`, "send_link" sends a share's one-time link
  *     again; aimeat_admin_app_party_registrations, the operator's list and decision of app signup
  *     requests (plan D4.3; WP9b).

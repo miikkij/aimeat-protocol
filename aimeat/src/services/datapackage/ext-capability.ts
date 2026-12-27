@@ -25,7 +25,7 @@
  *   with a message naming the alternative rather than left to exhaust the VM.
  *
  *   THE PUBLISH GATE IS ASKED HERE TOO. A publish that raises the package to public asks the node's
- *   publish gate about the principals behind the run (`publishers`, services/publish-actors.ts), as
+ *   publish gate about the principals behind the run (`publishers`, services/publish-requests/actors.ts), as
  *   POST /v1/datapackages asks about its caller. One the owner is asked about gets the version
  *   published at the level the package had and a request filed, returned as `publishRequest`.
  *
@@ -94,21 +94,21 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { PublishInput, TableSchema } from './contract.js';
+import type { PublishInput, TableSchema } from '../datapackage-record/contract.js';
 import { inferSchema, validateRows, type ValidationIssue } from './table.js';
 import { openPackage, parseRef, publishPackage, recordFailure, type OpenedPackage, type ProducedBy } from './store.js';
 import { readRows, unknownSearchOptions, type RowSearch } from './search.js';
-import { trustedPackageOf } from './audience-record.js';
+import { trustedPackageOf } from '../datapackage-record/audience-record.js';
 import { versionAudienceOf } from './odps-read.js';
 import { readPointer } from './version-audience.js';
-import type { ReadTrail } from '../extension/read-trail.js';
-import { packageCopyTargets, versionSourceTargets } from './source-labels.js';
+import type { ReadTrail } from './read-trail.js';
+import { packageCopyTargets, versionSourceTargets } from '../datapackage-record/source-labels.js';
 import type { LabelTrail } from './label-trail.js';
-import { ownerAuthOf, type DatapackageReader } from './audience.js';
+import { ownerAuthOf, type DatapackageReader } from '../datapackage-record/audience.js';
 import { datapackageGateOf, askAfterPublish } from './publish-ask.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import type { PublishRequester } from '../publish-requests/store.js';
-import { askActors, type PublishActor } from '../publish-actors.js';
+import { askActors, type PublishActor } from '../publish-requests/actors.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 /** What may cross the sandbox bridge in one call, as serialised JSON. Same number as ctx.files. */
@@ -189,7 +189,7 @@ export function makeExtensionDataPackage(deps: {
     producedBy: ProducedBy;
     /**
      * The principals the node's publish gate is asked about before a publish raises the package to
-     * public (services/publish-actors.ts): the caller of an attended action, the installer of an
+     * public (services/publish-requests/actors.ts): the caller of an attended action, the installer of an
      * unattended one, and a workflow run's principal. Absent asks nothing, as before.
      */
     publishers?: readonly PublishActor[];

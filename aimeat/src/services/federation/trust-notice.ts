@@ -25,7 +25,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
-import { isHomePeer } from './tiers.js';
+import { isHomePeer } from '../federation-record/tiers.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';

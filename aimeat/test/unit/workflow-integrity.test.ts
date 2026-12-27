@@ -30,7 +30,7 @@ import { unreachableSteps } from '../../src/services/workflow/internal/integrity
 import { checkWorkflow } from '../../src/services/workflow/integrity-check.js';
 import { loopErrors } from '../../src/services/workflow/internal/loop-validation.js';
 import { metricsFromEvents, p90, type RunEvents } from '../../src/services/workflow/internal/health-metrics.js';
-import { collectSignalKeys } from '../../src/services/workflow/internal/signal-keys.js';
+import { collectSignalKeys } from '../../src/services/workflow-authority/signal-keys.js';
 
 const OWNER = 'alice@n1';
 const config = { nodeId: 'n1' } as AimeatConfig;

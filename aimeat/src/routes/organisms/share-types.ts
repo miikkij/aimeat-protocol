@@ -17,7 +17,7 @@
  *   v1.1.0 — 2026-10-08 — PublicDoc and PublicRecord carry the row's aiProvenanceId (aiprov E1).
  *   v1.0.0 — 2026-09-29 — Moved from routes/organisms/shared.ts (TARGET-082 V1).
  */
-import type { ContentRisk } from '../../services/content/risk-types.js';
+import type { ContentRisk } from '../../services/content-risk/risk-types.js';
 
 /** open: anyone with the link · password · account: any account of this node · organism: the members
  *  of the workspace's own organism (plan doc-mvcn6c7e4e5q V3.4). */

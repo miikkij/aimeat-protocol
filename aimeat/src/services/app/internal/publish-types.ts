@@ -16,7 +16,7 @@
  */
 import type { AppManifest, AppProtection } from '../../../storage/interface.js';
 import type { AccountsNow } from '../../account/late-write.js';
-import type { DeclaredProvenance } from '../../ai/provenance.js';
+import type { DeclaredProvenance } from '../../ai-provenance/provenance.js';
 import type { PublishAsk } from '../../publish-requests/ask.js';
 
 

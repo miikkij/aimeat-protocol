@@ -35,7 +35,7 @@ import type { Request } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
-import { installRoleRefusal } from '../../services/extension/install-role.js';
+import { installRoleRefusal } from '../../services/extension-record/install-role.js';
 import { canManageExtensionAs, type ExtensionCaller, type ExtensionAct } from '../../services/extension-access/manage.js';
 
 /** The caller of an Express request in the ExtensionCaller shape, or null without a session. */
@@ -45,7 +45,7 @@ function callerOf(req: Request): ExtensionCaller | null {
   return { ...auth, owner: auth.owner, roles: auth.roles || [], scopes: (auth as { scopes?: string[] }).scopes || [] };
 }
 
-/** The install role as a rule on the account (services/extension/install-role.ts), re-exported for the doors. */
+/** The install role as a rule on the account (services/extension-record/install-role.ts), re-exported for the doors. */
 export { installRoleRefusal };
 
 /**

@@ -25,9 +25,9 @@ import { eraseAppDesignSpecsOf } from '../../app/design-spec.js';
 import { eraseAppFeedbackOf } from '../../app/feedback.js';
 import { removeWholeApp } from '../../app/lifecycle.js';
 import { eraseAppPlansOf } from '../../app/plan.js';
-import { eraseAppProductsOf } from '../../app/products.js';
+import { eraseAppProductsOf } from '../../app-record/products.js';
 import { eraseAppRoadmapsOf } from '../../app/roadmap.js';
-import { removeAppSpace } from '../../app-space/remove.js';
+import { removeAppSpace } from '../../app-space-record/remove.js';
 import { inSavepoint } from '../../record/tolerant-step.js';
 
 /** Remove each app whole; an app that fails is logged, named in `failed`, and the next one runs. How many. */
@@ -54,7 +54,7 @@ export async function eraseWholeAppsOf(
 
 /**
  * What is left of the apps the apps step never names, the ones with a draft and no published version: the
- * own space of each app that still has an id (services/app-space/remove.ts), page by page of ids, then the
+ * own space of each app that still has an id (services/app-space-record/remove.ts), page by page of ids, then the
  * drafts. A draft left in the store was the next holder's to read, to go on with and to publish. How many
  * drafts went.
  */

@@ -20,7 +20,7 @@
  *     review portion 33, F-3b733d9785).
  *   2026-12-22 — A call with input pictures is counted before they are read (countCallBeforeFiles;
  *     security review portion 31, F-6e0370d5a2).
- *   2026-11-08 — The input pictures are read with { storage, config }, so a package file asks the labels its version keeps (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *   2026-11-08 — The input pictures are read with { storage, config }, so a package file asks the labels its version keeps (services/ai-inputs/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   2026-11-04 — The asking agent is the session principal's caller facts (`principalCaller(gaii).payer`),
  *     the answer aiPayerOf gave (codebase analysis 2026-11-03, item B1).
  *   2026-10-31 — The result names the generation rules in force (gen_rules), when any.
@@ -51,7 +51,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveAppOwnerScope } from '../services/app/lifecycle.js';
 import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
-import { countCallBeforeFiles, readImageInputs } from '../services/ai/call-files.js';
+import { countCallBeforeFiles, readImageInputs } from '../services/ai-inputs/call-files.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { AiCompletionError } from '../services/ai/completion.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';

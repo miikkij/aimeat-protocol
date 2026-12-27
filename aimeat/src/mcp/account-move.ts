@@ -26,7 +26,7 @@ import { toolError } from './tool-error.js';
 import { identityStatus } from '../services/identity/person-status.js';
 import { cancelMoveOut, confirmMoveOut } from '../services/identity/move-home.js';
 import { confirmArrived, startMoveIn } from '../services/identity/move-new.js';
-import { createMoveKey, PersonStoreError } from '../services/identity/person-store.js';
+import { createMoveKey, PersonStoreError } from '../services/identity-record/person-store.js';
 import { moveWithKey, type KeyMoveInput } from '../services/identity/move-key.js';
 
 type Out = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; message: string };

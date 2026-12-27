@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { resolveRisk, checkRiskLayer, lenientRiskLayer } from '../../src/services/content/internal/risk-settings.js';
-import { RISK_KINDS } from '../../src/services/content/risk-types.js';
+import { RISK_KINDS } from '../../src/services/content-risk/risk-types.js';
 
 const NODE = {
   contentRiskMode: 'on', contentRiskDetect: 'rules', contentRiskAi: 'allow',

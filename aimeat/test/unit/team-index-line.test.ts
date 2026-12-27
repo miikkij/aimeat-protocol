@@ -17,7 +17,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { teamIndexLine } from '../../src/services/team/index-line.js';
-import { readTeamRecord, teamRecordKey } from '../../src/services/team/record.js';
+import { readTeamRecord, teamRecordKey } from '../../src/services/team-record/record.js';
 
 let storage: Storage;
 let config: AimeatConfig;

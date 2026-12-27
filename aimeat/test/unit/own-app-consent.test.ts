@@ -19,7 +19,7 @@ import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { appGrantsRouter } from '../../src/routes/app-grants.js';
 import { appGrantsManageRouter } from '../../src/routes/app-grants-manage.js';
-import { endAppGrant } from '../../src/services/app/grant-end.js';
+import { endAppGrant } from '../../src/services/app-access/grant-end.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';

@@ -42,7 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
 import { getEncryptionKey } from '../encryption.js';
-import { otherRingKeys } from './secrets.js';
+import { otherRingKeys } from '../secret/vault.js';
 
 type LookupConfig = Pick<AimeatConfig, 'nodeId'> & Parameters<typeof getEncryptionKey>[0];
 

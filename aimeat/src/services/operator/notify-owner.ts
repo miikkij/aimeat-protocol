@@ -25,7 +25,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { notify } from '../notify.js';
-import { recordOperatorAction } from './access-audit.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { logger } from '../../utils/logger.js';
 
 const KEY = 'operator.notify-owner.sent';

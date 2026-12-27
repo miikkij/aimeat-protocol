@@ -44,12 +44,12 @@
  *     and another package's Table Schema its descriptions (WP9c, the wizard's step 2).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9.1).
  */
-import type { FieldType } from '../../datapackage/contract.js';
+import type { FieldType } from '../../datapackage-record/contract.js';
 import type { ContentLabelTarget } from '../../../storage/interface.js';
 import { runExtensionActionAsSystem } from '../../extension/system-run.js';
-import { waitExtensionRunSlot } from '../../extension/run-slots.js';
+import { waitExtensionRunSlot } from '../../extension-record/run-slots.js';
 import { unattendedActsFor } from '../../extension/acts-for-keep.js';
-import { extensionWallClockMs } from '../../extension/run-deadline.js';
+import { extensionWallClockMs } from '../../extension-record/run-deadline.js';
 import { personalRowsFor } from '../../datapackage/personal-guard.js';
 import { resolveFileRef } from '../../file-refs.js';
 import { readerFor } from '../../classification/reader.js';
@@ -59,19 +59,19 @@ import { TableFileError, tableFileLimits, type TableAsk, type TableSurvey } from
 import { tableInWords } from '../../table-file/survey.js';
 import { columnType, decimalPoint } from '../../table-file/columns.js';
 import { openPackage, readAllRows } from '../../datapackage/store.js';
-import { trustedPackageOf } from '../../datapackage/audience-record.js';
-import { fileCopyTargets, packageCopyTargets } from '../../datapackage/source-labels.js';
+import { trustedPackageOf } from '../../datapackage-record/audience-record.js';
+import { fileCopyTargets, packageCopyTargets } from '../../datapackage-record/source-labels.js';
 import { atPath } from '../../workflow/engine-step-rows.js';
-import { findExtension } from '../../component/address.js';
+import { findExtension } from '../../component-address/address.js';
 import { logger } from '../../../utils/logger.js';
-import type { RunRead } from '../../extension/read-trail.js';
+import type { RunRead } from '../../datapackage/read-trail.js';
 import { workspaceCallerOf } from '../../workspace/ops-caller.js';
 import { descriptionsOfJson, fieldTypeOfJson, recordsAudienceCap } from './sources-memory.js';
 import {
     type ResolvedSource, type SourceCall, sourceError, needWord, shapeRows, tableOf, audienceOfStored, narrowest,
 } from './source-common.js';
 import { presenceOf, declaredColumns } from './shape.js';
-import type { DataProductError, SourceSpec } from '../definition.js';
+import type { DataProductError, SourceSpec } from '../../dataproduct-record/definition.js';
 
 const now = () => new Date().toISOString();
 
@@ -265,7 +265,7 @@ export async function readDatapackageSource(call: SourceCall): Promise<ResolvedS
     const ownerGhii = owner.includes('@') ? owner : `${owner}@${deps.config.nodeId}`;
     const pkg = await trustedPackageOf(deps.storage, deps.config.nodeId, ownerGhii, spec.name!);
     const license = d.licenses?.[0]?.name ?? d.aimeat.license;
-    // The labels the version read keeps travel with the copy (datapackage/source-labels.ts).
+    // The labels the version read keeps travel with the copy (datapackage-record/source-labels.ts).
     const labelSources = await packageCopyTargets(deps.storage, ownerGhii, spec.name!, d.aimeat.contentHash, resource!);
     return {
         ...table, presence: presenceOf(all.rows, spec.columns), declared: declaredColumns(all.schema.fields.map(f => f.name), spec.columns),

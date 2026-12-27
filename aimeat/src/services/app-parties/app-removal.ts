@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-11-15 — Initial: a deleted app's people went nowhere until now.
  */
 import type { Storage } from '../../storage/interface.js';
-import { removeMember } from '../app/members.js';
+import { removeMember } from '../app-members/members.js';
 import { partyRefOf } from '../parties/contract.js';
 import { emitChange } from '../event-bus.js';
 import { appPartiesKey } from './contract.js';

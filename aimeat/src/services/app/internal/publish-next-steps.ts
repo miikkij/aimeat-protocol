@@ -90,8 +90,8 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { agentFaceKey } from '../../agent/face.js';
-import { getOwnerScopePublicMemory } from '../../owner/memory.js';
+import { agentFaceKey } from '../agent-face.js';
+import { getOwnerScopePublicMemory } from '../../owner-scope/memory.js';
 import { listSkillsByBinding } from '../../skills.js';
 import { appSizeHealth, type AppSizeHealth } from './size-health.js';
 import { logger } from '../../../utils/logger.js';
@@ -99,7 +99,7 @@ import { designBookStep } from './genre-fork.js';
 import { levelStep, declaredLevel } from './build-level.js';
 import { aiPathStep, declaresNoAiPath } from './ai-path-step.js';
 import { appToolsKey } from '../../../models/app-tool-schemas.js';
-import { ATELIER_DESKTOP_SIZES, ATELIER_PHONE_SIZE, ATELIER_SCREENSHOT_SIZES, ATELIER_SIZE_MATRIX, faceAndSkillNotOwed } from '../publish-finish.js';
+import { ATELIER_DESKTOP_SIZES, ATELIER_PHONE_SIZE, ATELIER_SCREENSHOT_SIZES, ATELIER_SIZE_MATRIX, faceAndSkillNotOwed } from '../../app-record/publish-finish.js';
 
 /** How many tools a stored manifest names: the value is the manifest object or its JSON text. */
 function toolsCountOf(value: unknown): number {

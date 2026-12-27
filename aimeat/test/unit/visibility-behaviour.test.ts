@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { beaconDelta, mergeBehaviourDay } from '../../src/services/visibility/behaviour-counter.js';
 import { behaviourFindings } from '../../src/services/visibility/behaviour-report.js';
 import { behaviourSnippet } from '../../src/services/visibility/behaviour-script.js';
-import { extractHtml } from '../../src/services/visibility/behaviour-fixer.js';
+import { extractHtml } from '../../src/services/app/behaviour-fixer.js';
 import { emptyBehaviourDay, MAX_ELEMENTS_PER_DAY, MAX_HEAT_CELLS_PER_DAY } from '../../src/models/behaviour-schemas.js';
 
 const base = { ownerGhii: 'alice@node-1', app: 'shop.html', optedOut: false };

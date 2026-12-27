@@ -22,8 +22,8 @@
  */
 import { logger } from '../../../utils/logger.js';
 import { checkDns } from './dns.js';
-import { readDomain, updateDomain, UNCHANGED, type DomainCtx } from '../store.js';
-import { stateOf, withEvent, cleared, type AppDomainRecord, type DnsSeen } from './contract.js';
+import { readDomain, updateDomain, UNCHANGED, type DomainCtx } from '../../app-domains-record/store.js';
+import { stateOf, withEvent, cleared, type AppDomainRecord, type DnsSeen } from '../../app-domains-record/contract.js';
 import { tellOwner } from './notify.js';
 
 const MIN = 60_000;

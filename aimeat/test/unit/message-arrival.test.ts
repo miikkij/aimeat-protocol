@@ -24,7 +24,7 @@ import { archiveConversations } from '../../src/services/inbox-organize/record.j
 import { dismissConversationNotifications, NOTIF_PREFIX } from '../../src/services/notify.js';
 import { conversationIdFor } from '../../src/utils/messaging.js';
 import { onChangeEvent, offChangeEvent, onDeliveryEvent, offDeliveryEvent, type ChangeEvent } from '../../src/services/event-bus.js';
-import type { DeliveryCtx } from '../../src/services/message/delivery.js';
+import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 
 const { storageOf } = twoProviders(['sqlite']);
 const PEER = 'peer-node-x';

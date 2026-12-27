@@ -18,7 +18,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { readDoc } from './docs.js';
+import { readDoc } from '../compliance-record/docs.js';
 import { appRegisterDraft } from './derived.js';
 import { logger } from '../../utils/logger.js';
 

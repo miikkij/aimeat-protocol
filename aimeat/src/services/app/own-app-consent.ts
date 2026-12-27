@@ -33,9 +33,9 @@
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import type { Storage, AppGrantRecord } from '../../storage/interface.js';
-import { accountOf } from './members.js';
-import { authorAccountOf } from './grant-author.js';
-import { beyondGrant } from './grant-scopes.js';
+import { accountOf } from '../app-members/members.js';
+import { authorAccountOf } from '../app-access/grant-author.js';
+import { beyondGrant } from '../app-record/grant-scopes.js';
 import { byAnotherAuthorsApp } from './published-by-app.js';
 
 /** Why the owner's own app asks the owner, and the words it asks for that the owner's grant lacks. */

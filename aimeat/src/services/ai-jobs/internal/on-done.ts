@@ -30,6 +30,7 @@
  * @structure OnDoneOutcome · ON_DONE_RESULT_MAX_BYTES · onDoneResultFields(value) · fireOnDone(deps, job, value)
  * @usage const outcome = await fireOnDone({ storage, config, service, emailService }, job, value);
  * @version-history
+ *   2026-12-27 — The extension runner comes from the node context, not from an import (folder boundaries).
  *   v1.2.1 -- 2026-12-22 -- The callback starts no next job for an account erased while it ran
  *     (security review portion 31).
  *   v1.2.0 -- 2026-10-22 -- The callback's ctx.ai is built from the run's reader: on an extension the
@@ -43,7 +44,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { EmailService } from '../../email.js';
-import { runExtensionActionAsSystem } from '../../extension/system-run.js';
+import { nodeContext } from '../../node/context.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { watchAccount } from '../../ai/account-watch.js';
@@ -91,6 +92,9 @@ export async function fireOnDone(deps: OnDoneDeps, job: AiJobRecord, value: unkn
     let chainStopped: AiJobChainStop | undefined;
 
     try {
+        // initializeServices provides the runner before the job service starts (services/node/context.ts).
+        const runExtensionActionAsSystem = nodeContext().extensionRun;
+        if (!runExtensionActionAsSystem) throw new Error('The node has not provided the extension runner.');
         await runExtensionActionAsSystem({ storage, config, emailService }, {
             extensionName: job.on_done.extension,
             actionId: job.on_done.action,

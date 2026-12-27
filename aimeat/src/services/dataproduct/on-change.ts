@@ -39,10 +39,10 @@
 import type { SourceDeps } from './internal/source-common.js';
 import { onMemoryWrittenEvent, onChangeEvent, isRemoteEvent, WORKSPACE_DOMAIN_PREFIX, type ChangeEvent, type MemoryWriteEvent } from '../event-bus.js';
 import { addStorageFileListener } from '../stored-files/hooks.js';
-import { latestKey } from '../datapackage/contract.js';
+import { latestKey } from '../datapackage-record/contract.js';
 import { ownerGhiiOf, runAsNode } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { asDefinition, runsOnChange, DATAPRODUCT_KEY_PREFIX, type DataProductDefinition, type SourceSpec } from './definition.js';
+import { asDefinition, runsOnChange, DATAPRODUCT_KEY_PREFIX, type DataProductDefinition, type SourceSpec } from '../dataproduct-record/definition.js';
 
 /** The quiet time after a change before the run: a burst of writes is one run. */
 export const CHANGE_QUIET_MS = 10_000;

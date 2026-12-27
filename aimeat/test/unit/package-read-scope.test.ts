@@ -12,12 +12,12 @@
 import { describe, it, expect } from 'vitest';
 import { packageOfReadScope, packageReadScope } from '../../src/utils/package-read-scope.js';
 import { scopeIsCovered } from '../../src/utils/scope-coverage.js';
-import { appScopeDescription, isAppGrantable } from '../../src/services/app/grant-vocabulary.js';
-import { beyondGrant, narrowToDeclared } from '../../src/services/app/grant-scopes.js';
+import { appScopeDescription, isAppGrantable } from '../../src/services/app-record/grant-vocabulary.js';
+import { beyondGrant, narrowToDeclared } from '../../src/services/app-record/grant-scopes.js';
 import { allowedDomains, filterDomains } from '../../src/auth/sse-domain-scopes.js';
 import { undeclaredScopeFindings, undeclaredScopeNeeds } from '../../src/services/app/scope-needs.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
-import { DATA_MAP_SPEC, type DataMap } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC, type DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 const WORD = packageReadScope('open-findings');
 const NOT_WORDS = ['datapackage:read:*', 'datapackage:read:', 'datapackage:read', 'datapackage:read:Open', 'datapackage:read:a:b', 'datapackage:write:open-findings', 'storage:read'];

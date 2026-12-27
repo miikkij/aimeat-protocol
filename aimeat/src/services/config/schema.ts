@@ -37,7 +37,7 @@
  *   2026-12-23 — The four lookup tables have no prototype (security review portion 45).
  *   2026-12-23 — extensions.microservices_central_url says when the node contacts a Central (an app's extension call, a service's roles), not that it never does.
  *   2026-12-23 — federation.partner_tag_networks (security review portion 47).
- *   2026-12-22 — memoryDeleteGraceDays says that a full bin ends the time earlier (services/memory/bin-room.ts).
+ *   2026-12-22 — memoryDeleteGraceDays says that a full bin ends the time earlier (services/quota/bin-room.ts).
  *   2026-12-22 — The two morsel_policy settings of the storage overage are removed: a write past a quota is
  *     refused (services/quota.ts; Jouni, 2026-12-22).
  *   2026-12-21 — extensions.max_installed and extensions.max_per_owner name the range 1-1000 (defaults 500 and 100).
@@ -211,8 +211,8 @@
 import type { AimeatConfig } from '../../config-types.js';
 import type { SiteLinksConfig } from '../../config/types-site-links.js';
 import type { OperatorConfig } from '../../config/types-operator.js';
-import type { ConfigFieldShape } from './internal/field-def.js';
-export { waitsForRestart } from './internal/field-def.js';
+import type { ConfigFieldShape } from './field-def.js';
+export { waitsForRestart } from './field-def.js';
 import { listAsText, textList } from '../../config/list-text.js';
 import { NODE_MODES } from '../../config/node-mode.js';
 import { logger } from '../../utils/logger.js';
@@ -620,7 +620,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // turns out to be the thing being squeezed.
   { key: 'authLogPath', dotPath: 'security.auth_log_path', envVar: 'AIMEAT_AUTH_LOG_PATH', type: 'string', validate: () => true, immutable: false, description: 'Refusal log file (every 401/403, one JSON line each). Empty disables it.' },
   { key: 'authLogMaxBytes', dotPath: 'security.auth_log_max_bytes', envVar: 'AIMEAT_AUTH_LOG_MAX_BYTES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1_073_741_824, immutable: false, description: 'Refusal log rotates past this size, keeping one older generation', range: '0-1073741824' },
-  // Export to the organisation's monitoring (services/node-admin/siem-export.ts). Mutable: the exporter reads them
+  // Export to the organisation's monitoring (services/siem/siem-export.ts). Mutable: the exporter reads them
   // on every event, so a SOC repoints it without a restart. Never a value or a credential goes out.
   { key: 'siemSyslog', dotPath: 'security.siem_syslog', envVar: 'AIMEAT_SIEM_SYSLOG', type: 'string', validate: v => typeof v === 'string' && (v === '' || /^(udp|tcp|tls):\/\/(\[[^\]]+\]|[^:/\s]+):\d{1,5}\/?$/i.test(v)), immutable: false, description: 'Syslog target for security events (RFC 5424): udp://host:port, tcp://host:port, or tls://host:port for syslog over TLS (RFC 5425), which checks the receiver\'s certificate against the system\'s roots. Empty sends nothing. Further targets, each with its own kinds and secret, are added on the admin Security page or with aimeat_admin_event_target_set.' },
   { key: 'siemOtlpUrl', dotPath: 'security.siem_otlp_url', envVar: 'AIMEAT_SIEM_OTLP_URL', type: 'string', validate: v => typeof v === 'string' && (v === '' || /^https?:\/\/\S+$/i.test(v)), immutable: false, description: 'OTLP/HTTP logs endpoint for security events, such as https://collector:4318/v1/logs. Empty sends nothing.' },

@@ -17,7 +17,7 @@
  *   if (out.kind === 'no_right') → the surface's own unpriced or priced answer
  * @version-history
  *   2026-12-25 — A plain extension name in a binding is read for the app the tool belongs to
- *     (component/app-name-context.ts).
+ *     (component-address/app-name-context.ts).
  *   v1.0.0 — 2026-12-16 — Moved out of routes/webmcp.ts (the metered path) and mcp/exchange-run.ts (its
  *     copy) (security review portion 17, coherence C5).
  */
@@ -27,9 +27,9 @@ import type { AppTool } from '../../models/app-tool-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { authoriseMeteredCall, type ProductRefusal } from '../metered/access.js';
 import type { MeteredEntitlement } from '../metered/entitlements.js';
-import { getInterfaceVersion } from '../app/tool-interfaces.js';
-import { findBackingCapability } from '../component/address.js';
-import { appNameContext } from '../component/app-name-context.js';
+import { getInterfaceVersion } from '../app-record/tool-interfaces.js';
+import { findBackingCapability } from '../component-address/address.js';
+import { appNameContext } from '../component-address/app-name-context.js';
 import { appToolBindingRefusal } from '../capabilities/invoke.js';
 import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../extension-access/members-only.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
@@ -59,7 +59,7 @@ export function appToolBindingFor({ storage, config }: Deps, ref: AppToolRef) {
     const iface = pinnedVersion ? await getInterfaceVersion(storage, providerGhii, ref.filename, ref.toolName, pinnedVersion) : null;
     const binding = iface?.binding ?? ref.tool.action_id ?? null;
     if (!binding) return { statusCode: 422, code: 'TOOL_NOT_INVOKABLE', message: 'This tool is not wired to anything that can run, so there is nothing to call yet.' };
-    // A bare binding names what it means in the app: the platform's, or the app owner's own (component/address.ts).
+    // A bare binding names what it means in the app: the platform's, or the app owner's own (component-address/address.ts).
     const cap = await findBackingCapability(storage, binding, ref.ownerName, appNameContext({ storage, config }, `${ref.ownerName}/${ref.filename}`, null));
     if (!cap) return { statusCode: 404, code: 'CAPABILITY_NOT_FOUND', message: `Backing capability not found: ${binding}` };
     const misbound = appToolBindingRefusal(cap, ref.ownerName, `${ref.ownerName}/${ref.filename}`, ref.toolName);

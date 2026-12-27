@@ -40,7 +40,7 @@ import { isGEAI, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { audienceAllows, isOrganismMember, type AudienceAuth } from '../audience.js';
 import { serviceRecords } from '../service-records.js';
-import { saverAuthority } from '../workflow/trigger-authority.js';
+import { saverAuthority } from '../workflow-authority/trigger-authority.js';
 import { fileIdOf, fileVersion, FOLDER_LIMITS, type FileEntry } from './contract.js';
 import { folderFilesOf, keptKeyOf, piecePath, sharedFolders, standing, type FolderRow, type ListDeps } from './lists.js';
 import { mediaTypeOf } from './rules.js';

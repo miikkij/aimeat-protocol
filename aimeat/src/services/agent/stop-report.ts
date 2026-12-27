@@ -44,7 +44,7 @@ import {
   securityIncidentsOfType, type SecurityIncidentValue,
 } from '../security-incident.js';
 import { UNCHANGED } from '../record-cas.js';
-import { siemHasTarget, siemSendsKind } from '../node-admin/siem-export.js';
+import { siemHasTarget, siemSendsKind } from '../siem/siem-export.js';
 import { logger } from '../../utils/logger.js';
 import type { StopSurvey, SurveyPoint } from './internal/stop-survey.js';
 

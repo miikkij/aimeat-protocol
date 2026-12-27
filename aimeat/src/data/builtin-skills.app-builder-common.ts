@@ -39,7 +39,7 @@
  *   v1.0.0 — 2026-11-19 — Moved from builtin-skills.app-builder.ts.
  */
 import { MODEL_QUALITY_ADVICE } from '../services/ai/model-recommendation.js';
-import { PITFALL_FOUR_QUESTIONS } from '../services/appdev/flow-constants.js';
+import { PITFALL_FOUR_QUESTIONS } from '../services/builder/flow-constants.js';
 
 export const APP_BUILDER_COMMON = `## Which model builds it
 

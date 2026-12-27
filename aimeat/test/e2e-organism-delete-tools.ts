@@ -275,7 +275,7 @@ await test('REST: alice in person deletes the organism; read back as alice and c
     await organismGone(org1);
 });
 
-// ── A team whose approval gate is on: an AI's delete waits for a lead (services/team/action-gate.ts) ──
+// ── A team whose approval gate is on: an AI's delete waits for a lead (services/team-record/action-gate.ts) ──
 let teamId = '', teamWs = '';
 
 await test('Team gate: alice\'s agent\'s workspace and organism delete wait for a lead (MCP and CLI); nothing goes', async () => {

@@ -90,7 +90,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { handbookForRole } from '../services/handbooks/index.js';
 import { proactiveGuidance } from '../services/mcp/proactive-mode.js';
 import { contextIndexLine } from '../services/context/index-line.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner } from '../services/owner-scope/scope-read.js';
 import { teamIndexLine } from '../services/team/index-line.js';
 import { learnedRulesLine } from '../services/learned-rules/index-line.js';
 import { skillsBySituation } from '../services/skill/skills-by-situation.js';

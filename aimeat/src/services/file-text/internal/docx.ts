@@ -23,7 +23,7 @@
  *     (trimSpacesAndTabsEnd), also used by index.ts (security audit 2026-12: end-anchored and
  *     line-end whitespace regexes ran in quadratic time on long runs of spaces).
  */
-import { eachTag } from '../xml.js';
+import { eachTag } from '../../table-file/xml.js';
 
 /** The parts of the unpacked ZIP by path. */
 export type OfficeParts = ReadonlyMap<string, Buffer>;

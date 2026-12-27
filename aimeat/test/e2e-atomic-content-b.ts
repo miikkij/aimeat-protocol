@@ -40,11 +40,11 @@ import { publishCrewDef, crewKeysFor } from '../src/services/crews/def-store.js'
 import { foldIntoLog, logKeyFor } from '../src/services/ai-jobs/internal/store.js';
 import type { AiJobRecord } from '../src/services/ai-jobs/types.js';
 import { mergeJourneyProfile, JOURNEY_KEY } from '../src/services/situation/journey-state.js';
-import { mergePortfolioConfig, PORTFOLIO_CONFIG_KEY, portfolioWriteGaii } from '../src/services/portfolio/config.js';
+import { mergePortfolioConfig, PORTFOLIO_CONFIG_KEY, portfolioWriteGaii } from '../src/services/portfolio-record/config.js';
 import { migrateLegacyOfferings } from '../src/services/exchange/projection-migrate.js';
 import { putOffering } from '../src/services/exchange/market.js';
 import { appToolsKey } from '../src/models/app-tool-schemas.js';
-import { installPackageAppTools } from '../src/services/packages/install/package-app-tools.js';
+import { installPackageAppTools } from '../src/services/component/package-app-tools.js';
 import { applyHumanAnswer } from '../src/services/workflow/engine-human.js';
 import type { WorkflowRun } from '../src/models/workflow-schemas.js';
 import { setBehaviourSettings } from '../src/services/visibility/behaviour-settings.js';

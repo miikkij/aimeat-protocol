@@ -12,7 +12,7 @@
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
- *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
+ *     only with the tools for sale (services/app-rights/tools-manifest-reach.ts appRecordFor).
  *   2026-12-23 — aimeat_memory_read_public gives the record's content_risk, and a null value for a record
  *     held from this reader, as GET /v1/memory/:gaii/:key does (security review portion 41, C2).
  *   2026-12-16 — aimeat_memory_read_public answers the workspace links of an app behind an access code as
@@ -33,7 +33,7 @@
  *   2026-11-21 — aimeat_memory_search carries each hit's content_risk, read over the whole value, and
  *     leaves a held hit's snippet out (services/content/risk-read.ts).
  *   2026-11-14 — aimeat_memory_read_public answers the tool manifest of an app the operator hid as absent,
- *     as GET /v1/memory/:gaii/:key does (services/app/tools-manifest-reach.ts; unit 2b, B12).
+ *     as GET /v1/memory/:gaii/:key does (services/app-rights/tools-manifest-reach.ts; unit 2b, B12).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-16 — aimeat_memory_search calls searchMemoryRecords (services/memory-query.ts), the one
@@ -77,7 +77,7 @@ import { readerForAgent } from '../services/classification/reader.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readProvenance } from '../services/ai/provenance-result.js';
 import { searchMemoryRecords } from '../services/memory/query.js';
-import { appRecordFor } from '../services/app/tools-manifest-reach.js';
+import { appRecordFor } from '../services/app-rights/tools-manifest-reach.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { recordsForReader, riskForRead, withRisk } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
@@ -184,7 +184,7 @@ export function registerMemoryExtendedTools(
 
             const found = await storage.getMemory(gaii, key);
             // The records of an app that does not open for this session answer as on GET
-            // /v1/memory/:gaii/:key: absent, or with the tools for sale (services/app/tools-manifest-reach.ts).
+            // /v1/memory/:gaii/:key: absent, or with the tools for sale (services/app-rights/tools-manifest-reach.ts).
             const session = sessionCaller ? sessionCaller() : agentSessionCaller(agentGaii, '', [], config.nodeId, storage);
             const stored = found && await appRecordFor(storage, config, found, { owner: session.owner, auth: session.auth });
             const notFound = { content: [{ type: 'text' as const, text: 'Memory entry not found' }], isError: true };

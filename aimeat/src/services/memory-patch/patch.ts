@@ -28,7 +28,7 @@
  *     has is accepted); a second one of a year was here (utils/memory-lifetime.ts).
  *   2026-12-26 — The room of a patch is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — A merge that turns a team's approval gate off, by anything but a person in person, waits
- *     for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
+ *     for a lead (team-record/gate-hold.ts teamRecordWriteGate; security review portion 80).
  *   2026-12-26 — `ttl_hours: null` keeps the record with no end, and a lifetime that would delete the record
  *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4). So is a new signal of an
  *     agent's offers over SIGNAL_LIMITS (utils/signal-limits.ts).
@@ -44,7 +44,7 @@
  *   2026-12-25 — An app's automation recipe is told who wrote the key (security review portion 54, F-d31214f42f).
  *   2026-12-24 — A patch whose answer carries the person's record is noted for their feed line (security review, item 49.5).
  *   2026-12-23 — A patched crew model choice (crews.llm.*) passes the crew route's check on the merged
- *     value (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
+ *     value (crews-record/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
  *   2026-12-22 — Near the quota the write and its question are one step (services/quota/room.ts).
  *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
@@ -72,14 +72,14 @@
  *   2026-12-01 — The key-limit refusal says that published workspace records hold keys too.
  *   2026-11-28 — A merge into a knowledge package manifest that newly names an organism the writer is
  *     not in is refused 400 NOT_ORGANISM_MEMBER, and the schema exemption asks the stored record's tags
- *     (services/knowledge/manifest-write.ts; secaudit2026nov26 F5, F9).
+ *     (services/knowledge-record/manifest-write.ts; secaudit2026nov26 F5, F9).
  *   2026-11-27 — MAX_MERGE_ATTEMPTS 6 → 12: twelve simultaneous writers all land whatever the timing.
  *   2026-11-26 — A patch as the person by an operator service's agent is fenced by its entry's prefixes.
  *   2026-11-25 — A merge that turns a knowledge package manifest into one the manifest schema refuses
- *     is refused 422 SCHEMA_VALIDATION_FAILED (services/knowledge/manifest-write.ts).
+ *     is refused 422 SCHEMA_VALIDATION_FAILED (services/knowledge-record/manifest-write.ts).
  *   2026-12-08 — A merge through an app grant marks the record with the app's stable id (writtenByApp).
  *   2026-11-21 — A merge that writes an app tool manifest binding an action marked `decision: person`
- *     is refused 422 PERSON_DECIDES (services/app-tools/decision-binding.ts).
+ *     is refused 422 PERSON_DECIDES (services/app-tools-record/decision-binding.ts).
  *   v1.0.0 — 2026-11-09 — Moved from routes/memory/patch.ts (its history there); a record whose value
  *     is not an object is refused with 409 NOT_AN_OBJECT; a writer that lost the swap waits a random,
  *     growing moment (MERGE_BACKOFF_MS) before it reads again.
@@ -93,7 +93,7 @@ import type { StatsCollector } from '../stats.js';
 import type { PeerInfo } from '../federation.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
-import { teamRecordWriteGate } from '../team/gate-hold.js';
+import { teamRecordWriteGate } from '../team-record/gate-hold.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { lifetimeFormProblem, lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
@@ -102,11 +102,11 @@ import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js
 import { signedInOnly } from '../../config/visibility.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { heldMemoryChangeFor, holdMemoryMerge, memoryContentChanges, publicUpdateAsker } from '../publish-requests/public-update.js';
-import { memoryCapRefusal } from '../memory/publish-gate.js';
+import { memoryCapRefusal } from '../memory-gate/publish-gate.js';
 import { continueOrCreate } from '../memory/first-write.js';
 import { memoryTarget } from '../classification/label-rows.js';
-import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
-import { tallyWriterOf } from '../data-map/tally-writer.js';
+import { recordMemoryTouch } from '../value/write-tally-buffer.js';
+import { tallyWriterOf } from '../value/tally-writer.js';
 import { checkMemoryQuota, heldBytesFor } from '../quota.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
@@ -119,12 +119,12 @@ import { reconcileAfterSourceWrite } from '../exchange/projection.js';
 import { nodeContext } from '../node/context.js';
 import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
 import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
-import { ecoMayWriteKey } from '../ecosystem/access.js';
+import { ecoMayWriteKey } from '../ecosystem-record/access.js';
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
-import { misdirectedCrewKey } from '../crews/def-envelope.js';
-import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
+import { misdirectedCrewKey } from '../crews-record/def-envelope.js';
+import { heldEchoRefusal, withoutRiskMark } from '../content-risk/risk-echo.js';
 import { crewSitesWriteRefusal } from '../crews/def-store.js';
-import { crewModelWriteRefusal } from '../crews/llm-guard.js';
+import { crewModelWriteRefusal } from '../crews-record/llm-guard.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { companyFactsWriteRefusal } from '../company/company-facts-key.js';
@@ -132,18 +132,18 @@ import { presentMemory } from '../classification/present-memory.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { resolveWriteTarget, type WriteTargetAuth } from '../record/write-target.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
-import { readsAsOwner, visibleToSameOwnerReader, hiddenRecordRelabel, READ_AS_OWNER_SCOPE, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
+import { readsAsOwner, visibleToSameOwnerReader, hiddenRecordRelabel, READ_AS_OWNER_SCOPE, READ_AS_OWNER_NOTE } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { memoryWriteAsks, fileMemoryWriteAsks, type MemoryWriteAsk } from '../memory/write-asks.js';
 import { isKeyArchived } from '../archive.js';
-import { undeclaredSpaceForKey } from '../workspace/write-items.js';
+import { undeclaredSpaceForKey } from '../place/undeclared-space.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { legacyPacingWriteRefusal } from '../morsel/legacy-pacing-write.js';
-import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
-import { decisionToolRefusal } from '../app-tools/decision-binding.js';
-import { stableIdOfAppRef } from '../app-space/identity.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
+import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge-record/manifest-write.js';
+import { decisionToolRefusal } from '../app-tools-record/decision-binding.js';
+import { stableIdOfAppRef } from '../app-record/app-space-identity.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { provenanceWriteEcho } from '../ai/provenance-echo.js';
 import { applyMergePatch } from '../../utils/json-merge-patch.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
@@ -387,7 +387,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         let merged = applyMergePatch(heldBase ? heldBase.value : (existing?.value ?? {}), patch);
         if (key.startsWith('organism.')) {
             // An item held from this writer, written back as the read gave it: without its words
-            // (services/content/risk-echo.ts). Over a stored record the merge keeps the words the patch
+            // (services/content-risk/risk-echo.ts). Over a stored record the merge keeps the words the patch
             // does not name, so there the read's own field is removed and only an emptied value is refused.
             const sent = merged;
             merged = withoutRiskMark(merged);
@@ -395,7 +395,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
                 { principal: writer, roles: auth.app ? [...auth.roles, 'app'] : auth.roles }, [{ key, value: existing ? merged : sent }]);
             if (echo) return fail(echo.status, echo.code, echo.message, echo.details);
         }
-        // A crew definition is written under the agent it names, as on a whole-value write (crews/def-envelope.ts).
+        // A crew definition is written under the agent it names, as on a whole-value write (crews-record/def-envelope.ts).
         const misdirected = misdirectedCrewKey(key, gaii, levelAfter);
         if (misdirected) return fail(403, 'ACCESS_DENIED', misdirected);
         const asked = await memoryWriteAsks({ storage, config }, {

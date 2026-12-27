@@ -39,7 +39,7 @@ import type { Storage, AgentRecord } from '../../../storage/interface.js';
 import { askCrew } from '../../crews/ops.js';
 import { crewRuntimesFor, callerSeesComputers } from '../../crews/runtime-presence.js';
 import { nodeContext } from '../../node/context.js';
-import { loadOwnerAgents } from '../../db/owner-identity.js';
+import { loadOwnerAgents } from '../../owner-scope/owner-identity.js';
 import { logger } from '../../../utils/logger.js';
 
 /** What the proposal records about its definition's check. */

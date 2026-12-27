@@ -10,7 +10,7 @@
  *   THE READ RULE. The manifest is the copy the one package rule picks of the account's own
  *   (package-copy.ts ownPackageCopy); the entries are the account's records under `packages/<id>/`
  *   across the owner's identities (appdev/kb.ts listOwnerScopeShown), as the classification reader shows
- *   them. A caller that does not read as the owner (services/owner/scope-read.ts) sees the owner's and
+ *   them. A caller that does not read as the owner (services/owner-scope/scope-read.ts) sees the owner's and
  *   its siblings' entries only as the visibility rule admits, and `omitted` counts what was left out,
  *   so the answer names the permission that shows it.
  * @structure readOwnKnowledgePackage(deps, reader, caller, packageId) · knowledgePackageView(deps, packageId, found, omitted) ·
@@ -26,8 +26,8 @@ import type { CallerContext } from '../caller-context.js';
 import type { ContentReader } from '../classification/reader.js';
 import { listOwnerScopeShown } from '../appdev/kb.js';
 import { classificationWarningOf, presentMemory } from '../classification/present-memory.js';
-import { ownPackageCopy } from './package-copy.js';
-import { readsAsOwner, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
+import { ownPackageCopy } from '../knowledge-record/package-copy.js';
+import { readsAsOwner, READ_AS_OWNER_NOTE } from '../owner-scope/scope-read.js';
 import { readProvenanceMany } from '../ai/provenance-result.js';
 import { presentKnowledgeManifest } from '../morsel/toll-morsels-names.js';
 

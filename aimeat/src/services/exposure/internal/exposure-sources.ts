@@ -12,7 +12,7 @@
  *     doc-mvwxcas3dom3, D3).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V6.1).
  */
-import type { ExposureKind, ExposureSource } from '../exposure-types.js';
+import type { ExposureKind, ExposureSource } from '../../classification/exposure-types.js';
 import { memorySource, fileSource, knowledgeSource, skillSource, datapackageSource } from './sources-records.js';
 import {
   appSource, workspaceShareSource, organismSource, boardSource, portfolioSource, companySource,

@@ -38,12 +38,12 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../storage/interface.js';
-import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
-import { staysInDatabase } from '../app-space/file-write.js';
+import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
+import { staysInDatabase } from '../app-space-record/file-write.js';
 import { checkStorageQuota } from '../quota.js';
 import { fileRoom, writeInRoom } from '../quota/room.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
-import { CompanyError, requireOwnCompany } from './company-service.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 
 /** Where a company's page lives in the owner's storage namespace. */
 export function companyPortfolioKey(companyId: string): string {

@@ -61,7 +61,7 @@ import type { AgentRecord } from '../../storage/types/identity.js';
 import { notify, type NotifyInput } from '../notify.js';
 import { readNotificationSettings, appendMailLog } from '../notifications/settings.js';
 import { nodeContext } from '../node/context.js';
-import { provenOwnerAddress } from '../owner/mail-address.js';
+import { provenOwnerAddress } from '../email/owner-mail-address.js';
 import { sendMail } from '../mail-gate.js';
 import { wrapHtml } from '../email/templates.js';
 import { allowUrl, agentPageUrl, plainPermission, oneClickWords, OPERATOR_WORDS } from '../permission-ask.js';
@@ -74,7 +74,7 @@ import { tellAsker, closeQuestion } from './approval-standard.js';
 import { WITHHELD_DM_CALL } from '../connect-tunnel/dm-reach.js';
 import { mayStand } from '../ai-standing/words.js';
 import { standingPageUrl } from '../ai-standing/page.js';
-import { wordsOrganisationWithholds } from '../sso/ema/scopes.js';
+import { wordsOrganisationWithholds } from '../sso-record/scopes.js';
 
 export const PERMISSION_ASK_TYPE = 'agent_permission_ask';
 /** The i18n key of the notice whose permission is given on the agent's page, not with one press. */
@@ -271,7 +271,7 @@ export async function sendPermissionAsk(
 ): Promise<void> {
   try {
     // An agent the person's organisation manages: a permission its groups do not give is not the
-    // person's to allow, so the person is not asked for it (services/sso/ema/scopes.ts).
+    // person's to allow, so the person is not asked for it (services/sso-record/scopes.ts).
     const withheld = agent.managedBy ? await wordsOrganisationWithholds(deps.storage, deps.config, agent.gaii, refused) : null;
     if (withheld && withheld.length > 0) refused = refused.filter((w) => !withheld.includes(w));
     if (refused.length === 0) return;

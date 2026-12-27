@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { checkMap, stampFor, statesInvites, FINDING_CODES } from '../../src/services/data-map/data-map-check.js';
-import { DATA_MAP_SPEC, type DataMap } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC, type DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 const AT = '2026-10-18T00:00:00.000Z';
 

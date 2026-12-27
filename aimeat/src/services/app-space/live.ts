@@ -31,11 +31,11 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
-import type { AppSpaceAudience } from '../data-map/app-space-parts.js';
-import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
-import { getMember } from '../app/members.js';
-import { appClosedNow } from '../app/access.js';
-import { equalAppId } from '../app/record-keys.js';
+import type { AppSpaceAudience } from '../data-map-record/app-space-parts.js';
+import { effectiveDevLevel, mayAct } from '../app-rights/dev-grant.js';
+import { getMember } from '../app-members/members.js';
+import { appClosedNow } from '../app-access/access.js';
+import { equalAppId } from '../app-record/record-keys.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 

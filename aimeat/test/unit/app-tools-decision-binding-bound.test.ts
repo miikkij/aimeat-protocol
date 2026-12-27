@@ -11,7 +11,7 @@
  *   KEPT: a manifest that binds an action its extension marks `decision: person` is still refused.
  *
  *   Real SQLite storage in memory; getCapability is counted, the read the check makes first for
- *   every binding (component/address.ts findBackingCapability).
+ *   every binding (component-address/address.ts findBackingCapability).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-tools-decision-binding-bound.test.ts
  * @version-history
  *   2026-12-26 — Initial (security review portion 71, F-2bcc12ba69).
@@ -22,7 +22,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { AppToolsDocSchema } from '../../src/models/app-tool-schemas.js';
-import { decisionToolRefusal } from '../../src/services/app-tools/decision-binding.js';
+import { decisionToolRefusal } from '../../src/services/app-tools-record/decision-binding.js';
 
 const NODE = `dbind-${randomUUID().slice(0, 6)}`;
 const OWNER_GHII = `alice@${NODE}`;

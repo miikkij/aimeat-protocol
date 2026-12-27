@@ -51,7 +51,7 @@
  *     read from the running config on every line, so a change on the Config page applies at once, as
  *     the two settings promised; they were copied at boot and a change waited for a restart.
  *   2026-11-15 — recordAuthFailure sends the same fields to the organisation's monitoring
- *     (services/node-admin/siem-export.ts, team setup T10), also when the file is off.
+ *     (services/siem/siem-export.ts, team setup T10), also when the file is off.
  *   2026-10-16 — markRefusalRecorded/refusalMarkOf: a writer marks the response it recorded, so the
  *     response recorder (middleware/refusal-recorder.ts) writes every other 401 and 403 once; status
  *     400 for a wrong one-time code, which that route answers with 400 (QA audit S1-02, E2-03).
@@ -66,7 +66,7 @@ import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import type { AimeatConfig } from '../../config-types.js';
 import { logger } from '../../utils/logger.js';
-import { siemEmit } from '../node-admin/siem-export.js';
+import { siemEmit } from '../siem/siem-export.js';
 import { truncateIp } from '../../utils/ip-precision.js';
 
 /**
@@ -318,7 +318,7 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
       credential_digest: cred.digest,
       ...(ctx.principal ? { principal: ctx.principal } : {}),
     };
-    // The same line to the organisation's monitoring when the operator named one (services/node-admin/siem-export.ts),
+    // The same line to the organisation's monitoring when the operator named one (services/siem/siem-export.ts),
     // whether or not the file is kept.
     siemEmit('refusal', fields as unknown as Record<string, unknown>);
     const path = logPath();

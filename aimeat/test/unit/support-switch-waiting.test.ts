@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A change of the support server answers how many messages still wait for another one
- *   (services/federation/support-switch.ts), on both routes that make the change, and the Federation
+ *   (services/federation-admin/support-switch.ts), on both routes that make the change, and the Federation
  *   overview, which the page and aimeat_admin_federation read, says it too. The messages stay addressed
  *   to the server they were written to.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/support-switch-waiting.test.ts
@@ -20,14 +20,14 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 import { registerPeersRoutes } from '../../src/routes/federation-peer/peers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
-import { buildFederationOverview } from '../../src/services/federation/overview.js';
+import { buildFederationOverview } from '../../src/services/federation-admin/overview.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { DirectMessageRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT, generateSessionId } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const OLD = 'aimeat-support-old';

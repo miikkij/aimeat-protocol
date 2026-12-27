@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
-import { inMemberListOrder } from '../organism/member-list-lock.js';
+import { inMemberListOrder } from '../organism-record/member-list-lock.js';
 import { logger } from '../../utils/logger.js';
 
 /**

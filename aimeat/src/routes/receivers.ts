@@ -32,7 +32,7 @@ import {
     listForCaller, getForCaller, deliveriesForCaller, createOrPropose, decideProposal, updateSettings, setPaused,
     rotateKey, removeReceiver, operatorList, operatorSetStopped, operatorDecide, receiversUsingCsm,
 } from '../services/receivers/manage.js';
-import { registerCsmUseCheck } from '../services/csm-service.js';
+import { registerCsmUseCheck } from '../services/csm/csm-service.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
 import { validateBody } from '../models/schemas.js';
 import {

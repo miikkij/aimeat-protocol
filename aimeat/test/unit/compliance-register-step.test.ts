@@ -14,9 +14,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
-import { appDataMapId } from '../../src/services/app/app-ref.js';
-import { writeDoc } from '../../src/services/compliance/docs.js';
+import { appDataMapKey } from '../../src/services/data-map-record/data-map-types.js';
+import { appDataMapId } from '../../src/services/app-record/app-ref.js';
+import { writeDoc } from '../../src/services/compliance-record/docs.js';
 import { registerStep } from '../../src/services/compliance/register-step.js';
 
 const NODE = 'n1';

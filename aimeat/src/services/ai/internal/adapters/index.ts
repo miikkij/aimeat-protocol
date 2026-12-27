@@ -23,7 +23,7 @@
  *     node's own transport.
  */
 import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4, TranscriptionModelV4 } from '@ai-sdk/provider';
-import type { AiAdapterType, AiOp, AiTarget } from '../../types.js';
+import type { AiAdapterType, AiOp, AiTarget } from '../../../ai-record/types.js';
 import { embeddingModel, languageModel, sdkImageModel, sdkTranscriptionModel } from './sdk.js';
 import { imageModel } from './image.js';
 import { transcriptionModel, type AimeatTranscriptionModel } from './audio.js';

@@ -11,7 +11,7 @@
  *   The steps: aimeat_admin_usage_watch_steps (the operator's) and aimeat_usage_watch_mine (the person's
  *   own), over services/usage-watch/steps.ts, which the REST routes call too.
  * @version-history
- *   v1.1.1 — 2026-12-23 — import_rule saves through services/usage-watch/save-rule.ts, as the route does
+ *   v1.1.1 — 2026-12-23 — import_rule saves through services/config/save-usage-watch-rule.ts, as the route does
  *     (security review portion 50, C4).
  *   v1.1.0 — 2026-12-17 — aimeat_admin_usage_watch_steps and aimeat_usage_watch_mine (slice 5).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -25,13 +25,13 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { changeNodeSettings } from '../services/config/admin-view.js';
-import { saveCustomRule } from '../services/usage-watch/save-rule.js';
+import { saveCustomRule } from '../services/config/save-usage-watch-rule.js';
 import { provenanceOf } from '../services/config/provenance.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
 import {
   confirmFinding, correctFinding, demoProfileChanges, dismissFinding, readFinding, readFindings, readTimeline, watchOverview,
 } from '../services/usage-watch/investigate.js';
-import { NEVER_AUTOMATIC, type StepKind, type WatchClass, type WatchSeverity } from '../services/usage-watch/types.js';
+import { NEVER_AUTOMATIC, type StepKind, type WatchClass, type WatchSeverity } from '../services/usage-watch-record/types.js';
 import { autoStepsOf } from '../services/usage-watch/steps-policy.js';
 import { findingsOfPerson, investigationBundle } from '../services/usage-watch/bundle.js';
 import { listFindings } from '../services/usage-watch/findings-store.js';

@@ -36,7 +36,7 @@ import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import {
   listPublishRequestsFor, readPublishRequestFor, decidePublishRequest, type PublishViewer,
-} from '../services/publish-requests/decide.js';
+} from '../services/publish-decisions/decide.js';
 
 export function registerPublishRequestRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const ctx = { storage, config };

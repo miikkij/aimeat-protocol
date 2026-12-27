@@ -63,7 +63,7 @@ import { success, error } from '../middleware/envelope.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiSettingsActor, aiSettingsOwner } from '../middleware/ai-settings-caller.js';
-import { AiCompletionError } from '../services/ai/errors.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
 import {
   aiProvidersView, putOwnerAiProvider, deleteOwnerAiProvider, setOwnerProviderKey, deleteOwnerProviderKey, confirmProviderKeyHosts,
   knownProviderIds, catalogCheck, providerViewWithKeys,
@@ -76,7 +76,7 @@ import { z } from 'zod';
 import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
 import { modelsLocked } from '../services/ai/node-model-rules.js';
-import type { AiCapability } from '../services/ai/types.js';
+import type { AiCapability } from '../services/ai-record/types.js';
 import { aiCallerOf } from './ai-policy.js';
 
 /** The scope an agent needs to propose a routing change. Outside the `*` bundle. */

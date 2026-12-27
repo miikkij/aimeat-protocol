@@ -93,7 +93,7 @@ import { ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import { sendOutbound, OutboundError } from '../services/outbound/outbound-service.js';
 import { refusalWithoutAccounts } from '../services/outbound/outbound-error.js';
 import { INVOICE_ATTACH_WORD, mayAttachInvoice } from '../services/outbound/invoice-attachment.js';
-import { requireInvoiceMailApproved } from '../services/finance/invoice-mail.js';
+import { requireInvoiceMailApproved } from '../services/outbound/invoice-mail.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { listPublishHistory, repliesForAttempt } from '../services/connections/history.js';
@@ -357,7 +357,7 @@ export function registerConnectionTools(
                     // them on the same two words; the agent's own mailbox when it names one of its own.
                     // This used the agent's own book, so a contact the owner saved was not found
                     // (feature-list audit 129).
-                    // An invoice the owner approved to go another way waits for them (finance/internal/send-method.ts), as on POST /v1/outbound/send.
+                    // An invoice the owner approved to go another way waits for them (finance/send-method.ts), as on POST /v1/outbound/send.
                     if (invoice_id) {
                         await requireInvoiceMailApproved({ config, storage }, ownerGhiiOf(principal()), invoice_id, { inPerson: false, principal: principal() });
                     }

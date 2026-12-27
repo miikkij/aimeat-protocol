@@ -85,7 +85,7 @@ import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../s
 import { describeBasicAgents, requestBasicAgents } from '../services/basic-agents.js';
 import { proposeAgent, proposalApprovalUrl, proposalNextStep } from '../services/agent/proposals.js';
 import { connectorListAnswer, renameConnector } from '../services/connector/registry.js';
-import { setProgramDecision } from '../services/connector/programs.js';
+import { setProgramDecision } from '../services/connector-programs/programs.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';

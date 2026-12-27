@@ -16,7 +16,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { holdFirst, twoProviders, now, NODE, people } from './erasure-test-kit.js';
 import { removeCortex } from '../../src/services/cortex/lifecycle.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { snapshotCortexVersion } from '../../src/services/component/versions.js';
+import { snapshotCortexVersion } from '../../src/services/component-address/versions.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { CortexExtensionRecord } from '../../src/storage/interface.js';
 

@@ -39,7 +39,7 @@
  */
 import { CLEARANCE_ID_PATTERN, isReportRetentionDays, type dataAccessDefaults } from '../../../config/data-access.js';
 import { parseAiModeEntry } from '../../../data/compliance-domains.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 import { DATASPACE_CONFIG_FIELDS } from './schema-dataspace.js';
 

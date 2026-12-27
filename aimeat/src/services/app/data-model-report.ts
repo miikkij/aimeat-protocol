@@ -20,7 +20,7 @@
  *   v1.1.0 — 2026-12-25 — A changed condition or step of a choice says which components it reaches.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
-import { parseAppModel, diffModels, type AppModel, type ModelChange, type ModelField, type ModelKind, type ModelText } from './data-model.js';
+import { parseAppModel, diffModels, type AppModel, type ModelChange, type ModelField, type ModelKind, type ModelText } from '../app-model/data-model.js';
 import { modelUse, type ComponentUse, type ModelUse } from './internal/data-model-use.js';
 
 /** Code lines named per change; the count says how many more there are. */

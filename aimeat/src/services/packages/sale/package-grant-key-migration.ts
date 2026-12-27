@@ -44,7 +44,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, FederationPeerRecord } from '../../../storage/interface.js';
 import type { PackageEntitlement } from './package-entitlements.js';
-import { listAllGrants, writeGrant } from './package-grant-shards.js';
+import { listAllGrants, writeGrant } from '../../package-grants/package-grant-shards.js';
 import { listPeerOrigins, listPendingPeers, pendingExpired, type PeerOrigin, type PendingPeer } from '../../peer/origin.js';
 import { listSellers } from './package-sellers.js';
 import { ed25519PublicKeyProblem } from '../../../auth/keypair.js';

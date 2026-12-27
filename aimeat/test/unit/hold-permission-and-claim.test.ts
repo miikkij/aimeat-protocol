@@ -18,7 +18,7 @@ import { setPurchaseLimit, spentToday } from '../../src/commerce/agent-purchase-
 import type { PaymentHandler } from '../../src/commerce/types.js';
 
 const team = vi.hoisted(() => ({ asked: [] as unknown[][], refuse: false }));
-vi.mock('../../src/services/team/action-gate.js', async (load) => ({
+vi.mock('../../src/services/team-record/action-gate.js', async (load) => ({
   ...await load<object>(),
   teamAgentGate: async (...args: unknown[]) => {
     team.asked.push(args.slice(1));

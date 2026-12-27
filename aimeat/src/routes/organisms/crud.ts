@@ -23,9 +23,9 @@
  *   2026-11-20 — GET /v1/organisms/:id carries the organism's directive for a member and its answer
  *     counts for a creator or admin (services/place/directives.ts).
  *   2026-11-19 — DELETE /v1/organisms/:id answers 409 KYC_RECORDS_RETAINED while the organism keeps customer due diligence records (AMLR art. 77).
- *   2026-11-15 — DELETE /v1/organisms/:id asks the team approval gate (services/team/action-gate.ts, T7).
+ *   2026-11-15 — DELETE /v1/organisms/:id asks the team approval gate (services/team-record/action-gate.ts, T7).
  *   2026-11-14 — GET /v1/organisms and GET /v1/organisms/:id carry `team_names` ({ names, language })
- *     for an organism set up as a team (services/team/record.ts teamNamesFor), so a page names the
+ *     for an organism set up as a team (services/team-record/record.ts teamNamesFor), so a page names the
  *     team in its reader's language.
  *   2026-11-14 — POST /v1/organisms/:id/join asks services/organism-read/member.ts organismToJoin: a
  *     private organism answers an agent outside it 404, as aimeat_organism_join answers it (developer
@@ -120,7 +120,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, optionalAuth } from '../../auth/middleware.js';
 import { canSeeMembers, organismsSeenBy, redactOrganism, rosterCallerFromAuth } from '../../services/organism/operations/privacy.js';
 import { showOrganismReadme } from '../../services/organism/operations/readme.js';
-import { teamNamesFor } from '../../services/team/record.js';
+import { teamNamesFor } from '../../services/team-record/record.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../../services/organism/lifecycle.js';
 import { deleteOrganismOp } from '../../services/organism/operations/delete-op.js';

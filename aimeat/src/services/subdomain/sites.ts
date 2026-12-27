@@ -26,7 +26,7 @@
  *     changed target takes the mark of its deleted app off (./app-redirects.ts; Jouni, 2026-12-22).
  *   v1.5.0 — 2026-12-22 — A changed or removed mapping is followed by the apps' own domains at once
  *     (security review portion 30, F-c2f9235fd1).
- *   2026-11-20 — An app target named without `.html` is stored as the app's file (services/app/app-ref.ts).
+ *   2026-11-20 — An app target named without `.html` is stored as the app's file (services/app-record/app-ref.ts).
  *   2026-11-13 — resolveAppTarget comes from services/app-access.ts, not from a route file (structure
  *     programme 2026-11, unit 4).
  *   v1.4.0 — 2026-10-25 — A mapping created here has origin 'operator' (served on the apex namespace
@@ -44,12 +44,12 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, SubdomainSiteRecord } from '../../storage/interface.js';
-import { resolveAppTarget } from '../app/access.js';
+import { resolveAppTarget } from '../app-record/access-facts.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE, draftBaseLabel, DRAFT_LABEL_SUFFIX } from './names.js';
-import { appNeedsCodeOrPayment } from '../app/access.js';
+import { appNeedsCodeOrPayment } from '../app-record/access-facts.js';
 import { isNodeApexLabel } from './node-labels.js';
-import { resolveOwnerAppRef } from '../app/app-ref.js';
-import { refreshAppDomains } from '../app-domains/registry.js';
+import { resolveOwnerAppRef } from '../app-record/app-ref.js';
+import { refreshAppDomains } from '../app-domains-record/registry.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
@@ -121,7 +121,7 @@ export async function createSubdomainSite(
 ): Promise<{ ok: true; site: SubdomainSiteRecord } | SubdomainRefusal> {
   const subdomain = String(input.subdomain ?? '').trim().toLowerCase();
   const kind = String(input.kind ?? 'app');
-  // `alice/shop` names `alice/shop.html` (services/app/app-ref.ts); the stored target names the file,
+  // `alice/shop` names `alice/shop.html` (services/app-record/app-ref.ts); the stored target names the file,
   // which is what the app-grant redirect and the publish compare it with.
   const rawTarget = String(input.target ?? '').trim();
   const target = kind === 'app' ? await resolveOwnerAppRef(storage, rawTarget) : rawTarget;
@@ -241,7 +241,7 @@ async function originAfter(storage: Storage, existing: SubdomainSiteRecord, kind
 }
 
 /**
- * An app's own domains follow its label (services/app-domains/registry.ts), which every process keeps a
+ * An app's own domains follow its label (services/app-domains-record/registry.ts), which every process keeps a
  * copy of: read it again now, here and in the other processes, not at the next sweep. Until a process has
  * read it, a request on the domain answers not found when the label serves another app (./origin-site.ts).
  */

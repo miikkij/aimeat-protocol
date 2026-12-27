@@ -18,8 +18,8 @@ import { createOrganismGate } from '../../src/services/workspace/operations/gate
 import { markText } from '../../src/services/content/internal/risk-core.js';
 import { releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { heldFromReader } from '../../src/services/content/risk-read.js';
-import { getRiskMarks } from '../../src/services/content/risk-store.js';
-import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
+import { getRiskMarks } from '../../src/services/content-record/risk-store.js';
+import { riskTextOf } from '../../src/services/content-risk/risk-text.js';
 import { INJECTION, ORG, PHRASE, ROOT, WS, aiOf, ghii } from '../helpers/content-risk-world.js';
 import { KEY, doc, hashOf, makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';
 

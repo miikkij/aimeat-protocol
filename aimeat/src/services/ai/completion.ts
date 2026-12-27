@@ -21,7 +21,7 @@
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
- *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
+ *   2026-12-25 — The chat agent's name comes from agent-record/chat-agent-name.ts, which ends an import cycle.
  *   2026-12-23 — A plan carries `estimateOn`: the estimate of each provider that may answer, not only of
  *     the first one (security review portion 38, round 1).
  *   2026-12-22 — A plan carries `spendMark` (ai/spend-mark.ts; security review portion 31, round 12).
@@ -41,7 +41,7 @@
  *     puts the standing on the plan; completeForOwner holds the call against the cap while it runs
  *     (node-key-hold.ts holdCallSpend), so calls side by side no longer all pass (security review
  *     portion 19, F-a30c7e0db6).
- *   2026-12-08 — An app in operator custody makes no AI call: 423 APP_IN_CUSTODY (services/app/transfer/custody-gate.ts).
+ *   2026-12-08 — An app in operator custody makes no AI call: 423 APP_IN_CUSTODY (services/app-record/custody-gate.ts).
  *   2026-11-21 — The result carries the provider package's `warnings` from the gateway (docs/pitfalls.md §98).
  *   2026-11-19 — CompleteForOwnerOptions.requires.local passes on to prepareAiCall (customer due diligence data, AIMEAT_KYC_AI=local).
  *   v3.19.0 -- 2026-11-07 -- An agent's own text model (the chat's model) comes first; under the operator's lock (ai.models_locked) the owner's model choices, roles and a named model are set aside (Jouni, 2026-11-07).
@@ -94,7 +94,7 @@
  *     owner's role names but the rules leave out is replaced by the first allowed one
  *     (`policyChoseModel`), and a spent allowance falls back to the free model only when the policy
  *     allows it. With no policy anywhere every choice is as before. AiCompletionError moved to
- *     services/ai/errors.ts (re-exported here) and carries `details`.
+ *     services/ai-record/errors.ts (re-exported here) and carries `details`.
  *   v3.5.0 — 2026-09-28 — One gate for every operation (System 2 plan, V1). prepareAiCall takes an
  *     `op` (text, image, transcribe), resolves the model for it, and returns the target the gateway
  *     calls (services/ai/gateway.ts, on the AI SDK); completeForOwner calls the gateway instead of the
@@ -180,12 +180,12 @@ import {
 } from './call-guards.js';
 import { appAiMetaOf } from './policy-store.js';
 import { text as gatewayText, type TextFile, type TextResult } from './gateway.js';
-import type { AiCapability, AiOp } from './types.js';
+import type { AiCapability, AiOp } from '../ai-record/types.js';
 import { loadPolicyDecision, freeModelAllowed } from './policy-gate.js';
 import { modelsLocked } from './node-model-rules.js';
 import type { CallerClass } from './policy.js';
-import { AiCompletionError, PROVIDER_KEY_REFUSED_STATUS, providerFailureOf } from './errors.js';
-import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
+import { AiCompletionError, PROVIDER_KEY_REFUSED_STATUS, providerFailureOf } from '../ai-record/errors.js';
+import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app-record/custody-gate.js';
 import { providersForOwner } from './provider-store.js';
 import { readRouting, rulesFor } from './routing.js';
 import { readRoles, rolesWithLegacy, resolveRole, noteRoleUsed, noteRoleRequest, bindingKey, type ResolvedRole } from './roles.js';
@@ -193,7 +193,7 @@ import { NODE_OPENROUTER_ID, type ProviderParams } from './providers.js';
 import { planRoute, refusalFor, type AiCandidate } from './internal/route-plan.js';
 import type { AiRoute } from './internal/route-run.js';
 import { runHeldCall, type HeldCall } from './call-run.js';
-import { callCost, filledTokens } from './catalog/price.js';
+import { callCost, filledTokens } from '../ai-catalog/price.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import { resolveModelFor, type ModelRole } from './model-defaults.js';
 import { nodeKeyStanding } from './allowance.js';
@@ -207,8 +207,8 @@ import { emptyAttemptsCostUsd, withEmptyAttemptsCost } from './internal/failed-a
 import { textCallInputTokens } from './call-size.js';
 import { noticeBareNameMatch } from './app-name-notice.js';
 import { todayKey, getTodayUsage, recordAiUsage, parseUsageRecord, type UsageRecord } from './usage-record.js';
-import { agentCapStanding } from '../agent/ai-keys.js';
-import { CHAT_AGENT_NAME } from '../chat/agent-name.js';
+import { agentCapStanding } from './agent-keys.js';
+import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 import { withPersonFix, type RequestLanguage } from './ai-fix-words.js';
 import { DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd } from './daily-budget.js';
 export { todayKey, getTodayUsage, recordAiUsage, type UsageRecord, DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd };
@@ -218,7 +218,7 @@ export { todayKey, getTodayUsage, recordAiUsage, type UsageRecord, DEFAULT_DAILY
 // estimate and the guards before a call live in ai/call-guards.ts, re-exported the same way.
 export { estimateCostUsd, assertProviderAllowed, assertAppAllowed, assertWithinBudget };
 
-// The typed error lives in services/ai/errors.ts (a leaf the policy code can throw too) and is
+// The typed error lives in services/ai-record/errors.ts (a leaf the policy code can throw too) and is
 // re-exported here, so every existing importer keeps its path. So is the status a provider's key
 // refusal answers with, which every AI path throws.
 export { AiCompletionError, PROVIDER_KEY_REFUSED_STATUS };
@@ -746,7 +746,7 @@ async function completeOnce(
     inputTokens: uncountedInput(answered.keyScope), answerChars: result.content.length,
   });
   // The provider's own charge, then the model catalogue, then the table, then the estimate
-  // (services/ai/catalog/price.ts). A direct provider reports no charge, so the catalogue is its price.
+  // (services/ai-catalog/price.ts). A direct provider reports no charge, so the catalogue is its price.
   const price = callCost({
     type: answered.providerType, model: result.model, requestedModel: answered.model,
     promptTokens: promptTok, completionTokens: completionTok, reported: result.usage.costUsd,

@@ -26,8 +26,8 @@
  *     8 reads every source once more). visibleAppRefs asks who the app is open to, as the app list does,
  *     and usedBySummary names only the cortexes the caller says the reader may see (security review
  *     portion 63).
- *   2026-12-25 — A name several accounts hold counts for its first holder (component/address.ts), and a
- *     plain name in an app counts for what it means in that app (component/app-name-context.ts).
+ *   2026-12-25 — A name several accounts hold counts for its first holder (component-address/address.ts), and a
+ *     plain name in an app counts for what it means in that app (component-address/app-name-context.ts).
  *   v1.9.0 — 2026-12-24 — A use counts under the record the address reaches. An app that loads a cortex
  *     or calls an extension as `<owner>/<name>` was filed under that text, while every list looks its
  *     rows up by the stored name, so the use was in no list. The edges keep the address as written
@@ -83,9 +83,9 @@ import { localAccountName } from '../utils/gaii.js';
 import { isNodeAccount, type AudienceAuth } from './audience.js';
 import { listingAudienceOf } from './app/catalogue-page.js';
 import { handRolledLibraries } from './app/hand-rolled.js';
-import { cortexMeantInPage, findCortex, findExtension, heldBy, namespacedName, splitComponentAddress } from './component/address.js';
-import { appNameContext } from './component/app-name-context.js';
-import type { NameReader } from './component/name-context.js';
+import { cortexMeantInPage, findCortex, findExtension, heldBy, namespacedName, splitComponentAddress } from './component-address/address.js';
+import { appNameContext } from './component-address/app-name-context.js';
+import type { NameReader } from './component-address/name-context.js';
 import { blocksIn } from './cultivar/marks.js';
 
 export interface Dep { name: string; version: string | null; via: 'source' | 'manifest' }
@@ -164,7 +164,7 @@ function packNeedlesOnce(): Array<{ id: string; paths: string[] }> {
 
 // A cortex name may carry one slash ("owner/name"). An extension name carries one since 2026-10-25,
 // and in a path it is one encoded segment (`alice%2Fweather`), because the literal form shares its
-// shape with the instance address (services/component/address.ts). The version, when pinned,
+// shape with the instance address (services/component-address/address.ts). The version, when pinned,
 // follows an @ and runs to the next slash or quote. `%2F` is a slash a caller encoded.
 const CORTEX_RE = /\/v1\/cortex\/((?:[A-Za-z0-9._-]+(?:%2F|\/))?[A-Za-z0-9._-]+)(?:@([0-9][A-Za-z0-9.+-]*))?\/(?:libs|prompts|ontology|export)(?:[/?"'`\s)]|$)/g;
 const EXT_RE = /\/v1\/ext\/((?:[a-z0-9-]+%2F)?[A-Za-z0-9._-]+)(?:@([0-9][A-Za-z0-9.+-]*))?\//gi;
@@ -241,7 +241,7 @@ export const appRef = (ownerName: string, filename: string): string => `${ownerN
 
 /**
  * A bare extension name in an owner's own code is read for that code, as its call is
- * (services/component/address.ts), so the edge names what the call reaches.
+ * (services/component-address/address.ts), so the edge names what the call reaches.
  */
 async function withOwnNames(storage: Storage, found: ExtractedDependencies, who: NameReader): Promise<ExtractedDependencies> {
   if (!who) return found;
@@ -380,7 +380,7 @@ type RecordOf = (address: string, from?: DependencyEdge) => string;
 const edgeCaller = (kind: 'cortex' | 'extension', e: DependencyEdge | undefined): string | null => (e && kind === 'extension' ? edgeOwner(e) : null);
 
 /**
- * The stored name of the record an address reaches, by the rule of services/component/address.ts, for
+ * The stored name of the record an address reaches, by the rule of services/component-address/address.ts, for
  * many addresses from one lean listing. Two cases the listing cannot decide, so that file is asked: a
  * bare name only accounts keep under their own (the name may be retired or a shipped one), and a bare
  * name in an app whose owner has one of their own from after names had two levels (the app may be older).

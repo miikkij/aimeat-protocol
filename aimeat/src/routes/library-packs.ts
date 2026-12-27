@@ -26,7 +26,7 @@
  *   2026-12-19 — GET /v1/library-packs?need= answers the libraries that do what the need says
  *     (services/appdev/library-need.ts), in place of the index.
  *   2026-12-19 — A library the node's operator added (a cortex whose manifest says `spec.shelf: node`,
- *     services/cortex/library.ts) is listed with scope `node` and `added: true`. Every cortex entry
+ *     services/cortex-record/library.ts) is listed with scope `node` and `added: true`. Every cortex entry
  *     carries its files, its licence facts and `licence_status`; the detail carries `used_by` and the
  *     kept versions, which a community pack's detail did not have.
  *   2026-11-19 — A community pack carries no tierHint (the Classic tiers are retired).
@@ -52,15 +52,15 @@
  *     (Library Acceleration Program, Phase 1).
  */
 import { Router } from 'express';
-import { cortexLibPath } from '../services/component/address.js';
+import { cortexLibPath } from '../services/component-address/address.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, CortexExtensionRecord, MemoryRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { getLibraryPacks, getLibraryPackIndex, getLibraryPack, renderPackText } from '../data/library-packs.js';
 import { localAccountName } from '../utils/gaii.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary, byHandSummary } from '../services/dependency-map.js';
-import { libraryFactsOf, licenceStatusOf, nodeShelfNames, mainLibOf, libraryFilesOf } from '../services/cortex/library.js';
-import { listVersions } from '../services/component/versions.js';
+import { libraryFactsOf, licenceStatusOf, nodeShelfNames, mainLibOf, libraryFilesOf } from '../services/cortex-record/library.js';
+import { listVersions } from '../services/component-address/versions.js';
 import { librariesForNeed } from '../services/appdev/library-need.js';
 import { renderGuide, guideParts } from '../data/library-packs/guide.js';
 import { logger } from '../utils/logger.js';

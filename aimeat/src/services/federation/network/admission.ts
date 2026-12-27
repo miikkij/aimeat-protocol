@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The hub's side of a node joining its network with a one-time code. The code names the
- *   network and a role (link-invites.ts, `network` and `role`); introduce (routes/federation-peer/
+ *   network and a role (federation/link-invites.ts, `network` and `role`); introduce (routes/federation-peer/
  *   introduce.ts) consumes it and asks this module for the relation and the credential.
  *
  *   The hub's own relation to the new member gets the role's tier and the flags the role allows, held
@@ -31,12 +31,12 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import type { PeerTier, TierFlags } from '../tiers.js';
-import { clampFlagsToTier, coerceTier, deriveTierFlags } from '../tiers.js';
+import type { PeerTier, TierFlags } from '../../federation-record/tiers.js';
+import { clampFlagsToTier, coerceTier, deriveTierFlags } from '../../federation-record/tiers.js';
 import { ROLE_FLAG_NAMES, type NetworkRole, type OwnNodeKind, type SignedDocument } from './documents.js';
 import { getHubNetwork, isLiveMember, issueCredential, needsNewCode, NETWORK_GAII, NetworkStoreError, type HubNetwork, type OperatorCode } from './store.js';
 import { countWithinDay } from './open-join-count.js';
-import { ownNodeRuleFor, ownerIsLive } from './internal/own-nodes-rule.js';
+import { ownNodeRuleFor, ownerIsLive } from './own-nodes-rule.js';
 
 export interface NetworkAdmission {
   ok: true;

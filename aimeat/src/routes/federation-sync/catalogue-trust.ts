@@ -53,7 +53,7 @@ const NODE_ID_SHAPE = /^[A-Za-z0-9._-]{1,128}$/;
 const MAX_REASON_CHARS = 1000;
 /** How many trust notices one peer may have stored here at a time. */
 const MAX_RECEIVED_PER_PEER = 50;
-import { deriveTierFlags, isHomePeer, tierRank, coerceTier } from '../../services/federation/tiers.js';
+import { deriveTierFlags, isHomePeer, tierRank, coerceTier } from '../../services/federation-record/tiers.js';
 import { emitChange } from '../../services/event-bus.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { revokePeerApprovals } from '../../services/peer/origin.js';

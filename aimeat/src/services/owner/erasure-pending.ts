@@ -35,7 +35,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { recordSecurityIncident } from '../security-incident.js';
-import { ERASURE_RESERVED_BY } from './erasure-reservation.js';
+import { ERASURE_RESERVED_BY } from '../account/erasure-reservation.js';
 import { logger } from '../../utils/logger.js';
 
 /** The record under `system@<nodeId>` that names what an erasure left: `<prefix><name>`. */

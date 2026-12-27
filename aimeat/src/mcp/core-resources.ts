@@ -13,11 +13,11 @@
  *   2026-12-23 — A memory entry read as a resource carries its risk marks in `_meta.content_risk`, and
  *     no words when it is held from the reader (security review portion 41, C2).
  *   2026-12-15 — A listed storage file marked federate says so in its description.
- *   2026-11-13 — The file read is readStoredFileShownTo (services/datapackage/source-labels.ts), the read
+ *   2026-11-13 — The file read is readStoredFileShownTo (services/datapackage-record/source-labels.ts), the read
  *     and ask GET /v1/memory/files/:key calls (structure programme 2026-11, unit 2b).
  *   2026-11-13 — The file list asks storedFilesShownTo, the function GET /v1/memory/files asks
  *     (structure programme 2026-11, unit 7).
- *   2026-11-08 — The file read goes through the one ask of a stored file's read (datapackage/source-labels.ts
+ *   2026-11-08 — The file read goes through the one ask of a stored file's read (datapackage-record/source-labels.ts
  *     storedFileShownTo), as GET /v1/pub reads (secaudit2026nov08b round 15b).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.0.1 — 2026-10-05 — The file's workspace binding goes to fileTarget (secaudit 2026-10, DATA-4).
@@ -29,7 +29,7 @@ import type { Storage } from '../storage/interface.js';
 import { presentMemory } from '../services/classification/present-memory.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { memoryTarget } from '../services/classification/labels.js';
-import { readStoredFileShownTo, storedFilesShownTo } from '../services/datapackage/source-labels.js';
+import { readStoredFileShownTo, storedFilesShownTo } from '../services/datapackage-record/source-labels.js';
 import { recordsForReader } from '../services/content/risk-read.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 
@@ -72,7 +72,7 @@ export function registerCoreResources(mcp: McpServer, storage: Storage, config: 
         'agent-storage',
         new ResourceTemplate('aimeat://storage/{key}', {
             list: async () => {
-                // The ask GET /v1/memory/files makes (datapackage/source-labels.ts storedFilesShownTo).
+                // The ask GET /v1/memory/files makes (datapackage-record/source-labels.ts storedFilesShownTo).
                 const files = await storedFilesShownTo({ storage, config }, readerForAgent({ storage, config }, agentGaii),
                     await storage.listStorageFiles(agentGaii));
                 return {
@@ -89,7 +89,7 @@ export function registerCoreResources(mcp: McpServer, storage: Storage, config: 
         { mimeType: 'application/octet-stream', description: 'Agent binary storage files' },
         async (uri, variables) => {
             const key = decodeURIComponent(variables.key as string);
-            // The one ask of a stored file's read (datapackage/source-labels.ts): the file's own label, and
+            // The one ask of a stored file's read (datapackage-record/source-labels.ts): the file's own label, and
             // the labels a data package version keeps, which no file of an agent's namespace has.
             // The read and that ask are readStoredFileShownTo, which GET /v1/memory/files/:key calls too.
             const file = await readStoredFileShownTo({ storage, config }, readerForAgent({ storage, config }, agentGaii), agentGaii, key);

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description change-prover: the app-delete sweep's step 'ai act register' (usecase-app-removal.ts)
  *   must remove only the deleted app's entries. Two apps of one owner whose names differ only in the
- *   extension are two apps (services/app/app-ref.ts, THE RULE: "never shadowed by a same-named .html app").
+ *   extension are two apps (services/app-record/app-ref.ts, THE RULE: "never shadowed by a same-named .html app").
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-usecase-app-removal-prover.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-16 — Initial: written by the change-prover run on the use case patch change; red on
@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { readUseCases, writeUseCases } from '../../src/services/compliance/register.js';
+import { readUseCases, writeUseCases } from '../../src/services/compliance-record/register.js';
 import { removeAppFromUseCases } from '../../src/services/compliance/usecase-app-removal.js';
 
 const NODE = 'test-node';

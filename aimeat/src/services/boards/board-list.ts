@@ -22,9 +22,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardRecord } from '../../storage/interface.js';
-import { boardOrganismAudience } from './read-access.js';
-import { closedBoardScopeRefusal, isOpenBoard } from './read-scope.js';
-import type { BoardSessionAuth } from './keeper.js';
+import { boardOrganismAudience } from '../boards-read/read-access.js';
+import { closedBoardScopeRefusal, isOpenBoard } from '../boards-read/read-scope.js';
+import type { BoardSessionAuth } from '../boards-read/keeper.js';
 import { boardVisibleToCaller } from './write.js';
 
 interface ListCaller { gaii: string | undefined; auth: BoardSessionAuth | null | undefined }

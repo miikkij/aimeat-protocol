@@ -32,7 +32,7 @@ import { MAX_PARTIES, type PartyRecord } from '../../src/services/parties/contra
 import { changeParty, insertParty, readParties } from '../../src/services/parties/store.js';
 import {
     agreementIdOf, archiveKey, datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord,
-} from '../../src/services/dataspace/contract.js';
+} from '../../src/services/dataspace-record/contract.js';
 import { createNegotiation, listNegotiations, readArchive, readNegotiation, sweepArchive } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation, terminateNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { ensureParticipantParty } from '../../src/services/dataspace/internal/participant.js';

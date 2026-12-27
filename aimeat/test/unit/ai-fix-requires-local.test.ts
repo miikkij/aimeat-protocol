@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { AiCompletionError } from '../../src/services/ai/errors.js';
+import { AiCompletionError } from '../../src/services/ai-record/errors.js';
 import { withPersonFix, reasonOf } from '../../src/services/ai/ai-fix-words.js';
 import type { AimeatConfig } from '../../src/config.js';
 

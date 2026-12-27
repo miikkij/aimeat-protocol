@@ -23,7 +23,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 import { aiUnitNode, jsonAnswer, onNodeKey, providerNet, type AiUnitNode, type SentCall } from '../helpers/ai-unit-node.js';
 import { decideRouter } from '../../src/routes/ai-decide.js';
 import { decideRulesRouter } from '../../src/routes/ai-decide-rules.js';
-import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 import type { AiDecisionRow } from '../../src/storage/interface.js';
 
 type Auth = Record<string, unknown>;

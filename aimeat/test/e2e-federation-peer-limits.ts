@@ -43,13 +43,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof, deliveryProof, signedGetHeaders, SERVICE_SUMMARY_PURPOSE } from '../src/services/signed-node-request.js';
-import { bodyDigest, SALE_PURPOSE, CLAIM_PURPOSE } from '../src/services/packages/sale/package-sale-auth.js';
+import { bodyDigest, SALE_PURPOSE, CLAIM_PURPOSE } from '../src/services/package-grants/package-sale-auth.js';
 import { performKeyExchange } from '../src/services/federation/helpers.js';
 import { bootNode, setupOperator, addPeer, startFakePeer, seen, auth, type NodeState } from './helpers/federation-two-node.js';
 import { sameJson } from './helpers/same-json.js';
-import { INBOUND_MESSAGE_LIMITS, takeInboundMessage } from '../src/services/message/inbound-limits.js';
+import { INBOUND_MESSAGE_LIMITS, takeInboundMessage } from '../src/services/message-record/inbound-limits.js';
 import { flushContentRisk } from '../src/services/content/risk-intake.js';
-import { getRiskMarks } from '../src/services/content/risk-store.js';
+import { getRiskMarks } from '../src/services/content-record/risk-store.js';
 import { assert, finish, test } from './helpers/harness.js';
 
 const ts = Date.now();

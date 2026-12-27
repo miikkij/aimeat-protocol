@@ -167,7 +167,7 @@ export interface DirectMessageRepository {
    *
    *  `since` keeps, of the messages addressed to this identity itself, the ones that reached this node at
    *  or after that instant: the arrival for one another node delivered, the creation for the rest. The
-   *  group threads are not cut by it (services/agent/dm-since.ts). */
+   *  group threads are not cut by it (services/agent-record/dm-since.ts). */
   listDmsAddressedTo(recipientGhii: string, opts?: {
     page?: number;
     perPage?: number;

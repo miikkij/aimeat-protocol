@@ -19,7 +19,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { scanScopeNeeds, cortexLibRefs, undeclaredScopeNeeds, undeclaredScopeFindings, SCOPE_NEED_WORDS } from '../../src/services/app/scope-needs.js';
-import { APP_GRANTABLE_SCOPES } from '../../src/services/app/grant-vocabulary.js';
+import { APP_GRANTABLE_SCOPES } from '../../src/services/app-record/grant-vocabulary.js';
 import { cpuMs, threadCpuMs } from '../helpers/thread-cpu.js';
 
 describe('the words a finding names', () => {

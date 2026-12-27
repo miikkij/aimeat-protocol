@@ -15,7 +15,7 @@
  *   2026-12-26 -- The test's books are kept for the agent read at the start, and not for a later one of the
  *     same name (security review portion 73, F-138024cf3e).
  *   2026-12-25 -- PUT stores the signing secret sealed with the node's data key, and the test opens it
- *     (services/agent/outbound-secrets.ts). The answers are unchanged (security review portion 61b, F-7edfe092d0).
+ *     (services/agent-messages/outbound-secrets.ts). The answers are unchanged (security review portion 61b, F-7edfe092d0).
  *   2026-12-22 -- The test keeps the same books as an event's delivery (services/webhook/delivery-books.ts):
  *     a success sets the failure count to 0 and switches on a webhook the count had switched off, the
  *     tenth failure in a row switches it off, and the log is pruned (security review portion 37, C8).
@@ -26,7 +26,7 @@
  *     (coherence remark 1). Security review portion 20.
  *   v1.1.2 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-26 — PUT and DELETE by the owner refuse a required operator service's agent with 403
- *     OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts); the agent itself is not refused.
+ *     OPERATOR_SERVICE_REQUIRED (services/operator-services-record/required.ts); the agent itself is not refused.
  *   2026-10-24 — PUT, DELETE and POST .../test refuse the shared anonymous principal with 401
  *     AUTH_REQUIRED (refuseAnonymousPrincipal): every holder of that token is the same agent, so a
  *     webhook one holder set received the events of the others (secaudit2026oct22).
@@ -46,14 +46,14 @@ import { success, error } from '../middleware/envelope.js';
 import { requireAuth } from '../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { requiredAgentRefusal } from '../services/operator-services/required.js';
+import { requiredAgentRefusal } from '../services/operator-services-record/required.js';
 import { validateOutboundUrl, safeFetch } from '../utils/url-validator.js';
 import { emitChange } from '../services/event-bus.js';
 import { createAgentIntegrationOverviewService } from '../services/db/agent-integration-overview-db-service.js';
 import { buildWebhookTestEnvelope, WEBHOOK_TEST_EVENT } from '../models/webhook-schemas.js';
 import { signedWebhookHeaders } from '../services/webhook-dispatcher.js';
 import { recordWebhookSuccess, recordWebhookFailure, logWebhookDelivery } from '../services/webhook/delivery-books.js';
-import { sealWebhookSecret, openWebhookSecret, WEBHOOK_SECRET_UNREADABLE } from '../services/agent/outbound-secrets.js';
+import { sealWebhookSecret, openWebhookSecret, WEBHOOK_SECRET_UNREADABLE } from '../services/agent-messages/outbound-secrets.js';
 import { agentFromPath } from './agents/agent-path.js';
 
 /* ── Zod validation schema ── */
@@ -71,7 +71,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
 
   /**
    * Where a required operator service's agent is told about its work is the service's: the owner
-   * may not point it elsewhere or remove it (services/operator-services/required.ts). The agent itself may.
+   * may not point it elsewhere or remove it (services/operator-services-record/required.ts). The agent itself may.
    */
   async function requiredRefused(req: Express.Request, res: import('express').Response, agentGaii: string, what: string): Promise<boolean> {
     if (resolveIdentity(req.auth!, config.nodeId) === agentGaii) return false;
@@ -125,7 +125,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
     // Generate a random secret if not provided
     const webhookSecret = secret ?? randomBytes(32).toString('hex');
 
-    // Stored sealed with the node's data key (services/agent/outbound-secrets.ts); this answer is the one
+    // Stored sealed with the node's data key (services/agent-messages/outbound-secrets.ts); this answer is the one
     // time it is shown.
     await storage.updateAgent(agentGaii, {
       webhookUrl: url,

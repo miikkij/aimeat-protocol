@@ -33,15 +33,15 @@ import { aiUnitNode, chatAnswer, jsonAnswer, providerNet, type AiUnitNode } from
 import { putOwnerAiProvider } from '../../src/services/ai/provider-store.js';
 import { setOwnerAiPolicy } from '../../src/services/ai/policy-store.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { queryModels } from '../../src/services/ai/catalog/query.js';
 import { assertDataOwnerPolicy, type PayContext } from '../../src/services/ai-functions/internal/pay.js';
-import type { AiFunctionDefinition } from '../../src/services/ai-functions/definition.js';
+import type { AiFunctionDefinition } from '../../src/services/ai-functions-record/definition.js';
 import { decideForOwner } from '../../src/services/decide/service.js';
 import { OUTSIDE_APP_MAP_KEY } from '../../src/services/data-map/outside-app-map.js';
-import { DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
 import { completeOwner, resolveOwnerModel } from '../../src/services/notebook/ai.js';
-import { operatorAiConfig } from '../../src/services/ai/operator-ai-config.js';
+import { operatorAiConfig } from '../../src/services/operator-ai/operator-ai-config.js';
 import { listModels } from '../../src/services/ai/openrouter.js';
 
 const NODE = 'node-test';
@@ -192,7 +192,7 @@ describe('the account event of aimeat_operator_ai_config (C8)', () => {
   it('an applied change is written there, and a proposal is not', async () => {
     const { getNodeCryptoKeys, initNodeKeys } = await import('../../src/auth/jwt.js');
     const { generateKeyPair } = await import('../../src/auth/keypair.js');
-    const { initConfirmTokenKeys } = await import('../../src/services/operator/confirm.js');
+    const { initConfirmTokenKeys } = await import('../../src/services/operator-record/confirm.js');
     const keys = await generateKeyPair();
     await initNodeKeys(keys.publicKey, keys.privateKey);
     const crypto = getNodeCryptoKeys();

@@ -19,7 +19,7 @@
  *   const who = aiCallerFromCredential(req.auth!, resolveIdentity(req.auth!, config.nodeId));
  *   await completeForOwner(storage, config, payer, { ...who, prompt });
  * @version-history
- *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
+ *   2026-12-25 — The chat agent's name comes from agent-record/chat-agent-name.ts, which ends an import cycle.
  *   v1.1.1 — 2026-11-04 — The agent and the ecosystem app come from the principal's caller facts
  *     (services/caller-facts.ts principalCaller), the answer aiPayerOf gave (codebase analysis
  *     2026-11-03, item B1).
@@ -29,7 +29,7 @@
  */
 import type { CallerClass } from './policy.js';
 import { principalCaller } from '../caller-facts.js';
-import { CHAT_AGENT_NAME } from '../chat/agent-name.js';
+import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 
 /** Who asks, as the AI planner reads it. */
 export interface AiCallerContext {
@@ -56,7 +56,7 @@ export function aiCallerFromCredential(
   if (cred.roles.includes('app') && cred.app) return { caller: 'app', verifiedApp: cred.app };
   const { agent, ecoApp } = principalCaller(principal).payer;
   // An ecosystem app is the owner's app `eco:<app>`, never the owner in person: the owner's rules
-  // for apps apply to it and a generation rule bypass is not its to ask (services/ai/gen-rules.ts).
+  // for apps apply to it and a generation rule bypass is not its to ask (services/ai-record/gen-rules.ts).
   // It fell through to 'owner' until 2026-11-02 (secaudit2026nov02d round 13).
   if (ecoApp) return { caller: 'app', verifiedApp: ecoApp };
   // The node chat's own agent is the chat, as routes/ai-policy.ts aiCallerOf has it: the chat's

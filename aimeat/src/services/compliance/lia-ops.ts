@@ -39,16 +39,16 @@ import { NOT_LEGAL_ADVICE } from '../../data/compliance-questionnaire.js';
 import type { CallerContext } from '../caller-context.js';
 import type { OperatorCaller } from '../operator/principal.js';
 import { COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
-import { recordAgentAct } from '../agent/act-feed.js';
-import { ownerActRefusal } from '../agent/acts-for-owner.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
+import { ownerActRefusal } from '../permission/acts-for-owner.js';
 import { fileAsk, publishRequestedBody, requesterOf } from '../publish-requests/ask.js';
 import { complianceDocAccess } from './docs-access.js';
-import { patchDocItem, type ComplianceScope } from './docs.js';
+import { patchDocItem, type ComplianceScope } from '../compliance-record/docs.js';
 import { ComplianceDocError, scopeFrom, type ScopeInput } from './docs-ops.js';
-import { DOC_SCHEMAS } from './docs-schemas.js';
-import type { ComplianceLia } from './internal/lia-schemas.js';
+import { DOC_SCHEMAS } from '../compliance-record/docs-schemas.js';
+import type { ComplianceLia } from '../compliance-record/lia-schemas.js';
 import { liaDraftItem, nodeLiaDraftItem } from './internal/lia-draft.js';
-import { appLiaReading, isNodeReading, nodeLiaReading } from './internal/lia-need.js';
+import { appLiaReading, isNodeReading, nodeLiaReading } from './lia-need.js';
 import { renderLiaPdf, renderLiaXlsx, liaMarkdown, type LiaRenderContext } from './lia-render.js';
 import {
   LIA_CHANGED, approveLiaAs, liaDigest, liaIncomplete, liaOff, liasForRead, liaUnfinished, preparedOf, trialForRead, SPECIAL_REFUSAL, type LiaRefusal, type LiaScope,

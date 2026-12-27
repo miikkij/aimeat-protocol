@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MiniNode, useMiniDom } from '../helpers/mini-dom.js';
-import { nameFieldsOf } from '../../src/services/component/address.js';
+import { nameFieldsOf } from '../../src/services/component-address/address.js';
 // @ts-expect-error a browser module under public/ with no declaration file
 import { h, options, render } from '../../public/lib/preact.mjs';
 

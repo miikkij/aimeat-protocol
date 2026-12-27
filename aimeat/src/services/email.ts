@@ -82,6 +82,10 @@ import {
   keyCredentialsEmailSubject,
 } from './email/templates.js';
 
+declare module './node/context.js' {
+  interface NodeContext { readonly email: EmailService | null }
+}
+
 // Declared beside the sender that stores it (email-outbox.ts), so the two files do not import each other.
 export type { EmailAttachment } from './email/outbox.js';
 import type { EmailAttachment } from './email/outbox.js';
@@ -103,7 +107,7 @@ export interface EmailService {
 /**
  * The node's mail service is `nodeContext().email` (services/node/context.ts), set once during service
  * init. These two stay for the unit and E2E tests that put a test transport in its place, and for the
- * one caller a unit test reaches by mocking this module (services/inactivity-nudge.ts).
+ * one caller a unit test reaches by mocking this module (services/onboarding/inactivity-nudge.ts).
  */
 export function setActiveEmailService(svc: EmailService): void { provideNodeService('email', svc); }
 export function getActiveEmailService(): EmailService | null { return nodeContext().email; }

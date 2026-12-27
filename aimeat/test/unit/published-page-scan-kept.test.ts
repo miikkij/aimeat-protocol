@@ -24,7 +24,7 @@ import { lintAppAiCapabilityUse } from '../../src/services/app/internal/ai-capab
 import { lintAppArtifact } from '../../src/services/app/artifact-lint.js';
 import { declaredNeedsOf } from '../../src/services/app/internal/declared-needs.js';
 import { parseFormatMdMeta } from '../../src/services/app/format-md.js';
-import { parseDeclaredIntakeForms } from '../../src/services/app/intake-forms.js';
+import { parseDeclaredIntakeForms } from '../../src/services/internet-opening/intake-forms.js';
 import { gameFrameFindings } from '../../src/services/app/internal/game-frame.js';
 import { handRolledFindings } from '../../src/services/app/hand-rolled.js';
 import { fingerprint } from '../../src/services/app/similarity.js';

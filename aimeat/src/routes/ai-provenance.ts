@@ -15,7 +15,7 @@
  *   an identifier first.
  *
  *   NO EXISTENCE DISCLOSURE. `GET /v1/provenance/:id` returns an IDENTICAL 404 for "no such record"
- *   and "that record is not yours" — the same discipline services/agent/face.ts uses. A caller must
+ *   and "that record is not yours" — the same discipline services/app/agent-face.ts uses. A caller must
  *   not be able to probe which ids exist.
  *
  *   A DECLARATION IS NOT AN OBSERVATION. `POST /v1/provenance` writes `stampedBy: 'principal'` and
@@ -95,18 +95,18 @@ import {
   AiProvenanceSourceSchema, CONTENT_HASH_PATTERN, aiProvenanceJsonSchema, AI_PROVENANCE_SCHEMA_PATH,
   AI_MEDIA_KINDS, AI_RESEMBLES_REAL, MEDIA_TYPE_PATTERN,
 } from '../models/ai-provenance-schemas.js';
-import { mintProvenance, projectForDetail, storeHeldProvenance, PROVENANCE_WRITE_SCOPE } from '../services/ai/provenance.js';
+import { mintProvenance, projectForDetail, storeHeldProvenance, PROVENANCE_WRITE_SCOPE } from '../services/ai-provenance/provenance.js';
 import { attachKeyRefusal, attachRecordToKey, type AttachRefusal } from '../services/ai/provenance-attach.js';
 import { callerOf } from '../middleware/caller.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { servedDisclosure } from '../services/ai/provenance-marks.js';
-import { publiclyResolvableWithShares, provenanceByHash } from '../services/share/provenance.js';
+import { publiclyResolvableWithShares, provenanceByHash } from '../services/workspace/shared-provenance.js';
 import { prefersHtmlPage } from '../services/node-docs/markdown-negotiation.js';
 import { provenancePage, provenanceNotFoundPage } from '../services/ai/provenance-page.js';
 import { detectLocale } from '../i18n.js';
 import { embedProvenance, EmbedError } from '../services/provenance-embed/index.js';
 import { readerFor } from '../services/classification/reader.js';
-import type { SurfaceContext } from '../services/ai/disclosure.js';
+import type { SurfaceContext } from '../services/ai-provenance/disclosure.js';
 
 /** How far a declarer's clock may be ahead of the node's before `generatedAt` reads as a time that has not come. */
 const CLOCK_MARGIN_MS = 5 * 60_000;
@@ -125,7 +125,7 @@ const DeclareProvenanceSchema = z.object({
   mediaType: z.string().trim().toLowerCase().regex(MEDIA_TYPE_PATTERN, 'mediaType must be an IANA media type such as audio/mpeg').max(INPUT_LIMITS.id).optional(),
   /** Does it resemble a real person, place or event? Only the declarer can say. */
   resemblesReal: z.enum(AI_RESEMBLES_REAL).optional(),
-  /** The generation rules the declarer followed for an image or a video (services/ai/gen-rules.ts). */
+  /** The generation rules the declarer followed for an image or a video (services/ai-record/gen-rules.ts). */
   rulesFollowed: z.array(z.string().trim().min(1).max(INPUT_LIMITS.id)).max(20).optional(),
   /** The exact bytes, hashed server-side. Prefer this over `contentHash` when you hold them. */
   content: z.string().max(2_000_000).optional(),
@@ -258,7 +258,7 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
 
     const owner = callerOwner(signedIn(req));
     // Public records, the ones an open workspace share or a served page hands to anyone (aiprov E1) and
-    // the caller's own, in an order no declarer decides (services/share/provenance.ts provenanceByHash).
+    // the caller's own, in an order no declarer decides (services/workspace/shared-provenance.ts provenanceByHash).
     const { rows, total, truncated } = await provenanceByHash(storage, config, hash, owner);
     // An anonymous caller only ever receives public rows; an owner's own may be private. The answer
     // is also the surface each disclosure is decided against, and a share counts as public.

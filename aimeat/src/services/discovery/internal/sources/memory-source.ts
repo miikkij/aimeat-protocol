@@ -32,7 +32,7 @@
  *   2026-12-22 — A notice that quotes a direct message is an entry only for a caller who may read the
  *     owner's messages (security review portion 32, F-70a23f8c4b).
  *   2026-12-16 — The public scope leaves out the workspace links of another account's app behind an
- *     access code (services/app/tools-manifest-reach.ts; decision 2026-12-17): their ids reached anyone
+ *     access code (services/app-rights/tools-manifest-reach.ts; decision 2026-12-17): their ids reached anyone
  *     as an entry's description.
  *   v0.11.0 — 2026-11-01 — A data package's catalogue manifest and resource entries are left to the
  *     `datasets` source, which lists the package once as type `dataset`; they arrived here as two or
@@ -91,20 +91,20 @@ import { bestTitle, bestDescription, normalizeTags, normalizeVisibility, toFullO
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import { replaceLinks } from '../../../../utils/markdown-link.js';
 import { publicLevelsServed, servedAsPublic } from '../../../closed-node-level.js';
-import { ownerScopeView, readsAsOwner } from '../../../owner/scope-read.js';
+import { ownerScopeView, readsAsOwner } from '../../../owner-scope/scope-read.js';
 import { organismReadableRecords } from '../../../place/namespace-access.js';
-import { readWorkspaceManifest } from '../../../workspace/meta.js';
+import { readWorkspaceManifest } from '../../../place/meta-read.js';
 import { shownMemoryValue } from '../../../secret/records.js';
 import { withheldFrom } from '../../../notifications/withheld.js';
 import { appIdFromToolsKey } from '../../../../models/app-tool-schemas.js';
 import type { DiscoveryPlace } from '../../types.js';
 import { withoutFlagHiddenMemory } from '../../../moderation-flags.js';
-import { isPublicActivityRecord } from '../../../public-activity.js';
+import { isPublicActivityRecord } from '../../../activity/public-activity.js';
 import { withoutHiddenAgents } from '../../../known/agent-records.js';
-import { withoutHiddenToolManifests } from '../../../app/tools-manifest-reach.js';
+import { withoutHiddenToolManifests } from '../../../app-rights/tools-manifest-reach.js';
 import { MANIFEST_KEY_RE, WS_MANIFEST_KEY_RE, manifestKeyOfPart } from '../../../skill/refs.js';
 import { manifestsAcrossOwners } from '../../../skill/records.js';
-import { pickByPurpose } from '../../purpose-match.js';
+import { pickByPurpose } from '../../../text-match/purpose-match.js';
 import { riskReaderOfContent } from '../../../content/risk-read.js';
 import { heldRecords, keyHasQuery, nameOfHeld } from '../../../content/risk-titles.js';
 
@@ -294,7 +294,7 @@ async function markHeld(storage: Storage, config: AimeatConfig, ctx: DiscoveryCo
 /**
  * Does this caller read the owner's identity set as the owner does, private records of the other
  * identities included? The owner in person, an app grant, or an agent holding memory:read-as-owner
- * (services/owner/scope-read.ts readsAsOwner, which this asks rather than repeating its rule).
+ * (services/owner-scope/scope-read.ts readsAsOwner, which this asks rather than repeating its rule).
  */
 function readsAllOf(ctx: DiscoveryContext): boolean {
   if (ctx.caller.isOwnerSession) return true;
@@ -317,7 +317,7 @@ async function resolveOwnerSet(
 ): Promise<string[] | null> {
   if (ctx.scope === 'public') return null;
   const ghii = `${ctx.caller.ownerName}@${config.nodeId}`;
-  // An ecosystem app is fenced to the data areas its owner granted (services/ecosystem/access.ts),
+  // An ecosystem app is fenced to the data areas its owner granted (services/ecosystem-record/access.ts),
   // and the owner-wide set walks around that fence: it searches its own GEAI namespace only. The
   // generic memory routes have refused it the broadening since it existed (routes/memory/crud.ts).
   if (ctx.caller.isEcosystem) return [ctx.caller.gaii];
@@ -453,7 +453,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       // The owner's identity set holds more than this caller may read. The owner in person, an app
       // grant and an agent holding memory:read-as-owner see every record; any other same-owner
       // caller sees its own plus the owner-, members- and public-visibility ones
-      // (services/owner/scope-read.ts). Until 2026-10-20 nothing filtered these hits, so a
+      // (services/owner-scope/scope-read.ts). Until 2026-10-20 nothing filtered these hits, so a
       // memory:read agent read the owner's and its siblings' private records as descriptions.
       if (ownerGaiis) candidates = ownerScopeView(candidates, ctx.caller.gaii, readsAllOf(ctx));
       // The organism rule GET /v1/memory/:key asks, on the own scope: an organism record reaches this
@@ -472,7 +472,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       // And what the node keeps in public about an agent it hides (services/known/agent-records.ts).
       if (!ownerGaiis) candidates = await withoutHiddenAgents(storage, config, candidates, ctx.reader.identity ? { principal: ctx.caller.gaii, auth: ctx.reader.auth } : null);
       // The workspace links of an app behind an access code are another account's only to its owner
-      // and an operator, as GET /v1/memory/:gaii/:key answers them (services/app/tools-manifest-reach.ts).
+      // and an operator, as GET /v1/memory/:gaii/:key answers them (services/app-rights/tools-manifest-reach.ts).
       if (!ownerGaiis) candidates = await withoutHiddenToolManifests(storage, candidates, { owner: ctx.caller.ownerName || null, auth: ctx.readerAuth });
       // A notice that quotes a message this caller may not read is not a hit (services/notifications/withheld.ts).
       candidates = candidates.filter(h => !withheldFrom(ctx.reader, { key: h.key, value: parsed(h.value) }));

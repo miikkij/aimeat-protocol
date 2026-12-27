@@ -53,11 +53,11 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import {
   stateProgramMap, handsOnKey, regulatedAiOut, dataLinksOut, type DataMapCaller,
-} from '../services/data-map/data-map-access.js';
-import { mapRiskOut, readProgramMapForReader } from '../services/data-map/map-risk.js';
-import { tieAgent, untieAgent } from '../services/data-map/data-map-agent-tie.js';
+} from '../services/compliance/data-map-access.js';
+import { mapRiskOut, readProgramMapForReader } from '../services/compliance/map-risk.js';
+import { tieAgent, untieAgent } from '../services/compliance/data-map-agent-tie.js';
 import { toolError } from './tool-error.js';
-import type { DataMap } from '../services/data-map/data-map-types.js';
+import type { DataMap } from '../services/data-map-record/data-map-types.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 

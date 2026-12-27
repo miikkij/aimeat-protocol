@@ -30,13 +30,13 @@ import type { ContentLabelTarget, StorageFileRecord } from '../../storage/interf
 import { authorizeRead } from '../access-guard.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor } from '../classification/reader.js';
-import { fileVisibilityOf } from '../datapackage/audience.js';
-import { trustedAudienceOf, trustedPackageOf } from '../datapackage/audience-record.js';
-import { bare, descriptorKey, packageKeyRoot, type Descriptor, type PublishInput, type TableSchema } from '../datapackage/contract.js';
+import { fileVisibilityOf } from '../datapackage-record/audience.js';
+import { trustedAudienceOf, trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { bare, descriptorKey, packageKeyRoot, type Descriptor, type PublishInput, type TableSchema } from '../datapackage-record/contract.js';
 import { askAfterPublish, datapackagePublishGate } from '../datapackage/publish-ask.js';
 import { termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
 import { readRows } from '../datapackage/search.js';
-import { fileCopyTargets, readStoredFileShownTo, versionLabelSources, versionSourceTargets } from '../datapackage/source-labels.js';
+import { fileCopyTargets, readStoredFileShownTo, versionLabelSources, versionSourceTargets } from '../datapackage-record/source-labels.js';
 import { openPackage, publishPackage, VERSION_MOVED } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
 import { emitChange } from '../event-bus.js';

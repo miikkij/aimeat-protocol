@@ -50,7 +50,7 @@
  *     for content risks as a shared document and a comment are: only receivers, bookings and the refinery
  *     asked for it, so a workspace that holds marked writes held no row of a member (security review portion 41).
  *   2026-12-22 — A row's label is looked up at the space's namespace, so a rename of the space or a slash
- *     in its name no longer takes the label off its rows (classification/internal/row-address.ts).
+ *     in its name no longer takes the label off its rows (classification/row-address.ts).
  *   2026-12-13 — Cleanup (review portion 7 remarks 18 and 19): the rowSpaceSchema comment no longer names
  *     the receivers as its callers, and the unused re-exports of retentionOf and ROW_SCHEMA_REFUSAL are gone.
  *   2026-12-13 — RowCaller.passesPlaceStop replaces companyBooking and names why a booking write passes a
@@ -84,10 +84,10 @@
  *   2026-11-21 — readRows gives the content risk read each row's last writer, so a row the reader's own
  *     person wrote is not checked (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   2026-11-21 — appendRows answers the space's namespace; a deleted, cut or swept row's content risk
- *     marks go with it (content/risk-keys.ts); readRows carries each row's content_risk to an AI reader
+ *     marks go with it (content-risk/risk-keys.ts); readRows carries each row's content_risk to an AI reader
  *     and leaves a held row's body out.
  *   2026-11-20 — Appended rows are counted in the data counts by their size (services/value/data-buffer.ts).
- *   2026-11-15 — deleteRow and deleteRowsBefore ask the team approval gate (services/team/action-gate.ts, T7).
+ *   2026-11-15 — deleteRow and deleteRowsBefore ask the team approval gate (services/team-record/action-gate.ts, T7).
  *   2026-11-07 — A row space's JSON Schema binds every writer: appendRows checks every body of a
  *     batch against it after the shape and size checks and before the quota and any write, and a
  *     restore checks the revision it puts back; a refusal is SCHEMA_VALIDATION_FAILED (422) naming
@@ -149,8 +149,7 @@ import type {
 } from '../../storage/interface.js';
 import { checkOrganismNamespaceAccess, placeStopRefusal } from '../place/namespace-access.js';
 import { decideWorkspaceRead } from '../place/access.js';
-import { readWorkspaceManifest } from '../workspace/meta.js';
-import { isRowBackedSpace } from '../place/meta-read.js';
+import { isRowBackedSpace, readWorkspaceManifest } from '../place/meta-read.js';
 import { emitChange, emitRowsAppended } from '../event-bus.js';
 import { rowTarget } from '../classification/labels.js';
 import { extensionMarker, fencedSpaceRefusal } from '../place/fenced-space.js';
@@ -159,7 +158,7 @@ import type { ContentReader } from '../classification/reader.js';
 import {
   WorkspaceRowError, resolveRowSpace, columnsForBody, columnsForWhere,
   type RowSpace, type RowObjectType,
-} from './row-space.js';
+} from '../place/row-space.js';
 import {
   planReplacements, planRestore, lastWriterOf, publicRevision, type RowRevisionView,
 } from './row-revisions.js';
@@ -167,15 +166,15 @@ import { writeWithinQuota, enforceQuota, rowsChanged } from './row-quota.js';
 import { sweepRows, sweepRevisions, dropGoneRowRisk } from './internal/row-retention.js';
 export type { RowRevisionView } from './row-revisions.js';
 import { lockedRowSchema, checkRowBodies } from './row-schema.js';
-import { teamDeleteGate } from '../team/action-gate.js';
+import { teamDeleteGate } from '../team-record/action-gate.js';
 import { agentActHold } from '../place/agent-policy.js';
-import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
+import { dropWorkspaceRiskEntry } from '../content-risk/risk-keys.js';
 import { withRisk } from '../content/risk-read.js';
 import { markWrittenRows, riskOfRows } from './internal/row-risk.js';
 import { knownWorkspace, workspaceMissingText } from '../place/workspace-known.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 
-export { WorkspaceRowError } from './row-space.js';
+export { WorkspaceRowError } from '../place/row-space.js';
 
 /** How many rows one call may append. Past this the caller batches, the way every bulk door here does. */
 export const MAX_APPEND_BATCH = 500;
@@ -745,7 +744,7 @@ export async function readRow(
 }
 
 /**
- * An AI's row delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7). The
+ * An AI's row delete in a team's workspaces waits for a lead (services/team-record/action-gate.ts, T7). The
  * ask is named as the rows' address in the workspace, `organism.<id>.w.<ws>.<namespace>.<what>`. Its
  * callers answer a missing row or an empty space first, so no lead is asked about removing nothing.
  */
@@ -780,7 +779,7 @@ export async function deleteRow(
   // The row's kept revisions go with it: the delete authority removed the row, and a removed row has
   // no history to come back from.
   await deps.storage.deleteWorkspaceRowRevisions(organismId, wsId, space.namespace, rowId);
-  // So do its content risk marks (content/risk-keys.ts).
+  // So do its content risk marks (content-risk/risk-keys.ts).
   await dropWorkspaceRiskEntry(deps.storage, deps.config.nodeId, organismId, wsId, `row:${space.namespace}:${rowId}`);
   emitChange('organisms', undefined);
 }

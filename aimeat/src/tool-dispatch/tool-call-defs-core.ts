@@ -167,7 +167,7 @@ export const coreTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_memory_delete',
         // A THIN PROXY, deliberately. Who may remove what is decided once, in
-        // services/memory/bin.ts behind DELETE /v1/memory/:key, and this door brings parameters
+        // services/memory-bin/bin.ts behind DELETE /v1/memory/:key, and this door brings parameters
         // rather than a second opinion. `owner_scope` reaches the owner's other principals exactly
         // as it does on the read and write doors beside it.
         handler: ({ client }, input) => client.delete(
@@ -521,7 +521,7 @@ export const coreTools: ConnectCliToolDefinition[] = [
             if (visibility !== undefined) body.login_visibility = visibility;
             const idpInitiated = optionalBoolean(input, 'allow_idp_initiated');
             if (idpInitiated !== undefined) body.allow_idp_initiated = idpInitiated;
-            // The MCP half (services/sso/ema/trust.ts). An empty string is forwarded too: it removes
+            // The MCP half (services/sso-record/trust.ts). An empty string is forwarded too: it removes
             // the MCP half (mcp_issuer) or clears the tenant, and the route checks every value.
             if (typeof input.mcp_issuer === 'string') body.mcp_issuer = input.mcp_issuer;
             if (typeof input.mcp_jwks_uri === 'string') body.mcp_jwks_uri = input.mcp_jwks_uri;

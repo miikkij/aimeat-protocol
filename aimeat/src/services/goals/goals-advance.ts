@@ -31,7 +31,7 @@
  */
 import { logger } from '../../utils/logger.js';
 import { emitDelivery } from '../event-bus.js';
-import { placeStopOf } from '../agent/stop-rules.js';
+import { placeStopOf } from '../agent-record/stop-rules.js';
 import { notify, type NotifText } from '../notify.js';
 import { materialiseAgentTask } from '../schedule/agent-task.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -194,7 +194,7 @@ export async function advanceGoal(deps: GoalDeps, ownerGhii: string, goalId: str
   const first = await readGoal(deps, ownerGhii, goalId);
   if (!first || goalSettled(first.status) || first.status === 'proposed') return first;
   // A goal whose workplace is a place where the agents' work is stopped gives agents nothing: every
-  // agent reads as stopped for it (services/agent/stop-rules.ts, point 7). People's works go on.
+  // agent reads as stopped for it (services/agent-record/stop-rules.ts, point 7). People's works go on.
   const held = placeStopOf(first.workplace?.organismId) !== null;
   const agents = (await ownerAgents(deps, first.owner)).map(a => held ? { ...a, stopped: true } : a);
   const free = new Set<string>();

@@ -37,12 +37,12 @@ import { generateForOwner } from './image.js';
 import { transcribeForOwner } from './transcription.js';
 import { embedForOwner } from './embed.js';
 import { streamSpeech } from './voice.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { accountScope, clearHealth } from './internal/health.js';
 import { persistHealth } from './provider-store.js';
 import { providerIdOf } from './provider-common.js';
 import type { CallerClass } from './policy.js';
-import type { AiCapability } from './types.js';
+import type { AiCapability } from '../ai-record/types.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
 
 const TESTABLE: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'transcription', 'speech', 'embed'];

@@ -24,7 +24,7 @@ import { validateBody } from '../../models/schemas.js';
 import { HelpReportWriteBody } from '../../models/help-schemas.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 import { reportData, writeReportText, liveStatus } from '../../services/help/report.js';
-import type { HelpResult } from '../../services/help/rules.js';
+import type { HelpResult } from '../../services/help-record/rules.js';
 
 export function helpAdminRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();

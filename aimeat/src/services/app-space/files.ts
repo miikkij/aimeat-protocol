@@ -36,11 +36,11 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, StorageFileRecord } from '../../storage/interface.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk } from './access.js';
-import { audienceOfPart } from '../data-map/app-space-parts.js';
+import { audienceOfPart } from '../data-map-record/app-space-parts.js';
 import { writeStorageFile, removeStorageFile, mintStorageUploadUrl } from '../stored-files/write.js';
 import { recordSpaceOperatorRead } from './audit.js';
 import { cursorAfter, listCursor } from './internal/list-cursor.js';
-import { SPACE_FILE_PREFIX } from './prefixes.js';
+import { SPACE_FILE_PREFIX } from '../app-space-record/prefixes.js';
 
 export { SPACE_FILE_PREFIX };
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;

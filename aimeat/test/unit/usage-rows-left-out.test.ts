@@ -14,7 +14,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, type TestStorage } from './erasure-test-kit.js';
 import type { UsageRollupDelta } from '../../src/storage/interface.js';
 import { readUsageReport, readUsageRollup, USAGE_REPORT_ROWS_MAX } from '../../src/services/usage/usage-read.js';
-import { getAdminAiUsage } from '../../src/services/ai/usage-admin.js';
+import { getAdminAiUsage } from '../../src/services/usage/ai-usage-admin.js';
 
 requirePostgresWhenAsked('usage-rows-left-out');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

@@ -16,7 +16,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { Storage } from '../../src/storage/interface.js';
-import type { AppDomainRecord } from '../../src/services/app-domains/internal/contract.js';
+import type { AppDomainRecord } from '../../src/services/app-domains-record/contract.js';
 
 /** The TXT tokens in DNS by name, and what else happens while the proof is looked up. */
 const dns = vi.hoisted(() => ({ txt: new Map<string, string[]>(), during: null as null | (() => Promise<unknown>) }));
@@ -35,7 +35,7 @@ const { taskWork, taskReport } = await import('../../src/services/app-domains/ce
 const { addDomain, removeDomain } = await import('../../src/services/app-domains/service.js');
 const { suspendDomain, resumeDomain } = await import('../../src/services/app-domains/operator.js');
 const { removeDomainsOfApp } = await import('../../src/services/app-domains/remove-all.js');
-const { listKeptSuspensions } = await import('../../src/services/app-domains/internal/suspensions.js');
+const { listKeptSuspensions } = await import('../../src/services/app-domains-record/suspensions.js');
 
 const NODE = 'domains-node';
 const NAME = 'shop.example.com';

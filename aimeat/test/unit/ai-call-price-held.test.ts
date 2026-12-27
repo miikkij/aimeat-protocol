@@ -27,7 +27,7 @@ import { transcribeForOwner } from '../../src/services/ai/transcription.js';
 import { streamSpeech } from '../../src/services/ai/voice.js';
 import { readAllowance, remainingOf } from '../../src/services/ai/allowance.js';
 import { audioSecondsOf } from '../../src/services/ai/internal/call-estimate.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 
 const ENV = 'AIMEAT_AI_KEY_OPENAI_HOUSE';
 let node: AiUnitNode;

@@ -29,13 +29,13 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D6.1, D9.9).
  */
 import type { StoreDeps } from './store.js';
-import { descriptorKey, type Descriptor, type LatestPointer } from './contract.js';
+import { descriptorKey, type Descriptor, type LatestPointer } from '../datapackage-record/contract.js';
 import { readPointer } from './version-audience.js';
 import type { DatasetFacts } from './catalogue-facts.js';
 import { liveProducer, productSchedule, scheduleChange, scheduleOf, type PackageSchedule } from './internal/producer-zone.js';
-import { trustedAudienceOf } from './audience-record.js';
-import { freshnessOf, SCHEDULED_BY_NATURE, type Freshness, type FreshnessInput, type FreshnessPromise } from './freshness.js';
-import { asDefinition, dataProductKey, ON_CHANGE, failureForReaders, runsOnChange } from '../dataproduct/definition.js';
+import { trustedAudienceOf } from '../datapackage-record/audience-record.js';
+import { freshnessOf, SCHEDULED_BY_NATURE, type Freshness, type FreshnessInput, type FreshnessPromise } from '../datapackage-record/freshness.js';
+import { asDefinition, dataProductKey, ON_CHANGE, failureForReaders, runsOnChange } from '../dataproduct-record/definition.js';
 import { cached, MEMORY_ANY_LEVEL_TAG, TTL } from '../cache.js';
 import { logger } from '../../utils/logger.js';
 

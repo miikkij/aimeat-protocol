@@ -31,7 +31,7 @@ import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, initRevocationStorage, issueJWT, getNodeCryptoKeys } from '../../src/auth/jwt.js';
-import { initConfirmTokenKeys } from '../../src/services/operator/confirm.js';
+import { initConfirmTokenKeys } from '../../src/services/operator-record/confirm.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
@@ -118,7 +118,7 @@ beforeAll(async () => {
             return out;
         };
     }
-    // The organisation's connection: the group `staff` selects the read-only set (services/sso/ema/scopes.ts).
+    // The organisation's connection: the group `staff` selects the read-only set (services/sso-record/scopes.ts).
     const getConnection = storage.getSsoConnection.bind(storage);
     (storage as unknown as Record<string, unknown>).getSsoConnection = async (id: string) => id === CONNECTION
         ? { id: CONNECTION, name: 'Acme', mcpAccess: { issuer: 'https://idp.acme.test', jwksUri: 'https://idp.acme.test/jwks', groupsClaim: 'groups', groups: [{ group: 'staff', preset: 'read-only' }] } }

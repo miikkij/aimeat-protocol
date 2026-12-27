@@ -18,9 +18,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { actsForOperatorAccount, type OperatorAuth } from '../operator/override.js';
-import { appDisplayName } from './app-ref.js';
-import { accountAppReader } from './read-gate.js';
-import { appReadRefusal } from './stranger-gate.js';
+import { appDisplayName } from '../app-record/app-ref.js';
+import { accountAppReader } from '../app-access/read-gate.js';
+import { appReadRefusal } from '../app-rights/stranger-gate.js';
 
 /**
  * `filename` when the caller may be told that `ownerName` has the app, else its name without `.html`. A

@@ -23,7 +23,7 @@
 import type { Storage, AgentTaskRecord } from '../../../storage/interface.js';
 import { isTerminalTaskStatus } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
-import { readRun } from '../run-store.js';
+import { readRun } from '../../workflow-authority/run-store.js';
 import { clearOpenCalls } from '../run-cost.js';
 import { treeRelease } from './tree-ledger.js';
 import { waitsForTasks } from './engine-fanout.js';

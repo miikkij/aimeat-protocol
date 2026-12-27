@@ -113,7 +113,7 @@ export function scopeDeniedText(name: string, words: string[], opts: { baseUrl: 
 
 /**
  * The answer for an agent an organisation's identity provider connected, when the permission is one
- * its groups do not give (services/sso/ema/scopes.ts): the person has no page that allows it.
+ * its groups do not give (services/sso-record/scopes.ts): the person has no page that allows it.
  */
 export function organisationDeniedText(name: string, words: string[]): string {
   // The plain sentence of a permission may end with its own full stop; this text adds one.

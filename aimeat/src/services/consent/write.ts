@@ -106,14 +106,15 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
-import { auditDataAccess, recipientMeansEveryone } from './consent.js';
+import { recipientMeansEveryone } from './consent.js';
+import { auditDataAccess } from '../consent-audit/audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson, isSameOwner, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { PERSON_PERMISSION_PURPOSE } from '../extension/person-space-key.js';
+import { PERSON_PERMISSION_PURPOSE } from '../extension-record/person-space-key.js';
 import {
     CONSENT_REACH_ALIAS_REMOVED_IN, CONSENT_REACH_INPUTS, consentReachOf, DEFAULT_CONSENT_REACH, isConsentReachAlias,
 } from '../../utils/consent-reach.js';
@@ -124,7 +125,7 @@ import { callerFromAuth } from '../caller-context.js';
 import { fileAsk, publishAskOf, publishRequestedBody } from '../publish-requests/ask.js';
 import { isNamedShare, normalizePartyShare, normalizeVisitorShare, packageOfPattern, sharesEnded } from '../parties/shares.js';
 import { consentWsRole, WS_ROLE_KEY } from '../place/roles.js';
-import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
+import { loadOwnerAgents, loadOwnerEcoApps } from '../owner-scope/owner-identity.js';
 import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../place/own-namespace.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { givenAsMemberStamp } from './internal/organism-member.js';

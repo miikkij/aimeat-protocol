@@ -31,7 +31,7 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import { writeExtensionRecord } from '../../src/services/extension/lifecycle.js';
-import { cortexInstallRefusal, releaseInstallReservation } from '../../src/services/install/quotas.js';
+import { cortexInstallRefusal, releaseInstallReservation } from '../../src/services/quota/install-quotas.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
 import { appStoreRouter } from '../../src/routes/app-store.js';
 import { registerAppsTools } from '../../src/mcp/apps.js';
@@ -42,7 +42,7 @@ import { registerOrganismNameInviteTools } from '../../src/mcp/organisms-name-in
 import { withCaughtError, withToolFault } from '../../src/mcp/tool-fault.js';
 import { installCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
-import { restoreAppsBackup, type ParsedAppsBackup } from '../../src/services/apps-backup-import.js';
+import { restoreAppsBackup, type ParsedAppsBackup } from '../../src/services/apps-backup/import.js';
 import { registerSellableResolver } from '../../src/commerce/sellable-resolvers.js';
 import { createSession, completeSession } from '../../src/commerce/session-service.js';
 

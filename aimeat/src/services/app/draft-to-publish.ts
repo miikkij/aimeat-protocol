@@ -21,7 +21,7 @@
  *     the roadmap gate (structure programme 2026-11, unit 2b).
  */
 import type { Storage, AppDraftRecord } from '../../storage/interface.js';
-import { isSharedApp } from './dev-grant.js';
+import { isSharedApp } from '../app-rights/dev-grant.js';
 import { roadmapGate } from './roadmap.js';
 
 /** The draft to promote, or why not: there is none, or a shared app's publish names no roadmap line. */

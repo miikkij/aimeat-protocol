@@ -11,7 +11,7 @@
  *   environment at start, the admin Config tab, aimeat_admin_config_set, REST). It answers the first
  *   problem with the field it is in, or null. What depends on the running node (the node's maximum
  *   agent scopes and the words the node knows) is checked again whenever the setting is read
- *   (services/operator-services/entries.ts), because the node's maximum can change after the write.
+ *   (services/operator-services-record/entries.ts), because the node's maximum can change after the write.
  *
  *   WHICH PERMISSIONS AN ENTRY MAY NAME: ordinary words only. Never `*`, never a domain wildcard
  *   (`memory:*`), and never a word outside every wildcard (utils/scope-coverage.ts) but the ONE in
@@ -44,7 +44,7 @@
  *   const problem = operatorServiceProblem(value);
  *   if (problem) return refuse(problem);
  * @version-history
- *   2026-12-25 — The reason of the reserved name `chat` names services/chat/agent-name.ts, where the name moved.
+ *   2026-12-25 — The reason of the reserved name `chat` names services/agent-record/chat-agent-name.ts, where the name moved.
  *   v1.5.0 — 2026-11-26 — RESERVED_AGENT_NAMES and RESERVED_AGENT_PREFIXES: a name the node manages in every
  *     account is refused as an entry's id and credential_agent (operator services review, S3).
  *   v1.4.0 — 2026-11-26 — Phase 2: `audience`, `required`, `private_read_reason` (required with
@@ -90,7 +90,7 @@ export interface OperatorServiceEntry {
   write_prefixes?: string[];
   /** Who the service covers: every active person (`"all"`, the default) or the named accounts only. */
   audience?: 'all' | { accounts: string[] };
-  /** True: the person cannot turn the service off or limit its agent (services/operator-services/required.ts). */
+  /** True: the person cannot turn the service off or limit its agent (services/operator-services-record/required.ts). */
   required?: boolean;
   /** Why the service reads every covered person's private records (20 to 300 characters); required with memory:read-as-owner. */
   private_read_reason?: string;
@@ -120,7 +120,7 @@ export const PRIVATE_READ_WORD = 'memory:read-as-owner';
  */
 export const RESERVED_AGENT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   app: 'the agent the node makes for a person\'s apps and rekeys at each identity verification (routes/ghii/web-verify.ts, routes/setup.ts)',
-  chat: 'the agent of the node\'s own chat, whose token the node mints itself (services/chat/agent-name.ts CHAT_AGENT_NAME)',
+  chat: 'the agent of the node\'s own chat, whose token the node mints itself (services/agent-record/chat-agent-name.ts CHAT_AGENT_NAME)',
   shared: 'the shared anonymous agent (services/incident/anonymous-principal-records.ts)',
   concierge: 'a basic agent the node offers every account (data/basic-agents.ts)',
   'workflow-manager': 'a basic agent the node offers every account (data/basic-agents.ts)',

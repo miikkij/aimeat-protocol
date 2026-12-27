@@ -63,8 +63,8 @@ import {
   type DiscoveryType,
 } from '../services/discovery/index.js';
 import { appRowsForReader, discoveredAppWords } from '../services/app/listing-risk.js';
-import { forwardingDeps } from '../services/federation/member-act/forward.js';
-import { discoverOnMemberNodes, type OtherServers } from '../services/federation/member-act/discover.js';
+import { forwardingDeps } from '../services/federation-acts/forward.js';
+import { discoverOnMemberNodes, type OtherServers } from '../services/federation-acts/discover.js';
 import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
 import { heldScopes } from '../auth/effective-scopes.js';
 import type { VerifiedToken } from '../auth/jwt.js';
@@ -72,7 +72,7 @@ import type { VerifiedToken } from '../auth/jwt.js';
 const MAX_PER_PAGE = 100;
 
 /**
- * What the nodes where the person has a member account found (services/federation/member-act/discover.ts),
+ * What the nodes where the person has a member account found (services/federation-acts/discover.ts),
  * for a person of this node or their own agent; null for anybody else and for a call that a home
  * node forwarded here, which asks no further.
  */

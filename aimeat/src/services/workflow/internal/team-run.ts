@@ -27,7 +27,7 @@ import { appendRows } from '../../workspace-rows/row-service.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { pushRunEvent } from './team-doer.js';
-import { ownSpentUsd as spentUsd } from '../run-cost.js';
+import { ownSpentUsd as spentUsd } from '../../workflow-record/spent.js';
 
 /** The row space of a workspace's workflow runs (team-store.ts declares it with the record space). */
 const RUNS_SPACE = 'workflow-run';

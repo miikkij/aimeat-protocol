@@ -177,7 +177,7 @@ export function registerPackagesCoreRoutes(
     const packageId = req.params.id as string;
     const manifestKey = `packages/${packageId}/manifest`;
 
-    // The copy this caller may read by the one package rule (services/knowledge/package-copy.ts
+    // The copy this caller may read by the one package rule (services/knowledge-record/package-copy.ts
     // readablePackageCopy, through helpers.ts findReadableManifest), as the classification reader
     // shows it (TARGET-082). The export, reputation and links reads ask the same rule.
     const manifest = (await findReadableManifest(req, manifestKey))?.record;

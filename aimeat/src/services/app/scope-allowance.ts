@@ -12,7 +12,7 @@
  *   appScopeAllowanceKey(owner/filename), like the design spec (services/app/design-spec.ts). It
  *   holds the words, the words the owner took away, and the evidence for each word.
  *
- *   WHAT IT DOES TO A GRANT. The words count as declared by the app (services/app/grant-scopes.ts
+ *   WHAT IT DOES TO A GRANT. The words count as declared by the app (services/app-record/grant-scopes.ts
  *   narrowToDeclared is called with them, routes/app-grants.ts): a refresh or a silent sign-in no
  *   longer trims them, and the sign-in asks for them beside the app's own declaration. The step that
  *   records an allowance also writes its words onto every live grant of the app, so each grant has
@@ -37,7 +37,7 @@
  *   const asked = withAllowance(requested, words);
  * @version-history
  *   2026-12-25 — keepWorkingAppsOnce takes `find`: needs a step reads outside the app's own text, here the
- *     scripts of the extensions it calls (services/extension/caller-scope-keep.ts).
+ *     scripts of the extensions it calls (services/scope-keep/caller-scope-keep.ts).
  *   2026-12-26 — keepWorkingAppsOnce takes onKept, called after each app that got words.
  *   2026-12-23 — keepWorkingAppsOnce writes the live grants before the allowance and once more after it:
  *     a start that stopped between the two left the signed-in people without the words, because the next
@@ -52,7 +52,7 @@
  *     freshness read and the structure plan ask (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
  *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
- *   2026-11-20 — Whether a file is an HTML app is isHtmlAppFile (services/app/app-ref.ts); no change in behaviour.
+ *   2026-11-20 — Whether a file is an HTML app is isHtmlAppFile (services/app-record/app-ref.ts); no change in behaviour.
  *   2026-10-27 — secaudit2026oct26: keepWorkingAppsOnce leaves a grant its holder narrowed by hand
  *     (scopesFixedAt) as the holder left it and counts it in the change log (narrowed_grants_left);
  *     the holder's next sign-in asks for the words once.
@@ -70,26 +70,26 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { equalAppId } from './record-keys.js';
-import { buildTargetFor } from './dev-grant.js';
+import { equalAppId } from '../app-record/record-keys.js';
+import { buildTargetFor } from '../app-rights/dev-grant.js';
 import { changeScopeList } from '../scope/list-swap.js';
-import { recordAppAudit } from './audit.js';
-import { resolveCortexLib } from '../component/versions.js';
+import { recordAppAudit } from '../app-audit/audit.js';
+import { resolveCortexLib } from '../component-address/versions.js';
 import { cortexLibRefs, undeclaredScopeNeeds, type ScopeNeed } from './scope-needs.js';
-import { heldOwnerAdded } from './grant-scopes.js';
+import { heldOwnerAdded } from '../app-record/grant-scopes.js';
 import { parseAppScopes } from '../subdomain/protected-resource.js';
 import { emitChange } from '../event-bus.js';
-import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
+import { done, refuse, type AppOpCaller, type AppOpOutcome } from '../app-record/op-outcome.js';
 import {
   APP_SCOPE_ALLOWANCE_SPEC, allowanceAppId, readAppScopeAllowance, writeAppScopeAllowance as writeAllowance,
-} from './scope-allowance-store.js';
-import { appNotFoundMessage, isHtmlAppFile } from './app-ref.js';
+} from '../app-record/scope-allowance-store.js';
+import { appNotFoundMessage, isHtmlAppFile } from '../app-record/app-ref.js';
 
 // The record, its key and the reads the grant routes make live in the leaf app-scope-allowance-store.ts.
 export {
   APP_SCOPE_ALLOWANCE_NS, appScopeAllowanceKey, readAppScopeAllowance, appAllowanceWords, withAllowance,
   type AppScopeAllowance,
-} from './scope-allowance-store.js';
+} from '../app-record/scope-allowance-store.js';
 const SPEC = APP_SCOPE_ALLOWANCE_SPEC;
 const appIdOf = allowanceAppId;
 
@@ -110,7 +110,7 @@ export interface KeepWorkingAppsOptions {
   rules?: readonly string[];
   /**
    * Needs the app's own text does not show, read by the step itself from the app and the cortex libs it
-   * loads (services/extension/caller-scope-keep.ts reads the scripts of the extensions the app calls).
+   * loads (services/scope-keep/caller-scope-keep.ts reads the scripts of the extensions the app calls).
    */
   find?: (app: { ownerName: string; filename: string }, sources: ReadonlyArray<{ source: string; text: string }>) => Promise<ScopeNeed[]>;
   /** Called after each app that got words, so a step that stops halfway knows them (caller-scope-keep.ts). */

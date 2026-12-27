@@ -5,7 +5,7 @@
  * @description The zod shape of a data product definition body: PUT /v1/dataproducts/{name} and a
  *   draft preview validate it (validateBody), and the catalog entry of aimeat_dataproduct takes its
  *   field schemas from here, so the REST body and the MCP arguments are bounded alike. The meaning of
- *   each field is checked once more by services/dataproduct/definition.ts normaliseDefinition.
+ *   each field is checked once more by services/dataproduct-record/definition.ts normaliseDefinition.
  * @structure DataProductSourceSchema · DataProductCombineSchema · DataProductColumnsSchema ·
  *   DataProductFilterSchema · DataProductScheduleSchema · DataProductVisibilitySchema ·
  *   DataProductBodySchema · DataProductRunBodySchema
@@ -73,7 +73,7 @@ export const DataProductScheduleSchema = z.object({ cron: name.optional(), timez
 
 export const DataProductRetentionSchema = z.object({ keep: z.number().int().min(1).max(1000), unit: z.enum(['versions', 'months']).optional() }).nullable();
 
-/** What the rows are, and the date column that says when each is from (services/datapackage/content.ts). */
+/** What the rows are, and the date column that says when each is from (services/datapackage-record/content.ts). */
 export const DataContentSchema = z.object({ kind: z.enum(['current', 'time_series', 'events']), time_column: name.optional() }).strict();
 
 /** The history a product collects of itself, one state per day (services/dataproduct/internal/history.ts). */

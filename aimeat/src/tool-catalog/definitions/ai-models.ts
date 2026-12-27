@@ -27,7 +27,7 @@
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-25 — aimeat_ai_routing_set names rules.freeModelLastResort (secaudit2026oct22 follow-up).
  *   2026-10-31 — aimeat_ai_gen_rules (read, ai:use) and aimeat_ai_gen_rules_set (propose-then-confirm,
- *     memory:write-reserved): the generation rules (services/ai/gen-rules.ts).
+ *     memory:write-reserved): the generation rules (services/ai-record/gen-rules.ts).
  *   2026-10-06 —aimeat_ai_policy_set and aimeat_ai_routing_set ask ai:use as well, the word the read
  *     they make when given nothing asks (secaudit 2026-10 follow-up, A4).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
@@ -280,7 +280,7 @@ export const aiModelTools = [
   {
     name: 'aimeat_ai_transcribe',
     // A voice message another person sent is copied into the receiver's storage when it arrives
-    // (services/attachment-duplication.ts), and the answer does not say whose recording it was.
+    // (services/message-attachments/duplication.ts), and the answer does not say whose recording it was.
     caller: 'agent', othersText: 'always',
     visibility: agentEverywhere,
         annotations: { title: 'Transcribe Audio', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

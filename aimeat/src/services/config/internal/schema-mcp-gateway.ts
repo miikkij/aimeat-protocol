@@ -14,7 +14,7 @@
  *     mcp.remote_registry_only (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
  */
 import type { McpProxyConfig } from '../../../config/types-mcp-proxy.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 const bool = (v: unknown): boolean => typeof v === 'boolean';
 

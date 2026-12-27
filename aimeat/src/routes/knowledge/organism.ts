@@ -47,14 +47,14 @@ import type { KnowledgeHelpers } from './helpers.js';
 import { agentBarredMessage, barredAgentFor } from '../../services/place/agent-access.js';
 import { organismContributeRefusal } from '../../services/knowledge/organism-contribute.js';
 import { resolveIdentity, localAccountName } from '../../utils/gaii.js';
-import { authorIsActiveMember } from '../../services/knowledge/audience.js';
+import { authorIsActiveMember } from '../../services/knowledge-record/audience.js';
 import { updateMemoryRecord, UNCHANGED } from '../../services/record-cas.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
-import { reviewsOfOwnPackage } from '../../services/knowledge/review-reach.js';
+import { reviewsOfOwnPackage } from '../../services/knowledge-record/review-reach.js';
 import { linkSourceCopies, isCloneRow } from '../../services/knowledge/package-links.js';
 import { ensureConsentGranted } from '../../services/consent/write.js';
 
@@ -153,7 +153,7 @@ export function registerOrganismRoutes(
     for (const holder of holders) {
       const consents = consentsByAgent[holder] ?? [];
       // A share counts while its author's account is an active member, as a manifest's organism
-      // audience does (services/knowledge/audience.ts): an import before 2026-11-28 granted the
+      // audience does (services/knowledge-record/audience.ts): an import before 2026-11-28 granted the
       // consent without asking membership (F2), and a member who left takes their shares along
       // (secaudit2026nov26 F5).
       if (!consents.length || !(await authorIsActiveMember(storage, organismId, localAccountName(holder)))) continue;
@@ -224,7 +224,7 @@ export function registerOrganismRoutes(
 
     // Reviews
     // The moderation record is the package owner's: the account that holds the oldest copy of the key,
-    // as GET /v1/knowledge/:id/reviews decides it (services/knowledge/review-reach.ts, secaudit2026oct26).
+    // as GET /v1/knowledge/:id/reviews decides it (services/knowledge-record/review-reach.ts, secaudit2026oct26).
     // Of those, the reviews made on that account's own package: a review stays with the package it was
     // made for once that package is deleted (security review 2026-12-13, F-cb6e888508).
     const reviews = !!readable?.own && !!req.auth ? (await reviewsOfOwnPackage(storage, manifestKey,

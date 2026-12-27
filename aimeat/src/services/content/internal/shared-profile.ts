@@ -44,6 +44,7 @@
  *   makeSharedProfile · correctSharedProfile · listSharedProfiles
  * @usage const view = await sharedViewFor(deps, caller, 'organism.o.w.ws.shared.notes.doc-1.latest', true);
  * @version-history
+ *   2026-12-27 — listSharedProfiles takes the workspace loader from its caller (folder boundaries).
  *   v1.1.0 — 2026-12-23 — A held document's fingerprint is held from the same AIs (F-b52be63584); a run and a
  *     correction keep what was stored meanwhile (F-b9768ed797; security review portion 41).
  *   v1.0.1 — 2026-12-22 — A fingerprint whose maker's account is erased while the model reads is not
@@ -55,9 +56,8 @@ import type { AimeatConfig } from '../../../config.js';
 import type { CallerContext } from '../../caller-context.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { decideWorkspaceRead } from '../../place/access.js';
-import { findWorkspaceRecord } from '../../workspace/write.js';
+import { findWorkspaceRecord } from '../../place/find-record.js';
 import { instanceFromKey } from '../../place/record-key.js';
-import { loadWorkspaceContent } from '../../workspace/content.js';
 import { checkOrganismNamespaceAccess } from '../../place/namespace-access.js';
 import { readerFor, systemReader, type ContentReader } from '../../classification/reader.js';
 import { memoryTarget, ClassificationError } from '../../classification/labels.js';
@@ -68,15 +68,15 @@ import { logger } from '../../../utils/logger.js';
 import { ContentError, isTextValue, memoryValueText } from './pipeline.js';
 import { hashText } from './risk-core.js';
 import { recordRiskItem, riskForRead } from '../risk-read.js';
-import type { ContentRisk } from '../risk-types.js';
+import type { ContentRisk } from '../../content-risk/risk-types.js';
 import { measureText } from './extract-text.js';
-import { aiMarksOf } from './provenance-read.js';
-import { getFacts, putFacts, getProfileDetail, deleteProfileDetail, listFacts, sourceIdOf } from '../facts-store.js';
+import { aiMarksOf } from '../../content-record/provenance-read.js';
+import { getFacts, putFacts, getProfileDetail, deleteProfileDetail, listFacts, sourceIdOf } from '../../content-record/facts-store.js';
 import { profileItem, keepCorrections, correctSections, fingerprintTag, MIN_PROFILE_CHARS } from './profile.js';
 import { readSettings } from './settings.js';
 import type { StageCtx, StageItem } from './ai-stages.js';
-import { workspaceDocOfKey, sharedProfileKeyOf, sharedProfilePrefixOf, systemOwnerOf } from '../shared-profile-key.js';
-import type { ContentFacts, ContentProfile, ProfileSection, StageName, TechnicalFacts } from '../types.js';
+import { workspaceDocOfKey, sharedProfileKeyOf, sharedProfilePrefixOf, systemOwnerOf } from '../../place/shared-profile-key.js';
+import type { ContentFacts, ContentProfile, ProfileSection, StageName, TechnicalFacts } from '../../content-record/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -440,6 +440,19 @@ export interface SharedListItem {
   held?: true;
 }
 
+/**
+ * Loads what one workspace holds, with the workspace's own read rule. The caller passes
+ * services/workspace-read/content.ts loadWorkspaceContent: that file asks this folder about the content
+ * risk marks (risk-read.ts), so an import of it here makes the two folders import each other.
+ */
+export type WorkspaceLoader = (
+  deps: Deps, reader: ContentReader, who: { sub: string | undefined; ownerName: string | undefined; accessorGaii: string },
+  args: { organismId: string; ws: string },
+) => Promise<
+  | { ok: false; status: number; code: string; message: string }
+  | { ok: true; canRead: boolean; manRec: MemoryRecord | null; items: MemoryRecord[] }
+>;
+
 const fresher = (a: MemoryRecord, b: MemoryRecord): boolean => (a.version !== b.version ? a.version > b.version : a.updatedAt > b.updatedAt);
 
 /**
@@ -448,13 +461,14 @@ const fresher = (a: MemoryRecord, b: MemoryRecord): boolean => (a.version !== b.
  * without (false) one. The read gate is the workspace read's; `after` is the previous page's `next`.
  */
 export async function listSharedProfiles(
-  deps: Deps, caller: CallerContext, prefix: string, opts: { hasProfile?: boolean; limit?: number; after?: string } = {},
+  deps: Deps, caller: CallerContext, prefix: string, loadWorkspace: WorkspaceLoader,
+  opts: { hasProfile?: boolean; limit?: number; after?: string } = {},
 ): Promise<{ items: SharedListItem[]; total: number; next?: string }> {
   const m = /^organism\.([^.]+)\.w\.([^.]+)\./.exec(prefix);
   if (!m) throw new ContentError('INVALID_INPUT', 400, 'A workspace prefix is organism.<organism id>.w.<workspace id>. (one workspace a call), optionally followed by a namespace.');
   const [organismId, ws] = [m[1], m[2]];
   const reader = readerFor(deps, caller.auth);
-  const got = await loadWorkspaceContent(deps, reader, { sub: caller.auth.sub, ownerName: caller.owner, accessorGaii: caller.principal }, { organismId, ws });
+  const got = await loadWorkspace(deps, reader, { sub: caller.auth.sub, ownerName: caller.owner, accessorGaii: caller.principal }, { organismId, ws });
   if (!got.ok) throw new ContentError(got.code, got.status, got.message);
   if (!got.canRead) throw new ContentError('ACCESS_DENIED', 403, 'You may not read this workspace.');
   const root = `organism.${organismId}.w.${ws}`;

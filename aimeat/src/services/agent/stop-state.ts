@@ -30,7 +30,7 @@ import { securityOwner } from '../security-incident.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange, onChangeEvent, offChangeEvent, type ChangeEvent } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { bindStopState, stopStateNow, NO_STOPS, type StopState, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
+import { bindStopState, stopStateNow, NO_STOPS, type StopState, type ReachStop, type NodeStop, type OwnStop } from '../agent-record/stop-rules.js';
 
 export const STOP_STATE_KEY = 'agents.stop-state';
 /** The change domain: the other processes re-read the record on it, and the pages fetch again. */

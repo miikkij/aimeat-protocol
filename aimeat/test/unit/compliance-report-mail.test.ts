@@ -2,7 +2,7 @@
  * @file test/unit/compliance-report-mail.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The compliance report by email (services/compliance/report-mail.ts and
+ * @description The compliance report by email (services/compliance-report/report-mail.ts and
  *   report-mail-text.ts): a weekly reader gets one mail per week and a monthly one per month, also
  *   after mornings the node was down and when two processes run the job at once; a mail that did not go
  *   out is tried again and says so; the change is counted from the last report the same address got; a
@@ -18,7 +18,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 vi.mock('../../src/utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock('../../src/services/operator/access-audit.js', () => ({ recordOperatorNodeAct: vi.fn() }));
+vi.mock('../../src/services/operator-record/access-audit.js', () => ({ recordOperatorNodeAct: vi.fn() }));
 const bells: Array<{ to: string; type: string }> = [];
 vi.mock('../../src/services/notify.js', () => ({
   notify: vi.fn(async (_s: unknown, to: string, input: { type: string }) => { bells.push({ to, type: input.type }); return {}; }),
@@ -50,7 +50,7 @@ const report = () => ({
     kinds: [{ kind: 'app-uses-ai-not-in-register', count: 9 }, { kind: 'request-overdue', count: 1 }],
   },
 });
-vi.mock('../../src/services/compliance/report.js', () => ({ buildComplianceReport: vi.fn(async () => report()) }));
+vi.mock('../../src/services/compliance-report/report.js', () => ({ buildComplianceReport: vi.fn(async () => report()) }));
 
 const { createStorage } = await import('../../src/storage/storage-factory.js');
 const { loadConfig } = await import('../../src/config.js');
@@ -59,8 +59,8 @@ const { securityOwner } = await import('../../src/services/security-incident.js'
 const {
   MAX_RECIPIENTS, REPORT_MAIL_KEY, isDue, nextPeriod, periodStart, recipientOfStopToken, removeReportMailRecipient, reportMailView, runReportMail,
   setReportMailRecipient, stopReportMail, testReportMail,
-} = await import('../../src/services/compliance/report-mail.js');
-const { composeReportMail, kindWords } = await import('../../src/services/compliance/internal/report-mail-text.js');
+} = await import('../../src/services/compliance-report/report-mail.js');
+const { composeReportMail, kindWords } = await import('../../src/services/compliance-report/report-mail-text.js');
 const { createT } = await import('../../src/i18n.js');
 const { extractFileText } = await import('../../src/services/file-text/index.js');
 

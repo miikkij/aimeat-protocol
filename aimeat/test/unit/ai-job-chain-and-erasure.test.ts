@@ -29,6 +29,9 @@ vi.mock('../../src/services/extension/system-run.js', () => ({
     }),
 }));
 
+const { runExtensionActionAsSystem } = await import('../../src/services/extension/system-run.js');
+const { provideNodeService } = await import('../../src/services/node/context.js');
+provideNodeService('extensionRun', runExtensionActionAsSystem);
 const { AiJobService } = await import('../../src/services/ai-jobs/service.js');
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 

@@ -88,7 +88,7 @@ import { isAnonymousPrincipal, refuseAnonymousPrincipal } from '../auth/anonymou
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
-import type { WriteProvenance } from '../services/app-ui/service.js';
+import type { WriteProvenance } from '../services/app-ui-service/ui-service.js';
 import { DesignBookService, noSuchPart } from '../services/design-book/service.js';
 import { partProvenanceIds } from '../services/design-book/part-provenance.js';
 import { applyServeMarks } from '../services/app/serve-marks.js';

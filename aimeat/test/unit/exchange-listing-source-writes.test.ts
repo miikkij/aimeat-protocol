@@ -17,7 +17,7 @@ import { loadConfig } from '../../src/config.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Offering } from '../../src/services/exchange/market.js';
 import { migrateLegacyOfferings } from '../../src/services/exchange/projection-migrate.js';
-import { offeringDetail, offeringFor } from '../../src/services/exchange/offering-read.js';
+import { offeringDetail, offeringFor } from '../../src/services/exchange-read/offering-read.js';
 
 const NODE = 'aimeat-local-001-dev';
 const ALICE = `alice@${NODE}`;

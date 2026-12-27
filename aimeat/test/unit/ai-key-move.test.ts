@@ -47,7 +47,7 @@ import { encrypt, getEncryptionKey } from '../../src/services/encryption.js';
 import * as store from '../../src/services/ai/provider-store.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { confirmOwnerProviderKeyHosts, putOwnerProvider, readOwnerProviderKey } from '../../src/services/decide/providers.js';
-import { bindStoredAiKeysOnce } from '../../src/services/ai/bind-stored-keys-once.js';
+import { bindStoredAiKeysOnce } from '../../src/services/decide/bind-stored-keys-once.js';
 
 const NODE = 'node-test';
 const ALICE = `alice@${NODE}`;

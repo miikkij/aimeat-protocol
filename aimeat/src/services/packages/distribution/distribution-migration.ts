@@ -31,7 +31,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { sellerOf, type PackageEntitlement } from '../sale/package-entitlements.js';
-import { listAllGrants, writeGrant } from '../sale/package-grant-shards.js';
+import { listAllGrants, writeGrant } from '../../package-grants/package-grant-shards.js';
 import { recordSecurityIncident } from '../../security-incident.js';
 import { logger } from '../../../utils/logger.js';
 import { computeGrant, reconcileAllGrants } from './distribution-grants.js';

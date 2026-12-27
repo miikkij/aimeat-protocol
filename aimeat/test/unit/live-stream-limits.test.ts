@@ -25,7 +25,7 @@ import { sseRouter } from '../../src/routes/sse.js';
 import { publicEventsRouter } from '../../src/routes/public-events.js';
 import { createChangeJournal } from '../../src/services/live/change-journal.js';
 import { hearsPublicWorkspaceChange } from '../../src/services/live/public-workspace-hearing.js';
-import { recordPublicActivity } from '../../src/services/public-activity.js';
+import { recordPublicActivity } from '../../src/services/activity/public-activity.js';
 import { emitChange } from '../../src/services/event-bus.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';

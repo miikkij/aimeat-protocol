@@ -46,7 +46,7 @@
  *   v1.3.2 — 2026-12-26 — A report is stored only for a reader with an account on this node at the send
  *     (`accountSince` of notify; security review portion 80).
  *   v1.3.1 — 2026-12-23 — A cron cadence's next time is looked for in the next 50 years only
- *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
+ *     (schedule-record/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.3.0 — 2026-12-11 — A cron cadence waits an hour between sends, one writer's due
  *     subscriptions are built at most MAX_SUBSCRIPTIONS_PER_WRITER a run, and one run computes a
  *     report once for every subscription that reads it (secaudit2026nov23 round 1,
@@ -57,12 +57,12 @@
  *   v1.1.0 — 2026-11-20 — `lastSkip` is a code (SKIP) the Reports page words in the reader's language,
  *     kept on parse so an unchanged reason is not written again every run; a record that is not a
  *     subscription says why (`invalid`, `lastSkipDetail`); contents `measures` adds an organism's own
- *     measures (services/value/measures.ts) to an organism or workspace report; a member who may read
+ *     measures (services/reports/measures.ts) to an organism or workspace report; a member who may read
  *     a workspace subscribes to its report for themselves (`no-workspace-read` when that ends).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 4).
  */
 import { Cron } from 'croner';
-import { cronRuns } from '../schedule/cron-check.js';
+import { cronRuns } from '../schedule-record/cron-check.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
@@ -73,7 +73,7 @@ import { canReadWorkspace, isOrgManager } from '../access-guard.js';
 import { readValueReport } from '../value/report.js';
 import { readDataReport } from '../value/data-report.js';
 import { readUsageRhythm } from '../value/usage-rhythm.js';
-import { readMeasures } from '../value/measures.js';
+import { readMeasures } from './measures.js';
 import { formatMinutes, type TimeSaved } from '../value/time-saved.js';
 
 export const SUBSCRIPTION_PREFIX = 'reports.sub.';
@@ -82,7 +82,7 @@ export type ReportScope = 'own' | 'workspace' | 'organism' | 'node';
 export type ReportCadence = 'daily' | 'every-other-day' | 'weekly' | 'monthly' | 'cron' | 'burst';
 export type ReportRecipients = 'me' | 'owners' | 'members' | 'operators';
 /**
- * `measures`: an organism or workspace report's own measures (services/value/measures.ts).
+ * `measures`: an organism or workspace report's own measures (services/reports/measures.ts).
  * `time`: a person's own report says the time counted as saved and its sources (services/value/time-saved.ts).
  */
 export type ReportContent = 'value' | 'data' | 'rhythm' | 'goals' | 'measures' | 'time';

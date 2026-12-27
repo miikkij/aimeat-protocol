@@ -29,7 +29,7 @@ import { workflowUnit, aiStep, until } from '../helpers/workflow-engine-unit.js'
 import { getRun, listRuns } from '../../src/services/workflow/store.js';
 import { appendRunLog } from '../../src/services/workflow/internal/run-log.js';
 import { readRunLog } from '../../src/services/workflow/run-log-export.js';
-import { saveRun } from '../../src/services/workflow/run-store.js';
+import { saveRun } from '../../src/services/workflow-authority/run-store.js';
 import { startChild,type ChildDeps } from '../../src/services/workflow/internal/engine-child.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { readerForAgent, readerFor } from '../../src/services/classification/reader.js';

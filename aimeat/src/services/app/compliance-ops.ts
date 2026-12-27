@@ -22,13 +22,13 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-context.js';
-import { done, refuse, type AppOpOutcome } from './op-outcome.js';
+import { rosterContext, rosterBucketOf, type RosterCaller } from '../app-rights/roster-context.js';
+import { done, refuse, type AppOpOutcome } from '../app-record/op-outcome.js';
 import { appCompliance, ownAppsCompliance, compliancePrompt, matterPrompt, type ComplianceReader } from './internal/compliance-check.js';
 import { holdsComplianceWord } from '../compliance/docs-access.js';
 import { resolveIdentity, isForeignPrincipal } from '../../utils/gaii.js';
-import { bareOwner } from './members.js';
-import { appNotFoundMessage } from './app-ref.js';
+import { bareOwner } from '../app-members/members.js';
+import { appNotFoundMessage } from '../app-record/app-ref.js';
 
 export interface AppRefIn { owner: string; filename: string }
 

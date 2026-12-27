@@ -10,7 +10,7 @@
  * @usage registerBuildWithYouTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
  *   v1.2.0 — 2026-12-05 — aimeat_trail_list with `export` starts, reads or cancels the approvals
- *     package of the account or of an organism (services/approvals-export/ops.ts).
+ *     package of the account or of an organism (services/owner-export/approvals-export-ops.ts).
  *   v1.1.0 — 2026-11-26 — aimeat_trail_list takes actor, app and summary (services/activity/place-trail.ts).
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi").
  */
@@ -25,7 +25,7 @@ import { toolError } from './tool-error.js';
 import { withCaughtError } from './tool-fault.js';
 import { BuildError, readOp, submitOp } from '../services/builder/with-you.js';
 import { readOwnTrail, TrailError } from '../services/activity/place-trail.js';
-import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget } from '../services/approvals-export/ops.js';
+import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget } from '../services/owner-export/approvals-export-ops.js';
 
 export function registerBuildWithYouTools(mcp: McpServer, storage: Storage, config: AimeatConfig, caller: () => CallerContext): void {
   const deps = { storage, config };
@@ -61,7 +61,7 @@ export function registerBuildWithYouTools(mcp: McpServer, storage: Storage, conf
   }, async (args) => {
     const a = args as Record<string, unknown>;
     // The approvals export of the account or of an organism: the operations REST calls
-    // (services/approvals-export/ops.ts), which hold who may ask for which reach.
+    // (services/owner-export/approvals-export-ops.ts), which hold who may ask for which reach.
     if (typeof a.export === 'string') {
       const c = caller();
       if (a.reach === 'organism' && !(typeof a.organism_id === 'string' && a.organism_id)) {

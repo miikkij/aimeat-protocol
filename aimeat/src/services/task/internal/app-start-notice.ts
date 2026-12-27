@@ -22,7 +22,7 @@
  * @usage
  *   if (lifted) await noteAppStart(storage, { caller, task, agent: runner, why: lifted.why });
  * @version-history
- *   v1.0.1 — 2026-12-24 — The app is named by its published name (services/app/grant-name.ts), not by its
+ *   v1.0.1 — 2026-12-24 — The app is named by its published name (services/app-record/grant-name.ts), not by its
  *     filename, also when its grant was given with no consent window.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, item 2.1).
  */
@@ -31,7 +31,7 @@ import type { StartCaller, TaskStartDecision } from '../../agent/task-rules.js';
 import { waitReason } from '../start-notice.js';
 import { recordTrailEvent } from '../../activity/place-trail.js';
 import { notify } from '../../notify.js';
-import { grantedApp } from '../../app/grant-name.js';
+import { grantedApp } from '../../app-record/grant-name.js';
 import { logger } from '../../../utils/logger.js';
 
 /** Why the task waited for the owner in person: the floor or a declared effect, or its status. */

@@ -22,7 +22,7 @@
  *     aimeat_handbook_get took a managed prompt by id (mcp/prompts.ts), so the known-gap paragraph
  *     was telling every reader to give up on something that works; the owner-scoped write names the
  *     permission it needs; and `workspace` moved out of the kind column, where it never was (it is
- *     an object.type only — ITEM_KINDS in services/goals/open-items.ts). The content audit of 2026-09-19
+ *     an object.type only — ITEM_KINDS in services/open-items/open-items.ts). The content audit of 2026-09-19
  *     compared every claim in this skill with the code; the rest of it holds.
  *   v1.0.0 — 2026-08-09 — Initial.
  */

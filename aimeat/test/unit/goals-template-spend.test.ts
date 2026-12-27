@@ -31,7 +31,7 @@ import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
 import { answerOp, patchOp, startRound, workOp } from '../../src/services/goals/goals-ops.js';
 import { setActiveAiJobService, type AiJobService } from '../../src/services/ai-jobs/service.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { agentSessionCaller, callerFromAuth } from '../../src/services/caller-context.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

@@ -13,9 +13,9 @@ import type { AimeatConfig } from '../../src/config.js';
 import { parseReportRetentionDays } from '../../src/config/data-access.js';
 import { DATA_ACCESS_CONFIG_FIELDS } from '../../src/services/config/internal/schema-data-access.js';
 import { eraseAccountFromCompliance } from '../../src/services/compliance/account-erasure.js';
-import { monthsOwed } from '../../src/services/compliance/monthly-job.js';
-import { listStoredReports, readStoredReport, reportKeyFor, systemGhiiFor, USECASES_KEY } from '../../src/services/compliance/register.js';
-import { buildComplianceReport } from '../../src/services/compliance/report.js';
+import { monthsOwed } from '../../src/services/compliance-report/monthly-job.js';
+import { listStoredReports, readStoredReport, reportKeyFor, systemGhiiFor, USECASES_KEY } from '../../src/services/compliance-record/register.js';
+import { buildComplianceReport } from '../../src/services/compliance-report/report.js';
 import { forgetInStoredReports, runComplianceReportPrune, storeBuiltReport, storedReportsView, withoutPerson } from '../../src/services/compliance/stored-reports.js';
 import { complianceStore, ghii, NODE, type ComplianceStore } from './compliance-apps-fixture.js';
 

@@ -16,8 +16,8 @@
  *   2026-12-26 — A row is looked at as far as it goes, not as far as the headings (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: a part of a large file).
  */
-import type { FieldType } from '../datapackage/contract.js';
-import { columnsByName, parseFilter, ROW_KEY, rowMatcher } from '../datapackage/odata.js';
+import type { FieldType } from '../datapackage-record/contract.js';
+import { columnsByName, parseFilter, ROW_KEY, rowMatcher } from '../datapackage-record/odata.js';
 import { ColumnTyper, decimalPoint, HeadedRows, headerNames, type RowPick } from './columns.js';
 import { count, TableFileError, type ColumnSurvey, type TableAsk, type TableSurvey } from './contract.js';
 

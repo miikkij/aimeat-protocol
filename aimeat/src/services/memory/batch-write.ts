@@ -39,7 +39,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { MemoryDbService, BulkWriteItem, BulkWriteOptions } from '../db/memory-db-service.js';
 import { heldBytesFor } from '../quota.js';
 import { batchInMemoryRoom, type RoomWriter } from '../quota/room.js';
-import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-content.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { tagsLeftOutWarning } from '../../utils/memory-tags.js';
@@ -47,7 +47,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishRequester } from '../publish-requests/store.js';
-import { keptMemoryLevel, fileMemoryPublishRequest, type MemoryPublishFiled } from './publish-gate.js';
+import { keptMemoryLevel, fileMemoryPublishRequest, type MemoryPublishFiled } from '../memory-gate/publish-gate.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
 import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/public-update.js';
 

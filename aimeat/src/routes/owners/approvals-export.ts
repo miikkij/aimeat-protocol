@@ -17,7 +17,7 @@
  *   - GET    /v1/admin/compliance/approvals-export/current  (compliance:read)
  *   - DELETE /v1/admin/compliance/approvals-export/current  (compliance:write)
  *   The file is downloaded through the data export's signed link, GET /v1/exports/download/:token
- *   (routes/owners/exports.ts). The rules and the work are in services/approvals-export/ops.ts,
+ *   (routes/owners/exports.ts). The rules and the work are in services/owner-export/approvals-export-ops.ts,
  *   which the MCP tools aimeat_trail_list and aimeat_compliance_report call too.
  *
  *   The first eight are registered on the owners router and the last four on the admin compliance
@@ -39,7 +39,7 @@ import { validateBody } from '../../models/schemas.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import {
   approvalsExportOverview, approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, type ApprovalsTarget,
-} from '../../services/approvals-export/ops.js';
+} from '../../services/owner-export/approvals-export-ops.js';
 
 const StartBody = z.object({
   from: z.string().max(40).optional(),

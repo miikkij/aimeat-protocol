@@ -22,7 +22,7 @@ import { runModelTool } from '../../src/services/app-model-tools/run.js';
 import { modelCapability } from '../../src/services/app-model-tools/capability.js';
 import { bindingOf } from '../../src/services/app-model-tools/binding.js';
 import { RecordMarks } from '../../src/services/app-model-tools/internal/marks.js';
-import type { AppModel, ModelKind } from '../../src/services/app/data-model.js';
+import type { AppModel, ModelKind } from '../../src/services/app-model/data-model.js';
 import { registerInProcessApp, noteListeningServer } from '../../src/services/request/injector.js';
 
 const NODE = 'model-run-test';

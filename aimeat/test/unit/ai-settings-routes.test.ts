@@ -24,7 +24,7 @@ import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import type { MemoryRecord } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { getNodeCryptoKeys, initNodeKeys } from '../../src/auth/jwt.js';
-import { initConfirmTokenKeys } from '../../src/services/operator/confirm.js';
+import { initConfirmTokenKeys } from '../../src/services/operator-record/confirm.js';
 import { aiPolicyRouter } from '../../src/routes/ai-policy.js';
 import { aiRolesRouter } from '../../src/routes/ai-roles.js';
 import { aiGenRulesRouter } from '../../src/routes/ai-gen-rules.js';

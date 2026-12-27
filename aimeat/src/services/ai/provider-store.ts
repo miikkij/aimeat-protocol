@@ -85,7 +85,7 @@ import { encrypt, getEncryptionKey } from '../encryption.js';
 import { upsertPrivateRecord, updatePrivateRecord } from '../record/private-record.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { agentKeyRecord } from '../agent/ai-keys.js';
+import { agentKeyRecord } from './agent-keys.js';
 import { recordAiKeyChanged, recordAiSettingsApplied } from './settings-trail.js';
 import {
   PROVIDER_KEY_PREFIX, AGENT_KEY_PREFIX, bindKey, bindUnboundKeys, bindOlderAgentKeys, boundHostsOf, heldKeysOf, isKeyHeld, keyHostsOf,
@@ -97,9 +97,9 @@ import { logger } from '../../utils/logger.js';
 import { freeLastResortOf, freeModelOf, regionView } from './openrouter-region.js';
 import { isValidAgentName, localAccountName } from '../../utils/gaii.js';
 import { stripTrailingSlashes } from '../../utils/url-validator.js';
-import { findExtension } from '../component/address.js';
+import { findExtension } from '../component-address/address.js';
 import { isObj, isLoopbackHost, providerIdOf, PROVIDER_ID_PROBLEM } from './provider-common.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { clearHealth } from './internal/health.js';
 import {
   parseAiProvider, nodeAiProviders, ownerProviderRecords, fixedBaseUrlOf, typeAllowed, providerView,
@@ -107,11 +107,11 @@ import {
   type AiProvider, type CapabilityHealth, type ProviderCapabilityConfig,
 } from './providers.js';
 import { readRouting, type RoutingDefaults, type RoutingRules } from './routing.js';
-import { catalogModel, catalogModels } from './catalog/store.js';
-import { servesCapability } from './catalog/price.js';
+import { catalogModel, catalogModels } from '../ai-catalog/store.js';
+import { servesCapability } from '../ai-catalog/price.js';
 import { assertOwnExtensionProvider } from './internal/extension-provider.js';
-import { aiProviderDeclarationOf } from '../extension/ai-provider-declaration.js';
-import { FIXED_BASE_URLS, isFixedType, type AiCapability } from './types.js';
+import { aiProviderDeclarationOf } from '../extension-record/ai-provider-declaration.js';
+import { FIXED_BASE_URLS, isFixedType, type AiCapability } from '../ai-record/types.js';
 import { nodeOpenRouterKey } from './node-openrouter-key.js';
 
 export { PROVIDER_KEY_PREFIX };
@@ -202,7 +202,7 @@ function legacyRecord(
   if (name === 'openrouter' && atOpenRouter && !hasKey && !ownKey) return null;
 
   const host = URL.canParse(baseUrl) ? new URL(baseUrl).hostname.toLowerCase() : '';
-  // The types the node already gave these settings (services/ai/types.ts adapterTypeOf): LM Studio on
+  // The types the node already gave these settings (services/ai-record/types.ts adapterTypeOf): LM Studio on
   // this machine is `local`; a custom address is `openai-compatible` wherever it is, because nothing
   // in the setting said its data stays here.
   const type = name === 'openrouter' && atOpenRouter ? 'openrouter'
@@ -820,7 +820,7 @@ export async function aiProvidersView(
   const views = await Promise.all([...owner, ...node].map(async (p) => {
     const v = await withStatus(p);
     if (p.type !== 'extension' || !p.extension) return v;
-    // The owner's own first (services/component/address.ts), as the provider's run reads it.
+    // The owner's own first (services/component-address/address.ts), as the provider's run reads it.
     const ext = await findExtension(storage, p.extension, localAccountName(ownerGhii), 'manage');
     const decl = ext ? aiProviderDeclarationOf(ext) : null;
     return decl

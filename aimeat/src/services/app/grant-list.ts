@@ -22,8 +22,8 @@
  *     same shape, when an agent holding consent:manage was allowed to read the list.
  */
 import type { Storage, AppGrantRecord } from '../../storage/interface.js';
-import { heldOwnerAdded } from './grant-scopes.js';
-import { authorAccountOf, grantGivenToEarlierAuthor } from './grant-author.js';
+import { heldOwnerAdded } from '../app-record/grant-scopes.js';
+import { authorAccountOf, grantGivenToEarlierAuthor } from '../app-access/grant-author.js';
 import { endedByOwner } from './own-app-consent.js';
 
 /** One live app grant, in the shape GET /v1/app-grants answers. */
@@ -57,7 +57,7 @@ export async function listActiveAppGrants(
   ended_by_owner: Array<{ app: string; ended_at: string }>;
 }> {
   // A grant given to an app of an earlier holder of the author's name holds nothing any more
-  // (services/app/grant-author.ts), so it is not listed as live, and the consent page does not
+  // (services/app-access/grant-author.ts), so it is not listed as live, and the consent page does not
   // approve the new holder's app on it (secaudit2026oct22).
   const authors = new Map<string, string | null>();
   const grants: AppGrantRecord[] = [];

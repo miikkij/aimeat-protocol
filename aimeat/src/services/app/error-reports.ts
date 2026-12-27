@@ -67,7 +67,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { appErrorReportsOn } from './error-report-script.js';
+import { appErrorReportsOn } from '../app-record/error-report-script.js';
 
 export const APP_ERRORS_PREFIX = 'signals.errors.app.';
 export const appErrorsKey = (filename: string): string => `${APP_ERRORS_PREFIX}${filename}`;

@@ -37,18 +37,18 @@ vi.mock('../../src/services/decide/service.js', async (orig) => ({
 }));
 
 const { inspectSource } = await import('../../src/services/content/internal/pipeline.js');
-const { getFacts, putFacts, sourceIdOf, listFacts } = await import('../../src/services/content/facts-store.js');
+const { getFacts, putFacts, sourceIdOf, listFacts } = await import('../../src/services/content-record/facts-store.js');
 const { correctFor, scanFor, scanStatusFor, textFor } = await import('../../src/services/content/service.js');
-const { listClasses, listProposals } = await import('../../src/services/content/internal/classes.js');
+const { listClasses, listProposals } = await import('../../src/services/content-record/classes.js');
 const { describeItem } = await import('../../src/services/content/internal/ai-stages.js');
 const { installContentIntake, flushContentIntake, pendingContentIntake } = await import('../../src/services/content/intake.js');
-const { deleteMemoryRecord, restoreMemoryRecord } = await import('../../src/services/memory/bin.js');
+const { deleteMemoryRecord, restoreMemoryRecord } = await import('../../src/services/memory-bin/bin.js');
 const { writeStorageFile } = await import('../../src/services/stored-files/write.js');
 const { removeAgent } = await import('../../src/services/agents/remove-agent.js');
 const { callerFromAuth } = await import('../../src/services/caller-context.js');
 const { makeRiskWorld, ghii, INJECTION, NODE } = await import('../helpers/content-risk-world.js');
 type World = import('../helpers/content-risk-world.js').RiskWorld;
-type ContentFacts = import('../../src/services/content/types.js').ContentFacts;
+type ContentFacts = import('../../src/services/content-record/types.js').ContentFacts;
 
 const ALICE = ghii('alice');
 const SCOUT = `scout#${ALICE}`;

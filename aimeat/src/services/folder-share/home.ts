@@ -36,8 +36,8 @@ import { serialByKey } from '../../utils/serial-by-key.js';
 import { patchOf } from '../../utils/zod-patch.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
-import { readMemberships } from '../federation/member-act/memberships.js';
-import { readLink, systemOf, type HomeLink } from '../home-link/link-store.js';
+import { readMemberships } from '../member-account/memberships.js';
+import { readLink, systemOf, type HomeLink } from '../home-link-record/link-store.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { signNodeRequest } from '../signed-node-request.js';
 import {

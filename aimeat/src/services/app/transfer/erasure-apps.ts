@@ -29,7 +29,7 @@
  *   2026-12-24 — appsMissingLegalConsent: the route asks for the missing confirmation before it checks
  *     a password or spends a one-time code.
  *   2026-12-24 — The compliance documents held for an app are its own, not another app's with the same slug
- *     (compliance/docs.ts appDocRecords; security review portion 52, F-2a071410e1). The key kept beside a held record names
+ *     (compliance-record/docs.ts appDocRecords; security review portion 52, F-2a071410e1). The key kept beside a held record names
  *     the pseudonym too (heldKey).
  *   2026-12-23 — The offer's notification is written in the recipient's language (notices.ts).
  *   2026-12-17 — An app planned for a holder who cannot take it (no custody account, the holder already
@@ -44,8 +44,8 @@ import { createHash } from 'node:crypto';
 import { handBoundAppOnErasure, interimHolderOf } from '../organism-binding/hooks.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
-import { appKeySegment } from '../record-keys.js';
-import { appDocRecords } from '../../compliance/docs.js';
+import { appKeySegment } from '../../app-record/record-keys.js';
+import { appDocRecords } from '../../compliance-record/docs.js';
 import { erasurePlanOf, type ErasureChoice } from './erasure-plan.js';
 import { placeInCustody, custodyAccountOf } from './service.js';
 import { removeOffersOf, writeOffer } from './internal/offers.js';

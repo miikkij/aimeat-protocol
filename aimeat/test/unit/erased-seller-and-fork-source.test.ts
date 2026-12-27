@@ -22,7 +22,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { newAppId } from '../../src/utils/app-id.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { appNameContext } from '../../src/services/component/app-name-context.js';
+import { appNameContext } from '../../src/services/component-address/app-name-context.js';
 import { flushUsageBuffer, initUsageBuffer, recordUsageCall, resetUsageBuffer } from '../../src/services/usage/usage-buffer.js';
 import type { AccountEventRecord, UsageCallRecord, UsageRollupDelta } from '../../src/storage/interface.js';
 

@@ -20,8 +20,8 @@ import { Writable } from 'node:stream';
 import type { Storage } from '../../src/storage/interface.js';
 
 const unpacking = { now: 0, most: 0 };
-vi.mock('../../src/services/apps-backup-import.js', async importOriginal => {
-  const real = await importOriginal<typeof import('../../src/services/apps-backup-import.js')>();
+vi.mock('../../src/services/apps-backup/import.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../src/services/apps-backup/import.js')>();
   return {
     ...real,
     parseAppsBackup: async (zip: Buffer) => {
@@ -34,7 +34,7 @@ vi.mock('../../src/services/apps-backup-import.js', async importOriginal => {
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 const { loadConfig } = await import('../../src/config.js');
 const { appsBackupRouter } = await import('../../src/routes/apps-backup.js');
-const { exportAppsBackup } = await import('../../src/services/apps-backup-export.js');
+const { exportAppsBackup } = await import('../../src/services/apps-backup/export.js');
 
 const NODE = 'aimeat-unit-bkheld-001';
 const config = { ...loadConfig().config, nodeId: NODE, maxAppsPerAgent: 0 };

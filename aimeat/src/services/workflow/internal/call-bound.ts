@@ -38,7 +38,7 @@ import { stepModels, boundUsd } from './call-model.js';
 import { branchVars } from '../../../models/workflow-fanout.js';
 import { treeAdmit, rootOf } from './tree-ledger.js';
 import { buildEvalCtx } from './eval-context.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { JSON_RETRIES } from './engine-ai-step.js';
 
 /** Above the tokens of the fixed text a call adds to the step's own (the note before its records, plain English) and of the message around it. */

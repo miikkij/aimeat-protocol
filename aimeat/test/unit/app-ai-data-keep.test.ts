@@ -32,7 +32,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { keepAiDataForAppsOnce, APP_AI_DATA_KEEP_KEY } from '../../src/services/app/ai-data-keep-migration.js';
 import { keepAiRecordsForAppsOnce, APP_AI_RECORD_KEEP_KEY } from '../../src/services/app/ai-record-keep-migration.js';
-import { readAppScopeAllowance, writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app/scope-allowance-store.js';
+import { readAppScopeAllowance, writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app-record/scope-allowance-store.js';
 import { undeclaredScopeNeeds } from '../../src/services/app/scope-needs.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';

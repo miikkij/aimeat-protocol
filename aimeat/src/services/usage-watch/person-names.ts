@@ -5,7 +5,7 @@
  * @description Where a step or a finding of the usage watch names a person, and the same step or
  *   finding with a pseudonym there. Pure: the erasure (usage-watch/erasure.ts) and the write of a
  *   finding whose account went meanwhile (findings-store.ts) read and write the store. Full identities,
- *   and the account of `name/thing`, are read by the incidents' own renamer (incident/person-names.ts);
+ *   and the account of `name/thing`, are read by the incidents' own renamer (incident-record/person-names.ts);
  *   this file adds the places only the watch has:
  *   - a target or a group value that is the account (`account:alice`, or the bare name of a registration);
  *   - a segment of a request path (`/v1/owners/alice/exports`). A word of the route itself stays, since an
@@ -24,9 +24,9 @@
  */
 import type { SecurityIncidentValue } from '../security-incident.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
-import { renamer } from '../incident/person-names.js';
+import { renamer } from '../incident-record/person-names.js';
 import { isPrefixWord, isRouteWord } from './internal/act-shape.js';
-import type { EvidenceLine, WatchFinding, WatchStep } from './types.js';
+import type { EvidenceLine, WatchFinding, WatchStep } from '../usage-watch-record/types.js';
 
 export interface Person { name: string; ghii: string }
 

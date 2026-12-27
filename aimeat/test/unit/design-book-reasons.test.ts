@@ -12,7 +12,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../../src/services/design-book/reasons.js';
+import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../../src/services/design-book-record/reasons.js';
 
 const config = { nodeId: 'node-test', baseUrl: 'http://localhost' } as AimeatConfig;
 const ALICE = { ownerGhii: 'alice@node-test', ownerName: 'alice' };

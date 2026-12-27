@@ -22,7 +22,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { createPublication } from '../../src/services/federation/publications/publisher.js';
 import { revokeNarrowedOp } from '../../src/services/federation/publications/holder-ops.js';
 import { forgetPeer, removedByOperator } from '../../src/services/peer/origin.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 
 const DAY = 86_400_000;
 let node: Node;

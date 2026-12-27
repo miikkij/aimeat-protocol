@@ -15,7 +15,7 @@
  *     an agent without commerce:buy (secaudit2026nov26).
  *   2026-11-20 — 7b asserted that `mcpshop` is refused because the id must carry its extension; that
  *     was the old design. It now asserts the bare name reads the manifest and an unknown name is refused
- *     with a hint (services/app/app-ref.ts, wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
+ *     with a hint (services/app-record/app-ref.ts, wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  *   2026-10-17 — 2, 5d: the narrow agent is offered checkout_open and invoice_set (permission ask,
  *     mcp/permission-ask-gate.ts), and each call is refused SCOPE_DENIED with the allow address;
  *     psp_set needs commerce:psp, outside every wildcard, and stays off the list.
@@ -408,7 +408,7 @@ await test('7c. A manifest past the memory value ceiling is refused, and the goo
 
 await test('7b. The name without ".html" reads the manifest; a missed name NAMES the manifests this owner does publish', async () => {
     // An agent that read `mcpshop.apps.…` asked for "mcpshop". That was refused until 2026-11-20; the
-    // name without the extension now names the same manifest (services/app/app-ref.ts), even before
+    // name without the extension now names the same manifest (services/app-record/app-ref.ts), even before
     // the app is published.
     const bare = await mcp.call('aimeat_app_tools_get', { app_id: 'mcpshop' });
     assert(!bare.isError && bare.data.manifest?.tools?.[0]?.name === 'summarize', `the bare name reads the manifest: ${bare.text.slice(0, 200)}`);

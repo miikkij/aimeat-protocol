@@ -16,7 +16,7 @@ import {
   FINDINGS_PREFIX, MAX_PER_DAY,
 } from '../../src/services/usage-watch/findings-store.js';
 import { securityOwner } from '../../src/services/security-incident.js';
-import type { WatchFinding } from '../../src/services/usage-watch/types.js';
+import type { WatchFinding } from '../../src/services/usage-watch-record/types.js';
 
 const NODE = 'node-overlap';
 const today = new Date().toISOString().slice(0, 10);

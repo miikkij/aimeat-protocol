@@ -54,7 +54,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { servedDomain, isUnservedDomain, type ServedDomain } from '../services/app-domains/registry.js';
+import { servedDomain, isUnservedDomain, type ServedDomain } from '../services/app-domains-record/registry.js';
 import { holdSharedAppHost } from './shared-app-host.js';
 
 declare global {
@@ -211,7 +211,7 @@ export function subdomainMiddleware(config: AimeatConfig) {
     req.pageOrigin = false;
     req.appDomain = null;
 
-    // An app's own address (services/app-domains/registry.ts). Read off the raw Host like every family
+    // An app's own address (services/app-domains-record/registry.ts). Read off the raw Host like every family
     // here: nginx routes a name it holds a certificate for, and the node answers only a name it
     // verified. It is never one of the node's own names (services/app-domains/names.ts refuses those),
     // so it cannot shadow a family below. The request is the app origin of the app it serves.

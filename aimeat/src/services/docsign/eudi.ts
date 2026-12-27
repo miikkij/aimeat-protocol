@@ -86,7 +86,7 @@ import { validatePdf, ValidationInputError, type SignatureReport } from './valid
 import { PdfChanges } from './pdf-changes.js';
 import { caveat, type StatementCaveat } from './statement.js';
 import { readVerifiedName } from '../account-facts/verified-name.js';
-import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
+import { carryFileLabelToCopy, CopyLabelError } from '../classification-answer/exits.js';
 import { fileTarget } from '../classification/labels.js';
 import {
   DocsignError, walletSigner, checkWalletSignature, recordWalletSignature, noteWalletAttempt, noteDocumentSource, documentHash, loadRequest,

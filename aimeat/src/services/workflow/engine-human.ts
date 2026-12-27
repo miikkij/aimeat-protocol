@@ -50,8 +50,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { stampAutonomousOutput } from '../ai/provenance.js';
-import { template } from './engine-util.js';
+import { stampAutonomousOutput } from '../ai-provenance/provenance.js';
+import { template } from '../workflow-authority/engine-util.js';
 import { failDownstream } from './internal/engine-readiness.js';
 import type { WorkflowRun, WorkflowStep, WorkflowHumanQuestion } from '../../models/workflow-schemas.js';
 import { logger } from '../../utils/logger.js';

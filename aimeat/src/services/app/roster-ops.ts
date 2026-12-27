@@ -28,18 +28,18 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { accountOf, getRequest, putRequest, noteVisit, forgetVisit } from './members.js';
+import { accountOf, getRequest, putRequest, noteVisit, forgetVisit } from '../app-members/members.js';
 import { sweepLapsedMemberships } from './member-sweep.js';
-import { appDeepLink } from './deep-link.js';
+import { appDeepLink } from '../app-record/deep-link.js';
 import { memberAddress, appStem } from './member-approve.js';
-import { reaskRetryAt, suggestRole, parseRosterPaging, memberAuditRows, isManagerRole } from './member-rules.js';
+import { reaskRetryAt, suggestRole, parseRosterPaging, memberAuditRows, isManagerRole } from '../app-rights/member-rules.js';
 import { rosterView, memberRosterView, displayNamesOf, sampleRoles } from './member-roster.js';
 import { sendMemberNotice, memberActionLabel } from './member-notices.js';
 import { findInvite, removeInvite, inviteView, type AppMemberInvite } from './member-invites.js';
-import { readAppAudit } from './audit.js';
-import { readAllEntries } from './audit-archive.js';
-import { rosterContext, rosterBucketOf, rosterAudit, type RosterCaller } from './roster-context.js';
-import { done, refuse, type AppOpOutcome } from './op-outcome.js';
+import { readAppAudit } from '../app-audit/audit.js';
+import { readAllEntries } from '../app-audit/audit-archive.js';
+import { rosterContext, rosterBucketOf, rosterAudit, type RosterCaller } from '../app-rights/roster-context.js';
+import { done, refuse, type AppOpOutcome } from '../app-record/op-outcome.js';
 
 /** The app an operation addresses: the `:owner` and `:filename` of its route. */
 export interface AppRef { owner: string; filename: string }

@@ -2,7 +2,7 @@
  * @file test/unit/datapackage-version-open.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Who opens an earlier data package version (services/datapackage/audience.ts
+ * @description Who opens an earlier data package version (services/datapackage-record/audience.ts
  *   versionOpenTo, secaudit 2026-10 v42 and its capability-loss review). A version with its audience
  *   recorded answers on that audience. A version written before the audience was recorded answers on
  *   its file tier: refused when narrower than the pointer's tier, except that a members tier admits an
@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { Storage } from '../../src/storage/interface.js';
-import { versionOpenTo, withAudienceTag, recordedAudienceOf } from '../../src/services/datapackage/audience.js';
+import { versionOpenTo, withAudienceTag, recordedAudienceOf } from '../../src/services/datapackage-record/audience.js';
 
 const OWNER = 'alice@node-x';
 const storage = {} as Storage;   // public, members and private never reach storage

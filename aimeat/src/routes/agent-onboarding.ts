@@ -17,7 +17,7 @@
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
  *     (routes/agents/agent-path.ts) instead of a local resolver; the answers, this file's own translated
  *     ones, are unchanged (security review portion 20, coherence remark 1).
- *   2026-11-13 — GET /v1/agents/:name/onboarding reads through services/agent/onboarding-read.ts, the
+ *   2026-11-13 — GET /v1/agents/:name/onboarding reads through services/onboarding/onboarding-read.ts, the
  *     gate and reads aimeat_onboarding_status calls (structure programme 2026-11, unit 2b).
  *   2026-11-13 — buildPostOnboardingChecklist moved unchanged to services/onboarding/post-checklist.ts,
  *     so the agent integration overview service no longer imports this route file (structure
@@ -68,8 +68,8 @@
 
 import { Router, type Request } from 'express';
 import { confirmOnboardingStep } from '../services/onboarding/progress.js';
-import { readOnboardingFor } from '../services/agent/onboarding-read.js';
-import { createOnboardingTestTask } from '../services/onboarding/test-task.js';
+import { readOnboardingFor } from '../services/onboarding/onboarding-read.js';
+import { createOnboardingTestTask } from '../services/agent-tasks/onboarding-test-task.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { LIVE_TASK_STATUSES } from '../storage/types/agents-messaging.js';
@@ -108,7 +108,7 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
     const agentName = req.params.name as string;
     const agentGaii = pathAgentGaii(req, config.nodeId);
     // Who may read (canAccessAgent's rule), the agent, the refreshed record and the test task are
-    // services/agent/onboarding-read.ts, which aimeat_onboarding_status calls too.
+    // services/onboarding/onboarding-read.ts, which aimeat_onboarding_status calls too.
     const read = await readOnboardingFor({ storage, config }, req.auth, agentGaii);
     if (!read.ok) {
       if (read.code === 'NOT_YOURS') {
@@ -272,7 +272,7 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
 
     // Create a test task whenever the agent's Hello Integration includes
     // accept_test_task / complete_test_task (both task-runner and the full flows do). The
-    // shared helper (services/onboarding/test-task.ts) creates it 'active' for every mode and
+    // shared helper (services/agent-tasks/onboarding-test-task.ts) creates it 'active' for every mode and
     // records the auto-start; the owner-approval gate guards real tasks, and the smoke test is
     // not one. This route passes the requester's locale for the title and description.
     await createOnboardingTestTask(storage, agentGaii, `${req.auth!.owner}@${config.nodeId}`, steps, {

@@ -23,7 +23,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AiProvenance } from '../../src/models/ai-provenance-schemas.js';
-import * as transparency from '../../src/services/ai/transparency-report.js';
+import * as transparency from '../../src/services/transparency/transparency-report.js';
 
 const OWNER = 'alice@test-node';
 /** More labelled rows than the old scan read (10 pages of 500) before it gave up. */
@@ -41,7 +41,7 @@ async function publicAiRecord(id: string, generatedAt: string, unlabelled: boole
   const record = {
     spec: 'aimeat.provenance/v1', level: 'ai-generated', humanInvolvement: 'none', generatedAt,
     // Under the `light` policy a public text record owes its label unless its minted reason is
-    // `policy` (services/ai/disclosure.ts); that combination is the unlabelled one.
+    // `policy` (services/ai-provenance/disclosure.ts); that combination is the unlabelled one.
     ...(unlabelled ? { disclosure: { required: false, reason: 'policy', short: { en: '-' } } } : {}),
   } as unknown as AiProvenance;
   await real.createAiProvenance({ id, ownerGhii: OWNER, principal: `writer#${OWNER}`, contentHash: null, generatedAt, createdAt: generatedAt, record });
@@ -103,7 +103,7 @@ describe('a report and its detail list', () => {
     expect(report.unlabelled).toBe(UNLABELLED);
     expect(detail.total).toBe(report.unlabelled);
     expect((calls.get('aiProvenanceFacets') ?? []).length).toBe(1);
-    // The share scan starts by reading the share records (services/share/provenance.ts openShares);
+    // The share scan starts by reading the share records (services/workspace/shared-provenance.ts openShares);
     // this node has none, so it asks for no candidate.
     const shareReads = (calls.get('listAllMemoryByKeyShape') ?? []).filter(a => a[1] === '.meta.share');
     expect(shareReads.length).toBe(1);

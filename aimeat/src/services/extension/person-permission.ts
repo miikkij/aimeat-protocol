@@ -39,15 +39,15 @@ import type { Storage, ConsentRecord, ExtensionRecord } from '../../storage/inte
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { accountsNow } from '../account/late-write.js';
-import { findExtension, isNamespacedName } from '../component/address.js';
+import { findExtension, isNamespacedName } from '../component-address/address.js';
 import { consentGranted, revokeConsent } from '../consent/write.js';
 import { consentAuditOf } from '../consent/consent-read.js';
-import { getPendingConsentAudit } from '../consent/audit-buffer.js';
+import { getPendingConsentAudit } from '../consent-audit/audit-buffer.js';
 import { COLLECTION_METHOD_KEY } from '../mydata-receipt.js';
-import { deleteMemoryRecord } from '../memory/bin.js';
+import { deleteMemoryRecord } from '../memory-bin/bin.js';
 import { serviceRecords } from '../service-records.js';
 import { areaId, areasOf, personDataOf, type PersonArea } from './person-data-declaration.js';
-import { PERSON_PERMISSION_PURPOSE, PERSON_SPACE_PREFIX, parseSpaceKey, spacePart, spaceRoot } from './person-space-key.js';
+import { PERSON_PERMISSION_PURPOSE, PERSON_SPACE_PREFIX, parseSpaceKey, spacePart, spaceRoot } from '../extension-record/person-space-key.js';
 
 export interface PersonPermissionDeps { storage: Storage; config: AimeatConfig }
 
@@ -160,7 +160,7 @@ async function collect(deps: PersonPermissionDeps, ghii: string, only?: string) 
         spaces.set(at.extension, parts);
     }
     const use = new Map((await storage.consentAuditUse(ghii, mine.map(c => c.id))).map(u => [u.consentId, { reads: u.reads, lastAt: u.lastAt }]));
-    // The rows of the last second are still in the buffer (services/consent/audit-buffer.ts).
+    // The rows of the last second are still in the buffer (services/consent-audit/audit-buffer.ts).
     for (const e of getPendingConsentAudit(ghii)) {
         if (e.action !== 'read' || !e.allowed || !mine.some(c => c.id === e.consentId)) continue;
         const u = use.get(e.consentId) ?? { reads: 0, lastAt: e.timestamp };
@@ -237,7 +237,7 @@ export interface PersonExtensionDetail extends PersonExtensionView {
 /**
  * The one extension an address names here. A stored name comes first, installed or only held by this
  * account, because the refusal, the list and the page all give the stored name: a plain name read as a
- * call reads it can mean the person's own extension or the first holder's (services/component/address.ts),
+ * call reads it can mean the person's own extension or the first holder's (services/component-address/address.ts),
  * and the answer would land on that one. Then `<owner>/<name>` for the plain record that account holds.
  * With `orMeant`, for showing only, a plain name that nothing here has is read as a call reads it, and
  * the answer names what it found.

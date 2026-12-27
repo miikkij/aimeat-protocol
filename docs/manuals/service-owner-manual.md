@@ -308,7 +308,7 @@ There are twelve hook points that fire, and they divide into two kinds (a thirte
 The last two belong to "Ask someone who knows": `post_help_question` fires when a member's question
 is sent to a helper, and `post_help_solved` when a question is marked solved or expires. Their
 context is `question_id`, `state` (`solved` or `expired` for the second) and `topics`
-(`aimeat/src/services/help/internal/events.ts`).
+(`aimeat/src/services/help-record/events.ts`).
 
 ### How a hook runs
 

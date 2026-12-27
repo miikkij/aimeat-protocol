@@ -56,7 +56,7 @@ export interface ExtensionLoadConfig {
   extensionEmailPerHour: number;
   /**
    * Extension runs started by a request (REST, MCP, a visitor) that may be in progress on this node at
-   * once; a run past it waits its turn, then gets 503 with Retry-After (services/extension/run-slots.ts).
+   * once; a run past it waits its turn, then gets 503 with Retry-After (services/extension-record/run-slots.ts).
    * 0: no limit.
    */
   extensionRunSlots: number;
@@ -65,7 +65,7 @@ export interface ExtensionLoadConfig {
   /**
    * Under which name a new extension or cortex is stored. 'shared' (the default): the plain name when it
    * is free, else `<owner>/<name>`. 'own': the plain names belong to the operator and the node, and
-   * everyone else's install is always `<owner>/<name>` (services/component/address.ts; Jouni, 2026-12-25).
+   * everyone else's install is always `<owner>/<name>` (services/component-address/address.ts; Jouni, 2026-12-25).
    */
   extensionComponentNames: ComponentNaming;
   /**

@@ -32,7 +32,7 @@ import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, initRevocationStorage, issueJWT, getNodeCryptoKeys } from '../../src/auth/jwt.js';
-import { initConfirmTokenKeys } from '../../src/services/operator/confirm.js';
+import { initConfirmTokenKeys } from '../../src/services/operator-record/confirm.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';

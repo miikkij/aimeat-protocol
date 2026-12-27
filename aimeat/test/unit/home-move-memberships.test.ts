@@ -22,8 +22,8 @@ const hub = vi.hoisted(() => ({
   fn: null as null | ((...a: unknown[]) => Promise<unknown>),
   sent: [] as Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }>,
 }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 vi.mock('../../src/utils/peer-fetch.js', async (orig) => {
@@ -40,7 +40,7 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => {
 import { moveWorld, type MovePerson, type MoveWorld } from '../helpers/home-move-nodes.js';
 import { confirmMoveOut, moveRound } from '../../src/services/identity/move-home.js';
 import { startMoveIn } from '../../src/services/identity/move-new.js';
-import { hasNodeAuthConsent } from '../../src/services/federation/internal/auth-consent-read.js';
+import { hasNodeAuthConsent } from '../../src/services/federation/auth-consent-read.js';
 import { membershipNoticeRefusal, registerMembershipNotices } from '../../src/services/federation/member-act/memberships.js';
 
 const ORG = 'org-barn-team';

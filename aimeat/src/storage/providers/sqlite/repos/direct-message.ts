@@ -259,7 +259,7 @@ export function listDmsAddressedTo(
   const ids = opts?.groupScope?.conversationIds ?? [];
   const params: unknown[] = [recipientGhii];
   let where = "(recipientGhii = ? AND direction = 'inbound')";
-  // `since`: when the agent came to be (services/agent/dm-since.ts). The group part below is not cut by it.
+  // `since`: when the agent came to be (services/agent-record/dm-since.ts). The group part below is not cut by it.
   if (opts?.since) {
     where = `(${where} AND (CASE WHEN origin = 'federation' THEN COALESCE(deliveredAt, createdAt) ELSE createdAt END) >= ?)`;
     params.push(opts.since);

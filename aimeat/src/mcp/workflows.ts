@@ -100,7 +100,7 @@ import {
 } from '../services/workflow/store.js';
 import { buildBlueprint } from '../services/workflow/blueprint.js';
 import { afterWorkflowSave, afterWorkflowDelete, noteRunStarted } from '../services/workflow/after-save.js';
-import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
+import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow-record/def-versions.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { computeHealth, healthWithMetrics, HEALTH_TREND_RUNS, HEALTH_TOOL } from '../services/workflow/health.js';
 import { checkWorkflow } from '../services/workflow/integrity-check.js';
@@ -111,12 +111,12 @@ import { readRunLog } from '../services/workflow/run-log-export.js';
 import { compareSubflowStep, forkWorkflow } from '../services/workflow/subflow-ops.js';
 import { toolError, type ToolErrorResult } from './tool-error.js';
 import { workflowTeamTools } from './workflows-team.js';
-import type { TeamTarget } from '../services/workflow/team-ops.js';
+import type { TeamTarget } from '../services/workflow-team/team-ops.js';
 import { readerForAgent } from '../services/classification/reader.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner } from '../services/owner-scope/scope-read.js';
 import { noteServiceRead } from '../services/operator-services/read-log.js';
-import { runKey } from '../services/workflow/run-store.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../services/operator/confirm.js';
+import { runKey } from '../services/workflow-authority/run-store.js';
+import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../services/operator-record/confirm.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 
@@ -133,7 +133,7 @@ export function registerWorkflowTools(
   const owner = localAccountName(agentGaii);
   const ownerGhii = `${owner}@${config.nodeId}`;
   // This session answers for what a workflow's steps do, at save and at start, on the same words
-  // the HTTP route asks (services/workflow/step-authority.ts). An MCP session is always an agent's,
+  // the HTTP route asks (services/workflow-authority/step-authority.ts). An MCP session is always an agent's,
   // and a save records that agent as the saver a trigger's run answers to (trigger-authority.ts).
   // Read per call from the session caller, so the scopes are the current request's.
   const stepCaller = (): { roles: string[]; scopes: string[]; principal: string } => {
@@ -439,7 +439,7 @@ export function registerWorkflowTools(
     const s = await subjectOf(a, id, 'read');
     if (failed(s)) return s;
     // It reads the owner's records and can spend the owner's AI, so it costs what a check costs
-    // (services/workflow/step-authority.ts, signals-only).
+    // (services/workflow-authority/step-authority.ts, signals-only).
     const pre = await preflightWorkflow({ storage, config, engine }, s.ghii, s.name, s.id, undefined, stepCaller(), { mayRead: readsWorkspace({ storage, config }, caller()) });
     if (!pre.ok && pre.notFound) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
     if (!pre.ok && pre.denied) return toolError('SCOPE_DENIED', pre.denied.message);

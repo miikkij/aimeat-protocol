@@ -39,7 +39,7 @@ export interface ScheduleWriteCaller {
 
 export type ScheduleWriteErrorCode =
     | 'INVALID_KIND' | 'SCOPE_DENIED' | 'INVALID_CRON'
-    // The operator's limits on one owner's schedules (services/schedule/load-limits.ts).
+    // The operator's limits on one owner's schedules (services/schedule-record/load-limits.ts).
     | 'SCHEDULE_TOO_FREQUENT' | 'SCHEDULE_LIMIT'
     | 'NOT_FOUND' | 'FORBIDDEN'
     // The timer of a workflow takes its time from the workflow (services/schedule/workflow-timer.ts).

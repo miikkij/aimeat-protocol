@@ -44,7 +44,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConsentRecord, ConsentAuditEntry } from '../../storage/types/auth.js';
-import { storedAndPendingConsentAudit } from './audit-buffer.js';
+import { storedAndPendingConsentAudit } from '../consent-audit/audit-buffer.js';
 import type { CallerContext } from '../caller-context.js';
 import { accountHoldsConsent, listAccountConsents, managesPlaceConsent } from './write.js';
 import { operatorOverride } from '../operator/override.js';

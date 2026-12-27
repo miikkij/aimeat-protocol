@@ -5,7 +5,7 @@
  * @description Telling the search engines that a public data package changed: its public page goes to
  *   IndexNow when a public version is published, or when a package is raised to public.
  *
- *   The notice is the one services/indexnow.ts sends for an app, with the same four silences: no
+ *   The notice is the one services/search-announce/indexnow.ts sends for an app, with the same four silences: no
  *   IndexNow key, the automatic switch (seo.indexnow_auto) off, node-wide discovery (seo.indexing) off,
  *   or nothing to send. A node that shows its content to signed-in accounts only sends nothing either,
  *   because it has no public page to point at. A notice never fails the publish: it is sent after the
@@ -20,7 +20,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { submitToIndexNow } from '../../indexnow.js';
+import { submitToIndexNow } from '../../search-announce/indexnow.js';
 import { signedInOnly } from '../../../config/visibility.js';
 import { datasetLandingUrl, catalogueEntryShownToAnyone } from '../catalogue-facts.js';
 import { logger } from '../../../utils/logger.js';

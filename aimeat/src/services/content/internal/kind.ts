@@ -17,7 +17,7 @@
  * @version-history
  *   v1.0.0 — 2026-10-20 — Initial.
  */
-import type { ContentKind } from '../types.js';
+import type { ContentKind } from '../../content-record/types.js';
 
 /** Non-text/* MIME types whose content is text a reader can measure. */
 const TEXT_MIMES = new Set([

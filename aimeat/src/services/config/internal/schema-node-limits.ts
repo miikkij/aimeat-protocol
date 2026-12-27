@@ -47,7 +47,7 @@
  */
 import type { NodeLimitsConfig } from '../../../config/node-limits.js';
 import { CATALOGUES } from '../../reuse/contract.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 /** A whole number of 0 or more, where 0 turns the limit off. */
 const wholeOrOff = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0;

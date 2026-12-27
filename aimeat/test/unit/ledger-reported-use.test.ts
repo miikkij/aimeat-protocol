@@ -21,7 +21,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { AgentRecord, Storage } from '../../src/storage/interface.js';
 import { appendAgentTelemetry } from '../../src/services/agent/telemetry-append.js';
-import { recordUsageEvent } from '../../src/services/usage/metering.js';
+import { recordUsageEvent } from '../../src/services/usage-metering/metering.js';
 import { getOwnerMonthlyBilling } from '../../src/services/ledger/billing.js';
 import { ledgerRouter } from '../../src/routes/ledger.js';
 

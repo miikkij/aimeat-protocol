@@ -15,8 +15,8 @@
 import { describe, it, expect } from 'vitest';
 import { publicConfig } from '../../src/services/extension/config-shown.js';
 import { markOwnerSet, OWNER_SET_KEY } from '../../src/services/extension/owner-config.js';
-import { SECRET_KEYS_FIELD } from '../../src/services/extension/secrets.js';
-import { NETWORK_HOST_FIELDS_KEY } from '../../src/services/extension/network-hosts.js';
+import { SECRET_KEYS_FIELD } from '../../src/services/extension-record/secrets.js';
+import { NETWORK_HOST_FIELDS_KEY } from '../../src/services/extension-record/network-hosts.js';
 
 describe('publicConfig: what a stranger reads', () => {
     it('shows what the manifest declares and nothing the owner set', () => {

@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-12-10 — Initial
  */
 import { describe, it, expect } from 'vitest';
-import { topicsFromCardHtml } from '../../src/services/help/participants.js';
+import { topicsFromCardHtml } from '../../src/services/help-record/participants.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const ld = (value: unknown, attrs = 'type="application/ld+json"'): string =>

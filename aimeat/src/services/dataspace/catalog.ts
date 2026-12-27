@@ -8,7 +8,7 @@
  *   WHAT A PARTICIPANT SEES. A package is a Dataset for it when at least one offer stands:
  *     open      the package is public (the same list the DCAT feed reads, services/datapackage/
  *               catalogue-facts.ts publicDatasetFacts), and the data intermediation setting lets data
- *               be offered openly (services/data-intermediation/gate.ts);
+ *               be offered openly (services/data-intermediation-rule/gate.ts);
  *     share     the owner shared the package by name with this participant's party (a live share);
  *     exchange  the package is listed on EXCHANGE with a money price, and the gate lets it be listed.
  *   A withdrawn package is no Dataset. A package of an owner who neither published it publicly, shared
@@ -38,13 +38,13 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { publicDatasetFacts } from '../datapackage/catalogue-facts.js';
-import { trustedPackageOf } from '../datapackage/audience-record.js';
-import { saleTermsOf } from '../datapackage/sale-terms-record.js';
+import { trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { saleTermsOf } from '../datapackage-record/sale-terms-record.js';
 import { descriptorFor, isLiveShare, packageOfPattern, partySharesOf, shareMetaOf } from '../parties/shares.js';
 import { listOfferings, listOfferingsOf, type Offering } from '../exchange/market.js';
-import { dataListingRefusal } from '../data-intermediation/gate.js';
+import { dataListingRefusal } from '../data-intermediation-rule/gate.js';
 import type { PartyRecord } from '../parties/contract.js';
-import { DSP_CONTEXT, DSP_PATH, PULL_FORMAT, datasetIdOf, offerIdOf, parseDatasetId, type OfferKind } from './contract.js';
+import { DSP_CONTEXT, DSP_PATH, PULL_FORMAT, datasetIdOf, offerIdOf, parseDatasetId, type OfferKind } from '../dataspace-record/contract.js';
 import { offerOf, type PricedTerms } from './internal/policy.js';
 import { findParticipantParty, participantParties } from './internal/participant.js';
 import { nodeParticipantId } from './settings.js';
@@ -127,7 +127,7 @@ export function pricedTermsOf(o: Offering): PricedTerms | null {
 async function offersOf(deps: Deps, src: OfferSources, ownerGhii: string, name: string): Promise<{ offers: OfferEntry[]; view?: Omit<DatasetView, 'offers'> }> {
     const owner = localAccountName(ownerGhii);
     // Existence, withdrawal and usage terms are the service's records, never the pointer file an app
-    // with storage:write rewrites (services/datapackage/audience-record.ts, sale-terms-record.ts).
+    // with storage:write rewrites (services/datapackage-record/audience-record.ts, sale-terms-record.ts).
     const pkg = await trustedPackageOf(deps.storage, deps.config.nodeId, ownerGhii, name);
     if (!pkg?.trusted.current || pkg.trusted.withdrawnAt) return { offers: [] };
     const usage = (await saleTermsOf(deps.storage, deps.config.nodeId, ownerGhii, name, pkg.pointer))?.usageTerms ?? null;

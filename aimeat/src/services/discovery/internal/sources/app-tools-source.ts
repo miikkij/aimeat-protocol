@@ -35,7 +35,7 @@ import type { AimeatConfig } from '../../../../config.js';
 import type { Storage } from '../../../../storage/interface.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../../types.js';
 import { listOwnAppTools, listPublicAppTools, type PricedAppTool } from '../../../../commerce/app-tool-catalog.js';
-import { pickByPurpose } from '../../purpose-match.js';
+import { pickByPurpose } from '../../../text-match/purpose-match.js';
 
 export const APP_TOOLS_SOURCE_ID = 'app-tools';
 const MAX_LIMIT = 100;

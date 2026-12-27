@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A task's lists have one limit on every endpoint: a new plan of more than 200 steps is refused
  *   where it is proposed, and a longer list stored before the limit is sent back with PATCH as long as it does
- *   not grow (models/agent-task-schemas.ts taskListRefusal, services/agent/task-write.ts).
+ *   not grow (models/agent-task-schemas.ts taskListRefusal, services/task/task-write.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/task-list-limit.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review U8, one rule for the proposal and the PATCH).

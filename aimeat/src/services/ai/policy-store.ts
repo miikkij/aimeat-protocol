@@ -26,7 +26,7 @@
  *     owner changed meanwhile answers a new proposal (F-f37e6fda39). policyView: an app reads its own
  *     rules only (F-e3d4f08a66, F-a47f62498a). appAiMetaOf: an app the payer may not open answers as a
  *     missing one, unless the app itself calls (F-92d99a101c; security review portion 31).
- *   v1.1.1 — 2026-11-20 — appAddress adds `.html` through htmlFilenameOf (services/app/app-ref.ts); a `.htm` app keeps its file.
+ *   v1.1.1 — 2026-11-20 — appAddress adds `.html` through htmlFilenameOf (services/app-record/app-ref.ts); a `.htm` app keeps its file.
  *   v1.1.0 — 2026-11-19 — An applied change writes the ai_settings_changed account event, naming the
  *     agent that applied it with its confirm token (settings-trail.ts; feature audit 2026-11-19, 2.3).
  *   v1.0.0 — 2026-09-28 — Initial (V2 of the System 2 plan).
@@ -35,28 +35,28 @@
  *   v1.2.0 — 2026-09-28 — appAiMetaOf(): the app's address and its declared AI roles (roles.ts).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { AiCapability } from './types.js';
-import type { AppAiRole } from '../app/ai-roles.js';
+import type { AiCapability } from '../ai-record/types.js';
+import type { AppAiRole } from '../app-record/ai-roles.js';
 import type { AppRecord, Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updatePrivateRecord } from '../record/private-record.js';
-import { mayOpenApp } from '../app/access.js';
-import { accountAppReader, hiddenFromReader } from '../app/read-gate.js';
+import { mayOpenApp } from '../app-access/access.js';
+import { accountAppReader, hiddenFromReader } from '../app-access/read-gate.js';
 import {
   assertStillAsProposed, ChangedSinceProposal, confirmedState, proposalToken, PROPOSAL_REFUSAL,
   type ProposalRefusal, type SettingsActor,
 } from './settings-proposal.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { allowedModelsOf, modelsLocked } from './node-model-rules.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
 import {
   normaliseOwnerPolicy, readOwnerPolicy, withStoredLists, parseRecommendedModels, isModelRef,
   type OwnerAiPolicy, type RecommendedModels,
 } from './policy.js';
-import { htmlFilenameOf } from '../app/app-ref.js';
+import { htmlFilenameOf } from '../app-record/app-ref.js';
 
 /** The owner's model policy. Under the reserved `ai.policy.` prefix (utils/reserved-keys.ts). */
 export const POLICY_KEY = 'ai.policy.models';
@@ -157,7 +157,7 @@ export interface AppMetaOptions {
 }
 
 /**
- * May this account read what the app declares: the app read's own gates (services/app/read-gate.ts),
+ * May this account read what the app declares: the app read's own gates (services/app-access/read-gate.ts),
  * for the account in person and with no operator pass. A hidden app and one opened to people the account
  * is not among answer as an app that is not there.
  */
@@ -242,7 +242,7 @@ const POLICY_ACTION = 'ai_policy';
 /**
  * Change the owner's model policy. The owner in person writes at once. An agent proposes first and
  * gets a token bound to the exact change; the same call again with the token applies it, within ten
- * minutes (the pattern of aimeat_operator_ai_config, services/operator/confirm.ts). The AI shows the
+ * minutes (the pattern of aimeat_operator_ai_config, services/operator-record/confirm.ts). The AI shows the
  * proposal to the owner between the two calls, so a loosening or a tightening the owner never saw
  * does not happen by one tool call. A policy the owner changed after the proposal is not replaced: the
  * answer is a new proposal with `refused` (settings-proposal.ts).

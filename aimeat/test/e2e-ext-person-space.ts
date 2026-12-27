@@ -343,7 +343,7 @@ await test('15. The export carries the space, the permission with its areas, and
   assert(text.includes(`"accessor_gaii":"ext:${EXT}:run"`), 'the trail');
 });
 
-// ── One short name, several extensions (services/component/address.ts) ─────────
+// ── One short name, several extensions (services/component-address/address.ts) ─────────
 const withdraw = (token: string, name: string) => json(`/v1/extension-permissions/${encodeURIComponent(name)}`, { method: 'DELETE', headers: auth(token) });
 const dropSpace = (token: string, name: string, part: string) => json(`/v1/extension-permissions/${encodeURIComponent(name)}/space?part=${part}`, { method: 'DELETE', headers: auth(token) });
 const installs = async (token: string, name: string): Promise<string> => {
@@ -407,7 +407,7 @@ await test('17. Frank\'s account is erased, erin and another frank install the s
   assert((await json(`/v1/owners/${frank.name}`, { method: 'DELETE', headers: auth(frank.token) })).status === 200, 'frank erases his account');
 
   // The erased account's plain name is nobody's: whoever installs it next has it under their own account,
-  // also the one who is called frank now (services/component/address.ts).
+  // also the one who is called frank now (services/component-address/address.ts).
   secondFrank = await registerOwner(BASE, frank.name);
   for (const who of [erin, secondFrank]) {
     const name = await installs(who.token, LOG);

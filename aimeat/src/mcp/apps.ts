@@ -12,7 +12,7 @@
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
  *   2026-12-27 — aimeat_app_list and aimeat_app_get give the content risk marks of another account's app words.
- *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
+ *   2026-12-26 — The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-26 — aimeat_app_delete with a version that names none answers INVALID_INPUT and deletes nothing;
  *     0 deleted the whole app (security review, decision U3-9).
  *   2026-12-25 — aimeat_app_get's step that added the 3.x `priceMorsels` mirror is gone; the answer is unchanged.
@@ -156,7 +156,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { appListingOf } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
-import { publishFilename } from '../services/app/app-ref.js';
+import { publishFilename } from '../services/app-record/app-ref.js';
 import { logger } from '../utils/logger.js';
 import { generateUploadToken, buildUploadMeta } from '../services/upload/token.js';
 import { mintDraftPreview } from '../services/app/draft-preview.js';
@@ -165,35 +165,35 @@ import { annotationsFor } from './annotations.js';
 import { requirementsOf, appRef as depAppRef } from '../services/dependency-map.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { publishApp } from '../services/app/publish.js';
-import { openToAnswer } from '../services/app/access.js';
+import { openToAnswer } from '../services/app-access/access.js';
 import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
 import { modelResponse } from '../services/app/data-model-report.js';
 import {
     appFilenameRefusal, resolveAppOwnerScope, resolveAppTargetScope, stageAppDraft, discardAppDraft,
     publishAppDraft, deleteOwnedApp, operatorDeleteApp,
 } from '../services/app/lifecycle.js';
-import { isSharedApp, levelName } from '../services/app/dev-grant.js';
+import { isSharedApp, levelName } from '../services/app-rights/dev-grant.js';
 import { catalogueAppPage, cataloguePageBounds } from '../services/app/catalogue-page.js';
 import { roadmapGate } from '../services/app/roadmap.js';
 import { draftToPublish } from '../services/app/draft-to-publish.js';
 import { draftNoticeFrom, appViewerStanding, readAppNews } from '../services/app/news.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
 import { appRowsForReader, appWordsOf, appWordsRisk } from '../services/app/listing-risk.js';
-import { resolveAppUrls } from '../services/app/urls.js';
+import { resolveAppUrls } from '../services/app-address/urls.js';
 import { registerAppIndexUi, APP_INDEX_UI_URI, uiToolMeta, appUiAvailable } from './apps-ui.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { loadServedProvenance } from '../services/ai/provenance-marks.js';
 import { registerAppForkTool } from './apps-fork.js';
-import { readAppTollInput } from '../services/app/pacing.js';
+import { readAppTollInput } from '../services/app-record/pacing.js';
 import { toolError } from './tool-error.js';
 import { OPERATOR_AGENT_REFUSAL } from '../services/operator/principal.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { mayViewApp } from '../services/app/visibility.js';
+import { mayViewApp } from '../services/app-access/visibility.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { publishAskOf } from '../services/publish-requests/ask.js';
 import { publishAskedFields } from '../services/app/publish-gate.js';
-import { stableIdOfApp } from '../services/app-space/identity.js';
+import { stableIdOfApp } from '../services/app-record/app-space-identity.js';
 
 /** The address a person opens a just-published app at: the one aimeat_app_list gives, read-only. */
 async function publishedAppUrl(config: AimeatConfig, storage: Storage, ownerName: string, filename: string): Promise<string | null> {
@@ -230,7 +230,7 @@ export function registerAppsTools(
     /**
      * Whether the session is a member of this node, for an app listed to members. The minted anonymous
      * token is an agent session here (kind 'agent') and is nobody's membership, as on the REST reads
-     * (services/app/visibility.ts; secaudit2026oct26).
+     * (services/app-access/visibility.ts; secaudit2026oct26).
      */
     function sessionIsMember(session: CallerContext): boolean {
         return !session.anonymous && !session.visitor;
@@ -251,7 +251,7 @@ export function registerAppsTools(
             const content_base64 = givenBase64 ?? (content !== undefined ? Buffer.from(content, 'utf-8').toString('base64') : undefined);
             const agentGaii = getAgentGaii();
             // `notes` publishes over the owner's `notes.html`, and a new HTML app named without an
-            // extension is stored as `notes.html` (services/app/app-ref.ts publishFilename). Resolved
+            // extension is stored as `notes.html` (services/app-record/app-ref.ts publishFilename). Resolved
             // before the target scope, because a development right names the stored filename.
             const filename = await publishFilename(storage, { ownerName: localAccountName(owner ?? agentGaii) }, named, 'text/html');
             // The same target the HTTP door resolves, through the same function: whose catalogue this
@@ -730,7 +730,7 @@ export function registerAppsTools(
             const app = await storage.getAppByOwnerName(owner, filename);
             // An app the caller may not see (hidden, behind an access code, unlisted, or listed to this
             // node's members for a caller who is not one) is answered as absent, as the app read routes
-            // answer it (services/app/visibility.ts; QA audit W15).
+            // answer it (services/app-access/visibility.ts; QA audit W15).
             const session = caller();
             const viewer = { ownerName: session.owner, member: sessionIsMember(session), auth: session.auth };
             if (!app || !(await mayViewApp(storage, config, viewer, app, 'detail'))) {

@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description The AI Act status: one table of obligation, evidence and gap, built from what the node
  *   already holds. It stores nothing. Two rings: the whole node for the operator
- *   (report.ai_act of services/compliance/report.ts) and one company for its owner
+ *   (report.ai_act of services/compliance-report/report.ts) and one company for its owner
  *   (GET /v1/companies/:id/ai-act and aimeat_company_list { ai_act }).
  *
  *   WHAT IT READS. The recorded AI onboardings (the teams' records, services/team/onboarding.ts, and
  *   each person's own, services/ai-literacy/personal.ts), the AI rules and approvals of the shared
  *   places (services/place/agent-policy.ts, the team approval gate), the retention settings of the
- *   node's logs, the AI provenance roll-up (services/ai/transparency-report.ts), the use-case register
+ *   node's logs, the AI provenance roll-up (services/transparency/transparency-report.ts), the use-case register
  *   and its gaps, and each app's data map with its AI Act answers.
  *
  *   WHAT IT SAYS AND WHAT IT DOES NOT. Each row states what the node holds as evidence and what is
@@ -44,23 +44,23 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import type { AiTransparencyReport } from '../ai/transparency-report.js';
-import { buildAiTransparencyReport, DEFAULT_TREND_DAYS } from '../ai/transparency-report.js';
+import type { AiTransparencyReport } from '../transparency/transparency-report.js';
+import { buildAiTransparencyReport, DEFAULT_TREND_DAYS } from '../transparency/transparency-report.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { readTeamRecord, teamDisplayName, teamGateOn, TEAM_ORGANISM_TYPES } from '../team/record.js';
+import { readTeamRecord, teamDisplayName, teamGateOn, TEAM_ORGANISM_TYPES } from '../team-record/record.js';
 import { readTeamLiteracy, teamSkillVersion, type LiteracyEntry } from '../team/onboarding.js';
 import { nodeLiteracyByAccount, readOwnLiteracy, latestOf, nodeGuideVersion } from '../ai-literacy/personal.js';
 import { readAgentPolicy, decideAgentAct, type AgentAct } from '../place/agent-policy.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { aiAnswersOf } from '../data-map/map-read.js';
-import { appDataMapId } from '../app/app-ref.js';
-import type { DataMap } from '../data-map/data-map-types.js';
-import { appAiSignals, type AppAiSignals } from './app-signals.js';
-import { eachApp, scanApps } from './internal/app-scan.js';
-import { systemGhiiFor } from './register.js';
+import { aiAnswersOf } from '../data-map-record/map-read.js';
+import { appDataMapId } from '../app-record/app-ref.js';
+import type { DataMap } from '../data-map-record/data-map-types.js';
+import { appAiSignals, type AppAiSignals } from '../data-map-record/app-signals.js';
+import { eachApp, scanApps } from './app-scan.js';
+import { systemGhiiFor } from '../compliance-record/register.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
-import { requireOwnCompany, CompanyError } from '../company/company-service.js';
+import { requireOwnCompany, CompanyError } from '../company-record/own-company.js';
 import { notify } from '../notify.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

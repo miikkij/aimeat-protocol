@@ -36,8 +36,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardRecord } from '../../storage/interface.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { boardPostsPage } from '../boards/posts-page.js';
-import { isOpenBoard } from '../boards/read-scope.js';
+import { boardPostsPage } from '../boards-read/posts-page.js';
+import { isOpenBoard } from '../boards-read/read-scope.js';
 import { listOperatorGhiis } from '../operators.js';
 
 /** The five things a portal template may pull in. */

@@ -39,7 +39,7 @@
  *   2026-12-26 — EnrolmentPress: a grant can say who pressed and which access token the press stands on, so a
  *     connector that finishes after the press gave up gives a key with the same facts (security review
  *     portion 73, F-0137bd5d27).
- *   2026-12-21 — enrolTarget takes a connector's anchor first (services/agent/anchor.ts; crewfive
+ *   2026-12-21 — enrolTarget takes a connector's anchor first (services/agent-record/anchor.ts; crewfive
  *     recommendation 09).
  *   2026-12-20 — A computer whose agent may not add agents (the node answered its submission
  *     SCOPE_DENIED) is answered 409 COMPUTER_SCOPE_MISSING naming the agent and agent:write; it read
@@ -78,7 +78,7 @@ import { recordPlacement } from '../connector/registry.js';
 import { cardUri, jwksUri } from './card.js';
 import { logger } from '../../utils/logger.js';
 import { parseGAII } from '../../utils/gaii.js';
-import { isAnchor } from './anchor.js';
+import { isAnchor } from '../agent-record/anchor.js';
 
 /** The capability name the enrolment offer travels under, on the tunnel's existing `invoke` frame. */
 export const ENROL_CAPABILITY = 'aimeat.agents.enrol';
@@ -203,7 +203,7 @@ export function isBeingOffered(owner: string, name: string): boolean {
  */
 export async function enrolTarget(storage: Storage, daemon: { principals: string[]; target: string }): Promise<string> {
   // A connector's anchor first: it holds agent:enrol for this and nothing else, so no working agent
-  // needs agent:write only to take others on (services/agent/anchor.ts; crewfive recommendation 09).
+  // needs agent:write only to take others on (services/agent-record/anchor.ts; crewfive recommendation 09).
   const records = await Promise.all(daemon.principals.map(p => storage.getAgent(p)));
   const anchor = records.find(rec => rec && isAnchor(rec) && scopeIsCovered(rec.defaultScopes ?? [], 'agent:enrol'));
   if (anchor) return anchor.gaii;

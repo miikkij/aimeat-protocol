@@ -45,7 +45,7 @@
  *     offers (null for the person's own sign-in), so revoking that token ends the keys it gave
  *     (services/owner/pat-approvals.ts; security review M3).
  *   2026-11-26 — An agent an operator service made, required or not, is skipped with the reason and
- *     never moved (services/operator-services/service-key.ts, OPERATOR_SERVICE_KEY).
+ *     never moved (services/operator-services-record/service-key.ts, OPERATOR_SERVICE_KEY).
  *   2026-11-13 — cardUri and jwksUri come from services/agent-card.ts, where they moved from ./card.ts
  *     (structure programme 2026-11, unit 4).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of

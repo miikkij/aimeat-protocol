@@ -30,7 +30,7 @@ import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
-import { appKeySegment } from '../app/record-keys.js';
+import { appKeySegment } from '../app-record/record-keys.js';
 import {
     APP_PARTIES_PREFIX, PARTY_DATA_PREFIX, parseAppPartiesValue, parseLegacyParties, toPartyRow,
 } from './contract.js';

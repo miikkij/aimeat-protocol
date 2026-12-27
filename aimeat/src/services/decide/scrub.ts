@@ -40,7 +40,7 @@ import {
   type NameMatchers, type PiiClass, type Replacer,
 } from './scrub-detect.js';
 import type { KnownValues } from './internal/scrub-known.js';
-import { DecideError } from './errors.js';
+import { DecideError } from '../decide-record/errors.js';
 
 export { PII_CLASSES, type PiiClass };
 

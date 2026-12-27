@@ -39,7 +39,7 @@ import { provisionWorkspace } from '../../workspace/provision.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { emitChange } from '../../event-bus.js';
 import { displayPrefsFor, formatForPerson } from '../../display-prefs.js';
-import { carryLabelToCopy, CopyLabelError } from '../../classification-exits.js';
+import { carryLabelToCopy, CopyLabelError } from '../../classification-answer/exits.js';
 import { memoryTarget } from '../../classification/labels.js';
 import { HANDOVER_SPACE, HandoverError, isLineOf, parsePlaceState, topicKey, type PlaceState, type PlacePerson } from '../contract.js';
 

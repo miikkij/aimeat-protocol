@@ -31,7 +31,7 @@
  * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi');
  * @version-history
  *   2026-12-26 — An app only its owner opens is on the wall for its owner alone.
- *   v1.2.0 — 2026-12-24 — `state` and `teams_using`: whether teams use the app (services/team/tools-store.ts).
+ *   v1.2.0 — 2026-12-24 — `state` and `teams_using`: whether teams use the app (services/team-record/tools-store.ts).
  *   v1.1.1 — 2026-12-17 — An author's teams are named only in this organism and the organisms the
  *     reader is an active member of (security review portion 24, F-018c85ad76).
  *   v1.1.0 — 2026-12-08 — The organism's own apps first, marked `own` with their custody (app space phase 4).
@@ -44,10 +44,10 @@ import { dependencyIndex } from '../dependency-map.js';
 import { getLibraryPackIndex } from '../../data/library-packs.js';
 import { queryUsageRollupLive } from '../usage/usage-read.js';
 import { listTeamsOf } from '../team/status.js';
-import { teamDisplayName } from '../team/record.js';
-import { appUse, stateOf, useKey, type ToolState } from '../team/tools-store.js';
-import { appIsOwnerOnly } from './access.js';
-import { resolveAppUrls } from './urls.js';
+import { teamDisplayName } from '../team-record/record.js';
+import { appUse, stateOf, useKey, type ToolState } from '../team-record/tools-store.js';
+import { appIsOwnerOnly } from '../app-access/access.js';
+import { resolveAppUrls } from '../app-address/urls.js';
 import { logger } from '../../utils/logger.js';
 import { toLocale } from '../../i18n.js';
 

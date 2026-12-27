@@ -10,7 +10,7 @@
  *   aimeat_package_instances and writes with the workspace row tools every member's AI uses.
  *
  *   It must agree with services/install/set-view.ts (the `sets` answer: places, workspaces, spaces,
- *   example_rows, examples_left, fill, next_step, removal), services/install/set-examples.ts (an
+ *   example_rows, examples_left, fill, next_step, removal), services/install-set/set-examples.ts (an
  *   example is known by its row id and its content), services/install/set-remove.ts
  *   (clearSetExamples: `clear_examples` removes only rows that are still examples) and the workspace row tools in
  *   tool-catalog/definitions/workspace-spaces.ts.

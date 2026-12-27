@@ -14,13 +14,13 @@
  *     (security review portion 30, F-bea5fe2e01, F-b9b1be5f52).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
-import { recordOperatorAction } from '../operator/access-audit.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeDomain } from './names.js';
-import { dropSuspension, KEPT_BY } from './internal/suspensions.js';
-import { readDomain, updateDomain, UNCHANGED, type DomainCtx } from './store.js';
-import { stateOf, isServed, withEvent, cleared, requestIdOf, type AppDomainRecord } from './internal/contract.js';
+import { dropSuspension, KEPT_BY } from '../app-domains-record/suspensions.js';
+import { readDomain, updateDomain, UNCHANGED, type DomainCtx } from '../app-domains-record/store.js';
+import { stateOf, isServed, withEvent, cleared, requestIdOf, type AppDomainRecord } from '../app-domains-record/contract.js';
 import { tellOwner } from './internal/notify.js';
 import { fail, changed, audit, type DomainActor, type DomainResult } from './service.js';
 

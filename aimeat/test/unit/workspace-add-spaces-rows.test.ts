@@ -25,7 +25,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { provisionWorkspace } from '../../src/services/workspace/provision.js';
-import { updateWorkspaceMeta, readWorkspaceManifest } from '../../src/services/workspace/meta.js';
+import { updateWorkspaceMeta } from '../../src/services/workspace/meta.js';
+import { readWorkspaceManifest } from '../../src/services/place/meta-read.js';
 import { loadConfig } from '../../src/config.js';
 
 const ORG = 'org-rows';

@@ -21,7 +21,7 @@
  *   a check that is not about another person's thing (a node-wide list, a role that may create).
  *   operatorOverride() is the check for another person's thing, and writes the trail when it admits.
  *   actsForOperatorAccount() asks the account without the word, and gives no right: it decides only who
- *   may know that a thing exists (services/place/known-to.ts, services/boards/known-to.ts).
+ *   may know that a thing exists (services/place/known-to.ts, services/boards-read/known-to.ts).
  * @structure OperatorAuth · OperatorAct · isOperatorCaller() · actsForOperatorAccount() · rolesWithOperator() ·
  *   operatorOverride()
  * @usage
@@ -37,7 +37,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { askOperator, type OperatorCaller } from './principal.js';
-import { recordOperatorAction } from './access-audit.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 

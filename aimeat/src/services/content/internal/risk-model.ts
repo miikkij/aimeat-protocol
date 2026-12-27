@@ -29,10 +29,10 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { completeForOwner } from '../../ai/completion.js';
-import { parseJsonAnswer } from '../../refinery/message.js';
+import { parseJsonAnswer } from '../../refinery-record/message.js';
 import { dataBlock } from '../../../utils/prompt-data-block.js';
-import { cleanWhy, excerptOf, markFp } from '../risk-rules.js';
-import { RISK_KINDS, type RiskKind, type RiskMark } from '../risk-types.js';
+import { cleanWhy, excerptOf, markFp } from '../../content-record/risk-rules.js';
+import { RISK_KINDS, type RiskKind, type RiskMark } from '../../content-risk/risk-types.js';
 
 /** The most text the model reads. */
 export const MAX_MODEL_CHARS = 24_000;

@@ -36,7 +36,7 @@ import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './pee
 import { reloadPeers } from './peer-reload.js';
 import { removeExpiringReplicas, settleReplicas } from './internal/peer-replicas.js';
 import { deleteRemoteTemplates } from './remote-templates.js';
-import { isHomePeer } from './tiers.js';
+import { isHomePeer } from '../federation-record/tiers.js';
 
 type Deps = { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> };
 

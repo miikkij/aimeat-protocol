@@ -27,8 +27,8 @@ vi.mock('../../src/utils/peer-fetch.js', () => ({
 }));
 
 import { runHeartbeatCycle, setOnPeerRecovery, type PeerInfo } from '../../src/services/federation.js';
-import { gatePeer } from '../../src/services/federation/peer-gate.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { gatePeer } from '../../src/services/federation-record/peer-gate.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 

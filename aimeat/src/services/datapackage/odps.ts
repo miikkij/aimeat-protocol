@@ -54,8 +54,8 @@
  */
 import { stringify as yamlStringify } from 'yaml';
 import { ODPS_VERSION, ODPS_SCHEMA_URL_YAML } from '../exchange/odps.js';
-import { bare, type Descriptor } from './contract.js';
-import { freshnessBrief, type Freshness } from './freshness.js';
+import { bare, type Descriptor } from '../datapackage-record/contract.js';
+import { freshnessBrief, type Freshness } from '../datapackage-record/freshness.js';
 import type { PackageSchedule } from './internal/producer-zone.js';
 import { licenceFacts, licenceUrlOf } from './licences.js';
 

@@ -47,7 +47,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ContentReader } from '../classification/reader.js';
 import { targetId } from '../classification/labels.js';
 import { containersOf } from '../classification/containers.js';
-import { versionSourceTargets } from './source-labels.js';
+import { versionSourceTargets } from '../datapackage-record/source-labels.js';
 
 /** Distinct items a trail holds before it folds them to one item per label. */
 export const COMPACT_AT = 10_000;

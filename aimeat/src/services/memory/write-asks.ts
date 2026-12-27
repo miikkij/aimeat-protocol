@@ -8,7 +8,7 @@
  *   so a door cannot ask one and forget the other (secaudit2026oct26).
  *     - The welcome page's switch (services/portfolio/memory-gate.ts): a write that would make the
  *       served page public, by a caller the publish gate asks about.
- *     - A mail refinery's definition (services/refinery/definition-ask.ts): a change of where it reads
+ *     - A mail refinery's definition (services/refinery-record/definition-ask.ts): a change of where it reads
  *       and files mail, by an app or an agent that may not run it.
  *   Each stores everything but the change it asks about; the door files the questions after the write.
  * @structure MemoryWriteAsk · memoryWriteAsks · fileMemoryWriteAsks
@@ -18,12 +18,12 @@
  * @version-history
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
-import type { MemoryPublishWriter } from './publish-gate.js';
+import type { MemoryPublishWriter } from '../memory-gate/publish-gate.js';
 import type { PublishStoreCtx } from '../publish-requests/store.js';
 import type { publishRequestedBody } from '../publish-requests/ask.js';
 import { portfolioMemoryWriteGate, type PortfolioMemoryGate } from '../portfolio/memory-gate.js';
 import { filePortfolioAsk } from '../portfolio/publish-gate.js';
-import { refineryDefinitionGate, fileRefineryDefinitionAsk, type RefineryDefinitionAsk } from '../refinery/definition-ask.js';
+import { refineryDefinitionGate, fileRefineryDefinitionAsk, type RefineryDefinitionAsk } from '../refinery-record/definition-ask.js';
 
 export type MemoryWriteAsk =
   | { kind: 'portfolio'; ask: Extract<PortfolioMemoryGate, { kind: 'ask' }> }

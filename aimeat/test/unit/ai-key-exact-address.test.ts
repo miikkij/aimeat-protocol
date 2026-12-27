@@ -49,7 +49,7 @@ import * as store from '../../src/services/ai/provider-store.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { isKeyNowHeld } from '../../src/services/ai/key-binding.js';
 import * as decide from '../../src/services/decide/providers.js';
-import { bindStoredAiKeysOnce } from '../../src/services/ai/bind-stored-keys-once.js';
+import { bindStoredAiKeysOnce } from '../../src/services/decide/bind-stored-keys-once.js';
 
 const NODE = 'node-test';
 const ALICE = `alice@${NODE}`;
@@ -276,7 +276,7 @@ describe('the source', () => {
   const OPENS_OTHER_SECRETS = [
     'commerce/psp-secrets.ts', 'services/company/company-einvoice-account.ts', 'services/company/company-smtp.ts',
     'services/connections/credential.ts', 'services/encryption.ts', 'services/extension/internal/fetch-bound-scrub.ts',
-    'services/extension/secrets.ts', 'services/mcp-client/credential.ts', 'services/owner/secrets.ts',
+    'services/extension-record/secrets.ts', 'services/mcp-client/credential.ts', 'services/secret/vault.ts',
     'services/secret-shares/pickup.ts', 'services/sign-in/totp.ts', 'utils/app-protect.ts',
     // Seals every stored value again under the node's new key and sends none of them.
     'services/key-reencrypt/internal/reseal.ts',

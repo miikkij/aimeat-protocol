@@ -26,7 +26,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import { accountMark as accountMarkOf } from '../../account/mark.js';
 import { isEmailParty } from '../email-party.js';
-import { DocsignError } from './request-types.js';
+import { DocsignError } from '../../docsign-record/errors.js';
 
 /** The code of the refusal, for a caller that has to clean up after it. */
 export const ACCOUNT_GONE = 'ACCOUNT_GONE';

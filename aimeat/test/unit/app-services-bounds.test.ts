@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AppRecord, GHIIRecord, MemoryRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { listAppsBuiltFor, listRightsHeldBy, putBlanketGrant, putDevGrant } from '../../src/services/app/dev-grant.js';
+import { listAppsBuiltFor, listRightsHeldBy, putBlanketGrant, putDevGrant } from '../../src/services/app-rights/dev-grant.js';
 import { appAgentInstances } from '../../src/services/app/agent-deploy.js';
 import { APP_SWEEP_STEPS } from '../../src/services/app/delete-sweep.js';
 import { ROLES_KEY } from '../../src/services/ai/roles.js';

@@ -31,10 +31,10 @@ import { decryptBound, encryptBound, getEncryptionKey } from '../../encryption.j
 import { emitChange } from '../../event-bus.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { securityOwner } from '../../security-incident.js';
-import { setListedTargets, type ListedTarget } from '../siem-export.js';
-import type { SiemFormat } from '../siem-formats.js';
-import type { SiemKind } from '../siem-wire.js';
-import type { SendTarget, TargetType } from './sender.js';
+import { setListedTargets, type ListedTarget } from '../../siem/siem-export.js';
+import type { SiemFormat } from '../../siem/siem-formats.js';
+import type { SiemKind } from '../../siem/siem-wire.js';
+import type { SendTarget, TargetType } from '../../siem/sender.js';
 
 export const EVENT_TARGETS_KEY = 'security.event-targets';
 const SPEC = 'aimeat.event-targets/v1';

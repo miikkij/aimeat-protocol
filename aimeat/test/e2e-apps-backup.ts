@@ -459,7 +459,7 @@ await test('A version appended onto an access-coded app keeps the code', async (
     assert(withCode.status === 200, `the code opens it: ${withCode.status}`);
 });
 
-// secaudit2026oct26 (apps-backup-import.ts:restoredManifest:archive-intake-declaration-kept). The
+// secaudit2026oct26 (apps-backup/import.ts:restoredManifest:archive-intake-declaration-kept). The
 // archive's intake-form list went in as it was, without the check a publish makes, so a restored app
 // could name, and an opening could open, a form of an organism the restorer does not manage. A form the
 // restorer manages is kept; any other is left out and named in errors, and the app is restored.
@@ -516,7 +516,7 @@ await test('A restored cortex extension in another owner\'s namespace is refused
 });
 
 // A restore stores the manifest the ZIP carries, so it asks what an install asks about the node's own
-// shelf of libraries (services/cortex/library.ts): only an operator may put a library there.
+// shelf of libraries (services/cortex-record/library.ts): only an operator may put a library there.
 await test('A restored cortex whose manifest asks for the node\'s shelf is refused to an owner who is not the operator', async () => {
     const shelf = `bksh${Date.now() % 100000}`;
     const record = extRecord(shelf, owner2);

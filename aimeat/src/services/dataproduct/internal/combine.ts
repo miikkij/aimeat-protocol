@@ -32,11 +32,11 @@
  *     unless the mapping gives one (WP9c, the wizard's step 2).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9.9).
  */
-import type { FieldType, SchemaField, TableSchema } from '../../datapackage/contract.js';
-import { RESOURCE_NAME_RE } from '../../datapackage/contract.js';
+import type { FieldType, SchemaField, TableSchema } from '../../datapackage-record/contract.js';
+import { RESOURCE_NAME_RE } from '../../datapackage-record/contract.js';
 import { inferSchema } from '../../datapackage/table.js';
 import { summarise } from './aggregate.js';
-import { DataProductError, splitRef, type DataProductDefinition, type FilterSpec, type SourceSpec } from '../definition.js';
+import { DataProductError, splitRef, type DataProductDefinition, type FilterSpec, type SourceSpec } from '../../dataproduct-record/definition.js';
 
 type Row = Record<string, unknown>;
 

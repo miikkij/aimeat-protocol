@@ -145,7 +145,7 @@ export const appDraftEditTools: ConnectCliToolDefinition[] = [
         },
         handler: ({ client }, input) => {
             const body: JsonObject = { prompt: requiredString(input, 'prompt') };
-            // Passed as given: the route reads and checks every picture (services/ai/call-files.ts).
+            // Passed as given: the route reads and checks every picture (services/ai-inputs/call-files.ts).
             if (Array.isArray(input.reference_images)) body.reference_images = input.reference_images;
             if (input.mask && typeof input.mask === 'object') body.mask = input.mask;
             const size = optionalString(input, 'size'); if (size) body.size = size;

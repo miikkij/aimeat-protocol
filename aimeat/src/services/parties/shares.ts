@@ -72,12 +72,12 @@ import type { AimeatConfig } from '../../config.js';
 import { localAccountName, ownerGhiiOf, currentNodeId } from '../../utils/gaii.js';
 import { callerFromAuth } from '../caller-context.js';
 import { logger } from '../../utils/logger.js';
-import { auditDataAccess } from '../consent/consent.js';
-import { descriptorKey, PACKAGE_NAME_RE, bare, type Descriptor } from '../datapackage/contract.js';
-import { trustedPackageOf } from '../datapackage/audience-record.js';
-import { edmName } from '../datapackage/odata.js';
+import { auditDataAccess } from '../consent-audit/audit.js';
+import { descriptorKey, PACKAGE_NAME_RE, bare, type Descriptor } from '../datapackage-record/contract.js';
+import { trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { edmName } from '../datapackage-record/odata.js';
 import { PARTY_MANAGE_SCOPE, parsePartyRef, partyRefOf, type PartyRecord } from './contract.js';
-import { locateAgreement, negotiationKey } from '../dataspace/contract.js';
+import { locateAgreement, negotiationKey } from '../dataspace-record/contract.js';
 import { findParty } from './store.js';
 
 /** A share's data_pattern names a package as `datapkg:<name>`. */
@@ -108,7 +108,7 @@ export interface ShareMeta {
     /** The recipient is a person on another AIMEAT node, who reads as a visitor of this node. */
     visitor?: boolean;
     /**
-     * The share reads what a public reader reads, and nothing more (services/datapackage/audience.ts):
+     * The share reads what a public reader reads, and nothing more (services/datapackage-record/audience.ts):
      * the package while its audience is public, and only the versions open to anyone. A Dataspace
      * agreement on an open offer is such a share, because the offer stood on the package being public.
      */

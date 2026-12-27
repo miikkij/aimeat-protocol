@@ -21,7 +21,7 @@
  *   is done (reserveRoom). Two processes of one node could still both take the last room that way.
  *
  *   THE BIN. A write that takes the holder's live records and bin past two quotas removes the oldest
- *   deleted records (services/memory/bin-room.ts), in the same step, or when a write made outside the lock
+ *   deleted records (services/quota/bin-room.ts), in the same step, or when a write made outside the lock
  *   is done. After the write, so one that was refused or stored nothing more gives up nothing. That ends the
  *   time in which they can be put back, so only the account holder in person, or an agent or app with
  *   `memory:purge`, makes it happen (mayEndBinned). Another writer is refused there, and the bin stays.
@@ -41,7 +41,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { checkMemoryQuota, heldBytesFor, type QuotaCheckResult } from '../quota.js';
 import { sizeWords } from './full-words.js';
-import { BIN_QUOTAS, afterBinnedDropped, dropOldestBinned } from '../memory/bin-room.js';
+import { BIN_QUOTAS, afterBinnedDropped, dropOldestBinned } from './bin-room.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';

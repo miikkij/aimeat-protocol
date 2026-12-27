@@ -21,9 +21,9 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { fileTarget, memoryTarget, setLabel, reviewLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 import { resetClassificationAudit } from '../../src/services/classification/audit.js';
-import { carryLabelToCopy, CopyLabelError } from '../../src/services/classification-exits.js';
+import { carryLabelToCopy, CopyLabelError } from '../../src/services/classification-answer/exits.js';
 import { embedProvenance } from '../../src/services/provenance-embed/index.js';
-import { versionSourceTargets, recordVersionLabelSource } from '../../src/services/datapackage/source-labels.js';
+import { versionSourceTargets, recordVersionLabelSource } from '../../src/services/datapackage-record/source-labels.js';
 import type { AiProvenanceRecordRow } from '../../src/storage/interface.js';
 import { hideFromAiOnNode, HIDDEN_LABEL } from './classification-fixtures.js';
 

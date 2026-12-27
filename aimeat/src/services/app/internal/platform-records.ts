@@ -20,7 +20,7 @@
  *     removes, and the legacy reach both use (security review portion 25, remark 8).
  */
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
-import { equalAppId, legacyAppSegment } from '../record-keys.js';
+import { equalAppId, legacyAppSegment } from '../../app-record/record-keys.js';
 
 export interface AppPlatformRecords {
   ns: string;

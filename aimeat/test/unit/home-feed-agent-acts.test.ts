@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The home page's sentence for an agent_acted_for_you row (public/views/home/feed.js), in
- *   every shipped language: every act the service can write (services/agent/act-feed.ts AgentActName)
+ *   every shipped language: every act the service can write (services/agent-record/act-feed.ts AgentActName)
  *   has its own sentence with the agent that did it and no unfilled word (security review, items E1.1
  *   to E1.7).
  * @usage pnpm exec vitest run test/unit/home-feed-agent-acts.test.ts
@@ -34,7 +34,7 @@ vi.mock('/js/services/auth.js', () => ({ getSession: () => ({ jwt: 'owner-token'
 const { line, kindCategory } = await import('../../public/views/home/feed.js');
 
 /** The acts the type names, read from its source, so an act added there without a sentence fails here. */
-const ACTS = (/export type AgentActName =([\s\S]*?);/.exec(read('src/services/agent/act-feed.ts'))?.[1] ?? '')
+const ACTS = (/export type AgentActName =([\s\S]*?);/.exec(read('src/services/agent-record/act-feed.ts'))?.[1] ?? '')
   .match(/'[a-z_]+'/g)!.map(s => s.slice(1, -1));
 
 const say = (act: string): string =>

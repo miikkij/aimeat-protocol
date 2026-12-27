@@ -41,7 +41,7 @@ import { encrypt, decrypt, getEncryptionKey } from '../services/encryption.js';
 import { dropObfuscatedScripts, obfuscatedScripts } from '../services/isolation/script-obfuscator.js';
 import { OBFUSCATOR_OPTIONS, obfuscatableScripts, obfuscateInlineScripts } from './app-obfuscate.js';
 import { injectBeforeClosingTag } from './html-inject.js';
-import { servedDomainsOf } from '../services/app-domains/registry.js';
+import { servedDomainsOf } from '../services/app-domains-record/registry.js';
 
 const PROTECTION_KEYS = ['obfuscate', 'domainLock', 'watermark', 'noRawDownload'] as const;
 const WM_MARKER = 'aimeat-wm';

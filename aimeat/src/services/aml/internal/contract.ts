@@ -13,7 +13,7 @@
  *   Official Journal on 19.6.2024.
  *
  *   THE SAME SHAPE AS SECTION 12. A finding and its review have the shape of the data intermediation
- *   findings (services/data-intermediation/contract.ts), so the Compliance page, the printout and an
+ *   findings (services/data-intermediation-rule/contract.ts), so the Compliance page, the printout and an
  *   AI read both sections the same way.
  * @structure AmlRef · AMLR_REFS · AML_FINDING_KINDS · AmlFindingKind · AmlFinding · AmlObligationStatus ·
  *   AmlObligationRow

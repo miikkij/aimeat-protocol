@@ -10,16 +10,13 @@
  *   DocSignature · DocSignRecord · DocsignError
  * @usage import { DocsignError, type DocSignRecord } from './request-types.js';
  * @version-history
+ *   2026-12-27 — DocsignCtx, DocsignError moved to docsign-record/errors.ts (folder boundaries).
  *   2026-12-23 — SigningLink.earlier: the link a party holds stays valid until a newer one is mailed
  *     (security review portion 44: F-7417ed2473).
  *   v1.0.0 — 2026-12-23 — Initial: moved from records.ts (max-file-lines; security review portion 51).
  */
-import type { AimeatConfig } from '../../../config.js';
-import type { Storage } from '../../../storage/interface.js';
 import type { SignIntent, SealedStatement, Seal, StatementCaveat } from '../statement.js';
 import type { CompanySigning } from './company-signing.js';
-
-export interface DocsignCtx { storage: Storage; config: AimeatConfig }
 
 export interface PasskeyEvidence {
   credentialId: string;
@@ -113,6 +110,3 @@ export interface DocSignRecord {
   company?: CompanySigning;
 }
 
-export class DocsignError extends Error {
-  constructor(public readonly code: string, public readonly status: number, message: string) { super(message); }
-}

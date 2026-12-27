@@ -35,7 +35,7 @@ import { createGoalRecord, readGoal, type GoalAccess } from '../../src/services/
 import { runModelWork } from '../../src/services/goals/internal/goals-model.js';
 import { settleModelReadAsks } from '../../src/services/goals/goals-model-reach.js';
 import { setActiveAiJobService, type AiJobService } from '../../src/services/ai-jobs/service.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { readPublishRequest } from '../../src/services/publish-requests/store.js';
 import { agentSessionCaller, callerFromAuth } from '../../src/services/caller-context.js';
 import type { Storage } from '../../src/storage/interface.js';

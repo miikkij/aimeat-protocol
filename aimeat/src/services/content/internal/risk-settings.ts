@@ -38,7 +38,7 @@ import { ownerGhiiOf } from '../../../utils/gaii.js';
 import {
   BEHAVIOURS, READ_BEHAVIOURS, RISK_KINDS, behaviourRank,
   type RiskBehaviour, type RiskDetect, type RiskKind, type RiskLayer, type ResolvedRisk,
-} from '../risk-types.js';
+} from '../../content-risk/risk-types.js';
 
 type Level = 'organism' | 'workspace' | 'person';
 type Field = 'enabled' | 'detect' | 'on_intake' | 'on_shared_write' | 'on_read' | 'kinds';

@@ -22,10 +22,10 @@ import { accountNoticeRefusal } from '../../src/services/federation/member-accou
 import { endFinishedPeerings } from '../../src/services/federation/peer-end.js';
 import { storeActiveBook } from '../../src/services/federation/book.js';
 import { signNodeRequest } from '../../src/services/signed-node-request.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { forgetPeer, writePendingPeer } from '../../src/services/peer/origin.js';
-import { encodeJoinRequest, joinRequestText } from '../../src/services/home-link/contract.js';
+import { encodeJoinRequest, joinRequestText } from '../../src/services/home-link-record/contract.js';
 import { approveHomeComputer, removeHomeComputer } from '../../src/services/home-link/ops.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
 

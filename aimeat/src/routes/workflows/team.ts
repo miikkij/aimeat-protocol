@@ -22,7 +22,7 @@
  *     (services/workflow/team-holder.ts; security review portion 40, F-37fd79ebfb).
  *   v1.2.1 -- 2026-12-05 -- Moved from routes/workflows-team.ts into routes/workflows/ (check:services-flat).
  *   v1.2.0 -- 2026-12-05 -- `enter` replaces the `target` middleware: the handler reads the workspace and passes it in.
- *   v1.1.0 -- 2026-12-05 -- The target, the consent list and a consent decision are service functions (services/workflow/team-ops.ts) the MCP tools call too; the routes for the caller's workspaces, consents and one consent; a read answers who does each step; a draft save refuses expected_version; the two workspace ids are read with teamWhereOf.
+ *   v1.1.0 -- 2026-12-05 -- The target, the consent list and a consent decision are service functions (services/workflow-team/team-ops.ts) the MCP tools call too; the routes for the caller's workspaces, consents and one consent; a read answers who does each step; a draft save refuses expected_version; the two workspace ids are read with teamWhereOf.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { Request, Response } from 'express';
@@ -34,10 +34,10 @@ import { callerOf as callerContextOf } from '../../middleware/caller.js';
 import type { CallerContext } from '../../services/caller-context.js';
 import { emitChange } from '../../services/event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
-import type { WorkflowCaller } from '../../services/workflow/step-authority.js';
+import type { WorkflowCaller } from '../../services/workflow-authority/step-authority.js';
 import { teamHooks } from '../../services/workflow/after-save.js';
 import { listRuns } from '../../services/workflow/store.js';
-import { resolveTeamTarget, listConsentsOf, decideStepConsent, listWorkflowWorkspaces, type TeamTarget } from '../../services/workflow/team-ops.js';
+import { resolveTeamTarget, listConsentsOf, decideStepConsent, listWorkflowWorkspaces, type TeamTarget } from '../../services/workflow-team/team-ops.js';
 import { computeHealth } from '../../services/workflow/health.js';
 import { readTeamEntry } from '../../services/workflow/team-registry.js';
 import { personalRefusal } from '../../services/workflow/team-holder.js';

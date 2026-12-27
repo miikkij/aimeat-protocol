@@ -14,7 +14,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
-import { personRiskKey } from '../../src/services/content/risk-keys.js';
+import { personRiskKey } from '../../src/services/content-risk/risk-keys.js';
 
 const SQLITE_PATH = `./test/.riskerase-${process.pid}.db`;
 const NODE = 'aimeat-risk-erase';

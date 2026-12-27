@@ -21,7 +21,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import { asSent, listAgreements, sameParty, statusOf } from '../agreements.js';
 import type { Agreement } from './agreements-schemas.js';
-import type { ComplianceProcessor } from '../docs-schemas.js';
+import type { ComplianceProcessor } from '../../compliance-record/docs-schemas.js';
 
 export interface ProcessorAgreement {
   /** An agreement holds now. */

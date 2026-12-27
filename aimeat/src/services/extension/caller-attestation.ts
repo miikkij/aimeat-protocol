@@ -55,8 +55,10 @@
  *   refuseOwnCallerHeader(headers)
  * @usage const token = await signCallerClaim(config, { caller, unattended, extension, app, url, method, body });
  * @version-history
+ *   2026-12-27 — CallerClaimKind, callerKindOf, subjectOf, subjectOfCaller moved to
+ *     extension-record/caller-subject.ts (folder boundaries).
  *   2026-12-20 — Two optional claims, `roles` and `org`, under the same typ (input `access`, from
- *     services/app/msc-roles/claim.ts). Decision: adding them is not a change of the format in place.
+ *     services/app-msc-roles/claim.ts). Decision: adding them is not a change of the format in place.
  *     The rule above protects a verifier from a claim it would read differently; an optional field it
  *     does not know is passed over (RFC 7519 §4: claims a verifier does not understand are ignored),
  *     every field it does know keeps its name, type and meaning, and no field became required.
@@ -72,11 +74,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { SignJWT, calculateJwkThumbprint, exportJWK } from 'jose';
 import type { AimeatConfig } from '../../config.js';
-import type { ExtensionCtx } from './ctx-contract.js';
+import type { ExtensionCtx } from '../extension-record/ctx-contract.js';
 import { getNodeCryptoKeys } from '../../auth/jwt.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
-import { principalKindOf, usageActorOfRoles } from '../caller-facts.js';
 import { resolveGatedApp } from '../extension-access/members-only.js';
+import { callerKindOf, subjectOf } from '../extension-record/caller-subject.js';
 
 /** The request header the claim travels in. Header names are case-insensitive; this is the spelling sent. */
 export const CALLER_HEADER = 'AIMEAT-Caller';
@@ -84,20 +85,6 @@ export const CALLER_HEADER = 'AIMEAT-Caller';
 export const CALLER_TOKEN_TYP = 'aimeat-caller+jwt';
 /** How long a claim is valid. One request, sent at once: a minute covers clock skew and a slow connection. */
 export const CALLER_TOKEN_SECONDS = 60;
-
-export type CallerClaimKind = 'person' | 'agent' | 'ecosystem' | 'app' | 'party' | 'visitor';
-
-/** What kind of principal the ctx caller is, read from what the node put into it. */
-export function callerKindOf(caller: ExtensionCtx['caller']): CallerClaimKind {
-  if (caller.anonymous) return 'visitor';
-  if (caller.party) return 'party';
-  // The node's one classifier (services/caller-facts.ts): an app grant by its roles, else the
-  // identity's shape. An unattended run carries the owner's identity with the operator role, and is
-  // the person here; the claim's `unattended` says nobody is present.
-  if (usageActorOfRoles(caller.roles) === 'app') return 'app';
-  const kind = principalKindOf(caller.gaii);
-  return kind === 'eco' ? 'ecosystem' : kind;
-}
 
 export interface CallerClaimInput {
   caller: ExtensionCtx['caller'];
@@ -110,7 +97,7 @@ export interface CallerClaimInput {
   url: string;
   method: string;
   body?: string;
-  /** The person's roles and organisation for this call (services/app/msc-roles/claim.ts); absent: neither. */
+  /** The person's roles and organisation for this call (services/app-msc-roles/claim.ts); absent: neither. */
   access?: { roles?: string[]; org?: string };
 }
 
@@ -138,21 +125,6 @@ function accessClaims(sub: string | undefined, access: CallerClaimInput['access'
   const roles = claimRoles(access.roles);
   const org = typeof access.org === 'string' && access.org && access.org.length <= CLAIM_ORG_MAX ? access.org : null;
   return { ...(roles.length ? { roles } : {}), ...(org ? { org } : {}) };
-}
-
-/** The person the call acts for, as a full identity, or undefined for a visitor. */
-function subjectOf(caller: ExtensionCtx['caller'], kind: CallerClaimKind, nodeId: string): string | undefined {
-  if (kind === 'visitor') return undefined;
-  if (kind === 'party') return caller.party!.ref;
-  if (caller.gaii.includes('@')) return ownerGhiiOf(caller.gaii);
-  return caller.owner ? `${caller.owner}@${nodeId}` : undefined;
-}
-
-/** The claim's caller_kind and sub for this caller, as callerClaims writes them: for what the claim is asked to carry. */
-export function subjectOfCaller(caller: ExtensionCtx['caller'], nodeId: string): { kind: CallerClaimKind; sub?: string } {
-  const kind = callerKindOf(caller);
-  const sub = subjectOf(caller, kind, nodeId);
-  return sub ? { kind, sub } : { kind };
 }
 
 /** The claims of one call, without the times and the jti (signCallerClaim adds those). */

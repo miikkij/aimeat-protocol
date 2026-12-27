@@ -49,7 +49,7 @@ import { sniffImage } from '../../ai/openrouter.js';
 import { xmpIsBounded } from './xmp-shape.js';
 import { DEFAULT_MEDIA_READ_LIMITS, readExifrBounded, type MediaReadLimits } from './media-read-bounded.js';
 import { metaText as textOf } from './meta-text.js';
-import type { ImageFacts } from '../types.js';
+import type { ImageFacts } from '../../content-record/types.js';
 
 type Seg = Record<string, unknown>;
 

@@ -28,12 +28,12 @@ import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, MemoryRecord } from '../../../../storage/interface.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../../types.js';
 import { normalizeVisibility, toFullOwner } from '../../normalize.js';
-import { systemGhiiFor } from '../../../compliance/register.js';
+import { systemGhiiFor } from '../../../compliance-record/register.js';
 import { PART_KEY_PREFIX, PART_KEY_RE, type DesignBookPart } from '../../../design-book/service.js';
 import { componentBench } from '../../../design-book/component.js';
 import { partShownTo, shelfReaderOf } from '../../../design-book/shelf.js';
 import { isAnonymousPrincipal } from '../../../../auth/anonymous-principal.js';
-import { pickByPurpose } from '../../purpose-match.js';
+import { pickByPurpose } from '../../../text-match/purpose-match.js';
 
 export const DESIGNBOOK_SOURCE_ID = 'designbook';
 const MAX_LIMIT = 100;

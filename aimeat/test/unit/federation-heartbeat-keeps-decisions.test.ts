@@ -34,7 +34,7 @@ import { removePeer } from '../../src/services/federation/peer-remove.js';
 import { createNetwork, issueCredential } from '../../src/services/federation/network/store.js';
 import { defaultRoles } from '../../src/services/federation/network/documents.js';
 import { hubSideFlags } from '../../src/services/federation/network/admission.js';
-import { revokeOp } from '../../src/services/federation/network/operations.js';
+import { revokeOp } from '../../src/services/federation-admin/network-operations.js';
 import { syncMemberships } from '../../src/services/federation/network/member.js';
 
 const PATH = `./test/.heartbeat-decisions-${process.pid}.db`;

@@ -12,6 +12,8 @@
  * @usage const r = await createSsoConnection(config, storage, input, 'operator-name');
  *        if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-27 — SsoAdminRefusal, refuse, lockedRefusal, detachConnectionFromOrganism moved to
+ *     sso-record/detach.ts (folder boundaries).
  *   2026-12-15 — detachConnectionFromOrganism clears the binding with one conditional write
  *     (storage.clearSsoConnectionOrganismIf), so an operator's move to another organism between its
  *     read and its write is kept; the detach then answers 404 NOT_FOUND as for an unbound connection.
@@ -28,8 +30,8 @@
  *     node's outbound read ceiling, instead of an unbounded text read (coherence R6).
  *   2026-12-05 — The MCP half: updateSsoConnectionAdmin takes mcp_issuer, mcp_jwks_uri, mcp_groups,
  *     mcp_groups_claim and mcp_tenant with the caller's credential, and the read shape carries
- *     `mcp_access` (services/sso/ema/trust.ts).
- *   2026-12-05 — deleteSsoConnectionAdmin deletes the connection's directory groups too (services/sso/directory-groups.ts).
+ *     `mcp_access` (services/sso-record/trust.ts).
+ *   2026-12-05 — deleteSsoConnectionAdmin deletes the connection's directory groups too (services/sso-record/directory-groups.ts).
  *   2026-10-25 — emailInConnectionDomains(): the one test of whether a connection vouches for an
  *     address (secaudit2026oct22, sso-new-account-email-verified-outside-connection-domains).
  *   v1.0.0 — 2026-08-24 — Extracted from routes/admin-sso.ts when the MCP tools became the second
@@ -44,18 +46,16 @@ import { readText, OUTBOUND_READ_MAX_BYTES } from '../../utils/read-capped.js';
 import { spEntityId, spAcsUrl, parseIdpMetadata } from './saml-sp.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { deleteDirectoryGroups } from './directory-groups.js';
+import { deleteDirectoryGroups } from '../sso-record/directory-groups.js';
 import { samlKey, scimExternalKey, scimUserKey } from './identity-keys.js';
 import { adoptedMarkerKey } from './adoption-notice.js';
-import { mcpAccessFromInput, viewMcpAccess, type McpAccessInput } from './ema/trust.js';
+import { mcpAccessFromInput, viewMcpAccess, type McpAccessInput } from '../sso-record/trust.js';
 import { forgetIssuerKeys } from './ema/internal/jwks.js';
 import { tellOrganismOfBinding, type ConnectionBinder } from './internal/organism-binding.js';
+import { type SsoAdminRefusal, refuse, lockedRefusal } from '../sso-record/detach.js';
 
 /** Raw SCIM bearer prefix — recognisable in an IdP console and in a leaked log alike. */
 const SCIM_TOKEN_PREFIX = 'aimeat_scim_';
-
-export interface SsoAdminRefusal { ok: false; status: number; code: string; message: string }
-const refuse = (status: number, code: string, message: string): SsoAdminRefusal => ({ ok: false, status, code, message });
 
 export type SsoConnectionView = ReturnType<typeof viewSsoConnection>;
 
@@ -87,13 +87,6 @@ export function viewSsoConnection(config: AimeatConfig, c: SsoConnectionRecord) 
       scim_base_url: `${config.baseUrl}/v1/scim/v2/${c.id}`,
     },
   };
-}
-
-/** The connections_locked freeze, read per call so sealing takes effect without a restart. */
-function lockedRefusal(config: AimeatConfig): SsoAdminRefusal | null {
-  return config.ssoConnectionsLocked
-    ? refuse(403, 'SEALED_CONFIG', 'SSO connection management is locked on this node (sso.connections_locked)')
-    : null;
 }
 
 /** Normalize a client-supplied domain list: lowercase, trimmed, deduplicated, no empties. */
@@ -284,28 +277,6 @@ export async function updateSsoConnectionAdmin(
     await tellOrganismOfBinding(config, storage, updated!, updates.organismId, by ?? { owner: '', principal: 'An operator of this server' });
   }
   return { ok: true, connection: viewSsoConnection(config, updated!) };
-}
-
-/**
- * The organism's side of a binding: an owner of the organism removes a connection from their own
- * organism (PATCH /v1/organisms/:id/groups `detach_connection`, services/organism/groups.ts, which
- * checks the caller owns the organism). The people the connection already added stay members; it
- * adds nobody more. Refused while connection management is locked on this node.
- */
-export async function detachConnectionFromOrganism(
-  config: AimeatConfig, storage: Storage, organismId: string, connectionId: string, by: string,
-): Promise<SsoAdminRefusal | { ok: true; connection: { id: string; name: string } }> {
-  const locked = lockedRefusal(config);
-  if (locked) return locked;
-  const conn = await storage.getSsoConnection(connectionId);
-  const notBound = () => refuse(404, 'NOT_FOUND', `No organisation sign-in "${connectionId}" is connected to this organism.`);
-  if (!conn || conn.organismId !== organismId) return notBound();
-  // Conditional write: an operator who moved the connection to another organism after the read above
-  // keeps that binding, and this detach answers as for a connection not bound here.
-  if (!await storage.clearSsoConnectionOrganismIf(connectionId, organismId)) return notBound();
-  logger.warn('[sso-organism-binding] an organism owner removed a connection from their organism', { connection: connectionId, organism: organismId, by });
-  emitChange('config');
-  return { ok: true, connection: { id: conn.id, name: conn.name } };
 }
 
 /**

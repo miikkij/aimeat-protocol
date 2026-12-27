@@ -2,8 +2,8 @@
  * @file src/services/agent/anchor-create.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Making a connector's anchor (services/agent/anchor.ts says what one is). In its own file
- *   because it asks whether the name is free (services/agents/free-name.ts), which finishes the removal
+ * @description Making a connector's anchor (services/agent-record/anchor.ts says what one is). In its own file
+ *   because it asks whether the name is free (services/agent/free-name.ts), which finishes the removal
  *   of an earlier agent of the name and so reads much of the node, while the rules in anchor.ts are read
  *   by the files that removal uses.
  * @structure createAnchor()
@@ -19,10 +19,10 @@ import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { agentListingTags } from '../content-defaults.js';
-import { serviceNameRefusal } from '../operator-services/service-key.js';
-import { removedNameRefusal } from '../agents/free-name.js';
+import { serviceNameRefusal } from '../operator-services-record/service-key.js';
+import { removedNameRefusal } from './free-name.js';
 import { accountsNow } from '../account/late-write.js';
-import { ANCHOR_SCOPES, ANCHOR_TAG, DEFAULT_ANCHOR_NAME } from './anchor.js';
+import { ANCHOR_SCOPES, ANCHOR_TAG, DEFAULT_ANCHOR_NAME } from '../agent-record/anchor.js';
 
 const NAME_SHAPE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
 

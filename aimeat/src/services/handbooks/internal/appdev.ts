@@ -66,7 +66,7 @@
  *   2026-11-26 — The app's acceptance criteria: criteria_set, the check kinds and statuses, and the
  *     refusal at the finest level (services/app/acceptance-criteria.ts).
  *   2026-11-25 — FINISH says which owed items an app owes at its level, the refusal from the second
- *     version, and the size matrix, from app/publish-finish.ts (the texts the specification, the skill
+ *     version, and the size matrix, from app-record/publish-finish.ts (the texts the specification, the skill
  *     and the publish answer read), and names face_set for the agent face.
  *   2026-11-24 — Names the app tools (get before publish, invoke to try) and the component catalogue,
  *     now on the appdev surface.
@@ -151,7 +151,7 @@
  *     docs/agent-workspace-contracts.md) so workspace-processing agents are built to the convention.
  */
 import { MODEL_QUALITY_ADVICE } from '../../ai/model-recommendation.js';
-import { ATELIER_SIZE_MATRIX, OWED_BY_LEVEL } from '../../app/publish-finish.js';
+import { ATELIER_SIZE_MATRIX, OWED_BY_LEVEL } from '../../app-record/publish-finish.js';
 import { DISPLAY_NAME_GUIDANCE } from '../../app/new-app-name.js';
 
 export const APPDEV_HANDBOOK = `# AIMEAT — App-Dev Surface Handbook

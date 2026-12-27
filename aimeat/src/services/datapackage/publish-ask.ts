@@ -14,7 +14,7 @@
  *
  *   ctx.datapackage.publish (./ext-capability.ts) and the workflow datapackage step ask the same
  *   decision through datapackageGateOf, about the principals behind the run
- *   (services/publish-actors.ts), because they reach publishPackage with no request to ask.
+ *   (services/publish-requests/actors.ts), because they reach publishPackage with no request to ask.
  * @structure DatapackageGate · datapackagePublishGate · datapackageGateOf · fileDatapackageAsk · askAfterPublish
  * @usage
  *   const gate = await datapackagePublishGate(deps, caller, app, ownerGhii, name, body.visibility);
@@ -63,7 +63,7 @@ export async function datapackagePublishGate(
 /**
  * The same decision, with the publish gate's answer supplied by the caller. The extension capability
  * and the workflow step ask it about the principals behind an unattended or sandboxed publish
- * (services/publish-actors.ts askActors), where there is no request whose caller object could be asked.
+ * (services/publish-requests/actors.ts askActors), where there is no request whose caller object could be asked.
  * `askOf` runs only for a raise to public, as the request doors ask.
  */
 export async function datapackageGateOf(
@@ -89,7 +89,7 @@ export async function datapackageGateOf(
  * File the request for the version just published. A filing that fails is a warning on the success answer.
  * `personal`: the producer confirmed a public package from personal data on its own (./store.ts
  * personalAsk); the request says so (`target.personal_data`), and its approval records the owner's
- * confirmation (publish-requests/internal/apply-datapackage.ts).
+ * confirmation (publish-decisions/internal/apply-datapackage.ts).
  */
 export async function fileDatapackageAsk(
   ctx: PublishStoreCtx, owner: string, requester: PublishRequester, ownerGhii: string, name: string, contentHash: string, from: string,

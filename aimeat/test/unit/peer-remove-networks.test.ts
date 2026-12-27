@@ -22,7 +22,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { createNetwork, getHubNetwork, issueCredential, isLiveMember, revokeMember } from '../../src/services/federation/network/store.js';
-import { removePeerAndMemberships } from '../../src/services/federation/peer-remove-networks.js';
+import { removePeerAndMemberships } from '../../src/services/federation-admin/peer-remove-networks.js';
 
 const SQLITE_PATH = `./test/.peer-remove-networks-${process.pid}.db`;
 const config = { nodeId: 'aimeat-unit-rm-hub', baseUrl: 'https://hub.test', federationTimeoutMs: 100, depeeringGracePeriodHours: 72 };

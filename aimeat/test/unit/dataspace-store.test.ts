@@ -13,7 +13,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { negotiationPid, transferPid, newProcessHex, type NegotiationRecord, type TransferRecord } from '../../src/services/dataspace/contract.js';
+import { negotiationPid, transferPid, newProcessHex, type NegotiationRecord, type TransferRecord } from '../../src/services/dataspace-record/contract.js';
 import { changeNegotiation, createNegotiation, createTransfer, liveProcessCount, readArchive, readNegotiation, sweepArchive } from '../../src/services/dataspace/internal/store.js';
 
 const SQLITE_PATH = `./test/.dsp-store-${process.pid}.db`;

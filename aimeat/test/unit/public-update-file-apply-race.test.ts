@@ -27,8 +27,8 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { listPublishRequests, type PublishRequest } from '../../src/services/publish-requests/store.js';
 import { holdFileUpdate } from '../../src/services/publish-requests/public-update.js';
-import { applyPublicUpdate } from '../../src/services/publish-requests/internal/apply-public-update.js';
-import { heldFileKey, publicUpdateItemId, systemNamespace, type PublicUpdateItem } from '../../src/services/publish-requests/internal/public-update-types.js';
+import { applyPublicUpdate } from '../../src/services/publish-decisions/internal/apply-public-update.js';
+import { heldFileKey, publicUpdateItemId, systemNamespace, type PublicUpdateItem } from '../../src/services/publish-requests/public-update-types.js';
 import { HELD_OWNER_TAG, dropHeldContent } from '../../src/services/publish-requests/public-update-content.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

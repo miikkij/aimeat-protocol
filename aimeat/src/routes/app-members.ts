@@ -19,7 +19,7 @@
  *   string, so the owner's own agents administer the roster too (an owner who manages members from
  *   an AI chat is the normal case here, not an edge one). A member whose role the carry plan lists
  *   in `manageRoles` manages the roster beside the owner, except the plan, the sweep and the
- *   managing roles themselves (services/app/roster-context.ts). Everyone else may only ask, and read
+ *   managing roles themselves (services/app-rights/roster-context.ts). Everyone else may only ask, and read
  *   their own standing.
  *
  *   Each per-app handler is the route's gate (requireAuth plus the scope word) and one service call:
@@ -102,12 +102,12 @@ import { requireAuth, requireOwnerPrincipal, requireScope } from '../auth/middle
 import { requireScopeOrOwnApp } from '../auth/app-own-gate.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { listAppRecordsOfAuthor } from '../services/app/record-keys.js';
-import { accountOf, isLive } from '../services/app/members.js';
+import { listAppRecordsOfAuthor } from '../services/app-record/record-keys.js';
+import { accountOf, isLive } from '../services/app-members/members.js';
 import {
   APP_DEV_LEVEL_LIST, actsFor, levelName, parseDevLevel,
   getBlanketLevel, putBlanketGrant, listBlanketGrants, removeBlanketGrant,
-} from '../services/app/dev-grant.js';
+} from '../services/app-rights/dev-grant.js';
 import { tellBuilder } from '../services/app/dev-grant-notice.js';
 import { appMembersExtraRouter } from './app-members-extra.js';
 import { appPartiesRouter } from './app-parties.js';
@@ -231,7 +231,7 @@ export function appMembersRouter(config: AimeatConfig, storage: Storage): Router
     if (req.query.include_apps === 'true') {
       const rows = await listAppRecordsOfAuthor(storage, 'app-member', 'appmember.', me);
       for (const { value } of rows.items) {
-        const row = value as import('../services/app/members.js').AppMemberRecord;
+        const row = value as import('../services/app-members/members.js').AppMemberRecord;
         if (!row?.appId || accountOf(row.appId.split('/')[0]) !== me || typeof row.dev !== 'number' || !isLive(row)) continue;
         (perApp[row.appId] ??= []).push({ account: row.owner, level: row.dev, levelName: levelName(row.dev), since: row.devSince, grantedBy: row.devBy });
       }

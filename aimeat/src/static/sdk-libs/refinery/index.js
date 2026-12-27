@@ -259,7 +259,7 @@ const refinery = {
     // has no one address. A row filed before that has only `from`, where a name can hold an address too.
     const m = /<([^>]+)>/.exec(row.from || '');
     const addr = (typeof row.sender === 'string' ? row.sender : m ? m[1] : String(row.from || '')).trim().toLowerCase();
-    // The domain is what stands after the LAST '@', as the node reads it (services/refinery/message.ts):
+    // The domain is what stands after the LAST '@', as the node reads it (services/refinery-record/message.ts):
     // a quoted name part may hold an '@' and another company's domain.
     const at = addr.lastIndexOf('@');
     const known = at > 0 && at < addr.length - 1;

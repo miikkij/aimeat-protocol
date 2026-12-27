@@ -19,19 +19,19 @@
  *   import { getOwnerMonthlyBilling, billingToCsv } from './billing.js';
  * @version-history
  *   v1.2.0 -- 2026-12-24 -- A call the account holder reports in person is on `self_host` too: only a call
- *     the node made itself is billable (usage/key-scope.ts, billedKeyScope; Jouni, 2026-12-24).
+ *     the node made itself is billable (usage-read/key-scope.ts, billedKeyScope; Jouni, 2026-12-24).
  *   v1.1.1 -- 2026-12-23 -- The CSV cells go through utils/csv-cell.ts: a model name a spreadsheet would
  *     run as a formula is text (security review portion 44, F-c4cd985830).
  *   v1.1.0 -- 2026-12-23 -- The margin is not read from the payer's own settings; without an operator
  *     setting it is 0 (security review portion 43, F-1dc04616c5).
- *   v1.0.1 -- 2026-12-22 -- The split reads the key as stated (usage/key-scope.ts), so a call an agent
+ *   v1.0.1 -- 2026-12-22 -- The split reads the key as stated (usage-read/key-scope.ts), so a call an agent
  *     reported stays where it was (security review portion 31).
  *   v1.0.0 -- 2026-07-11 -- Initial creation for LEDGER TARGET-019
  */
 
 import type { Storage, AgentUsageDailyRecord } from '../../storage/interface.js';
 import { csvCell } from '../../utils/csv-cell.js';
-import { billedKeyScope } from '../usage/key-scope.js';
+import { billedKeyScope } from '../usage-read/key-scope.js';
 
 interface Bucket {
   cost_usd: number;

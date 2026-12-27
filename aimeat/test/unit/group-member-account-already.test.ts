@@ -14,10 +14,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { createGroupConversation } from '../../src/services/conversation/group.js';
+import { createGroupConversation } from '../../src/services/message-group/group.js';
 import { changeGroupMembers } from '../../src/services/conversation/group-manage.js';
-import { memberAccountName, FEDERATION_PROVIDER } from '../../src/services/federation/member-account/lookup.js';
-import type { DeliveryCtx } from '../../src/services/message/delivery.js';
+import { memberAccountName, FEDERATION_PROVIDER } from '../../src/services/member-account/lookup.js';
+import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const HOME_NODE = 'home-node-x';

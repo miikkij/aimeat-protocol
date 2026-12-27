@@ -25,13 +25,13 @@
  *   2026-11-21 — AGENTS.md says to load the app's bound skill and read the one tool's schema
  *     (aimeat_app_tools_get `tool`) before the first call.
  *   v1.2.0 — 2026-11-20 — llms.txt names the app without `.html` in its tool calls and says the file
- *     name works too; it said the id must carry its extension, which is no longer so (services/app/app-ref.ts).
+ *     name works too; it said the id must carry its extension, which is no longer so (services/app-record/app-ref.ts).
  *   v1.1.0 — 2026-08-29 — llms.txt gains a Legal section naming the app's own pages when it has any.
  *   v1.0.0 — 2026-07-28 — Initial (agent-readability phase 12b)
  */
 import type { AimeatConfig } from '../../config.js';
 import type { AppRecord } from '../../storage/interface.js';
-import { appDisplayName as bareAppName } from './app-ref.js';
+import { appDisplayName as bareAppName } from '../app-record/app-ref.js';
 
 /** Display name for an app: its manifest name, else the filename without its extension. */
 export function appDisplayName(app: AppRecord): string {

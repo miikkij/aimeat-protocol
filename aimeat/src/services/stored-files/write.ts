@@ -43,13 +43,13 @@
  *     files asks the same limit (security review, decision U3-14).
  *   v1.24.1 — 2026-12-26 — The delete of the welcome page key says it is a delete (page-keys.ts; security review U9).
  *   v1.24.0 — 2026-12-23 — A general write to a key of exactly the content pipeline's own shape is refused
- *     (content/own-files.ts): the pipeline read it back as the words of another file (security review
+ *     (stored-files/own-files.ts): the pipeline read it back as the words of another file (security review
  *     portion 41, F-fe9e7db167). `pipelineFile` is the pipeline's own write; a delete stays open.
  *   v1.23.0 — 2026-12-23 — `alreadyPaid`: a generated picture is not lost to the ceiling for one uploaded
  *     file, nor to an account with less room than the picture (change prover, security review portion 33).
  *   2026-12-22 — Files stored at the same moment do not each take the last room (services/quota/room.ts).
  *   v1.22.0 — 2026-12-22 — The quota counts a replaced file's bytes as leaving (C1), and a file of an app
- *     space is counted and written as one step (app-space/file-write.ts; security review portion 30).
+ *     space is counted and written as one step (app-space-record/file-write.ts; security review portion 30).
  *   v1.21.0 — 2026-12-18 — ctx.files.write (services/extension/internal/files.ts) stores through this write. Two
  *     inputs for it: `extension`, whose own `ext/{name}/` prefix the key fence opens to the shared
  *     anonymous agent as it was open before, and `inFlightBytes`, the run's other writes not stored yet,
@@ -65,7 +65,7 @@
  *     mint also refuses a workspace file that names no workspace, as the write does (review in
  *     portions, unit M2).
  *   v1.18.0 — 2026-12-09 — A file of an app's own space, stored or removed, fires its path's live event
- *     for the streams that read it (services/app-space/part-live.ts) in place of the `files` and
+ *     for the streams that read it (services/app-space-record/part-live.ts) in place of the `files` and
  *     `memory` changes, which reached every stream for an `app:` owner (app space phase 5).
  *   v1.17.1 — 2026-12-08 — File data that is not a Buffer is refused before its size is read (CodeQL alert 1864).
  *   v1.17.0 — 2026-12-08 — A file of an app's own space (`app:<appId>`, services/app-space/files.ts): a
@@ -163,7 +163,7 @@ import { fileRoom, writeInRoom } from '../quota/room.js';
 import { generateUploadToken, buildUploadMeta } from '../upload/token.js';
 import { emitRecordChange, emitRecordChangePriorUnknown } from '../event-bus.js';
 import { isAnonymousGaii, STORED_VISIBILITY_WORDS } from '../../utils/visibility-words.js';
-import { storeHeldProvenance } from '../ai/provenance.js';
+import { storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { groupKnownTo } from '../sharing-groups/reach.js';
 import {
@@ -174,8 +174,8 @@ import { pageKeyWriteRefusal, pageWriterOf, pageWriterMeta, notePageKeyChange, t
 // Moved to storage-file-provenance.ts (800-line limit); re-exported so the importers are unchanged.
 export { storageProvenanceMintRefusal };
 export type { StorageProvenanceInput, ProvenanceRefusalCode };
-import { isPipelineFileKey, PIPELINE_FILE_REFUSAL } from '../content/own-files.js';
-import { ownExtensionFileKey } from '../component/address.js';
+import { isPipelineFileKey, PIPELINE_FILE_REFUSAL } from './own-files.js';
+import { ownExtensionFileKey } from '../component-address/address.js';
 import { organismVisibilityRefusal, isStoredVisibility } from '../place/visibility.js';
 import { unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { emitChange } from '../event-bus.js';
@@ -193,8 +193,8 @@ import { adoptStorageObject, directUploadTarget } from '../../storage/blob/file-
 import { fileStored, fileRemoved } from './hooks.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';
 import { secretFindings } from '../app/generated-code-lint.js';
-import { announceStoredSpaceFile } from '../app-space/part-live.js';
-import { createSpaceFile, staysInDatabase } from '../app-space/file-write.js';
+import { announceStoredSpaceFile } from '../app-space-record/part-live.js';
+import { createSpaceFile, staysInDatabase } from '../app-space-record/file-write.js';
 
 /** A media type whose bytes are text a person or a program reads, where a key could sit in plain view. */
 const isTextType = (mime: string | undefined): boolean =>
@@ -309,7 +309,7 @@ export interface StorageFileInput {
     alreadyPaid?: boolean;
     /**
      * Set only by the content pipeline when it stores a kept text or a fingerprint's sections
-     * (services/content/facts-store.ts), never from a request: the write to those keys is its own.
+     * (services/content-record/facts-store.ts), never from a request: the write to those keys is its own.
      */
     pipelineFile?: boolean;
 }
@@ -576,7 +576,7 @@ export async function writeStorageFile(
         ...(decided.id ? { aiProvenanceId: decided.id } : {}),
         ...(input.store?.id ? { storeChoice: input.store.id } : {}),
     };
-    // In an app space the quota is asked again and the row written as one step (app-space/file-write.ts),
+    // In an app space the quota is asked again and the row written as one step (app-space-record/file-write.ts),
     // when no bytes go to an object store.
     const counted = inAppSpace && !input.object ? await createSpaceFile(deps, record) : null;
     if (counted && !counted.ok) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: counted.reason };
@@ -603,7 +603,7 @@ export async function writeStorageFile(
     // The write does not read what the key held before, so a file it replaced as private is not
     // announced to those who could read the earlier one.
     // For that reason the read cache drops as for any change (event-bus.ts emitRecordChangePriorUnknown).
-    // A file of an app space is told only to the streams that read its path (app-space/part-live.ts):
+    // A file of an app space is told only to the streams that read its path (app-space-record/part-live.ts):
     // an `app:` owner has no `@`, so the two changes below would have gone to every stream.
     if (!(inAppSpace && await announceStoredSpaceFile(storage, ownerGaii, input.key))) {
         emitRecordChangePriorUnknown('files', ownerGaii, level.visibility);
@@ -638,7 +638,7 @@ export type StorageFileDeleteResult =
 
 /**
  * The file `asked` names in `ownerGaii`'s namespace, without its bytes. The account's own extension's
- * file named by its short key is stored under the stored name (services/component/address.ts
+ * file named by its short key is stored under the stored name (services/component-address/address.ts
  * ownExtensionFileKey), tried only when the key as written names no file. With no file, `key` is `asked`.
  */
 async function heldFile(storage: Storage, ownerGaii: string, asked: string): Promise<{ key: string; file: StorageFileRecord | null }> {

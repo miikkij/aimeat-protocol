@@ -15,7 +15,7 @@ import { joinNode, type JoinOut } from '../federation/join.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { endAccountLink, startAccountLink } from './home-account.js';
 import { startHomeLink } from './join.js';
-import { readLink, type HomeLinkDeps } from './link-store.js';
+import { readLink, type HomeLinkDeps } from '../home-link-record/link-store.js';
 
 /** Tier `home`: the person allows this computer at `approve_url`. */
 export interface HomeJoinOut {

@@ -20,7 +20,7 @@
  *     ran `[^>]*` twice per tag and was cubic on a head of repeated names (secaudit 2026-12, portion 23).
  *   v1.0.0 — 2026-09-19 — Initial.
  */
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { metaMatchAfterName } from '../../../utils/html-tag-scan.js';
 
 const PITFALL = 'one-language';

@@ -42,7 +42,7 @@
  *   2026-12-25 — MAX_CARDS_PER_SUBMIT is defined in services/agent/key-migration.ts, which batches by it
  *     (security review, item E2.5).
  *   2026-12-21 — The route takes agent:enrol beside agent:write: the word a connector's anchor holds
- *     for this route and nothing else (services/agent/anchor.ts; crewfive recommendation 09).
+ *     for this route and nothing else (services/agent-record/anchor.ts; crewfive recommendation 09).
  *   2026-12-16 — A migration ends the delivery targets the agent's old credentials registered and keeps
  *     the ones the owner or another agent registered (Lifecycle Central decision of 2026-12-16; security
  *     review portion 19).
@@ -93,7 +93,7 @@ import { nodeContext } from '../../services/node/context.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
+import { serviceKeyRefusal } from '../../services/operator-services-record/service-key.js';
 import { patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
 import { recordConnectorMove } from '../../services/operator/owner-connector.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
@@ -124,7 +124,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
   // requireRole('agent') at the door, and the handler's own first check immediately after it. The
   // middleware's role hierarchy admits owner and operator sessions as well, which is precisely what
   // the handler then refuses: this is the daemon's door, and a person in a browser is not a daemon.
-  // agent:enrol is the word a connector's anchor holds for exactly this route (services/agent/anchor.ts).
+  // agent:enrol is the word a connector's anchor holds for exactly this route (services/agent-record/anchor.ts).
   router.post('/v1/agents/v2/enrol', requireAuth(), requireRestScope('agent:write', { orScope: 'agent:enrol' }), requireRole('agent'), async (req, res) => {
     const auth = req.auth!;
     const roles = auth.roles ?? [];
@@ -235,7 +235,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         }
       }
       // An agent an operator service made: its key is the service's, whatever grant names it
-      // (services/operator-services/service-key.ts).
+      // (services/operator-services-record/service-key.ts).
       if (defects.length === 0 && record) {
         const serviceKey = await serviceKeyRefusal(storage, config, record.gaii, 'giving it a key of your own');
         if (serviceKey) defects.push({ field: 'name', reason: serviceKey.message });
@@ -333,7 +333,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         // with 'moved', so it forgets the agent, and the delivery targets the old machine registered
         // end. A MIGRATION keeps the agent on the connector enrolling it, which attaches the agent with
         // the new credential and so replaces the identity wherever it was held
-        // (services/connect-tunnel.ts replaceIdentity); a cut here could detach the very socket this
+        // (services/connect-tunnel/manager.ts replaceIdentity); a cut here could detach the very socket this
         // request's answer travels back on. The delivery targets its old credentials registered end, as
         // at a rekey; the ones the owner or another agent registered stay (Lifecycle Central decision of
         // 2026-12-16).

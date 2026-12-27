@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The publish gate for the welcome page's switch when it is written through a memory
  *   door (POST, PUT, PATCH /v1/memory, aimeat_memory_write, the batch doors) instead of
- *   PUT /v1/portfolio/config (secaudit2026oct26, services/portfolio/config.ts:portfolio.config:
+ *   PUT /v1/portfolio/config (secaudit2026oct26, services/portfolio-record/config.ts:portfolio.config:
  *   unreserved-key-bypasses-publish-gate).
  *
  *   WHY. The switch is the ordinary memory record `portfolio.config`, and the page is served by what
@@ -29,8 +29,8 @@
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
-import { memoryWriterAsk, type MemoryPublishWriter } from '../memory/publish-gate.js';
-import { PORTFOLIO_CONFIG_KEY, configInForce, portfolioReadGaiis, type PortfolioConfigRow } from './config.js';
+import { memoryWriterAsk, type MemoryPublishWriter } from '../memory-gate/publish-gate.js';
+import { PORTFOLIO_CONFIG_KEY, configInForce, portfolioReadGaiis, type PortfolioConfigRow } from '../portfolio-record/config.js';
 import { pageAccessOf } from '../page/access.js';
 import type { PortfolioChange } from './publish-gate.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';

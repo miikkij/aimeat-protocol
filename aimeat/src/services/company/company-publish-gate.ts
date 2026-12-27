@@ -11,7 +11,7 @@
  *
  *   On an ask the door applies everything but the one change the request is about: the front page
  *   when the address serves nothing (the company's own page CONTENT is stored), else the access. The
- *   applier (publish-requests/internal/apply-company.ts) makes that change as the owner through setFrontPage.
+ *   applier (publish-decisions/internal/apply-company.ts) makes that change as the owner through setFrontPage.
  *   The request carries when the company's page was written (a 'portfolio' front page) or when the
  *   company record last changed, so nothing the owner did not see goes out.
  * @structure CompanyChange · companyFrontPageAsk · fileCompanyAsk · GateCaller · setCompanyFrontPageGated ·
@@ -27,7 +27,8 @@ import type { CompanyRecord, CompanyFrontPage, CompanyFrontPageKind } from '../.
 import { localAccountName } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import { companyPortfolioKey, publishCompanyPortfolio, type CompanyPortfolioStatus } from './company-portfolio.js';
-import { CompanyError, requireOwnCompany, resolveFrontPage, setFrontPage } from './company-service.js';
+import { resolveFrontPage, setFrontPage } from './company-service.js';
+import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 import { pageAccessOf } from '../page/access.js';
 import { publishAskOf, fileAsk } from '../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';

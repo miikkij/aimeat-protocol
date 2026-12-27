@@ -26,7 +26,7 @@ import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '
 import { normalizeVisibility, toFullOwner } from '../../normalize.js';
 import { TEMPLATE_PROPOSAL_KEY_RE } from '../../../app/template-proposals.js';
 import type { TemplateProposalManifest } from '../../../app/template-proposals.js';
-import { pickByPurpose } from '../../purpose-match.js';
+import { pickByPurpose } from '../../../text-match/purpose-match.js';
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import { publicLevelsServed } from '../../../closed-node-level.js';
 

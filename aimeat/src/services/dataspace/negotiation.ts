@@ -62,7 +62,7 @@ import {
     NEGOTIATION_TERMINAL, agreementIdOf, agreementStands, dspBody, locatePid, negotiationAck,
     negotiationError, negotiationNext, negotiationPid, newProcessHex, parseDatasetId, waitsForOwner, withHistory,
     type NegotiationRecord, type NegotiationState,
-} from './contract.js';
+} from '../dataspace-record/contract.js';
 import { datasetFor, offerById, type OfferEntry } from './catalog.js';
 import { agreementOf } from './internal/policy.js';
 import { clearUnfinished, endOwnShare, materialiseAgreement } from './internal/agreement.js';

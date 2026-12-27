@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateSpaceRequest } from '../../src/services/workspace/operations/change-core.js';
 import { provisionWorkspace, WorkspaceProvisionError } from '../../src/services/workspace/provision.js';
-import { parseCortexManifest } from '../../src/services/cortex/manifest.js';
+import { parseCortexManifest } from '../../src/services/cortex-record/manifest.js';
 import { legacyPacingWriteRefusal } from '../../src/services/morsel/legacy-pacing-write.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

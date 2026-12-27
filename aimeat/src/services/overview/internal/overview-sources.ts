@@ -25,13 +25,13 @@
  * @version-history
  *   2026-12-26 — organismsOf and dropUnreadable: the organisms that admit the reader, and no write
  *     counts of a workspace the reader may not read (security review, F-6a098e3305 and F-2a3bcb0c06).
- *   2026-12-22 — appPlaces moved to services/data-map/app-places.ts, which the links between apps and
+ *   2026-12-22 — appPlaces moved to services/data-map-record/app-places.ts, which the links between apps and
  *     data products read too.
  *   2026-12-17 — appUse keeps the newest day's write time (lastAt) beside the day.
  *   v1.2.0 — 2026-12-16 — ownOfferings sums the calls from other servers per offering (`fromServers`, federation phase A.4).
  *   v1.1.3 — 2026-12-07 — The offerings lane passes the node's content access (ownPublicManifests).
  *   v1.1.2 — 2026-11-20 — The app file of a data map or a tool manifest comes from htmlFilenameOf.
- *   v1.1.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.1.1 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.1.0 — 2026-11-09 — appPlaces reads only `apps.` keys (it uses apps.<id>.datamap alone).
  *     ownOfferings reads every agent's offers document in one query
@@ -52,7 +52,7 @@ import { offersKeyFor } from '../../agent/offers-write.js';
 import { listOfferings, appToolCoordinate } from '../../exchange/market.js';
 import { listEntitlementsByProvider } from '../../metered/entitlements.js';
 import { logger } from '../../../utils/logger.js';
-import { appDataMapId, htmlFilenameOf } from '../../app/app-ref.js';
+import { appDataMapId, htmlFilenameOf } from '../../app-record/app-ref.js';
 import type { UseFrom } from '../../federation/member-act/use-from.js';
 
 /** The most records one organism's activity read returns; a busier organism counts what fits. */

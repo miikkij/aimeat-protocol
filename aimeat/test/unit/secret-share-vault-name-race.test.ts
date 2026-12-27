@@ -26,7 +26,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { decrypt } from '../../src/services/encryption.js';
-import { putOwnerSecret } from '../../src/services/owner/secrets.js';
+import { putOwnerSecret } from '../../src/services/secret/vault.js';
 import { createShare } from '../../src/services/secret-shares/service.js';
 import { pickupShare } from '../../src/services/secret-shares/pickup.js';
 

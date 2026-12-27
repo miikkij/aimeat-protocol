@@ -28,7 +28,7 @@ import { ACCOUNT_GONE, watchAccount } from '../../src/services/ai/account-watch.
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { nodeKeyStanding } from '../../src/services/ai/allowance.js';
 import { pulseInstanceServer } from '../../src/services/living/pulse.js';
-import { runBehaviourFix, listBehaviourRuns } from '../../src/services/visibility/behaviour-fixer.js';
+import { runBehaviourFix, listBehaviourRuns } from '../../src/services/app/behaviour-fixer.js';
 import { runAnswerTest } from '../../src/services/visibility/answer-test.js';
 import { createCompany } from '../../src/services/company/company-service.js';
 import { buildFactsValue, publicFactsKey } from '../../src/services/company-public/facts.js';

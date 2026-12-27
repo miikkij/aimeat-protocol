@@ -44,20 +44,21 @@ import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { agentListingTags } from '../content-defaults.js';
 import { newAgentClearance } from '../agent/clearance.js';
-import { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
-import { verifyPersonLog, type PersonLog } from './internal/person-log.js';
-import { adoptHomeLog } from './person-store.js';
-import { dropMoveOut, getMoveIn, putMoveIn, getMoveOut, isServerLeave, NOT_MOVED_SHOWN, SERVER_LEAVES, type MoveDeps, type MoveIn, type PeerTold } from './move-store.js';
-import { sendMove, type MoveMessage } from './move-wire.js';
+import { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
+import { verifyPersonLog, type PersonLog } from '../identity-record/person-log.js';
+import { adoptHomeLog } from '../identity-record/person-store.js';
+import { dropMoveOut, getMoveIn, putMoveIn, getMoveOut, isServerLeave, NOT_MOVED_SHOWN, SERVER_LEAVES, type MoveDeps, type MoveIn, type PeerTold } from '../identity-record/move-store.js';
+import { sendMove, type MoveMessage } from '../identity-record/move-wire.js';
 import { agentsMovedHere, startCopy } from './internal/move-copy.js';
 import { fileStays, recordStays } from './internal/moved-record.js';
-import { leftAtHome, leftFrom, type LeftAtHome } from './internal/move-left.js';
-import { homeComputers, liveAccess } from '../home-link/store.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { leftAtHome, leftFrom } from '../identity-record/move-left.js';
+import { type LeftAtHome } from '../identity-record/left-at-home.js';
+import { homeComputers, liveAccess } from '../home-link-record/store.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { notify } from '../notify.js';
 import { UNCHANGED } from '../record-cas.js';
 import { peerSettlementCeilingView } from '../settlement-ceiling.js';
-import { removedNameRefusal } from '../agents/free-name.js';
+import { removedNameRefusal } from '../agent/free-name.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -202,7 +203,7 @@ function movedAgents(deps: MoveDeps, ownerName: string, list: unknown): Array<{ 
 
 /**
  * Why the move cannot be taken yet: this node still clears a removed agent of one of the names
- * (services/agents/free-name.ts). Asked before anything of the move is written, so the next try starts
+ * (services/agent/free-name.ts). Asked before anything of the move is written, so the next try starts
  * from the beginning. Null when every agent of the move can be made.
  */
 export async function movedNamesHeld(deps: MoveDeps, ownerName: string, list: unknown): Promise<Refusal | null> {

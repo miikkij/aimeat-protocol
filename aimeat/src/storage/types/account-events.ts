@@ -107,7 +107,7 @@ export type AccountEventKind =
   | 'contract_started'
   | 'contract_ended'
   /** The operator stopped the paid contracts of a closed account; told to each buyer
-   *  (services/account/contracts-stopped-notice.ts). `data.seller` whose, `data.name` which products. */
+   *  (services/exchange/contracts-stopped-notice.ts). `data.seller` whose, `data.name` which products. */
   | 'contracts_stopped'
   /** A data space participant asks for a data package and the agreement waits for the owner's approval
    *  (services/dataspace/negotiation.ts). `data.name` the package, `data.who` the participant id. */
@@ -178,7 +178,7 @@ export type AccountEventKind =
   // `data.name` the agent, `data.key` the one entry or `data.keys` the first few, `data.count` how many
   // entries, `data.times` how many calls the line stands for, `data.call` the route or tool.
   | 'service_read_entries'
-  // The operator did something else in your account (services/operator/access-audit.ts
+  // The operator did something else in your account (services/operator-record/access-audit.ts
   // recordOperatorAction): `data.area` and `data.action` say what, `data.set` names an install set.
   | 'operator_acted'
   // Permissions and limits
@@ -191,7 +191,7 @@ export type AccountEventKind =
   // agents or ecosystem apps got the permission words 4.0.0 started to check. `data.names` lists them,
   // `data.count` how many, `data.words` the words, so the owner can narrow any of them. `data.what` is
   // `token` on a line about access tokens and `function` on one about AI functions
-  // (services/extension/caller-scope-keep.ts).
+  // (services/scope-keep/caller-scope-keep.ts).
   | 'scope_words_kept'
   // `app_scope_words_kept` is the same start's line for the owner's published apps whose code calls
   // a route their aimeat-scopes declaration does not name (services/app/scope-allowance.ts).
@@ -200,7 +200,7 @@ export type AccountEventKind =
   // (services/agent/scope-add.ts): `data.by` the agent that added, `data.name` the agent that got
   // them, `data.words` the words. The actor is the adding agent's GAII.
   | 'agent_permissions_added'
-  // One of the owner's agents did something in their place (services/agent/act-feed.ts): `data.by` the
+  // One of the owner's agents did something in their place (services/agent-record/act-feed.ts): `data.by` the
   // agent, `data.act` what it did, `data.name` the agent it did it to, `data.what` the task, goal, key
   // or words it concerned. The actor is the acting agent's GAII.
   | 'agent_acted_for_you'

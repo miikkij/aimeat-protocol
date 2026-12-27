@@ -27,7 +27,7 @@ import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
-import { nodeFailureOf } from '../services/ai/errors.js';
+import { nodeFailureOf } from '../services/ai-record/errors.js';
 import { principalCaller } from '../services/caller-context.js';
 import { z } from 'zod';
 

@@ -34,8 +34,8 @@ import { removeOrganismOwner } from '../../organism/ownership.js';
 import { organismOwners } from '../../place/owners.js';
 import { removeOrganismMember, MemberRemoveError } from '../../organism/member-remove.js';
 import { inviteEmailHash } from '../../invitations.js';
-import { readTeamRecordWithVersion, updateTeamRecord, teamGateOn } from '../record.js';
-import { teamGateOffGate } from '../action-gate.js';
+import { readTeamRecordWithVersion, updateTeamRecord, teamGateOn } from '../../team-record/record.js';
+import { teamGateOffGate } from '../../team-record/action-gate.js';
 import { accountEndKey, dropEndDay, emailEndKey, holderOfAddress, settleGivenEndDays, withdrawOpenInvitations } from '../end-day.js';
 import { dropKeptToolNames } from '../onboarding.js';
 /** The parts of a setup's person and team this file reads (services/team/internal/setup.ts PersonInput, TeamInput). */

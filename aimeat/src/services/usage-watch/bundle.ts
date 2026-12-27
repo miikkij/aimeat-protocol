@@ -27,7 +27,7 @@ import type { Storage } from '../../storage/interface.js';
 import { canonicalJson, createNodeAttestation } from '../attestation/attestation.js';
 import { getFinding, listFindings } from './findings-store.js';
 import { logLook, readTimeline, type WatchActor } from './investigate.js';
-import { readSteps } from './steps-store.js';
+import { readSteps } from '../usage-watch-record/steps-store.js';
 
 export const BUNDLE_ATTESTATION_KIND = 'usage-watch-bundle';
 const AROUND_MS = 60 * 60_000;

@@ -24,8 +24,8 @@ import type { Storage } from '../../storage/interface.js';
 import { onDeliveryEvent, offDeliveryEvent, isRemoteEvent, type DeliveryEvent } from '../event-bus.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import type { SecretKeyConfig } from './outbound-secrets.js';
-import { deliverTaskToPushTargets, type TaskPush } from './v2-messaging.js';
+import type { SecretKeyConfig } from '../agent-messages/outbound-secrets.js';
+import { deliverTaskToPushTargets, type TaskPush } from '../agent-messages/v2-messaging.js';
 
 /** The tunnel delivery kind every runnable agent task is announced with. */
 export const TASK_ASSIGNED_DELIVERY = 'task_assigned';

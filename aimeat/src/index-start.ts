@@ -155,7 +155,7 @@ import { runAfterListen } from './server-bootstrap/after-listen.js';
 import { relaunchProcess, watchRelaunchParent, takeCarriedSetupCode, SETUP_CODE_CARRY_ENV } from './server-bootstrap/relaunch.js';
 import { setRestarter } from './services/node/lifecycle.js';
 import { shutdownTimes } from './config/runtime.js';
-import { HOME_SOCKET_PATH } from './services/home-link/contract.js';
+import { HOME_SOCKET_PATH } from './services/home-link-record/contract.js';
 import { homeHubOf, stopHomeLinks } from './services/home-link/start.js';
 import { homeSocketUpgrade } from './services/home-link/upgrade.js';
 
@@ -398,7 +398,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const { isAnonymousMode, isOwnerPrincipal } = await import('./auth/middleware.js');
     const { isNodeAccount } = await import('./services/audience.js');
     const { isAnonymousPrincipal } = await import('./auth/anonymous-principal.js');
-    const { CONNECT_TUNNEL_PATH } = await import('./services/connect-tunnel.js');
+    const { CONNECT_TUNNEL_PATH } = await import('./services/connect-tunnel/manager.js');
     const { tunnelHolderRefusal } = await import('./services/connect-tunnel/connection.js');
     const { realtimeMaxPayload, upgradeClientKey, visitorMayJoin, EchatDoor } = await import('./services/realtime/upgrade-guards.js');
     const { whoJoins } = await import('./services/realtime/removal.js');
@@ -707,7 +707,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     // createServer, so an upgrade arrives as no node, and this line gives it its node, also in a
     // process that serves more than one node. A production process serves one node, so nothing there
     // changes. An event that arrives later on the open socket arrives as no node again, and the socket
-    // managers (connect-tunnel.ts, personal-tunnel.ts, realtime-manager.ts) run each handler that
+    // managers (connect-tunnel/manager.ts, personal-tunnel.ts, realtime-manager.ts) run each handler that
     // reaches storage or an identity as their node.
     onServerUpgrade(server, (request, url, socket, head) => runAsNode(config.nodeId, () => onUpgrade(request, url, socket, head)));
 

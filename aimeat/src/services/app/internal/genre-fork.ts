@@ -34,7 +34,7 @@
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import { GENRE_BODIES } from '../../../data/app-templates/genres.js';
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { regexLiteral } from '../../../utils/regex-literal.js';
 import { elementBodies } from '../../../utils/html-blocks.js';
 import { metaMatchAfterName } from '../../../utils/html-tag-scan.js';

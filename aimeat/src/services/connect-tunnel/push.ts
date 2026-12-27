@@ -10,7 +10,7 @@
  *   that acked and then crashed still re-learns its task. The cancel push is why a dispatch no
  *   longer scans `agents.cancel.*` before every run.
  *
- *   Extracted from connect-tunnel.ts unchanged when one socket carrying many identities pushed that
+ *   Extracted from connect-tunnel/manager.ts unchanged when one socket carrying many identities pushed that
  *   file past the 800-line ceiling. A pure move: same bodies, same comments, `this.x` became
  *   `ctx.x`.
  *
@@ -33,18 +33,18 @@
  *     are all retired (services/workspace-engagements.ts retiredFromWorkspace).
  *   v1.1.0 — 2026-10-11 — A stopped agent (./agent-stop-rules.ts): the backlog carries only its active
  *     tasks, and a record of a space it watches does not wake it.
- *   v1.0.0 — 2026-09-03 — Extracted from connect-tunnel.ts (max-file-lines).
+ *   v1.0.0 — 2026-09-03 — Extracted from connect-tunnel/manager.ts (max-file-lines).
  */
 import { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import type { ConnectFrame, ConnectTunnelStats } from './wire.js';
+import type { ConnectFrame, ConnectTunnelStats } from '../tunnel-hooks/wire.js';
 import { ownPendingMessages } from '../agent/own-work-reads.js';
 import { logger } from '../../utils/logger.js';
 import type { MemoryWriteEvent } from '../event-bus.js';
-import { parseWorkspaceRecordKey, spaceKeyOf } from './wire.js';
-import { isStopped, placeStopOf } from '../agent/stop-rules.js';
+import { parseWorkspaceRecordKey, spaceKeyOf } from '../tunnel-hooks/wire.js';
+import { isStopped, placeStopOf } from '../agent-record/stop-rules.js';
 import { retiredFromWorkspace, type WorkspaceEngagement } from '../workspace/engagements.js';
 import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
 import { recordAt } from '../place/record-key.js';

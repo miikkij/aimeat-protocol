@@ -31,7 +31,7 @@
 import type { Storage, StorageFileRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import { appSpaceOwner, type AppSpaceSide } from '../../../utils/app-id.js';
-import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from '../../app-space/prefixes.js';
+import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from '../../app-space-record/prefixes.js';
 
 /** Items read per page. */
 const PAGE = 200;

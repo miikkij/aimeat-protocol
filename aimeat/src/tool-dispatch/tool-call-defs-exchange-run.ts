@@ -23,7 +23,7 @@
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { inputError, requiredString, optionalString, withProvenanceFields } from './tool-call-helpers.js';
-import { appOwnerRef } from '../services/app/app-ref.js';
+import { appOwnerRef } from '../services/app-record/app-ref.js';
 
 export const exchangeRunCliTools: ConnectCliToolDefinition[] = [
     {
@@ -35,7 +35,7 @@ export const exchangeRunCliTools: ConnectCliToolDefinition[] = [
             // of another node whole. Cut here at the '@', `alice@other-node` named the local account
             // `alice`, and the caller's input ran on that namesake's app (security review portion 75,
             // F-3c4c218456). Only `user:` comes off, the skill-ref form the node MCP tool also reads
-            // (services/app/app-ref.ts appOwnerRef).
+            // (services/app-record/app-ref.ts appOwnerRef).
             const owner = appOwnerRef(requiredString(input, 'owner'));
             return client.post(
                 `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(requiredString(input, 'app'))}/webmcp/tools/${encodeURIComponent(requiredString(input, 'tool'))}`,

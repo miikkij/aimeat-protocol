@@ -2,7 +2,7 @@
  * @file test/unit/siem-formats.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The shapes a security event leaves the node in (services/node-admin/siem-formats.ts):
+ * @description The shapes a security event leaves the node in (services/siem/siem-formats.ts):
  *   a finding of the usage watch is an OCSF 1.9.0 Detection Finding with its ATT&CK technique and
  *   sub-technique, an ECS 9.4.0 alert with rule and threat fields, and a CEF line with the ids in cs2;
  *   a shortened network never lands in a field that takes one address; CEF escapes its separators;
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 4).
  */
 import { describe, it, expect } from 'vitest';
-import { cefLine, ecsEvent, formatEvent, ocsfEvent, siemFormatOf } from '../../src/services/node-admin/siem-formats.js';
+import { cefLine, ecsEvent, formatEvent, ocsfEvent, siemFormatOf } from '../../src/services/siem/siem-formats.js';
 
 const finding = {
   kind: 'finding', at: '2026-12-17T12:00:00.000Z', node: 'test-node',

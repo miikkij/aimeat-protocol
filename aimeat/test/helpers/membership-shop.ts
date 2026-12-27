@@ -16,7 +16,7 @@ import { checkoutShop, SHOP_NODE, ALICE, type CheckoutShop } from './checkout-fi
 import type { FakeStripe } from './fake-stripe.js';
 import type { ExtensionRecord } from '../../src/storage/interface.js';
 import { registerCommerceRails } from '../../src/server-bootstrap/commerce-rails.js';
-import { putCarryPlan, getMemberRow, type AppMemberRecord } from '../../src/services/app/members.js';
+import { putCarryPlan, getMemberRow, type AppMemberRecord } from '../../src/services/app-members/members.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
 import { openGuestPurchase, completeGuestPurchase } from '../../src/commerce/membership-guest.js';
 import { createSession, completeSession } from '../../src/commerce/session-service.js';

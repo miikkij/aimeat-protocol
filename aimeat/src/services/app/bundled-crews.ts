@@ -48,7 +48,7 @@
 import { logger } from '../../utils/logger.js';
 import { scriptBlockById } from '../../utils/html-blocks.js';
 import { validateCortexAgents, crewDefHash } from '../../models/crew-def-schemas.js';
-import type { AppArtifactFinding } from './artifact-lint.js';
+import type { AppArtifactFinding } from '../app-record/artifact-finding.js';
 
 /** The curated pitfall that says how an app declares its agents (data/appdev-pitfalls.ts). */
 const BLOCK_PITFALL = 'bundled-agent-block';

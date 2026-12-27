@@ -36,7 +36,7 @@
  *   v1.15.3 -- 2026-11-09 -- GET /v1/memory/files lists the owner's and every agent's files in one IN
  *     query (listStorageFilesForOwners), in the same order: 81 queries at 79 agents before.
  *   v1.15.2 -- 2026-11-08 -- GET /v1/memory/files/:key asks the labels a data package version keeps, as
- *     GET /v1/pub does (datapackage/source-labels.ts storedFileShownTo; secaudit2026nov08b round 15b).
+ *     GET /v1/pub does (datapackage-record/source-labels.ts storedFileShownTo; secaudit2026nov08b round 15b).
  *   v1.15.1 -- 2026-11-05 -- POST refuses a group_id naming no group, inline and presigned (storage-file-write.ts).
  *   v1.15.0 -- 2026-11-01 -- The presigned mint carries the welcome page's writer in the token
  *     (`page_writer`), and DELETE notes it through the shared delete (services/storage-page-keys.ts;
@@ -113,7 +113,7 @@ import { storageProvenanceFromBody, uploadProvenanceBlock } from '../storage-pro
 import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import type { MemoryRouteCtx } from './shared.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { readStoredFileShownTo, storedFileShownTo, storedFilesShownTo } from '../../services/datapackage/source-labels.js';
+import { readStoredFileShownTo, storedFileShownTo, storedFilesShownTo } from '../../services/datapackage-record/source-labels.js';
 import { uploadVisibilityOf, isAppGrantRoles } from '../../services/content-defaults.js';
 import { choiceIdOf } from '../../services/file-store/file-store-resolver.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
@@ -333,7 +333,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // this route do: the classification reader decides on the file's metadata, without its bytes.
     const meta = await storage.getStorageFileMeta(gaii, key);
     // Tags are metadata: no byte is served, so a file whose details an outside AI reader gets only
-    // protected is still tagged (`whole: false`, datapackage/source-labels.ts).
+    // protected is still tagged (`whole: false`, datapackage-record/source-labels.ts).
     const visible = meta ? await storedFileShownTo({ storage, config }, readerFor({ storage, config }, req.auth), gaii, key, meta, { whole: false }) : undefined;
     const updated = visible ? await storage.updateFileTagsByKey(gaii, key, tags) : null;
     if (!updated) {

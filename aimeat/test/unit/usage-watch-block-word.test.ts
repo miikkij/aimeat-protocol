@@ -15,13 +15,13 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId, validateOwnerName } from '../../src/utils/gaii.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
-import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
+import { bindStopState, NO_STOPS } from '../../src/services/agent-record/stop-rules.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { actionHold, configureEnforce } from '../../src/services/usage-watch/steps-enforce.js';
+import { actionHold, configureEnforce } from '../../src/services/usage-watch-record/steps-enforce.js';
 import { configureSteps, takeStep } from '../../src/services/usage-watch/steps.js';
 import { watchRenamer } from '../../src/services/usage-watch/person-names.js';
-import type { WatchStep } from '../../src/services/usage-watch/types.js';
-import { readSteps, stopStepsSync } from '../../src/services/usage-watch/steps-store.js';
+import type { WatchStep } from '../../src/services/usage-watch-record/types.js';
+import { readSteps, stopStepsSync } from '../../src/services/usage-watch-record/steps-store.js';
 
 const NODE = 'uwe-node';
 const T = 600_000;

@@ -36,7 +36,7 @@ import { createQuoteDraft } from '../../src/services/quotes/quote-service.js';
 import { sendQuote, mailQuote } from '../../src/services/quotes/quote-requests.js';
 import { createDraft, send as sendInvoice } from '../../src/services/finance/invoice-service.js';
 import { ensureVatCodesSeeded, resetVatSeedCache } from '../../src/services/finance/vat-codes.js';
-import { mailInvoice } from '../../src/services/finance/invoice-mail.js';
+import { mailInvoice } from '../../src/services/outbound/invoice-mail.js';
 import { sendReminder, writeReminderText } from '../../src/services/payment-reminders/reminders.js';
 import type { AiProvenanceRecordRow } from '../../src/storage/interface.js';
 

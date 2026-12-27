@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { ZipArchive } from 'archiver';
 import { twoProviders, people, NODE } from './erasure-test-kit.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { renamer } from '../../src/services/incident/person-names.js';
+import { renamer } from '../../src/services/incident-record/person-names.js';
 import { safeUnzip, ZipSecurityError, BACKUP_ZIP_LIMITS } from '../../src/services/compression/safe-zip.js';
 import { recordSecurityIncident, findSecurityIncident, type SecurityIncidentValue } from '../../src/services/security-incident.js';
 import type { AimeatConfig } from '../../src/config.js';

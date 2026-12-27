@@ -116,18 +116,20 @@
 
 // The contract a script is written against lives in its own file (the 800-line ceiling), and is
 // re-exported here so every existing import keeps working unchanged.
-export type { MemoryWriteResult, ExtensionCtx, ExtensionLimits } from './ctx-contract.js';
+export type { MemoryWriteResult, ExtensionCtx } from '../extension-record/ctx-contract.js';
+export type { ExtensionLimits } from '../extension-record/limits.js';
 export { EXT_HASH_REFERENCE_JS } from './ctx-contract.js';
-import type { ExtensionCtx, ExtensionLimits } from './ctx-contract.js';
+import type { ExtensionCtx } from '../extension-record/ctx-contract.js';
+import type { ExtensionLimits } from '../extension-record/limits.js';
 import { EXT_HASH_REFERENCE_JS } from './ctx-contract.js';
 import {
     EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs, inheritedRunStop, withRunStop,
-} from './run-deadline.js';
+} from '../extension-record/run-deadline.js';
 import { GUEST_CALL_NAMES } from './internal/host-bridge.js';
-import { PERSON_GUEST_JS, personHostFunctions } from './internal/person-bridge.js';
+import { PERSON_GUEST_JS, personHostFunctions } from '../extension-record/person-bridge.js';
 import { runInThread } from './sandbox-thread.js';
 
-export { EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs } from './run-deadline.js';
+export { EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs } from '../extension-record/run-deadline.js';
 
 // ── Internal helpers ─────────────────────────────────────────
 

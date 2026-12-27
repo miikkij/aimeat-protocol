@@ -34,7 +34,7 @@ import type { ListOpts, MemoryMetaRow } from '../../storage/adapter/memory-adapt
 import { LegacyMemoryAdapter } from '../../storage/adapter/legacy-memory-adapter.js';
 import { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
 import { MemoryDbService } from '../db/memory-db-service.js';
-import { resolveOwnerIdentities } from '../db/owner-identity.js';
+import { resolveOwnerIdentities } from '../owner-scope/owner-identity.js';
 
 interface Deps { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> }
 

@@ -71,7 +71,7 @@ import { isSealed, sealFollowedBy, sealRefusal } from './sealing.js';
 import type { ConfigProvenance } from './provenance.js';
 import { recordSettingsChange } from './settings-trail.js';
 import { emitChange } from '../event-bus.js';
-import { CLASSIFICATION_MODE_PATH, recordSwitchChange, type SwitchCaller } from '../classification-run/switch.js';
+import { CLASSIFICATION_MODE_PATH, recordSwitchChange, type SwitchCaller } from './classification-switch.js';
 import { offerDefaultCapsWhenSwitchedOn } from '../classification/default-caps.js';
 import { credentialSettingRefusal, OPERATOR_SERVICES_PATH } from '../operator-services/config-write.js';
 import { TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, passwordOffLockoutRefusal, twoStepWithoutTotpRefusal } from '../sign-in/sign-in-policy.js';

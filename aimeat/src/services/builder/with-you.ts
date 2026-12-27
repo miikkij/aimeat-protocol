@@ -44,7 +44,7 @@
  *     submitOp refuse 403 NOT_THE_BUYER to an account that is not the place's operator account and to
  *     its agents (buyerOnly; Solo walk, A1: an invited spouse's home showed the owner's build code).
  *   v1.2.4 — 2026-11-28 — access() refuses caller.anonymous, so the token POST /v1/auth/anonymous mints neither reads nor files the build request (secaudit2026nov26).
- *   v1.2.3 — 2026-11-20 — The queue app's file name comes from htmlFilenameOf (services/app/app-ref.ts).
+ *   v1.2.3 — 2026-11-20 — The queue app's file name comes from htmlFilenameOf (services/app-record/app-ref.ts).
  *   v1.2.2 — 2026-11-04 — A setting changed on another process of the node is told to the card's
  *     domain by that process only, so a stream hears it once (event-bus.ts origin rule; codebase
  *     analysis 2026-11-03, HA stage 2, e2-bus).
@@ -78,7 +78,7 @@ import { BUILD_CODE } from '../../utils/build-code.js';
 import { logger } from '../../utils/logger.js';
 import { callRemoteTool, statusForRemoteRefusal } from '../mcp-client/invoke.js';
 import { attachedQueueServer, queueAnswerOf, answerText } from './internal/with-you-send.js';
-import { htmlFilenameOf } from '../app/app-ref.js';
+import { htmlFilenameOf } from '../app-record/app-ref.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 
 export const BUILD_DOMAIN = 'build-with-you';

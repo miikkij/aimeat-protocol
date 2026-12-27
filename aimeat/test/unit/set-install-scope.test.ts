@@ -33,7 +33,7 @@ import { placeOrganism } from '../../src/services/install/place-name.js';
 import { createOrganismRecord } from '../../src/services/organism/lifecycle.js';
 import { provisionWorkspace } from '../../src/services/workspace/provision.js';
 import { setTeamEntry, readAllTeamEntries } from '../../src/services/workflow/team-registry.js';
-import { readWorkspaceManifest } from '../../src/services/workspace/meta.js';
+import { readWorkspaceManifest } from '../../src/services/place/meta-read.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 type TestStorage = Storage & { close(): void | Promise<void> };

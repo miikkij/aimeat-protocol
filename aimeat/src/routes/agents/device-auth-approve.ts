@@ -12,14 +12,14 @@
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
  *   2026-12-26 — The private key and the token that wait for the poll are sealed with the node's data key
- *     (services/agent/outbound-secrets.ts sealDeviceCredentials; security review, decision U3-6).
+ *     (services/agent-messages/outbound-secrets.ts sealDeviceCredentials; security review, decision U3-6).
  *   2026-12-25 — A new agent is stored while the account it was approved for stands (services/account/
  *     late-write.ts; security review portion 58, F-041e263869).
  *   2026-12-22 — A new agent is made when what a removed agent of the name had is cleared; until then the
- *     approval answers 503 RETRY (services/agents/free-name.ts; security review portion 31, round 11).
+ *     approval answers 503 RETRY (services/agent/free-name.ts; security review portion 31, round 11).
  *   2026-12-16 — A re-approval of an agent an organisation's identity provider connected leaves out of
  *     the grant every word the agent did not hold that the organisation's groups do not give now
- *     (services/sso/ema/scopes.ts managedScopeCeiling); the approval goes through (security review
+ *     (services/sso-record/scopes.ts managedScopeCeiling); the approval goes through (security review
  *     portion 18, remark 6).
  *   2026-12-16 — The new key of a re-approval clears the ML-DSA-65 pin of the old one in every case
  *     (services/agent/credential-cut.ts newAgentKey; coherence C2), and `endOtherSessions` is the shared
@@ -37,7 +37,7 @@
  *   2026-11-28 — A new agent takes the request's display_name and description within the sign-in text
  *     limits (256 and 25 000 characters, text only; services/agent/sign-in-text.ts; secaudit2026nov26).
  *   2026-11-27 — Without the marker, a new agent under an operator service entry's id is refused too
- *     (services/operator-services/service-key.ts serviceNameRefusal).
+ *     (services/operator-services-record/service-key.ts serviceNameRefusal).
  *   2026-11-26 — `operatorService` marker: without it an agent an operator service made is refused
  *     OPERATOR_SERVICE_KEY before anything runs (every caller inherits it); with it no place default and no
  *     "Allow always" word is added (operator services review, S1 and S7).
@@ -75,24 +75,24 @@ import { emitChange } from '../../services/event-bus.js';
 import { nodeContext } from '../../services/node/context.js';
 import { emitToolListChanged } from '../../services/resource-events.js';
 import { createDefaultSteps } from '../../models/agent-onboarding-schemas.js';
-import { createOnboardingTestTask } from '../../services/onboarding/test-task.js';
+import { createOnboardingTestTask } from '../../services/agent-tasks/onboarding-test-task.js';
 import { detectPlatform } from '../../services/agent/platform-detector.js';
 import { scopeIsCovered, SCOPES_OUTSIDE_WILDCARD, exceedsCeiling } from '../../utils/scope-coverage.js';
-import { recordAgentScopeRequest } from '../../services/agent/refusals.js';
+import { recordAgentScopeRequest } from '../../services/agent-record/refusals.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance, clearanceBoundByApprover } from '../../services/agent/clearance.js';
 import { logger } from '../../utils/logger.js';
 import { endAgentCredentials, newAgentKey } from '../../services/agent/credential-cut.js';
-import { sealDeviceCredentials } from '../../services/agent/outbound-secrets.js';
+import { sealDeviceCredentials } from '../../services/agent-messages/outbound-secrets.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
 import { applyPlaceDefault } from '../../services/agent/place-agent-scopes.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
-import { managedScopeCeiling } from '../../services/sso/ema/scopes.js';
-import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
+import { managedScopeCeiling } from '../../services/sso-record/scopes.js';
+import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services-record/service-key.js';
 import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../services/agent/sign-in-text.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
-import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
 
 /** Validate requested scopes against the node maximum (shared by consent + auto-approve). */
@@ -160,7 +160,7 @@ export async function approveDeviceAuth(
   } = {},
 ): Promise<{ ok: true; gaii: string; existing: boolean; otherSessionsEnded: boolean } | { ok: false; status: number; code: string; message: string }> {
   const account = await accountsNow(storage, `${request.ownerName}@${config.nodeId}`);
-  // An agent an operator service made: its key is the service's (services/operator-services/service-key.ts).
+  // An agent an operator service made: its key is the service's (services/operator-services-record/service-key.ts).
   // Asked before anything runs, the registration hook included.
   if (!opts.operatorService) {
     const target = buildGAII(request.agentName, request.ownerName, config.nodeId);
@@ -254,7 +254,7 @@ export async function approveDeviceAuth(
       grantedScopes = grantedScopes.filter(s => scopeIsCovered(approverAgentScopes, s));
     }
     // An agent an organisation's identity provider connected gets no word it did not hold that the
-    // organisation's groups do not give now (services/sso/ema/scopes.ts, the rule PATCH scopes, POST
+    // organisation's groups do not give now (services/sso-record/scopes.ts, the rule PATCH scopes, POST
     // /allow and the configure surfaces ask). The approval itself goes through: such a word is left out
     // of the grant, where it would never have been in force (security review portion 18, remark 6).
     const orgCeiling = existing.managedBy ? await managedScopeCeiling(storage, config, existing) : null;

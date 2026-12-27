@@ -42,8 +42,8 @@ import type { CallerContext } from '../caller-context.js';
 import { emitDelivery } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { UNCHANGED } from '../record-cas.js';
-import { recordAgentAct } from '../agent/act-feed.js';
-import { ownerActRefusal } from '../agent/acts-for-owner.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
+import { ownerActRefusal } from '../permission/acts-for-owner.js';
 import { AI_USE_SCOPE, goalRunsModel } from './goals-model-spend.js';
 import {
   GoalError, actsForOwner, createGoalRecord, goalAccess, listGoals, logEntry, newId, readGoal, removeGoal, updateGoal,

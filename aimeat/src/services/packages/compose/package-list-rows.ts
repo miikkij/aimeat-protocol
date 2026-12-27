@@ -14,7 +14,7 @@
  */
 import type { PackageComponent, PackageRecord } from '../../../storage/interface.js';
 import type { Locale } from '../../../i18n.js';
-import { placesOfComponents, type BundlePlace } from '../../install/set-examples.js';
+import { placesOfComponents, type BundlePlace } from '../../install-set/set-examples.js';
 
 export type PackageListRow = Omit<PackageRecord, 'components'> & { components: Array<Omit<PackageComponent, 'content'>>; places?: BundlePlace[] };
 

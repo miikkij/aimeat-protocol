@@ -7,11 +7,11 @@
  *   split route-group modules can share them. Extracted to satisfy max-file-lines.
  * @version-history
  *   2026-12-25 — findReadableManifest answers the caller's own copy before another account's older one.
- *   2026-12-13 — findReadableManifest reads through services/knowledge/package-copy.ts
+ *   2026-12-13 — findReadableManifest reads through services/knowledge-record/package-copy.ts
  *     readablePackageCopy: an agent reads its owner's package by the owner-scope rule the MCP list uses
  *     (decision 1), and another account's younger copy at a package's key is never served as the package
  *     (decision 2). The unused `preferOwn` option is gone (decisions of 2026-12-13).
- *   2026-12-13 — firstPackageCopy moved to services/knowledge/package-copy.ts and is re-exported here;
+ *   2026-12-13 — firstPackageCopy moved to services/knowledge-record/package-copy.ts and is re-exported here;
  *     findReadableManifest takes its namespaces from packageNamespaces there, the list the operator's
  *     delete, review and list now read too (security review 2026-12-13, F-21dd9ee1de).
  *   v1.4.0 — 2026-11-28 — findReadableManifest picks with firstPackageCopy among every copy the caller
@@ -45,10 +45,10 @@ import { resolveIdentity, isOwnerInPerson, isForeignPrincipal, isSameOwner } fro
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
-import { firstPackageCopy, readablePackageCopy } from '../../services/knowledge/package-copy.js';
+import { firstPackageCopy, readablePackageCopy } from '../../services/knowledge-record/package-copy.js';
 import { callerOf } from '../../middleware/caller.js';
 
-// The first-copy rule lives in services/knowledge/package-copy.ts, where the operator's list reads it
+// The first-copy rule lives in services/knowledge-record/package-copy.ts, where the operator's list reads it
 // too; the routes keep importing it from here.
 export { firstPackageCopy };
 
@@ -97,7 +97,7 @@ export function makeKnowledgeHelpers(config: AimeatConfig, storage: Storage): Kn
   // whether the manifest is the caller's account's, which is who sees the moderation record. The
   // reputation read had its own lookup with no visibility filter, so an unlisted package answered to
   // anybody with its id (feature-list audit 207).
-  // Which copy is read is services/knowledge/package-copy.ts readablePackageCopy, the one rule the links
+  // Which copy is read is services/knowledge-record/package-copy.ts readablePackageCopy, the one rule the links
   // read and the MCP tools ask too: of the caller's own account's copies the one the owner-scope rule of
   // aimeat_knowledge_list shows it; when there is none, the first copy on this node when it is public or
   // its audience (members, organism:<id>) admits the caller. The own-account step read the principal

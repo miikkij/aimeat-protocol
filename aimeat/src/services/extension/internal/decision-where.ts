@@ -14,7 +14,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, ExtensionRecord } from '../../../storage/interface.js';
 import { resolveGatedAppRef } from '../../extension-access/members-only.js';
-import { resolveAppUrls } from '../../app/urls.js';
+import { resolveAppUrls } from '../../app-address/urls.js';
 
 /**
  * Where the person makes this decision themselves: the app the extension gates (`config.app`), or

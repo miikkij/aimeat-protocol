@@ -28,8 +28,8 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';
 import {
     findExtension, findCortex, extensionCallTarget, findBackingCapability, ownExtensionFileKey, ownExtensionMemoryOwner,
-} from '../../src/services/component/address.js';
-import { resolveCortexLib, resolveExtensionForCall } from '../../src/services/component/versions.js';
+} from '../../src/services/component-address/address.js';
+import { resolveCortexLib, resolveExtensionForCall } from '../../src/services/component-address/versions.js';
 import { invokeExtensionAction, type ExtensionInvokeCaller } from '../../src/services/extension/invoke.js';
 
 requirePostgresWhenAsked('component-name-table');

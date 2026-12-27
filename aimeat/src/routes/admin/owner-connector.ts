@@ -9,7 +9,7 @@
  *
  *   THE CASE. A place bought from the store runs the person's node and their connector in one container
  *   the store's fleet service operates. Its connector was held by the person's concierge on a 90-day
- *   device credential, and the anchor (services/agent/anchor.ts) and the move to a key (POST
+ *   device credential, and the anchor (services/agent-record/anchor.ts) and the move to a key (POST
  *   /v1/agents/v2/migrate) are the fixes; both are the person's own acts, behind requireOwnerPrincipal,
  *   and after the sale the fleet service holds no session of the person. These two routes let the
  *   operator do exactly those two acts for one account, and nothing more (crewfive recommendation 09,
@@ -22,7 +22,7 @@
  *   connector that would hold it), and on a node where that is not so the switch stays off.
  *
  *   WHAT THE PERSON SEES. Each act is the operator's in their account history (`operator_acted`,
- *   services/operator/access-audit.ts recordOperatorAction), in the operator's usage stream and in the
+ *   services/operator-record/access-audit.ts recordOperatorAction), in the operator's usage stream and in the
  *   SIEM export. The anchor shows on the computer's row (`anchors`), and the person deletes it like an
  *   agent. The move runs runMigration (services/agent/key-migration.ts), the same code as the person's own
  *   press: the agents keep their name, scopes, tags and history, and only how they prove who they are

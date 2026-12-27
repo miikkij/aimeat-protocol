@@ -23,7 +23,7 @@
  *       refused with the address where the person makes the decision (system-run.ts).
  *     - A run inside another run (ctx.buy's seller action) is refused the same way.
  *     - An app tool manifest that binds such an action is refused at the memory write
- *       (services/app-tools/decision-binding.ts): an app tool is something an AI calls.
+ *       (services/app-tools-record/decision-binding.ts): an app tool is something an AI calls.
  * @structure EXTENSION_DECISION_KIND · PersonDecisionAsk · askPersonToDecide
  *   (the mark's pure rules are decision-mark.ts, the person's own address decision-where.ts)
  * @usage
@@ -36,7 +36,7 @@ import type { Storage, ExtensionRecord } from '../../../storage/interface.js';
 import { fileAsk, publishRequestedBody } from '../../publish-requests/ask.js';
 import { memoryValueDigest } from '../../publish-requests/store.js';
 import { wherePersonDecides } from './decision-where.js';
-import { PERSON_DECISION, PERSON_DECIDES, personDecidesText } from '../decision-mark.js';
+import { PERSON_DECISION, PERSON_DECIDES, personDecidesText } from '../../extension-record/decision-mark.js';
 
 /** The publish request kind that carries an agent's prepared decision to the person. */
 export const EXTENSION_DECISION_KIND = 'extension-decision' as const;

@@ -74,7 +74,7 @@ beforeAll(async () => {
   (await import('../../src/services/upload/token.js')).initUploadTokenKeys(privateKey, publicKey);
   (await import('../../src/services/share/token.js')).initShareTokenKeys(privateKey, publicKey);
   (await import('../../src/services/app/draft-token.js')).initDraftTokenKeys(privateKey, publicKey);
-  (await import('../../src/services/operator/confirm.js')).initConfirmTokenKeys(privateKey, publicKey);
+  (await import('../../src/services/operator-record/confirm.js')).initConfirmTokenKeys(privateKey, publicKey);
   (await import('../../src/services/parties/token.js')).initPartyTokenKeys(privateKey, publicKey);
   (await import('../../src/services/page/frame-token.js')).initPageFrameTokenKeys(privateKey, publicKey);
   (await import('../../src/services/design-book/preview-token.js')).initDesignBookPreviewTokenKeys(privateKey, publicKey);
@@ -154,7 +154,7 @@ describe('the short purpose tokens still verify', () => {
   });
 
   it('an operator confirmation', async () => {
-    const { verifyConfirmToken } = await import('../../src/services/operator/confirm.js');
+    const { verifyConfirmToken } = await import('../../src/services/operator-record/confirm.js');
     await expect(verifyConfirmToken(T.operatorConfirm, OWNER, 'config.set', { path: 'node.name', value: 'x' })).resolves.toBeUndefined();
   });
 
@@ -209,7 +209,7 @@ describe('stored secrets sealed at 0c741df55 still open', () => {
   it('a secret Config setting, an MCP server header and an extension secret', async () => {
     const { openStoredSetting } = await import('../../src/services/config/at-rest.js');
     const { openTransportSecrets } = await import('../../src/services/mcp-client/transport-secrets.js');
-    const { decryptSecretFields } = await import('../../src/services/extension/secrets.js');
+    const { decryptSecretFields } = await import('../../src/services/extension-record/secrets.js');
     const { getEncryptionKey } = await import('../../src/services/encryption.js');
     expect(openStoredSetting(S.sealedSetting.path, S.sealedSetting.stored, KEY_CONFIG)).toBe(S.sealedSetting.serialized);
     const open = openTransportSecrets(S.mcpTransport.sealed, KEY_CONFIG as never, S.mcpTransport.serverId) as { headers?: Record<string, string> };

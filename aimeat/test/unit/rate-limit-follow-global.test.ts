@@ -23,7 +23,7 @@ import { RATE_LIMIT_CONFIG_FIELDS } from '../../src/services/config/internal/sch
 import { ConfigProvenance, bindConfigProvenance } from '../../src/services/config/provenance.js';
 import { FOLLOWS_GLOBAL, RATE_LIMIT_KEYS, syncRateLimitTiers } from '../../src/services/config/rate-limit-sync.js';
 import { applyConfigChanges, resetConfigValue } from '../../src/services/config/apply.js';
-import { createStoredConfigReload } from '../../src/services/config/reload.js';
+import { createStoredConfigReload } from '../../src/services/hooks/settings-reload.js';
 import { applyConsulValues } from '../../src/services/config/consul-config.js';
 import { applyWatchedConsulValues } from '../../src/services/config/consul-watch.js';
 

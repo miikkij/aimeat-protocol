@@ -69,13 +69,13 @@
 import {
   DATA_MAP_SPEC, appDataMapKey, HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES,
   type DataMap, type DataMapForm, type DataMapRow, type DataMapStamp, type DataMapGap, type DataLocation,
-} from './data-map-types.js';
-import { aiAnswersOf, cutText, entriesOf, heldRows, heldUnreadable, personalMarkOf, shownValue, textOf } from './map-read.js';
+} from '../data-map-record/data-map-types.js';
+import { aiAnswersOf, cutText, entriesOf, heldRows, heldUnreadable, personalMarkOf, shownValue, textOf } from '../data-map-record/map-read.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { packageOfReadScope } from '../../utils/package-read-scope.js';
-import { appAiSignals } from '../compliance/app-signals.js';
+import { appAiSignals } from '../data-map-record/app-signals.js';
 
 /** Findings, worst first. The order is the order a reader should care. */
 export const FINDING_CODES = [

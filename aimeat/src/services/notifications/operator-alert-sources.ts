@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Joins two of the operator alerts to where their events happen, by listening: a
  *   recorded security incident (services/security-incident.ts) and an event target that stopped
- *   taking events (services/node-admin/event-targets/sender.ts). Both modules are read by the alerts
+ *   taking events (services/siem/sender.ts). Both modules are read by the alerts
  *   themselves, so they tell listeners instead of importing the alerts. The other alerts are raised
  *   where their event is written (the usage watch, the certificate task, the hooks, the fault report,
  *   the node state watch).
@@ -29,7 +29,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
-import { onTargetFailure, onTargetRecovered, QUEUE_MAX } from '../node-admin/event-targets/sender.js';
+import { onTargetFailure, onTargetRecovered, QUEUE_MAX } from '../siem/sender.js';
 import { onSecurityIncidentRecorded, type IncidentOpened } from '../security-incident.js';
 import { claimedSweep } from '../process-lease.js';
 import { logger } from '../../utils/logger.js';

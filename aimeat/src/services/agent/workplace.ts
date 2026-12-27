@@ -14,7 +14,7 @@
  *   WHY THE NODE DOES IT AND NOT THE AGENT. An agent told in its prompt to "also publish to the
  *   workspace" does it when its model remembers to. The owner chose a place on a page, and a choice
  *   made on a page has to hold for every task; so the step runs on the evidence of a completed
- *   task, in services/agent/task-fanout.ts, as the open-item close does.
+ *   task, in services/task/task-fanout.ts, as the open-item close does.
  *
  *   IT ONLY EVER WIDENS PRIVATE TO THIS WORKSPACE. A record the agent already made public, or shared
  *   with a group or another workspace, is left as the agent wrote it. Work finished before the
@@ -33,7 +33,7 @@
  *     for a team's lead kept in the record (security review portion 80, 80-7).
  *   2026-12-26 — shareFinishedWork asks the membership through readActiveWorkplace (ties.ts), which the
  *     team's approval gate and the directives ask too; no behaviour change (security review portion 62).
- *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts; no behaviour change.
+ *   2026-12-23 — listWorkspaces comes from place/workspace-list.ts; no behaviour change.
  *   2026-12-16 — shareFinishedWork shares nothing into a place whose agents' work a lead stopped
  *     (placeStopOf); the result stays private (security review portion 19, F-fa772c5099).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
@@ -47,8 +47,8 @@ import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
 import { buildGAII, ownerGhiiOf, isValidAgentName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { listWorkspaces } from '../structure/workspace-list.js';
-import { placeStopOf } from './stop-rules.js';
+import { listWorkspaces } from '../place/workspace-list.js';
+import { placeStopOf } from '../agent-record/stop-rules.js';
 import {
   readActiveWorkplace, readWorkplace, workplaceKey, WORKPLACE_SPEC, WORKPLACE_TAG, type WorkplaceAsk, type WorkplaceRecord,
 } from './ties.js';

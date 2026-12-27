@@ -24,7 +24,7 @@
  *   v1.0.0 — 2026-12-12 — Initial.
  */
 import type { Storage } from '../../../../storage/interface.js';
-import { isAppGrantable } from '../../../app/grant-vocabulary.js';
+import { isAppGrantable } from '../../../app-record/grant-vocabulary.js';
 import { changeScopeList } from '../../../scope/list-swap.js';
 
 /** The installed parts this reads: which component an app is and the name it was registered as. */

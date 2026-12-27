@@ -36,7 +36,7 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
-import { CompanyError, requireOwnCompany } from '../../services/company/company-service.js';
+import { CompanyError, requireOwnCompany } from '../../services/company-record/own-company.js';
 import { verifyCompany } from '../../services/company-verification/checks.js';
 import {
   proposeSignatories, confirmSignatories, discardProposal, removeSignatory, linkSignatoryAccount, setSignatoriesShown,

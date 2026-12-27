@@ -33,7 +33,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeAiProvider, imageJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
-import { GEN_RULES } from '../src/services/ai/gen-rules.js';
+import { GEN_RULES } from '../src/services/ai-record/gen-rules.js';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 // Its own port, in the band the suites keep to (scripts/check-suite-ports.ts).

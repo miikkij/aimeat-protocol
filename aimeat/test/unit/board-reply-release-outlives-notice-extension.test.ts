@@ -15,7 +15,7 @@ import { hashText } from '../../src/services/content/internal/risk-core.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { heldFromReader } from '../../src/services/content/risk-read.js';
-import { getRiskMarks, putRiskMarks } from '../../src/services/content/risk-store.js';
+import { getRiskMarks, putRiskMarks } from '../../src/services/content-record/risk-store.js';
 import { createBoardReply, updateBoardPost } from '../../src/services/boards/post.js';
 
 const BOARD = 'board-choir';

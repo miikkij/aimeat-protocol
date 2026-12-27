@@ -6,7 +6,7 @@
  *   capability: its `action_id` (`model:<app file>:<kind>:<verb>`) names the app of the account that
  *   holds the manifest, and the record every surface runs is made here from that name. So the REST
  *   route, the MCP tool, the metered call and the checkout reach it through the one lookup they already
- *   use (services/component/address.ts findBackingCapability), and nothing can be registered in its place:
+ *   use (services/component-address/address.ts findBackingCapability), and nothing can be registered in its place:
  *   the capability writes take no source of the type `app-model`.
  * @structure modelCapability(actionId, ownerName) → CapabilityRecord | null
  * @usage const cap = modelCapability('model:deals.html:deal:list', 'alice');

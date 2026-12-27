@@ -7,7 +7,7 @@
  *   or uses a result, and the node counts it (types/value.ts names the signals).
  *
  *   WHERE THE TOUCHES COME FROM. Writes and deletes come through the write tally's one entry point
- *   (data-map/write-tally-buffer.ts recordMemoryTouch), so every write endpoint the tally counts is
+ *   (value/write-tally-buffer.ts recordMemoryTouch), so every write endpoint the tally counts is
  *   counted here too. Opens come from the endpoints that open ONE record for a reader (GET
  *   /v1/memory/:key, the MCP tool aimeat_memory_read, a workspace read by id): a list or a search is
  *   not a use. VALUE_READ_ENDPOINTS names them, so a reader of the numbers sees what they cover.

@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
-import { readTeamRecord, updateTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord, updateTeamRecord } from '../../src/services/team-record/record.js';
 import { sendStartMessages } from '../../src/services/team/start-message.js';
 import { shareTeamDecision } from '../../src/services/team/share-decision.js';
 import { restoreTeamAndPeople } from '../../src/services/team/transfer.js';

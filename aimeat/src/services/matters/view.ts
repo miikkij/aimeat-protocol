@@ -16,7 +16,7 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import { riskForRead, withRisk, type ReadItem } from '../content/risk-read.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 import { listMine, mayWrite, openMatter, otherOf } from './store.js';
 import { workWords } from './work.js';
 import { QUIET_DAYS, type Matter, type MatterDeps, type MatterPoint, type MatterProposal } from './types.js';

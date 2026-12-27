@@ -33,7 +33,7 @@
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') reads no kit for that
  *     organism: kitReadable and isActiveMember take the principal, and assertAgentAdmitted refuses it
  *     with AGENT_NOT_ADMITTED (security review M15, F-eb86ccc3b2).
- *   v1.3.1 — 2026-11-20 — The from_app refusal names the app without `.html` (services/app/app-ref.ts).
+ *   v1.3.1 — 2026-11-20 — The from_app refusal names the app without `.html` (services/app-record/app-ref.ts).
  *   v1.3.0 — 2026-11-04 — A kit with no ornament set previews as a working screen in the real app shell,
  *     because what makes the office looks theirs (the tabs, the numbered contents, the bar in the
  *     company's colour) is the shell's, and the five-figure screen has none of it.
@@ -51,7 +51,7 @@ import { ORNAMENT_SET_IDS } from '../../data/atelier-ornament-sets.js';
 import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { validateSignatureTokens, AppUiError } from '../app-ui/validate.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { systemGhiiFor } from '../compliance/register.js';
+import { systemGhiiFor } from '../compliance-record/register.js';
 import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
 import { barredKnownAgent } from '../place/known-to.js';
 import { DesignBookError } from './internal/errors.js';

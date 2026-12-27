@@ -14,10 +14,11 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
-import { ensureInterfaceVersion, getInterfaceVersion, getLatestInterface, hashDef, ifaceKeyBase, listInterfaceVersions } from '../../src/services/app/tool-interfaces.js';
-import { freezeInterfaceVersionsOnce } from '../../src/services/app/frozen-interfaces.js';
+import { ensureInterfaceVersion, getInterfaceVersion, getLatestInterface, hashDef, ifaceKeyBase, listInterfaceVersions } from '../../src/services/app-record/tool-interfaces.js';
+import { freezeInterfaceVersionsOnce } from '../../src/services/app-record/frozen-interfaces.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
-import { contractVersionHashes, datapackageCoordinate, packageIfaceApp } from '../../src/services/exchange/datapackage.js';
+import { datapackageCoordinate } from '../../src/services/exchange/datapackage.js';
+import { contractVersionHashes, packageIfaceApp } from '../../src/services/datapackage-record/contract-hashes.js';
 
 const NODE = 'aimeat-local-001-dev';
 const BOB = `bob@${NODE}`;
@@ -50,7 +51,7 @@ describe('a pinned interface version after the seller writes its record again', 
             name: 'rain', changes: 'First.', visibility: 'private', resources: [{ name: 'days', rows: [{ day: 1, mm: 2 }], schema: 'infer' }],
         } as Parameters<typeof publishPackage>[2], { gaii: BOB, kind: 'manual' });
         expect(published.ok, JSON.stringify(published)).toBe(true);
-        const { packageSchemaDef } = await import('../../src/services/exchange/datapackage.js');
+        const { packageSchemaDef } = await import('../../src/services/datapackage-record/contract-hashes.js');
         const file = (await storage.listStorageFiles(BOB)).find(f => f.key.endsWith('/datapackage.json'))!;
         const stored = await storage.getStorageFile(BOB, file.key);
         const descriptor = JSON.parse(Buffer.from(stored!.data!).toString('utf8'));

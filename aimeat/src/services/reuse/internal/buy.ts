@@ -29,7 +29,7 @@ import { acceptContract, moneyPriceOf } from '../../exchange/accept.js';
 import { resolveOfferingPricing, type Offering } from '../../exchange/market.js';
 import { readEntitlementForCall, type MeteredEntitlement } from '../../metered/entitlements.js';
 import { hasPaidTerm } from '../../metered/meter.js';
-import { teamAgentGate } from '../../team/action-gate.js';
+import { teamAgentGate } from '../../team-record/action-gate.js';
 import { refuse, type ReuseDeps, type ReusePrice, type ReuseResult } from '../contract.js';
 import { offerPrice } from './offers.js';
 import { reserveSpending, settleSpending } from './rule.js';

@@ -39,7 +39,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
-import { stableIdOfAppRef } from '../app-space/identity.js';
+import { stableIdOfAppRef } from '../app-record/app-space-identity.js';
 import { allowAddressFor, serviceAsk } from '../permission-ask.js';
 
 /** What an AI call does with stored content it names. */

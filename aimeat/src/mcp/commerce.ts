@@ -61,9 +61,9 @@
  *   2026-11-21 — aimeat_app_tools_get takes `tool` and answers that one tool's entry
  *     (services/app-tools/internal/one-tool.ts), and reads an owner written `user:alice` as `alice`.
  *   2026-11-20 — aimeat_app_tools_get takes the app's name without `.html` and `owner/name`
- *     (services/app/app-ref.ts); its not-found hint names the nearest manifests first, without `.html`.
+ *     (services/app-record/app-ref.ts); its not-found hint names the nearest manifests first, without `.html`.
  *   2026-11-14 — aimeat_app_tools_get answers the manifest of an app the operator hid as missing to anyone
- *     but its account and the operator, as the WebMCP listing does (services/app/tools-manifest-reach.ts; unit 2b, B12).
+ *     but its account and the operator, as the WebMCP listing does (services/app-rights/tools-manifest-reach.ts; unit 2b, B12).
  *   2026-10-29 — aimeat_admin_possible_payouts: the operator lists the open possible payouts and marks one
  *     arrived with a reference (secaudit2026oct26 round 8c).
  *   2026-10-27 — aimeat_commerce_beneficiary_payout takes possible_payment_not_arrived and shows the open

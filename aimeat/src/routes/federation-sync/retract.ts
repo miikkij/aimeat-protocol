@@ -35,7 +35,7 @@ import { badInput, bodyOf, signedJson } from '../../auth/credential-strategies-n
 import {
     signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin,
 } from '../../services/signed-node-request.js';
-import { gatePeer } from '../../services/federation/peer-gate.js';
+import { gatePeer } from '../../services/federation-record/peer-gate.js';
 import { emitChange } from '../../services/event-bus.js';
 
 /** How many conflict copies of one key are removed in a single retraction. */

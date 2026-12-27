@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E of what a person keeps while a step of the usage watch holds them
- *   (services/usage-watch/open-routes.ts), on a node of the suite's own in live mode.
+ *   (services/usage-watch-record/open-routes.ts), on a node of the suite's own in live mode.
  *   - A limited account reads over REST and over MCP alike, a read sent as a POST included, and writes on
  *     neither: a table named `query` takes no row, a board gets no member, no notification is sent. Each
  *     refusal is followed by a read that shows nothing changed.

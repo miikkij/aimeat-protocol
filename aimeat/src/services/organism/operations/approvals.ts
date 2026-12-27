@@ -34,7 +34,7 @@ import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
 import { expireOverdueApprovals } from '../../workspace/gate-expiry.js';
 import { canReadWorkspace } from '../../place/access.js';
 import { isMemberChangeAction, visibleApprovals } from '../../workspace/operations/suggestions.js';
-import { isTeamGateAction } from '../../team/action-gate.js';
+import { isTeamGateAction } from '../../team-record/action-gate.js';
 import { createOrganismGate } from '../../workspace/operations/gate.js';
 import { memberRoleOf } from '../../workspace/share.js';
 import { describeApprovals } from './approval-context.js';
@@ -96,7 +96,7 @@ export async function requestApprovalOp(deps: Deps, auth: ApprovalAuth, id: stri
         return refuse(400, 'INVALID_INPUT', `A publish approval is filed by POST /v1/organisms/${id}/publish, which asks the publish checks and the organism's publish gate first.`);
     }
     // A team gate approval is filed by the node when an AI asks for the held action itself
-    // (services/team/action-gate.ts, T7), with the node's own words of what it is. Filed here, its
+    // (services/team-record/action-gate.ts, T7), with the node's own words of what it is. Filed here, its
     // fingerprint and its words would be the caller's, and a lead would approve one thing while
     // reading another.
     if (isTeamGateAction(action)) {

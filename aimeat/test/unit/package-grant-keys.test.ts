@@ -25,7 +25,7 @@ import { signedPackageHeaders } from '../../src/services/packages/peer/package-n
 import {
   grantEntitlement, readEntitlements, listEntitlements, resolveNodeRead, repositoryListing, type PackageEntitlement,
 } from '../../src/services/packages/sale/package-entitlements.js';
-import { writeGrant } from '../../src/services/packages/sale/package-grant-shards.js';
+import { writeGrant } from '../../src/services/package-grants/package-grant-shards.js';
 import { moveGrantKeys, rebindNodeGrants } from '../../src/services/packages/sale/package-grant-keys.js';
 import { bindPackageGrantKeysOnce, migrationKeyFor } from '../../src/services/packages/sale/package-grant-key-migration.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';

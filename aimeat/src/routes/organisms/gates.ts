@@ -30,7 +30,7 @@
  *   v1.13.0 — 2026-12-06 — POST /v1/organisms/:id/publish refuses a publish with no draft (404) before the
  *     agent policy or the publish review gate files an approval, and POST /v1/organisms/:id/revert names
  *     its act to the agent policy only when the reopen can happen (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
- *   v1.12.0 — 2026-12-05 — Publish and revert refuse a workspace workflow's record and name the workflow route (services/workspace/operations/workflow-space.ts).
+ *   v1.12.0 — 2026-12-05 — Publish and revert refuse a workspace workflow's record and name the workflow route (services/place/workflow-space.ts).
  *   v1.11.0 — 2026-12-03 — An approval the agent policy filed (services/place/agent-policy.ts) is
  *     decided by the agent's own person or an organism creator or admin, in person, and never edited.
  *     Publish and reopen meet the agent policy as a publish and a write.
@@ -40,7 +40,7 @@
  *     (feature audit 2026-11-19, 4.4 item 1).
  *   v1.9.1 — 2026-11-15 — The member-change refusal says "member change routes", not doors.
  *   v1.9.0 — 2026-11-15 — The team gate's actions (team:delete, team:send, team:pay) are filed by the
- *     node only, and are approved or declined as asked, never edited (services/team/action-gate.ts, T7).
+ *     node only, and are approved or declined as asked, never edited (services/team-record/action-gate.ts, T7).
  *   v1.8.0 — 2026-11-14 — POST /approvals refuses action "publish" with 400 INVALID_INPUT and names
  *     POST /v1/organisms/:id/publish, as it refuses the member-change actions: resolving one published
  *     the draft without the publish route's checks or its gate's approver (register finding
@@ -102,9 +102,10 @@ import { requestApprovalOp, listApprovalsOp } from '../../services/organism/oper
 import { isKeyArchived, isRecordArchived, RECORD_ARCHIVED } from '../../services/archive.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
 import { canReadWorkspace } from '../../services/place/access.js';
-import { resolveSpaceNamespace, type UndeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
+import { resolveSpaceNamespace } from '../../services/workspace/write-items.js';
+import { type UndeclaredSpaceRefusal } from '../../services/place/undeclared-space.js';
 import { filePublishApproval, publishGateOf } from '../../services/workspace/operations/publish-approval.js';
-import { workflowSpaceRefusal } from '../../services/workspace/operations/workflow-space.js';
+import { workflowSpaceRefusal } from '../../services/place/workflow-space.js';
 import { roleSatisfies, type OrganismHelpers } from './shared.js';
 import { decideSuggestion, isMemberChangeAction } from '../../services/workspace/operations/suggestions.js';
 import { logger } from '../../utils/logger.js';
@@ -113,10 +114,10 @@ import { workspaceCallerOf, publishRecordsBatchOp } from '../../services/workspa
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { fencedSpaceRefusal } from '../../services/place/fenced-space.js';
 import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
-import { isTeamGateAction } from '../../services/team/action-gate.js';
+import { isTeamGateAction } from '../../services/team-record/action-gate.js';
 import { applyApprovedWorkplace, isWorkplaceMove } from '../../services/team/workplace-gate.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/place/agent-policy.js';
-import { siemEmit } from '../../services/node-admin/siem-export.js';
+import { siemEmit } from '../../services/siem/siem-export.js';
 import { takeDecision } from '../../services/place/approval-decision.js';
 import { cleanApprovalNote } from '../../services/organism/operations/approval-context.js';
 import { draftBindingOf } from '../../services/place/draft-binding.js';
@@ -488,7 +489,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'decision must be "approve", "reject", or "edit"'));
       return;
     }
-    // A team's approval gate (services/team/action-gate.ts, T7) passes exactly the ask it holds, so
+    // A team's approval gate (services/team-record/action-gate.ts, T7) passes exactly the ask it holds, so
     // it is approved or declined as asked; the AI asks again for something different.
     if (d === 'edit' && (isTeamGateAction(approval.action) || isAgentPolicyAction(approval.action))) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'A team approval is approved or declined as it was asked. To change it, decline it and ask the AI for the changed action.'));
@@ -562,7 +563,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     const updated = taken.approval;
     const verb = d === 'approve' ? 'approved' : d === 'reject' ? 'rejected' : 'edited & approved';
     await writeDecision(id, decider, `${verb} gate: ${approval.action}`, [aid]);
-    // A team's approval decided by a lead goes to the organisation's monitoring (services/node-admin/siem-export.ts, T10).
+    // A team's approval decided by a lead goes to the organisation's monitoring (services/siem/siem-export.ts, T10).
     if (isTeamGateAction(approval.action)) {
       siemEmit('team', { approval_id: aid, organism_id: id, action: approval.action, actor: approval.actor, status: newStatus, decided_by: decider });
     }

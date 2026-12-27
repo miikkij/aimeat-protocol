@@ -36,9 +36,9 @@ import { batchKeyRefusal, restoredVisibility } from '../../memory/key-refusal.js
 import { isSecretRecordKey } from '../../secret/records.js';
 import { odpsWriteRefusal } from '../../exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../../morsel/legacy-pacing-write.js';
-import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../knowledge/manifest-write.js';
-import { decisionToolRefusal } from '../../app-tools/decision-binding.js';
-import { crewModelWriteRefusal } from '../../crews/llm-guard.js';
+import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../knowledge-record/manifest-write.js';
+import { decisionToolRefusal } from '../../app-tools-record/decision-binding.js';
+import { crewModelWriteRefusal } from '../../crews-record/llm-guard.js';
 import { validateMemoryWrite } from '../../schema-validator.js';
 import { isInstalledCopy, isMadeByPerson } from './moved-made.js';
 

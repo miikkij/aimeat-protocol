@@ -40,7 +40,7 @@
  *   2026-12-25 — A node that answers AGENT_MOVED is not asked again with the same key, as for a key it
  *     no longer pins (security review portion 53, F-b486fc7b04).
  *   2026-12-03 — mintAgentToken sends assertion_pq: the same payload signed with the agent's ML-DSA-65
- *     key, derived from its Ed25519 seed, naming its public key as `pub` (services/agent/internal/pq-assertion.ts).
+ *     key, derived from its Ed25519 seed, naming its public key as `pub` (services/identity/internal/pq-assertion.ts).
  *   2026-11-13 — getConfigDir comes from home-dir.ts, not config.ts, which imports this file
  *     (structure programme 2026-11, unit 4).
  *   v1.3.0 — 2026-10-11 — A key the node refuses as not pinned (`key_not_pinned`) is `KeyRefusedError`,
@@ -263,7 +263,7 @@ export async function mintAgentToken(
   }, key.privateKey, key.publicKey, key.kid);
   // The post-quantum half: the same payload signed with the agent's ML-DSA-65 key, derived from its
   // Ed25519 seed, which names its public key in `pub` so the node can pin it on first sight
-  // (services/agent/internal/pq-assertion.ts). The node requires it once pinned.
+  // (services/identity/internal/pq-assertion.ts). The node requires it once pinned.
   const pq = deriveNodeMlDsaKey(Buffer.from(key.privateKey, 'base64url').toString('base64'));
   const assertionPq = mlDsaJws(pq, { kid: pq.kid, pub: pq.publicJwk.pub }, assertion.split('.')[1]);
 

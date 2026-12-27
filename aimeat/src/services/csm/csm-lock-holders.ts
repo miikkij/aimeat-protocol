@@ -8,7 +8,7 @@
  *   WHY. A lock is found by its key pattern and governs every account's writes under it, and the lock at a
  *   CSM's own key (`csm.<name>`) is also what GET /v1/csm/{name}, aimeat_csm and getCsmCompiled serve as
  *   the CSM's schema, which other accounts' new receivers copy. Since round 14 (rule 5,
- *   services/schema-lock-rule.ts) only the registering account, its agents and the operator set a lock
+ *   services/schema-lock/rule.ts) only the registering account, its agents and the operator set a lock
  *   on a pattern that reaches a CSM, and since round 15 that means the registering account and not a
  *   later account of an erased author's name. Rows set before either rule keep their holder:
  *     - a lock another account set on `csm.<name>` before the CSM was registered, which createCsmAs then
@@ -36,7 +36,7 @@
  *     gone or was registered after the CSM). ONE pseudonym per
  *     previous holder's account, as one erasure draws. The lock keeps governing, no account holds it, the
  *     operator still changes and removes it, and the registering account takes it over on its next
- *     PUT /v1/csm (csm-service.ts lockSchema).
+ *     PUT /v1/csm (csm/csm-service.ts lockSchema).
  *   Nothing here is ambiguous enough to need the operator: every row this step changes keeps its
  *   content, and a row it cannot judge is left. So it opens no Security page incident.
  *
@@ -65,7 +65,7 @@ import { isRegisteringAccount } from './readers.js';
 export const CSM_LOCK_HOLDERS_KEY = 'migrations.secaudit2026nov08b.csm-lock-holders';
 
 /**
- * The CSMs of `all` a pattern under `csm.` reaches, as rule 5 reads it (schema-lock-rule.ts
+ * The CSMs of `all` a pattern under `csm.` reaches, as rule 5 reads it (schema-lock/rule.ts
  * csmsReachedBy), and whether it reaches every CSM (no literal name before its first wildcard), which
  * rule 5 names the operator's.
  */

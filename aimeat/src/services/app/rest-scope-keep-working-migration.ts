@@ -70,7 +70,7 @@
  *   2026-12-25 — The step no longer asks which release runs; its own record alone decides whether it runs.
  *   2026-12-25 — tellOwners is exported and takes the step's record and whether the line is about access
  *     tokens or AI functions, and keptAccounts() is the one list of accounts both steps walk
- *     (services/extension/caller-scope-keep.ts).
+ *     (services/scope-keep/caller-scope-keep.ts).
  *   2026-11-06 — workflow:write is passedBy memory:write: PATCH /v1/schedules/:id, its one gate, admits
  *     either word since 4f911dee3, so a principal holding memory:write already passes it.
  *   2026-10-27 — secaudit2026oct26: each half's cutoff is never later than the time its rule first

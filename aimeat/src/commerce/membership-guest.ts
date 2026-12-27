@@ -84,7 +84,7 @@ import { resolveGhii } from '../utils/ghii-resolver.js';
 import { inviteEmailHash } from '../services/invitations.js';
 import { registrationRefusal } from '../services/owner/provisioning.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
-import { equalAppId } from '../services/app/record-keys.js';
+import { equalAppId } from '../services/app-record/record-keys.js';
 import { isValidEmail } from '../utils/email-validator.js';
 import { logger } from '../utils/logger.js';
 

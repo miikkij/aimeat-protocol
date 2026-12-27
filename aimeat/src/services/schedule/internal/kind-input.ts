@@ -42,9 +42,9 @@ import { readerForCaller } from '../../classification/reader.js';
 import type { FileRefAccessor } from '../../file-refs.js';
 import { organismVisibilityRefusal } from '../../place/visibility.js';
 import { startFunctionJob } from '../../ai-functions/job.js';
-import { FunctionRunError } from '../../ai-functions/run-error.js';
-import { checkRefineryScheduleInput, refineryRunAs } from '../../refinery/schedule-input.js';
-import { checkDataproductScheduleInput } from '../../dataproduct/schedule-input.js';
+import { FunctionRunError } from '../../ai-functions-record/run-error.js';
+import { checkRefineryScheduleInput, refineryRunAs } from '../../refinery-record/schedule-input.js';
+import { checkDataproductScheduleInput } from '../../dataproduct-record/schedule-input.js';
 import { withDeliver } from '../../task/result-delivery.js';
 import { agentTaskInput } from './agent-task-input.js';
 import { scheduleActor } from '../actor.js';
@@ -247,7 +247,7 @@ async function functionRunner(storage: Storage, caller: ScheduleWriteCaller, job
 }
 
 /**
- * One AI function on a clock (services/ai-functions/schedule-job.ts): a function the schedule may run
+ * One AI function on a clock (services/schedule/function-job.ts): a function the schedule may run
  * now, its input checked against the version it will run, and the output key under the same rules as an
  * `ai` schedule's answer. The fire asks each of them again.
  */

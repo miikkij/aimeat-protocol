@@ -7,7 +7,7 @@
  *   assertWithinBudget (call-guards.ts) reads what is already recorded, and a call is recorded only
  *   when it has answered, so calls started side by side all saw the same spend and all ran (security
  *   review portion 31, F-f82774d1d0). Each call now holds its estimate while it runs, per account and
- *   per app (the app's one canonical name, app-id.ts), as an agent's cap does (agent/ai-keys.ts
+ *   per app (the app's one canonical name, app-id.ts), as an agent's cap does (ai/agent-keys.ts
  *   holdAgentCap). The rule is the agent cap's too: a call starts while today's spend and the calls
  *   in flight are under the limit, so one call alone may still pass it by its own cost, as before.
  *
@@ -60,7 +60,7 @@
  *     fan-out of 100 branches lost one to a budget it had hardly used (security review portion 31).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, F-f82774d1d0).
  */
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { appQuotaFor, appSpentToday, canonicalAiAppId } from './app-id.js';
 import { logger } from '../../utils/logger.js';
 import type { AccountWatch } from './account-watch.js';

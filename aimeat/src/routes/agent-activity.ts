@@ -54,7 +54,7 @@ import { ownerGhiiOf, agentOfCallerAccount, resolveIdentity } from '../utils/gai
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { agentEventLog } from '../services/agent/event-log.js';
 import { ownReadHeld } from '../services/agent/own-work-reads.js';
-import { readAgentAccess, refusalView, scopeRequestView, declineRefusals } from '../services/agent/refusals.js';
+import { readAgentAccess, refusalView, scopeRequestView, declineRefusals } from '../services/agent-record/refusals.js';
 import { agentActivityFor } from '../services/agent/activity-read.js';
 import { tellPermissionAnswer, closePermissionAsk } from '../services/permission/permission-ask-notice.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
@@ -135,7 +135,7 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
   /* ── GET /v1/agents/:name/refusals -- What the node refused this agent, still unresolved ──
    *
    * The calls the node answered 403 SCOPE_DENIED for a permission the agent still lacks, and what it
-   * asked for and was granted at its last approval (services/agent/refusals.ts). `since` (ISO time)
+   * asked for and was granted at its last approval (services/agent-record/refusals.ts). `since` (ISO time)
    * keeps only refusals at or after it: a runtime asks this after a run with the run's start, and a
    * refusal there means the run did not do everything it tried to, whatever its exit code says.
    * Owner-or-self, like the other reads here: the agent may know what it was refused.

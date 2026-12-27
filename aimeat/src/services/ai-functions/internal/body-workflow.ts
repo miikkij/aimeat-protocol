@@ -33,18 +33,18 @@ import type { Storage } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { nodeContext } from '../../node/context.js';
-import { getDefVersion } from '../../workflow/def-versions.js';
-import { awaitRunEnd } from '../../workflow/run-end.js';
-import { template } from '../../workflow/engine-util.js';
-import { spentUsd } from '../../workflow/run-cost.js';
-import { readRun } from '../../workflow/run-store.js';
+import { getDefVersion } from '../../workflow-record/def-versions.js';
+import { awaitRunEnd } from '../../workflow-authority/run-end.js';
+import { template } from '../../workflow-authority/engine-util.js';
+import { spentUsd } from '../../workflow-record/spent.js';
+import { readRun } from '../../workflow-authority/run-store.js';
 import type { WorkflowRun } from '../../../models/workflow-schemas.js';
-import { principalActor } from '../../publish-actors.js';
+import { principalActor } from '../../publish-requests/actors.js';
 import { principalKindOf } from '../../caller-facts.js';
 import { agentSessionCaller } from '../../caller-context.js';
-import { FunctionRunError } from '../run-error.js';
+import { FunctionRunError } from '../../ai-functions-record/run-error.js';
 import { addSpend, chainRef, registerChain, releaseChain, type RunChain } from '../chain.js';
-import type { AiFunctionDefinition } from '../definition.js';
+import type { AiFunctionDefinition } from '../../ai-functions-record/definition.js';
 
 type WorkflowBody = Extract<AiFunctionDefinition['body'], { kind: 'workflow' }>;
 

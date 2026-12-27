@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who may set a schema lock on which key pattern, and what a delete or a cortex
- *   deactivation may remove (services/schema-lock-rule.ts; QA audit 2026-10-16, S2-04, F05a-01, S7-01).
+ *   deactivation may remove (services/schema-lock/rule.ts; QA audit 2026-10-16, S2-04, F05a-01, S7-01).
  *
  *   An ordinary account's lock governs that account's own records (e2e-schema-lock-own-account.ts). A
  *   node-wide lock is found by its key pattern alone and governs every account's writes to a matching key.

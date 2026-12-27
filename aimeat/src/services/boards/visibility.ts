@@ -33,9 +33,9 @@
  */
 import type { BoardRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
-import { managesBoard } from './keeper.js';
-import { knowsBoard } from './known-to.js';
-import { boardOrganismAudience } from './read-access.js';
+import { managesBoard } from '../boards-read/keeper.js';
+import { knowsBoard } from '../boards-read/known-to.js';
+import { boardOrganismAudience } from '../boards-read/read-access.js';
 import {
     boardVisibilityRefusal, publicBoardCeiling, fileBoardAsk,
     type BoardWriteCaller, type BoardWriteDeps, type BoardWriteRefusal,

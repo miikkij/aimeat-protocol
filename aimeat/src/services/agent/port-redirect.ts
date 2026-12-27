@@ -34,7 +34,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { peerCarriesAgents } from '../federation.js';
-import { isHomePeer } from '../federation/tiers.js';
+import { isHomePeer } from '../federation-record/tiers.js';
 
 /** The key older nodes wrote under the agent's own GAII. utils/reserved-keys.ts keeps every memory door off it. */
 export const PORT_REDIRECT_KEY = '__redirect__';

@@ -42,7 +42,7 @@
  *     when the caller is an organism owner or admin or the workspace's creator
  *     (services/workspace/place-held.ts managesPlaceHeld), in its rows check and in the delete.
  *   2026-12-06 — _revert_to_draft reopens a record stored only under its bare key, and its refusal names both keys.
- *   2026-12-05 — _revert_to_draft and _object_delete refuse a workspace workflow's record and name the workflow tool (services/workspace/operations/workflow-space.ts).
+ *   2026-12-05 — _revert_to_draft and _object_delete refuse a workspace workflow's record and name the workflow tool (services/place/workflow-space.ts).
  *   2026-12-03 — Reopening a record meets the workspace's agent policy (services/place/agent-policy.ts).
  *   2026-11-21 — A refusal of a space's writeRole (services/place/write-role.ts) reads
  *     `ACCESS_DENIED: …`, as the fenced-space refusals do.
@@ -52,7 +52,7 @@
  *   2026-11-15 — aimeat_workspace_object_delete asks the workspace write rule (checkOrganismNamespaceAccess,
  *     'write', on the record key) as aimeat_workspace_write and DELETE /v1/memory/:key do: a member
  *     without the contributor role is refused with CONSENT_REQUIRED (E2E audit M073).
- *   2026-11-15 — aimeat_workspace_object_delete asks the team approval gate (services/team/action-gate.ts, T7).
+ *   2026-11-15 — aimeat_workspace_object_delete asks the team approval gate (services/team-record/action-gate.ts, T7).
  *   2026-11-14 — roleOf asks organismMemberGate, the role the REST workspace routes ask; an attached
  *     agent's owner who left takes its agents with it, so no caller's answer changes (parity section
  *     WS-UPDATE; structure programme 2026-11, unit 2b phase B).
@@ -245,7 +245,7 @@ import { registerWorkspaceRowTools } from './workspace-rows.js';
 import { registerWorkspaceDocumentTools } from './workspace-documents.js';
 import { archivedRefusal } from '../services/workspace/operations/write-guards.js';
 import { resolveSpaceNamespace } from '../services/workspace/write-items.js';
-import { workflowSpaceRefusal, workflowKeyRefusal } from '../services/workspace/operations/workflow-space.js';
+import { workflowSpaceRefusal, workflowKeyRefusal } from '../services/place/workflow-space.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -277,7 +277,7 @@ import { setWorkspaceShareOp } from '../services/workspace/share.js';
 import { cleanApprovalNote } from '../services/organism/operations/approval-context.js';
 import { organismMemberGate } from '../services/organism-read/member.js';
 import { shareBodyFromToolInput } from '../services/workspace/operations/share-input.js';
-import { teamDeleteGate } from '../services/team/action-gate.js';
+import { teamDeleteGate } from '../services/team-record/action-gate.js';
 
 type TextResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
@@ -677,7 +677,7 @@ export function registerWorkspaceTools(
             if (!(await workspaceInstanceHasRows(storage, { base, callerGhii: ownerGhii, manager: placeManager }))) {
                 return fail(`Nothing to delete at ${base} (no record/draft/latest/version).`);
             }
-            // An AI's delete in a team's workspaces waits for a lead (services/team/action-gate.ts, T7).
+            // An AI's delete in a team's workspaces waits for a lead (services/team-record/action-gate.ts, T7).
             const held = await teamDeleteGate({ storage, config }, caller(), [base]);
             if (held) return toolError(held.code, held.message);
             // The whole instance — the bare key plus `.draft` / `.latest` / every `.version.N`, own

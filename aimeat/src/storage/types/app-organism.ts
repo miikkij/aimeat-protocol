@@ -29,7 +29,7 @@ export interface AppOrganismRepository {
   sumAppSpaceUsageOfOrganism(organismId: string): Promise<{ bytes: number; keys: number }>;
   /**
    * The identity of the app `ownerName/filename` on this node, by the bare account name: for a reader
-   * that has the name and not the GHII (services/app/dev-grant.ts effectiveDevLevel).
+   * that has the name and not the GHII (services/app-rights/dev-grant.ts effectiveDevLevel).
    */
   getAppIdentityByName(ownerName: string, filename: string): Promise<AppIdentityRow | null>;
 }

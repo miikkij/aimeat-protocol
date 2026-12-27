@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { removeScopeAllowanceFor } from '../../src/services/app/scope-allowance.js';
-import { writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app/scope-allowance-store.js';
+import { writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app-record/scope-allowance-store.js';
 
 const stores: SqliteStorage[] = [];
 afterEach(() => { for (const s of stores.splice(0)) s.close(); });

@@ -18,7 +18,7 @@
  *   (store.js setState, key `msc`), whose change draws the detail again, and `show` then answers true
  *   only when the map has an application or a backend service. An app without either, or whose map
  *   could not be read, shows no section at all. A data map write emits the change domain `apps`
- *   (services/data-map/data-map-access.ts), and on it the map of the open detail is read again.
+ *   (services/compliance/data-map-access.ts), and on it the map of the open detail is read again.
  *
  *   The app's owner also reads one line with the way to their own permissions for these
  *   applications: the Data wallet's section "Applications you allowed" (dw-embed).

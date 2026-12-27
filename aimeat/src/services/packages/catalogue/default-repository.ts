@@ -54,9 +54,9 @@ import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js
 import { readBodyCapped } from '../../../utils/read-capped.js';
 import { readNodeCard } from '../../node/card.js';
 import { getPackageFor } from '../compose/package-read.js';
-import { bundleOfPackage } from '../../install/set-spec.js';
-import { appliedRecordKey, RECORD_SPEC } from '../../install/set-record-key.js';
-import { NS_INSTALL_SETS } from '../../install/set-trust.js';
+import { bundleOfPackage } from '../../install-set/set-spec.js';
+import { appliedRecordKey, RECORD_SPEC } from '../../install-set/set-record-key.js';
+import { NS_INSTALL_SETS } from '../../install-set/set-trust.js';
 import type { CatalogueEntry } from './catalogue-listing.js';
 import { signedPackageHeaders } from '../peer/package-node-auth.js';
 import { noticeDistributions } from '../distribution/internal/distribution-notices.js';

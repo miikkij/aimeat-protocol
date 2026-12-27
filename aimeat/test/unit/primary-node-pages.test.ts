@@ -17,7 +17,7 @@ import { injectPageBody } from '../../src/utils/page-body.js';
 import { copySourceOf } from '../../src/services/datapackage/copy-origin.js';
 import { factsOf } from '../../src/services/datapackage/landing-page.js';
 import type { AimeatConfig } from '../../src/config.js';
-import type { Descriptor } from '../../src/services/datapackage/contract.js';
+import type { Descriptor } from '../../src/services/datapackage-record/contract.js';
 
 const STORE = { baseUrl: 'https://store.example', seoPrimaryNodeUrl: 'https://main.example' };
 const ALONE = { baseUrl: 'https://store.example', seoPrimaryNodeUrl: '' };

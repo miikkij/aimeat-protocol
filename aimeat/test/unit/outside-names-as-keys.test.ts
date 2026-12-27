@@ -13,8 +13,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, AgentUsageEvent } from '../../src/storage/interface.js';
-import { getAdminLedger } from '../../src/services/ledger/admin.js';
-import { getAdminAiUsage } from '../../src/services/ai/usage-admin.js';
+import { getAdminLedger } from '../../src/services/usage/ledger-admin.js';
+import { getAdminAiUsage } from '../../src/services/usage/ai-usage-admin.js';
 import { getUsageHistory } from '../../src/services/ai/usage-history.js';
 import { mergePerApp } from '../../src/services/ai/app-id.js';
 import { readScopeUse, wildcardStatus, writeScopeUse } from '../../src/services/scope/use.js';

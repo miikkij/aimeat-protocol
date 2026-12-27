@@ -19,7 +19,7 @@
  *     3. no live share: 403 SHARE_EXPIRED or SHARE_ENDED;
  *     4. the version: a share that pins one serves that one, another is 403 VERSION_NOT_SHARED.
  *   The answer is a package reader that admits this visitor to this package only
- *   (services/datapackage/audience.ts PartyReaderFacts): it carries no owner, so no owner rule and no
+ *   (services/datapackage-record/audience.ts PartyReaderFacts): it carries no owner, so no owner rule and no
  *   members or organism level reads it as anyone's principal.
  * @structure VisitorReadTarget · VisitorReadVerdict · visitorReadVerdict
  * @usage const v = await visitorReadVerdict(deps, visitorGhii, ownerGhii, { name, version, what });
@@ -31,13 +31,13 @@
  */
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import type { DatapackageReader } from '../datapackage/audience.js';
-import { bare } from '../datapackage/contract.js';
+import type { DatapackageReader } from '../datapackage-record/audience.js';
+import { bare } from '../datapackage-record/contract.js';
 import { packageOfPattern, shareMetaOf, standingShares } from './shares.js';
 import { shareOfUnversionedRead, shareReader } from './read-gate.js';
 import { logPartyRead, takeReadSlot } from './activity.js';
 import { deactivatedSince } from '../account/deactivated.js';
-import { trustedPackageOf } from '../datapackage/audience-record.js';
+import { trustedPackageOf } from '../datapackage-record/audience-record.js';
 
 export interface VisitorReadTarget { name: string; version?: string; what: string }
 

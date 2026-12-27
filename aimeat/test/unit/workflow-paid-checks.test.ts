@@ -30,7 +30,7 @@ vi.mock('../../src/services/workspace/meta.js', async importOriginal => ({
 import { notify } from '../../src/services/notify.js';
 import { workflowUnit, agentStep, aiStep, has, llm, until, pause, NODE } from '../helpers/workflow-engine-unit.js';
 import { preflightWorkflow } from '../../src/services/workflow/preflight.js';
-import { writeCatalog } from '../../src/services/ai/catalog/store.js';
+import { writeCatalog } from '../../src/services/ai-catalog/store.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 
 const ALICE = `alice@${NODE}`;

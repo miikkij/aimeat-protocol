@@ -88,7 +88,7 @@ import { storeHookRow, writeHookRow } from './internal/stored-row.js';
 import { bindingUnreadable } from '../config/unreadable-binding.js';
 import { inRowTurn } from '../config/stored-rows.js';
 import type { HookWhenMissing } from '../../config-types.js';
-import { operatorActor, recordOperatorNodeAct } from '../operator/access-audit.js';
+import { operatorActor, recordOperatorNodeAct } from '../operator-record/access-audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 

@@ -33,7 +33,7 @@
  */
 import { SUBDOMAIN_RE, draftBaseLabel } from '../subdomain/names.js';
 import { trimDashes } from '../subdomain/site-origin.js';
-import { appDisplayName, isHtmlAppFile } from './app-ref.js';
+import { appDisplayName, isHtmlAppFile } from '../app-record/app-ref.js';
 import type { PublishAppRefusal } from './internal/publish-types.js';
 
 /**

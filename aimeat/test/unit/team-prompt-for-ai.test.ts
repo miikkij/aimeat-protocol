@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { memoryTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { writePolicy } from '../../src/services/classification/policy-admin.js';
-import { readTeamRecord, teamContextKey } from '../../src/services/team/record.js';
+import { readTeamRecord, teamContextKey } from '../../src/services/team-record/record.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
 import { teamStatusForCaller, teamWaitingForCaller } from '../../src/services/team/for-caller.js';
 import { sendWork, setIntake } from '../../src/services/team/handovers.js';

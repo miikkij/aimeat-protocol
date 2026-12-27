@@ -21,7 +21,7 @@
  */
 import yauzl from 'yauzl';
 import { openEntryStream } from '../../compression/inflate-step.js';
-import { attr, eachTag } from '../../file-text/xml.js';
+import { attr, eachTag } from '../xml.js';
 import { TableFileError } from '../contract.js';
 import { XmlScan, tagAttr, type XmlHandler } from './xml-scan.js';
 

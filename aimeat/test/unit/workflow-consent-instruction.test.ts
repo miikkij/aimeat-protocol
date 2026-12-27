@@ -22,7 +22,7 @@ vi.mock('../../src/services/ai/completion.js', async (orig) => ({
   },
 }));
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
-import { decideStepConsent } from '../../src/services/workflow/team-ops.js';
+import { decideStepConsent } from '../../src/services/workflow-team/team-ops.js';
 import type { WorkflowStep } from '../../src/models/workflow-schemas.js';
 import { until } from '../helpers/workflow-engine-unit.js';
 import { TEAM_NODE, spaceKey, workflowTeamUnit } from '../helpers/workflow-team-unit.js';

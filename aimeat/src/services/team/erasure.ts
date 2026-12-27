@@ -41,21 +41,21 @@
  *   v1.2.1 — 2026-12-26 — An end date under an address is read by the invitation it was given for (end-day.ts).
  *   v1.2.0 — 2026-12-26 — The end date under the hash of the person's address, and a team whose organism has
  *     another type now (security review portion 80, F-6beec33f7e and F-79ccd60603).
- *   v1.1.0 — 2026-12-24 — The permission to use AI on an organism's material (ai-permission/record.ts).
+ *   v1.1.0 — 2026-12-24 — The permission to use AI on an organism's material (ai-permission-record/record.ts).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { deletedMemoryPages, memoryVersionPages } from '../../storage/memory-pages.js';
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_WS, teamKitFor, teamTypeOf } from '../../data/team-kit.js';
-import { renameInAiPermissions } from '../ai-permission/record.js';
+import { renameInAiPermissions } from '../ai-permission-record/record.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
 import { keepDecisions, rewriteBinnedRow, rewriteRowOnVersion } from '../workspace/row-rewrite.js';
 import { literacyKey } from './onboarding.js';
 import { accountEndKey, addressOfEndKey, dropEndDay, holderOfAddress, holderOfDay } from './end-day.js';
 import { sameAccount } from './internal/matters-read.js';
-import { asTeam, readTeamRecordWithVersion, teamOrganisms, teamRecordKey, type TeamRecord } from './record.js';
-import { renameInUses } from './tools-store.js';
+import { asTeam, readTeamRecordWithVersion, teamOrganisms, teamRecordKey, type TeamRecord } from '../team-record/record.js';
+import { renameInUses } from '../team-record/tools-store.js';
 
 /** The fields of these records whose value is an account or its principal. */
 const ACCOUNT_FIELDS = new Set(['by', 'who', 'createdBy', 'account', 'agent']);

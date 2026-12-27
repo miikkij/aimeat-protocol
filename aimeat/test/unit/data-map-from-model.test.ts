@@ -16,8 +16,8 @@ import { publishApp } from '../../src/services/app/publish.js';
 import { readAppDataMap } from '../../src/services/data-map/data-map-store.js';
 import { mapFromModel, followsModel } from '../../src/services/data-map/data-map-from-model.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
-import type { AppModel } from '../../src/services/app/data-model.js';
-import type { DataMap } from '../../src/services/data-map/data-map-types.js';
+import type { AppModel } from '../../src/services/app-model/data-model.js';
+import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 const kind = (store: string, more = {}) => ({ label: { en: 'Loan', fi: 'Laina' }, store, why: 'Each person keeps their own.', title: 'thing', personal: true, domains: [], fields: { thing: { type: 'text', label: 'Thing' }, due: { type: 'date', label: 'Due' } }, ...more });
 const model = (kinds: Record<string, unknown>) => ({ app: 'lent-items', what: 'Lent things', usedFor: 'Getting them back', kinds }) as unknown as AppModel;

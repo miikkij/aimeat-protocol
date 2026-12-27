@@ -30,7 +30,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { startRun } from './runs.js';
 import { RefineryError } from './pipeline.js';
-import { REFINERY_PREFIX_RE, REFINERY_RUN_SCOPES } from './schedule-input.js';
+import { REFINERY_PREFIX_RE, REFINERY_RUN_SCOPES } from '../refinery-record/schedule-input.js';
 import { scheduleActor } from '../schedule/actor.js';
 
 /** Fire one refinery schedule: start the batch and wait for it. */

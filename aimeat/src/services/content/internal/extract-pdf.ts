@@ -45,7 +45,7 @@ import { pdfDecodeMeasure } from '../../file-text/pdf-budget.js';
 import { PdfLimitReached, limitsActive, pdfReadLimits, readPdfBounded, type PdfReadLimits } from '../../file-text/pdf-bounded.js';
 import { validatePdf, type ValidationReport } from '../../docsign/validate.js';
 import { metaText as textOf } from './meta-text.js';
-import type { PdfFacts } from '../types.js';
+import type { PdfFacts } from '../../content-record/types.js';
 
 /** Text shorter than this, trimmed, is not counted as a text layer. */
 const MIN_TEXT_LAYER_CHARS = 40;

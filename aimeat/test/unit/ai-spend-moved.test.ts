@@ -21,7 +21,7 @@ import { aiUnitNode, chatAnswer, gate, onNodeKey, providerNet, type AiUnitNode }
 import { answered, busyNode, pause, until } from '../helpers/budget-busy.js';
 import { holdBudget } from '../../src/services/ai/budget-hold.js';
 import { llmProxyRouter } from '../../src/routes/llm-proxy.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';
 import { resetRegionModelsForTests } from '../../src/services/ai/openrouter-region.js';

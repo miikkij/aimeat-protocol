@@ -52,7 +52,7 @@
  *     to the app that address serves, as it binds a per-app subdomain.
  *   2026-11-23 — POST /token with authorization_code answers the owner's display_name, as the silent bridge does; an app's login pill showed the full GHII after a sign-in through the consent window until a reload.
  *   2026-11-20 — /authorize and the silent bridge take `app` named without `.html`, settled before any
- *     check reads it (services/app/app-ref.ts).
+ *     check reads it (services/app-record/app-ref.ts).
  *   2026-11-04 — The pending authorize requests and the authorization codes are kept in the node's storage (oneTimeStore 'app-grant-request' and 'app-grant-code'), so a request or code made on one process is used on another; lifetimes and answers are unchanged (codebase analysis 2026-11-03, HA stage 2).
  *   2026-11-02 — The silent bridge answers login_required with reason two_step_setup_required for a session the required two-step policy ends on refresh, and mints no grant from it (secaudit2026nov02d round 13).
  *   2026-11-02 — GET /v1/app-grants/authorize from an app's draft origin reads the draft when the app was never published; it answered 404 APP_NOT_FOUND, so the owner could not sign in to a draft (services/app-origin-target.ts appRecordForAuthorize).
@@ -184,30 +184,30 @@ import { resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { issueJWT } from '../auth/jwt.js';
 import { ownerRefuses, recordIssuedAt } from '../auth/credential-age.js';
 import { readRefreshCookie, checkRefreshSession } from '../services/owner/session.js';
-import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, appRecordForAuthorize, appAtRedirect } from '../services/app/origin-target.js';
-import { appIsOwnerOnly } from '../services/app/access.js';
-import { servedDomain } from '../services/app-domains/registry.js';
+import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, appRecordForAuthorize, appAtRedirect } from '../services/app-address/origin-target.js';
+import { appIsOwnerOnly } from '../services/app-access/access.js';
+import { servedDomain } from '../services/app-domains-record/registry.js';
 import { PORTFOLIO_GRANT_SCOPES, isPortfolioTarget, capPortfolioScopes } from '../services/app/grant-portfolio.js';
 import { portfolioReadHold } from '../services/portfolio/read-hold.js';
 import { ownAppConsentNeed } from '../services/app/own-app-consent.js';
 import { byAnotherAuthorsApp } from '../services/app/published-by-app.js';
-import { accountOf } from '../services/app/members.js';
+import { accountOf } from '../services/app-members/members.js';
 import { apexOrigin, frameRedirect, bareAppHostRedirectOk } from '../services/app/frame-redirect.js';
 import { parseAppScopes } from '../services/subdomain/protected-resource.js';
-import { beyondGrant, heldOwnerAdded, narrowToDeclared } from '../services/app/grant-scopes.js';
-import { appAllowanceWords, withAllowance } from '../services/app/scope-allowance-store.js';
+import { beyondGrant, heldOwnerAdded, narrowToDeclared } from '../services/app-record/grant-scopes.js';
+import { appAllowanceWords, withAllowance } from '../services/app-record/scope-allowance-store.js';
 import { grantWrite, hashGrantToken, isDraftRefreshToken, newRefreshToken, type SavedGrant } from '../services/app/grant-upsert.js';
 import { approvalNow, closedToGrantee, type CodeApproval } from '../services/app/grant-standing.js';
 import { changeAppGrant } from '../services/scope/list-swap.js';
-import { grantGivenToEarlierAuthor, liveAppGrantFor } from '../services/app/grant-author.js';
+import { grantGivenToEarlierAuthor, liveAppGrantFor } from '../services/app-access/grant-author.js';
 import type { AppGrantRecord } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 
-import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES, appScopeDescription, isAppGrantable } from '../services/app/grant-vocabulary.js';
+import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES, appScopeDescription, isAppGrantable } from '../services/app-record/grant-vocabulary.js';
 import { isPackageApp } from '../services/packages/install/package-approvals.js';
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore, type ClaimEntry } from '../services/ephemeral-claims.js';
-import { resolveOwnerAppRef } from '../services/app/app-ref.js';
+import { resolveOwnerAppRef } from '../services/app-record/app-ref.js';
 import { approvingPat, patStillLive, endAppGrantApproval } from '../services/owner/pat-approvals.js';
 export { APP_GRANTABLE_SCOPES, PORTFOLIO_GRANT_SCOPES };
 
@@ -328,7 +328,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
    * Only ever removes. An app that gained a permission in its manifest has to go through the consent
    * screen for it, and a refresh is not consent. An app that declares nothing is left as it is. A word
    * the OWNER added by hand (`ownerAdded`) is not the app's to drop: it stays until the owner takes it
-   * away (services/app/grant-scopes.ts).
+   * away (services/app-record/grant-scopes.ts).
    */
   async function narrowToDeclaration(target: string, stored: string[], ownerAdded: string[] = []): Promise<string[] | null> {
     const declared = await declaredScopesOf(storage, target);
@@ -353,7 +353,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false };
     const host = u.hostname.toLowerCase();
     const appHost = (config.appHost || '').toLowerCase();
-    // The host families are services/app/origin-target.ts appOriginHostFamily, the test
+    // The host families are services/app-address/origin-target.ts appOriginHostFamily, the test
     // resolveAppOriginTarget asks too (secaudit 2026-10, C8). A per-app subdomain, or the app host
     // itself, which serves apps by path — never the apex SPA origin.
     const family = appOriginHostFamily(config, host);
@@ -396,7 +396,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
 
   // ── GET /v1/app-grants/authorize ── app sends the owner's browser here to start the grant.
   router.get('/v1/app-grants/authorize', async (req: Request, res: Response) => {
-    // `alice/shop` names `alice/shop.html` (services/app/app-ref.ts). Settled first, so the redirect
+    // `alice/shop` names `alice/shop.html` (services/app-record/app-ref.ts). Settled first, so the redirect
     // binding, the subdomain check and the grant all read this one value.
     // Without `app` it is the app this node serves at the redirect's own address: the SDK leaves the name
     // out when the silent bridge gave no answer to take it from. The binding below holds either way.
@@ -435,7 +435,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     if (slash <= 0 || slash === app.length - 1) {
       return res.status(400).json(error(config.nodeId, 'INVALID_APP', 'app must be "owner/filename"'));
     }
-    // A never-published app's draft signs in from its draft origin (services/app/origin-target.ts).
+    // A never-published app's draft signs in from its draft origin (services/app-address/origin-target.ts).
     const appRecord = await appRecordForAuthorize(config, storage, app, redirectUri);
     if (!appRecord) {
       return res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No published app "${app}"`));
@@ -670,7 +670,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     if (callerOrigin && callerOrigin !== apexOrigin(config)) return reply({ ok: false, error: 'bad_caller' });
 
     // Origin → grant target, resolved by the one function that knows the binding
-    // (services/app/origin-target.ts). The origin is a value the CALLER writes; nothing downstream
+    // (services/app-address/origin-target.ts). The origin is a value the CALLER writes; nothing downstream
     // trusts it beyond what this node actually publishes at that hostname.
     //
     // `app` instead of `origin` is a page of the node holding app code in an opaque-origin frame (audit

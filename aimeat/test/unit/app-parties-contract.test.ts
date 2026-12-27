@@ -22,7 +22,7 @@ import { registrationMode, signupOpen } from '../../src/services/app-parties/sto
 import { validatePartyName, takesPartyToken } from '../../src/services/parties/contract.js';
 import { parsePartySelfRegistration } from '../../src/config/data-access.js';
 import { checkMap, statesRegisters } from '../../src/services/data-map/data-map-check.js';
-import type { DataMap } from '../../src/services/data-map/data-map-types.js';
+import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 const reg = (state: 'closed' | 'requested' | 'open' | 'refused', decidedBy?: string) => ({ state, role: 'member', updatedAt: '', ...(decidedBy ? { decidedBy } : {}) });
 

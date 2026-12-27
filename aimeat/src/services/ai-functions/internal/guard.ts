@@ -5,7 +5,7 @@
  * @description The checked path for outside content (spec doc-mxjp18xajruw section 16). A function
  *   that declares `externalContent` (it reads mail, web pages, uploaded files) has its input read by
  *   the content check before any model call: the node's own rules for content risk
- *   (services/content/risk-rules.ts), which cost nothing and find the instructions to an AI, the hidden
+ *   (services/content-record/risk-rules.ts), which cost nothing and find the instructions to an AI, the hidden
  *   text, the false roles, the links that carry data out and the encoded blocks a prompt injection uses.
  *
  *   A MARK HOLDS THE RUN. The decision is `ask`: nothing is sent to a model, so nothing the run would
@@ -26,14 +26,14 @@
  */
 import type { Storage } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
-import { detectRiskRules } from '../../content/risk-rules.js';
-import type { RiskKind } from '../../content/risk-types.js';
-import { addItemOnce } from '../../goals/open-items.js';
+import { detectRiskRules } from '../../content-record/risk-rules.js';
+import type { RiskKind } from '../../content-risk/risk-types.js';
+import { addItemOnce } from '../../open-items/open-items.js';
 import { emitChange } from '../../event-bus.js';
 import type { Locale } from '../../../i18n.js';
 import { sendLocalizedNotice, type NoticeText } from '../../notifications/localized-notice.js';
 import { fillNotifTemplate, recipientLocale } from '../../notifications/recipient-words.js';
-import { FunctionRunError } from '../run-error.js';
+import { FunctionRunError } from '../../ai-functions-record/run-error.js';
 
 /** The marks a prompt injection leaves. Another person's data in the input is no injection, so it is not one of them. */
 export const HELD_KINDS: readonly RiskKind[] = ['ai-instruction', 'hidden-text', 'false-role', 'exfil-link', 'encoded-block'];

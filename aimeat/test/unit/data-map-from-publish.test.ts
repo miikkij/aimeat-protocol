@@ -19,7 +19,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { applyOwnerSettingsUpdate } from '../../src/services/app/settings.js';
 import { owedMissing } from '../../src/services/app/internal/owed-gate.js';
-import { stateProgramMap } from '../../src/services/data-map/data-map-access.js';
+import { stateProgramMap } from '../../src/services/compliance/data-map-access.js';
 import { readAppDataMap } from '../../src/services/data-map/data-map-store.js';
 import { closeMapsOfClosedAppsOnce } from '../../src/services/data-map/close-maps-once.js';
 

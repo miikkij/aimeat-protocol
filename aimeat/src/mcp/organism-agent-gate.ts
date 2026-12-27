@@ -37,7 +37,7 @@ import type { Storage } from '../storage/interface.js';
 import { ORGANISM_ARGUMENTS } from '../tool-catalog/organism-arguments.js';
 import { agentBarred, agentBarredMessage } from '../services/place/agent-access.js';
 import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/place/known-to.js';
-import { forwardingDeps } from '../services/federation/member-act/forward.js';
+import { forwardingDeps } from '../services/federation-acts/forward.js';
 import { organismOnlyElsewhere } from '../services/federation/member-act/memberships.js';
 import { isForwardedTool } from '../tool-catalog/member-node.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';

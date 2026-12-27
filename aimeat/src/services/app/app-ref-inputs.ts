@@ -8,7 +8,7 @@
  *   WHY A TABLE. Forty-odd tool parameters name an app, in five shapes: a filename with the owner in
  *   another field or the caller, `owner/filename`, `app:owner/filename`, a list, or a key inside an
  *   object. Each handler compared the value exactly, so `notes` missed `notes.html` in all of them.
- *   One table read by one wrapper (mcp/app-ref-input.ts) puts the rule (services/app/app-ref.ts) in
+ *   One table read by one wrapper (mcp/app-ref-input.ts) puts the rule (services/app-record/app-ref.ts) in
  *   front of every one of them, and a new tool that names an app adds a row here instead of a lookup
  *   of its own. The REST routes whose body or query names an app call the same helpers after their
  *   authentication; the routes that name an app in the path are rewritten by middleware/app-ref-path.ts.
@@ -27,7 +27,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { findAppFilename, publishFilename, resolveBindingRef, resolveOwnerAppRef } from './app-ref.js';
+import { findAppFilename, publishFilename, resolveBindingRef, resolveOwnerAppRef } from '../app-record/app-ref.js';
 import { logger } from '../../utils/logger.js';
 
 /** What the helpers need: the storage and the account name of the caller's owner. */

@@ -26,15 +26,15 @@ vi.mock('../../src/services/app/msc-roles/internal/catalogue.js', () => ({
         return { ok: true, central: 'http://localhost:1', catalogue: { version: 1, roles: { viewer: {}, editor: {} }, permissions: {} } };
     }),
 }));
-vi.mock('../../src/services/app/audit.js', () => ({ recordAppAudit: vi.fn(async () => undefined) }));
-vi.mock('../../src/services/organism/groups.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/services/organism/groups.js')>();
+vi.mock('../../src/services/app-audit/audit.js', () => ({ recordAppAudit: vi.fn(async () => undefined) }));
+vi.mock('../../src/services/organism-groups/groups.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/services/organism-groups/groups.js')>();
     return { ...actual, groupMembersNow: vi.fn(async () => []), storedGroupIds: vi.fn(async () => new Set<string>()) };
 });
 
 const { grantMscRole, unlinkMscService, linkMscService } = await import('../../src/services/app/msc-roles/service.js');
-const { readMscRoles, MSC_ROLES_NS } = await import('../../src/services/app/msc-roles/records.js');
-const { mscClaimAccess } = await import('../../src/services/app/msc-roles/claim.js');
+const { readMscRoles, MSC_ROLES_NS } = await import('../../src/services/app-record/msc-roles-records.js');
+const { mscClaimAccess } = await import('../../src/services/app-msc-roles/claim.js');
 
 const config = { nodeId: 'node-1', baseUrl: 'https://node.example/' } as unknown as AimeatConfig;
 const APP_ID = 'app_0193f0c2-7d1e-7a00-8000-000000000002';

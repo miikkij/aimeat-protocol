@@ -19,11 +19,11 @@
  *   2026-12-20 — aimeat_cortex_delete takes `force`; without it a cortex published apps load is refused
  *     CORTEX_IN_USE.
  *   2026-12-19 — aimeat_cortex_install says how an operator adds a third-party library to the node's
- *     shelf (services/cortex/library.ts). No parameter changed.
+ *     shelf (services/cortex-record/library.ts). No parameter changed.
  *   2026-12-10 — aimeat_extension_config_set takes shared_vault_secrets: the owner's own vault secrets the extension uses for every caller.
  *   2026-11-21 — aimeat_extension_get with include_source names `manifest` and `scripts`, which install it again.
  *   2026-11-21 — aimeat_extension_invoke says an action marked `decision: person` answers an approval request.
- *   2026-11-20 — aimeat_iam_define's `app_id` is "owner/name" without `.html` (services/app/app-ref.ts).
+ *   2026-11-20 — aimeat_iam_define's `app_id` is "owner/name" without `.html` (services/app-record/app-ref.ts).
  *   2026-11-13 — aimeat_cortex_list takes namespace and visibility, as GET /v1/cortex does (unit 3b).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-25 — aimeat_extension_config_set says emailPolicy "unrestricted" is asked of the operators (secaudit2026oct22).

@@ -157,7 +157,7 @@ try {
             const w = await call('POST', '/v1/memory', alice.token, {
                 key: manifestKey(id),
                 value: {
-                    // The manifest schema a memory write checks (services/knowledge/manifest-write.ts).
+                    // The manifest schema a memory write checks (services/knowledge-record/manifest-write.ts).
                     type: 'knowledge-package', name: `Package ${id}`, version: '1.0.0', author: alice.ghii,
                     content_type: 'document', language: 'en', maturity: 'draft',
                     synthesis: { level: 'original', description: SYNTHESIS_MARKER }, tags: ['catcl'], references: [],

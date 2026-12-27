@@ -33,7 +33,7 @@ import { watchSocketSwitch, SWITCH_CHECK_MS, SWITCHED_OFF_CLOSE } from '../../sr
 import { onServerUpgrade } from '../../src/server-bootstrap/upgrade-entry.js';
 import { crossFederationOff } from '../../src/services/genesis/peering.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
-import { createStoredConfigReload } from '../../src/services/config/reload.js';
+import { createStoredConfigReload } from '../../src/services/hooks/settings-reload.js';
 import { buildConfigView } from '../../src/services/config/admin-view.js';
 import { ConfigProvenance } from '../../src/services/config/provenance.js';
 import { MUTABLE_CONFIG_MAP } from '../../src/services/config/schema.js';

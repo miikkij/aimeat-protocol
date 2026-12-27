@@ -21,7 +21,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import { writeExtensionRecord } from '../../src/services/extension/lifecycle.js';
-import { extensionInstallRefusal, cortexInstallRefusal } from '../../src/services/install/quotas.js';
+import { extensionInstallRefusal, cortexInstallRefusal } from '../../src/services/quota/install-quotas.js';
 
 type TestStorage = Storage & { close(): void | Promise<void> };
 

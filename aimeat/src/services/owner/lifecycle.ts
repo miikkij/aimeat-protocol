@@ -48,7 +48,7 @@
  *   2026-12-24 — A deactivation closes the connections of the account's home computers.
  *   2026-12-23 -- The operator's deactivation refuses the last active operator inside its transaction
  *     (operators.ts keepAnotherOperator; change-prover, security review portion 45).
- *   2026-12-22 -- A revoked app grant takes the app's push devices (app/grant-end.ts) (security review portion 32).
+ *   2026-12-22 -- A revoked app grant takes the app's push devices (app-access/grant-end.ts) (security review portion 32).
  *   2026-12-23 -- The notice of a closing or an opening is kept for every linked server until it took it
  *     (security review portion 46).
  *   2026-12-15 -- deactivateOwner over a directory's closing makes the closing the new party's, as it
@@ -68,7 +68,7 @@
  *     member account (services/federation/member-account/notice.ts; federation phase 2). Closing again an
  *     account its home closed makes the closing this node's, so the home cannot lift it (change-prover).
  *   2026-11-26 — The operator's disable and enable acts tell the operator services that a covered account
- *     changed (services/operator-services/events.ts); OperatorTrail.config carries operatorServices.
+ *     changed (services/operator-services-record/events.ts); OperatorTrail.config carries operatorServices.
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   2026-10-25 -- The header says where background work asks the flag (services/account-deactivated.ts; secaudit2026oct22).
@@ -87,14 +87,14 @@
  *   v1.0.0 — 2026-08-23 — Initial implementation (BR-04 phase 0).
  */
 import type { Storage } from '../../storage/interface.js';
-import { endAppGrant } from '../app/grant-end.js';
+import { endAppGrant } from '../app-access/grant-end.js';
 import { logger } from '../../utils/logger.js';
 import type { AimeatConfig } from '../../config.js';
-import { recordOperatorAction } from '../operator/access-audit.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { keepAnotherOperator, LastOperatorError } from '../operators.js';
-import { announceOperatorServices } from '../operator-services/events.js';
+import { announceOperatorServices } from '../operator-services-record/events.js';
 import { nodeContext } from '../node/context.js';
-import { closeHomeComputersOf } from '../home-link/registry.js';
+import { closeHomeComputersOf } from '../home-link-record/registry.js';
 import { inSavepoint } from '../record/tolerant-step.js';
 import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { emitAccountSessionsClose } from '../event-bus.js';
@@ -187,7 +187,7 @@ async function revokeCredentialSteps(
  * export they ask for, and so does the permission of each home computer to act in the account
  * (services/home-link/account-access.ts; `homeComputersEnded` names those computers). Neither is in
  * revokeCredentialSteps: a closed account keeps both, refused while it is closed, and they work again
- * after (services/backup-computers/standing.ts).
+ * after (services/backup-computers-record/standing.ts).
  */
 export async function revokeOwnerCredentials(storage: Storage, name: string, config?: AimeatConfig): Promise<OwnerLifecycleResult & { homeComputersEnded: string[] }> {
   const incomplete: string[] = [];

@@ -21,7 +21,7 @@ import { openItemsRouter } from '../../src/routes/open-items.js';
 import { errorHandler } from '../../src/middleware/fallback-handlers.js';
 import {
   OPEN_ITEMS_KEY, MAX_ITEMS, addItem, addItemOnce, closeItem, itemStats, listItems, openCount, patchItem, readList,
-} from '../../src/services/goals/open-items.js';
+} from '../../src/services/open-items/open-items.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';

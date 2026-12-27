@@ -26,7 +26,7 @@ import { writeSchemaLock } from '../../src/services/schema-lock/write.js';
 import { activateCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
 import { registerComponent } from '../../src/services/component/registrar.js';
-import { createCsmAs, updateCsmAs } from '../../src/services/csm-service.js';
+import { createCsmAs, updateCsmAs } from '../../src/services/csm/csm-service.js';
 
 requirePostgresWhenAsked('schema-lock-beside-erasure');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

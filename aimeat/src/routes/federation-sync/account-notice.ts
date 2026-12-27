@@ -29,7 +29,7 @@ import { z } from 'zod';
 import { validateBody } from '../../models/schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { ACCOUNT_NOTICE_ACTIONS } from '../../services/federation/member-account/notice.js';
-import { applyAccountNotice } from '../../services/federation/member-account/apply-notice.js';
+import { applyAccountNotice } from '../../services/federation-accounts/apply-notice.js';
 
 /**
  * `{ghii, action}`: the person's home GHII and what happened to their account there. `account_created_at` comes

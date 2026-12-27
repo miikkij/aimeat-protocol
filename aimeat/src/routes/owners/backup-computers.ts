@@ -36,7 +36,7 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { validateBody } from '../../models/schemas.js';
 import { injectCspNonce } from '../../utils/csp-nonce.js';
 import { approveComputer, backupStatus, forgetComputer, listComputers, planBackup, removeBackup, removeComputer, startBackup, takeKey } from '../../services/backup-computers/ops.js';
-import { EXPORT_PARTS } from '../../services/owner-export/parts.js';
+import { EXPORT_PARTS } from '../../services/export-files/part-names.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 

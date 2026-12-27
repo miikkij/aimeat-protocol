@@ -31,7 +31,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PatRecord } from '../../storage/repositories/pat.repository.js';
 import { notify, type NotifyInput } from '../notify.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 
 export const OWNER_TOKENS_KEPT_TYPE = 'owner_tokens_kept';

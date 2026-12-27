@@ -15,8 +15,8 @@
 import { describe, it, expect } from 'vitest';
 import {
     parseQuery, applyQueryPaged, nextLinkFor, ODATA_PAGE_SIZE, ROW_KEY,
-} from '../../src/services/datapackage/odata.js';
-import type { TableSchema } from '../../src/services/datapackage/contract.js';
+} from '../../src/services/datapackage-record/odata.js';
+import type { TableSchema } from '../../src/services/datapackage-record/contract.js';
 
 const N = 12_345;
 const SCHEMA: TableSchema = { fields: [{ name: 'n', type: 'integer' }, { name: 'even', type: 'boolean' }] };

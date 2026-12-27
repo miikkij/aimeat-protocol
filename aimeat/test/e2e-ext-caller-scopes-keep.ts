@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The upgrade case of e2e-ext-caller-scopes.ts: what called an extension that reads files or
  *   publishes data packages before the extension asked its caller's permissions keeps working after the
- *   update (services/extension/caller-scope-keep.ts), and what is made after it is asked.
+ *   update (services/scope-keep/caller-scope-keep.ts), and what is made after it is asked.
  *
  *   The suite starts its own node twice on one database. On the first start alice publishes an extension
  *   and apps, and bob uses them with apps, agents, an ecosystem app and access tokens that hold ext:invoke
@@ -233,7 +233,7 @@ async function functionRefused(token: string, label: string, who: string): Promi
   assert(!(await packageNamed(name)), `${who} left a package`);
 }
 
-console.log('\n=== The callers of an extension from before the update keep working (services/extension/caller-scope-keep.ts) ===\n');
+console.log('\n=== The callers of an extension from before the update keep working (services/scope-keep/caller-scope-keep.ts) ===\n');
 
 let server = await startServer();
 const CALL = `AIMEAT.data.action('${EXT}', 'fetchfile', { ref }); AIMEAT.data.action('${EXT}', 'release', { name });`;

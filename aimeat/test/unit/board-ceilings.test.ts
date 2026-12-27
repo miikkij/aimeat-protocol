@@ -26,7 +26,7 @@ import { BOARD_LIMITS, createBoard } from '../../src/services/boards/write.js';
 import { setBoardVisibility } from '../../src/services/boards/visibility.js';
 import { MAX_CALLBACKS_PER_ACCOUNT, subscribeToBoard } from '../../src/services/boards/subscriptions.js';
 import { createBoardReply } from '../../src/services/boards/post.js';
-import { THREAD_DEPTH_MAX } from '../../src/services/boards/posts-page.js';
+import { THREAD_DEPTH_MAX } from '../../src/services/boards-read/posts-page.js';
 import { resolveBoardTag } from '../../src/services/site/site-tags.js';
 
 const N = 'node.test';

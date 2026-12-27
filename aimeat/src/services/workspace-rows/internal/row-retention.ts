@@ -13,9 +13,9 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
-import { pruneRowRiskEntries } from '../../content/risk-keys.js';
+import { pruneRowRiskEntries } from '../../content-risk/risk-keys.js';
 import { revisionKeepDays, REVISIONS_PER_ROW } from '../row-revisions.js';
-import type { RowSpace } from '../row-space.js';
+import type { RowSpace } from '../../place/row-space.js';
 
 export interface RetentionDeps {
   storage: Storage;
@@ -51,7 +51,7 @@ export async function sweepRows(
   return pruned;
 }
 
-/** The content risk marks of rows that are gone go with them (content/risk-keys.ts). Never throws. */
+/** The content risk marks of rows that are gone go with them (content-risk/risk-keys.ts). Never throws. */
 export async function dropGoneRowRisk(deps: RetentionDeps, organismId: string, wsId: string, namespace: string): Promise<void> {
   await pruneRowRiskEntries(deps.storage, deps.config.nodeId, organismId, wsId, namespace,
     async (ids) => new Set((await deps.storage.getWorkspaceRowsByIds(organismId, wsId, namespace, ids)).map(r => r.rowId)))

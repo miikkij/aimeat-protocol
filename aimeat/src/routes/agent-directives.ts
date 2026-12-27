@@ -31,7 +31,7 @@
  *     workspace's, after the node's (services/place/agent-policy.ts).
  *   2026-11-26 — PUT refuses budget_limits on a required operator service's agent with 403
  *     OPERATOR_SERVICE_REQUIRED; purpose, rules, memory areas and resources stay the person's
- *     (services/operator-services/required.ts).
+ *     (services/operator-services-record/required.ts).
  *   2026-10-14 — The agent access check is mayActOnAgent (utils/gaii.ts): the agent itself or its own owner in person. An owner in person reached another account's agent named by its whole GAII (QA audit 2026-10-14, K1).
  *   v1.8.1 -- 2026-10-05 -- The account holder in person is asked with isOwnerInPerson (utils/gaii.ts; secaudit 2026-10, C4).
  *   v1.8.0 -- 2026-09-04 -- An APP principal needs task:read to read an agent's directives, and only

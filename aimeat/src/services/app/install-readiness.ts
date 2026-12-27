@@ -20,7 +20,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppRecord } from '../../storage/types/apps.js';
-import { appIsRestricted } from './access.js';
+import { appIsRestricted } from '../app-access/access.js';
 import { appHasIconImage } from './seo.js';
 
 export interface AppInstallReadiness {

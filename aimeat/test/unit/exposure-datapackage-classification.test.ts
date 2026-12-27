@@ -19,11 +19,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { buildExposureReport } from '../../src/services/exposure/exposure-report.js';
-import { createExposureContext } from '../../src/services/exposure/exposure-types.js';
+import { createExposureContext } from '../../src/services/classification/exposure-types.js';
 import { readerFor, readerForAgent } from '../../src/services/classification/reader.js';
 import { memoryTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { catalogueKeyRoot } from '../../src/services/datapackage/catalogue-facts.js';
-import { packageId } from '../../src/services/datapackage/contract.js';
+import { packageId } from '../../src/services/datapackage-record/contract.js';
 import { hideFromAiOnNode, HIDDEN_LABEL } from './classification-fixtures.js';
 
 const N = 'node-x';

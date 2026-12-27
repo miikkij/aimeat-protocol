@@ -46,7 +46,7 @@ import { jobWriter } from '../starter.js';
 import { csmLockHiddenFromWriter, writerAudienceAuth } from '../../csm/readers.js';
 import { accountOfNamespace } from '../../schema-lock/account.js';
 import type { AiJobStartedBy } from '../types.js';
-import type { AiOp } from '../op.js';
+import type { AiOp } from '../../ai-record/op.js';
 
 export interface ResultRefusal { status: number; code: string; message: string; details?: Record<string, unknown> }
 

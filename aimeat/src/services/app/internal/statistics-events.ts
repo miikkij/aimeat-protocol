@@ -30,9 +30,9 @@ import { decodeUriSegment } from '../../../utils/uri-decode.js';
 import { listPublishHistory } from '../../connections/history.js';
 import { presentMemory } from '../../classification/present-memory.js';
 import type { ContentReader } from '../../classification/reader.js';
-import { ownerScopeView } from '../../owner/scope-read.js';
-import { appFilenameCandidates } from '../app-ref.js';
-import { servedDomain } from '../../app-domains/registry.js';
+import { ownerScopeView } from '../../owner-scope/scope-read.js';
+import { appFilenameCandidates } from '../../app-record/app-ref.js';
+import { servedDomain } from '../../app-domains-record/registry.js';
 import { cleanLabel } from '../../visibility/app-sources.js';
 
 /** The owner's own events: `{ "events": [{ id, day, where, message, url?, app?, campaign? }] }`. */

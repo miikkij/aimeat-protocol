@@ -21,7 +21,7 @@ import { portfolioRouter } from '../../src/routes/portfolio.js';
 import { homeRouter } from '../../src/routes/home.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { storageFilesRouter } from '../../src/routes/storage-files.js';
-import { configInForce, mergePortfolioConfig, PORTFOLIO_CONFIG_KEY, portfolioSwitchState } from '../../src/services/portfolio/config.js';
+import { configInForce, mergePortfolioConfig, PORTFOLIO_CONFIG_KEY, portfolioSwitchState } from '../../src/services/portfolio-record/config.js';
 import { listPublishedMembers } from '../../src/services/portfolio/members.js';
 import { portfolioMemoryWriteGate } from '../../src/services/portfolio/memory-gate.js';
 import { portfolioReadHold } from '../../src/services/portfolio/read-hold.js';

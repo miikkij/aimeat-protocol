@@ -30,7 +30,7 @@
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
  *   2026-12-26 — An agent hidden from the requester is answered as one that does not exist (consumer accounts phase 3).
- *   2026-12-26 — providerExists is the one in services/work/parties.ts, which local work asks too; it also counts an
+ *   2026-12-26 — providerExists is the one in services/work-record/parties.ts, which local work asks too; it also counts an
  *     ecosystem app's GEAI (security review portion 69, coherence C1).
  *   2026-12-25 — A request for a private cortex's action is answered as for an action that does not exist.
  *   2026-12-24 — A paid request over a link that settles nothing is refused before it is stored.
@@ -46,11 +46,11 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, SignedWorkStep, WorkRecord } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
-import { isIdentityShaped } from '../../local-identity.js';
+import { isIdentityShaped } from '../../account-name/local-identity.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
-import { providerExists, refuseWorkBetween } from '../../work/parties.js';
+import { providerExists, refuseWorkBetween } from '../../work-record/parties.js';
 import { agentAddressHidden } from '../../known/agent.js';
-import { isWorkPayload } from '../../work/work-payload.js';
+import { isWorkPayload } from '../../work-record/work-payload.js';
 import { executeHooks } from '../../hooks/hooks.js';
 import { emitChange } from '../../event-bus.js';
 import { refreshTrustScore } from '../../trust/trust.js';

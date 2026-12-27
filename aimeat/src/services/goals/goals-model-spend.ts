@@ -49,7 +49,7 @@
 import { localAccountName, localAccountOf, parseGAII, isGEAI } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { saverAuthority } from '../workflow/trigger-authority.js';
+import { saverAuthority } from '../workflow-authority/trigger-authority.js';
 import { fileAsk } from '../publish-requests/ask.js';
 import { readPublishRequest } from '../publish-requests/store.js';
 import { publishRequestExpired } from '../publish-requests/policy.js';

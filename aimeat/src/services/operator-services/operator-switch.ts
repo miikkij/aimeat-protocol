@@ -32,16 +32,16 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { askOperator } from '../operator/principal.js';
-import { recordOperatorAction } from '../operator/access-audit.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { isActiveLocalPerson } from '../contact/colleagues.js';
 import { emitChange } from '../event-bus.js';
 import { buildGAII, isForeignPrincipal, parseGaiiLoose, ownerGhiiOf } from '../../utils/gaii.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
-import { entriesNow, entryById } from './entries.js';
-import { setOperatorOff, clearOperatorOff } from './ledger.js';
-import { matchesProof } from './proof.js';
+import { entriesNow, entryById } from '../operator-services-record/entries.js';
+import { setOperatorOff, clearOperatorOff } from '../operator-services-record/ledger.js';
+import { matchesProof } from '../operator-services-record/proof.js';
 import { endAgent } from './sweep.js';
-import { announceOperatorServices } from './events.js';
+import { announceOperatorServices } from '../operator-services-record/events.js';
 import type { ServiceCaller } from './listing.js';
 import { CREDENTIAL_SWITCH_REFUSAL } from './config-write.js';
 

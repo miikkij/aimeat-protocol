@@ -47,7 +47,7 @@ import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../../tool-catalog/definitions.js
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import { SUMMARY_ROWS, summarizeTrailRows, type TrailSummary } from '../usage/trail-summary.js';
-import { resolveOwnerAppRef } from '../app/app-ref.js';
+import { resolveOwnerAppRef } from '../app-record/app-ref.js';
 
 /** Who acted, as a person reads it: the person, their AI over MCP or in the chat, an agent, an app, the operator. */
 export type TrailActorKind = 'person' | 'ai' | 'agent' | 'app' | 'operator';
@@ -244,7 +244,7 @@ export async function readOwnTrail(storage: Storage, caller: CallerContext, q: O
   const app = q.app?.trim();
   const named = app ? (app.includes('/') ? app : `${owner}/${app}`) : undefined;
   if (named && named.slice(0, named.indexOf('/')) !== owner) throw new TrailError(400, 'INVALID_INPUT', 'app names an app of this account: its filename, or owner/filename.');
-  // The rows carry the stored `owner/filename`: `shop` finds `shop.html` (services/app/app-ref.ts).
+  // The rows carry the stored `owner/filename`: `shop` finds `shop.html` (services/app-record/app-ref.ts).
   // A name that matches no app of this account, a deleted one included, is read as sent.
   const appId = named ? await resolveOwnerAppRef(storage, named) : undefined;
   const query: TrailQuery = { ...q, ownerGhii: caller.ownerGhii, ...(actorGaii ? { actorGaii } : {}), ...(appId ? { appId } : {}) };

@@ -32,7 +32,7 @@
  *     `forTask`). It was stored for every task first and bound to its task by a second write, which also
  *     put back a target deleted between the two (security review portion 62).
  *   2026-12-25 — A delivery target's token is stored sealed; the three reads open it for the answer
- *     (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
+ *     (services/agent-messages/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — The task a delivery target is for is stored only while the caller's account stands
  *     (security review portion 58, C1).
  *   2026-12-16 — message/send and message/stream with a taskId read the task through readableTask
@@ -76,7 +76,7 @@ import {
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord, AgentV2TaskRecord, MessagePart } from '../../storage/interface.js';
 import { toA2ATask, toA2APushConfig, fromA2APart } from './internal/projection.js';
-import { withOpenToken } from '../agent/outbound-secrets.js';
+import { withOpenToken } from '../agent-messages/outbound-secrets.js';
 import { statusesForA2AState, matchesA2AState } from './task-state.js';
 import { a2aExtendedCardFrom } from './card.js';
 import { streamTask } from './internal/stream.js';

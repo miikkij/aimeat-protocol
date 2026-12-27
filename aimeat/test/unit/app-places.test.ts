@@ -2,14 +2,14 @@
  * @file test/unit/app-places.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Where an app keeps its data (services/data-map/app-places.ts): the organism and workspace
+ * @description Where an app keeps its data (services/data-map-record/app-places.ts): the organism and workspace
  *   ids a map row names in its free text, the workspaces an install recorded, and the overview's cut to
  *   the places its reader is in.
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, expect, it } from 'vitest';
-import { appPlaces, familyMatches, namesExtension, placesOfMap, statedPlaces } from '../../src/services/data-map/app-places.js';
+import { appPlaces, familyMatches, namesExtension, placesOfMap, statedPlaces } from '../../src/services/data-map-record/app-places.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const ORG = '11111111-2222-3333-4444-555555555555';

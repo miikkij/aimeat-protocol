@@ -40,7 +40,7 @@ import { ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
 import { currentCall, currentRequestId } from '../../utils/request-context.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
-import { serviceLineOf } from './agent-check.js';
+import { serviceLineOf } from '../operator-services-record/agent-check.js';
 
 /** The account event kind of the line (storage/types/account-events.ts). */
 export const SERVICE_READ_KIND: AccountEventKind = 'service_read_entries';

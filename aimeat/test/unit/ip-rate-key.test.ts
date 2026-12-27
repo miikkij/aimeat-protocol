@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ipRateKey } from '../../src/middleware/rate-limit.js';
-import { visitorRunShareKey } from '../../src/services/extension/run-slots.js';
+import { visitorRunShareKey } from '../../src/services/extension-record/run-slots.js';
 
 describe('ipRateKey', () => {
   it('two IPv4 clients of a dual-stack socket get two keys, each its IPv4 address', () => {

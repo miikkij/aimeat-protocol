@@ -63,7 +63,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { provenanceOf, type ConfigProvenance } from './provenance.js';
 import { MUTABLE_CONFIG_MAP, serializeFieldValue, readConfigField, writeConfigField, type ConfigFieldDef } from './schema.js';
-import { waitsForRestart } from './internal/field-def.js';
+import { waitsForRestart } from './field-def.js';
 import { isSecretField } from './sealing.js';
 import { storeConfigValue } from './store-value.js';
 import { acceptsWrite, rangeKindOf, numericRangeOf, asList } from './schema-validators.js';

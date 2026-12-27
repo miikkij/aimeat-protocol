@@ -60,7 +60,7 @@
  *   2026-12-14 — aimeat_work_deliver's `metadata` says it is stored and read by the requester (16 kB at most).
  *   2026-12-13 — aimeat_admin_owner_delete: the operator erases an account already deactivated.
  *   2026-12-05 — aimeat_admin_sso_update takes mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim and
- *     mcp_tenant: the identity provider this server trusts for MCP access (services/sso/ema/trust.ts).
+ *     mcp_tenant: the identity provider this server trusts for MCP access (services/sso-record/trust.ts).
  *   2026-12-05 — aimeat_admin_sso_list names agents_visible: the security events of the kind agent and
  *     the read-only agent list, and the setting that switches each (services/sso/internal/agents-visible.ts).
  *   2026-12-05 — aimeat_admin_agents: view "inventory" (the AI tools people of this node use, with

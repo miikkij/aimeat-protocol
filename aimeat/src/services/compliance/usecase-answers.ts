@@ -17,8 +17,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { stableStringify } from '../../utils/stable-json.js';
-import { appsNamed } from './internal/app-scan.js';
-import { fits, readUseCases, type ComplianceQuestionnaire, type ComplianceUseCase } from './register.js';
+import { appsNamed } from './app-scan.js';
+import { fits, readUseCases, type ComplianceQuestionnaire, type ComplianceUseCase } from '../compliance-record/register.js';
 
 /** An answer the question does not know, with the ones it takes. */
 export interface UnknownAnswer { usecase_id: string; question: string; value: unknown; accepted: string[] }

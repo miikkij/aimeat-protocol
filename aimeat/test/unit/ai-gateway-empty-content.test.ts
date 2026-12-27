@@ -19,7 +19,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { text, DEFAULT_EMPTY_RETRIES } from '../../src/services/ai/gateway.js';
-import type { AiTarget } from '../../src/services/ai/types.js';
+import type { AiTarget } from '../../src/services/ai-record/types.js';
 
 let server: Server;
 let port = 0;

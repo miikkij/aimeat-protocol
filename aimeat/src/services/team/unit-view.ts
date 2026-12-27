@@ -39,7 +39,7 @@ import { recordWriter } from '../place/own-namespace.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { identityOf, latestRecords, matterById, mayReadPlace, withoutHeld, type TeamMatter } from './internal/matters-read.js';
 import { teamOfCaller } from './proposals.js';
-import { readTeamRecord, teamDisplayName, type TeamRecord, type TeamShares } from './record.js';
+import { readTeamRecord, teamDisplayName, type TeamRecord, type TeamShares } from '../team-record/record.js';
 import { activeLink, teamUnitPath } from './unit-links.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

@@ -40,7 +40,7 @@
  *     review portion 58, F-041e263869).
  *   2026-12-22 — A press that made no agents after all leaves no note of the defaults it gave, so the next
  *     press gives them again (place-agent-scopes.ts undoPlaceDefault; security review portion 31). A name
- *     whose removed agent is not all cleared is skipped, `removed_agent_not_cleared` (agents/free-name.ts).
+ *     whose removed agent is not all cleared is skipped, `removed_agent_not_cleared` (agent/free-name.ts).
  *   2026-12-13 — A press by a session on a personal access token records that token on each agent it
  *     offers, and revoking the token ends their credentials; a token revoked while they are written
  *     answers 401 and takes back what the press made (services/owner/pat-approvals.ts; security review M3).
@@ -82,9 +82,10 @@ import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault, undoPlaceDefault } from '../../services/agent/place-agent-scopes.js';
-import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
-import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
 
 // The capability name and the wait live with the sequence that uses them

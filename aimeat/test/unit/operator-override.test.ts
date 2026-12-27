@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Storage } from '../../src/storage/interface.js';
 
 const recorded: unknown[] = [];
-vi.mock('../../src/services/operator/access-audit.js', () => ({
+vi.mock('../../src/services/operator-record/access-audit.js', () => ({
   recordOperatorAction: async (_s: unknown, _c: unknown, act: unknown) => { recorded.push(act); },
 }));
 

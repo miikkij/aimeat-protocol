@@ -34,7 +34,7 @@
  *     (security review portion 59, F-c0af0b437c). A direct upload whose move to the database fails is
  *     stored where its bytes are, and discardStorageObject keeps an object a row names (F-71637fb4d0).
  *   v1.6.0 — 2026-12-22 — fileGoesToDatabase: whether a write moves bytes to an object store, asked before
- *     it runs in a transaction (services/app-space/file-write.ts, security review portion 30).
+ *     it runs in a transaction (services/app-space-record/file-write.ts, security review portion 30).
  *   v1.5.0 — 2026-12-13 — replaceStorageFileContent: new content for a file, written only while the row
  *     is the version that was checked (an approved change to a public file; finding
  *     f-portionm2-public-bytes-replace).
@@ -332,7 +332,7 @@ export async function adoptStorageObject(storage: Storage, file: StorageFileReco
 
 /**
  * Give an existing file new content, only while the row is still the version `expect` names (an approved
- * change to a public file, services/publish-requests/internal/apply-public-update.ts). The bytes go where a new
+ * change to a public file, services/publish-decisions/internal/apply-public-update.ts). The bytes go where a new
  * write of this owner would put them: a new object in the owner's store when the store takes the file,
  * else the row. The row write is conditional (moveStorageFileBytes with `content`): when the row changed
  * after it was checked, nothing is written, the new object is removed, and the answer is false. When it

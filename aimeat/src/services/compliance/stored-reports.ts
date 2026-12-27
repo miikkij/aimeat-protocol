@@ -32,9 +32,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { renamer } from '../incident/person-names.js';
+import { renamer } from '../incident-record/person-names.js';
 import { CAS_ATTEMPTS, casPause, updateRecord } from '../record-cas.js';
-import { listStoredReports, reportKeyFor, systemGhiiFor, writeStoredReport, type StoredReportEntry } from './register.js';
+import { listStoredReports, reportKeyFor, systemGhiiFor, writeStoredReport, type StoredReportEntry } from '../compliance-record/register.js';
 
 const DAY = 86_400_000;
 type RetentionConfig = Pick<AimeatConfig, 'nodeId' | 'complianceReportRetentionDays'>;

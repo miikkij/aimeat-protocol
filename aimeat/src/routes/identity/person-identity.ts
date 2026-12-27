@@ -3,13 +3,13 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A person's persistent identifier over REST (federation phase 4, 4.1, plan
- *   doc-mxmp8be9l8tj; services/identity/internal/person-log.ts):
+ *   doc-mxmp8be9l8tj; services/identity-record/person-log.ts):
  *     GET /v1/identity                          the caller's own identifier, home and log
  *     GET /v1/federation/person/{id}/log        node to node: the log of a person whose home is or was here
  *
  *   The log names only the person's address, their home node with its key, and when they made a move
  *   key; nothing of what the account holds. Another node asks for it at a sign-in through the home or
- *   on a forwarded call (services/identity/person-vouch.ts), so it answers without a session, as a
+ *   on a forwarded call (services/identity-record/person-vouch.ts), so it answers without a session, as a
  *   node card does. The identifier is a hash nobody can guess, and a person whose home is elsewhere
  *   has no log here.
  * @structure personIdentityRouter(config, storage)
@@ -25,7 +25,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { identityStatus } from '../../services/identity/person-status.js';
-import { personOfId, storedHomeLog } from '../../services/identity/person-store.js';
+import { personOfId, storedHomeLog } from '../../services/identity-record/person-store.js';
 
 export function personIdentityRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();

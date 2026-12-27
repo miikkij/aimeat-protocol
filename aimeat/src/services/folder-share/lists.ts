@@ -41,7 +41,7 @@ import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
 import { SizedCache } from '../../utils/sized-cache.js';
 import { emitChange } from '../event-bus.js';
 import type { PeerInfo } from '../federation.js';
-import { homeComputerOfPeer } from '../home-link/store.js';
+import { homeComputerOfPeer } from '../home-link-record/store.js';
 import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
 import { removeStorageFile, writeStorageFile } from '../stored-files/write.js';

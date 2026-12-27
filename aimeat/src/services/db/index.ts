@@ -21,7 +21,7 @@ import type { Storage } from '../../storage/interface.js';
 import { LegacyMemoryAdapter } from '../../storage/adapter/legacy-memory-adapter.js';
 import { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
 import { MemoryDbService } from './memory-db-service.js';
-import { resolveOwnerIdentities } from './owner-identity.js';
+import { resolveOwnerIdentities } from '../owner-scope/owner-identity.js';
 
 export { MemoryDbService } from './memory-db-service.js';
 export { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
@@ -46,7 +46,7 @@ export { LivingDocsService, createLivingDocsService, type LivingDocsOverview } f
 export { AgentMessagesOverviewService, createAgentMessagesOverviewService, type AgentMessagesOverview } from './agent-messages-overview-db-service.js';
 export { SecurityTabService, createSecurityTabService, type SecurityOverview } from './security-tab-db-service.js';
 export { KnowledgeTabService, createKnowledgeTabService, type KnowledgeOverview } from './knowledge-tab-db-service.js';
-export { loadOwnerAgents, loadOwnerEcoApps, resolveOwnerIdentities } from './owner-identity.js';
+export { loadOwnerAgents, loadOwnerEcoApps, resolveOwnerIdentities } from '../owner-scope/owner-identity.js';
 
 /** Assemble the memory Application-DB-Service over the given storage (Phase 0: LegacyMemoryAdapter). Its
  *  owner-scope identity resolution is the shared IdentityMap-aware {@link ./owner-identity.js} source —

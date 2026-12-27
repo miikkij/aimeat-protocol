@@ -6,7 +6,7 @@
  *   front of anonymous readers (secaudit 2026-10, three findings with one shape: something becomes
  *   public that nobody decided to make public).
  *
- *   THE CONTRACT the three share is in services/public-activity.ts: a caller emits an event only
+ *   THE CONTRACT the three share is in services/activity/public-activity.ts: a caller emits an event only
  *   when the underlying thing is genuinely public, and the event carries already-public fields only.
  *
  *   WHAT IS PROVEN.

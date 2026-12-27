@@ -26,7 +26,7 @@
  * @version-history
  *   2026-12-25 — createTask gives the push the node's config: a target's secrets are stored sealed
  *     (outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
- *   2026-12-21 — A task for a connector's anchor is refused 409 AGENT_IS_ANCHOR (services/agent/anchor.ts).
+ *   2026-12-21 — A task for a connector's anchor is refused 409 AGENT_IS_ANCHOR (services/agent-record/anchor.ts).
  *   2026-12-21 — notify() gives an update its own delivery id (deliveryId): it went out under the task id,
  *     which the tunnel had already marked acknowledged for the assignment, so a connected assignee never
  *     heard a cancel and a caller heard only the first update of a task (suositus 12 part D).
@@ -62,14 +62,14 @@ import { resolveRecipient, type Principal, type OpResult } from './v2-messaging-
 import { nodeContext } from '../node/context.js';
 import { emitDelivery, emitTaskMoved } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
-import { isStopped } from './stop-rules.js';
-import { deliverTaskToPushTargets } from './v2-messaging.js';
+import { isStopped } from '../agent-record/stop-rules.js';
+import { deliverTaskToPushTargets } from '../agent-messages/v2-messaging.js';
 import { mayManageSiblingTasks } from './task-rules.js';
 import { credentialKind } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { isAnchor, anchorRefusal } from './anchor.js';
+import { isAnchor, anchorRefusal } from '../agent-record/anchor.js';
 
 /** The tunnel `deliver` kinds for task news, defined in the model (models/agent-v2-task.ts). */
 export { TASK_ASSIGNED_KIND, TASK_UPDATED_KIND };
@@ -79,7 +79,7 @@ const MAX_LIST_LIMIT = 200;
 /**
  * The delivery id of a task notice. The assignment keeps the task id, which the on-connect replay of a
  * working task also uses (connect-tunnel/push.ts), so a runtime can tell the two apart. Each update is
- * its own event: the tunnel skips an id it has seen acknowledged (connect-tunnel.ts onDelivery), and an
+ * its own event: the tunnel skips an id it has seen acknowledged (connect-tunnel/manager.ts onDelivery), and an
  * update under the task id was skipped after the assignment, and every update after the first.
  */
 export function deliveryId(kind: string, task: Pick<AgentV2TaskRecord, 'taskId' | 'status' | 'lastUpdatedAt'>): string {
@@ -127,7 +127,7 @@ export async function createTask(
   if (!assignee.ok) return assignee;
   // A v2 task is born `working` and has no state to wait in, so one for a STOPPED agent is refused
   // and not stored: the caller learns now, where a task nobody picks up would say nothing
-  // (services/agent/stop-rules.ts). A classic agent task (routes/agent-tasks) is held in `queued` instead.
+  // (services/agent-record/stop-rules.ts). A classic agent task (routes/agent-tasks) is held in `queued` instead.
   const assigneeRecord = assignee.value.includes('#') ? await storage.getAgent(assignee.value) : null;
   if (assigneeRecord && isStopped(assigneeRecord)) {
     return {
@@ -135,7 +135,7 @@ export async function createTask(
       message: `${assignee.value.split('#')[0]} is stopped and takes no new work. Start the agent, then send the task again.`,
     };
   }
-  // A connector's anchor does no work (services/agent/anchor.ts).
+  // A connector's anchor does no work (services/agent-record/anchor.ts).
   if (isAnchor(assigneeRecord)) return { ok: false, ...anchorRefusal(assigneeRecord!) };
 
   const now = new Date().toISOString();

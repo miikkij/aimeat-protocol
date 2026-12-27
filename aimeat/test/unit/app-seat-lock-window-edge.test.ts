@@ -22,7 +22,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { registerSessionAuth } from '../../src/auth/node-auth.js';
-import { writePrivateRecord, listMembers, NS_PLAN, planKey } from '../../src/services/app/members.js';
+import { writePrivateRecord, listMembers, NS_PLAN, planKey } from '../../src/services/app-members/members.js';
 import { approveMember } from '../../src/services/app/member-approve.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

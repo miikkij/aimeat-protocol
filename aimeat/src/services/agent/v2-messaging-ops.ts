@@ -36,7 +36,7 @@
  *   2026-12-16 — readTurns: the body of listTurns after its limit clamp, so the A2A Task history reads
  *     turns by both rules (turnReadScope and the stop cut) and a stopped agent no longer reads there the
  *     turns sent to it after its stop (security review portion 21, coherence C2). listTurns answers as before.
- *   2026-12-16 — turnReadScope reads the owner's agents through loadOwnerAgents (services/db/owner-identity.ts),
+ *   2026-12-16 — turnReadScope reads the owner's agents through loadOwnerAgents (services/owner-scope/owner-identity.ts),
  *     once per read scope (check:owner-agent-reads).
  *   2026-12-16 — listTurns and getTurn answer a caller only the turns turnReadScope admits: its own, an
  *     agent's with agent:write, the owner's with messages:read-as-owner; the account holder in person
@@ -67,12 +67,12 @@ import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson, isValidGAII
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { accountsNow } from '../account/late-write.js';
 import { credentialKind } from '../caller-facts.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { ownTurnsWhileStopped, ownTurnHeld, ownWaitsRefusal } from './own-work-reads.js';
 import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
-import { sendAgentV2Message } from './v2-messaging.js';
-import { sealPushSecret, withOpenToken } from './outbound-secrets.js';
+import { sendAgentV2Message } from '../agent-messages/v2-messaging.js';
+import { sealPushSecret, withOpenToken } from '../agent-messages/outbound-secrets.js';
 import { noteStandingUse } from '../ai-standing/use.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 

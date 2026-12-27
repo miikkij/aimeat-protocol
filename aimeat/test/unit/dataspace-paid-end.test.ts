@@ -39,7 +39,7 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { logPartyRead } from '../../src/services/parties/activity.js';
-import { datasetIdOf, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { datasetIdOf, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { changeNegotiation, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation, terminateNegotiation, verifyAgreement } from '../../src/services/dataspace/negotiation.js';
 import { providerFinalize } from '../../src/services/dataspace/internal/steps.js';

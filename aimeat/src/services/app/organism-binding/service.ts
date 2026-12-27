@@ -49,17 +49,17 @@ import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
 import { sendLocalizedNotice, type NoticeText, type NoticeVars } from '../../notifications/localized-notice.js';
 import { accessEndedNotice, BINDING_NOTICES, ownAgainNotice, type BindingNoticeKind, type ReleaseReason } from './internal/notices.js';
-import { recordAppAudit } from '../audit.js';
+import { recordAppAudit } from '../../app-audit/audit.js';
 import { organismOwners } from '../../place/owners.js';
-import { storedGroupIds } from '../../organism/groups.js';
-import { appKnownToCaller } from '../stranger-gate.js';
-import { isActiveMember, managesOrganism, mayActOnAppHolding } from './internal/gate.js';
+import { storedGroupIds } from '../../organism-groups/groups.js';
+import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
+import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
 import { knownOrganism } from '../../place/known-to.js';
 import {
   readRequest, writeRequest, removeRequest, listRequestsOf, listRequestsFor,
   readSettings, writeSettings, setBuildersOn, removeSettings,
   type BindingRequest, type BindingSettings,
-} from './internal/records.js';
+} from '../../app-record/organism-binding-records.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export type BindingRefusal = { ok: false; status: number; code: string; message: string };
@@ -343,7 +343,7 @@ export async function revokeGrantsWithNotice(deps: Deps, app: AppIdentityRow, pl
   // per app, so an organism's archive read the whole table once per bound app (F-09ff51d90a).
   const live = await deps.storage.listAppGrantsForApp(ref);
   await deps.storage.revokeAppGrantsForApp(ref);
-  await deps.storage.deletePushSubscriptionsForApp(ref); // an app's devices go with its grant (services/app/grant-end.ts)
+  await deps.storage.deletePushSubscriptionsForApp(ref); // an app's devices go with its grant (services/app-access/grant-end.ts)
   for (const p of [...new Set(live.map(g => g.gaii).filter(p => p && p !== app.ownerGhii))]) {
     await sendLocalizedNotice(deps.storage, p, { type: 'app_organism_unbound' }, accessEndedNotice(why), { app: app.filename, place });
   }

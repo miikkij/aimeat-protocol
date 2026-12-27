@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
 import { writeStorageFile } from '../../src/services/stored-files/write.js';
 import { sessionCeilingRefusal, sessionRecordKey } from '../../src/commerce/session-record.js';
 import { removeSession } from '../../src/commerce/session-service.js';

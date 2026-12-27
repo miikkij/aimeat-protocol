@@ -2,7 +2,7 @@
  * @file test/e2e-connector-anchor.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A connector's anchor (services/agent/anchor.ts; crewfive recommendation 09), with the
+ * @description A connector's anchor (services/agent-record/anchor.ts; crewfive recommendation 09), with the
  *   real connector: `aimeat connect anchor` makes it and keeps its key, `aimeat connect serve --http`
  *   starts with the anchor alone, and an agent the owner approves is taken on through it with no
  *   working agent holding agent:write. Covered, each read back: only the owner in person makes one

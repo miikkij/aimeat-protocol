@@ -29,8 +29,8 @@ import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { credentialKind } from '../caller-facts.js';
 import { emitChange } from '../event-bus.js';
 import { serviceAsk } from '../permission-ask.js';
-import { knowsBoard } from './known-to.js';
-import { closedBoardScopeRefusal, isOpenBoard } from './read-scope.js';
+import { knowsBoard } from '../boards-read/known-to.js';
+import { closedBoardScopeRefusal, isOpenBoard } from '../boards-read/read-scope.js';
 import { boardVisibleToCaller, type BoardWriteCaller, type BoardWriteDeps, type BoardWriteRefusal } from './write.js';
 
 /** The most callback addresses one account (the person and their agents and apps) has on one board. */

@@ -27,14 +27,14 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { agentCapStanding, type AgentCapStanding } from '../../agent/ai-keys.js';
+import { agentCapStanding, type AgentCapStanding } from '../../ai/agent-keys.js';
 import { nodeKeyStanding, type NodeKeyStanding, type OperatorKey } from '../../ai/allowance.js';
 import { BudgetHeldError, budgetStandingOf, inBesideTurn, inBudgetTurn, mustGoOn, type UnattendedWork } from '../../ai/budget-hold.js';
 import { AiCompletionError, getTodayUsage } from '../../ai/completion.js';
 import { holdCallSpend, nodeKeyRoomUsd } from '../../ai/node-key-hold.js';
 import { hasSpendMoved, markSpend, MAX_SPEND_READS, type SpendMark } from '../../ai/spend-mark.js';
 import type { UsageRecord } from '../../ai/usage-record.js';
-import { DecideError } from '../errors.js';
+import { DecideError } from '../../decide-record/errors.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

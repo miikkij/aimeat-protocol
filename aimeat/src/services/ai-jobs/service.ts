@@ -155,7 +155,7 @@ import { warningsNote } from '../classification/reader.js';
 import { withAiContentRank, aiContentRank } from '../classification/ai-use-rank.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { fireOnDone } from './internal/on-done.js';
-import { aiOpOf } from './op.js';
+import { aiOpOf } from '../ai-record/op.js';
 import { assertCallbackAllowed, assertKeysInReach, assertOpFields, assertResultKey } from './internal/start-checks.js';
 import { runJobOp, assertAudioInReach, type JobOpOutcome } from './internal/run-op.js';
 import { functionJobPrincipal, startFunctionJob } from '../ai-functions/job.js';
@@ -163,7 +163,7 @@ import { FunctionRunError } from '../ai-functions/run.js';
 import { fileJobPictureRequest } from './internal/picture-request.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
 import { emitAiJobFinished } from './finished-listeners.js';
-import { namespacedName } from '../component/address.js';
+import { namespacedName } from '../component-address/address.js';
 import { markStopped } from './internal/restart.js';
 import { reclaimJobs, ADOPT_MS, type ReclaimDeps } from './internal/reclaim.js';
 import { runGate, stillHeld, waitForAccount, waitingForBudget, ACCOUNT_RECHECK_MS } from './internal/run-gate.js';
@@ -637,7 +637,7 @@ export class AiJobService implements AiJobStarter {
 
             // The job and its result stay in the CALLER's namespace; the money is the human's. An
             // agent's job is paid by its owner, in the agent's name, exactly as POST /v1/ai/complete
-            // pays (services/agent/ai-keys.ts aiPayerOf, applied in run-op.ts), so the two code
+            // pays (services/ai/agent-keys.ts aiPayerOf, applied in run-op.ts), so the two code
             // paths cannot disagree on a key. No token cap: see run-op.ts.
             const outcome = await runJobOp(
                 { storage: this.storage, config: this.config }, entry.job, entry.prompt, entry.controller.signal, entry.labelRank,

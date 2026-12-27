@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
-import { mergePortfolioConfig, portfolioConfigInForce, portfolioReadGaiis, PORTFOLIO_HTML_KEY } from './config.js';
+import { mergePortfolioConfig, portfolioConfigInForce, portfolioReadGaiis, PORTFOLIO_HTML_KEY } from '../portfolio-record/config.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 

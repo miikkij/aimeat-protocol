@@ -149,7 +149,7 @@ The boundary test is *"would a second, different service also use this?"*. If ye
 | Authorization | `consent.ts`, `sharing-groups.ts`, the access guard and IAM services | Consent, runtime read guard, capability model, scoped delegation |
 | Collaboration | `organisms.ts` (workspaces inside it), `knowledge.ts`, `librarian.ts` | Organisms and **workspaces** (the shared living surface), knowledge and links |
 | Economy and metering | `wallet.ts`, `actions.ts`, `work.ts`, `disputes.ts`, `ledger.ts` | Morsels (pacing) and the USD usage ledger; actions are the backing primitive |
-| Federation | `federation*.ts`, `personal.ts`, `connect-tunnel.ts` | Peering, **cross-node identity and login**, personal-node and connector tunnels |
+| Federation | `federation*.ts`, `personal.ts`, `connect-tunnel/manager.ts` | Peering, **cross-node identity and login**, personal-node and connector tunnels |
 | Observability | `stats.ts`, `admin.ts` and `admin/` | Monitoring, telemetry, configuration |
 
 ### Platform (built on the Core: see the Platform specification)
@@ -451,7 +451,7 @@ Nodes can federate into a decentralized network. The default configuration ships
 - **Peering**: bilateral request, test, approve, activate, key exchange.
 - **Sync and replication**: delta catalogue sync and push or pull memory replication for `public` and federation-consented data (built, and exercised once peers exist).
 - **Relay, genesis and trust broadcasts**: optional and off by default. Treat them as an advanced profile.
-- **Personal node and connector tunnel**: a machine behind a home connection takes part through a parent tunnel (`personal.ts`) or an outbound per-principal WebSocket (`connect-tunnel.ts`) that lets a local agent fleet act through the hosted node.
+- **Personal node and connector tunnel**: a machine behind a home connection takes part through a parent tunnel (`personal.ts`) or an outbound per-principal WebSocket (`connect-tunnel/manager.ts`) that lets a local agent fleet act through the hosted node.
 
 ---
 

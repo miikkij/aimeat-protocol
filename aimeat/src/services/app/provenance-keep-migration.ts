@@ -7,7 +7,7 @@
  *
  *   WHY. An app acts in its owner's name, so a write that stated `ai_provenance` was taken as the
  *   owner's own statement and asked the app for nothing. It now asks provenance:write, the permission
- *   the consent screen already offers for it (services/ai/provenance-rights.ts). An app that makes such
+ *   the consent screen already offers for it (services/ai-provenance/provenance-rights.ts). An app that makes such
  *   statements and never asked for the permission would have its writes refused at the update.
  *
  *   WHAT IT DOES. Each such app gets provenance:write, on its scope allowance and its live grants
@@ -24,7 +24,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { PROVENANCE_WRITE_SCOPE } from '../ai/provenance-rights.js';
+import { PROVENANCE_WRITE_SCOPE } from '../ai-provenance/provenance-rights.js';
 import { claimOnceOnlyStep, keptBefore } from '../once-only-step.js';
 import { tellAppOwners } from './rest-scope-keep-working-migration.js';
 import { recordSecurityIncident } from '../security-incident.js';

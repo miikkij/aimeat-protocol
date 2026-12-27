@@ -68,26 +68,27 @@
  *   v1.0.0 — 2026-10-21 — Initial: user-created group chat on the Messages page.
  */
 import type { ConversationRecord, DirectMessageAttachment } from '../../storage/interface.js';
-import type { DeliveryCtx } from '../message/delivery.js';
+import type { DeliveryCtx } from '../message-delivery/delivery.js';
 import {
-  MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, knowsGroup, readsGroupThread, sendGroupMessage,
-} from './group.js';
+  MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, knowsGroup, readsGroupThread, sendGroupMessage,
+} from '../message-group/group.js';
+import { isParticipant } from '../message-record/participant.js';
 import { agentAddressHidden } from '../known/agent.js';
 import { acceptedAlready } from '../contact/acceptance.js';
-import { blockedSenderAccount } from '../contact/same-account.js';
+import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { normalizeContactId } from '../contacts.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
-import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '../local-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '../account-name/local-identity.js';
 import { notify } from '../notify.js';
 import { isSameOwner, localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
-import { isErasureReservation } from '../owner/erasure-reservation.js';
+import { isErasureReservation } from '../account/erasure-reservation.js';
 import { withoutMembers, managerAfter } from '../../utils/conversation-members.js';
-import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
+import { checkSendLimit, type SendLimitMark } from '../message-record/send-limit.js';
 import { rateBuckets } from '../rate-buckets.js';
-import { teamAgentGate } from '../team/action-gate.js';
+import { teamAgentGate } from '../team-record/action-gate.js';
 import { noteStandingUse } from '../ai-standing/use.js';
-import { findMemberAccount } from '../federation/member-account/lookup.js';
+import { findMemberAccount } from '../member-account/lookup.js';
 import { randomUUID } from 'node:crypto';
 import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
 
@@ -115,7 +116,7 @@ export type GroupManageError =
 
 export type GroupFailure = {
   ok: false; message: string; members?: MemberOutcome[]; retryAfterSec?: number;
-  /** One of the codes above, or the team approval's own code (services/team/action-gate.ts), which
+  /** One of the codes above, or the team approval's own code (services/team-record/action-gate.ts), which
    *  comes with its status. */
   code: GroupManageError | (string & {});
   status?: number;

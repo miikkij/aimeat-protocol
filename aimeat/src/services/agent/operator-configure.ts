@@ -39,12 +39,12 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { mintConfirmToken, verifyConfirmToken, stateDigest, ConfirmTokenError } from '../operator/confirm.js';
+import { mintConfirmToken, verifyConfirmToken, stateDigest, ConfirmTokenError } from '../operator-record/confirm.js';
 import { logger } from '../../utils/logger.js';
 import { checkScopeAddition, recordScopeAddition } from './scope-add.js';
 import { normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile, agentScopeListRefusal, type AgentProfileFields, type AgentWriteRefusal } from './profile-write.js';
 import type { CallerContext } from '../caller-context.js';
-import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
+import { isOperatorServiceAgent } from '../operator-services-record/agent-check.js';
 import { recordClearanceChange, setAgentClearance } from './clearance.js';
 import { readAgentPurchaseLimit, setAgentPurchaseLimit } from './purchase-limit.js';
 import type { AgentProfileState } from '../../storage/repositories/agent.repository.js';
@@ -248,7 +248,7 @@ export async function operatorAgentConfigure(
         throw e;
     }
     // A field that changed after the proposal is not replaced: the answer is a new proposal. The owner in
-    // person confirms their own change, which always applies (as services/ai/operator-ai-config.ts).
+    // person confirms their own change, which always applies (as services/operator-ai/operator-ai-config.ts).
     const bound = seen !== undefined && !caller().inPerson;
     const proposeAgain = async (): Promise<OperatorConfigureResult> => {
         const again = await operatorAgentConfigure(deps, who, { ...input, confirm_token: undefined });

@@ -1,7 +1,7 @@
 /**
  * @file test/unit/retired-playtest-members.test.ts
  * @description The start step that erases the throwaway accounts the removed playtest left behind
- *   (services/app/retired-playtest-members.ts): an account the node's list names and the playtest
+ *   (services/owner/retired-playtest-members.ts): an account the node's list names and the playtest
  *   made is erased and the list removed; an entry that is not a playtest account is left, and the
  *   list with it; a node with no list changes nothing.
  * @version-history
@@ -14,7 +14,7 @@ vi.mock('../../src/services/owner/erasure.js', () => ({
   eraseOwner: vi.fn(async (_storage: unknown, _nodeId: string, name: string) => { erased.push(name); }),
 }));
 
-const { eraseRetiredPlaytestMembers } = await import('../../src/services/app/retired-playtest-members.js');
+const { eraseRetiredPlaytestMembers } = await import('../../src/services/owner/retired-playtest-members.js');
 
 /** A store with the node's list and the accounts that exist, in the two calls the step makes. */
 function store(list: unknown, owners: Record<string, { displayName: string }>) {

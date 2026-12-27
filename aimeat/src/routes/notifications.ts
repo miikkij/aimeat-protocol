@@ -86,7 +86,7 @@ import { answerNotifications, outcomeOfAction, type NotifAnswer } from '../servi
 import { callerPrincipal, isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
 import { withheldFrom, withoutQuote, wordsOfOthers } from '../services/notifications/withheld.js';
-import { MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reader.js';
+import { MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner-scope/mailbox-reader.js';
 import { riskForRead, withRisk } from '../services/content/risk-read.js';
 import { serviceAsk } from '../services/permission-ask.js';
 import { credentialKind } from '../services/caller-facts.js';

@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-09-28 — The two messages moved here from ai-image.ts and ai-transcription.ts,
  *     unchanged, when prepareAiCall took over choosing the model for images and transcription.
  */
-import type { AiOp } from '../types.js';
+import type { AiOp } from '../../ai-record/types.js';
 
 export const IMAGE_UNSET_MESSAGE =
   'No image model is set. Choose one for images on one of your AI providers in Settings & Controls > '

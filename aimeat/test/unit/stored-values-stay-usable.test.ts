@@ -23,7 +23,7 @@ import { movedRecordRefusal } from '../../src/services/identity/internal/moved-r
 import { listByHand } from '../../src/services/exchange/hand-listing.js';
 import { listAllOfferings, putOffering } from '../../src/services/exchange/market.js';
 import { validateExchangeTerms } from '../../src/services/exchange/datapackage.js';
-import { restoreOrganismFromFiles } from '../../src/services/organism/operations/import.js';
+import { restoreOrganismFromFiles } from '../../src/services/organism-transfer/import.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'node-test';

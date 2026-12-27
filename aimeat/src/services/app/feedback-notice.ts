@@ -36,11 +36,11 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { sendDirectMessage } from '../message/send.js';
-import type { SendLimitMark } from '../message/send-limit.js';
+import type { SendLimitMark } from '../message-record/send-limit.js';
 import { createT, toLocale } from '../../i18n.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { appDisplayName as bareName } from './app-ref.js';
+import { appDisplayName as bareName } from '../app-record/app-ref.js';
 import type { Locale } from '../../i18n.js';
 import { appFeedbackMode, type AppFeedbackItem } from './feedback.js';
 

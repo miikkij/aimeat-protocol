@@ -27,7 +27,7 @@ import { memoryTarget } from '../../src/services/classification/labels.js';
 import { DEFAULT_LABELS, DEFAULT_LABEL_CAPS } from '../../src/services/classification/defaults.js';
 import { NODE_POLICY_KEY } from '../../src/services/classification/policy.js';
 import { fileAsk } from '../../src/services/publish-requests/ask.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 
 const N = 'n';

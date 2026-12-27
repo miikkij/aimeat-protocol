@@ -57,13 +57,13 @@
  *     record and on the start input.
  *   v1.0.0 — 2026-08-31 — Initial.
  */
-import type { AiOp } from './op.js';
+import type { AiOp } from '../ai-record/op.js';
 import type { AiJobFunction } from '../ai-functions/job.js';
 import type { warningsNote } from '../classification/reader.js';
 import type { AiCallLimitMark } from '../account/limits.js';
 import type { MemoryRecord } from '../../storage/interface.js';
 
-export type { AiOp as AiJobOp } from './op.js';
+export type { AiOp as AiJobOp } from '../ai-record/op.js';
 
 /** The warning-classified items a model was given, as warningsNote (classification/reader.ts) names them. */
 export type AiJobClassificationWarnings = NonNullable<ReturnType<typeof warningsNote>['classification_warnings']>;
@@ -223,7 +223,7 @@ export type AiJobLogEntry = Omit<AiJobRecord, 'prompt' | 'input_keys' | 'system_
  * act: an agent of the owner sees and stops only the jobs it started itself, which is what the REST
  * routes already do by resolving the principal (routes/ai-jobs.ts). `all` is the owner in person, an
  * app grant of the owner, and an agent holding `memory:read-as-owner`, the one word that lets a
- * scoped agent read the owner's and its siblings' private records (services/owner/scope-read.ts).
+ * scoped agent read the owner's and its siblings' private records (services/owner-scope/scope-read.ts).
  *
  * Omitting the viewer reads everything in the namespace. That is right for the callers whose key IS
  * the principal (the REST routes) and for the node's own paths (restart reconciliation, log pruning,

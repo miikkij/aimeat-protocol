@@ -2,7 +2,7 @@
  * @file test/unit/csm-ownership.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/csm-service.ts: whose use of a CSM blocks its deletion, and who the
+ * @description services/csm/csm-service.ts: whose use of a CSM blocks its deletion, and who the
  *   registering account is after its name was released and taken again (secaudit2026nov08 round 14).
  *   Developer ruling 2 of 2026-11-08: the registering account may delete its own CSM; other accounts'
  *   receivers keep validating against their stored copy and their owners get a notice; only the
@@ -20,7 +20,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import {
     createCsmAs, updateCsmAs, setCsmVisibilityAs, deleteCsmAs, getCsmFor, registerCsmUseCheck, csmLockShownTo,
-} from '../../src/services/csm-service.js';
+} from '../../src/services/csm/csm-service.js';
 
 const NODE = 'node-test';
 const config = { nodeId: NODE, baseUrl: 'https://node.test' } as unknown as AimeatConfig;

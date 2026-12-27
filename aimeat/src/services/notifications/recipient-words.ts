@@ -23,7 +23,7 @@ import type { Storage } from '../../storage/interface.js';
 import { createT, toLocale, type Locale } from '../../i18n.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { readTeamRecord, teamDisplayName } from '../team/record.js';
+import { readTeamRecord, teamDisplayName } from '../team-record/record.js';
 import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
 import type { NotifText } from '../notify.js';
 

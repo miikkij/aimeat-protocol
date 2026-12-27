@@ -6,7 +6,7 @@
  *   buyer's GHII): how long the record lives, how large it may be, how often one account opens one,
  *   and when the account holder may remove one. Kept beside session-service.ts, which is at its size
  *   limit, and read by every writer of the record (session-service.ts, session-claim.ts) and by the
- *   memory delete code paths (services/memory/bin.ts, routes/memory/bulk.ts).
+ *   memory delete code paths (services/memory-bin/bin.ts, routes/memory/bulk.ts).
  *
  *   HOW LONG (secaudit2026nov26). An unfinished session (open, cancelled, expired) is kept for its own
  *   lifetime plus a day: ttlHours = ceil(lifetime in minutes / 60) + 24, counted by storage from the

@@ -59,11 +59,11 @@
  */
 import type { StoreDeps } from './store.js';
 import { parseRef } from './store.js';
-import { runLatestHooks } from './latest-hooks.js';
-import { datapackageReadable, fileVisibilityOf, type DatapackageReader } from './audience.js';
-import { trustedPackageOf, recordPackageWithdrawal } from './audience-record.js';
-import { saleTermsOf } from './sale-terms-record.js';
-import { latestKey, validateName, type LatestPointer } from './contract.js';
+import { runLatestHooks } from '../datapackage-record/latest-hooks.js';
+import { datapackageReadable, fileVisibilityOf, type DatapackageReader } from '../datapackage-record/audience.js';
+import { trustedPackageOf, recordPackageWithdrawal } from '../datapackage-record/audience-record.js';
+import { saleTermsOf } from '../datapackage-record/sale-terms-record.js';
+import { latestKey, validateName, type LatestPointer } from '../datapackage-record/contract.js';
 import { purgePackageFiles, removeCatalogueEntry } from './purge.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { emitChange } from '../event-bus.js';
@@ -71,7 +71,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { endSharesListed, packageOfPattern } from '../parties/shares.js';
 import { noticeWithdrawn } from './share-notices.js';
-import { emitPackageChange } from './contract.js';
+import { emitPackageChange } from '../datapackage-record/contract.js';
 import { listEntitlementsByProvider } from '../metered/entitlements.js';
 import { datapackageCoordinate } from '../exchange/datapackage.js';
 import { tellPaidProductEnded, type PaidLeftRow } from '../exchange/product-ended.js';

@@ -2,7 +2,7 @@
  * @file test/unit/app-space-rows-decl.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The row space declaration of an app's data map (services/data-map/app-space-rows.ts):
+ * @description The row space declaration of an app's data map (services/data-map-record/app-space-rows.ts):
  *   the defaults a missing field gets, every malformed field refused with its own sentence, `keep`
  *   higher or lower refused without onePerUser and rankBy, a schema that is no JSON Schema refused, and
  *   a lookup by name.
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import { describe, it, expect } from 'vitest';
-import { appRowSpaceProblems, normalizeRowSpaces, rowSpaceNames, rowSpaceOf } from '../../src/services/data-map/app-space-rows.js';
+import { appRowSpaceProblems, normalizeRowSpaces, rowSpaceNames, rowSpaceOf } from '../../src/services/data-map-record/app-space-rows.js';
 
 describe('app space row declarations', () => {
   it('fills every default for a bare name: builders read and append, the author deletes, refuse when full', () => {

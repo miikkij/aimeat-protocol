@@ -30,11 +30,11 @@ import { mailSendLimit, takeMailSendOnNode } from '../../src/services/account/li
 import { windowCounter } from '../../src/services/ephemeral-claims.js';
 import type { EmailService } from '../../src/services/email.js';
 import { provideNodeService } from '../../src/services/node/context.js';
-import { configureEnforce } from '../../src/services/usage-watch/steps-enforce.js';
+import { configureEnforce } from '../../src/services/usage-watch-record/steps-enforce.js';
 import { configureSteps, decideStep, takeStep } from '../../src/services/usage-watch/steps.js';
-import { stopStepsSync } from '../../src/services/usage-watch/steps-store.js';
+import { stopStepsSync } from '../../src/services/usage-watch-record/steps-store.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
-import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
+import { bindStopState, NO_STOPS } from '../../src/services/agent-record/stop-rules.js';
 import { ORG, WS, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 const ALICE = ghii('alice');

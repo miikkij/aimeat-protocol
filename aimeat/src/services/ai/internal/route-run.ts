@@ -48,8 +48,8 @@ import { healthKey, recordFailure, recordNodeFailure, recordNodeSuccess, recordS
 import { persistHealth } from '../provider-store.js';
 import type { AiCandidate, ChosenBy } from './route-plan.js';
 import type { RoutingRules } from '../routing.js';
-import type { AiCapability } from '../types.js';
-import { CONTENT_REFUSAL, isNoCreditFailure } from '../errors.js';
+import type { AiCapability } from '../../ai-record/types.js';
+import { CONTENT_REFUSAL, isNoCreditFailure } from '../../ai-record/errors.js';
 import { markNodeKeySpent, noteNodeKeyRefused } from '../node-key-balance.js';
 import type { OpenRouterRegion } from '../openrouter-region.js';
 

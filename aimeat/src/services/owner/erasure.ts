@@ -42,7 +42,7 @@
  *   2026-12-26 — The package_records step counts the withdrawn versions whose names it changes (package-erasure.ts).
  *   2026-12-26 — A turn of the event loop before deleteOwner, as before each step (Jouni, 2026-12-26).
  *   2026-12-26 — What this process keeps of the app each copy was made from is dropped after the erasure
- *     (component/app-name-context.ts).
+ *     (component-address/app-name-context.ts).
  *   2026-12-26 — The steps device_auth, agent_enrolment_grants and agent_v2_* moved unchanged to
  *     erasure-agent-sign-ins.ts, because the file passed the 800-line limit.
  *   2026-12-26 — Step cultivar_parts: the person's Cultivar parts are deleted, or retired under a pseudonym
@@ -130,7 +130,7 @@
  *   2026-12-22 — The sellers' notes of the payments the person made for a subscription go too
  *     (commerce/charge-index.ts; security review portion 34).
  *   2026-12-21 — The install_reservations step frees the install places the account reserved
- *     (install/quotas.ts releaseOwnerReservations), which the storage cascade's cortex delete skipped.
+ *     (quota/install-quotas.ts releaseOwnerReservations), which the storage cascade's cortex delete skipped.
  *   2026-12-21 — A sweep after the commit of the workflow runs and their logs, up to its line
  *     (workflow_runs_after_commit): a run the engine read before step workflow_runs and saved after it
  *     came back under the GHII, and the name's next holder listed it. The save itself no longer writes
@@ -201,7 +201,7 @@
  *     (services/app/transfer/erasure-apps.ts, app space phase 3). eraseOwner takes `opts`.
  *   2026-12-08 — Step app_rows: the rows the person appended to any app's row space (app space phase 2).
  *   2026-12-08 — Step app_identities removes the own space of each app whose id is still there
- *     (services/app-space/remove.ts) before the ids go; the apps step removed the published apps' spaces.
+ *     (services/app-space-record/remove.ts) before the ids go; the apps step removed the published apps' spaces.
  *   2026-12-08 — Step app_identities: the stable ids of the person's apps (storage AppIdentity),
  *     including a never-published draft's, which the apps step cannot list.
  *   2026-12-08 — Step workflow_runs: the person's workflow runs and their run logs, rows of the run table
@@ -362,7 +362,7 @@
  */
 import { setImmediate as breathe } from 'node:timers/promises';
 import type { Storage } from '../../storage/interface.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { leaveOrganismsOf } from './internal/erasure-organisms.js';
 import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
@@ -379,7 +379,7 @@ import { eraseAppMembership } from '../app/member-erasure.js';
 import { handAppsOnBeforeErasure, type LegalConsent } from '../app/transfer/erasure-apps.js';
 import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
 import { holdAppLabelsOfErasedAccount } from '../subdomain/held-app-labels.js';
-import { erasePublicActivityOf } from '../public-activity.js';
+import { erasePublicActivityOf } from '../activity/public-activity.js';
 import type { AimeatConfig } from '../../config.js';
 import { eraseCommerceNames, tellSplitProviders, type SplitLeft } from '../../commerce/commerce-erasure.js';
 import { eraseAppBuilderRecordsOf, eraseAppSpacesOf, eraseWholeAppsOf } from './internal/erasure-app-records.js';
@@ -390,9 +390,9 @@ import { listEntitlementsByProvider, type MeteredEntitlement } from '../metered/
 import { owedByErasedSeller, tellErasedSellersBuyers } from '../exchange/product-ended.js';
 import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
-import { releaseOwnerReservations } from '../install/quotas.js';
+import { releaseOwnerReservations } from '../quota/install-quotas.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
-import { appendRequest } from '../compliance/docs.js';
+import { appendRequest } from '../compliance-record/docs.js';
 import { eraseAccountFromCompliance } from '../compliance/account-erasure.js';
 import { eraseNameBoundGrants } from './internal/name-bound-grants-erasure.js';
 import { SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
@@ -400,13 +400,13 @@ import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
-import { homeLinksOf } from '../home-link/registry.js';
+import { homeLinksOf } from '../home-link-record/registry.js';
 import { emitChange } from '../event-bus.js';
 import { eraseFromMatters } from '../matters/store.js';
 import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
-import { forgetPerson } from '../operator-services/ledger.js';
+import { forgetPerson } from '../operator-services-record/ledger.js';
 import { eraseSubscriptionsOf } from '../ecosystem/events.js';
-import { announceOperatorServices } from '../operator-services/events.js';
+import { announceOperatorServices } from '../operator-services-record/events.js';
 import { forgetAccountInGroups } from '../organism/operations/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
@@ -418,8 +418,8 @@ import { retireSharedChatProcess } from '../chat/session.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { keepAccountNotices } from '../federation/member-account/notice.js';
-import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
-import { forgetMoves } from '../identity/move-store.js';
+import { forgetHomeLog, forgetRemoteLog } from '../identity-record/person-store.js';
+import { forgetMoves } from '../identity-record/move-store.js';
 import { forgetExternalMark } from '../account/external.js';
 import { forgetKeyCredentials } from './key-credentials.js';
 import { forgetSignInAttempts } from '../sign-in/password-check.js';
@@ -441,7 +441,7 @@ import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { keepAnotherOperator } from '../operators.js';
 import { readyToRetireNames, retireAccountName } from '../account-name/account-name.js';
-import { forgetForkSources } from '../component/app-name-context.js';
+import { forgetForkSources } from '../component-address/app-name-context.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -651,7 +651,7 @@ export async function eraseOwner(
     }, deletionLog, storage, failed);
 
     // The person's line in every operator service's ledger, records of system@<node> keyed by their
-    // account name (services/operator-services/ledger.ts): the next holder of the name starts with none.
+    // account name (services/operator-services-record/ledger.ts): the next holder of the name starts with none.
     // An erased operator who switched a service off for others takes the pseudonym in those lines.
     await step('operator_service_lines', async () => {
       const n = await forgetPerson(storage, nodeId, name, logPseudonym);
@@ -1015,7 +1015,7 @@ export async function eraseOwner(
       return mine.length ? `extensions:${mine.length}` : null;
     }, deletionLog, storage, failed);
 
-    // The install places this account reserved (install/quotas.ts): the storage cascade deletes its
+    // The install places this account reserved (quota/install-quotas.ts): the storage cascade deletes its
     // cortexes without the uninstall that frees one, and a name reused after the erasure must not
     // meet the previous holder's reservations.
     await step('install_reservations', async () => {
@@ -1088,7 +1088,7 @@ export async function eraseOwner(
   const reservedInCascade = failed.length > 0;
   // What was written beside the cascade goes once more, now that the commit is done (erasure-sweeps.ts).
   await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices, pseudonym: logPseudonym }, { failed, deletionLog }, config);
-  forgetForkSources(); // Copies of the account's apps name the pseudonym now (component/app-name-context.ts).
+  forgetForkSources(); // Copies of the account's apps name the pseudonym now (component-address/app-name-context.ts).
   // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
   // now, unless someone registered it in between, which the reservation cannot undo.
   if (failed.length && !reservedInCascade) {
@@ -1124,7 +1124,7 @@ export async function eraseOwner(
       logger.warn('eraseOwner: a home computer of the erased account was not removed; the next start removes it', { owner: name, error: String(err) });
     }
   }
-  //    An account the operator services covered is gone (services/operator-services/events.ts).
+  //    An account the operator services covered is gone (services/operator-services-record/events.ts).
   await announceOperatorServices(storage, config);
 
   // The account's AI jobs live in the runner of this process, beside their stored records, and a job

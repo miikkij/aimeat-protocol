@@ -5,7 +5,7 @@
  * @description Opening an app that needs a sign-in (plan doc-mvcn6c7e4e5q, V2.2 and V2.3).
  *
  *   An app's own setting (`open_to`: signed-in, or one organism's members) or the node's signed-in
- *   content access decides who may open it (services/app/access.ts). A browser that opens an app
+ *   content access decides who may open it (services/app-access/access.ts). A browser that opens an app
  *   carries no session on the page load, because the SPA keeps it in localStorage. So the app origin
  *   and the apex read send such a browser to /v1/app-open, the SPA page that holds the session; the
  *   page signs the person in if needed and asks POST /v1/apps/:owner/:filename/open with it. This
@@ -22,7 +22,7 @@
  *     screenshot is never public, and the grant minted for it is marked (services/app/access-token.ts).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — Security review portion 22, F-b23b94a075: POST .../open counts a wrong access code per
- *     caller and per app (services/app/access-code.ts); past ten in fifteen minutes the caller gets 429
+ *     caller and per app (services/app-access/access-code.ts); past ten in fifteen minutes the caller gets 429
  *     TOO_MANY_TRIES.
  *   2026-12-16 — The opening grant names the app's access code (access-token.ts), and the grant check
  *     reads the app as stored now, so a changed or removed code ends a grant at once (security review
@@ -54,15 +54,15 @@ import { success, error } from '../../middleware/envelope.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget } from '../access-request.js';
-import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from '../../services/app/access.js';
-import { hiddenFromReader, signInGateOf, signInRefusalOf, type AppReader } from '../../services/app/read-gate.js';
-import { knowsApp } from '../../services/app/stranger-gate.js';
+import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from '../../services/app-access/access.js';
+import { hiddenFromReader, signInGateOf, signInRefusalOf, type AppReader } from '../../services/app-access/read-gate.js';
+import { knowsApp } from '../../services/app-rights/stranger-gate.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
 import { isNodeAccount } from '../../services/audience.js';
-import { appIsPaced } from '../../services/app/pacing.js';
+import { appIsPaced } from '../../services/app-record/pacing.js';
 import { appAccessGranted, appShotGranted, generateAppAccessToken, generateAppShotToken } from '../../services/app/access-token.js';
 import { operatorOverride } from '../../services/operator/override.js';
-import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
+import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app-access/access-code.js';
 import { appAccessTarget } from '../../services/organism-join-requests/access-targets.js';
 import { validateBody } from '../../models/schemas.js';
 import { AccessRequestBody } from '../../models/write-body-schemas.js';
@@ -80,7 +80,7 @@ export function appOpenPage(app: Pick<AppRecord, 'ownerName' | 'filename'>): str
  * The sign-in gate of the apex read. Answers true when it has already answered the request: a
  * stranger's browser goes to the open page, an API caller gets 401 (no account) or 403 (an account
  * the app does not open for), and an app only its owner opens answers an account that does not know it
- * the 404 of a missing app with `notFoundMessage` (services/app/read-gate.ts signInRefusalOf). The
+ * the 404 of a missing app with `notFoundMessage` (services/app-access/read-gate.ts signInRefusalOf). The
  * owner, a grant from POST .../open and an operator pass.
  */
 export async function signInGateRefused(
@@ -103,7 +103,7 @@ export async function signInGateRefused(
 }
 
 /**
- * The caller of an apex app read, for services/app/read-gate.ts. `app` names the app whose opening
+ * The caller of an apex app read, for services/app-access/read-gate.ts. `app` names the app whose opening
  * grant (`?access=`) counts, as stored now (a grant minted under a code it no longer has does not);
  * without it no grant is read.
  */
@@ -197,7 +197,7 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
       storage, config, req.auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: app.filename }));
 
     // A hidden app answers like a missing one, and a person the app's audience does not admit gets its
-    // 403, both asked of the apex read's own gates (services/app/read-gate.ts). The caller holds no
+    // 403, both asked of the apex read's own gates (services/app-access/read-gate.ts). The caller holds no
     // opening grant here: this route is where one is made.
     const reader = appReaderOf(req, canonicalOwner, operatorReads);
     if (await hiddenFromReader(app, app.ownerName, reader)) { notFound(); return; }
@@ -210,7 +210,7 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
     }
     if (app.accessCode && !isOwner && !(await operatorReads())) {
       // Counted per caller and per app, as every route that compares the code counts it
-      // (services/app/access-code.ts; security review portion 22, F-b23b94a075).
+      // (services/app-access/access-code.ts; security review portion 22, F-b23b94a075).
       const answer = await appCodeMatches(app, (req.body as { code?: unknown } | undefined)?.code, limitCallerOf(req));
       if (answer === 'too-many') {
         res.status(429).json(error(config.nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY));

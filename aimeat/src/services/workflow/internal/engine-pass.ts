@@ -36,7 +36,7 @@ import { logger } from '../../../utils/logger.js';
 import { buildEvalCtx } from './eval-context.js';
 import { holdForDailyLimit, holdForDoer, tellWaitingDoer } from './team-doer.js';
 import { evalSignal, keyFailure, recordProgress, type Observed } from './engine-observe.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, type StepDeps, type OnPushTerminal } from './engine-steps.js';
 import { setFailure, checkFailure } from './step-outcome.js';
 import { spendsAi, aiCallAnswered, aiCallOpen, callIdOf, markCallOpen } from '../run-cost.js';

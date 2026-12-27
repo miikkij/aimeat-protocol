@@ -6,8 +6,8 @@
  *   doc-mxjp18xajruw section 18): what it is for, its AI Act purpose and the Annex III area the purpose
  *   names, the places its data may go and the places its runs went, the places outside the EEA (the
  *   transfers a transfer impact assessment reads), and its findings. The AI Act register draft takes one
- *   entry per function from this (compliance/internal/draft.ts), and the records of processing list it beside the
- *   apps (compliance/internal/processing.ts).
+ *   entry per function from this (compliance/draft.ts), and the records of processing list it beside the
+ *   apps (compliance-report/internal/processing.ts).
  *
  *   Read for the operator, so it reads every owner's functions; it names no caller of any run.
  * @structure FunctionRegisterRow · functionRegisterRows(storage)
@@ -18,9 +18,9 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
-import { loadFunctionForRow } from './store.js';
-import { withDefaults } from './definition.js';
-import { functionFindings, highRiskArea, regionAllowed, type FunctionFinding } from './internal/compliance.js';
+import { loadFunctionForRow } from '../ai-functions-record/store.js';
+import { withDefaults } from '../ai-functions-record/definition.js';
+import { functionFindings, highRiskArea, regionAllowed, type FunctionFinding } from '../ai-functions-record/compliance.js';
 import { findingFacts, readRuns } from './internal/trace.js';
 
 export interface FunctionRegisterRow {

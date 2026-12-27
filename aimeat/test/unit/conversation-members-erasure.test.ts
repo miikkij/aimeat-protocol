@@ -16,14 +16,15 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, now, NODE, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { createGroupConversation, isParticipant, sendGroupMessage } from '../../src/services/conversation/group.js';
+import { createGroupConversation, sendGroupMessage } from '../../src/services/message-group/group.js';
+import { isParticipant } from '../../src/services/message-record/participant.js';
 import { answerGroupInvitation, changeGroupMembers, listGroupInvitations } from '../../src/services/conversation/group-manage.js';
 import { acceptedAlready, settleFirstContact } from '../../src/services/contact/acceptance.js';
 import { refreshSupportParticipants, SUPPORT_ADDRESS } from '../../src/services/message/alias.js';
 import { clearErasedGroupMembersOnce, ERASED_GROUP_MEMBERS_INCIDENT_TYPE } from '../../src/services/conversation/erased-members.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
-import type { DeliveryCtx } from '../../src/services/message/delivery.js';
+import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 
 requirePostgresWhenAsked('conversation-members-erasure');
 

@@ -15,7 +15,7 @@ import type { LabelActor } from '../../src/services/classification/labels.js';
 import { memoryTarget, setLabel } from '../../src/services/classification/labels.js';
 import { writePolicy } from '../../src/services/classification/policy-admin.js';
 import { addOrganismOwner, removeOrganismOwner } from '../../src/services/organism/ownership.js';
-import { readTeamRecord, updateTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord, updateTeamRecord } from '../../src/services/team-record/record.js';
 import { shareTeamDecision } from '../../src/services/team/share-decision.js';
 import { answerDecision, markForTeams } from '../../src/services/team/unit-acts.js';
 import { answerTeam, askUnit, leaveUnit, MAX_TEAMS_IN_UNIT } from '../../src/services/team/unit-links.js';

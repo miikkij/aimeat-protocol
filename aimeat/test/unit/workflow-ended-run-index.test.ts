@@ -14,7 +14,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
 import { readActiveRuns } from '../../src/services/workflow/lifecycle.js';
 import { saveWorkflow } from '../../src/services/workflow/store.js';
-import { saveRun, readRun } from '../../src/services/workflow/run-store.js';
+import { saveRun, readRun } from '../../src/services/workflow-authority/run-store.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

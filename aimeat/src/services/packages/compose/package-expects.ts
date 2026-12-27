@@ -32,7 +32,7 @@
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 2).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { findCortex, findExtension } from '../../component/address.js';
+import { findCortex, findExtension } from '../../component-address/address.js';
 import { getLibraryPack } from '../../../data/library-packs.js';
 
 export interface PackageExpects {
@@ -85,7 +85,7 @@ export function manifestWithExpects(expects: PackageExpects): string {
 /**
  * What this node lacks of the expectations, or null when it has all of them. A name is there when it
  * reaches a record for `installer`, the account the package's apps are installed for: their own
- * `<owner>/<name>` counts as the plain name does (services/component/address.ts).
+ * `<owner>/<name>` counts as the plain name does (services/component-address/address.ts).
  */
 export async function missingExpects(storage: Storage, expects: PackageExpects, installer: string): Promise<PackageExpects | null> {
     const missing: PackageExpects = { cortex: [], extensions: [], packs: [] };

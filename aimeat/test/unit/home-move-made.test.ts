@@ -17,18 +17,18 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const hub = vi.hoisted(() => ({ fn: null as null | ((...a: unknown[]) => Promise<unknown>) }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 
 import type { WorkflowDef } from '../../src/models/workflow-schemas.js';
-import type { MoveDeps } from '../../src/services/identity/move-store.js';
+import type { MoveDeps } from '../../src/services/identity-record/move-store.js';
 import { moveWorld, type MovePerson, type MoveWorld } from '../helpers/home-move-nodes.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { defineProduct } from '../../src/services/dataproduct/service.js';
 import { confirmArrived, moveStatus } from '../../src/services/identity/move-new.js';
-import { getMoveIn, putMoveIn } from '../../src/services/identity/move-store.js';
+import { getMoveIn, putMoveIn } from '../../src/services/identity-record/move-store.js';
 import { resumeCopies } from '../../src/services/identity/internal/move-copy.js';
 import { saveWorkflow } from '../../src/services/workflow/store.js';
 

@@ -13,7 +13,7 @@
  */
 import type { CallerContext } from '../../caller-context.js';
 import { withWrittenRisk, writtenByOther, type WrittenRow } from '../../content/written-rows.js';
-import type { HelpDeps } from '../rules.js';
+import type { HelpDeps } from '../../help-record/rules.js';
 
 export interface QuestionWords {
   question_id: string; subject: string; question: string; tried?: string; topics: string[];

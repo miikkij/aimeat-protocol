@@ -26,8 +26,8 @@ import { sectionsAsJsonObject } from '../../src/services/owner-export/json-strea
 import { CASCADE_TABLES_IN_EXPORT } from '../../src/services/owner-export/erasure-map.js';
 import { exportPrincipals, measureExport } from '../../src/services/owner-export/parts.js';
 import { buildExport } from '../../src/services/owner-export/build.js';
-import { ensureExportFolder, exportFolderPath } from '../../src/services/owner-export/folders.js';
-import type { ExportJob } from '../../src/services/owner-export/job-store.js';
+import { ensureExportFolder, exportFolderPath } from '../../src/services/export-files/folders.js';
+import type { ExportJob } from '../../src/services/export-files/job-store.js';
 
 requirePostgresWhenAsked('owner-export-ecosystem-app-data');
 

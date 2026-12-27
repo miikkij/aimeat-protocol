@@ -22,11 +22,11 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 import { buildDiscoveryRegistry, runDiscovery, type DiscoveryEntry, type DiscoveryRequest } from '../../src/services/discovery/index.js';
-import { purposeQuery, rankByPurpose } from '../../src/services/discovery/purpose-match.js';
+import { purposeQuery, rankByPurpose } from '../../src/services/text-match/purpose-match.js';
 import { searchNodeCapabilities } from '../../src/services/node/capabilities.js';
 import { createCapability, updateCapability, deleteCapability } from '../../src/services/capabilities/record.js';
 import { skillsBySituation } from '../../src/services/skill/skills-by-situation.js';
-import { recordPublicActivity } from '../../src/services/public-activity.js';
+import { recordPublicActivity } from '../../src/services/activity/public-activity.js';
 
 const NODE = 'aimeat-local-001-dev';
 const ALICE = `alice@${NODE}`;

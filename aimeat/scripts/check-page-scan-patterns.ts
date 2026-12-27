@@ -50,6 +50,7 @@
  *   WHAT IT DOES NOT READ: a pattern's input size, which the baseline reason states.
  * @usage cd aimeat && pnpm check:page-scan-patterns
  * @version-history
+ *   v1.2.1 -- 2026-12-27 -- SCAN_DIRS names the folders that hold files which were in services/app.
  *   v1.2.0 -- 2026-12-26 -- `<link`, `<head`, `<html` and `<body` open the first shape too, a pattern
  *     built with `RegExp(...)` is read, and seven more files are listed: the head pass, the frame
  *     support script and the legal page had these shapes and nothing reported them (security review
@@ -70,7 +71,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE = path.join(ROOT, 'security', 'page-scan-patterns-baseline.json');
 
 /** The directories read whole, and the single files read beside them. Paths from aimeat/. */
-export const SCAN_DIRS = ['src/services/app'];
+export const SCAN_DIRS = [
+  'src/services/app', 'src/services/app-access', 'src/services/app-address', 'src/services/app-audit', 'src/services/app-members',
+  'src/services/app-model', 'src/services/app-msc-roles', 'src/services/app-record', 'src/services/app-rights',
+];
 export const SCAN_FILES = [
   'src/routes/apps/read.ts', 'src/routes/subdomains.ts', 'src/routes/subdomain-app-html.ts',
   'src/routes/subdomain-app-gate.ts', 'src/routes/subdomain-origin-docs.ts', 'src/routes/subdomain-webmcp.ts',

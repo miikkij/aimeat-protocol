@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Two accounts and the platform each hold an extension and a browser library of one name
- *   (services/component/address.ts, name-context.ts, app-name-context.ts; Jouni, 2026-12-25). The suite
+ *   (services/component-address/address.ts, name-context.ts, app-name-context.ts; Jouni, 2026-12-25). The suite
  *   runs once with the setting extensions.component_names at 'shared' (the default) and once at 'own'.
  *
  *   FAILED BEFORE: a second account's install of a held name was refused, so an app could not bring an

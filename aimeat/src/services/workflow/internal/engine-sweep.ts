@@ -30,7 +30,7 @@ import { evalSignal, keyFailure, recordProgress } from './engine-observe.js';
 import { modelReportMissing } from './agent-step-report.js';
 import { sweepHumanStep } from '../engine-human.js';
 import { currentCallOpen } from '../run-cost.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine-reachability.js';
 import { doerOwnerOf } from './team-doer.js';
 import { failDownstream } from './engine-readiness.js';

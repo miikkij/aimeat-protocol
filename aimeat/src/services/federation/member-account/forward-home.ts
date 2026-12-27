@@ -45,10 +45,10 @@ import type { AimeatConfig } from '../../../config.js';
 import type { DirectMessageRecord, Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { localAccountName, parseGaiiLoose } from '../../../utils/gaii.js';
-import { readMemberships } from '../member-act/memberships.js';
-import { memberAccountNames } from './lookup.js';
+import { readMemberships } from '../../member-account/memberships.js';
+import { memberAccountNames } from '../../member-account/lookup.js';
 import { copyBody, copyId, sendCopyHome } from './internal/copy-home.js';
-import { hasNodeAuthConsent } from '../internal/auth-consent-read.js';
+import { hasNodeAuthConsent } from '../auth-consent-read.js';
 import { conversationIdFor } from '../../../utils/messaging.js';
 import { OUTBOX_NS, enqueueMemberCopy } from '../work/outbox.js';
 import { accountMark, isSameAccount } from '../../account/mark.js';
@@ -56,7 +56,7 @@ import { logger } from '../../../utils/logger.js';
 
 type Deps = { config: AimeatConfig; storage: Storage; peers?: ReadonlyMap<string, PeerInfo> };
 
-export { homeOfMemberAccount } from './lookup.js';
+export { homeOfMemberAccount } from '../../member-account/lookup.js';
 
 
 /**

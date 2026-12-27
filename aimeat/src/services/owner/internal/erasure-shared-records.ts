@@ -14,7 +14,7 @@
  *       erased person, an agent or an app of theirs published (services/living/pulse-spend.ts)
  *     - another person's grant on an MCP server, written for one of the same three (mcp-client/grants.ts)
  *     - the records an extension of another person keeps: a role, an offer, any mention (erasure-extension-records.ts)
- *   What else a removed agent's clearing takes (services/agent/clearing.ts REMOVAL_STEPS) stands in the
+ *   What else a removed agent's clearing takes (services/agent-record/clearing.ts REMOVAL_STEPS) stands in the
  *   person's own records, which the erasure removes, or has a step of its own there: AI functions
  *   (services/ai-functions/), the stop lists and the place default (erasure-agent-records.ts).
  *   Group conversations are cleared in the erasure's own transaction (storage/erased-account-records.ts).
@@ -32,7 +32,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { forgetAccountMscRoles } from '../../app/msc-roles/records.js';
+import { forgetAccountMscRoles } from '../../app-record/msc-roles-records.js';
 import { moveLockKey } from '../../app/move-ops.js';
 import { forgetLivingSpenders } from '../../living/pulse-spend.js';
 import { removeMcpGrantsForAccount } from '../../mcp-client/grants.js';

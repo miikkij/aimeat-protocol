@@ -95,11 +95,11 @@ import { featureOff } from '../../feature-switch/switch.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { accountsNow, type AccountsNow } from '../../account/late-write.js';
-import { gatePeer } from '../../federation/peer-gate.js';
+import { gatePeer } from '../../federation-record/peer-gate.js';
 import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
 import { parseZip, ZipValidationError, type ParsedPackage } from '../compose/package-zip.js';
-import { installSetRepositories } from '../../install/set-trust.js';
+import { installSetRepositories } from '../../install-set/set-trust.js';
 import {
     verifyAttestation, verifyComponentDigests, verifyComponentMetadata, type AttestationDoc,
 } from './internal/package-attestation.js';

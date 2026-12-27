@@ -13,7 +13,7 @@
  *   OFF AT ONCE, ON AFTER A RESTART. The switch is read on every request, so turning a feature off
  *   closes its routes from the next request. The router of a feature that is off when the node starts
  *   is not built, because some factories start work of their own when built, so turning it on takes
- *   effect at the next start; the setting says so (services/config/internal/field-def.ts 'restart-to-enable').
+ *   effect at the next start; the setting says so (services/config/field-def.ts 'restart-to-enable').
  *
  *   WHY A STUB AND NOT A REFUSAL IN FRONT. The 503 is on the router's own path prefixes and is
  *   registered by finish() AFTER every other router, so a route another router serves under the same

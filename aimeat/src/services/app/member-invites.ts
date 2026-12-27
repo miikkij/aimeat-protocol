@@ -64,9 +64,9 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { listAppRecords, listAppRecordsOfAuthor, readAppRecord } from './record-keys.js';
-import { slugOf, sameApp, accountOf, updateAppRecord, getCarryPlan, getMember, holdMemberRow, type AddedTime, type AppMemberRecord, type MemberPaid } from './members.js';
-import { canManageRoster, isManagerRole } from './member-rules.js';
+import { listAppRecords, listAppRecordsOfAuthor, readAppRecord } from '../app-record/record-keys.js';
+import { slugOf, sameApp, accountOf, updateAppRecord, getCarryPlan, getMember, holdMemberRow, type AddedTime, type AppMemberRecord, type MemberPaid } from '../app-members/members.js';
+import { canManageRoster, isManagerRole } from '../app-rights/member-rules.js';
 import { approveMember, appStem, takeRosterLock } from './member-approve.js';
 import { appMemberInviteEmail, type NoticeLang } from './member-notices.js';
 import { inviteEmailHash } from '../invitations.js';

@@ -23,7 +23,7 @@ import { SITE_OWNER_GAII } from '../../src/services/site.js';
 import { layoutKey } from '../../src/services/surface-layout/keys.js';
 import { SurfaceLayoutService } from '../../src/services/surface-layout/service.js';
 import { mosaicKey } from '../../src/services/app-ui/keys.js';
-import { AppUiService } from '../../src/services/app-ui/service.js';
+import { AppUiService } from '../../src/services/app-ui-service/ui-service.js';
 import { LEFT_VERSIONS_KEY, removeLeftVersionsOnce } from '../../src/services/memory-versions/left-versions-once.js';
 
 requirePostgresWhenAsked('versions-without-record');

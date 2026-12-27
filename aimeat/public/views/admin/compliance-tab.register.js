@@ -119,7 +119,7 @@ const isBlank = (v) => v === undefined || v === null || v === '';
 /**
  * The field an entry still needs before the register can be saved, or null. PUT
  * /v1/admin/compliance/usecases refuses the whole register when one entry has no title or no id
- * (UseCaseSchema in src/services/compliance/register.ts, min(1) on both), so the form says so first.
+ * (UseCaseSchema in src/services/compliance-record/register.ts, min(1) on both), so the form says so first.
  */
 export const missingField = (u) => (!String(u?.title ?? '').trim() ? 'title' : !String(u?.id ?? '').trim() ? 'id' : null);
 

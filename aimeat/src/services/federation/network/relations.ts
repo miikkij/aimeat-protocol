@@ -41,7 +41,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import { clampFlagsToTier, coerceTier, deriveTierFlags, tierRank, type PeerTier, type TierFlags } from '../tiers.js';
+import { clampFlagsToTier, coerceTier, deriveTierFlags, tierRank, type PeerTier, type TierFlags } from '../../federation-record/tiers.js';
 import {
   REVOCATIONS_KIND, RULES_KIND, ROLE_FLAG_NAMES, readSignedDocument, relationBetween,
   type HubKeys, type NetworkRevocations, type NetworkRules,

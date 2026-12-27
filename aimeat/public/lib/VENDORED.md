@@ -17,7 +17,7 @@ entry claims, which is the gate that stops a library arriving without its notice
 compatibility contract; the licence half lives in the JSON so tools can read it.
 
 **A library an operator adds to a running node is not in this folder.** It is installed as a cortex
-pack whose manifest says `spec.shelf: node` (`aimeat/src/services/cortex/library.ts`), served from
+pack whose manifest says `spec.shelf: node` (`aimeat/src/services/cortex-record/library.ts`), served from
 `/v1/cortex/<name>/libs/`, with the licence, the copyright holder and the source the operator gave.
 It is listed in `GET /v1/library-packs` with `added: true`, never as part of what the node ships,
 and it is outside `licenses.json`, `THIRD-PARTY-NOTICES.md` and the vulnerability scan: the operator

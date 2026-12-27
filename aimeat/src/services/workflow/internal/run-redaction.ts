@@ -14,7 +14,7 @@
  *
  *   The second rule here is who may read an observation at all. A json_field leaf holds the field
  *   value of one of the owner's records, and an llm leaf's `reason` can quote what the model read.
- *   A caller that does not read the owner's records as the owner (services/owner/scope-read.ts) gets
+ *   A caller that does not read the owner's records as the owner (services/owner-scope/scope-read.ts) gets
  *   those values withheld, and keeps every step's green or red state.
  * @structure shownRun(run) · withoutObservedValues(run, opts)
  * @usage return shownRun(rec.value as WorkflowRun);
@@ -40,7 +40,7 @@
 import { isSecretRecordKey, shownMemoryValue } from '../../secret/records.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../../models/workflow-schemas.js';
 import { branchVars } from '../../../models/workflow-fanout.js';
-import { template } from '../engine-util.js';
+import { template } from '../../workflow-authority/engine-util.js';
 import { OBSERVED_FIELDS, KEY_FIELDS } from './run-holds.js';
 
 /** What an llm leaf said about a credential record: its words can quote what it read. */

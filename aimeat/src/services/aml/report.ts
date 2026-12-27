@@ -7,7 +7,7 @@
  *   means, the obliged entities' declarations, the findings with their reasons and the regulation they
  *   cite, and the obligations with what this node can show for each. GET /v1/admin/compliance/report,
  *   GET /v1/compliance/report/mine and aimeat_compliance_report carry it through
- *   services/compliance/report.ts, so one builder serves all three.
+ *   services/compliance-report/report.ts, so one builder serves all three.
  *
  *   THE OBLIGATIONS SAY WHAT IS NOT BUILT. A row this node cannot show evidence for reads `missing`
  *   with the reason, so an operator who switches a mode on sees what the server does not yet do for

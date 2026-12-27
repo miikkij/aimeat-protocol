@@ -46,15 +46,15 @@ import type { VoucherRecord } from '../../../models/finance-schemas.js';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { listAllMemoryPages } from '../../../storage/memory-pages.js';
-import { listDocs, type ComplianceScope } from '../../compliance/docs.js';
-import type { IntermediationReview } from '../../compliance/docs-schemas.js';
+import { listDocs, type ComplianceScope } from '../../compliance-record/docs.js';
+import type { IntermediationReview } from '../../compliance-record/docs-schemas.js';
 import { isOrgManager } from '../../place/access.js';
 import { listOfferings } from '../../exchange/market.js';
 import { NS_BENEFICIARY_SPLIT, type BeneficiarySplit } from '../../../commerce/beneficiary-split.js';
 import { LIMITS_KEY, readPurchaseLimit, storedPurchaseLimits } from '../../../commerce/agent-purchase-limit.js';
 import { isMoneyCurrency } from '../../../commerce/money.js';
 import { AMLR_REFS, type AmlFinding } from './contract.js';
-import { readAmlDeclarations, type AmlDeclarationAt } from '../gate.js';
+import { readAmlDeclarations, type AmlDeclarationAt } from '../../aml-record/gate.js';
 import { CASH_LINK_DAYS, cashOverLimit, type CashOverLimitItem } from './cash.js';
 
 /** Items a finding lists; the count is the whole. */

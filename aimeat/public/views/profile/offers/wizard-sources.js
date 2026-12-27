@@ -35,7 +35,7 @@ import { d } from './data-model.js';
 
 /** The kinds, in the canvas's order (agent or workflow results live in a memory key). */
 export const KINDS = ['records', 'app', 'memory', 'extension', 'file', 'datapackage', 'url'];
-/** The fields each kind needs (services/dataproduct/definition.ts normaliseDefinition). */
+/** The fields each kind needs (services/dataproduct-record/definition.ts normaliseDefinition). */
 const NEEDS = { records: ['organism_id', 'ws', 'space'], app: ['app', 'key_prefix'], memory: ['key'], extension: ['ext', 'action'], file: ['key'], datapackage: ['name'], url: ['url'] };
 const FIELDS = { records: ['organism_id', 'ws', 'space'], app: ['app', 'key_prefix', 'rows_at'], memory: ['key', 'rows_at'], extension: ['ext', 'action', 'input', 'rows_at'], file: ['key', 'sheet'], datapackage: ['name', 'resource'], url: ['url', 'sheet'] };
 

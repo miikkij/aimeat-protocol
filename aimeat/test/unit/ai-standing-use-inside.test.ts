@@ -24,7 +24,7 @@ import { requestContext, noteCurrentTool } from '../../src/utils/request-context
 import { requireAnyScope, requireRoleOrScope } from '../../src/auth/middleware.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { initStandingUse, shutdownStandingUse, STANDING_USED_KIND } from '../../src/services/ai-standing/use.js';
-import { readsAsOwner } from '../../src/services/owner/scope-read.js';
+import { readsAsOwner } from '../../src/services/owner-scope/scope-read.js';
 import { listConsentsFor } from '../../src/services/consent/consent-read.js';
 import { connectionHoldersOf } from '../../src/services/connections/access.js';
 import { mailboxReaderOf, readOwnerInbox } from '../../src/services/owner/mailbox-reads.js';

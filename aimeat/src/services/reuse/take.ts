@@ -37,7 +37,7 @@ import { creditLine, termsOfLicence, usesNotGiven, type ReuseTerms, type ReuseUs
 import { openPackage } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
 import { getOffering, listOfferingsOf, type Offering } from '../exchange/market.js';
-import { forwardingDeps, forwardToolCall } from '../federation/member-act/forward.js';
+import { forwardingDeps, forwardToolCall } from '../federation-acts/forward.js';
 import { contractForOffer, type StatedPrice } from './internal/buy.js';
 import { openCatalogueItem } from './internal/catalogues.js';
 import { countedAs, cut, itemIdOn, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';

@@ -2,7 +2,7 @@
  * @file ai-gen-rules.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The MCP tools for the generation rules (services/ai/gen-rules.ts): aimeat_ai_gen_rules
+ * @description The MCP tools for the generation rules (services/ai-record/gen-rules.ts): aimeat_ai_gen_rules
  *   reads them, aimeat_ai_gen_rules_set changes the owner's choices.
  *
  *   They do no work of their own. Reading is genRulesView() and changing is setOwnerGenRules(), the
@@ -24,7 +24,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { principalCaller } from '../services/caller-context.js';
-import { AiCompletionError } from '../services/ai/errors.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
 import { genRulesView, setOwnerGenRules } from '../services/ai/gen-rules-store.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 

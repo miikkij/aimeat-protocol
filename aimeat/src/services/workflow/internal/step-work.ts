@@ -22,7 +22,7 @@ import type { UnattendedWork } from '../../ai/budget-hold.js';
 import { chainFromRef } from '../../ai-functions/chain.js';
 import { TERMINAL_STEP_STATES } from './engine-readiness.js';
 import { callIdOf } from '../run-cost.js';
-import { readRun } from '../run-store.js';
+import { readRun } from '../../workflow-authority/run-store.js';
 
 /** The run ended for every step and branch of it. */
 const RUN_STOPPED = new Set<WorkflowRun['status']>(['cancelled', 'stopped', 'refused', 'red']);

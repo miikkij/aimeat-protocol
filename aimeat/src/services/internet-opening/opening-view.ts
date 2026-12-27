@@ -13,7 +13,7 @@
  *     portion 72, F-f94ca0f520).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
-import { resolveAppUrls } from '../app/urls.js';
+import { resolveAppUrls } from '../app-address/urls.js';
 import { logger } from '../../utils/logger.js';
 import { listOpenings, readOpening, readOpeners, openersInForce, type OpeningCtx } from './opening-store.js';
 import { openingMode, directOpening } from './internal/opening-policy.js';

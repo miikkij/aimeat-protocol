@@ -24,7 +24,7 @@
  *        read: a valid assertion that fails a later step is used up as well.
  *     6. The subject is an account of the assertion's connection, and the account is not
  *        deactivated and has its home on this node (access_denied).
- *     7. The groups claim selects the permission sets (services/sso/ema/scopes.ts). No listed group:
+ *     7. The groups claim selects the permission sets (services/sso-record/scopes.ts). No listed group:
  *        access_denied.
  *     8. The agent: found by its name under the account when this connection made it, otherwise
  *        made now, marked `managedBy`, with the groups' permissions as its list. An agent the person
@@ -49,7 +49,7 @@
  *   2026-12-25 — An account whose home is another node gets no token (access_denied) and no agent, as at
  *     every other sign-in (services/owner/sign-in-refusal.ts; security review portion 53, C2).
  *   2026-12-22 — A new agent waits until a removed one of the name is cleared; the exchange is refused
- *     until then (services/agents/free-name.ts; security review portion 31, round 11).
+ *     until then (services/agent/free-name.ts; security review portion 31, round 11).
  *   v1.2.0 — 2026-12-15 — The per-issuer limit counts only statements whose signature verified against
  *     the issuer's keys; a request that cannot sign for the issuer counts only against its address and
  *     its client (F-fbf30a75a0). The connection's identity keys come from services/sso/identity-keys.ts
@@ -79,14 +79,14 @@ import { notify } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
 import { agentListingTags } from '../../content-defaults.js';
 import { newAgentClearance } from '../../agent/clearance.js';
-import { serviceNameRefusal } from '../../operator-services/service-key.js';
+import { serviceNameRefusal } from '../../operator-services-record/service-key.js';
 import { agentPageUrl } from '../../permission-ask.js';
 import { verifyIdJag, MAX_ASSERTION_CHARS, type IdJagClaims, type IdJagTrust } from './internal/assertion.js';
 import { issuerKeys } from './internal/jwks.js';
-import { groupCeiling } from './scopes.js';
-import { mcpAccessLive } from './trust.js';
+import { groupCeiling } from '../../sso-record/scopes.js';
+import { mcpAccessLive } from '../../sso-record/trust.js';
 import { samlKey, scimExternalKey, scimUserKey } from '../identity-keys.js';
-import { removedNameRefusal } from '../../agents/free-name.js';
+import { removedNameRefusal } from '../../agent/free-name.js';
 import { accountsNow } from '../../account/late-write.js';
 
 /** The grant type an ID-JAG is redeemed with (RFC 7523). */

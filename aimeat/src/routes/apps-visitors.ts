@@ -21,7 +21,7 @@
  * @version-history
  *   v1.3.0 — 2026-12-25 — The statistics carry the posts as events for a caller that may read them (postHoldersOf).
  *   v1.2.0 — 2026-12-24 — The read without an app answers the statistics of all the caller's apps.
- *   v1.1.0 — 2026-11-20 — Both routes take the app named without `.html` (services/app/app-ref.ts).
+ *   v1.1.0 — 2026-11-20 — Both routes take the app named without `.html` (services/app-record/app-ref.ts).
  *   v1.0.0 — 2026-09-18 — Initial: the Visitors section of the App Catalog.
  */
 import { Router } from 'express';
@@ -33,14 +33,14 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { resolveAppFilename } from '../services/app/app-ref.js';
+import { resolveAppFilename } from '../services/app-record/app-ref.js';
 import { SIGNAL_GEO_LEVELS } from '../models/signal-schemas.js';
 import {
   AppVisitorsError, clampDays, parseAppId, readAppVisitors, setAppMeasurement, type AppRef,
 } from '../services/app/visitors.js';
 import { STATISTICS_LIMIT_MAX, readAppStatistics } from '../services/app/statistics.js';
 import { postHoldersOf } from '../services/connections/access.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner } from '../services/owner-scope/scope-read.js';
 import { readerFor } from '../services/classification/reader.js';
 import { callerOf } from '../middleware/caller.js';
 
@@ -114,7 +114,7 @@ export function appsVisitorsRouter(config: AimeatConfig, storage: Storage): Rout
     }
     const ref = ownApp(req, res, { appId: req.query.app_id, filename: req.query.filename });
     if (!ref) return;
-    // `shop` names `shop.html` (services/app/app-ref.ts).
+    // `shop` names `shop.html` (services/app-record/app-ref.ts).
     ref.filename = await resolveAppFilename(storage, { ownerName: ref.owner }, ref.filename);
     try {
       const report = await readAppVisitors(storage, {

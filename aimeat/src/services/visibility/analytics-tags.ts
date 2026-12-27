@@ -29,7 +29,7 @@
  *   v1.5.0 — 2026-12-20 — ownerTagsFor takes the app's manifest: the error reporter goes only where the
  *     node (AIMEAT_APP_ERRORS) and the owner's per-app switch (marks.errorReports) leave it on.
  *   v1.4.0 — 2026-12-20 — ownerTagsFor with an app also carries the error reporter every app has
- *     (services/app/error-report-script.ts), first, whatever the owner's tag and behaviour settings.
+ *     (services/app-record/error-report-script.ts), first, whatever the owner's tag and behaviour settings.
  *   v1.3.1 — 2026-10-19 — Keep one consent banner when its assets are loaded by a marked,
  *     nonblocking script instead of parser-inserted link and script elements.
  *   v1.3.0 — 2026-10-11 — The services' cookies stay on the page's own host: Clarity wrote `_clck` on
@@ -50,7 +50,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { behaviourOnFor } from './behaviour-settings.js';
 import { behaviourSnippet } from './behaviour-script.js';
-import { errorReportSnippet, servedErrorReportsOn } from '../app/error-report-script.js';
+import { errorReportSnippet, servedErrorReportsOn } from '../app-record/error-report-script.js';
 import type { AppManifest } from '../../storage/types/apps.js';
 
 /**
@@ -176,7 +176,7 @@ export function ownerTagsSnippet(config: AimeatConfig, settings: VisibilitySetti
 export async function ownerTagsFor(storage: Storage, config: AimeatConfig, ownerGaii: string, app?: string, manifest?: AppManifest | null): Promise<string> {
   const ownerGhii = ownerGhiiOf(ownerGaii);
   // The error reporter every app carries unless the node or the owner switched it off
-  // (services/app/error-report-script.ts): the owner hears of an uncaught page error. It goes first,
+  // (services/app-record/error-report-script.ts): the owner hears of an uncaught page error. It goes first,
   // so it is listening before the app's own scripts run.
   let behaviour = app && servedErrorReportsOn(config, manifest) ? errorReportSnippet(config.baseUrl, ownerGhii, app) : '';
   if (app) {

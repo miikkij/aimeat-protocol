@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The operator's knowledge list (services/knowledge/overview.ts) shows, for a package key
  *   held in two namespaces, the copy the package's importer wrote: the copy the operator's delete and
- *   review act on (services/knowledge/package-copy.ts). On a real SQLite store whose bulk read returns
+ *   review act on (services/knowledge-record/package-copy.ts). On a real SQLite store whose bulk read returns
  *   the younger copy first, as a store may (security review 2026-12-13, coherence C6).
  * @version-history
  *   v1.0.0 — 2026-12-13 — Initial (security review 2026-12-13, C6).

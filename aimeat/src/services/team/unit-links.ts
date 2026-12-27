@@ -17,6 +17,7 @@
  *   setUnitShares · answerTeam · leaveUnit · forgetTeamLinks
  * @usage await askUnit(deps, caller, teamId, { to: unitId, blockers: true, decisions: false });
  * @version-history
+ *   2026-12-27 — dropPart, forgetTeamLinks moved to team-record/forget-links.ts (folder boundaries).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.0 — 2026-12-26 — Only the teams that belong to a unit take its 60 places; requests and refusals have
  *     their own numbers, and one account's asking and leaving tells the leads at most 30 times a day
@@ -30,8 +31,10 @@ import type { CallerContext } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { isOrganismOwner, organismOwners } from '../place/owners.js';
-import { ProposalRefusal, teamOfCaller, type CallerTeam } from './proposals.js';
-import { readTeamRecord, updateTeamRecord, type TeamPart, type TeamRecord, type TeamShares } from './record.js';
+import { teamOfCaller, type CallerTeam } from './proposals.js';
+import { ProposalRefusal } from '../team-record/proposal-refusal.js';
+import { readTeamRecord, updateTeamRecord, type TeamPart, type TeamRecord, type TeamShares } from '../team-record/record.js';
+import { dropPart } from '../team-record/forget-links.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -236,18 +239,3 @@ export async function leaveUnit(deps: Deps, caller: CallerContext, orgId: string
   return { team: name, left: true };
 }
 
-/** A no stays in the unit's record, so leaving and asking again does not go around it. */
-async function dropPart(storage: Storage, config: AimeatConfig, unitId: string, teamId: string, all = false): Promise<void> {
-  await updateTeamRecord(storage, config, unitId, u => {
-    u.parts = (u.parts ?? []).filter(p => p.organism_id !== teamId || (!all && p.state === 'declined'));
-  });
-}
-
-/** A deleted team is in no unit, and the teams of a deleted unit belong to none. `team` was read before the deletion. */
-export async function forgetTeamLinks(storage: Storage, config: AimeatConfig, orgId: string, team: Pick<TeamRecord, 'partOf' | 'parts'>): Promise<void> {
-  if (team.partOf) await dropPart(storage, config, team.partOf.organism_id, orgId, true);
-  for (const p of team.parts ?? []) {
-    if ((await readTeamRecord(storage, p.organism_id))?.partOf?.organism_id !== orgId) continue;
-    await updateTeamRecord(storage, config, p.organism_id, t => { if (t.partOf?.organism_id === orgId) delete t.partOf; });
-  }
-}

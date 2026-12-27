@@ -17,10 +17,10 @@
  * @structure ATELIER_SCREENS_SECTION
  * @usage body += ATELIER_SCREENS_SECTION;   // its own part, `screens` (atelier-layers.ts)
  * @version-history
- *   v1.0.1 — 2026-11-25 — Step 6 reads the phone and desktop sizes from app/publish-finish.ts; same text.
+ *   v1.0.1 — 2026-11-25 — Step 6 reads the phone and desktop sizes from app-record/publish-finish.ts; same text.
  *   v1.0.0 — 2026-11-20 — Initial.
  */
-import { ATELIER_DESKTOP_SIZES, ATELIER_PHONE_SIZE } from '../../app/publish-finish.js';
+import { ATELIER_DESKTOP_SIZES, ATELIER_PHONE_SIZE } from '../../app-record/publish-finish.js';
 
 /** The section, ending in a blank line like every other section of the specification. */
 export const ATELIER_SCREENS_SECTION = '## The phone and the desktop: two layouts of one app\n\n'

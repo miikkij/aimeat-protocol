@@ -20,10 +20,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readWorkplace } from '../../src/services/agent/ties.js';
 import type { WorkplaceCaller } from '../../src/services/agent/workplace.js';
-import { teamAgentGate } from '../../src/services/team/action-gate.js';
+import { teamAgentGate } from '../../src/services/team-record/action-gate.js';
 import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
 import { withdrawDepartedApprovals } from '../../src/services/team/departed-approvals.js';
-import { readTeamRecord, teamRecordKey } from '../../src/services/team/record.js';
+import { readTeamRecord, teamRecordKey } from '../../src/services/team-record/record.js';
 import { applyApprovedWorkplace, moveWorkplace } from '../../src/services/team/workplace-gate.js';
 import { makeTeamWorld, type TeamWorld } from '../helpers/team-world.js';
 

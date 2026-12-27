@@ -20,7 +20,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { riskForRead, type RiskReader } from '../content/risk-read.js';
 import { contentRiskTextOf } from '../content/risk-intake.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 
 export interface OutsideContent {
   /** What was read, as the marks name it: the connection or the published item, and the resource. */

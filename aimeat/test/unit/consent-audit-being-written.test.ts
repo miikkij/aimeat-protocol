@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { twoProviders, people, holdFirst, type TestStorage } from './erasure-test-kit.js';
-import { bufferConsentAudit, flushConsentAudit, initConsentAuditBuffer, getPendingConsentAudit } from '../../src/services/consent/audit-buffer.js';
+import { bufferConsentAudit, flushConsentAudit, initConsentAuditBuffer, getPendingConsentAudit } from '../../src/services/consent-audit/audit-buffer.js';
 import { consentAuditOf } from '../../src/services/consent/consent-read.js';
 import type { ConsentAuditEntry, Storage } from '../../src/storage/interface.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';

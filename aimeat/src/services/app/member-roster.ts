@@ -26,9 +26,9 @@ import type { Storage } from '../../storage/interface.js';
 import {
   NS_MEMBER, slugOf, sameApp, isLive, listMembers, listRequests, listVisits,
   type AppMemberRecord, type AppMemberRequest, type AppMemberVisit,
-} from './members.js';
+} from '../app-members/members.js';
 import { listInvites, inviteView, type AppMemberInvite } from './member-invites.js';
-import { matchesQuery, pageRows, type RosterPaging } from './member-rules.js';
+import { matchesQuery, pageRows, type RosterPaging } from '../app-rights/member-rules.js';
 
 /** How many lookups run at once when names are read for a page. */
 const NAME_BATCH = 50;

@@ -14,7 +14,7 @@
  *   (services/permission/approval-standard.ts): the buyer gets a notice with the old and the new price and Allow
  *   and Don't allow, the seller (the extension's owner, for whom the renewal runs) sees it pending on
  *   GET /v1/publish-requests/:id and hears the answer either way. Allowing it writes the new amount
- *   onto the record and renews at once (publish-requests/internal/apply-subscription-price.ts). Not allowing it,
+ *   onto the record and renews at once (publish-decisions/internal/apply-subscription-price.ts). Not allowing it,
  *   or no answer, leaves the card uncharged, and the subscription ends at its date; it is not asked
  *   again for the same price in the same period.
  * @structure periodShortened · priceRose · askBuyerForPrice

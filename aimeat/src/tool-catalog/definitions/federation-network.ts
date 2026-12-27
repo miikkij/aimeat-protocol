@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Catalog metadata for aimeat_federation_network (mcp/admin-federation.ts): the
- *   operator's networks of nodes, through services/federation/network/operations.ts, the same
+ *   operator's networks of nodes, through services/federation-admin/network-operations.ts, the same
  *   functions the routes in routes/federation-peer/network.ts call. Its own file because
  *   discovery-work-boards.ts, where the other operator federation tools are, would pass the
  *   800-line ceiling with it.

@@ -18,7 +18,8 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { setActiveEmailService } from '../../src/services/email.js';
-import { MCP_RESCUE_SENT_KEY, runMcpOnboardingRescueJob } from '../../src/services/onboarding/funnel.js';
+import { runMcpOnboardingRescueJob } from '../../src/services/home/onboarding-rescue.js';
+import { MCP_RESCUE_SENT_KEY } from '../../src/services/onboarding/markers.js';
 
 requirePostgresWhenAsked('onboarding-rescue-account-gone');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

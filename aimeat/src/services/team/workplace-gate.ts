@@ -39,7 +39,7 @@ import {
 } from '../agent/workplace.js';
 import { agentSessionCaller } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
-import { gateIn, TEAM_GATE_ACTIONS, type TeamGateRefusal } from './gate-hold.js';
+import { gateIn, TEAM_GATE_ACTIONS, type TeamGateRefusal } from '../team-record/gate-hold.js';
 
 interface Deps { config: AimeatConfig; storage: Storage }
 

@@ -69,7 +69,7 @@
  *   v1.51.0 — 2026-11-27 — "The frame, the moments and the owner's templates" (atelier-moments.ts,
  *     part `screens`) after "The phone and the desktop": optional for the builder, and no existing
  *     sentence changes (wish-atelier-contextual-templates-pyynt-lohko-ask).
- *   v1.50.1 — 2026-11-25 — Finishing reads the size matrix from app/publish-finish.ts, the text the
+ *   v1.50.1 — 2026-11-25 — Finishing reads the size matrix from app-record/publish-finish.ts, the text the
  *     handbook, the skills and the publish answer read; it called its four sizes "these three" and
  *     said every app owes all four items, where the owed items depend on the level (skill step 9).
  *     The part `libraries` is at MAX_PART_CHARS, so face_set is named in step 9 and next_steps only.
@@ -239,7 +239,7 @@ import { AMBIENTS } from '../../data/atelier-ambients.js';
 import { EFFECTS, EFFECT_HOSTS, POST_IDS } from '../../data/atelier-effects.js';
 import { renderCustomisation, renderLiving, renderPatterns } from './internal/atelier-recipe.js';
 import { ATELIER_FORK_PEOPLE_SECTION, ATELIER_MOSAIC_IN_GENRE, ATELIER_PROPOSAL_SECTION } from './internal/atelier-people.js';
-import { ATELIER_CULTIVAR_SECTION } from './atelier-cultivar.js';
+import { ATELIER_CULTIVAR_SECTION } from '../design-book/atelier-cultivar.js';
 import { atelierEventsFirst } from './internal/events-first.js';
 import { buildAtelierLibrarySection, buildNeedTable } from '../../data/library-packs.js';
 import { atelierLayoutRules, ATELIER_WORKBENCH_COMPONENTS } from './internal/atelier-layout-rules.js';
@@ -256,7 +256,7 @@ import { atelierPasteDelivery } from './atelier-platform.js';
 import { ATELIER_AI_PATH_SECTION } from './internal/atelier-ai-path.js';
 import { ATELIER_SCREENS_SECTION } from './internal/atelier-screens.js';
 import { ATELIER_MOMENTS_SECTION } from './internal/atelier-moments.js';
-import { ATELIER_SCREENSHOT_SIZES, ATELIER_SIZE_MATRIX } from '../app/publish-finish.js';
+import { ATELIER_SCREENSHOT_SIZES, ATELIER_SIZE_MATRIX } from '../app-record/publish-finish.js';
 
 /** Slot the publish gate's token is substituted into (mirrors build-app-prompt.ts). */
 const SPEC_TOKEN_SLOT = '{{aimeat_spec_token}}';

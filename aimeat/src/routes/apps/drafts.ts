@@ -6,12 +6,12 @@
  *   preview-token, DELETE .../draft, POST .../publish-draft. Edit + test the next version without
  *   touching the live one. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-26 -- The answer says who may open the app (services/app/access.ts openToAnswer).
+ *   2026-12-26 -- The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-25 -- The step that added the 3.x `priceMorsels` mirror to the publish-draft answer is gone; the answer is unchanged.
  *   v2.13.1 -- 2026-12-16 -- The publish-draft answer carries `listing` beside the older `parked`.
  *   v2.13.0 -- 2026-11-27 -- POST .../draft/seed takes `template`: a shipped genre or shell as the source.
  *   v2.12.0 -- 2026-11-20 -- A new draft named without an extension is stored as `name.html`, and
- *     seed's `from_filename` takes the app's name without `.html` (services/app/app-ref.ts).
+ *     seed's `from_filename` takes the app's name without `.html` (services/app-record/app-ref.ts).
  *   v2.11.2 -- 2026-11-13 -- POST .../publish-draft reads the draft and asks the roadmap question through
  *     services/app/draft-to-publish.ts, which aimeat_app_draft_publish calls too (structure programme 2026-11, unit 2b).
  *   v2.11.1 -- 2026-10-27 -- POST .../publish-draft through an app's grant names that app on the version (secaudit2026oct26).
@@ -81,7 +81,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { generateFrameToken } from '../../services/app/draft-token.js';
 import { mintDraftPreview } from '../../services/app/draft-preview.js';
-import { openToAnswer } from '../../services/app/access.js';
+import { openToAnswer } from '../../services/app-access/access.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { sanitizeProtection } from '../../utils/app-protect.js';
@@ -101,7 +101,7 @@ import { draftNoticeFrom } from '../../services/app/news.js';
 import type { AppDraftNotice } from '../../storage/interface.js';
 import { appDisplayVersionRefusal } from '../../services/app/display-version.js';
 import { publishingAppOf } from '../../services/app/published-by-app.js';
-import { publishFilename, resolveAppFilename } from '../../services/app/app-ref.js';
+import { publishFilename, resolveAppFilename } from '../../services/app-record/app-ref.js';
 
 /**
  * The body's `notice` (what the draft changes) as the record the slot keeps: undefined when not sent,
@@ -155,7 +155,7 @@ export function registerDraftRoutes(
         const { owner, ownerGhii } = t;
         const { content, mime_type, name, description, category, tags, icon, uses_cortex, protection } = req.body ?? {};
         // A new draft named without an extension is `name.html`, like every app; an existing one
-        // was already resolved in the path (middleware/app-ref-path.ts, services/app/app-ref.ts).
+        // was already resolved in the path (middleware/app-ref-path.ts, services/app-record/app-ref.ts).
         const filename = await publishFilename(storage, { ownerName: owner }, req.params.filename as string, typeof mime_type === 'string' ? mime_type : undefined);
 
         if (!content || typeof content !== 'string') {

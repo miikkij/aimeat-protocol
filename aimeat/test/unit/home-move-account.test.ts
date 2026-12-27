@@ -16,8 +16,8 @@ vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 const hub = vi.hoisted(() => ({ fn: null as null | ((...a: unknown[]) => Promise<unknown>) }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 
@@ -26,14 +26,14 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { approveComputer, takeKey, verifyComputer } from '../../src/services/backup-computers/ops.js';
-import { ensureMemberAccount } from '../../src/services/federation/member-account/account.js';
+import { ensureMemberAccount } from '../../src/services/federation-accounts/account.js';
 import { confirmMoveOut } from '../../src/services/identity/move-home.js';
 import { moveStatus, startMoveIn } from '../../src/services/identity/move-new.js';
 import { moveWithKey } from '../../src/services/identity/move-key.js';
-import { getMoveIn, getMoveOut, movedAgent } from '../../src/services/identity/move-store.js';
-import { receivePersonMoved } from '../../src/services/identity/moved-notice.js';
-import { createMoveKey, homeLogOf, storedHomeLog } from '../../src/services/identity/person-store.js';
-import { vouchedPerson } from '../../src/services/identity/person-vouch.js';
+import { getMoveIn, getMoveOut, movedAgent } from '../../src/services/identity-record/move-store.js';
+import { receivePersonMoved } from '../../src/services/federation-accounts/moved-notice.js';
+import { createMoveKey, homeLogOf, storedHomeLog } from '../../src/services/identity-record/person-store.js';
+import { vouchedPerson } from '../../src/services/identity-record/person-vouch.js';
 import { recordSections } from '../../src/services/owner-export/internal/erased-store-records.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { deactivateOwner, reactivateOwner } from '../../src/services/owner/lifecycle.js';

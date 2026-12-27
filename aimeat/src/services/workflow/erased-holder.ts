@@ -36,10 +36,10 @@ import type { WorkflowScope } from '../../models/workflow-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { forgetAskedInIndex, readActiveRuns, readWatchedRuns } from './lifecycle.js';
-import { readRun } from './run-store.js';
+import { readRun } from '../workflow-authority/run-store.js';
 import { holderReads } from './team-holder.js';
 import { forgetTeamHolder, type TeamEntry } from './team-registry.js';
-import { forgetRefusalsOf } from './trigger-authority.js';
+import { forgetRefusalsOf } from '../workflow-authority/trigger-authority.js';
 
 /** Take an erased account out of the node's workflow lists. Answers in how many of them it was. */
 export async function forgetWorkflowHolder(storage: Storage, nodeId: string, ownerGhii: string): Promise<number> {

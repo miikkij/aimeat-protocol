@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description E2E for the list of apps that may use the owner's AI (`app_allowlist`) through
  *   aimeat_operator_ai_config, on its three surfaces: POST /v1/ai/config, the node MCP tool and the CLI
- *   handler (services/ai/operator-ai-config.ts; security review portion 31, D3). A real provider on
+ *   handler (services/operator-ai/operator-ai-config.ts; security review portion 31, D3). A real provider on
  *   loopback answers the calls, so "the app may" is an answer and "it may not" is the refusal:
  *   - an app outside the list is refused, and the refusal names the page and the tool that change it;
  *   - the owner's agent reads the list, proposes it with the app added and applies it, and the app runs;

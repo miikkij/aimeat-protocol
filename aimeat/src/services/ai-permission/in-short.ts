@@ -16,7 +16,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { TeamLang } from '../../data/team-kit.js';
-import { namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionRule } from './record.js';
+import { namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionRule } from '../ai-permission-record/record.js';
 
 export interface PermissionLine {
   /** What holds today for the whole organism; null when only some of its workspaces have a rule. */

@@ -108,7 +108,7 @@ import type { ConsulConfigService } from '../../services/config/consul-config.js
 import { importConsulValues } from '../../services/config/consul-import.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { recordOperatorNodeAct, operatorActor } from '../../services/operator/access-audit.js';
+import { recordOperatorNodeAct, operatorActor } from '../../services/operator-record/access-audit.js';
 import { credentialSettingRefusal } from '../../services/operator-services/config-write.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';

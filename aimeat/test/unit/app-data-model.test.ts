@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { parseAppModel, diffModels, type AppModel } from '../../src/services/app/data-model.js';
+import { parseAppModel, diffModels, type AppModel } from '../../src/services/app-model/data-model.js';
 import { modelUse, scanScript } from '../../src/services/app/internal/data-model-use.js';
 import { modelReport, fieldUse } from '../../src/services/app/data-model-report.js';
 import { mapFromModel } from '../../src/services/data-map/data-map-from-model.js';

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An agent's own reads of new work while it is stopped: start point 9 of
- *   services/agent/stop-rules.ts, written once for the REST routes and the MCP tools.
+ *   services/agent-record/stop-rules.ts, written once for the REST routes and the MCP tools.
  *
  *   A STOPPED AGENT STARTS NO NEW WORK (the ruling of 2026-10-11): tasks and messages its owner gives
  *   it wait, and are handled after it is started. Its key and permissions are kept, so its MCP session
@@ -59,7 +59,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentMessageRecord, AgentTaskRecord, AgentV2MessageRecord } from '../../storage/interface.js';
 import { riskForRead, agentMessageRiskItems, withRisk, type RiskReader } from '../content/risk-read.js';
-import type { ContentRisk } from '../content/risk-types.js';
+import type { ContentRisk } from '../content-risk/risk-types.js';
 import { agentIsStopped } from './stop.js';
 import { stoppedSince } from './internal/stopped-since.js';
 

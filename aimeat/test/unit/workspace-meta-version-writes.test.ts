@@ -27,7 +27,7 @@ import { updateWorkspaceMeta } from '../../src/services/workspace/meta.js';
 import { setRegistryWorkspaceArchived } from '../../src/services/archive.js';
 import { workspaceCallerOf, publishRecordsBatchOp } from '../../src/services/workspace/tool-ops.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memory-bin/bin.js';
 
 const NODE = 'test-node';
 const ORG = 'b47c0e2a-1111-4222-8333-9444555566aa';

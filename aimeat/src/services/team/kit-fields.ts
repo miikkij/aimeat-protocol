@@ -18,7 +18,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { TEAM_KIT, TEAM_WS } from '../../data/team-kit.js';
 import { logger } from '../../utils/logger.js';
-import { readTeamRecord } from './record.js';
+import { readTeamRecord } from '../team-record/record.js';
 
 const LOCK = /^organism\.([^.]+)\.w\.([^.]+)\.(shared\.items|shared\.decisions)$/;
 type Shape = { required?: string[]; properties?: Record<string, unknown> };

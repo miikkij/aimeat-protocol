@@ -27,7 +27,7 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { putOffering, type Offering } from '../../src/services/exchange/market.js';
 import { readContractForCall } from '../../src/services/metered/entitlements.js';
 import { findParty } from '../../src/services/parties/store.js';
-import { deleteParty } from '../../src/services/parties/service.js';
+import { deleteParty } from '../../src/services/party-service/service.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import type { PartyContext } from '../../src/services/parties/verify.js';
 import { completePartyPurchase, openPartyPurchase, readPartyPurchase } from '../../src/services/exchange/party-buy.js';

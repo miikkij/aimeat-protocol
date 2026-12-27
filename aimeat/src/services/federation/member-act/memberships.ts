@@ -24,6 +24,8 @@
  *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf() · tellHomeOf()
  * @usage const node = await nodeOfOrganism(storage, ownerGhii, organismId);
  * @version-history
+ *   2026-12-27 — MEMBERSHIPS_KEY, MemberOrganism, MembershipMap, parseMap, readMemberships moved to
+ *     member-account/memberships.ts (folder boundaries).
  *   2026-12-25 — organismOnlyElsewhere, which the MCP organism gate asks (consumer accounts phase 1, row 7).
  *   2026-12-25 — mergeMovedMemberships: the map of a person who moved here is merged by node.
  *   2026-12-24 — recordMembershipsWhile: a late answer writes nothing for an account that is gone or a connection that ended.
@@ -45,29 +47,15 @@ import { peerFetch } from '../../../utils/peer-fetch.js';
 import { logger } from '../../../utils/logger.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { notify } from '../../notify.js';
-import { FEDERATION_PROVIDER } from '../member-account/lookup.js';
-import { homeComputers, liveAccess } from '../../home-link/store.js';
-import { isHomePeer } from '../tiers.js';
-
-/** The person's own record on their home node. */
-export const MEMBERSHIPS_KEY = 'federation.memberships';
+import { FEDERATION_PROVIDER } from '../../member-account/lookup.js';
+import { homeComputers, liveAccess } from '../../home-link-record/store.js';
+import { isHomePeer } from '../../federation-record/tiers.js';
+import {
+  MEMBERSHIPS_KEY, type MemberOrganism, type MembershipMap, parseMap, readMemberships,
+} from '../../member-account/memberships.js';
 
 /** The most organisms one node's list carries; a person in more is unusual, and the rest is left out. */
 export const MAX_ORGANISMS_PER_NODE = 500;
-
-export interface MemberOrganism { id: string; name: string; role: string }
-/** Per node: the organisms it holds, and in `claims` the ones it says it holds while another node on the map does. */
-export interface MembershipMap { nodes: Record<string, { organisms: MemberOrganism[]; claims?: MemberOrganism[]; updated_at: string }> }
-
-function parseMap(v: unknown): MembershipMap {
-  const nodes = (v && typeof v === 'object' && (v as { nodes?: unknown }).nodes) || {};
-  return { nodes: typeof nodes === 'object' && !Array.isArray(nodes) ? nodes as MembershipMap['nodes'] : {} };
-}
-
-export async function readMemberships(storage: Pick<Storage, 'getMemory'>, ownerGhii: string): Promise<MembershipMap> {
-  const rec = await storage.getMemory(ownerGhii, MEMBERSHIPS_KEY);
-  return parseMap(rec?.value);
-}
 
 /** The node where `organismId` is, on the person's map, or null. */
 export async function nodeOfOrganism(storage: Pick<Storage, 'getMemory'>, ownerGhii: string, organismId: string): Promise<string | null> {

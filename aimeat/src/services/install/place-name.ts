@@ -30,8 +30,8 @@ import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { isNodeAccount, isOrganismMember, type AudienceAuth } from '../audience.js';
 import { listAppliedSets, appliedValue, type AppliedRecord } from './set-apply.js';
-import { NS_INSTALL_SETS, rememberStartupRecord, startupRecordPointer } from './set-trust.js';
-import { appliedRecordKey } from './set-record-key.js';
+import { NS_INSTALL_SETS, rememberStartupRecord, startupRecordPointer } from '../install-set/set-trust.js';
+import { appliedRecordKey } from '../install-set/set-record-key.js';
 
 /**
  * The earliest start-up record. Read by the key the pointer holds (set-trust.ts); a node whose start-up

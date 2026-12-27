@@ -18,7 +18,7 @@
  *   2026-12-26 — An app only its owner opens is an entry of visibility 'owner'.
  *   v0.4.0 — 2026-12-23 — A query is matched by purpose over the caller's whole reach (purpose-match.ts); the
  *     tables were asked for the whole sentence as one piece of text. The own scope lists the capabilities
- *     the person's agents registered too, as the reach rule reads them (capabilities/reach.ts).
+ *     the person's agents registered too, as the reach rule reads them (capabilities-record/reach.ts).
  *   v0.1.0 — 2026-06-23 — Phase 2: capabilities / apps / agent-task adapters (design doc 2026-06-23).
  *   v0.2.0 — 2026-08-19 — the apps source takes AppSummaryRecord — it reads identity and manifest, never content.
  *   2026-12-16 — The apps source's public scope lists an app opened to signed-in people or to one organism
@@ -34,7 +34,7 @@ import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../../types.js';
 import { normalizeTags, normalizeVisibility, parkedToVisibility, toFullOwner } from '../../normalize.js';
 import { listingAudienceOf } from '../../../app/catalogue-page.js';
-import { pickByPurpose, purposeQuery, type PurposeText } from '../../purpose-match.js';
+import { pickByPurpose, purposeQuery, type PurposeText } from '../../../text-match/purpose-match.js';
 
 export const CAPABILITIES_SOURCE_ID = 'capabilities';
 export const APPS_SOURCE_ID = 'apps';

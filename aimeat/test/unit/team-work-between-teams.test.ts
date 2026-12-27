@@ -17,7 +17,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
-import { readTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord } from '../../src/services/team-record/record.js';
 import { finishWork, returnWork, sendWork, setIntake, takeWork, takenItemId, WORK_NOTICE_LIMIT, withdrawWork } from '../../src/services/team/handovers.js';
 import { readHandover, readHandovers } from '../../src/services/team/handover-view.js';
 

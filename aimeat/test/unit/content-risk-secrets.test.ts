@@ -2,7 +2,7 @@
  * @file test/unit/content-risk-secrets.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The `secret` kind of the content risk rules (services/content/internal/risk-secrets.ts): a
+ * @description The `secret` kind of the content risk rules (services/content-record/internal/risk-secrets.ts): a
  *   password, key or token written in clear text is marked, in English, Finnish and Spanish and in
  *   the vendor key formats; text that only talks about passwords, a placeholder and an environment
  *   variable's name are not; no mark repeats the secret's value, in its excerpt or its fingerprint.
@@ -10,9 +10,9 @@
  *   v1.0.0 — 2026-12-15 — Initial (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin, item 1).
  */
 import { describe, expect, it } from 'vitest';
-import { detectRiskRules, excerptOf, markFp } from '../../src/services/content/risk-rules.js';
-import { RISK_KINDS } from '../../src/services/content/risk-types.js';
-import { looksLikeSecretValue, maskSecretValues } from '../../src/services/content/internal/risk-secrets.js';
+import { detectRiskRules, excerptOf, markFp } from '../../src/services/content-record/risk-rules.js';
+import { RISK_KINDS } from '../../src/services/content-risk/risk-types.js';
+import { looksLikeSecretValue, maskSecretValues } from '../../src/services/content-record/internal/risk-secrets.js';
 
 const secretRules = (text: string) => detectRiskRules(text, ['secret']).marks.map((m) => m.rule);
 const GH = `ghp_${'a1B2c3D4e5'.repeat(4)}`;

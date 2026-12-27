@@ -53,7 +53,7 @@
  *     services/place/namespace-access.ts).
  *   v1.1.8 — 2026-12-05 — Section 4: the workspace's two workflow spaces (`workflow`, whose generic publish,
  *     delete and reopen answer 409 WORKFLOW_SPACE, and `workflow-run`), and a deleted workspace removes its
- *     workflows (services/workspace/operations/workflow-space.ts, services/workflow/team-teardown.ts).
+ *     workflows (services/place/workflow-space.ts, services/workflow-team/team-teardown.ts).
  *   v1.1.7 — 2026-12-03 — Section 11: the workspace's AI rules (agent_policy) and the held structure
  *     change (AGENT_APPROVAL_REQUIRED, services/place/agent-policy.ts).
  *   v1.1.6 — 2026-11-21 — Section 11: the organism's own objectives (organism.<id>.meta.manifest, a KPI

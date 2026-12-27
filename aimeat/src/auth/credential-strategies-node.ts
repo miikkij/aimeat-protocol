@@ -8,7 +8,7 @@
  *   (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
  *
  *   A FEDERATION PEER. Every inbound federation door that takes it read the body, refused what the
- *   door needs and lacks (400), found the peer with gatePeer() (services/federation/peer-gate.ts:
+ *   door needs and lacks (400), found the peer with gatePeer() (services/federation-record/peer-gate.ts:
  *   active, entitled to the door's capability, key on file), refused a missing signature, and verified
  *   the signature over the exact text the door signs. Those steps are this strategy, in that order and
  *   with the door's own sentences, which the route passes as options next to the text it signs, so
@@ -66,8 +66,8 @@ import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
-import { gatePeer, type PeerCapability } from '../services/federation/peer-gate.js';
-import { verifySaleRequest, verifyRequestWithKey } from '../services/packages/sale/package-sale-auth.js';
+import { gatePeer, type PeerCapability } from '../services/federation-record/peer-gate.js';
+import { verifySaleRequest, verifyRequestWithKey } from '../services/package-grants/package-sale-auth.js';
 import { isSellerFor } from '../services/packages/sale/package-sellers.js';
 import { error } from '../middleware/envelope.js';
 import { verify } from './keypair.js';
@@ -79,15 +79,15 @@ import { connectRequestRefusal, type ConnectingMember } from '../services/federa
 import { crossConnectRefusal } from '../services/federation/network/agreement-member.js';
 import type { HubMember, HubNetwork } from '../services/federation/network/store.js';
 import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
-import { memberActRefusal, receiptQueryRefusal, type CheckedAct, type ReceiptQuery } from '../services/federation/member-act/act.js';
+import { memberActRefusal, receiptQueryRefusal, type CheckedAct, type ReceiptQuery } from '../services/federation-acts/act.js';
 import { accountAskRefusal, type CheckedAccountAsk } from '../services/home-link/account-access.js';
 import { folderRequestRefusal } from '../services/folder-share/wire.js';
-import type { AccountAsk } from '../services/home-link/account-contract.js';
+import type { AccountAsk } from '../services/home-link-record/account-contract.js';
 import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
-import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
+import { personMoveRefusal, type MoveMessage } from '../services/identity-record/move-wire.js';
 import { agreementMessageRefusal, type AgreementMessage } from '../services/federation/network/agreement-hub.js';
 import { handoverJoinRefusal, type HandoverJoin } from '../services/federation/network/agreement-handover.js';
-import { relayRequestRefusal, type RelayedFrom } from '../services/federation/network/relay-receive.js';
+import { relayRequestRefusal, type RelayedFrom } from '../services/federation-intake/relay-receive.js';
 import { memberGrantRefusal, type MemberGrantAsker } from '../services/federation/network/relay-attachments.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
 import { holderGate, type HolderCtx } from '../services/federation/publications/holder-ops.js';
@@ -276,7 +276,7 @@ export const accountNotice = ({ config, peers }: { config: AimeatConfig; peers: 
 };
 
 /**
- * A home node's forwarded tool call of its own person (services/federation/member-act/act.ts
+ * A home node's forwarded tool call of its own person (services/federation-acts/act.ts
  * memberActRefusal, the one verifier): signed over the call, for a person with a member account here
  * that the signing node manages. The body was validated by the route first. Never cached.
  */
@@ -319,7 +319,7 @@ export const membershipNotice = ({ config, peers }: { config: AimeatConfig; peer
     return checked.notice;
 };
 
-/** A peer's message of a home move, signed over its kind, request id and body (services/identity/move-wire.ts). */
+/** A peer's message of a home move, signed over its kind, request id and body (services/identity-record/move-wire.ts). */
 export const personMove = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<MoveMessage>> => {
     res.setHeader('Cache-Control', 'no-store');
     const checked = await personMoveRefusal(config, peers, req.headers, bodyOf(req));

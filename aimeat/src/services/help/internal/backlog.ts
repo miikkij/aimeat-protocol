@@ -14,7 +14,7 @@
 import type { CallerContext } from '../../caller-context.js';
 import { writeWorkspaceDraftsOp, publishWorkspaceOp } from '../../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../../workspace/ops-caller.js';
-import { refuse, type HelpDeps, type HelpResult } from '../rules.js';
+import { refuse, type HelpDeps, type HelpResult } from '../../help-record/rules.js';
 
 export async function writeWorkspaceDocument(deps: HelpDeps, caller: CallerContext, organismId: string, wsAndSpace: string,
   doc: { title: string; markdown: string }): Promise<HelpResult<{ ref: string }>> {

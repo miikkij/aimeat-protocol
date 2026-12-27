@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { calendarDayText } from '../../src/utils/calendar-day.js';
 import { invoiceMailWords } from '../../src/services/finance/invoice-mail-words.js';
 import { renderInvoicePdf } from '../../src/services/finance/invoice-pdf.js';
-import { shareLinkMail } from '../../src/services/parties/invite.js';
+import { shareLinkMail } from '../../src/services/party-service/invite.js';
 import { signingLinkMail } from '../../src/services/docsign/email-link-mail.js';
 import { stopWords } from '../../src/services/living/pulse.js';
 import { SHARE_MAIL } from '../../src/services/datapackage/share-notices.js';

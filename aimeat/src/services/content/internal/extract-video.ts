@@ -39,7 +39,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { logger } from '../../../utils/logger.js';
-import type { VideoFacts } from '../types.js';
+import type { VideoFacts } from '../../content-record/types.js';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 /** Frames are scaled to fit this many pixels on the long side, and never scaled up. */

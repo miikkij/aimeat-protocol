@@ -40,12 +40,12 @@ import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
 import { appSpendRefusal } from '../services/metered/access.js';
 import { resolveGatedAppRef } from '../services/extension-access/members-only.js';
-import { resolveOwnerAppRef } from '../services/app/app-ref.js';
+import { resolveOwnerAppRef } from '../services/app-record/app-ref.js';
 import { appIdOfMembershipExt } from './membership-sale.js';
 
 /**
  * The words that open, read and change a checkout: commerce:buy (an agent, a person's session) or
- * contract:spend, the word an app grant can hold (services/app/grant-vocabulary.ts). The money still
+ * contract:spend, the word an app grant can hold (services/app-record/grant-vocabulary.ts). The money still
  * leaves only at completion, which asks contract:spend of an app and its per-app ceiling.
  */
 export const CHECKOUT_SCOPES = ['commerce:buy', 'contract:spend'] as const;

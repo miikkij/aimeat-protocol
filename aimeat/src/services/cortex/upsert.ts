@@ -23,9 +23,9 @@
  *   2026-12-26 — One it creates carries the mark cortex.private_parts gives (services/cortex/parts.ts), and
  *     is placed once more when another install took its plain name meanwhile (create-placed.ts).
  *   2026-12-25 — A redeploy makes the parts at the visibility the stored record says (services/cortex/parts.ts).
- *   2026-12-25 — A new cortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
+ *   2026-12-25 — A new cortex answers 429 CORTEX_LIMIT past the account's own limit (quota/install-quotas.ts).
  *   2026-12-25 — A plain name another account holds is no longer refused 403: the redeploy lands on the
- *     caller's own `<caller>/<name>`, made when there is none (component/address.ts).
+ *     caller's own `<caller>/<name>`, made when there is none (component-address/address.ts).
  *   2026-12-26 — A new cortex whose account is erased before its first version is kept answers 410 too, and
  *     a refused one frees its reserved place at once (security review portion 60).
  *   2026-12-25 — A cortex this creates, its library files and its first kept version are stored only
@@ -38,11 +38,11 @@
  *   2026-12-25 — A redeploy by the operator keeps the cortex's schema locks node-wide (Core 6.6), and so
  *     does one by the operator's agent for the locks that were. One that finds no room for its locks at
  *     the last step answers 413 and leaves the cortex inactive with the new version stored.
- *   2026-12-21 — A new cortex reserves its name with the ceiling's count (install/quotas.ts `reserve`;
+ *   2026-12-21 — A new cortex reserves its name with the ceiling's count (quota/install-quotas.ts `reserve`;
  *     security review portion 29, F-5b86eef8f8).
  *   2026-12-19 — upsertCortex refuses `spec.shelf: node` from anyone but an operator before its
  *     first write, and a library on the node's shelf takes a file up to the node's file size
- *     (services/cortex/library.ts).
+ *     (services/cortex-record/library.ts).
  *   2026-12-14 — upsertCortex's publishGate may be the answer a ZIP upload address carried (DoorGate).
  *   2026-11-13 — Moved unchanged from src/routes/cortex/upsert.ts, so mcp/cortex.ts imports no route
  *     file (structure programme 2026-11, unit 2).
@@ -74,7 +74,7 @@
  *     answer carries `asked` (services/cortex-visibility.ts; plan doc-mvcn6c7e4e5q, V4). The update
  *     branch keeps the visibility the cortex has, as before.
  *   v1.5.0 — 2026-09-28 — A cortex a managed package install owns is refused a redeploy, 409
- *     MANAGED_BY_PACKAGE (services/packages/install/package-managed.ts).
+ *     MANAGED_BY_PACKAGE (services/managed-install/package-managed.ts).
  *   v1.4.0 — 2026-09-26 — The presigned cortex upload replaces an installed cortex through
  *     upsertCortex, with mayReplaceOthers false (secaudit 2026-09, R4 4b).
  *   v1.3.0 — 2026-09-26 — The redeploy of an active cortex tears down and re-activates as the caller
@@ -92,10 +92,10 @@
 import type { CortexExtensionRecord } from '../../storage/interface.js';
 import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { emitChange } from '../event-bus.js';
-import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
+import { parseCortexManifest, validateNamespaceOwnership } from '../cortex-record/manifest.js';
 import { keptPartsHolders } from './parts.js';
 import { createPlacedCortex } from './internal/create-placed.js';
-import { cortexInstallRefusal } from '../install/quotas.js';
+import { cortexInstallRefusal } from '../quota/install-quotas.js';
 import {
   accountGoneRefusal, libsWithoutContent, missingLibsMessage, reservedNameRefusal, dropUndeclaredLibs, type CortexCaller,
   type CortexDeps, type CortexOutcome, type CortexRefusal,
@@ -107,19 +107,19 @@ import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { refreshCortexDependencies } from '../dependency-map.js';
-import { managedChangeRefusal } from '../packages/install/package-managed.js';
+import { managedChangeRefusal } from '../managed-install/package-managed.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
 import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import {
   snapshotCortexVersion, keptVersionRefusal, cortexCodeOf, cortexLibsAfterDeploy,
-} from '../component/versions.js';
+} from '../component-address/versions.js';
 import { logger } from '../../utils/logger.js';
 import {
   cortexToUpdate, placeCortexInstall, settleReclaimed, splitComponentAddress, shortNameOf,
-} from '../component/address.js';
-import { nodePrefixRefusal } from '../component/name-prefix.js';
+} from '../component-address/address.js';
+import { nodePrefixRefusal } from '../component-address/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
-import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
+import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from '../cortex-record/library.js';
 import { featureOff } from '../feature-switch/switch.js';
 
 /** What an upsert did. `record` carries what the answer and lib_urls are built from. */
@@ -180,7 +180,7 @@ export async function upsertCortex(
       `Manifest size ${Math.round(manifestSizeKb)}KB exceeds limit of ${config.cortexMaxLibSizeKb}KB`);
   }
 
-  // The node's own shelf of libraries is the operator's to fill (services/cortex/library.ts).
+  // The node's own shelf of libraries is the operator's to fill (services/cortex-record/library.ts).
   const shelf = shelfRefusal(manifest, caller.isOperator);
   if (shelf) return upsertRefusal(shelf.status, shelf.code, shelf.message);
 
@@ -228,7 +228,7 @@ export async function upsertCortex(
       `This add-on is filed under "${parsed.namespace}", which belongs to somebody else. File it under "${ownerName}" or under "community" instead.`);
   }
 
-  // Which record the address names (services/component/address.ts): `<owner>/<name>` as written (or the
+  // Which record the address names (services/component-address/address.ts): `<owner>/<name>` as written (or the
   // alias of a bare record its holder holds); for a plain name the bare record when the caller may
   // replace it, else the caller's own `<caller>/<name>`.
   const installer = { owner: ownerName, operator: caller.isOperator, replacesOthers: mayReplaceOthers };
@@ -357,7 +357,7 @@ async function redeployCortex(
   const forActivation = await accountsNow(storage, caller.gaii, [existing.installedBy]);
   const holderStands = await accountsNow(storage, null, [existing.installedBy]);
   // A library a managed package install owns is its code, and it changes with the package
-  // (services/packages/install/package-managed.ts). Asked of the installing owner's instances, whoever calls.
+  // (services/managed-install/package-managed.ts). Asked of the installing owner's instances, whoever calls.
   const managed = await managedChangeRefusal(storage, existing.installedBy, 'cortex', name, 'code');
   if (managed) return upsertRefusal(managed.status, managed.code, managed.message, managed.details);
 

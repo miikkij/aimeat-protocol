@@ -16,8 +16,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { verifyIdJag, ID_JAG_TYP, type IdJagTrust } from '../../src/services/sso/ema/internal/assertion.js';
 import { keysFromJwks, type IssuerKey } from '../../src/services/sso/ema/internal/jwks.js';
-import { groupCeiling, managedScopeCeiling } from '../../src/services/sso/ema/scopes.js';
-import { mcpAccessFromInput } from '../../src/services/sso/ema/trust.js';
+import { groupCeiling, managedScopeCeiling } from '../../src/services/sso-record/scopes.js';
+import { mcpAccessFromInput } from '../../src/services/sso-record/trust.js';
 import type { SsoConnectionRecord } from '../../src/storage/interface.js';
 
 const ISSUER = 'https://idp.example/issuer';

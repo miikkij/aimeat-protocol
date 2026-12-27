@@ -17,7 +17,7 @@
  * @usage app.use(notFoundHandler(config)); app.use(errorHandler(config.nodeId));
  * @version-history
  *   2026-12-23 — A thrown refusal that names its own `answerCode` is answered with that code (a statement
- *     about content without its scope: services/ai/provenance-rights.ts; security review portion 38).
+ *     about content without its scope: services/ai-provenance/provenance-rights.ts; security review portion 38).
  *   2026-11-09 — The 404 answers a browser's navigation with the not-found page (middleware/not-found-page.ts); it takes the config for the base URL and the node's language.
  *   2026-10-15 — A 4xx error a route threw keeps its own sentence as the message; only a body the parser could not read gets the generic sentence (the Design Book adopt refusal, e2e-designbook).
  *   2026-10-15 — Moved out of server.ts and built with error() (feature-list audit #194).

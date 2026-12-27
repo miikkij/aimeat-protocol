@@ -19,7 +19,7 @@
 import type { TFunction } from '../../../i18n.js';
 import { fillNotifTemplate } from '../../notifications/recipient-words.js';
 import type { WorkflowDef, WorkflowStep } from '../../../models/workflow-schemas.js';
-import { loc } from '../engine-util.js';
+import { loc } from '../../workflow-authority/engine-util.js';
 import { consentKindOf } from '../team-rules.js';
 
 /** The workflow a step is in, as far as its instruction reads it. */

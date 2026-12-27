@@ -45,6 +45,7 @@ import {
   removeClassFor, proposalsFor, decideProposalFor, ontologyFor, overviewFor, listFactsFor, riskItemsFor, acceptFor, unacceptFor, releaseFor,
   ContentError, ContentClassError,
 } from '../services/content/service.js';
+import { loadWorkspaceContent } from '../services/workspace-read/content.js';
 
 /**
  * POST /v1/content/risk/accept, /unaccept and /release: the ref GET /v1/content/risk/items or a read's
@@ -111,7 +112,7 @@ export function contentRouter(config: AimeatConfig, storage: Storage): Router {
       res.json(success(config.nodeId, await factsViewFor(deps, caller, sourceOfQuery(req), { withProfile: req.query.with_profile === 'true' })));
       return;
     }
-    res.json(success(config.nodeId, await listFactsFor(deps, caller, req.query as Record<string, unknown>)));
+    res.json(success(config.nodeId, await listFactsFor(deps, caller, req.query as Record<string, unknown>, loadWorkspaceContent)));
   }));
 
   // ── GET /v1/content/text ── the text kept for one item.

@@ -15,12 +15,12 @@
  * @usage import { resolveAudience, sendBroadcast } from './broadcast.js';
  * @version-history
  *   v1.9.2 — 2026-12-23 — broadcastSummary: an agent reads the broadcasts it sent itself, not those of a
- *     removed agent of its name (services/agent/dm-since.ts; security review portion 31, D6).
+ *     removed agent of its name (services/agent-record/dm-since.ts; security review portion 31, D6).
  *   v1.9.1 — 2026-12-22 — broadcastSummary reads the recipients' threads 20 at a time, not all at once
  *     (security review portion 32).
  *   v1.9.0 — 2026-11-19 — broadcastSummary(): the results of one broadcast, moved out of GET
  *     /v1/messages/broadcast/:id unchanged, for aimeat_dm_broadcast_summary (feature audit 2026-11-19, 4.4 item 5).
- *   v1.8.0 — 2026-11-15 — broadcastFromPrincipal asks the team approval gate first (services/team/action-gate.ts, T7).
+ *   v1.8.0 — 2026-11-15 — broadcastFromPrincipal asks the team approval gate first (services/team-record/action-gate.ts, T7).
  *   v1.7.0 — 2026-10-08 — broadcastProvenanceStamp() hashes with messageProvenanceContent(), the one
  *     rule every message send uses (body plus the questions as stored), and takes the session's
  *     scopes (aiprov D5, D14).
@@ -47,19 +47,19 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { DirectMessageAttachment, DirectMessageRecord, InteractivePayload, SharingGroupRecord, Storage } from '../../storage/interface.js';
-import { provenanceForWrite, type DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { messageProvenanceContent } from './provenance.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { isAddressableRecipient } from '../../utils/messaging.js';
-import type { DeliveryCtx } from './delivery.js';
+import type { DeliveryCtx } from '../message-delivery/delivery.js';
 import { sendDirectMessage } from './send.js';
-import { takeSendTurn, type SendLimitMark } from './send-limit.js';
+import { takeSendTurn, type SendLimitMark } from '../message-record/send-limit.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
 import { logger } from '../../utils/logger.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
-import { teamAgentGate } from '../team/action-gate.js';
-import { agentSince, reachedSince } from '../agent/dm-since.js';
+import { teamAgentGate } from '../team-record/action-gate.js';
+import { agentSince, reachedSince } from '../agent-record/dm-since.js';
 
 export interface AudienceSelector {
   /** Explicit recipient identities (owner@node, agent#owner@node, eco:app#owner@node). */
@@ -87,7 +87,7 @@ export interface BroadcastInput {
   /** TARGET-058: the provenance record describing the body. Every copy carries the SAME id, because
    *  the statement is about the bytes and one broadcast is one set of bytes. */
   aiProvenanceId?: string;
-  /** The turn the whole broadcast was counted with (services/message/send-limit.ts). Every copy
+  /** The turn the whole broadcast was counted with (services/message-record/send-limit.ts). Every copy
    *  carries it, so the copies are not counted again one by one. */
   sendLimit: SendLimitMark;
 }
@@ -267,7 +267,7 @@ export async function broadcastFromPrincipal(
       retryAfterSec?: number;
     }
 > {
-  // A broadcast by an agent that works for a team waits for a lead (services/team/action-gate.ts,
+  // A broadcast by an agent that works for a team waits for a lead (services/team-record/action-gate.ts,
   // T7). The principal decides: an agent's GAII is held, a person's GHII is not.
   const teamHeld = await teamAgentGate(ctx, input.senderGhii, 'send',
     { to: input.to ?? [], group: input.groupId ?? '', audience: input.audience ?? '', subject: input.subject ?? '', body: input.body ?? '' }, 'send a broadcast');

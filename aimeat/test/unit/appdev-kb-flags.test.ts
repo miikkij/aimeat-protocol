@@ -5,7 +5,7 @@
  * @description PATCH /v1/appdev/pitfalls/learned/:category/:slug through the real router
  *   (routes/appdev-pitfalls.ts, services/appdev/kb.ts setPitfallFlags). An agent marks and re-checks
  *   the entries of its owner; who may read an entry it reads as absent stays the owner's to change, by
- *   the shared rule (services/owner/scope-read.ts), and the answer carries no words of it. An entry
+ *   the shared rule (services/owner-scope/scope-read.ts), and the answer carries no words of it. An entry
  *   about one app is not shared here either, with the report's own reason. The flags are written on
  *   the version that was read.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appdev-kb-flags.test.ts
@@ -21,7 +21,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { MemoryRecord } from '../../src/storage/interface.js';
 import { appdevPitfallsRouter } from '../../src/routes/appdev-pitfalls.js';
 import { SHARED_NAMES_NO_APP } from '../../src/services/appdev/internal/kb-quality.js';
-import { READ_AS_OWNER_NOTE } from '../../src/services/owner/scope-read.js';
+import { READ_AS_OWNER_NOTE } from '../../src/services/owner-scope/scope-read.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 
 const NODE = 'test-node';

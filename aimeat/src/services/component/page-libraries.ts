@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The library addresses in an app's page, as the page is served. `/v1/cortex/<name>/libs/x.js`
  *   answers everybody the same bytes, so a plain name that means the app owner's own cortex
- *   (services/component/address.ts cortexMeantInPage; Jouni, 2026-12-25) cannot be resolved where the
+ *   (services/component-address/address.ts cortexMeantInPage; Jouni, 2026-12-25) cannot be resolved where the
  *   library is served. The page carries the exact address `/v1/cortex/<owner>/<name>/libs/x.js` in its place.
  *
  *   SERVE TIME ONLY: the stored page stays what the author uploaded, a raw download included. A page with
@@ -18,8 +18,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isOwnHost } from '../../auth/own-host.js';
-import { appNameContext } from './app-name-context.js';
-import { cortexMeantInPage, isNamespacedName } from './address.js';
+import { appNameContext } from '../component-address/app-name-context.js';
+import { cortexMeantInPage, isNamespacedName } from '../component-address/address.js';
 
 /**
  * A library address with one name segment: the host when it is written, the name, the pin. An address with

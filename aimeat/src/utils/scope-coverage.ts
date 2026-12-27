@@ -119,7 +119,7 @@ export const WRITE_AS_OWNER_SCOPE = 'memory:write-as-owner';
  * service entry (agents.operator_services) may name it, only with `private_read_reason`, which every
  * covered person is told; the approval grants it from the entry and the entry's ledger records it as
  * given, so a narrowed entry or a re-approval takes it back (config/operator-services.ts
- * OPERATOR_SERVICE_OUTSIDE_WILDCARD_ALLOWED, services/operator-services/entries.ts privateReadGranted).
+ * OPERATOR_SERVICE_OUTSIDE_WILDCARD_ALLOWED, services/operator-services-record/entries.ts privateReadGranted).
  */
 export const READ_AS_OWNER_SCOPE = 'memory:read-as-owner';
 

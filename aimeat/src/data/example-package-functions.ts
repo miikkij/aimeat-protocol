@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The node's own pack of AI functions (spec doc-mxjp18xajruw section 20): ten pieces of AI
  *   work people repeat, each a named function with an input and an output shape, carried as a package of
- *   `function` components (services/packages/install/package-function-component.ts). Installed, each one
+ *   `function` components (services/component/package-function-component.ts). Installed, each one
  *   is the installer's own private function, run on the caller's AI; a person with no AI key of their
  *   own runs it on the node's starter allowance on their first day.
  *

@@ -49,7 +49,7 @@
  *     takes it off). The reads decide who reads in routes/package-reader.ts: an outside party's share, an
  *     account's EXCHANGE contract (the paid feed), or req.auth; a row window and the CSV are metered for
  *     the first two before they are sent (plan doc-mvwxcas3dom3, D5.1, D5.3).
- *   v1.9.0 -- 2026-11-01 -- The descriptor read answers `freshness` (services/datapackage/freshness.ts:
+ *   v1.9.0 -- 2026-11-01 -- The descriptor read answers `freshness` (services/datapackage-record/freshness.ts:
  *     fresh, late, stale or unscheduled against the producer's promise). The versions list tells the
  *     owner, per version, `in_use` (the live named shares that pin it, the outside parties' reads of the
  *     last 30 days) and whether the retention policy removes it next, with `retention_policy`
@@ -89,7 +89,7 @@
  *   v1.1.0 -- 2026-10-17 -- POST takes `visibility` (public by default, members, organism:<id>,
  *     private); an organism the caller is not in is 400 NOT_ORGANISM_MEMBER before any write. The
  *     three GETs pass the caller to the store, which answers 404 to one the audience does not admit
- *     (plan doc-mvcn6c7e4e5q, V3.8; services/datapackage/audience.ts).
+ *     (plan doc-mvcn6c7e4e5q, V3.8; services/datapackage-record/audience.ts).
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, B2).
  */
 import { Router } from 'express';
@@ -103,7 +103,7 @@ import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { inferSchema, validateRows, type ValidationIssue } from '../services/datapackage/table.js';
-import type { PublishInput, TableSchema } from '../services/datapackage/contract.js';
+import type { PublishInput, TableSchema } from '../services/datapackage-record/contract.js';
 import { publishPackage, openPackage, readAllRows, listPackages, listVersions, parseRef } from '../services/datapackage/store.js';
 import { readRows, SEARCH_OPTIONS, unknownSearchOptions } from '../services/datapackage/search.js';
 import { toCsv } from '../services/datapackage/table.js';
@@ -119,7 +119,7 @@ import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { callerOf } from '../middleware/caller.js';
 import { denyScope403, deny403 } from '../auth/deny.js';
 import { withdrawPackage, withdrawalOfRef, withdrawnMessage } from '../services/datapackage/withdraw.js';
-import { lacksPackageReadScope, ownerAuthOf, packageReadAsk } from '../services/datapackage/audience.js';
+import { lacksPackageReadScope, ownerAuthOf, packageReadAsk } from '../services/datapackage-record/audience.js';
 import { odpsSheetFor, odpsAddress } from '../services/datapackage/odps-read.js';
 import { schemaOrgOfOpened } from '../services/datapackage/landing-page.js';
 import { ODPS_VERSION } from '../services/exchange/odps.js';
@@ -229,10 +229,10 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             ...(body.parameters ? { parameters: body.parameters } : {}),
             ...(body.provenance ? { provenance: body.provenance } : {}),
             ...(body.retentionPolicy ? { retentionPolicy: body.retentionPolicy } : {}),
-            // What the rows are and which column says when (services/datapackage/content.ts).
+            // What the rows are and which column says when (services/datapackage-record/content.ts).
             ...(body.content ? { content: body.content } : {}),
             // Who reads it: public (default), members, organism:<id> or private. The service checks it
-            // before any write (services/datapackage/audience.ts).
+            // before any write (services/datapackage-record/audience.ts).
             ...(gate.visibility !== undefined ? { visibility: gate.visibility } : {}),
             // The owner's confirmation of a public package from personal data (personal-guard.ts).
             ...((req.body as { confirm_personal_public?: unknown })?.confirm_personal_public === true ? { confirmPersonalPublic: true } : {}),
@@ -360,7 +360,7 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             return;
         }
         const schemaOrgUrl = `${config.baseUrl.replace(/\/+$/, '')}/v1/datapackages/${encodeURIComponent(req.params.owner as string)}/${encodeURIComponent(req.params.name as string)}?format=schemaorg`;
-        // The package's freshness against its producer's promise (services/datapackage/freshness.ts, D6.1).
+        // The package's freshness against its producer's promise (services/datapackage-record/freshness.ts, D6.1).
         const ownerGhii = parseRef(ref, config.nodeId)?.ownerGhii;
         const freshness = ownerGhii ? await packageFreshness(store, ownerGhii, req.params.name as string, opened.latest ? { pointer: opened.latest } : {}) : null;
         res.json(success(config.nodeId, {

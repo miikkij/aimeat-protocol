@@ -175,7 +175,7 @@ const appKind: Kind[] = [
                 why: 'The address is the key of an app that its owner keeps out of the lists, and a browser at it gets the code page. '
                     + 'The app\'s own page calls these routes for a visitor who gave the code, and the calls carry nothing that says so.',
             },
-            { what: /\/(dev-grants|sale-check|compliance)\b/, why: 'They ask the roster\'s one rule (services/app/roster-context.ts), which the app\'s own page reads.' },
+            { what: /\/(dev-grants|sale-check|compliance)\b/, why: 'They ask the roster\'s one rule (services/app-rights/roster-context.ts), which the app\'s own page reads.' },
             {
                 what: /aimeat_app_manage (config_get|members|member_plan_get|products_get|compliance|member_audit|member_me|member_request)$/,
                 why: 'The same roster and settings services over MCP: a person who got the address asks for membership through their own AI.',

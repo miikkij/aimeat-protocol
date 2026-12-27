@@ -123,7 +123,7 @@ const SelfReportBody = z.object(zodShapeFor('aimeat_schedule_report_internal')).
 
 // The record build, the per-kind input checks and the write moved to services/schedule/write.ts on
 // 2026-08-11, so the MCP tools that create, edit and cancel schedules produce the same record this
-// router does. The scope-and-cron gate sits in services/schedule/gate.ts, called from there. What is
+// router does. The scope-and-cron gate sits in services/schedule-record/gate.ts, called from there. What is
 // left here is HTTP: reading the request and rendering the envelope.
 
 /** Parse a query timestamp: absent → fallback, invalid → null (caller 400s). */

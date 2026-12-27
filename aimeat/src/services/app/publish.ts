@@ -55,7 +55,7 @@
  *   2026-12-25 — A first publish reads the name again at the write: an app that arrived under it meanwhile (a
  *     takeover, another publish) answers 409 APP_CHANGED (security review portion 60, F-f324b0eba6).
  *   2026-12-25 — A version that closes the app makes the owner's own data map private with it.
- *   2026-12-24 — An app's data model (services/app/data-model.ts) is read: one that does not parse is
+ *   2026-12-24 — An app's data model (services/app-model/data-model.ts) is read: one that does not parse is
  *     refused (APP_MODEL_INVALID), the answer says what the version changed in it, and the data map is
  *     made from it when nobody wrote one (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  *   2026-12-20 — After a publish, the versions past the operator's keep count or age limit are removed
@@ -104,7 +104,7 @@
  *     with neither, a label carried over changed bytes is a warning in artifactWarnings (services/app/internal/version-label.ts).
  *   2026-11-21 — artifactWarnings also carries the grid-track mobile hint as a finding with its curated pitfall.
  *   2026-11-20 — Whether the file is an HTML app (the subdomain and the announcement) is isHtmlAppFile.
- *   2026-11-20 — The app name and the data-map id come from services/app/app-ref.ts (appDisplayName /
+ *   2026-11-20 — The app name and the data-map id come from services/app-record/app-ref.ts (appDisplayName /
  *     appDataMapId) instead of a regex of this file's own; no change in behaviour.
  *   2026-11-11 — A publish that states no cortex.agents reads the page's aimeat-crews block, the one a
  *     package install reads; a block that cannot be used, a block that differs from the request, and
@@ -144,7 +144,7 @@
  *   2026-09-28 — The app's `aimeat-config` declaration is parsed into `manifest.configSchema`, and one
  *     that cannot be used is refused, 422 APP_CONFIG_SCHEMA_INVALID (services/app-config.ts).
  *   2026-09-28 — An app a managed package install owns is refused a new version (409
- *     MANAGED_BY_PACKAGE, services/packages/install/package-managed.ts) unless the package itself registers it.
+ *     MANAGED_BY_PACKAGE, services/managed-install/package-managed.ts) unless the package itself registers it.
  *   2026-09-28 — A declared model the catalogue does not know is a hint (app-ai-model-hints.ts; System 2 plan, V5).
  *   2026-09-26 — A provenance declaration the caller may not make (no provenance:write) is refused
  *     above the dry-run return, 403 SCOPE_DENIED with the held scopes (bbfbeca149de): the mint threw
@@ -198,8 +198,8 @@
  */
 import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { appTarget } from '../classification/containers.js';
-import { accountOf } from './members.js';
-import { effectiveDevLevel, mayAct, isSharedApp } from './dev-grant.js';
+import { accountOf } from '../app-members/members.js';
+import { effectiveDevLevel, mayAct, isSharedApp } from '../app-rights/dev-grant.js';
 import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
 import { stampPendingFixes } from './feedback-ops.js';
 import { pruneAppVersions } from './version-retention.js';
@@ -213,14 +213,15 @@ import { emitAppVersion } from '../event-bus.js';
 import { isAnnounceable, postAppBoardAnnouncement, recordAppActivity } from './announce.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { sanitizeDescriptions } from './internal/publish-helpers.js';
 import { lintAppAiDisclosure, type AppAiLintResult } from './ai-posture.js';
 import { functionUseHints } from './internal/function-use.js';
 import { unknownModelHints, provenanceModelFindings } from './internal/ai-model-hints.js';
-import { lintAppArtifact, loadsAtelierKit, type AppArtifactFinding } from './artifact-lint.js';
+import { lintAppArtifact, loadsAtelierKit } from './artifact-lint.js';
+import { type AppArtifactFinding } from '../app-record/artifact-finding.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
-import { parseAppModel } from './data-model.js';
+import { parseAppModel } from '../app-model/data-model.js';
 import { modelReport, type ModelReport } from './data-model-report.js';
 import { mapFromModel, followsModel } from '../data-map/data-map-from-model.js';
 import { evaluateSpecCheck, type AppSpecCheck } from './internal/spec-gate.js';
@@ -240,10 +241,10 @@ import { pageDisplayVersion, versionLabelFindings } from './internal/version-lab
 import { closeMapWithApp, mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
 import { closeLayoutWithApp } from '../app-ui/closed-record.js';
 import { publishModelTools } from '../app-model-tools/store.js';
-import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
+import { forgetOwnerAppKeyPrefixes } from '../data-map-record/declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
 import { parseAppScopes } from '../subdomain/protected-resource.js';
-import type { DataMap, DataMapStamp } from '../data-map/data-map-types.js';
+import type { DataMap, DataMapStamp } from '../data-map-record/data-map-types.js';
 import { gridTrackFindings, lintAppHtmlForMobile } from '../../utils/app-mobile-lint.js';
 import { invalidateProtectionCache } from '../../utils/app-protect.js';
 import { startAppObfuscation } from './internal/protect-at-publish.js';
@@ -251,26 +252,26 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 import { ensureAppSubdomain } from '../subdomain/names.js';
 import { appSeoListable } from './seo.js';
-import { announceApp } from '../indexnow.js';
+import { announceApp } from '../search-announce/indexnow.js';
 import { logger } from '../../utils/logger.js';
 import { refreshAppDependencies } from '../dependency-map.js';
-import { managedChangeRefusal } from '../packages/install/package-managed.js';
+import { managedChangeRefusal } from '../managed-install/package-managed.js';
 import { parseAppConfigSchema } from './config.js';
 import { parseAppTour } from './tour.js';
 import { parseAppWorkspaces, checkAppWorkspaces } from './workspaces.js';
-import { intakeDeclarationOf } from './intake-forms.js';
+import { intakeDeclarationOf } from '../internet-opening/intake-forms.js';
 import { decideBundledCrews } from './bundled-crews.js';
 import { onAppVersionPublished } from '../internet-opening/opening-version.js';
 import { parseFormatMdMeta, formatMdRefusal } from './format-md.js';
 import { delegatedSettingsRefusal } from './internal/publish-delegate.js';
-import { appAccessOf, type AppAccess } from './access.js';
+import { appAccessOf, type AppAccess } from '../app-record/access-facts.js';
 import { publishExposure, type PublishExposure } from './publish-exposure.js';
 import { carriedExposure, carriedOperatorState, carriedOwnerManifest } from './publish-carry.js';
 import { firstStoreExposure, gateRepublishExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
 export type { RequestedManifest, PublishAppInput, PublishAppRefusal } from './internal/publish-types.js';
 import type { PublishAppInput, PublishAppRefusal } from './internal/publish-types.js';
 import { byAnotherAuthorsApp, tellOwnerAppPublishedByApp } from './published-by-app.js';
-import { appDataMapId, appDisplayName, isHtmlAppFile } from './app-ref.js';
+import { appDataMapId, appDisplayName, isHtmlAppFile } from '../app-record/app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { watchAppPublished } from '../usage-watch/app-signal.js';
 
@@ -430,7 +431,7 @@ export async function publishApp(
   if (tourDecl && 'error' in tourDecl) {
     return { refusal: { status: 422, code: 'APP_TOUR_INVALID', message: `The app's guided tour (the aimeat-tour block) cannot be used: ${tourDecl.error}.` } };
   }
-  // The data model the app declares (services/app/data-model.ts): its collections, the components
+  // The data model the app declares (services/app-model/data-model.ts): its collections, the components
   // bound to them and the data map below are made from it, so one that does not parse is refused.
   const modelDecl = isHtml ? parseAppModel(html) : null;
   if (modelDecl && 'error' in modelDecl) {
@@ -454,7 +455,7 @@ export async function publishApp(
     const why = 'error' in workspaceDecl ? workspaceDecl.error : await checkAppWorkspaces(storage, workspaceDecl.workspaces);
     if (why) return { refusal: { status: 422, code: 'APP_WORKSPACE_INVALID', message: `The app's workspace declaration cannot be used: ${why}.` } };
   }
-  // The intake forms the app submits to (services/app/intake-forms.ts): each must be the publisher's
+  // The intake forms the app submits to (services/internet-opening/intake-forms.ts): each must be the publisher's
   // to manage, because an app opened to the internet on a closed node opens them with it.
   const intakeDecl = isHtml ? await intakeDeclarationOf(storage, ownerName, html) : null;
   if (intakeDecl && 'refusal' in intakeDecl) return { refusal: intakeDecl.refusal };
@@ -478,7 +479,7 @@ export async function publishApp(
   // A display version the caller states is judged; one carried from the live app, or a package's own, is not.
   const badVersion = input.source !== 'package-install' && requested.version !== prev?.version ? appDisplayVersionRefusal(requested.version) : null;
   if (badVersion) return { refusal: badVersion };
-  // AN APP A MANAGED INSTALL OWNS changes only through its package (services/packages/install/package-managed.ts).
+  // AN APP A MANAGED INSTALL OWNS changes only through its package (services/managed-install/package-managed.ts).
   // The package's own update registers through here with source `package-install`, which is the one
   // publish the lock lets through. Above the dry run, so a dry run answers what the publish would.
   if (isUpdate && input.source !== 'package-install') {

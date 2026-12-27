@@ -176,7 +176,7 @@ export const packageKinds: Kind[] = [
         args: (_w, _props, id, tool) => (tool === 'aimeat_cortex_install' ? { manifest: cortexManifest(`tool-${id}`, 'x') } : null),
         read: (_w, id) => `/v1/cortex/${id}`,
         designed: [
-            { what: /: (POST \/v1\/cortex|aimeat_cortex_install)$/, why: 'ownNameNotice in services/component/address.ts: Stored as "<owner>/<name>", because the plain name is not free for your account. It does not say whose the name is' },
+            { what: /: (POST \/v1\/cortex|aimeat_cortex_install)$/, why: 'ownNameNotice in services/component-address/address.ts: Stored as "<owner>/<name>", because the plain name is not free for your account. It does not say whose the name is' },
         ],
     },
     {
@@ -295,7 +295,7 @@ export const packageKinds: Kind[] = [
         args: (_w, _props, id, tool) => (tool === 'aimeat_extension_install' ? { manifest: manifest(`tool-${id}`, '1.1.0'), scripts: SCRIPTS } : null),
         read: (_w, id) => `/v1/extensions/${encodeURIComponent(id)}`,
         designed: [
-            { what: /: (PUT \/v1\/extensions\/\{name\}|aimeat_extension_install)$/, why: 'ownNameNotice in services/component/address.ts: Stored as "<owner>/<name>", because the plain name is not free for your account. The name is a public address' },
+            { what: /: (PUT \/v1\/extensions\/\{name\}|aimeat_extension_install)$/, why: 'ownNameNotice in services/component-address/address.ts: Stored as "<owner>/<name>", because the plain name is not free for your account. The name is a public address' },
         ],
     },
     {

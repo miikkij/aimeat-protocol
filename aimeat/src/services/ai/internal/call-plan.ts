@@ -20,12 +20,12 @@
  *   v1.1.0 — 2026-10-25 — AiCallPlan.appId: the app a call is attributed to (secaudit2026oct22).
  *   v1.0.0 — 2026-10-02 — Extracted from ai/completion.ts, verbatim.
  */
-import type { AiAdapterType, AiCapability, AiOp, AiTarget } from '../types.js';
+import type { AiAdapterType, AiCapability, AiOp, AiTarget } from '../../ai-record/types.js';
 import type { RoutingRules } from '../routing.js';
 import type { AiCandidate, ChosenBy, RejectedCandidate } from './route-plan.js';
-import type { AppAiRoleParams } from '../../app/ai-roles.js';
+import type { AppAiRoleParams } from '../../app-record/ai-roles.js';
 import type { UsageRecord } from '../usage-record.js';
-import type { AgentCapStanding } from '../../agent/ai-keys.js';
+import type { AgentCapStanding } from '../agent-keys.js';
 import type { BudgetStanding } from '../budget-hold.js';
 import type { SpendMark } from '../spend-mark.js';
 

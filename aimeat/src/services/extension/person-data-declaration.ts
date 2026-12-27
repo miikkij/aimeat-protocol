@@ -38,7 +38,7 @@ import {
     SERVICE_OWNED_KEY_PREFIXES, isReservedServerKey,
 } from '../../utils/reserved-keys.js';
 import { AGENT_KEY_PREFIXES, SECRET_RECORD_KEYS, isSecretRecordKey } from '../secret/records.js';
-import { PERSON_SPACE_PREFIX } from './person-space-key.js';
+import { PERSON_SPACE_PREFIX } from '../extension-record/person-space-key.js';
 
 /** Where `person_data` is stored on the record's config. __-prefixed, so `config:` cannot set it. */
 export const PERSON_DATA_KEY = '__personData';

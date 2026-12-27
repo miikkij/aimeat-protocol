@@ -30,7 +30,7 @@ export interface AppSpaceGroup {
 
 /**
  * One app's space in figures, both sides together. Only the space's own content counts: the keys
- * under `appspace.` and the files under `appspace/` (services/app-space/prefixes.ts), and the rows.
+ * under `appspace.` and the files under `appspace/` (services/app-space-record/prefixes.ts), and the rows.
  * `keys` counts the live keys; `keyBytes` every stored version of them, as the memory totals count bytes.
  */
 export interface AppSpaceTotals {
@@ -47,12 +47,12 @@ export interface AppSpaceTotals {
 export interface AppSpaceStatsRepository {
   /**
    * The live keys of one space owner (`app:<id>` or `app:<id>~draft`) that start with `prefix`
-   * (services/app-space/prefixes.ts SPACE_KEY_PREFIX), grouped by the first segment after it, at most
+   * (services/app-space-record/prefixes.ts SPACE_KEY_PREFIX), grouped by the first segment after it, at most
    * 200 groups.
    */
   appSpaceKeyGroups(spaceOwner: string, prefix: string): Promise<AppSpaceGroup[]>;
   /**
-   * The files of one space owner whose key starts with `prefix` (services/app-space/prefixes.ts
+   * The files of one space owner whose key starts with `prefix` (services/app-space-record/prefixes.ts
    * SPACE_FILE_PREFIX), grouped by the first folder after it, at most 200 groups.
    */
   appSpaceFileGroups(spaceOwner: string, prefix: string): Promise<AppSpaceGroup[]>;
@@ -77,7 +77,7 @@ export interface AppSpaceStatsRepository {
    * transaction ends: a write counts what the spaces hold and then adds to it, and two at one moment
    * would both count the total from before either. PostgreSQL takes a transaction-scoped advisory
    * lock; on SQLite the open transaction is that lock. Called inside `transaction()` only
-   * (services/app-space/internal/write-lock.ts, and services/quota/room.ts for one holder's memory or files).
+   * (services/app-space-record/write-lock.ts, and services/quota/room.ts for one holder's memory or files).
    */
   lockAppSpaceWrites(scope: string): Promise<void>;
 }

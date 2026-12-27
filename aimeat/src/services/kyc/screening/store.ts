@@ -39,7 +39,7 @@ import type { MemoryRecord, Storage } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { safeFetch } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
-import { systemGhiiFor } from '../../compliance/register.js';
+import { systemGhiiFor } from '../../compliance-record/register.js';
 import type { ScreeningGap } from '../contract.js';
 import { listOf, type SanctionsEntry, type SanctionsList, type SanctionsSource } from './internal/lists.js';
 

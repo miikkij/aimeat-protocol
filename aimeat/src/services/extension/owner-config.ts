@@ -33,8 +33,8 @@
  * @version-history
  *   v1.0.0 — 2026-12-01 — Initial.
  */
-import { getExtSecretKeys } from './secrets.js';
-import { hostFieldsOf } from './network-hosts.js';
+import { getExtSecretKeys } from '../extension-record/secrets.js';
+import { hostFieldsOf } from '../extension-record/network-hosts.js';
 import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
 import { stableStringify } from '../../utils/stable-json.js';
 

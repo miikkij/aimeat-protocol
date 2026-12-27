@@ -19,6 +19,7 @@
  * @usage
  *   import { checkConsentForRead, auditDataAccess } from './consent.js';
  * @version-history
+ *   2026-12-27 — auditDataAccess moved to consent-audit/audit.ts (folder boundaries).
  *   2026-12-26 — The audit policy names the one allowed read it keeps (ctx.person).
  *   2026-12-13 — An organism consent a member gave as a member ends when the membership ends, for every
  *     key, not only under packages/ (services/consent/internal/organism-member.ts organismConsentInForce). A
@@ -49,12 +50,10 @@
  *     localAccountName / localAccountOf, so an accessor from another node is never the local
  *     account that shares its name (secaudit 2026-09, A3-1).
  */
-import { v4 as uuidv4 } from 'uuid';
-import type { Storage, ConsentAuditEntry } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import { consentMatchPattern } from '../../storage/pattern-utils.js';
 export { matchesRecipient } from '../../storage/consent-recipient.js';
 import { parseGaiiLoose, localAccountName, localAccountOf } from '../../utils/gaii.js';
-import { bufferConsentAudit } from './audit-buffer.js';
 import { logger } from '../../utils/logger.js';
 import { barredAgentFor } from '../place/agent-access.js';
 import { organismConsentInForce } from './internal/organism-member.js';
@@ -211,37 +210,6 @@ export async function checkConsentForRead(
     allowed: false,
     reason: 'no_matching_consent',
   };
-}
-
-/**
- * Record an audit entry for data access or a consent mutation. Enqueues into the in-memory
- * consent-audit buffer (flushed in batches off the request path) rather than writing to
- * storage synchronously. The `storage` param is kept for signature stability but unused.
- *
- * Policy (see consent-audit-buffer.ts): callers only audit what is worth keeping — access
- * DENIALS (allowed:false) and consent MUTATIONS (grant/revoke). Allowed reads are no longer
- * audited; that was the bulk of the unbounded growth and the per-read write that slowed reads. One
- * allowed read is: what an extension reads on the person's permission (extension/internal/person-data.ts).
- */
-export async function auditDataAccess(
-  _storage: Storage,
-  consentId: string | null,
-  ownerGaii: string,
-  accessorGaii: string,
-  memoryKey: string,
-  action: ConsentAuditEntry['action'],
-  allowed: boolean,
-): Promise<void> {
-  bufferConsentAudit({
-    id: uuidv4(),
-    consentId: consentId ?? 'none',
-    ownerGaii,
-    accessorGaii,
-    memoryKey,
-    action,
-    timestamp: new Date().toISOString(),
-    allowed,
-  });
 }
 
 /**

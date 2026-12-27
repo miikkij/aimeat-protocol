@@ -21,7 +21,7 @@ import { twoProviders, people, now, NODE, type People, type TestStorage } from '
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { errorHandler } from '../../src/middleware/fallback-handlers.js';
-import { purchaseReceiptsOf } from '../../src/services/app/purchase-receipts.js';
+import { purchaseReceiptsOf } from '../../src/services/app-record/purchase-receipts.js';
 import { appStoreRouter } from '../../src/routes/app-store.js';
 
 requirePostgresWhenAsked('app-purchase-single-once');

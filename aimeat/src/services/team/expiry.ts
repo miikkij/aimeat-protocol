@@ -20,6 +20,7 @@
  * @structure ENDING_NOTICE_DAYS · parseDay · sweepTeamEnds
  * @usage sweepTeamEnds(storage, config).catch(...)   // services: server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-27 — parseDay moved to team-record/day.ts (folder boundaries).
  *   v1.2.0 — 2026-12-26 — A day counts for the invitation or the membership it was given for only, and is read
  *     again on the stored record before it takes effect (proof of security review portion 80).
  *   v1.1.0 — 2026-12-26 — The day of a member invited by email ends the membership of who joined, whatever
@@ -36,18 +37,12 @@ import { organismOwners } from '../place/owners.js';
 import { removeOrganismMember, MemberRemoveError } from '../organism/member-remove.js';
 import { organismArchiveOp } from '../organism/operations/archive-op.js';
 import { accountEndKey, addressOfEndKey, type DayHolder, dropEndDay, endDayIsTied, holderOfDay, moveEndDay, sameEndDay, tieEndDay, withdrawEmailed, withdrawOpenInvitations } from './end-day.js';
-import { readTeamRecordWithVersion, teamOrganisms, writeTeamRecord, type TeamRecord } from './record.js';
+import { readTeamRecordWithVersion, teamOrganisms, writeTeamRecord, type TeamRecord } from '../team-record/record.js';
 
 /** How many days before an end the leads are told. */
 export const ENDING_NOTICE_DAYS = 7;
 const DAY_MS = 86_400_000;
 
-/** A day as YYYY-MM-DD, or null. The day ends at its last moment in UTC. */
-export function parseDay(raw: unknown): string | null {
-    if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) return null;
-    const t = Date.parse(`${raw.trim()}T23:59:59Z`);
-    return Number.isFinite(t) ? raw.trim() : null;
-}
 const endOf = (day: string): number => Date.parse(`${day}T23:59:59Z`);
 
 async function tellLeads(storage: Storage, config: AimeatConfig, organism: OrganismRecord, key: string, vars: Record<string, string>): Promise<void> {

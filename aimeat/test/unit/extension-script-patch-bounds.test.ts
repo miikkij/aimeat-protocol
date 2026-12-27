@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description PATCH /v1/extensions/:name/actions/:actionId holds the ceiling on the code an
- *   extension's actions store together (services/extension/manifest-bounds.ts storedCodeRefusal), as
+ *   extension's actions store together (services/extension-record/manifest-bounds.ts storedCodeRefusal), as
  *   every install path holds it. The route asked only the per-script limit, so changing one script of
  *   an extension past the ceiling stored the whole set again (security review portion 26, the
  *   stored-code bound of fix agent FY1).

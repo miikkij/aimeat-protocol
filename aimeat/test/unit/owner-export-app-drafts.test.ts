@@ -23,8 +23,8 @@ import type { OwnerRecord } from '../../src/storage/interface.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 import { ownerExportSections } from '../../src/services/owner-export/account-sections.js';
 import { buildExport } from '../../src/services/owner-export/build.js';
-import { ensureExportFolder, exportFolderPath } from '../../src/services/owner-export/folders.js';
-import type { ExportJob } from '../../src/services/owner-export/job-store.js';
+import { ensureExportFolder, exportFolderPath } from '../../src/services/export-files/folders.js';
+import type { ExportJob } from '../../src/services/export-files/job-store.js';
 import { sectionsAsJsonObject } from '../../src/services/owner-export/json-stream.js';
 import { measureExport } from '../../src/services/owner-export/parts.js';
 

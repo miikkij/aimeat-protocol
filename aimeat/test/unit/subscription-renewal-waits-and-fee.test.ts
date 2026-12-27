@@ -32,7 +32,7 @@ const { membershipShop, eventually, CLUB, STUDIO, MONTHLY, PRICES, DAY } = await
 const { noticesOf, recordOf, ALICE, BOB, CAROL } = await import('../helpers/checkout-fixture.js');
 const { runSubscriptionRenewals, activeSubscriptions, listSubscriptions, cancelSubscription } = await import('../../src/commerce/subscriptions.js');
 const { sweepLapsedMemberships } = await import('../../src/services/app/member-sweep.js');
-const { getMember } = await import('../../src/services/app/members.js');
+const { getMember } = await import('../../src/services/app-members/members.js');
 const { membershipExt } = await import('../../src/commerce/membership-sale.js');
 type Shop = Awaited<ReturnType<typeof membershipShop>>;
 

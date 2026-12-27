@@ -14,9 +14,9 @@ import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { appsRouter } from '../../src/routes/apps.js';
 import { appUiRouter } from '../../src/routes/app-ui.js';
 import { memoryRouter } from '../../src/routes/memory.js';
-import { appDataMapId } from '../../src/services/app/app-ref.js';
+import { appDataMapId } from '../../src/services/app-record/app-ref.js';
 import { moveApp } from '../../src/services/app/transfer/service.js';
-import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
+import { appDataMapKey } from '../../src/services/data-map-record/data-map-types.js';
 import type { AppRecord, MemoryRecord } from '../../src/storage/interface.js';
 
 const NODE = 'aimeat-layout-moved';

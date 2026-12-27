@@ -21,7 +21,7 @@ import { CONFIG_FIELDS } from '../../src/services/config/schema.js';
 import { rateLimit } from '../../src/middleware/rate-limit.js';
 import { takeEmailLookup } from '../../src/services/email/lookup-limit.js';
 import { takeInviteEmail } from '../../src/services/account/limits.js';
-import { takeSendTurn } from '../../src/services/message/send-limit.js';
+import { takeSendTurn } from '../../src/services/message-record/send-limit.js';
 
 const NODE = 'usage-limits-test';
 

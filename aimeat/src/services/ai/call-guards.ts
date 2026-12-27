@@ -17,15 +17,15 @@
  *   v1.0.0 — 2026-09-28 — Moved from ai/completion.ts, unchanged.
  */
 import type { AimeatConfig } from '../../config.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { appSpentToday, appQuotaFor, appAllowlisted } from './app-id.js';
 import type { UsageRecord } from './usage-record.js';
 import { getDailyBudgetUsd } from './daily-budget.js';
-import { fallbackTextCostUsd } from './catalog/price.js';
+import { fallbackTextCostUsd } from '../ai-catalog/price.js';
 
 /**
  * Rough cost estimate when the provider didn't report one (LM Studio, custom), at the rates
- * services/ai/catalog/price.ts settles such a call with. The user's OpenRouter dashboard is
+ * services/ai-catalog/price.ts settles such a call with. The user's OpenRouter dashboard is
  * authoritative — budgets exist to prevent runaways, not to bill.
  */
 export function estimateCostUsd(promptTokens: number, completionTokens: number): number {

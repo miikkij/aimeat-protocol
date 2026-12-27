@@ -27,7 +27,7 @@ import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '..
 import { appendRunLog, deriveRunEvents, logMarkOf } from '../../src/services/workflow/internal/run-log.js';
 import { verifyChain } from '../../src/services/workflow/internal/run-log-chain.js';
 import { readRunLog } from '../../src/services/workflow/run-log-export.js';
-import { saveRun, readRun, listStoredRuns } from '../../src/services/workflow/run-store.js';
+import { saveRun, readRun, listStoredRuns } from '../../src/services/workflow-authority/run-store.js';
 import { foldRuns, RETENTION } from '../../src/services/workflow/run-retention.js';
 import {
   cleanFailureMessage, failureOf, checkFailure, setFailure, settleFailures, feedbackScope, FAILURE_MESSAGE_MAX,

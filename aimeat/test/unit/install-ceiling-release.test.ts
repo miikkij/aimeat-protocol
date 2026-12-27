@@ -2,7 +2,7 @@
  * @file test/unit/install-ceiling-release.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An uninstall frees the place an install reserved (install/quotas.ts `reserve`, security
+ * @description An uninstall frees the place an install reserved (quota/install-quotas.ts `reserve`, security
  *   review portion 29, F-5b86eef8f8). An owner at their last free place who uninstalls an extension and
  *   installs another within the reservation's lifetime gets the install; the same for a cortex at the
  *   node's last place; and an account erasure frees the places its installs reserved. The ceiling still
@@ -20,7 +20,7 @@ import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { writeExtensionRecord, uninstallExtension } from '../../src/services/extension/lifecycle.js';
 import { installCortex, deleteCortex } from '../../src/services/cortex/lifecycle.js';
-import { extensionInstallRefusal, releaseOwnerReservations } from '../../src/services/install/quotas.js';
+import { extensionInstallRefusal, releaseOwnerReservations } from '../../src/services/quota/install-quotas.js';
 
 const SQLITE_PATH = `./test/.ceiling-release-${process.pid}.db`;
 const NODE = 'node-1';

@@ -24,7 +24,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { IncidentEntry } from '../security-incident.js';
 import { eraseOwner } from './erasure.js';
 import { forgetPendingErasure, readPendingErasure } from './erasure-pending.js';
-import { isErasureReservation } from './erasure-reservation.js';
+import { isErasureReservation } from '../account/erasure-reservation.js';
 
 /** The offered action of an `erasure_reserved_name` entry: run the erasure of the reserved name again. */
 export async function retryReservedName(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {

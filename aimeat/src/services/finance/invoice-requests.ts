@@ -56,7 +56,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { InvoiceRecord, InvoiceParty, InvoiceStatus } from '../../models/finance-schemas.js';
 import { VAT_STATUSES } from '../../models/finance-schemas.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
-import { requireOwnCompany } from '../company/company-service.js';
+import { requireOwnCompany } from '../company-record/own-company.js';
 import { FinanceError } from './errors.js';
 import {
   createDraft, updateDraft, send, markPaid, applyOverdue, requireOwnInvoice, type LineInput,
@@ -65,7 +65,7 @@ import { finvoiceBlockerFor, submitInvoice, submittedBefore, refreshDeliveryStat
 import {
   fileSendRequest, clearSendRequest, listSendRequests, sendRequestView, type SendCaller, type SendRequest, type SendRequestView, type WaitingForOwner,
 } from './send-approval.js';
-import { waitsForMethod } from './internal/send-method.js';
+import { waitsForMethod } from './send-method.js';
 import { assertShown, invoiceContent } from './send-content.js';
 import { readFinanceSettings } from './finance-settings.js';
 import { booksForWrite, resolveInvoiceCompanyScope } from './company-scope.js';

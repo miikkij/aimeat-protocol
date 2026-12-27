@@ -24,7 +24,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, CapabilityRecord } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { serviceRecords } from '../../service-records.js';
-import { regionOfCall, sharedOutside } from './compliance.js';
+import { regionOfCall, sharedOutside } from '../../ai-functions-record/compliance.js';
 
 export const TRACE_MAX = 200;
 export const TRACE_DAYS = 30;

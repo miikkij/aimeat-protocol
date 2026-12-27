@@ -37,7 +37,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { OrganismRecord } from '../../storage/types/organisms-federation.js';
 import type { CallerContext } from '../caller-context.js';
-import { amlMode, readAmlDeclarations } from '../aml/gate.js';
+import { amlMode, readAmlDeclarations } from '../aml-record/gate.js';
 import { agentBarred } from '../place/agent-access.js';
 import { holdsRecords, readSettings, safeKeyPart } from './store.js';
 import type { KycSettings } from './contract.js';

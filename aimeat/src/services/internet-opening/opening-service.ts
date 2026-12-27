@@ -33,9 +33,9 @@
  *   v1.0.0 — 2026-10-25 — Initial.
  */
 import type { AppRecord } from '../../storage/interface.js';
-import { appAccessOf } from '../app/access.js';
-import { recordAppAudit } from '../app/audit.js';
-import { recordOperatorAction } from '../operator/access-audit.js';
+import { appAccessOf } from '../app-record/access-facts.js';
+import { recordAppAudit } from '../app-audit/audit.js';
+import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { accountsNow, AccountGoneError } from '../account/late-write.js';
@@ -44,7 +44,7 @@ import { refreshOpenings } from './opening-registry.js';
 import { tellOperators, tellOwner } from './opening-notify.js';
 import { openingMode, directOpening } from './internal/opening-policy.js';
 import { REQUEST_DAYS, type InternetOpening, type OpenersRecord, type OpeningRequest } from './opening-types.js';
-import { managedIntakeForms, intakeFormKey, type IntakeFormRef } from '../app/intake-forms.js';
+import { managedIntakeForms, intakeFormKey, type IntakeFormRef } from './intake-forms.js';
 
 export { openingMode, directOpening };
 
@@ -66,7 +66,7 @@ const addDays = (now: Date, days: number) => new Date(now.getTime() + days * 86_
 
 /**
  * The intake forms of the app's declaration that its owner manages NOW, by the rule a publish applies
- * (services/app/intake-forms.ts managedIntakeForms). The declaration was checked when the version was
+ * (services/internet-opening/intake-forms.ts managedIntakeForms). The declaration was checked when the version was
  * published, by its owner then: an app moved to another account (services/app/transfer/) keeps the
  * list, and an owner who left the organism or lost its admin role keeps it too. An opening, an
  * extension and an approval open only these (secaudit 2026-12, portion 24, leads of u002).

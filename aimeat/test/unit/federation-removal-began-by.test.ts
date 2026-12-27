@@ -19,7 +19,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { endFinishedPeerings } from '../../src/services/federation/peer-end.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';
-import { deriveTierFlags } from '../../src/services/federation/tiers.js';
+import { deriveTierFlags } from '../../src/services/federation-record/tiers.js';
 import { cleanupPackagePeers } from '../../src/services/packages/peer/package-peer-limits.js';
 import { NS_PEER_ORIGIN, recordPeerOrigin, removedByOperator } from '../../src/services/peer/origin.js';
 

@@ -50,7 +50,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, KnowledgeManifest, MemoryRecord, OperatorReviewRecord } from '../../storage/interface.js';
-import { firstPackageCopy, packageNamespaces } from './package-copy.js';
+import { firstPackageCopy, packageNamespaces } from '../knowledge-record/package-copy.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { ContentReader } from '../classification/reader.js';

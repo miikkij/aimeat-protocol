@@ -37,7 +37,7 @@
  *   if (gate.action === 'wait') ...; if (gate.action === 'end') ...; if (gate.action === 'drop') ...; entry.job = gate.job;
  *   if (!await stillHeld(deps, entry.job)) ...stop without paying...
  * @version-history
- *   2026-12-23 -- The starter is read by workflow/starter-now.ts, as other background work reads it: a new
+ *   2026-12-23 -- The starter is read by workflow-authority/starter-now.ts, as other background work reads it: a new
  *     agent under the name of the removed one that started the job does not run it (coherence review of
  *     portion 42, C3).
  *   2026-12-23 -- accountGone moved to store.ts, which asks it when a job is folded into its day log.
@@ -61,8 +61,8 @@ import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 
 import type { BudgetHeldError } from '../../ai/budget-hold.js';
 import { deactivatedAccountOf } from '../../account/deactivated.js';
-import { starterAuthority } from '../../workflow/starter-now.js';
-import type { SaverNow } from '../../workflow/trigger-authority.js';
+import { starterAuthority } from '../../workflow-authority/starter-now.js';
+import type { SaverNow } from '../../workflow-authority/trigger-authority.js';
 import { allowAddressFor } from '../../permission-ask.js';
 import { singleProcess, sameProcess, thisProcess } from '../../process-lease.js';
 import { starterMayInvokeExtensions, onDoneScopeRefusal } from '../starter.js';

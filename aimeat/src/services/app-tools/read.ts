@@ -12,7 +12,7 @@
  * @usage const r = await readAppTools({ storage, config }, { owner, auth }, { appRef, owner, tool });
  * @version-history
  *   2026-12-26 — The tools of an app that opens for some answer those people; anybody else gets the tools
- *     its owner sells, or the 404 (services/app/tools-manifest-reach.ts appRecordFor).
+ *     its owner sells, or the 404 (services/app-rights/tools-manifest-reach.ts appRecordFor).
  *   2026-12-26 — An app only its owner opens answers a stranger the same way.
  *   2026-12-25 — An unlisted app behind a code with no manifest answers a stranger as an unknown app
  *     (consumer accounts phase 1, row 7).
@@ -26,15 +26,15 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import type { AudienceAuth } from '../audience.js';
-import { mayOpenApp } from '../app/access.js';
-import { accountAppReader } from '../app/read-gate.js';
-import { keptFromStranger } from '../app/stranger-gate.js';
+import { mayOpenApp } from '../app-access/access.js';
+import { accountAppReader } from '../app-access/read-gate.js';
+import { keptFromStranger } from '../app-rights/stranger-gate.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
-import { appRecordFor, type ManifestReader } from '../app/tools-manifest-reach.js';
+import { appRecordFor, type ManifestReader } from '../app-rights/tools-manifest-reach.js';
 import { servedAsPublic } from '../closed-node-level.js';
-import { appDisplayName, appOwnerName, splitAppRef } from '../app/app-ref.js';
+import { appDisplayName, appOwnerName, splitAppRef } from '../app-record/app-ref.js';
 import { appToolManifestIds } from './manifest-hint.js';
-import { resolveToolManifestId } from './manifest-read.js';
+import { resolveToolManifestId } from '../app-tools-record/manifest-read.js';
 import { pickManifestTool } from './internal/one-tool.js';
 
 /** Who reads: the caller's account name and the session it acts in (for the hidden-app rule). */
@@ -89,7 +89,7 @@ export async function readAppTools(
 ): Promise<AppToolsReadResult> {
     const { storage, config } = deps;
     // `owner/name` in appRef names the owner when no owner is given; `user:alice` (a skill ref's
-    // owner part) names `alice` (services/app/app-ref.ts appOwnerName).
+    // owner part) names `alice` (services/app-record/app-ref.ts appOwnerName).
     const prefixed = splitAppRef(input.appRef);
     const targetOwner = appOwnerName(input.owner ?? prefixed.owner ?? reader.owner);
     const holder = `${targetOwner}@${config.nodeId}`;
@@ -99,7 +99,7 @@ export async function readAppTools(
     const found = await storage.getMemory(holder, appToolsKey(appId));
     // Another owner's manifest is read only when it is PUBLIC: a private manifest reads the same as a
     // missing one (the WebMCP listing gate). The manifest of an app that is closed for the reader reads
-    // as missing too, or holds the tools for sale (services/app/tools-manifest-reach.ts).
+    // as missing too, or holds the tools for sale (services/app-rights/tools-manifest-reach.ts).
     const rec = found && await appRecordFor(storage, config, found, { owner: reader.owner, auth: reader.auth });
     const own = targetOwner === reader.owner;
     // A published app with no manifest at all publishes no tools by design: that is an answer, not a

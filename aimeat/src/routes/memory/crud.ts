@@ -112,7 +112,7 @@ import { MemoryWriteSchema, validateBody } from '../../models/schemas.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { cached, TTL } from '../../services/cache.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
-import { ecoMayWriteKey } from '../../services/ecosystem/access.js';
+import { ecoMayWriteKey } from '../../services/ecosystem-record/access.js';
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { namedAgentTarget, resolveWriteTarget } from '../../services/record/write-target.js';
 import { resolveIdentity, isForeignPrincipal, isOwnerInPerson, localAccountName } from '../../utils/gaii.js';
@@ -122,10 +122,10 @@ import { isVersionKey, searchHitShape, matchesType } from '../../services/memory
 import { presentHits, presentMemories } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
-import { warningField } from '../../services/classification-exits.js';
+import { warningField } from '../../services/classification-answer/exits.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { provenanceWriteEcho } from '../../services/ai/provenance-echo.js';
-import { readsAsOwner, ownerScopeView, ownerScopeViewAdmitting, readAsOwnerOmitted, hiddenAsOwnerRows, hiddenUpToCursor } from '../../services/owner/scope-read.js';
+import { readsAsOwner, ownerScopeView, ownerScopeViewAdmitting, readAsOwnerOmitted, hiddenAsOwnerRows, hiddenUpToCursor } from '../../services/owner-scope/scope-read.js';
 import { noteServiceRead, type ReadRow } from '../../services/operator-services/read-log.js';
 import { organismReadableRecords } from '../../services/place/namespace-access.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -578,7 +578,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       let loaded: MemoryRecord[];
       if (ownerScope && !agentParam) {
         // Owner-scope: GHII + all the owner's agents + eco apps (deduped, GHII first) via the service.
-        // (services/owner/memory.ts remains the shared impl the service composes, so the workflow signal
+        // (services/owner-scope/memory.ts remains the shared impl the service composes, so the workflow signal
         // evaluator reads the exact same set — same-owner-access invariant.)
         loaded = await memoryDb.listOwnerScope(req.auth!.owner, { prefix, visibility, tags, maxFlags, archived });
       } else {

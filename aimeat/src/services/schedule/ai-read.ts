@@ -62,7 +62,7 @@ import { aiReadViewerOf, hiddenRecordError, recordWordError, withoutRecordWord, 
 import { aiRecordReplaceRefusal } from '../ai/use-reach.js';
 import { callerFromAuth } from '../caller-context.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
-import { visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { visibleToSameOwnerReader } from '../owner-scope/scope-read.js';
 import { agentPageUrl } from '../permission-ask.js';
 import { makerOf, type ScheduleActor } from './actor.js';
 

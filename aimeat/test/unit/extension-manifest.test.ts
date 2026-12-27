@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { ZipArchive } from 'archiver';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import { parseZip, ZipValidationError } from '../../src/services/packages/compose/package-zip.js';
-import { SECRET_KEYS_FIELD } from '../../src/services/extension/secrets.js';
+import { SECRET_KEYS_FIELD } from '../../src/services/extension-record/secrets.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 const config = {

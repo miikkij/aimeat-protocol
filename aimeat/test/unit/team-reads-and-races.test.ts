@@ -15,7 +15,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { agentSessionCaller, callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { proposeToTeam } from '../../src/services/team/proposals.js';
-import { readTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord } from '../../src/services/team-record/record.js';
 import { buildTeamPrompt } from '../../src/services/team/prompt.js';
 import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';

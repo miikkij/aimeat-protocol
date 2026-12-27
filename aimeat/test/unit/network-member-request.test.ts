@@ -46,7 +46,7 @@ import { leaveNetwork, renewOwnCredential, syncMemberships } from '../../src/ser
 import { networkDirectory } from '../../src/services/federation/network/directory.js';
 import { tellMoved } from '../../src/services/federation/network/agreement-handover.js';
 import { askHub } from '../../src/services/federation/network/internal/hub-lookup.js';
-import { ownNodeCode } from '../../src/services/federation/network/own-nodes.js';
+import { ownNodeCode } from '../../src/services/federation-admin/own-nodes.js';
 
 const NET = 'neth'; const HUB = 'aimeat-req-hub'; const S = 'aimeat-req-s';
 const hubCfg = { nodeId: HUB, baseUrl: 'https://hub.test' };

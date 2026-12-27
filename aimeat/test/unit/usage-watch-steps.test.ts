@@ -11,8 +11,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STEP_POLICY, autoStepsOf, stepsFor, validateAutoSteps, validateStepPolicy } from '../../src/services/usage-watch/steps-policy.js';
-import { inNetwork, isReadingRequest } from '../../src/services/usage-watch/steps-enforce.js';
-import type { WatchFinding } from '../../src/services/usage-watch/types.js';
+import { inNetwork, isReadingRequest } from '../../src/services/usage-watch-record/steps-enforce.js';
+import type { WatchFinding } from '../../src/services/usage-watch-record/types.js';
 
 const base: WatchFinding = {
   id: 'uwf-20261217-aaaaaaaaaa', rule: 'uw-password-guessing', kind: 1, title: 't', class: 'attack', severity: 'high',

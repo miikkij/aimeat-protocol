@@ -30,7 +30,7 @@ import { loopBlock, loopErrors, maxRounds, stepRound, worstCaseLogEvents } from 
 import { initLoops, advanceLoops, answerLoopLimit, limitAskees, type LoopDeps } from '../../src/services/workflow/internal/engine-loops.js';
 import { callIdOf, staleCall, markCallOpen, aiCallAnswered, currentCallOpen } from '../../src/services/workflow/run-cost.js';
 import { appendRunLog, MAX_EVENTS_PER_RUN } from '../../src/services/workflow/internal/run-log.js';
-import { resolveRunVars } from '../../src/services/workflow/engine-util.js';
+import { resolveRunVars } from '../../src/services/workflow-authority/engine-util.js';
 import { feedbackScope } from '../../src/services/workflow/internal/step-outcome.js';
 import { deriveRunEvents, logMarkOf } from '../../src/services/workflow/internal/run-log.js';
 import { buildBlueprint } from '../../src/services/workflow/blueprint.js';

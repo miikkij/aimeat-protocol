@@ -2,7 +2,7 @@
  * @file test/unit/app-access-code.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The one check of an app's access code (src/services/app/access-code.ts) and the
+ * @description The one check of an app's access code (src/services/app-access/access-code.ts) and the
  *   app-store purchase gate that asks it (security review portion 22, F-b23b94a075): ten wrong codes
  *   from one caller stop that caller, the right code included; the app's own count only delays; a
  *   call with no code is no guess; past the limit a purchase receipt carries no copy of the app.
@@ -14,8 +14,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AppRecord } from '../../src/storage/interface.js';
-import { appPurchaseGate } from '../../src/services/app/purchase-gate.js';
-import { appCodeMatches, APP_CODE_TRIES } from '../../src/services/app/access-code.js';
+import { appPurchaseGate } from '../../src/services/app-access/purchase-gate.js';
+import { appCodeMatches, APP_CODE_TRIES } from '../../src/services/app-access/access-code.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const config = { nodeId: NODE_ID, accountEventWindow: 0, contentAccess: 'open' } as unknown as AimeatConfig;

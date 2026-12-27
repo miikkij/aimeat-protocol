@@ -8,7 +8,7 @@
  * @version-history
  *   v1.1.3 — 2026-11-25 — knowledge-packager-mcp's example manifest names sharing.toll_morsels, the one
  *     field the manifest schema required that it lacked: a manifest written with aimeat_memory_write
- *     is now checked against that schema (services/knowledge/manifest-write.ts).
+ *     is now checked against that schema (services/knowledge-record/manifest-write.ts).
  *   v1.1.2 — 2026-10-13 — knowledge-packager-human's example manifest names the pacing amount
  *     sharing.toll_morsels; morsel_price is its deprecated name
  *     (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).

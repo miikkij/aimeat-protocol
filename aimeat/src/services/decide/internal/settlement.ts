@@ -23,7 +23,7 @@ import { accountGoneError, type AccountWatch } from '../../ai/account-watch.js';
 import { countOnNodeDay, debitAllowance, nodeKeyStanding, type NodeKeyStanding, type OperatorKey } from '../../ai/allowance.js';
 import { recordAiUsage } from '../../ai/completion.js';
 import { countForGoneAccount } from '../../ai/settlement.js';
-import { DecideError } from '../errors.js';
+import { DecideError } from '../../decide-record/errors.js';
 
 /** Refuse 402 when a key the operator pays may not pay one more decision for this account. The key is
  *  another vendor's than OpenRouter's, whose balance therefore says nothing about it. */

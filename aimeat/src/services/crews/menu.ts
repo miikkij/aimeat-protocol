@@ -37,7 +37,7 @@
  * @structure CrewMenu · crewMenu() · readLlmChoice() · ownerDefaultIsNode() · effectiveLlmChoice() · checkLlmChoice() · writeLlmChoice()
  * @usage const menu = await crewMenu(deps, caller, 'news-watcher');
  * @version-history
- *   2026-12-23 — checkLlmChoice asks modelProviderRefusal (crews/llm-guard.ts), the check the memory
+ *   2026-12-23 — checkLlmChoice asks modelProviderRefusal (crews-record/llm-guard.ts), the check the memory
  *     writes ask too; looksLikeASecret moved there (security review portion 31, D5).
  *   2026-12-23 — The policy warning asks answersAsSameModel, so a policy with only a `:free` variant or
  *     another dated version warns about a model the policy refuses (security review portion 38).
@@ -78,8 +78,8 @@ import { logger } from '../../utils/logger.js';
 import { loadPolicyDecision } from '../ai/policy-gate.js';
 import { isAllowed, parseModelRef } from '../ai/policy.js';
 import { answersAsSameModel } from '../ai/catalog/equivalence.js';
-import { AiCompletionError } from '../ai/errors.js';
-import { modelProviderRefusal } from './llm-guard.js';
+import { AiCompletionError } from '../ai-record/errors.js';
+import { modelProviderRefusal } from '../crews-record/llm-guard.js';
 import { askOwnerForCrewModel, needsOwnerForChoice, type CrewModelAsk } from './internal/model-ask.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 

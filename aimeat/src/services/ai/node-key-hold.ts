@@ -39,8 +39,8 @@
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, node-key-allowance-precheck-unbounded-call-cost).
  */
 import type { AimeatConfig } from '../../config.js';
-import { AiCompletionError } from './errors.js';
-import { holdAgentCap, type AgentCapStanding } from '../agent/ai-keys.js';
+import { AiCompletionError } from '../ai-record/errors.js';
+import { holdAgentCap, type AgentCapStanding } from './agent-keys.js';
 import { holdBudget, type BudgetHold, type BudgetStanding } from './budget-hold.js';
 import { noteCallEnded } from './spend-mark.js';
 
@@ -158,7 +158,7 @@ export interface CallHold<C> {
 
 /**
  * Hold what one planned call may spend while it runs: its estimate against the asking agent's daily
- * cap (agent/ai-keys.ts holdAgentCap, refused 402 AGENT_QUOTA_EXHAUSTED when the agent's spend and
+ * cap (ai/agent-keys.ts holdAgentCap, refused 402 AGENT_QUOTA_EXHAUSTED when the agent's spend and
  * its calls in flight already reach the cap), against the owner's daily budget and the app's cap
  * (budget-hold.ts), then the node-key candidates' estimates. One release ends every hold; call it once
  * the call is settled or failed.

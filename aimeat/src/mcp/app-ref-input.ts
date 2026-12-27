@@ -12,13 +12,13 @@
  * @structure stringFields · refusalWithNamesSent · withAppRefInput(register, principal, deps)
  * @usage const r = withAppRefInput(register, () => agentGaii, { storage, config });
  * @version-history
- *   2026-12-26 — A refusal repeats the name as sent (services/app/app-ref.ts nameAsSent; consumer accounts phase 3).
+ *   2026-12-26 — A refusal repeats the name as sent (services/app-record/app-ref.ts nameAsSent; consumer accounts phase 3).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
-import { nameAsSent } from '../services/app/app-ref.js';
+import { nameAsSent } from '../services/app-record/app-ref.js';
 import { APP_REF_INPUTS, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 
 type AnyFn = (...args: unknown[]) => unknown;

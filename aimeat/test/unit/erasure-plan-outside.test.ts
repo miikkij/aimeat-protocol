@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { outsideOf } from '../../src/services/app/transfer/erasure-plan.js';
-import type { DataMap } from '../../src/services/data-map/data-map-types.js';
+import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
 
 describe('outsideOf on a stored map row that is not plain text', () => {
   it('names the outside row and does not throw when `what` is an object', () => {

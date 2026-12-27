@@ -33,7 +33,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { listOperatorGhiis } from '../operators.js';
 import { logger } from '../../utils/logger.js';
-import { normalizeTopic, refuse, text, type HelpDeps, type HelpResult } from './rules.js';
+import { normalizeTopic, refuse, text, type HelpDeps, type HelpResult } from '../help-record/rules.js';
 
 const REPORT_PREFIX = 'help.report.';
 const UNMATCHED_PREFIX = 'help.unmatched.';

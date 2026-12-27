@@ -54,7 +54,7 @@
  *     sent and carries AI-Disclosure, Link rel="ai-provenance" and X-AIMEAT-Provenance-Id; a stream ends
  *     with an SSE comment `: aimeat-provenance id=… record_url=…` after the provider's last frame.
  *   v1.11.0 -- 2026-10-08 -- A provider's refusal goes through the one status table and reason policy
- *     (services/ai/errors.ts): a permanent 4xx is 422 PROVIDER_REJECTED, a moderation 403 422
+ *     (services/ai-record/errors.ts): a permanent 4xx is 422 PROVIDER_REJECTED, a moderation 403 422
  *     CONTENT_REFUSED, a 429 carries the provider's Retry-After; the reason is read from at most 4 KB,
  *     redacted, where the whole body was read without a ceiling. A failure that is not the provider's
  *     is the node's 500 (aiprov plan, A1, A2, A8).
@@ -103,14 +103,14 @@ import { readCallRole } from '../services/ai/call-guards.js';
 import { AI_ANSWER_MAX_BYTES } from '../services/ai/fetch.js';
 import { SseLineReader } from '../services/ai/sse.js';
 import { assertProviderToolModels } from '../services/ai/provider-tools.js';
-import { httpStatusField, nodeFailureOf, providerFailureOf, providerReason, retryAfterHeader } from '../services/ai/errors.js';
+import { httpStatusField, nodeFailureOf, providerFailureOf, providerReason, retryAfterHeader } from '../services/ai-record/errors.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { chatCompletionRaw, listModels } from '../services/ai/openrouter.js';
 import { openAiChat, speaksOpenAiChat, type OpenAiChatBody } from '../services/ai/gateway.js';
 import { outputCapOf } from '../services/ai/node-key-hold.js';
 import { chatCallInputTokens, sentTextTokens } from '../services/ai/call-size.js';
-import { callCost, filledTokens } from '../services/ai/catalog/price.js';
-import type { CostSource } from '../services/ai/types.js';
+import { callCost, filledTokens } from '../services/ai-catalog/price.js';
+import type { CostSource } from '../services/ai-record/types.js';
 import { logger } from '../utils/logger.js';
 import { readJson } from '../utils/read-capped.js';
 import { servedProvenanceOf, setProvenanceHeaders, recordUrlFor } from '../services/ai/provenance-marks.js';
@@ -184,7 +184,7 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
                     .map((m) => ({ id: m.id, object: 'model', owned_by: plan.provider })),
             });
         } catch (err) {
-            // listModels throws the provider's status: the one table (services/ai/errors.ts).
+            // listModels throws the provider's status: the one table (services/ai-record/errors.ts).
             sendError(res, config.nodeId, providerFailureOf(err));
         }
     });
@@ -326,7 +326,7 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
                     ? await chatCompletionRaw(c.target.key, c.target.baseUrl, routed, controller.signal)
                     : await openAiChat(c.target, c.model, { ...upstream, model: c.model } as OpenAiChatBody, controller.signal);
                 if (r.ok) return r;
-                // The reason by the one policy (services/ai/errors.ts): at most 4 KB read, the JSON
+                // The reason by the one policy (services/ai-record/errors.ts): at most 4 KB read, the JSON
                 // message, redacted, 300 characters. It was the whole body, read without a ceiling.
                 const reason = await providerReason(r);
                 const retryAfter = retryAfterHeader(r.headers);
@@ -336,7 +336,7 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
             });
         } catch (err) {
             clearTimeout(turnLimit);
-            // The one status table every AI path uses (services/ai/errors.ts providerFailureOf).
+            // The one status table every AI path uses (services/ai-record/errors.ts providerFailureOf).
             sendError(res, config.nodeId, providerFailureOf(err));
             return;
         }
@@ -561,7 +561,7 @@ function clientTook(res: Response): Promise<void> {
 }
 
 /** Tokens and cost: the provider's charge, then the model catalogue, then the table and the estimate
- *  the rest of the node falls back to (services/ai/catalog/price.ts). The cached prompt tokens go
+ *  the rest of the node falls back to (services/ai-catalog/price.ts). The cached prompt tokens go
  *  along, so a catalogue price takes the cache-read rate for them. A count the provider left out is
  *  counted from the text; an answer that is only an error has nothing to count. */
 function readUsage(seen: AnswerSeen, plan: AiCallPlan, sentTokens: () => number): ProviderOutcome {

@@ -14,7 +14,7 @@
  */
 import { createServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
-import { sweepReferenceAttachments } from '../src/services/attachment-duplication.js';
+import { sweepReferenceAttachments } from '../src/services/message-attachments/duplication.js';
 import type { DirectMessageRecord } from '../src/storage/interface.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { assert, finish, test } from './helpers/harness.js';

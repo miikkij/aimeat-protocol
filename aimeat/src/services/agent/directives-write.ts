@@ -28,10 +28,10 @@ import { logger } from '../../utils/logger.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
-import { requiredAgentRefusal } from '../operator-services/required.js';
+import { requiredAgentRefusal } from '../operator-services-record/required.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { siblingActRefusal } from './sibling-act.js';
-import { recordAgentAct } from './act-feed.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 
 export interface DirectivesDeps {
   storage: Storage;
@@ -102,7 +102,7 @@ export async function writeAgentDirectives(
   const body = parsed.data;
   const raw = (rawBody ?? {}) as Record<string, unknown>;
 
-  // A required operator service's agent (services/operator-services/required.ts), field by field:
+  // A required operator service's agent (services/operator-services-record/required.ts), field by field:
   // purpose, rules, memory areas and resources are the person's instructions and material, and stay
   // open. budget_limits caps how much the agent runs, which is the operator's to decide.
   if ('budget_limits' in raw) {

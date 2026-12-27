@@ -25,7 +25,7 @@
  * @version-history
  *   2026-12-23 — leaveHeld takes each item with its words: an item whose check has not run yet, and the
  *     `.version.N` copy of a held document, stay behind too (security review portion 41).
- *   2026-12-22 — A row's label is looked up at the space's namespace (classification/internal/row-address.ts).
+ *   2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   2026-12-13 — leaveHeld: an export leaves out a row (and, through export.ts, a record) held from its AI
  *     exporter for its content risk marks and names it in leftOut; the bundle has no field to carry the
  *     hold, and the organism export gave a plain member's agent the held body (portion 7).
@@ -44,9 +44,9 @@ import type { Storage, WorkspaceRowRecord } from '../../../storage/interface.js'
 import type { AimeatConfig } from '../../../config.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { rowTarget } from '../../classification/labels.js';
-import { leftOutOf, type LeftOut } from '../../classification-exits.js';
+import { leftOutOf, type LeftOut } from '../../classification-answer/exits.js';
 import { isRowBackedSpace } from '../../place/meta-read.js';
-import { resolveRowSpace, columnsForBody, WorkspaceRowError, type RowObjectType } from '../../workspace-rows/row-space.js';
+import { resolveRowSpace, columnsForBody, WorkspaceRowError, type RowObjectType } from '../../place/row-space.js';
 import { enforceQuota } from '../../workspace-rows/row-service.js';
 import { writeWithinQuota } from '../../workspace-rows/row-quota.js';
 import { lastWriterOf } from '../../workspace-rows/row-revisions.js';
@@ -112,7 +112,7 @@ export async function collectRowSpaces(
         organismId: orgId, wsId: ws, namespace: space.namespace, order: 'asc',
         limit: Math.min(PAGE, limit - rows.length), ...(cursor ? { cursor } : {}),
       });
-      // A row label is set at the space's namespace and the caller-visible rowId (classification/internal/row-address.ts).
+      // A row label is set at the space's namespace and the caller-visible rowId (classification/row-address.ts).
       const target = (r: WorkspaceRowRecord) => rowTarget(orgId, ws, space.namespace, r.rowId);
       const shown = await reader.show(page.rows, target);
       const { kept: leaving, left } = await reader.leave(shown, target, { kind: 'export', organismId: orgId });

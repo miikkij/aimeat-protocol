@@ -21,9 +21,9 @@ import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestContext, noteCurrentTool } from '../../src/utils/request-context.js';
-import { complete, reserve } from '../../src/services/operator-services/ledger.js';
-import { proofOf } from '../../src/services/operator-services/proof.js';
-import { ownerScopeView, ownerScopeViewAdmitting } from '../../src/services/owner/scope-read.js';
+import { complete, reserve } from '../../src/services/operator-services-record/ledger.js';
+import { proofOf } from '../../src/services/operator-services-record/proof.js';
+import { ownerScopeView, ownerScopeViewAdmitting } from '../../src/services/owner-scope/scope-read.js';
 import { recordAccountEvent } from '../../src/services/account/events.js';
 import {
   flushServiceReads, holdServiceReadsForErasure, initServiceReadLog, noteServiceRead, shutdownServiceReadLog, SERVICE_READ_KIND,

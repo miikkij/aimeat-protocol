@@ -46,7 +46,7 @@
  *     says that they are the person's material (F-72c0139285). A turn whose conversation is deleted, or
  *     that is stopped before the agent is asked, ends there with its session token, and a goose that
  *     does not obey Stop is left behind after 15 s (F-9a53dc25c2).
- *   v1.21.1 -- 2026-11-08 -- The attachments are read with { storage, config }, as every AI input file is (services/ai/inputs.ts; secaudit2026nov08b round 15b).
+ *   v1.21.1 -- 2026-11-08 -- The attachments are read with { storage, config }, as every AI input file is (services/ai-inputs/inputs.ts; secaudit2026nov08b round 15b).
  *   v1.21.0 -- 2026-11-07 -- A chat agent that does not start answers CHAT_AGENT_DOWN in the person's language and marks the agent down (chat/internal/agent-health.ts); one whose process ends mid-turn answers CHAT_AGENT_STOPPED, and the next turn starts a fresh one; "goose exited (…)" stays in the log (Jouni, 2026-11-07).
  *   v1.20.0 -- 2026-11-07 -- chatPayer() moved into services/chat/chat-status.ts chatAiStatus(), which asks the same plan once for the payer, the model and the refusal.
  *   v1.19.0 -- 2026-11-02 -- The turn note carries the person's local date and time (clockLine): their
@@ -129,12 +129,12 @@ import {
 } from './internal/turn-guard.js';
 import { DEFAULT_LOCALE, createT, type Locale } from '../../i18n.js';
 import { ensureChatAgent, mintChatAgentToken } from './agent.js';
-import { CHAT_AGENT_NAME } from './agent-name.js';
+import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 import { AgentPool, AgentPoolFullError, type AgentLease, type PoolStart } from './internal/agent-pool.js';
-import { NameNotReadyError } from '../agents/free-name.js';
+import { NameNotReadyError } from '../agent/free-name.js';
 import { chatUsesSharedKey } from '../goose/env.js';
 import { prepareAiCall } from '../ai/completion.js';
-import { AiCompletionError } from '../ai/errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import type { BalanceChoice } from '../ai/ai-fix-words.js';
 import { appendTurn, readThread, setGooseSession, type ChatTurn } from './threads.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';

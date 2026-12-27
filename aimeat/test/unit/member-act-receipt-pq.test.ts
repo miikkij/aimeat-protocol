@@ -34,11 +34,11 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => ({
     return { ok: true, status: 200, headers: new Headers(), text: JSON.stringify(json), json };
   },
 }));
-vi.mock('../../src/services/federation/member-act/internal/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
-vi.mock('../../src/services/identity/person-store.js', async (orig) => ({ ...(await orig<object>()), homeLogOf: async () => ({ id: undefined }) }));
+vi.mock('../../src/services/federation-acts/internal/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
+vi.mock('../../src/services/identity-record/person-store.js', async (orig) => ({ ...(await orig<object>()), homeLogOf: async () => ({ id: undefined }) }));
 vi.mock('../../src/services/usage/usage-buffer.js', async (orig) => ({ ...(await orig<object>()), recordUsageCall: () => {} }));
 
-const { forwardToolCall } = await import('../../src/services/federation/member-act/forward.js');
+const { forwardToolCall } = await import('../../src/services/federation-acts/forward.js');
 const { signReceipt, inputHash, receiptMessage } = await import('../../src/services/federation/member-act/wire.js');
 const { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } = await import('../../src/auth/node-pq-key.js');
 const { generateKeyPair } = await import('../../src/auth/keypair.js');

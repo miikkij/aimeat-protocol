@@ -68,7 +68,7 @@
  *     node has no transport) with the send-log row in `details`, the answer POST /v1/outbound/send
  *     gives since the same day. The app is told the row, never the address.
  *   v2.2.0 — 2026-09-06 — Pure extraction: the identity classification (`contactKind`, now
- *     `identityKind`) and the local existence check move to services/local-identity.ts, so the DM
+ *     `identityKind`) and the local existence check move to services/account-name/local-identity.ts, so the DM
  *     send path can ask the same question instead of checking only the owner. No behaviour here.
  *   v2.1.0 — 2026-08-30 — The Contacts page in the poster face. Every row carries the last message
  *     (when, first line, who wrote it, how many), an agent's or an app's owner, and on request the
@@ -101,7 +101,7 @@ import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { mailboxReaderOf, noteDelegatedRead, type MailboxPrincipal } from './owner/mailbox-reads.js';
 import {
   MAIL_PREFIX, identityKind, isIdentityShaped, localIdentityExists, type IdentityKind,
-} from './local-identity.js';
+} from './account-name/local-identity.js';
 import { logger } from '../utils/logger.js';
 import { isValidEmail } from '../utils/email-validator.js';
 import type { ConversationSummary } from '../storage/repositories/direct-message.repository.js';

@@ -38,12 +38,12 @@ import { readContractForCall } from '../../src/services/metered/entitlements.js'
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
-import { datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
+import { datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace-record/contract.js';
 import { changeNegotiation, createNegotiation, listNegotiations, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { materialiseAgreement } from '../../src/services/dataspace/internal/agreement.js';
 import { approveNegotiation, declineNegotiation } from '../../src/services/dataspace/owner.js';
-import { agreementIdOf } from '../../src/services/dataspace/contract.js';
+import { agreementIdOf } from '../../src/services/dataspace-record/contract.js';
 import { dataspacePartyName } from '../../src/services/dataspace/internal/participant.js';
 import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';

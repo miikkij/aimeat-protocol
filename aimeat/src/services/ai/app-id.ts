@@ -32,7 +32,7 @@
  *     security review portion 31).
  *   2026-12-22 — mergePerApp answers a map without a prototype, so an app id `__proto__` or
  *     `constructor` keeps its own sums (security review portion 43).
- *   2026-11-20 -- The app name comes from services/app/app-ref.ts (appDisplayName) instead of a regex of this file's own; no change in behaviour.
+ *   2026-11-20 -- The app name comes from services/app-record/app-ref.ts (appDisplayName) instead of a regex of this file's own; no change in behaviour.
  *   2026-11-05 -- Moved unchanged from src/services/ai-app-id.ts to src/services/ai/app-id.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-10-27 -- bareNameOnlyEntry: which bare allowlist entry lets another author's app in by its file
  *     name alone, so the owner can be told (secaudit2026oct26).
@@ -47,7 +47,7 @@
  */
 
 import { localAccountName } from '../../utils/gaii.js';
-import { appDisplayName } from '../app/app-ref.js';
+import { appDisplayName } from '../app-record/app-ref.js';
 import { nameMap } from '../../utils/name-map.js';
 
 /** The account name of an owner GHII of this node (`alice@node` → `alice`); another node's stays whole. */

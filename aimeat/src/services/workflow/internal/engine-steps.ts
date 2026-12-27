@@ -50,7 +50,7 @@
  *     through the shared memory write as the run's principal, so the organism namespace rule applies
  *     (step-write.ts; secaudit 2026-10, r66). A datapackage step, and an extension step's ctx.files and
  *     ctx.datapackage, ask the node's publish gate about the run's principal; a definition saved
- *     before this keeps publishing as it did until its next save (publish-actors.ts runActor;
+ *     before this keeps publishing as it did until its next save (publish-requests/actors.ts runActor;
  *     secaudit 2026-10, v68).
  *   v1.11.0 — 2026-10-09 — An `input_from` value is the value the generic memory routes show
  *     (shownMemoryValue), so a credential record reaches extension code as { configured: true } even
@@ -124,9 +124,9 @@ import { runExtensionActionAsSystem } from '../../extension/system-run.js';
 import { unattendedActsFor, type ActsFor } from '../../extension/acts-for-keep.js';
 import { publishPackage, recordFailure } from '../../datapackage/store.js';
 import { datapackageGateOf, fileDatapackageAsk } from '../../datapackage/publish-ask.js';
-import { askActors, runActor, type PublishActor } from '../../publish-actors.js';
+import { askActors, runActor, type PublishActor } from '../../publish-requests/actors.js';
 import { writeStepValue } from '../step-write.js';
-import { loc, template } from '../engine-util.js';
+import { loc, template } from '../../workflow-authority/engine-util.js';
 import { templateInput, runPaged, runForEach, mapColumns, atPath } from '../engine-step-rows.js';
 import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { failureOf, feedbackScope, type AnswerInfo } from './step-outcome.js';
@@ -381,7 +381,7 @@ export function dispatchExtensionStep(
   const stepId = step.id;
   const ownerName = localAccountName(ownerGhii);
   // Beside the extension's installer, the run's principal is who a public file or package of this
-  // step is published for: the node's publish gate is asked about both (publish-actors.ts runActor).
+  // step is published for: the node's publish gate is asked about both (publish-requests/actors.ts runActor).
   let alsoPublishFor: PublishActor[] = [];
   // What the extension reads through ctx: an agent's or an ecosystem app's run reads as that principal,
   // and an AI function's run in its owner's name with the words of the function's list; a definition saved
@@ -432,7 +432,7 @@ export function dispatchExtensionStep(
         ? await runForEach(action.for_each, base, run.vars, (input, n) => runOnce(input, `wf:${workflowId}:${stepId}:i${n}`))
         : await runOnce(base, `wf:${workflowId}:${stepId}`);
     // THE BRIDGE BETWEEN TWO NAMESPACES. An extension's own memory lives under `ext:{name}`, and a
-    // workflow's signals read OWNER SCOPE (services/owner/memory.ts: the owner GHII plus their
+    // workflow's signals read OWNER SCOPE (services/owner-scope/memory.ts: the owner GHII plus their
     // agents and ecosystem apps). Those never intersect, so without this the step's result would be
     // invisible to its own gate and every extension step would be permanently red. The engine
     // therefore lands the return value in the owner's namespace — the same move `answer_to_key`
@@ -546,7 +546,7 @@ export function dispatchDataPackageStep(
   /** Publish one version from rows that are already flat, and turn a refusal into a red step. */
   const publishRows = async (rows: Array<Record<string, unknown>>): Promise<void> => {
     // The node's publish gate, asked about the run's principal as POST /v1/datapackages asks about its
-    // caller (publish-actors.ts runActor): one the owner is asked about publishes the version at the
+    // caller (publish-requests/actors.ts runActor): one the owner is asked about publishes the version at the
     // level the package had and files a request. The owner in person, a run started before runs
     // recorded a principal, and a definition saved under older rules ask nothing, as before.
     const store = { storage: deps.storage, config: deps.config };

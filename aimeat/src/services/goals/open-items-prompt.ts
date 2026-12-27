@@ -27,7 +27,7 @@
  *     chat can fetch the current instructions rather than relying on this text staying right.
  */
 import type { AimeatConfig } from '../../config.js';
-import { OPEN_ITEMS_KEY } from './open-items.js';
+import { OPEN_ITEMS_KEY } from '../open-items/open-items.js';
 
 /** The skill that carries the per-kind detail. Named here so the chat can go and read it. */
 export const OPEN_ITEMS_SKILL = 'node:aimeat-open-items';

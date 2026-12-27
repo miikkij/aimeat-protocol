@@ -49,7 +49,7 @@ import {
 } from '../../src/services/federation/network/agreement-hub.js';
 import { followHandovers, handOver, receiveHandover } from '../../src/services/federation/network/agreement-handover.js';
 import { receiveHandoverAnswer, tellHandovers } from '../../src/services/federation/network/handover-ask.js';
-import { networkStatus } from '../../src/services/federation/network/operations.js';
+import { networkStatus } from '../../src/services/federation-admin/network-operations.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 
 interface Hub { storage: Storage; config: { nodeId: string; baseUrl: string; federationTimeoutMs: number }; publicKey: string; privateKey: string }

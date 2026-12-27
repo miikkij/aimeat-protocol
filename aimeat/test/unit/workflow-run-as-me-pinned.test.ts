@@ -2,7 +2,7 @@
  * @file test/unit/workflow-run-as-me-pinned.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description "Run as me" starts the definition it compared (services/workflow/trigger-authority.ts
+ * @description "Run as me" starts the definition it compared (services/workflow-authority/trigger-authority.ts
  *   runRefusedAsOwner; security review portion 39, F-871db78284): a save by another principal between the
  *   comparison and the start does not put other steps into a run on the owner's own authority.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-run-as-me-pinned.test.ts
@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { WorkflowStep } from '../../src/models/workflow-schemas.js';
-import { runRefusedAsOwner, type StartAsOwner } from '../../src/services/workflow/trigger-authority.js';
+import { runRefusedAsOwner, type StartAsOwner } from '../../src/services/workflow-authority/trigger-authority.js';
 import { getWorkflow } from '../../src/services/workflow/store.js';
 import { workflowUnit } from '../helpers/workflow-engine-unit.js';
 

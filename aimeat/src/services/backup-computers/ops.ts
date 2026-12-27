@@ -42,8 +42,8 @@ import { emitChange } from '../event-bus.js';
 import { EXPORT_DOMAIN } from '../owner-export/runner.js';
 import { cancelExportAskedBy, cancelExportFor, exportPlanFor, exportStatusFor, startExportFor, type ExportComputer } from '../owner-export/ops.js';
 import { ID_RE, BACKUP_KEY_PREFIX, OWNER_RE } from './contract.js';
-import { computerPrincipal, computerStanding } from './standing.js';
-import { backupComputers, CODE_SECONDS, isLive, MAX_COMPUTERS, type BackupComputer } from './internal/store.js';
+import { computerPrincipal, computerStanding } from '../backup-computers-record/standing.js';
+import { backupComputers, CODE_SECONDS, isLive, MAX_COMPUTERS, type BackupComputer } from '../backup-computers-record/store.js';
 
 export interface ComputerDeps { storage: Storage; config: AimeatConfig }
 

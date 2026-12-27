@@ -36,9 +36,9 @@
 import type { StoreDeps } from './store.js';
 import { openPackage, parseRef } from './store.js';
 import { readPointer } from './version-audience.js';
-import { trustedAudienceOf } from './audience-record.js';
-import { recordedAudienceOf, type DatapackageReader } from './audience.js';
-import { bare, descriptorKey, publicUrl, resourceKey, type LatestPointer } from './contract.js';
+import { trustedAudienceOf } from '../datapackage-record/audience-record.js';
+import { recordedAudienceOf, type DatapackageReader } from '../datapackage-record/audience.js';
+import { bare, descriptorKey, publicUrl, resourceKey, type LatestPointer } from '../datapackage-record/contract.js';
 import { descriptorToOdps, odpsToYamlDocument } from './odps.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { dataHolderFor } from './data-holder.js';

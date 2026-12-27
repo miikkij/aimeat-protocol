@@ -13,7 +13,7 @@
 import { localAccountName } from '../../../utils/gaii.js';
 import type { CallerContext } from '../../caller-context.js';
 import { termsOfLicence, type ReuseTerms } from '../../datapackage/reuse-terms.js';
-import { purposeQuery } from '../../discovery/purpose-match.js';
+import { purposeQuery } from '../../text-match/purpose-match.js';
 import { ADDRESS_HOURS, fileAddress, findFolder, folderFor, dailyLimitOf, leftToday } from '../../folder-share/transfer.js';
 import { fileIdOf, fileVersion, type FileEntry } from '../../folder-share/contract.js';
 import { folderFilesOf, sharedFolders, standing, type FolderRow } from '../../folder-share/lists.js';

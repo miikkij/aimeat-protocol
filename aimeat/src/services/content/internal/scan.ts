@@ -19,7 +19,7 @@
  *
  *   WHO STARTED IT, NOW. A scan can work for a long time after its start. Before each item it asks whether
  *   the agent or the app that started it is still there and still holds what the scan needs
- *   (workflow/starter-now.ts, which a decision run and a refinery batch ask too); when not, the scan ends
+ *   (workflow-authority/starter-now.ts, which a decision run and a refinery batch ask too); when not, the scan ends
  *   with the reason, and the facts already stored stay. The person's own scan ends only when the account
  *   is deactivated.
  * @structure ScanNeed · ScanOptions · ScanState · startScan · getScan · startedBy · runningScanOf · MAX_SCAN_ITEMS
@@ -42,13 +42,13 @@ import { localAccountName } from '../../../utils/gaii.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
-import { starterNow, type StarterNow } from '../../workflow/starter-now.js';
-import { loadOwnerAgents } from '../../db/owner-identity.js';
+import { starterNow, type StarterNow } from '../../workflow-authority/starter-now.js';
+import { loadOwnerAgents } from '../../owner-scope/owner-identity.js';
 import { inspectSource, ContentError } from './pipeline.js';
 import { contentKindOf } from './kind.js';
-import { getFacts, pruneFacts, sourceIdOf } from '../facts-store.js';
-import { NOT_READ_PREFIXES } from '../own-files.js';
-import type { ContentKind, ContentSource, StageName } from '../types.js';
+import { getFacts, pruneFacts, sourceIdOf } from '../../content-record/facts-store.js';
+import { NOT_READ_PREFIXES } from '../../stored-files/own-files.js';
+import type { ContentKind, ContentSource, StageName } from '../../content-record/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

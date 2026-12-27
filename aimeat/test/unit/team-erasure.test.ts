@@ -29,9 +29,9 @@ import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { forgetPersonInTeams } from '../../src/services/team/erasure.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { literacyKey } from '../../src/services/team/onboarding.js';
-import { readTeamRecord, readTeamRecordWithVersion, teamRecordKey, updateTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord, readTeamRecordWithVersion, teamRecordKey, updateTeamRecord } from '../../src/services/team-record/record.js';
 import { memoryVersionPages } from '../../src/storage/memory-pages.js';
-import { usesOfTeam, writeUse } from '../../src/services/team/tools-store.js';
+import { usesOfTeam, writeUse } from '../../src/services/team-record/tools-store.js';
 
 requirePostgresWhenAsked('team-erasure');
 

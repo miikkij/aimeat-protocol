@@ -28,13 +28,14 @@ vi.mock('../../src/services/ai/completion.js', async (orig) => ({
   },
 }));
 
+const { loadWorkspaceContent } = await import('../../src/services/workspace-read/content.js');
 const { factsViewFor, inspectFor, listFactsFor, correctFor, settingsFor, updateSettingsFor } = await import('../../src/services/content/service.js');
-const { sharedProfileKeyOf } = await import('../../src/services/content/shared-profile-key.js');
+const { sharedProfileKeyOf } = await import('../../src/services/place/shared-profile-key.js');
 const { eraseOwner } = await import('../../src/services/owner/erasure.js');
 const { flushContentRisk } = await import('../../src/services/content/risk-intake.js');
 const { markText } = await import('../../src/services/content/internal/risk-core.js');
-const { getRiskMarks } = await import('../../src/services/content/risk-store.js');
-const { riskTextOf } = await import('../../src/services/content/internal/risk-text.js');
+const { getRiskMarks } = await import('../../src/services/content-record/risk-store.js');
+const { riskTextOf } = await import('../../src/services/content-risk/risk-text.js');
 const { callerFromAuth } = await import('../../src/services/caller-context.js');
 const { createCompany } = await import('../../src/services/company/company-service.js');
 const { proposeSignatories } = await import('../../src/services/company-verification/signatories.js');
@@ -88,7 +89,7 @@ describe('the fingerprint of a held document (F-b52be63584)', () => {
     expect(prompts).toEqual([]);
     expect(JSON.stringify(made)).not.toContain('Claim 1');
     await expect(correctFor(w.deps, aiFor('carol'), { source: { kind: 'memory', key }, profile: { sections: [{ n: 1, mark: '+' }] } })).rejects.toMatchObject({ code: 'CONTENT_HELD', status: 409 });
-    const listed = await listFactsFor(w.deps, aiFor('carol'), { prefix: `${ROOT}.` });
+    const listed = await listFactsFor(w.deps, aiFor('carol'), { prefix: `${ROOT}.` }, loadWorkspaceContent);
     expect(JSON.stringify(listed)).not.toContain('Claim 1');
     expect((listed.items as Array<{ profile: unknown }>).map((i) => i.profile)).toEqual([null]);
   });

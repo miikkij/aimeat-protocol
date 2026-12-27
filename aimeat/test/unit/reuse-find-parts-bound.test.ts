@@ -16,12 +16,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { bestFirst, REUSE_FIND_PARTS_MAX } from '../../src/services/reuse/internal/find.js';
 import type { ReuseItem } from '../../src/services/reuse/contract.js';
-import { purposeQuery } from '../../src/services/discovery/purpose-match.js';
+import { purposeQuery } from '../../src/services/text-match/purpose-match.js';
 
 /** The work bestFirst asks of purpose-match: one rankByPurpose per ranked part, one prepareText per item read. */
 const work = vi.hoisted(() => ({ ranks: 0, reads: 0 }));
-vi.mock('../../src/services/discovery/purpose-match.js', async (importOriginal) => {
-    const real = await importOriginal<typeof import('../../src/services/discovery/purpose-match.js')>();
+vi.mock('../../src/services/text-match/purpose-match.js', async (importOriginal) => {
+    const real = await importOriginal<typeof import('../../src/services/text-match/purpose-match.js')>();
     return {
         ...real,
         rankByPurpose: ((...args: Parameters<typeof real.rankByPurpose>) => { work.ranks++; return real.rankByPurpose(...args); }) as typeof real.rankByPurpose,

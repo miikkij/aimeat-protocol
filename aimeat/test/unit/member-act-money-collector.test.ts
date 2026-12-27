@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const billedVia: Array<{ trackingCode: string; node: string }> = [];
 let seq = 0;
 
-vi.mock('../../src/services/entitlement/money.js', () => ({
+vi.mock('../../src/services/metered/entitlement-money.js', () => ({
   settleEntitlementMoney: async (_s: unknown, _c: unknown, a: { priceMicros: number }) => ({ ok: true, handler: 'test.money', trackingCode: `tc-${++seq}`, fee: 0, net: a.priceMicros }),
   refundEntitlementMoney: async () => {},
   resolveAccrualHandler: () => null,

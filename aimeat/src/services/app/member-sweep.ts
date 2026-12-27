@@ -32,7 +32,7 @@
  *     (commerce/product-sale.ts).
  *   v1.1.0 — 2026-11-27 — A self-serve term's expiry notice leads to the app's join page, where a new
  *     term is bought; the sweep also clears old membership purchases made without an account.
- *   v1.0.2 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
+ *   v1.0.2 — 2026-11-20 — The app name comes from services/app-record/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.0.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.app_member_expired, app_member_expired_self_serve).
@@ -40,13 +40,13 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { listLapsed, isLive, holdMemberRow, type AppMemberRecord } from './members.js';
-import { appDisplayName } from './app-ref.js';
+import { listLapsed, isLive, holdMemberRow, type AppMemberRecord } from '../app-members/members.js';
+import { appDisplayName } from '../app-record/app-ref.js';
 import { endMembership } from './member-end.js';
 import { memberAddress } from './member-approve.js';
 import { sendMemberNotice } from './member-notices.js';
 import { notify } from '../notify.js';
-import { syncGrantsForMember } from '../grant-sync.js';
+import { syncGrantsForMember } from './grant-sync.js';
 import { logger } from '../../utils/logger.js';
 import { renewalStillComes } from '../../commerce/membership-sale.js';
 import { mailDueInvitations } from '../../commerce/membership-deliver.js';

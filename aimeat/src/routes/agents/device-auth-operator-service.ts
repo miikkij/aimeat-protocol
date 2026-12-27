@@ -30,7 +30,7 @@
  *   key of an agent an operator service made (S1). No place default and no "Allow always" word is
  *   added: the entry is the only source of the entry's words (S7).
  *
- *   THE PRIVATE-READ EXCEPTION. The entry's words are services/operator-services/entries.ts
+ *   THE PRIVATE-READ EXCEPTION. The entry's words are services/operator-services-record/entries.ts
  *   allowedScopes, where memory:read-as-owner passes only with the entry's `private_read_reason`; so
  *   the word reaches the agent only through that named exception, `given` records that the entry gave
  *   it (the person's view reads `set_by_operator.private_read` from it), a re-approval or the sweep
@@ -80,16 +80,16 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, DeviceAuthorizationRecord, AgentRecord } from '../../storage/interface.js';
 import { approveDeviceAuth } from './device-auth-approve.js';
 import { buildGAII, ownerGhiiOf } from '../../utils/gaii.js';
-import { recordOperatorAction } from '../../services/operator/access-audit.js';
+import { recordOperatorAction } from '../../services/operator-record/access-audit.js';
 import { recordTrailEvent } from '../../services/activity/place-trail.js';
 import { removeAgent } from '../../services/agents/remove-agent.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { ACCOUNT_NOTE, type ProvisionDecision } from '../../services/operator-services/eligibility.js';
-import { reserve, complete, clearReservation, nameLiveAgent, readLine, type LedgerLine } from '../../services/operator-services/ledger.js';
-import { proofOf } from '../../services/operator-services/proof.js';
+import { reserve, complete, clearReservation, nameLiveAgent, readLine, type LedgerLine } from '../../services/operator-services-record/ledger.js';
+import { proofOf } from '../../services/operator-services-record/proof.js';
 import { recordSecurityIncident } from '../../services/security-incident.js';
-import { announceOperatorServices } from '../../services/operator-services/events.js';
-import { isRequired, privateReadGranted } from '../../services/operator-services/entries.js';
+import { announceOperatorServices } from '../../services/operator-services-record/events.js';
+import { isRequired, privateReadGranted } from '../../services/operator-services-record/entries.js';
 import { restoreRequiredControls } from '../../services/operator-services/required-restore.js';
 import { tellPerson } from '../../services/operator-services/notice.js';
 import { PRIVATE_READ_WORD } from '../../config/operator-services.js';

@@ -67,7 +67,7 @@ import { requireAuth, agentNotFoundResponse } from '../../auth/middleware.js';
 import { isOwnerInPerson, mayActOnAgent, ownerCoordinate, resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitResourceUpdated } from '../../services/resource-events.js';
-import { createTask } from '../../services/agent/task-write.js';
+import { createTask } from '../../services/task/task-write.js';
 import { mayLoosenStart, mayManageSiblingTasks } from '../../services/agent/task-rules.js';
 import { startAnswer } from '../../services/task/start-notice.js';
 import { taskWithFileHandles } from '../../services/task/files.js';
@@ -152,7 +152,7 @@ export function registerTaskCreateReadRoutes(
     }
     const agent = target.agent;
 
-    // The write itself is services/agent/task-write.ts, because it belongs to CREATING a task rather
+    // The write itself is services/task/task-write.ts, because it belongs to CREATING a task rather
     // than to this door: the body validation, the one-live-commission guard, the record (whose
     // ownerGaii is always the OWNER's GHII, never the calling agent's GAII), the task-runner
     // auto-activation, the agent webhook and the connector-tunnel wake. aimeat_task_create built its

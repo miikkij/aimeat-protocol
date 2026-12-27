@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The app feedback service finds the app from every reference the node MCP tools take:
  *   `user:alice`, `alice@this-node` and the name without `.html` (services/app/feedback-ops.ts
- *   feedbackApp, through services/app/app-ref.ts). The REST route and the CLI dispatch hand the
+ *   feedbackApp, through services/app-record/app-ref.ts). The REST route and the CLI dispatch hand the
  *   reference to this service as sent, so they answered NOT_FOUND where the node MCP found the app
  *   (security review portion 75, coherence C1). Another node's identity still finds nothing here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-feedback-owner-forms.test.ts

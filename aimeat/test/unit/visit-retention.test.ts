@@ -44,8 +44,8 @@ import { CUTS } from '../../src/services/usage/internal/rollup-cuts.js';
 import { readAppVisitors, type AppVisitorsReport } from '../../src/services/app/visitors.js';
 import {
   runVisitRetentionJob, visitNameCutoffDay, ACCOUNT_ACTIVITY_CUTS,
-} from '../../src/services/usage/visit-retention.js';
-import { noteVisit, listVisits } from '../../src/services/app/members.js';
+} from '../../src/services/app/visit-retention.js';
+import { noteVisit, listVisits } from '../../src/services/app-members/members.js';
 
 requirePostgresWhenAsked('visit-retention');
 
@@ -346,7 +346,7 @@ for (const providerName of PROVIDER_NAMES) describe(`folding the account out of 
 });
 
 // A6-14. An app that keeps a member list shows its owner, by name, the signed-in people who opened
-// it and hold no role there (services/app/members.ts noteVisit). That list is a visit record that
+// it and hold no role there (services/app-members/members.ts noteVisit). That list is a visit record that
 // names an account too, so it keeps the same thirteen months, counted from the person's last visit.
 for (const providerName of PROVIDER_NAMES) describe(`a signed-in visitor leaves an app's member list thirteen months after their last visit, on ${providerName}`, () => {
   const pick = (): Provider[] => provs.filter(x => x.name === providerName);

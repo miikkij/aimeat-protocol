@@ -24,7 +24,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
-import { createExposureContext } from '../services/exposure/exposure-types.js';
+import { createExposureContext } from '../services/classification/exposure-types.js';
 import { buildExposureReport, exposureUnreadable, EXPOSURE_UNREADABLE_MESSAGE } from '../services/exposure/exposure-report.js';
 import { readerForAgent } from '../services/classification/reader.js';
 

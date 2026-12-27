@@ -2,7 +2,7 @@
  * @file test/unit/config-reload-order.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The stored settings on a node of several processes (services/config/reload.ts and
+ * @description The stored settings on a node of several processes (services/hooks/settings-reload.ts and
  *   stored-rows.ts): a process that changed a hook or a setting itself takes the change another process
  *   saves after it, also when that brings back the row it read before its own, and a save and a reload of
  *   one process never overlap, so neither puts an older value back.
@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { createStoredConfigReload, type StoredConfigReload } from '../../src/services/config/reload.js';
+import { createStoredConfigReload, type StoredConfigReload } from '../../src/services/hooks/settings-reload.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
 import { setHookActions } from '../../src/services/hooks/hooks-overview.js';
 import { setHookWhenMissing, whenMissingOf } from '../../src/services/hooks/when-missing.js';

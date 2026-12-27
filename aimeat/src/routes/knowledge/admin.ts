@@ -19,7 +19,7 @@
  *     writeMemoryRecord after one measure of the memory ceilings over the package
  *     (services/knowledge/package-write.ts); an entry over the value ceiling is 413 QUOTA_EXCEEDED and
  *     nothing is stored (secaudit2026nov26).
- *   2026-11-25 — The manifest validator is imported from services/knowledge/manifest-validator.ts.
+ *   2026-11-25 — The manifest validator is imported from services/knowledge-record/manifest-validator.ts.
  *   v1.7.1 — 2026-10-27 — GET /v1/knowledge/:id/reviews answers a caller who is not the operator only
  *     when the caller's account holds the oldest copy of the package's manifest key: another account's
  *     record written at the same key read the operator's review (secaudit2026oct26,
@@ -60,14 +60,14 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
-import { findPackageCopy } from '../../services/knowledge/package-copy.js';
+import { findPackageCopy } from '../../services/knowledge-record/package-copy.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
-import { validateManifest } from '../../services/knowledge/manifest-validator.js';
+import { validateManifest } from '../../services/knowledge-record/manifest-validator.js';
 import { buildKnowledgeOverview, DEFAULT_PER_PAGE } from '../../services/knowledge/overview.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { reviewsOfOwnPackage } from '../../services/knowledge/review-reach.js';
+import { reviewsOfOwnPackage } from '../../services/knowledge-record/review-reach.js';
 import { writePackageRecords } from '../../services/knowledge/package-write.js';
 import { callerOf } from '../../middleware/caller.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
@@ -249,7 +249,7 @@ export function registerAdminRoutes(
 
     // Every namespace a package can be stored in (each account's own, each agent's, the operator's
     // among them), and of the records at the key the copy the package's importer wrote: the rule the
-    // public read uses (services/knowledge/package-copy.ts). This read agents and the operator alone, so
+    // public read uses (services/knowledge-record/package-copy.ts). This read agents and the operator alone, so
     // a package imported in person answered 404 while it was served to everyone, and a younger record of
     // an agent at its key was deleted instead (security review 2026-12-13, F-21dd9ee1de).
     const hit = await findPackageCopy(storage, config.nodeId, manifestKey);
@@ -303,7 +303,7 @@ export function registerAdminRoutes(
 
     // Create review record. It names the namespace of the copy it was made on, so it stays with that
     // package and never passes to whoever holds the key after the package is deleted
-    // (services/knowledge/review-reach.ts, security review 2026-12-13, F-cb6e888508).
+    // (services/knowledge-record/review-reach.ts, security review 2026-12-13, F-cb6e888508).
     const review: OperatorReviewRecord = {
       id: uuidv4(),
       packageId: manifestKey,
@@ -373,7 +373,7 @@ export function registerAdminRoutes(
       // The package is the copy its import made first; a record another account writes at the same
       // key is younger and reads no review (secaudit2026oct26). Of the reviews, the caller reads those
       // made on its own account's package: a review stays with the package it was made for once that
-      // package is deleted (services/knowledge/review-reach.ts, security review 2026-12-13, F-cb6e888508).
+      // package is deleted (services/knowledge-record/review-reach.ts, security review 2026-12-13, F-cb6e888508).
       const own = await reviewsOfOwnPackage(storage, manifestKey, identities);
       if (!own) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such package.'));

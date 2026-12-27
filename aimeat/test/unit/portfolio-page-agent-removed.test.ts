@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { portfolioRouter } from '../../src/routes/portfolio.js';
 import { storageFilesRouter } from '../../src/routes/storage-files.js';
 import { removeAgent } from '../../src/services/agents/remove-agent.js';
-import { PORTFOLIO_CONFIG_KEY, PORTFOLIO_HTML_KEY } from '../../src/services/portfolio/config.js';
+import { PORTFOLIO_CONFIG_KEY, PORTFOLIO_HTML_KEY } from '../../src/services/portfolio-record/config.js';
 import { portfolioReadHold } from '../../src/services/portfolio/read-hold.js';
 import { markExistingPortfolioPagesOnce } from '../../src/services/portfolio/read-hold-keep.js';
 import { gaiiOf, ghiiOf, provenanceUnitNode, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';

@@ -65,9 +65,10 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
 import { localAccountName } from '../utils/gaii.js';
 import {
-    CompanyError, createCompany, updateCompany, requireOwnCompany, companyAddress, companyAddressNextStep, listOwnCompanies,
-    type CompanyProvenanceInput,
+  createCompany, updateCompany, companyAddress, companyAddressNextStep, listOwnCompanies,
+  type CompanyProvenanceInput,
 } from '../services/company/company-service.js';
+import { CompanyError, requireOwnCompany } from '../services/company-record/own-company.js';
 import { toDeclaredProvenance, type AiProvenanceToolInput } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { setCompanyFrontPageGated, publishCompanyPortfolioGated } from '../services/company/company-publish-gate.js';

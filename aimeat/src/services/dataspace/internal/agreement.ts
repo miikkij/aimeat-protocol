@@ -84,7 +84,7 @@ import { INVOICE_HANDLER_ID } from '../../../commerce/invoice-handler.js';
 import { bookSessionlessSale } from '../../../commerce/session-service.js';
 import type { PaymentAccounts } from '../../../commerce/payment-accounts.js';
 import { emitChange } from '../../event-bus.js';
-import { agreementIdOf, agreementStands, locatePid, type AgreementSale, type NegotiationRecord } from '../contract.js';
+import { agreementIdOf, agreementStands, locatePid, type AgreementSale, type NegotiationRecord } from '../../dataspace-record/contract.js';
 import { pricedTermsOf } from '../catalog.js';
 import { ensureParticipantParty, findParticipantParty } from './participant.js';
 import { PER_READ_BLOCK, type PricedTerms } from './policy.js';

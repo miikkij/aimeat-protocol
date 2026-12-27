@@ -33,7 +33,7 @@
  *     `meta.skill.organism` an organism key (package-skill-component.ts; fourth chat walk C5); an install
  *     bundle whose package's skill names an organism the bundle does not make is a problem.
  *   v1.1.0 — 2026-12-05 — An install bundle whose example rows name a space that is not a row space of
- *     the workspace's manifest is a problem (services/install/set-examples.ts).
+ *     the workspace's manifest is a problem (services/install-set/set-examples.ts).
  *   v1.0.0 — 2026-12-03 — Initial (aimeat-apps RELEASE.md V1).
  */
 import YAML from 'yaml';
@@ -46,17 +46,18 @@ import { parseAppTour } from '../../../app/tour.js';
 import { parseAppWorkspaces, checkAppWorkspaces } from '../../../app/workspaces.js';
 import { buildExtensionRecordFromManifest, EXT_NAME_PATTERN } from '../../../extension/manifest.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../../../exchange/odps-write.js';
-import { cortexComponentsOf } from '../package-component-collisions.js';
-import { reservedKeysInComponent, reservedComponentMessage } from '../../install/package-memory-component.js';
-import { skillFilesOf, skillEncodingsOf, rebindSkillMd, skillOrganismRequestOf } from '../../install/package-skill-component.js';
-import { validateSkillFiles, SkillValidationError } from '../../../skill/md.js';
+import { cortexComponentsOf } from '../../../component-memory/package-component-collisions.js';
+import { reservedKeysInComponent, reservedComponentMessage } from '../../../component-memory/package-memory-component.js';
+import { skillFilesOf, skillEncodingsOf, rebindSkillMd, skillOrganismRequestOf } from '../../../component/package-skill-component.js';
+import { validateSkillFiles } from '../../../skill/md.js';
+import { SkillValidationError } from '../../../skill-record/errors.js';
 import { skillFileBytes } from '../../../skill/files.js';
-import { bundleOfComponents } from '../../../install/set-spec.js';
-import { exampleRowProblems } from '../../../install/set-examples.js';
+import { bundleOfComponents } from '../../../install-set/set-spec.js';
+import { exampleRowProblems } from '../../../install-set/set-examples.js';
 import { checkWorkspaceManifest } from '../../../workspace/provision.js';
 import { planPackageConfig } from '../package-config.js';
 import { extensionPartsOf } from '../../../extension/component-content.js';
-import { functionComponentProblems } from '../../install/package-function-component.js';
+import { functionComponentProblems } from '../../../component/package-function-component.js';
 
 /** Every component type a package may carry. A Record, so a new PackageComponentType fails to compile here. */
 const TYPES: Record<PackageComponentType, true> = {
@@ -258,7 +259,7 @@ async function bundleProblems(deps: PackageValidateDeps, opts: PackageValidateOp
         for (const ws of org.workspaces) {
             const why = await checkWorkspaceManifest(deps.storage, 'package-write-check', ws.name, ws.manifest);
             if (why) out.push(`${where}: workspace "${org.key}/${ws.key}": ${why}`);
-            // Example rows go to a row space of the same manifest (services/install/set-examples.ts).
+            // Example rows go to a row space of the same manifest (services/install-set/set-examples.ts).
             for (const problem of exampleRowProblems(org.key, ws)) out.push(`${where}: ${problem}`);
         }
     }

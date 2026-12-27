@@ -6,7 +6,7 @@
  *   (sources.ts), cuts them to the row limit (rows.ts), makes the files (files.ts), has the node
  *   sign the export's checksum (services/attestation/attestation.ts createNodeAttestation, kind
  *   `approvals-export`), and writes one ZIP with the same writer the data export uses
- *   (services/owner-export/zip-volumes.ts): the CSV files, summary.md, summary.pdf, checksums.txt
+ *   (services/export-files/zip-volumes.ts): the CSV files, summary.md, summary.pdf, checksums.txt
  *   and attestation.json, the signed record with the address that verifies it.
  *
  *   The data export's runner calls this for a job of kind `approvals`
@@ -30,10 +30,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { createT } from '../../i18n.js';
 import { createNodeAttestation } from '../attestation/attestation.js';
-import { ExportStopped } from '../owner-export/build.js';
-import { exportFolderPath } from '../owner-export/folders.js';
-import { VolumeWriter, type ExportVolume } from '../owner-export/zip-volumes.js';
-import type { ApprovalsExportResult, ExportJob } from '../owner-export/job-store.js';
+import { ExportStopped } from '../export-files/export-stopped.js';
+import { exportFolderPath } from '../export-files/folders.js';
+import { VolumeWriter, type ExportVolume } from '../export-files/zip-volumes.js';
+import type { ApprovalsExportResult, ExportJob } from '../export-files/job-store.js';
 import { cutRows } from './internal/rows.js';
 import { CollectStopped, collectApprovalRows } from './internal/sources.js';
 import { buildExportFiles } from './internal/files.js';

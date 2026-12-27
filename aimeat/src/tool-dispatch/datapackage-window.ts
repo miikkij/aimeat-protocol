@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { toCsv } from '../services/datapackage/table.js';
-import type { TableSchema } from '../services/datapackage/contract.js';
+import type { TableSchema } from '../services/datapackage-record/contract.js';
 
 /** What the rows route answers for one window. */
 export interface DatapackagePage {

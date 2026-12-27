@@ -26,7 +26,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { localIdentityExists } from '../../local-identity.js';
+import { localIdentityExists } from '../../account-name/local-identity.js';
 import type { RealtimeRoom } from './types.js';
 import { logger } from '../../../utils/logger.js';
 import { errorFields } from '../../../utils/error-fields.js';

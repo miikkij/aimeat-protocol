@@ -46,7 +46,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AppManifest } from '../../storage/types/apps.js';
 import {
   appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, listAppRecords, equalAppId,
-} from './record-keys.js';
+} from '../app-record/record-keys.js';
 
 export const APP_FEEDBACK_SPEC = 'aimeat.appfeedback/1' as const;
 

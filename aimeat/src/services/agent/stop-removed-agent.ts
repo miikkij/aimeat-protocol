@@ -28,7 +28,7 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
 import { retireAgentNotices } from '../notifications/agent-gone.js';
-import { clearStep, type ClearingScope, type RemovalStep } from './clearing.js';
+import { clearStep, type ClearingScope, type RemovalStep } from '../agent-record/clearing.js';
 import { endTargetsRegisteredBy } from './credential-cut.js';
 
 /** A schedule the removal turned off, as its answer names it. */

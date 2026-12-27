@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The person's roles and organisation in the signed caller claim
- *   (services/app/msc-roles/claim.ts, services/extension/caller-attestation.ts).
+ *   (services/app-msc-roles/claim.ts, services/extension/caller-attestation.ts).
  *
  *   WHAT THIS PINS. A claim for a person of an organism app carries `roles` (`<service>:<role>`, the
  *   roles of the service the call goes to) and `org` (the organism's id); a claim without either has
@@ -34,10 +34,10 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
     };
 });
 
-/** The organism's groups, as services/organism/groups.ts answers them: active members only. */
+/** The organism's groups, as services/organism-groups/groups.ts answers them: active members only. */
 const groups = new Map<string, string[]>();
-vi.mock('../../src/services/organism/groups.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/services/organism/groups.js')>();
+vi.mock('../../src/services/organism-groups/groups.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/services/organism-groups/groups.js')>();
     return {
         ...actual,
         groupMembersNow: vi.fn(async (_d: unknown, _org: string, id: string) => groups.get(id) ?? []),
@@ -45,9 +45,9 @@ vi.mock('../../src/services/organism/groups.js', async (importOriginal) => {
     };
 });
 
-const { mscClaimAccess } = await import('../../src/services/app/msc-roles/claim.js');
+const { mscClaimAccess } = await import('../../src/services/app-msc-roles/claim.js');
 const { callerClaims, claimRoles } = await import('../../src/services/extension/caller-attestation.js');
-const { MSC_ROLES_NS } = await import('../../src/services/app/msc-roles/records.js');
+const { MSC_ROLES_NS } = await import('../../src/services/app-record/msc-roles-records.js');
 const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { initNodeKeys } = await import('../../src/auth/jwt.js');
 const { generateKeyPair } = await import('../../src/auth/keypair.js');

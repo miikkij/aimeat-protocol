@@ -19,7 +19,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
 import {
     resolveExtensionForCall, snapshotExtensionVersion, nextFreeVersion, isPinnableVersion,
-} from '../../src/services/component/versions.js';
+} from '../../src/services/component-address/versions.js';
 import { invokeExtensionAction } from '../../src/services/extension/invoke.js';
 import { enforcePaywall } from '../../src/services/extension-access/paywall.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';

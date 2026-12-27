@@ -120,13 +120,14 @@ import {
     registerComponent, validateComponentContent, deleteComponent, computeHash,
 } from '../../../component/registrar.js';
 import { registeredNameFor, codeWriterOf } from '../package-install.js';
-import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../package-memory-component.js';
+import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../../component-memory/package-memory-component.js';
 import { operatorServiceWholeRefusal } from '../../../operator-services/write-fence.js';
 import { planInstanceUpdate } from '../package-update-plan.js';
-import { forkedUpdateRefusal } from '../package-managed.js';
-import { refuseOtherAccountsInstance } from '../instance-known-to.js';
+import { forkedUpdateRefusal } from '../../../managed-install/package-managed.js';
+import { refuseOtherAccountsInstance } from '../../../managed-install/instance-known-to.js';
 import { packageCapabilities, widenedItems, CODE_COMPONENT_TYPES } from '../package-capabilities.js';
-import { approvedItems, codeInstallRefusal, recordApproval, INSTALL_CODE_SCOPE } from '../package-approvals.js';
+import { approvedItems, codeInstallRefusal, recordApproval } from '../package-approvals.js';
+import { INSTALL_CODE_SCOPE } from '../../../managed-install/scope.js';
 import { grantApprovedAppScopes } from './package-update-grants.js';
 import { isOwnerInPerson } from '../../../../utils/gaii.js';
 import { accountsNow, ACCOUNT_GONE, AccountGoneError, type AccountsNow } from '../../../account/late-write.js';
@@ -137,7 +138,7 @@ import { carryFirstUseKeep, keepsPreAuditFirstUse } from '../../../extension/fir
 import { purchaseRefusal } from '../../sale/package-account-entitlement.js';
 import { packageVisibleTo } from '../../compose/package-read.js';
 import type { ExtensionCodeAwaiting } from '../package-install.js';
-import { packageLockCaller } from '../package-schema-lock.js';
+import { packageLockCaller } from '../../../component/package-schema-lock.js';
 import { schemaLocksOf } from '../../../cortex/activation.js';
 import { operatorNodeWideLocks } from '../../../schema-lock/place.js';
 import { installPackage } from '../package-install.js';
@@ -460,7 +461,7 @@ async function migrateNow(
             };
         }
         // A memory component may not write a key the node reads and trusts, whichever action brings
-        // it (services/packages/install/package-memory-component.ts). install_new is checked too: it deletes nothing,
+        // it (services/component-memory/package-memory-component.ts). install_new is checked too: it deletes nothing,
         // but the other actions in the same call would already have moved.
         if (action.action !== 'skip') {
             const target = targetCompMap.get(compId);

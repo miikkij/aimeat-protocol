@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The admin Cortex page's part for the libraries the operator adds to the running node
- *   (src/services/cortex/library.ts): the section that lists them, and the dialog that adds one or
+ *   (src/services/cortex-record/library.ts): the section that lists them, and the dialog that adds one or
  *   gives one a new version. A library is a third-party browser library (a chart library, a game
  *   engine, a WebAssembly build) with its files, its licence and the guide an AI reads before it
  *   uses the library in an app.

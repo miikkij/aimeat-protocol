@@ -5,7 +5,7 @@
  * @description The erasure of an account in the Security page's incidents (security review portion 45,
  *   F-d3eeebaa40). The incident is the node's record, so it stays with its type, its time and the
  *   operator's decision, and names the erasure's pseudonym where it named the person
- *   (incident/person-names.ts has which texts and fields).
+ *   (incident-record/person-names.ts has which texts and fields).
  *   The refused upload of the person is their own content: the file is deleted, and the incident keeps
  *   its size and SHA-256. An incident of theirs in the bin is deleted for good.
  *
@@ -43,7 +43,7 @@ import {
   SECURITY_INCIDENT_PREFIX, changeSecurityIncident, everySecurityIncident, findSecurityIncident, securityOwner, type SecurityIncidentValue,
 } from '../security-incident.js';
 import { incidentRenamer } from '../usage-watch/person-names.js';
-import { RESERVED_NAME_TYPE, type renamer } from './person-names.js';
+import { RESERVED_NAME_TYPE, type renamer } from '../incident-record/person-names.js';
 
 const PAGE = 500;
 /** The keys of the once-per-node start steps' records. */

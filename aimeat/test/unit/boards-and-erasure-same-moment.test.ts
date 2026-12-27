@@ -19,12 +19,12 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { createGroupConversation, sendGroupMessage } from '../../src/services/conversation/group.js';
+import { createGroupConversation, sendGroupMessage } from '../../src/services/message-group/group.js';
 import { changeGroupMembers, readGroupFor } from '../../src/services/conversation/group-manage.js';
 import { createBoardPost } from '../../src/services/boards/post.js';
 import { refreshSupportParticipants, SUPPORT_ADDRESS } from '../../src/services/message/alias.js';
 import { subscribeToBoard } from '../../src/services/boards/subscriptions.js';
-import type { DeliveryCtx } from '../../src/services/message/delivery.js';
+import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 
 requirePostgresWhenAsked('boards-and-erasure-same-moment');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

@@ -35,7 +35,7 @@ import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js'
 import type { AiProvenanceLevel } from '../../models/ai-provenance-schemas.js';
 import type { CallerContext } from '../caller-context.js';
 import { provenanceForCopy } from '../ai/provenance-copy.js';
-import { storeHeldProvenance } from '../ai/provenance.js';
+import { storeHeldProvenance } from '../ai-provenance/provenance.js';
 import type { FilePublishFiled } from '../stored-files/publish.js';
 import { buildXmp, type EmbedFacts } from './internal/xmp.js';
 import { markPng, markJpeg } from './internal/raster.js';
@@ -43,11 +43,11 @@ import { markPdf } from './internal/pdf.js';
 import { markArchive, ArchiveBusyError } from './internal/archive.js';
 import { toIptc, iptcComposite } from '../ai/provenance-adapters.js';
 import { recordUrlFor } from '../ai/provenance-marks.js';
-import { publiclyResolvableWithShares } from '../share/provenance.js';
+import { publiclyResolvableWithShares } from '../workspace/shared-provenance.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { readStoredFileShownTo } from '../datapackage/source-labels.js';
-import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
+import { readStoredFileShownTo } from '../datapackage-record/source-labels.js';
+import { carryFileLabelToCopy, CopyLabelError } from '../classification-answer/exits.js';
 import { fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 

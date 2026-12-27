@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { combineSources } from '../../src/services/dataproduct/internal/combine.js';
-import { normaliseDefinition, type DataProductDefinition } from '../../src/services/dataproduct/definition.js';
+import { normaliseDefinition, type DataProductDefinition } from '../../src/services/dataproduct-record/definition.js';
 import { tableOf } from '../../src/services/dataproduct/internal/source-common.js';
 import { usesColumn } from '../../src/services/dataproduct/internal/shape.js';
 

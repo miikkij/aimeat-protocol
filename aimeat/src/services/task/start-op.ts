@@ -31,7 +31,7 @@
  *     again, and the owner's feed names it (security review, item E1.4). One that holds the
  *     permissions a task is held for starts the held task too (item E1.8), and a delegate's start
  *     writes only on the version it was decided on.
- *   2026-12-16 — The start moves the task only from the status read (services/task/move.ts): a second
+ *   2026-12-16 — The start moves the task only from the status read (services/agent-tasks/move.ts): a second
  *     Start at the same moment answers 409 INVALID_STATE in place of 500 or a second start (security
  *     review portion 19, C3).
  *   v1.3.0 — 2026-11-19 — An app's start that lifts a wait for the owner in person is noted to the
@@ -53,13 +53,13 @@ import {
     decideTaskStart, mayStartWaitingTask, appStartWaits, taskWakeId, mayMoveFrom, TASK_START_FLOOR, type StartCaller, type TaskStartDecision,
 } from '../agent/task-rules.js';
 import { knownTask } from '../known/task.js';
-import { moveTask } from './move.js';
+import { moveTask } from '../agent-tasks/move.js';
 import { waitReason } from './start-notice.js';
-import { isStopped } from '../agent/stop-rules.js';
+import { isStopped } from '../agent-record/stop-rules.js';
 import { noteAppStart, type AppStartWhy } from './internal/app-start-notice.js';
 import { taskManageRefusal, MANAGE_TASK_SCOPES } from './internal/manage-rule.js';
 import { siblingActRefusal } from '../agent/sibling-act.js';
-import { recordAgentAct } from '../agent/act-feed.js';
+import { recordAgentAct } from '../agent-record/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
 import { recordTaskStarted } from '../activity/activity-recorder.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
@@ -132,7 +132,7 @@ export async function startWaitingTask(
     const lifted = appCaller && !delegate ? held : null;
 
     const now = new Date().toISOString();
-    // Only from the status read (services/task/move.ts): a second Start at the same moment, or a
+    // Only from the status read (services/agent-tasks/move.ts): a second Start at the same moment, or a
     // change in between, answers 409 and sends no second event, webhook or wake. A delegate's start was
     // decided on the plan as well, so it also asks that the task is the version read: a plan proposed
     // meanwhile keeps the task queued and may declare an effect this caller may not start.

@@ -25,7 +25,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { aiProvenanceRouter } from '../../src/routes/ai-provenance.js';
-import { contentHashOf } from '../../src/services/ai/provenance.js';
+import { contentHashOf } from '../../src/services/ai-provenance/provenance.js';
 import { provenanceUnitNode, ghiiOf, gaiiOf, type ProvenanceUnitNode, type Answer } from '../helpers/provenance-unit-node.js';
 
 const ALICE = ghiiOf('alice');

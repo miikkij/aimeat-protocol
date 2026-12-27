@@ -157,14 +157,14 @@
         "count": 2,
         "why": "askOperator itself: the operator in person is read off the session's roles."
       },
-      "src/services/owner/mailbox-reader.ts": {
+      "src/services/owner-scope/mailbox-reader.ts": {
         "count": 1,
         "why": "C4: asks whether the session is the account holder in person. Moves to isOwnerInPerson."
       }
     },
     "operator-route": {},
     "html-escape": {
-      "src/services/datapackage/odata.ts": {
+      "src/services/datapackage-record/odata.ts": {
         "count": 1,
         "why": "An XML escaper for the OData CSDL document, not HTML: it writes the XML entity &apos; for ', which XML defines and HTML 4 does not. It escapes all five characters."
       },
@@ -249,7 +249,7 @@
         "count": 1,
         "why": "askOperator itself: whether a role list acts for someone."
       },
-      "src/services/owner/mailbox-reader.ts": {
+      "src/services/owner-scope/mailbox-reader.ts": {
         "count": 1,
         "why": "(owner || operator) when nothing acts for someone: also admits the node's own operator-only caller, which isOwnerInPerson refuses."
       }
@@ -323,7 +323,7 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/agent/refusals.ts": {
+      "src/services/agent-record/refusals.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
@@ -347,7 +347,7 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/owner/mailbox-reader.ts": {
+      "src/services/owner-scope/mailbox-reader.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
@@ -413,7 +413,7 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/extension/network-hosts.ts": {
+      "src/services/extension-record/network-hosts.ts": {
         "count": 2,
         "why": "Not a scope test: both refuse a hostname wildcard (*.example.com), in a manifest host and in a host field value, because hosts are compared exactly. Moved from extension-manifest.ts with hostRefusal() on 2026-10-09."
       },
@@ -437,7 +437,7 @@
         "count": 2,
         "why": "UNREVIEWED"
       },
-      "src/services/workflow/internal/fresh-keys.ts": {
+      "src/services/workflow-authority/fresh-keys.ts": {
         "count": 1,
         "why": "A `*` in a memory key pattern (a step's key_glob), not a held scope: it says whether the template names one key or many. Moved here from engine-steps.ts on 2026-12-23."
       },
@@ -451,7 +451,7 @@
         "count": 1,
         "why": "The session a stored subscription would read its board with, rebuilt from the subscriber's record when a post lands: no request and no MCP session exists then, and the scopes are the agent's stored ones (security review portion 32, F-387fdb6ded)."
       },
-      "src/services/federation/member-act/act.ts": {
+      "src/services/federation-acts/act.ts": {
         "count": 1,
         "why": "The claims of the token a forwarded call runs with, not a caller: the role list stays literal (agent, never owner) so this mint can be diffed against the other mints (security.md: a role is granted, never inherited at mint time; federation phase 3, FED-37)."
       },
@@ -503,7 +503,7 @@
         "count": 1,
         "why": "The claims of a token being minted, not a caller. The role list stays literal so this mint can be diffed against the other mints (security.md: a role is granted, never inherited at mint time)."
       },
-      "src/services/workflow/step-authority.ts": {
+      "src/services/workflow-authority/step-authority.ts": {
         "count": 1,
         "why": "listedRights, moved from fresh-clear.ts: the actor of a run an AI function started in its owner's name: the owner's account with only the words the owner gave the function (run.principal.scopes). No session exists, and the agent role is what makes those words count."
       }
@@ -634,7 +634,7 @@
         "count": 2,
         "why": "The publish-time asset probe (probeOne) and the cortex lib read (readNodeLib): anonymous server-side GETs of the node's own served paths, with appAssetProbe off in tests. Not a headless browser, as the codebase analysis listed them; they could take the in-process dispatch too, which D-j did not include."
       },
-      "src/services/connect-tunnel.ts": {
+      "src/services/connect-tunnel/manager.ts": {
         "count": 1,
         "why": "loopbackBase: the origin a tunnel frame's path is resolved against and pinned to (the SSRF guard in connect-tunnel-forward.ts). No request goes to it over a socket: the forward is dispatched in process."
       },
@@ -692,7 +692,7 @@
       }
     },
     "token-mint": {
-      "src/services/federation/member-act/act.ts": {
+      "src/services/federation-acts/act.ts": {
         "count": 1,
         "why": "A forwarded call of a member account: a 60-second token for the account's relay agent (its own GAII, role agent only), scopes the home sent narrowed to the peer's federation_auth_scopes and without operator words, and the relay claim naming the home node. Minted only after memberActRefusal checked the peer's signature and the member account (federation phase 3, FED-36, FED-37); it never leaves the process."
       },
@@ -826,7 +826,7 @@
         "count": 1,
         "why": "A living document's pulse task; the file sends its own wake (emitDelivery)."
       },
-      "src/services/onboarding/test-task.ts": {
+      "src/services/agent-tasks/onboarding-test-task.ts": {
         "count": 1,
         "why": "The Hello Integration test task, created with the agent's onboarding record before the agent has connected; the onboarding step tells the agent to read its queue, so no wake is sent."
       },

@@ -26,7 +26,7 @@
  *   const written = await storage.swapSealedColumn('connection.credential', row.id, row.value, resealed);
  * @version-history
  *   v1.3.0 — 2026-12-25 — 'agent.webhook-secret', 'agent-v2-push.token' and 'agent-v2-push.credentials': the
- *     secrets the node sends to an agent's own receivers (services/agent/outbound-secrets.ts), whose
+ *     secrets the node sends to an agent's own receivers (services/agent-messages/outbound-secrets.ts), whose
  *     start step also reads and writes through these methods (security review portion 61b, F-7edfe092d0).
  *   v1.2.0 — 2026-12-06 — 'company.einvoice-key': a company's own e-invoice operator account key
  *     (Company.einvoiceAccountKeyEnc), sealed with the data key.

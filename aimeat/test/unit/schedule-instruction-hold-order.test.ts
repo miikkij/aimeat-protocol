@@ -32,7 +32,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { updateScheduleRecord, type ScheduleWriteCaller } from '../../src/services/schedule/write.js';
 import { instructionHoldAtFire, HOLD_PREFIX } from '../../src/services/schedule/instruction-hold.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
 import { PUBLISH_REQUEST_PREFIX } from '../../src/services/publish-requests/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import type { Storage, ScheduledJobRecord, MemoryRecord } from '../../src/storage/interface.js';

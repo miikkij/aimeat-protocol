@@ -37,8 +37,8 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { disputesRouter } from '../../src/routes/disputes.js';
 import { runDisputeTimeoutJob } from '../../src/services/core-jobs/core-jobs.js';
-import { computeAuditHash } from '../../src/services/disputes/audit.js';
-import * as audit from '../../src/services/disputes/audit.js';
+import { computeAuditHash } from '../../src/services/disputes-record/audit.js';
+import * as audit from '../../src/services/disputes-record/audit.js';
 
 requirePostgresWhenAsked('dispute-rules');
 

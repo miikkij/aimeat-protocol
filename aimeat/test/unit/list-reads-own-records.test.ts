@@ -26,7 +26,7 @@ import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { appMembersRouter } from '../../src/routes/app-members.js';
 import { libraryPacksRouter } from '../../src/routes/library-packs.js';
-import { appKeySegment } from '../../src/services/app/record-keys.js';
+import { appKeySegment } from '../../src/services/app-record/record-keys.js';
 
 const NODE = 'list-reads-test';
 const NOW = '2026-12-26T00:00:00.000Z';

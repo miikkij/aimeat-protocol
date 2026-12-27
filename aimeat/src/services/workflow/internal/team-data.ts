@@ -35,7 +35,7 @@ import { StepWriteRefused } from '../step-write.js';
 import { logger } from '../../../utils/logger.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { heldRecords } from '../../content/risk-titles.js';
-import { AiInputHeldError } from '../../ai/inputs.js';
+import { AiInputHeldError } from '../../ai-inputs/inputs.js';
 
 const COPIES = ['.latest', '.draft'] as const;
 

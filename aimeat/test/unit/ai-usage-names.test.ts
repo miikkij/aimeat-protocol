@@ -23,9 +23,9 @@ import { standingAccount } from '../helpers/standing-account.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { emptyUsage, getTodayUsage, recordAiUsage, todayKey } from '../../src/services/ai/usage-record.js';
 import { getUsageHistory } from '../../src/services/ai/usage-history.js';
-import { getAdminAiUsage } from '../../src/services/ai/usage-admin.js';
-import { getAdminLedger } from '../../src/services/ledger/admin.js';
-import { recordUsageEvent } from '../../src/services/usage/metering.js';
+import { getAdminAiUsage } from '../../src/services/usage/ai-usage-admin.js';
+import { getAdminLedger } from '../../src/services/usage/ledger-admin.js';
+import { recordUsageEvent } from '../../src/services/usage-metering/metering.js';
 import { appQuotaFor, appSpentToday } from '../../src/services/ai/app-id.js';
 
 const NODE = 'aimeat-usage-names-001';

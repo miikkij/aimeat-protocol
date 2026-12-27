@@ -26,7 +26,7 @@ import { initSessionAuth } from '../../src/auth/middleware.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { registerMemberActRoutes } from '../../src/routes/federation-sync/member-act.js';
-import { registerForwarding } from '../../src/services/federation/member-act/forward.js';
+import { registerForwarding } from '../../src/services/federation-acts/forward.js';
 import { withMemberNodeForward } from '../../src/mcp/member-node-forward.js';
 
 const NODE_ID = 'aimeat-same-node-test';

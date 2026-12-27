@@ -15,11 +15,11 @@ import { randomUUID } from 'node:crypto';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';
-import type { ContentWriter } from '../../src/services/content/internal/classes.js';
+import type { ContentWriter } from '../../src/services/content-record/classes.js';
 import {
   FACT_SHARDS, coverage, deleteFacts, deleteText, getFacts, getText, listFacts, putFacts, putText, shardKeyOf, sourceHash, sourceIdOf,
-} from '../../src/services/content/facts-store.js';
-import type { ContentFacts, ContentKind } from '../../src/services/content/types.js';
+} from '../../src/services/content-record/facts-store.js';
+import type { ContentFacts, ContentKind } from '../../src/services/content-record/types.js';
 
 type TestStorage = Storage & { close(): void | Promise<void> };
 let storage: TestStorage;

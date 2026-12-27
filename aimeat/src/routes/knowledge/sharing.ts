@@ -12,7 +12,7 @@
  *     (services/ai/provenance-copy.ts; security review portion 38, coherence C3).
  *   2026-12-14 — PATCH /v1/knowledge/:id/sharing and PATCH /v1/knowledge/:id/entries/:entryKey/visibility
  *     hold the manifest and the entry record to their labels' audience caps (409 LABEL_CAPS_AUDIENCE,
- *     publish-requests/cap-recheck.ts knowledgeCapRefusal), as PUT /v1/memory holds the same records;
+ *     publish-decisions/cap-recheck.ts knowledgeCapRefusal), as PUT /v1/memory holds the same records;
  *     they made either public past its cap (coherence review C1).
  *   2026-12-13 — The clone takes the first copy of the package's key of any visibility, and only when it
  *     is public, so another account's younger public record at a private package's key is not cloned as
@@ -90,7 +90,7 @@ import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
-import { findPackageCopy } from '../../services/knowledge/package-copy.js';
+import { findPackageCopy } from '../../services/knowledge-record/package-copy.js';
 import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
@@ -107,7 +107,7 @@ import { checkAudienceWrite } from '../../services/publishing/audience-write.js'
 import {
   KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, KNOWLEDGE_ENTRY_LEVELS,
   packageAudienceOf, entryRecordVisibility, knowledgeAudienceAllows,
-} from '../../services/knowledge/audience.js';
+} from '../../services/knowledge-record/audience.js';
 import { setKnowledgeSharing, setKnowledgeEntryVisibility, findKnowledgeEntry, knowledgeEntryKey } from '../../services/knowledge/sharing.js';
 import { memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../../services/sharing-groups/reach.js';
@@ -115,8 +115,8 @@ import { knowledgePublishAsk, fileKnowledgeAsk } from '../../services/knowledge/
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { isRaiseToPublic } from '../../services/publishing/publish-gate.js';
 import { callerOf } from '../../middleware/caller.js';
-import { reviewLimitRefusal } from '../../services/knowledge/review-reach.js';
-import { knowledgeCapRefusal } from '../../services/publish-requests/cap-recheck.js';
+import { reviewLimitRefusal } from '../../services/knowledge-record/review-reach.js';
+import { knowledgeCapRefusal } from '../../services/publish-decisions/cap-recheck.js';
 
 /** The classification address of a package record (manifest or entry). */
 const targetOfRecord = (r: MemoryRecord) => memoryTarget(r.ownerGaii, r.key);
@@ -134,7 +134,7 @@ export function registerSharingRoutes(
   helpers: KnowledgeHelpers,
 ): void {
   const { resolve, findOwnerScopeMemory, findReadableManifest } = helpers;
-  /** Who raises a record, as the label cap names them: an agent or an ecosystem app is an AI (memory/publish-gate.ts). */
+  /** Who raises a record, as the label cap names them: an agent or an ecosystem app is an AI (memory-gate/publish-gate.ts). */
   const capBy = (req: Request) => {
     const caller = callerOf(req, config.nodeId, storage);
     return { principal: caller.principal, kind: caller.kind === 'agent' || caller.kind === 'ecosystem' ? 'ai' as const : 'human' as const };
@@ -184,7 +184,7 @@ export function registerSharingRoutes(
     const closed = closedNodeLevel(config, wantsPublic ? 'public' : undefined, 'members' as const, { from: audienceNow });
     // An operator's delist or restrict of this package holds: an audience wider than the review allows
     // is refused with the review's reason before anything is written or a publish request is filed. The
-    // shared memory writer asks the same of every manifest write (services/knowledge/review-reach.ts;
+    // shared memory writer asks the same of every manifest write (services/knowledge-record/review-reach.ts;
     // security review 2026-12-13, F-13edda7f8b).
     const audienceAfter = closed.warning ? closed.level : (audience ?? (catalog_listed === true ? 'public' : undefined));
     const limited = audienceAfter ? await reviewLimitRefusal(storage, manifestKey, audienceAfter, localAccountName(ownerGaii)) : null;
@@ -314,12 +314,12 @@ export function registerSharingRoutes(
     const sourceManifestKey = `packages/${sourcePackageId}/manifest`;
 
     // The source manifest: the first public copy at the key, in every namespace a package of this node
-    // is stored in (services/knowledge/package-copy.ts), so a package a person imported in person is
+    // is stored in (services/knowledge-record/package-copy.ts), so a package a person imported in person is
     // cloned as one an agent imported is. The clone read the agents' namespaces only (C3, security
     // review 2026-12-13).
     // The first copy of any visibility names the package, and the clone takes it only when it is public:
     // another account's younger public record at a private package's key is not the package (decision 2
-    // of 2026-12-13, services/knowledge/package-copy.ts).
+    // of 2026-12-13, services/knowledge-record/package-copy.ts).
     const first = await findPackageCopy(storage, config.nodeId, sourceManifestKey);
     const found: MemoryRecord | null = first?.visibility === 'public' ? first : null;
     // A clone copies another owner's content to the requester: only what the requester may see is
@@ -396,7 +396,7 @@ export function registerSharingRoutes(
 
     // Create cloned manifest. Its lines carry no entry content (the schema refuses a `value` on a line,
     // secaudit2026nov26 F4). The clone is a new package, so its manifest passes the manifest schema
-    // (services/knowledge/manifest-write.ts); a package an older node stored without what a new
+    // (services/knowledge-record/manifest-write.ts); a package an older node stored without what a new
     // manifest needs gets the import's defaults, so it can still be cloned.
     const known = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
     const { maturity: sourceMaturity, ...sourceRest } = manifest;

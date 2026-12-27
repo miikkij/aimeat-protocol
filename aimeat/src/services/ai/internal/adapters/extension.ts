@@ -30,10 +30,10 @@ import type {
   EmbeddingModelV4, ImageModelV4, LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4GenerateResult,
   LanguageModelV4StreamPart,
 } from '@ai-sdk/provider';
-import type { AiOp, AiTarget } from '../../types.js';
+import type { AiOp, AiTarget } from '../../../ai-record/types.js';
 import type { AimeatImageMetadata } from './image.js';
 import type { AimeatTranscriptionModel, AimeatTranscriptionOptions } from './audio.js';
-import { AiCompletionError } from '../../errors.js';
+import { AiCompletionError } from '../../../ai-record/errors.js';
 
 const PROVIDER = 'aimeat.extension';
 

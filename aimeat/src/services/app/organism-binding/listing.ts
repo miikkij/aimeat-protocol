@@ -21,8 +21,8 @@
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
-import { isActiveMember, managesOrganism } from './internal/gate.js';
-import { appUse, stateOf, useKey, type ToolState } from '../../team/tools-store.js';
+import { isActiveMember, managesOrganism } from '../../app-rights/organism-gate.js';
+import { appUse, stateOf, useKey, type ToolState } from '../../team-record/tools-store.js';
 
 export interface ListingFacts {
   stable_id: string;

@@ -289,7 +289,7 @@ export function disputedAmount(work: WorkRecord): number {
 /**
  * Thrown when the account a refund goes back to is not on this node, so the transaction of the
  * resolution rolls back: the provider keeps what it had, and the caller gets an outcome of its own
- * (services/disputes/audit.ts `no-receiver`). The refund left the provider and reached nobody, and the
+ * (services/disputes-record/audit.ts `no-receiver`). The refund left the provider and reached nobody, and the
  * answer was a success, until 2026-12-23.
  */
 export class RefundHasNoReceiver extends Error {

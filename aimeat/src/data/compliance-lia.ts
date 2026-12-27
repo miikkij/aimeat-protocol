@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The question set of the balancing test (legitimate interests assessment, GDPR art.
  *   6(1)(f)): five sections and the outcome, each question with a stable id and its text in three
- *   languages. The stored test (services/compliance/internal/lia-schemas.ts) keeps answers by these ids, and
+ *   languages. The stored test (services/compliance-record/lia-schemas.ts) keeps answers by these ids, and
  *   the PDF, the spreadsheet and the pages print the text from here.
  *
  *   THE NODE ANSWERS NO QUESTION OF JUDGEMENT. A question with `fact` is one the node can read from

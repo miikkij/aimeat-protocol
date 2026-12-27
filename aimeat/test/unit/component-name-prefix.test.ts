@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Extension and cortex names that start with `aimeat-` belong to what the node ships
- *   (services/component/name-prefix.ts; secaudit2026oct26 round 8c, extensions-02). An account could
+ *   (services/component-address/name-prefix.ts; secaudit2026oct26 round 8c, extensions-02). An account could
  *   install under a name a coming release adds, because the running build does not know the name yet.
  *   Run against storage doubles: the cortex doors need no server. The extension doors are covered in
  *   test/e2e-component-namespaces.ts.
@@ -14,16 +14,16 @@
  * @version-history
  *   2026-12-25 — The storage double answers that the installer's account is there; no assertion changed.
  *   2026-12-21 — The storage double answers getMemory and createMemoryIfAbsent, which the ceiling's name
- *     reservation writes (install/quotas.ts; F-5b86eef8f8). No assertion changed.
+ *     reservation writes (quota/install-quotas.ts; F-5b86eef8f8). No assertion changed.
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c).
  */
 import { describe, it, expect } from 'vitest';
 import { installCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
 import { standingAccountReads } from '../helpers/standing-account.js';
-import { bundledCortexNames } from '../../src/services/cortex/seeder.js';
+import { bundledCortexNames } from '../../src/services/component-address/bundled-cortex-names.js';
 import { BUILTIN_EXTENSIONS } from '../../src/data/builtin-extensions/index.js';
-import { nodePrefixRefusal, hasNodePrefix } from '../../src/services/component/name-prefix.js';
+import { nodePrefixRefusal, hasNodePrefix } from '../../src/services/component-address/name-prefix.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, CortexExtensionRecord } from '../../src/storage/interface.js';
 
@@ -52,7 +52,7 @@ function emptyStorage(released: { holder: string } | null = null) {
         setCortexLibFile: async (name: string, file: string) => { writes.push(`lib:${name}/${file}`); },
         saveComponentVersion: async () => {},
         replaceDependencyEdges: async () => {},
-        // The ceiling's name reservation (install/quotas.ts), which the install now writes.
+        // The ceiling's name reservation (quota/install-quotas.ts), which the install now writes.
         getMemory: async () => null,
         createMemoryIfAbsent: async () => true,
     } as unknown as Storage;

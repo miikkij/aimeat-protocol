@@ -29,8 +29,8 @@
  *   v1.0.0 — 2026-10-20 — Initial, with `language` (the language descriptions are written in).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { ContentClassError, updateOwnRecord, type ContentDeps, type ContentWriter } from './classes.js';
-import { AI_STAGES, DEFAULT_SETTINGS, SETTING_STAGES, type ContentSettings, type SettingStage } from '../types.js';
+import { ContentClassError, updateOwnRecord, type ContentDeps, type ContentWriter } from '../../content-record/classes.js';
+import { AI_STAGES, DEFAULT_SETTINGS, SETTING_STAGES, type ContentSettings, type SettingStage } from '../../content-record/types.js';
 import { checkRiskLayer, lenientRiskLayer, RiskSettingsError } from './risk-settings.js';
 
 export const SETTINGS_KEY = 'contentclass.settings';

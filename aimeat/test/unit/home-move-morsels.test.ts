@@ -16,8 +16,8 @@ vi.mock('../../src/utils/logger.js', () => ({
 }));
 
 const hub = vi.hoisted(() => ({ fn: null as null | ((...a: unknown[]) => Promise<unknown>) }));
-vi.mock('../../src/services/identity/move-wire.js', async (orig) => {
-  const real = await orig<typeof import('../../src/services/identity/move-wire.js')>();
+vi.mock('../../src/services/identity-record/move-wire.js', async (orig) => {
+  const real = await orig<typeof import('../../src/services/identity-record/move-wire.js')>();
   return { ...real, sendMove: (...a: unknown[]) => hub.fn!(...a) };
 });
 
@@ -27,10 +27,10 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { loadConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
-import { homeLogOf } from '../../src/services/identity/person-store.js';
+import { homeLogOf } from '../../src/services/identity-record/person-store.js';
 import { confirmMoveOut, filesOfMove, moveDone, moveRound, receiveMoveRequest, recordsPage } from '../../src/services/identity/move-home.js';
 import { receiveMoveConfirmed, startMoveIn } from '../../src/services/identity/move-new.js';
-import { getMoveIn, getMoveOut } from '../../src/services/identity/move-store.js';
+import { getMoveIn, getMoveOut } from '../../src/services/identity-record/move-store.js';
 
 const H = 'aimeat-prv-old';
 const N = 'aimeat-prv-new';

@@ -46,7 +46,7 @@
  *     `spaces` (services/workspace/operations/rows-calendar.ts): a company's bookings as a calendar feed. No other
  *     format reads a row, and a share of the whole workspace opens no row space.
  *   2026-11-20 — PUT /v1/organisms/:id/workspace takes a pinned app named without `.html` (services/app/app-ref-inputs.ts).
- *   2026-11-15 — DELETE /v1/organisms/:id/workspace asks the team approval gate (services/team/action-gate.ts, T7).
+ *   2026-11-15 — DELETE /v1/organisms/:id/workspace asks the team approval gate (services/team-record/action-gate.ts, T7).
  *   2026-11-14 — PUT /v1/organisms/:id/workspace asks requireMember, the role aimeat_workspace_update
  *     asks; the answers are unchanged (structure programme 2026-11, unit 2b phase B).
  *   2026-11-13 — POST /v1/organisms/:id/workspaces asks requireMember (services/organism-read/member.ts),
@@ -164,7 +164,7 @@ import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { workspaceTarget } from '../../services/classification/containers.js';
 import { classifyContainerAfterWrite } from '../../services/classification/classify-on-write.js';
-import { withItemProvenance, shareOpenedIdsOf } from '../../services/share/provenance.js';
+import { withItemProvenance, shareOpenedIdsOf } from '../../services/workspace/shared-provenance.js';
 import { loadServedProvenance, loadServedProvenanceMany, setProvenanceHeaders, envelopeMeta, provenanceMarkdownNote } from '../../services/ai/provenance-marks.js';
 import type { OrganismHelpers } from './shared.js';
 import { logger } from '../../utils/logger.js';

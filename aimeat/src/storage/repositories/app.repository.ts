@@ -109,7 +109,7 @@ export interface AppRepository {
     /**
      * Which of `candidates` name an app of this owner, published or held only as a draft, in one
      * read and without the payload. The owner is the bucket key (`ownerGaii`) or the account name
-     * the URL carries (`ownerName`). services/app/app-ref.ts asks it to turn `lifecycle-central` into
+     * the URL carries (`ownerName`). services/app-record/app-ref.ts asks it to turn `lifecycle-central` into
      * the stored `lifecycle-central.html`; reading getApp for that would load the app's bytes twice.
      */
     appFilenamesAmong(owner: { ownerGaii: string } | { ownerName: string }, candidates: string[]): Promise<string[]>;

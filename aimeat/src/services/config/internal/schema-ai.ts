@@ -33,10 +33,10 @@
 // The AI part of the config type, not AimeatConfig: config.ts reaches config-schema.ts, so importing
 // it here would close an import cycle.
 import type { AiCapabilityConfig } from '../../../config/types-ai.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { parseRecommendedModels } from '../../ai/policy.js';
 import { parseAllowedModels } from '../../ai/node-model-rules.js';
-import { GEN_RULES, parseNodeGenRules } from '../../ai/gen-rules.js';
+import { GEN_RULES, parseNodeGenRules } from '../../ai-record/gen-rules.js';
 import { isJsonObject, oneOf } from '../schema-validators.js';
 
 export const SYSTEM2_AI_CONFIG_FIELDS: ConfigFieldShape<keyof AiCapabilityConfig>[] = [
@@ -62,7 +62,7 @@ export const SYSTEM2_AI_CONFIG_FIELDS: ConfigFieldShape<keyof AiCapabilityConfig
   { key: 'modelDefaultTts', dotPath: 'ai.model_default_tts', envVar: 'AIMEAT_MODEL_DEFAULT_TTS', type: 'string', validate: () => true, immutable: false, description: 'Default model for speech (text to speech), when the owner has not set one. Empty: the server\'s own key makes no speech' },
   { key: 'ttsVoiceDefault', dotPath: 'ai.tts_voice_default', envVar: 'AIMEAT_TTS_VOICE_DEFAULT', type: 'string', validate: () => true, immutable: false, description: 'The voice a speech call gets when neither the call nor the owner named one. The voice names depend on the model' },
   { key: 'modelDefaultEmbed', dotPath: 'ai.model_default_embed', envVar: 'AIMEAT_MODEL_DEFAULT_EMBED', type: 'string', validate: () => true, immutable: false, description: 'Default embedding model, when the owner has not set one. Empty: the server\'s own key makes no embeddings. Changing it makes every stored vector incomparable with new ones' },
-  // The generation rules (services/ai/gen-rules.ts): the operator's level per rule; the owner
+  // The generation rules (services/ai-record/gen-rules.ts): the operator's level per rule; the owner
   // decides within it (wish-image-and-video-generation-people-only-in-an-artistic-non-ph).
   { key: 'aiGenRules', dotPath: 'ai.gen_rules', envVar: 'AIMEAT_AI_GEN_RULES', type: 'string', validate: v => typeof v === 'string' && parseNodeGenRules(v).problems.length === 0, immutable: false, description: `The node's level for each generation rule, as <rule>=<level> pairs separated by commas. Levels: off (each owner may switch the rule on), on (on for every owner, who may switch it off) and required (on for everyone, nobody bypasses it). A rule not named is off. Rules: ${GEN_RULES.map(r => r.id).join(', ')} (people-artistic: people in pictures and videos only in an artistic, non-photorealistic style)`, range: 'people-artistic=off|on|required' },
   // The operator's AI providers (System 2 plan, V3; services/ai/providers.ts). Immutable where an

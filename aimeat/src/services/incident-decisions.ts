@@ -71,7 +71,7 @@ import { ERASURE_NAME_INCIDENT_TYPE } from './owner/erasure-pending.js';
 import { retryReservedName } from './owner/erasure-retry.js';
 import { NAMES_LEFT_INCIDENT_TYPE, settleOlderNameEntry } from './owner/names-left-once.js';
 import { ROWS_LEFT_INCIDENT_TYPE, settleRowsEntry } from './owner/rows-left-once.js';
-import { recordOperatorNodeAct } from './operator/access-audit.js';
+import { recordOperatorNodeAct } from './operator-record/access-audit.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 
 export type IncidentCaseResult =

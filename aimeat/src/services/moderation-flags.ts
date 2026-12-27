@@ -60,13 +60,13 @@ import type { Storage, FlagRecord, OrganismRecord } from '../storage/interface.j
 import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
-import { RunLock } from './workflow/engine-lock.js';
+import { RunLock } from './process/run-lock.js';
 
 const locks = new WeakMap<Storage, RunLock>();
 
 /**
  * Run `fn` while no other report of this reporter on this target is checked or stored, in any process
- * of the node: the run lock of services/workflow/engine-lock.ts, as the contact invitations take it.
+ * of the node: the run lock of services/process/run-lock.ts, as the contact invitations take it.
  * The lease is named by a hash, because a target id may be 256 characters long.
  */
 function inReporterOrder<T>(storage: Storage, config: AimeatConfig, reporterAndTarget: string, fn: () => Promise<T>): Promise<T> {

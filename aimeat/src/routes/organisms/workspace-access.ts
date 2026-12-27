@@ -166,8 +166,8 @@ import { hashPassword } from '../../services/sign-in/password.js';
 import { provisionOwner, registrationRefusal, RegistrationClosedError } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
 import { isOrganismOwner } from '../../services/place/owners.js';
-import { memberLimitReached, organismFullSentence } from '../../services/organism/member-limit.js';
-import { inMemberListOrder } from '../../services/organism/member-list-lock.js';
+import { memberLimitReached, organismFullSentence } from '../../services/organism-seat/member-limit.js';
+import { inMemberListOrder } from '../../services/organism-record/member-list-lock.js';
 import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/operations/enrichment.js';
 import { isOrgManager } from '../../services/place/access.js';
 import { workspaceMetaReader } from '../../services/place/meta-read.js';
@@ -178,7 +178,7 @@ import { decideAccessRequest, requestStatus } from '../../services/workspace/ope
 import { requestWorkspaceAccess } from '../../services/workspace/operations/access-request.js';
 import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../../services/organism-read/workspace-access-requests.js';
 import { pendingEmailInvitationsFor } from '../../services/organism-read/manager.js';
-import { servedDomain } from '../../services/app-domains/registry.js';
+import { servedDomain } from '../../services/app-domains-record/registry.js';
 import { createEmailInvitation, previewEmailInvitation } from '../../services/invitation/email.js';
 import { codeKeyTokenHash, codeSignsInAlone } from '../../services/owner/code-key-lookup.js';
 import { cancelEmailInvitation, updateEmailInvitation, invitePublic, resolveInvitationReturnTarget, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
@@ -195,7 +195,7 @@ import { readInvitedName, remoteNameRefusal } from '../../utils/login-identifier
 
 /**
  * Where a code key's mail may send its reader: an emailed invitation's return address (the node or an
- * app's subdomain), or an app's own domain the node serves now (services/app-domains/registry.ts),
+ * app's subdomain), or an app's own domain the node serves now (services/app-domains-record/registry.ts),
  * over https. null for anything else.
  */
 function keyLandingTarget(raw: unknown, config: AimeatConfig): string | null {
@@ -688,7 +688,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // An address another account has verified stays that account's, and the answer here does not tell the
     // minter that it has one: the key's account holds the address unverified, as every key's does.
     // A key makes its person a member at once, so a full organism refuses it before anything is made
-    // (services/organism/member-limit.ts).
+    // (services/organism-seat/member-limit.ts).
     const full = await memberLimitReached(storage, organism);
     if (full) { res.status(409).json(error(config.nodeId, 'CAPACITY_FULL', organismFullSentence(organism.name, full))); return; }
     // Where the mail's button goes: the node itself or one of its apps (keyLandingTarget). Any other

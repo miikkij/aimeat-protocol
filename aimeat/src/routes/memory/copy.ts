@@ -13,7 +13,7 @@
  *   2026-12-26 — The room of a copy is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — The picture of an agent the node hides is not copied (services/known/agent-records.ts).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
- *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
+ *     only with the tools for sale (services/app-rights/tools-manifest-reach.ts appRecordFor).
  *   2026-12-26 — A listing's address that is not http or https is copied with its record (security review U8).
  *   2026-12-26 — A copy follows the rules of the other writers: not over an archived record or into an
  *     archived workspace (409 ARCHIVED), not into a space the workspace does not declare (422), a new key
@@ -25,7 +25,7 @@
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
  *   2026-12-23 — A copied crew model choice (crews.llm.*) passes the crew route's check
- *     (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
+ *     (crews-record/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — The copy carries what its source says about AI (services/ai/provenance-copy.ts; security
  *     review portion 38, coherence C3).
  *   2026-12-22 — A copy never writes an AI job's record (utils/reserved-keys.ts isAiJobRecordKey;
@@ -36,7 +36,7 @@
  *   2026-12-22 — A copy over the caller's own record counts the difference; it counted both sizes
  *     (Jouni, 2026-12-22).
  *   2026-12-16 — A copy reads its source through the rule GET /v1/memory/:gaii/:key asks first
- *     (services/app/tools-manifest-reach.ts): the tool manifest of an app the operator hid and the
+ *     (services/app-rights/tools-manifest-reach.ts): the tool manifest of an app the operator hid and the
  *     workspace links of an app behind an access code answer 404 to anyone but the app's account and
  *     an operator (decision 2026-12-17).
  *   2026-12-13 — A copy that raises a knowledge package manifest's record past what the operator's
@@ -50,11 +50,11 @@
  *     without that change and answers 202 with `publish_request` (unit review 2026-12-10, F-05a91f4298).
  *   2026-11-28 — A copied knowledge package manifest that newly names an organism the copier is not in
  *     is refused 400 NOT_ORGANISM_MEMBER, and the schema exemption asks the stored record's tags
- *     (services/knowledge/manifest-write.ts; secaudit2026nov26 F5, F9).
+ *     (services/knowledge-record/manifest-write.ts; secaudit2026nov26 F5, F9).
  *   2026-11-25 — A copy of a knowledge package manifest the manifest schema refuses is refused 422
- *     SCHEMA_VALIDATION_FAILED (services/knowledge/manifest-write.ts).
+ *     SCHEMA_VALIDATION_FAILED (services/knowledge-record/manifest-write.ts).
  *   2026-11-21 — A copy that writes an app tool manifest binding an action marked `decision: person`
- *     is refused 422 PERSON_DECIDES (services/app-tools/decision-binding.ts).
+ *     is refused 422 PERSON_DECIDES (services/app-tools-record/decision-binding.ts).
  *   2026-11-08 — The schema lock is asked with the caller: a CSM's own lock does not govern a caller that
  *     CSM's visibility refuses (secaudit2026nov08b round 15).
  *   v1.3.2 — 2026-11-05 — A copy at visibility 'group' onto a record that has no group is refused with
@@ -79,11 +79,11 @@
 import type { Router } from 'express';
 import type { AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
 import { canonicalJson, memoryContentBytes } from '../../utils/memory-content.js';
-import { storeHeldProvenance } from '../../services/ai/provenance.js';
+import { storeHeldProvenance } from '../../services/ai-provenance/provenance.js';
 import { provenanceForCopy } from '../../services/ai/provenance-copy.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
+import { recordMemoryTouch } from '../../services/value/write-tally-buffer.js';
 import { checkMemoryQuota, heldBytesFor } from '../../services/quota.js';
 import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
@@ -94,26 +94,26 @@ import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
-import { carryLabelToCopy, CopyLabelError } from '../../services/classification-exits.js';
+import { carryLabelToCopy, CopyLabelError } from '../../services/classification-answer/exits.js';
 import { ownDoorRefusal } from '../../utils/own-door-keys.js';
 import { odpsWriteRefusal } from '../../services/exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../../services/morsel/legacy-pacing-write.js';
-import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';
-import { decisionToolRefusal } from '../../services/app-tools/decision-binding.js';
+import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge-record/manifest-write.js';
+import { decisionToolRefusal } from '../../services/app-tools-record/decision-binding.js';
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
-import { misdirectedCrewKey } from '../../services/crews/def-envelope.js';
+import { misdirectedCrewKey } from '../../services/crews-record/def-envelope.js';
 import { isKeyArchived, RECORD_ARCHIVED } from '../../services/archive.js';
-import { undeclaredSpaceForKey } from '../../services/workspace/write-items.js';
-import { heldEchoRefusal, withoutRiskMark } from '../../services/content/risk-echo.js';
+import { undeclaredSpaceForKey } from '../../services/place/undeclared-space.js';
+import { heldEchoRefusal, withoutRiskMark } from '../../services/content-risk/risk-echo.js';
 import { newKeyRefusal } from '../../services/memory/ceilings.js';
-import { crewModelWriteRefusal } from '../../services/crews/llm-guard.js';
+import { crewModelWriteRefusal } from '../../services/crews-record/llm-guard.js';
 import { classifyAfterWrite } from '../../services/classification/classify-on-write.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import { isForeignPrincipal, ownerGhiiOf } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../../services/publishing/publish-gate.js';
-import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../../services/memory/publish-gate.js';
+import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../../services/memory-gate/publish-gate.js';
 import { holdMemoryUpdate, memoryContentChanges, publicUpdateAsker } from '../../services/publish-requests/public-update.js';
 import { memoryWriteAsks, fileMemoryWriteAsks } from '../../services/memory/write-asks.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -122,7 +122,7 @@ import { companyFactsWriteRefusal } from '../../services/company/company-facts-k
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { type MemoryRouteCtx, isAnonymousGaii } from './shared.js';
 import { withoutHiddenAgents } from '../../services/known/agent-records.js';
-import { appRecordFor } from '../../services/app/tools-manifest-reach.js';
+import { appRecordFor } from '../../services/app-rights/tools-manifest-reach.js';
 
 export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, resolve } = ctx;
@@ -208,7 +208,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // classification reader and the credential mask), so a record this caller may not see answers
     // 404 exactly as an absent one (TARGET-082 review).
     // The records of an app that does not open for this caller answer as on GET /v1/memory/:gaii/:key:
-    // absent, or with the tools for sale (services/app/tools-manifest-reach.ts). So does what the node
+    // absent, or with the tools for sale (services/app-rights/tools-manifest-reach.ts). So does what the node
     // keeps about an agent it hides (services/known/agent-records.ts).
     const found = await storage.getMemory(source_gaii, key);
     const agentHidden = !!found && (await withoutHiddenAgents(storage, config, [found], { principal: callerGaii, auth: req.auth })).length === 0;
@@ -221,7 +221,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
     // Under an organism's key a held item without its words replaces nothing, and the read's risk field
-    // is not stored, as on every other write (services/content/risk-echo.ts).
+    // is not stored, as on every other write (services/content-risk/risk-echo.ts).
     const echo = await heldEchoRefusal({ storage, config }, callerOf(req, config.nodeId, storage), [{ key, value: presented.value }]);
     if (echo) { res.status(echo.status).json(error(config.nodeId, echo.code, echo.message, echo.status, echo.details)); return; }
     const sourceRecord = key.startsWith('organism.') ? { ...presented, value: withoutRiskMark(presented.value) } : presented;
@@ -249,7 +249,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // skill file can be, so only the byte quota below bounds it.
     const noKey = existing ? null : await newKeyRefusal({ storage, config }, callerGaii);
     if (noKey) { res.status(noKey.status).json(error(config.nodeId, noKey.code, noKey.message)); return; }
-    // A crew definition lands only under the agent it names, as on every other write (crews/def-envelope.ts).
+    // A crew definition lands only under the agent it names, as on every other write (crews-record/def-envelope.ts).
     const misdirected = misdirectedCrewKey(key, callerGaii, targetVis || 'private');
     if (misdirected) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', misdirected)); return; }
     const replacedBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;

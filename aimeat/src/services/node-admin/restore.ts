@@ -14,7 +14,7 @@
  *   2026-12-25 — Comment only: which backups leave an agent's empty permission list out (security review
  *     portion 58, C5).
  *   2026-12-22 — An agent whose name a removal still clears is a failure line that says to try again
- *     (services/agents/free-name.ts; security review portion 31, round 11).
+ *     (services/agent/free-name.ts; security review portion 31, round 11).
  *   2026-12-23 — Security review portion 45. The operator's agent restores every owner and agent row
  *     without the operator role and without a permission word it does not hold (`left_out` names them,
  *     F-0787340b79), and a memory record only into the agent whose list it stands in and never a key
@@ -34,13 +34,13 @@ import type { Storage, MemoryRecord, WalletTransaction } from '../../storage/int
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
-import { recordOperatorAction, recordOperatorNodeAct } from '../operator/access-audit.js';
+import { recordOperatorAction, recordOperatorNodeAct } from '../operator-record/access-audit.js';
 import { clearanceBoundByApprover } from '../agent/clearance.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { isSecretRecordKey, isWorkspaceShareKey } from '../secret/records.js';
-import { holdNameFree } from '../agents/free-name.js';
+import { holdNameFree } from '../agent/free-name.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 
 type Kind = 'owners' | 'agents' | 'actions' | 'boards' | 'memories' | 'transactions';

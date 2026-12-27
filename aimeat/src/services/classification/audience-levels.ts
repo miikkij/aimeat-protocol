@@ -5,7 +5,7 @@
  * @description The audience levels a label's cap names, their order, and the pure questions asked of
  *   them (plan doc-mvdipuyqraas, L3.1). Pure: nothing here reads storage.
  *
- *   ONE ORDER. The levels are the exposure report's (services/exposure/exposure-types.ts LEVELS, widest
+ *   ONE ORDER. The levels are the exposure report's (services/classification/exposure-types.ts LEVELS, widest
  *   first: public, link, signed-in, organism) with 'private' below them, for content nobody outside
  *   reads. So private < organism < signed-in < link < public, and a label's `maxAudience` is the widest
  *   of these its content may be given. No second list: a level added to the report is a level here.
@@ -24,7 +24,7 @@
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L3.1).
  */
 import { signedInOnly, type ContentAccess } from '../../config/visibility.js';
-import { LEVELS, type ExposureLevel } from '../exposure/exposure-types.js';
+import { LEVELS, type ExposureLevel } from './exposure-types.js';
 
 /**
  * Who may read content: one of the exposure levels, or private (nobody outside). The report's `named`

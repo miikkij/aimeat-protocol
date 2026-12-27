@@ -60,8 +60,8 @@ import type {
   EmbeddingModelV4, ImageModelV4, JSONObject, LanguageModelV4, SharedV4ProviderOptions, TranscriptionModelV4,
 } from '@ai-sdk/provider';
 import { logger } from '../../utils/logger.js';
-import type { AiTarget } from './types.js';
-import { AiCompletionError, providerReasonFromText, retryAfterHeader } from './errors.js';
+import type { AiTarget } from '../ai-record/types.js';
+import { AiCompletionError, providerReasonFromText, retryAfterHeader } from '../ai-record/errors.js';
 import { adapterFor, openAiChat as adapterOpenAiChat, speaksOpenAiChat } from './internal/adapters/index.js';
 import { COMPATIBLE_OPTIONS_KEY } from './internal/adapters/sdk.js';
 import type { AimeatImageMetadata } from './internal/adapters/image.js';

@@ -41,7 +41,7 @@
  *   2026-11-04 — The 501 NOT_SUPPORTED answers for a storage without setMemoryIfVersion or
  *     createMemoryIfAbsent are gone: both are required on Storage, so no node reached them (codebase
  *     analysis 2026-11-03, item D-e).
- *   2026-10-31 — The write tally names an app grant as the app (data-map/tally-writer.ts; secaudit2026oct31w2 round 10).
+ *   2026-10-31 — The write tally names an app grant as the app (value/tally-writer.ts; secaudit2026oct31w2 round 10).
  *   2026-10-27 — A merge that changes where a mail refinery reads and files mail, by an app or an agent
  *     that may not run it, stores the rest and answers 202 with the owner's request (secaudit2026oct26).
  *   2026-10-27 — A merge of the welcome page's switch (portfolio.config) asks the publish gate as

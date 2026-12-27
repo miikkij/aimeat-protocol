@@ -27,7 +27,7 @@
  *   2026-12-13 -- agentHoldsWordNow(): whether an agent holds a word now, for a credential the node
  *     verifies itself (a presigned upload URL; f-portionm2-presign-after-revoke).
  *   2026-12-05 -- withCurrentScopes holds an agent an organisation's identity provider connected
- *     (AgentRecord.managedBy) to what the SSO connection's groups give it now (services/sso/ema/scopes.ts).
+ *     (AgentRecord.managedBy) to what the SSO connection's groups give it now (services/sso-record/scopes.ts).
  *   2026-11-26 -- withCurrentScopes drops memory:read-as-owner from an operator service's agent while the
  *     present setting does not grant the entry's private read (services/operator-services/private-read.ts;
  *     operator services review, S5).
@@ -67,7 +67,7 @@ import { madeAfter, tokenIssuedAt } from './credential-age.js';
 import { sessionConfig } from './node-auth.js';
 import { PRIVATE_READ_WORD } from '../config/operator-services.js';
 import { privateReadHolds } from '../services/operator-services/private-read.js';
-import { managedScopeCeiling } from '../services/sso/ema/scopes.js';
+import { managedScopeCeiling } from '../services/sso-record/scopes.js';
 
 /**
  * The permissions a principal holding `token` has, given that its record currently allows `record`.
@@ -176,7 +176,7 @@ export async function withCurrentScopes(storage: Storage | null, v: VerifiedToke
   }
   // An agent an organisation's identity provider connected: at most what the connection's groups
   // give it right now, whichever credential this is and whatever the agent's own list was widened to
-  // (services/sso/ema/scopes.ts). Without the node's config nothing is given.
+  // (services/sso-record/scopes.ts). Without the node's config nothing is given.
   if (agent.managedBy) {
     effective = intersectScopes(effective, config ? await managedScopeCeiling(storage, config, agent) : []);
   }

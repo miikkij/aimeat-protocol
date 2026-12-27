@@ -24,14 +24,14 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
-import { getExtSecretKeys, maskSecretFields } from '../../services/extension/secrets.js';
+import { getExtSecretKeys, maskSecretFields } from '../../services/extension-record/secrets.js';
 import { setExtensionConfig, mayChooseSecretHost } from '../../services/extension/config-set.js';
-import { capabilitiesOfRecord } from '../../services/extension/capability-declaration.js';
+import { capabilitiesOfRecord } from '../../services/extension-record/capability-declaration.js';
 import { mayManageInstalledExt } from './permissions.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
-import { findExtension } from '../../services/component/address.js';
+import { findExtension } from '../../services/component-address/address.js';
 import { requesterOf } from '../../services/publish-requests/ask.js';
 import { setSharedVaultSecrets } from '../../services/extension/shared-vault-secrets.js';
 

@@ -33,14 +33,14 @@
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { DatapackageReader } from '../services/datapackage/audience.js';
+import type { DatapackageReader } from '../services/datapackage-record/audience.js';
 import { contractReadOf } from '../services/datapackage/contract-read.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf } from '../utils/gaii.js';
 import { homeOfMemberAccount } from '../services/federation/member-account/forward-home.js';
 import { visitorReadVerdict } from '../services/parties/visitor-read.js';
 import { readPointer } from '../services/datapackage/version-audience.js';
-import { datapackageReadable } from '../services/datapackage/audience.js';
-import { trustedAudienceOf } from '../services/datapackage/audience-record.js';
+import { datapackageReadable } from '../services/datapackage-record/audience.js';
+import { trustedAudienceOf } from '../services/datapackage-record/audience-record.js';
 import { partyReaderFor, sendReadRefusal, type PartyReadOpts } from './party-read.js';
 
 export type PackageReadOpts = PartyReadOpts;

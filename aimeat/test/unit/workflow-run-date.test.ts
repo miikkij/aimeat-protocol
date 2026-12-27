@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { runDateIn } from '../../src/services/workflow/engine-util.js';
+import { runDateIn } from '../../src/services/workflow-authority/engine-util.js';
 
 /**
  * The run date is the date where the SCHEDULE lives.

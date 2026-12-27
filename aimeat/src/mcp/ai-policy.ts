@@ -24,7 +24,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { principalCaller } from '../services/caller-context.js';
-import { AiCompletionError } from '../services/ai/errors.js';
+import { AiCompletionError } from '../services/ai-record/errors.js';
 import { policyView, setOwnerAiPolicy } from '../services/ai/policy-store.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 

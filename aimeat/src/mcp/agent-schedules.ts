@@ -78,7 +78,7 @@ export function registerAgentScheduleTools(
   getAgentGaii: () => string,
   _emitResourceUpdated: (agentGaii: string, uri: string) => void,
   _emitResourceListChanged: (agentGaii: string) => void,
-  /** The session's own scopes, for the per-kind gate in services/schedule/gate.ts. */
+  /** The session's own scopes, for the per-kind gate in services/schedule-record/gate.ts. */
   sessionScopes: string[] = [],
   /** The session's caller (services/caller-context.ts). */
   caller: () => CallerContext,
@@ -149,7 +149,7 @@ export function registerAgentScheduleTools(
         action_id: a.action_id,
         input: a.input,
         instance_id: a.instance_id,
-        // A function schedule: the AI function and its version (services/ai-functions/schedule-job.ts).
+        // A function schedule: the AI function and its version (services/schedule/function-job.ts).
         ...(a.function !== undefined ? { function: a.function } : {}),
         ...(a.function_version !== undefined ? { function_version: a.function_version } : {}),
         // Paused at birth, and the guards, as POST /v1/schedules takes them.

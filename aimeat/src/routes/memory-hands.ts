@@ -31,8 +31,8 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
-import { TALLY_DOORS } from '../services/data-map/write-tally-buffer.js';
-import { handsOnKey } from '../services/data-map/data-map-access.js';
+import { TALLY_DOORS } from '../services/value/write-tally-buffer.js';
+import { handsOnKey } from '../services/compliance/data-map-access.js';
 
 /** Said the same way wherever a tally number is rendered, so the number is never read as complete. */
 const NOT_COVERED = [
@@ -52,7 +52,7 @@ export function memoryHandsRouter(config: AimeatConfig, storage: Storage): Route
     // OWNER SCOPE, because a namespace is not an account: an agent writing its own copy of a key
     // lands under the AGENT's namespace. Which namespaces this caller gets, and which of their rows,
     // is the owner-scope read rule GET /v1/memory/:key applies, decided once in handsOnKey
-    // (services/data-map/data-map-access.ts), which MCP aimeat_memory_hands calls too (secaudit
+    // (services/compliance/data-map-access.ts), which MCP aimeat_memory_hands calls too (secaudit
     // 2026-10, v88).
     const out = await handsOnKey(storage, config, callerOf(req, config.nodeId, storage), key);
 

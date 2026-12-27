@@ -49,7 +49,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { CallerContext } from '../caller-context.js';
-import type { DataMap } from '../data-map/data-map-types.js';
+import type { DataMap } from '../data-map-record/data-map-types.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { builderRung, spaceCaller, spaceRefusalFor } from './access.js';
 import {
@@ -58,16 +58,16 @@ import {
 } from './internal/adopt-sources.js';
 import { adoptReaderOf, copyRefusal, manifestDeleteRefusal, releaseRefusal } from './internal/adopt-access.js';
 import { copyFileIntoSpace, sameStoredBytes } from './internal/copy-file.js';
-import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from './prefixes.js';
+import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from '../app-space-record/prefixes.js';
 import { secretInSpaceValue, storeSpaceKey } from './memory.js';
-import { APP_SPACE_MAX_PARTS, audienceOfPart, type AppSpacePart, type AppSpaceParts } from '../data-map/app-space-parts.js';
+import { APP_SPACE_MAX_PARTS, audienceOfPart, type AppSpacePart, type AppSpaceParts } from '../data-map-record/app-space-parts.js';
 import { removeStorageFile } from '../stored-files/write.js';
-import { recordAppAudit } from '../app/audit.js';
+import { recordAppAudit } from '../app-audit/audit.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
-import { appDataMapId } from '../app/app-ref.js';
+import { appDataMapId } from '../app-record/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { stateProgramMap } from '../data-map/data-map-access.js';
-import { DATA_MAP_SPEC } from '../data-map/data-map-types.js';
+import { stateProgramMap } from '../compliance/data-map-access.js';
+import { DATA_MAP_SPEC } from '../data-map-record/data-map-types.js';
 import { writeAppDraft } from '../app/draft-edit.js';
 import { scriptElements } from '../../utils/html-blocks.js';
 

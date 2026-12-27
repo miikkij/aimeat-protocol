@@ -57,7 +57,7 @@ import { logger } from '../../utils/logger.js';
 import { updateMemoryRecord } from '../record-cas.js';
 import { makerOf } from './actor.js';
 import { aiScheduleInputFingerprint } from './ai-read.js';
-import { saverAuthority } from '../workflow/trigger-authority.js';
+import { saverAuthority } from '../workflow-authority/trigger-authority.js';
 import { fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { readPublishRequest, type PublishRequester } from '../publish-requests/store.js';
 import { publishRequestExpired } from '../publish-requests/policy.js';

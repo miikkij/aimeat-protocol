@@ -22,13 +22,13 @@
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import { parseGAII } from '../../utils/gaii.js';
-import { requiredServiceOf } from '../operator-services/required.js';
-import { entriesNow, isRequired } from '../operator-services/entries.js';
-import { isStopped, stoppedView, stopStateNow, type ReachStop } from './stop-rules.js';
+import { requiredServiceOf } from '../operator-services-record/required.js';
+import { entriesNow, isRequired } from '../operator-services-record/entries.js';
+import { isStopped, stoppedView, stopStateNow, type ReachStop } from '../agent-record/stop-rules.js';
 import { listStopReports, type StoredStopReport } from './stop-report.js';
 import type { StopAllDeps, StopCaller } from './stop-all.js';
 import { nodeAgents } from './internal/stop-survey.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 
 const REPORTS_SHOWN = 5;
 

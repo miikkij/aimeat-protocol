@@ -67,7 +67,7 @@ import { scopeMentions } from './inventory/scope-mentions.js';
 import { readVocabulary, demandedScopes } from './inventory/scope-vocabulary.js';
 import { TOOL_SCOPES, toolScopeWords } from '../src/tool-catalog/scopes.js';
 import { actionScopeWords } from '../src/tool-catalog/action-scopes.js';
-import { APP_GRANTABLE_SCOPES } from '../src/services/app/grant-vocabulary.js';
+import { APP_GRANTABLE_SCOPES } from '../src/services/app-record/grant-vocabulary.js';
 
 const AIMEAT = process.cwd();
 const SRC = join(AIMEAT, 'src');
@@ -166,7 +166,7 @@ export function scopeParityFindings(files: ts.SourceFile[], vocabulary: Set<stri
             key: `app-ungrantable:${word}`,
             word,
             kind: 'route-not-app-grantable',
-            detail: `a route requires it and APP_GRANTABLE_SCOPES (src/services/app/grant-vocabulary.ts) does `
+            detail: `a route requires it and APP_GRANTABLE_SCOPES (src/services/app-record/grant-vocabulary.ts) does `
                 + `not list it, so no app can ever be granted it: ${where.slice(0, 4).join(', ')}`
                 + `${where.length > 4 ? ` and ${where.length - 4} more` : ''}`,
         });

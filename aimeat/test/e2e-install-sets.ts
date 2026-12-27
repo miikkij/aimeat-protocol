@@ -593,7 +593,7 @@ await test('A new node started with an install set links the repository, waits f
         repository: { node_id: R.nodeId, url: R.baseUrl, public_key: card.body.data.public_key },
     })));
     // Package federation stays off, as on a node nobody configured beyond its install set: the
-    // repository the set names is reached anyway (services/install/set-trust.ts).
+    // repository the set names is reached anyway (services/install-set/set-trust.ts).
     D = await bootNode(28735, `aimeat-test-001-isnew${ts}`, false, { installSetPath: setFile, packageFederationEnabled: false });
     // A node booted in this process takes over the token signing the earlier two used, so their
     // tokens are minted again.

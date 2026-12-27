@@ -33,7 +33,7 @@ import { putSharedData } from '../../src/services/app-parties/data.js';
 import { changeAppParties, findParty } from '../../src/services/app-parties/store.js';
 import { emailHashOf } from '../../src/services/app-parties/contract.js';
 import { appPartiesRouter } from '../../src/routes/app-parties.js';
-import { APP_DEV_LEVELS, putDevGrant } from '../../src/services/app/dev-grant.js';
+import { APP_DEV_LEVELS, putDevGrant } from '../../src/services/app-rights/dev-grant.js';
 import { APP_PARTY_SHARED } from '../../src/storage/interface.js';
 
 const NODE = 'party-limits-node';

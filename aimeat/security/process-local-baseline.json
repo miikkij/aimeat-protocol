@@ -42,7 +42,7 @@
       "count": 1,
       "reason": "The collector of one member account's forwarded call while it runs. The money chokepoint that asks it runs in the same process, because the call is dispatched in process (services/node/invoke.ts); a call in a second process opens its own (federation phase A.3)."
     },
-    "src/services/federation/member-act/internal/pacing.ts :: map :: accountQueues": {
+    "src/services/federation/member-act/pacing.ts :: map :: accountQueues": {
       "count": 1,
       "reason": "A second process has its own queue, so two forwarded calls of one person running in two processes at once can each see the other's lent hold in the member account's balance and give back the wrong remainder; what the person pays at home is still capped by each hold. (federation phase A.2)"
     },
@@ -134,7 +134,7 @@
       "count": 1,
       "reason": "Asks this process's own sandbox thread whether it still answers, from the run's time limit until the run ends. A run lives in one process, so no other process has anything to watch."
     },
-    "src/services/workflow/run-end.ts :: map :: WAITERS": {
+    "src/services/workflow-authority/run-end.ts :: map :: WAITERS": {
       "count": 1,
       "reason": "Who in this process waits for a workflow run to end (an AI function whose body is a workflow). A run another process ends wakes no waiter here; the waiter reads the run's record every few seconds until its deadline, so the answer comes, only later."
     },
@@ -142,7 +142,7 @@
       "count": 1,
       "reason": "The usage limit tiers of the node this process runs, registered at boot from its config. Every process registers its own config's tiers, and a saved setting reaches each process as every other setting does; the counts the limiters keep are their own entries."
     },
-    "src/services/agent/ai-keys.ts :: map :: heldByAgent": {
+    "src/services/ai/agent-keys.ts :: map :: heldByAgent": {
       "count": 1,
       "reason": "The estimates of a capped agent's AI calls in flight, held against its daily cap as the node-key holds are (node-key-hold.ts). A second process holds its own calls only, so calls split across two processes are counted per process; the spend each one records is shared."
     },
@@ -166,7 +166,7 @@
       "count": 1,
       "reason": "The delivery listener this process registered on its own event bus. Every process registers its own and posts to the push targets only for the task deliveries it produced (isRemoteEvent), so a target hears about a task once and a second process breaks nothing."
     },
-    "src/services/agent/stop-rules.ts :: let :: bound": {
+    "src/services/agent-record/stop-rules.ts :: let :: bound": {
       "count": 1,
       "reason": "The stop state as last stored, which every process binds at boot and again on each agent-stop change event; a second process answers from the same record after its event arrives."
     },
@@ -262,7 +262,7 @@
       "count": 1,
       "reason": "This process's own count writes in flight, so its next request from one address reads its own last outcome; the count itself is in the EphemeralClaim table, which every process sees."
     },
-    "src/services/app/tools-readable.ts :: let :: rule": {
+    "src/services/app-record/tools-readable.ts :: let :: rule": {
       "count": 1,
       "reason": "The function tools-manifest-reach.ts hands over as it loads, so the skill check asks its rule without an import cycle. Every process loads the same file and hands over the same function, and no request changes it (2026-12-27)."
     },
@@ -326,7 +326,7 @@
       "count": 1,
       "reason": "Wakes this process's own audit write that waits for its merged reads to end; nothing is shared."
     },
-    "src/services/consent/audit-buffer.ts :: let :: soonTimer": {
+    "src/services/consent-audit/audit-buffer.ts :: let :: soonTimer": {
       "count": 1,
       "reason": "The timer that writes this process's own buffered audit rows within 1 s; no other process reads it."
     },
@@ -522,7 +522,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/agent/task-write.ts :: set :: CREATE_FIELDS": {
+    "src/services/task/task-write.ts :: set :: CREATE_FIELDS": {
       "count": 1,
       "reason": "The field names of AgentTaskCreateSchema, from the code; every process builds the same set, so nothing breaks with a second process."
     },
@@ -566,15 +566,15 @@
       "count": 2,
       "reason": "DEBT"
     },
-    "src/services/node-admin/siem-export.ts :: let :: bound": {
+    "src/services/siem/siem-export.ts :: let :: bound": {
       "count": 1,
       "reason": "nothing; every process binds the same config at boot and sends its own events"
     },
-    "src/services/node-admin/siem-export.ts :: let :: offTrail": {
+    "src/services/siem/siem-export.ts :: let :: offTrail": {
       "count": 1,
       "reason": "nothing; each process listens to its own usage stream, which holds its own calls"
     },
-    "src/services/team/action-gate.ts :: set :: ACTIONS": {
+    "src/services/team-record/action-gate.ts :: set :: ACTIONS": {
       "count": 1,
       "reason": "nothing; a constant set of three action names, the same in every process"
     },
@@ -598,7 +598,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/agent/face.ts :: map :: facesInFlight": {
+    "src/services/app/agent-face.ts :: map :: facesInFlight": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -614,19 +614,19 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/agent/refusals.ts :: let :: openedListener": {
+    "src/services/agent-record/refusals.ts :: let :: openedListener": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/agent/refusals.ts :: let :: storageRef": {
+    "src/services/agent-record/refusals.ts :: let :: storageRef": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/agent/refusals.ts :: map :: chains": {
+    "src/services/agent-record/refusals.ts :: map :: chains": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/agent/refusals.ts :: map :: slots": {
+    "src/services/agent-record/refusals.ts :: map :: slots": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -674,19 +674,19 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ai/catalog/store.ts :: let :: meta": {
+    "src/services/ai-catalog/store.ts :: let :: meta": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ai/catalog/store.ts :: map :: byType": {
+    "src/services/ai-catalog/store.ts :: map :: byType": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ai/gen-rules-store.ts :: let :: boundConfig": {
+    "src/services/ai-provenance/arrival-rules.ts :: let :: boundConfig": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ai/gen-rules-store.ts :: let :: modesCache": {
+    "src/services/ai-provenance/arrival-rules.ts :: let :: modesCache": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -750,7 +750,7 @@
       "count": 1,
       "reason": "Nothing breaks with a second process: a cache of openapi.yaml on this host's disk, keyed on the file's path, size and modification time, so each process parses the same file once and answers the same JSON (security review portion 20, F-b27fc4ad26); a second process reads the JSON copy kept by the YAML's hash."
     },
-    "src/services/app/audit-archive.ts :: let :: boundConfig": {
+    "src/services/app-audit/audit-archive.ts :: let :: boundConfig": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -998,15 +998,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/connect-tunnel/hooks.ts :: set :: closeListeners": {
+    "src/services/tunnel-hooks/hooks.ts :: set :: closeListeners": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/connect-tunnel/hooks.ts :: set :: listeners": {
+    "src/services/tunnel-hooks/hooks.ts :: set :: listeners": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/connect-tunnel.ts :: interval :: startHeartbeatMonitor": {
+    "src/services/connect-tunnel/manager.ts :: interval :: startHeartbeatMonitor": {
       "count": 2,
       "reason": "DEBT: the heartbeat monitor; and, with several processes, the re-check of the sockets this process holds, which reads each decision from storage (connect-tunnel/recheck.ts, secaudit2026nov08b round 15)"
     },
@@ -1022,35 +1022,35 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consent/audit-buffer.ts :: interval :: initConsentAuditBuffer": {
+    "src/services/consent-audit/audit-buffer.ts :: interval :: initConsentAuditBuffer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consent/audit-buffer.ts :: let :: dropped": {
+    "src/services/consent-audit/audit-buffer.ts :: let :: dropped": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consent/audit-buffer.ts :: let :: flushing": {
+    "src/services/consent-audit/audit-buffer.ts :: let :: flushing": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consent/audit-buffer.ts :: let :: flushTimer": {
+    "src/services/consent-audit/audit-buffer.ts :: let :: flushTimer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consent/audit-buffer.ts :: let :: queue": {
+    "src/services/consent-audit/audit-buffer.ts :: let :: queue": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consent/audit-buffer.ts :: let :: denialsByAccessor": {
+    "src/services/consent-audit/audit-buffer.ts :: let :: denialsByAccessor": {
       "count": 1,
       "reason": "How many denials each accessor has waiting in this process's own audit queue, so a full queue drops the heaviest accessor's denials first. A second process counts and drops from its own queue; nothing is lost that its own queue would keep."
     },
-    "src/services/consent/audit-buffer.ts :: let :: storageRef": {
+    "src/services/consent-audit/audit-buffer.ts :: let :: storageRef": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/consent/audit-buffer.ts :: set :: writing": {
+    "src/services/consent-audit/audit-buffer.ts :: set :: writing": {
       "count": 1,
       "reason": "The entries of this process's own flush that are not stored yet, so a reader in this process sees them while they are written. A second process reads an entry once it is stored, as it does for the queue."
     },
@@ -1130,7 +1130,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/cortex/seeder.ts :: let :: shipped": {
+    "src/services/component-address/bundled-cortex-names.ts :: let :: shipped": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1138,43 +1138,43 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-intermediation/gate.ts :: let :: running": {
+    "src/services/data-intermediation-rule/gate.ts :: let :: running": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-map/write-tally-buffer.ts :: interval :: initWriteTallyBuffer": {
+    "src/services/value/write-tally-buffer.ts :: interval :: initWriteTallyBuffer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-map/write-tally-buffer.ts :: let :: droppedSinceLastWarning": {
+    "src/services/value/write-tally-buffer.ts :: let :: droppedSinceLastWarning": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-map/write-tally-buffer.ts :: let :: flushing": {
+    "src/services/value/write-tally-buffer.ts :: let :: flushing": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-map/write-tally-buffer.ts :: let :: flushTimer": {
+    "src/services/value/write-tally-buffer.ts :: let :: flushTimer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-map/write-tally-buffer.ts :: let :: pending": {
+    "src/services/value/write-tally-buffer.ts :: let :: pending": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-map/write-tally-buffer.ts :: let :: storageRef": {
+    "src/services/value/write-tally-buffer.ts :: let :: storageRef": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/data-map/write-tally-buffer.ts :: set :: knownPairs": {
+    "src/services/value/write-tally-buffer.ts :: set :: knownPairs": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/datapackage/audience-record.ts :: let :: pointerStateRecorded": {
+    "src/services/datapackage-record/audience-record.ts :: let :: pointerStateRecorded": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/datapackage/audience-record.ts :: let :: ruleInForce": {
+    "src/services/datapackage-record/audience-record.ts :: let :: ruleInForce": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1358,19 +1358,19 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/extension/run-slots.ts :: let :: inUse": {
+    "src/services/extension-record/run-slots.ts :: let :: inUse": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/extension/run-slots.ts :: map :: byAccount": {
+    "src/services/extension-record/run-slots.ts :: map :: byAccount": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/component/app-name-context.ts :: map :: forkSources": {
+    "src/services/component-address/app-name-context.ts :: map :: forkSources": {
       "count": 1,
       "reason": "A bounded cache of what each app was forked from, which never changes for its stable id. A second process reads the same answer from storage once; nothing breaks (2026-12-26)."
     },
-    "src/services/component/name-context.ts :: let :: naming": {
+    "src/services/component-address/name-context.ts :: let :: naming": {
       "count": 1,
       "reason": "Where the setting extensions.component_names is read from, set once at start. Every process sets it at its own start and reads the same stored setting; nothing breaks (2026-12-26)."
     },
@@ -1490,23 +1490,23 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/app-domains/registry.ts :: let :: applied": {
+    "src/services/app-domains-record/registry.ts :: let :: applied": {
       "count": 1,
       "reason": "The order of this process's own reads of the app domains, for its own copy of them: a read that started earlier and ends later is dropped. Every process keeps the order of its own reads."
     },
-    "src/services/app-domains/registry.ts :: let :: started": {
+    "src/services/app-domains-record/registry.ts :: let :: started": {
       "count": 1,
       "reason": "The order of this process's own reads of the app domains, for its own copy of them: a read that started earlier and ends later is dropped. Every process keeps the order of its own reads."
     },
-    "src/services/app-domains/registry.ts :: let :: byApp": {
+    "src/services/app-domains-record/registry.ts :: let :: byApp": {
       "count": 1,
       "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/process/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
     },
-    "src/services/app-domains/registry.ts :: let :: byHost": {
+    "src/services/app-domains-record/registry.ts :: let :: byHost": {
       "count": 1,
       "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/process/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
     },
-    "src/services/app-domains/registry.ts :: let :: unserved": {
+    "src/services/app-domains-record/registry.ts :: let :: unserved": {
       "count": 1,
       "reason": "A copy of the stored app domains in each process, read again when another process changes one (its `app-domains` event over services/process/bus-relay.ts, PostgreSQL), and by the ten-minute sweep."
     },
@@ -1562,7 +1562,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/message/delivery.ts :: interval :: startMessageRetryJob": {
+    "src/services/message-delivery/delivery.ts :: interval :: startMessageRetryJob": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1642,15 +1642,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/operator/confirm.ts :: let :: _privateKey": {
+    "src/services/operator-record/confirm.ts :: let :: _privateKey": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/operator/confirm.ts :: let :: _publicKey": {
+    "src/services/operator-record/confirm.ts :: let :: _publicKey": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/operator/confirm.ts :: map :: usedTokens": {
+    "src/services/operator-record/confirm.ts :: map :: usedTokens": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1662,11 +1662,11 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/page/body-live.ts :: let :: changelog": {
+    "src/services/portfolio/body-live.ts :: let :: changelog": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/page/body-live.ts :: map :: helpFiles": {
+    "src/services/portfolio/body-live.ts :: map :: helpFiles": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2238,7 +2238,7 @@
       "count": 1,
       "reason": "The engine's listener for a step a member just allowed, so the step starts at once. A consent allowed on a second process does not reach this process's listener; the step waits for this engine's next pass, which reads the consent from storage. Nothing is lost, the start is later."
     },
-    "src/services/workflow/trigger-authority.ts :: map :: locks": {
+    "src/services/workflow-authority/trigger-authority.ts :: map :: locks": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2366,7 +2366,7 @@
       "count": 1,
       "reason": "How many items this process left unmarked, for its own log line."
     },
-    "src/services/content/risk-echo.ts :: let :: heldFromWriter": {
+    "src/services/content-risk/risk-echo.ts :: let :: heldFromWriter": {
       "count": 1,
       "reason": "A function, not data: risk-read.ts sets it when it is loaded, in every process, so a second process has the same one."
     },
@@ -2417,20 +2417,20 @@
     "src/services/usage-watch/findings-store.ts :: map :: pending": { "count": 1, "reason": "The findings this process made in the last two seconds, before they are written; a process that stops writes them first (stopFindingsFlush), one that dies loses them." },
     "src/services/usage-watch/findings-store.ts :: let :: timer": { "count": 1, "reason": "This process's findings flush timer." },
     "src/services/usage-watch/findings-store.ts :: let :: flushing": { "count": 1, "reason": "The flush this process runs now, so its second flush waits instead of writing the same batch. A second process flushes its own queue, and the day record merges by id on its version." },
-    "src/services/node-admin/event-targets/sender.ts :: map :: states": { "count": 1, "reason": "Each target's queue, counters and connection in this process. A second process keeps its own, so a target's counts are per process and a process that stops loses what its queues hold." },
-    "src/services/node-admin/event-targets/sender.ts :: set :: failureListeners": { "count": 1, "reason": "This process's listeners on its own targets' failures (the usage watch, the operator alerts). A second process tells its own, so a target that fails is told once per process." },
-    "src/services/node-admin/event-targets/sender.ts :: set :: recoveryListeners": { "count": 1, "reason": "This process's listeners on its own targets' recoveries." },
-    "src/services/node-admin/event-targets/sender.ts :: let :: clock": { "count": 1, "reason": "The clock of retries, replaced only by a test." },
+    "src/services/siem/sender.ts :: map :: states": { "count": 1, "reason": "Each target's queue, counters and connection in this process. A second process keeps its own, so a target's counts are per process and a process that stops loses what its queues hold." },
+    "src/services/siem/sender.ts :: set :: failureListeners": { "count": 1, "reason": "This process's listeners on its own targets' failures (the usage watch, the operator alerts). A second process tells its own, so a target that fails is told once per process." },
+    "src/services/siem/sender.ts :: set :: recoveryListeners": { "count": 1, "reason": "This process's listeners on its own targets' recoveries." },
+    "src/services/siem/sender.ts :: let :: clock": { "count": 1, "reason": "The clock of retries, replaced only by a test." },
     "src/services/node-admin/event-targets/store.ts :: let :: bound": { "count": 1, "reason": "The storage and settings this process reads the target list with; every process binds the same at boot." },
     "src/services/node-admin/event-targets/store.ts :: let :: timer": { "count": 1, "reason": "This process's five-second refresh of the target list." },
     "src/services/node-admin/event-targets/store.ts :: let :: handedVersion": { "count": 1, "reason": "The version of the target list this process last handed to the exporter. A second process reads the record within five seconds of a change made in another." },
     "src/services/node-admin/event-targets/store.ts :: let :: writes": { "count": 1, "reason": "How many times this process wrote the target list, so each write hands a list of its own to the exporter. A second process counts its own writes and reads the others' within five seconds." },
     "src/services/node-admin/event-targets/store.ts :: interval :: startEventTargetsSync": { "count": 1, "reason": "Each process reads the target list again every five seconds, so a target added in one process is sent to from the others within that time." },
-    "src/services/node-admin/node-state-watch.ts :: let :: timer": { "count": 1, "reason": "This process's once-a-minute read of its own database connection and mail transport." },
-    "src/services/node-admin/node-state-watch.ts :: map :: failing": { "count": 1, "reason": "What this process last saw of its database and its mail transport. A second process sees its own, so a database outage is one event and one operator alert per process." },
-    "src/services/node-admin/node-state-watch.ts :: interval :: startNodeStateWatch": { "count": 1, "reason": "Each process checks its own state once a minute and tells its own changes." },
-    "src/services/node-admin/siem-export.ts :: let :: listed": { "count": 1, "reason": "The operator's list of targets as this process last read it; event-targets/store.ts refreshes it every five seconds." },
-    "src/services/node-admin/siem-export.ts :: let :: warnedEmit": { "count": 1, "reason": "Nothing; each process warns once in its own log." },
+    "src/services/notifications/node-state-watch.ts :: let :: timer": { "count": 1, "reason": "This process's once-a-minute read of its own database connection and mail transport." },
+    "src/services/notifications/node-state-watch.ts :: map :: failing": { "count": 1, "reason": "What this process last saw of its database and its mail transport. A second process sees its own, so a database outage is one event and one operator alert per process." },
+    "src/services/notifications/node-state-watch.ts :: interval :: startNodeStateWatch": { "count": 1, "reason": "Each process checks its own state once a minute and tells its own changes." },
+    "src/services/siem/siem-export.ts :: let :: listed": { "count": 1, "reason": "The operator's list of targets as this process last read it; event-targets/store.ts refreshes it every five seconds." },
+    "src/services/siem/siem-export.ts :: let :: warnedEmit": { "count": 1, "reason": "Nothing; each process warns once in its own log." },
     "src/services/notifications/operator-alert-sources.ts :: let :: detach": { "count": 1, "reason": "This process's listeners on the incidents it records and the targets it sends to; every process starts its own at boot." },
     "src/services/notifications/operator-alert-sources.ts :: interval :: startOperatorAlertSources": { "count": 1, "reason": "Every process runs the hourly timer of the operators' daily alert email; the process lease lets one of them look, and the email is claimed in the record before it is sent, so it goes out once." },
     "src/services/notifications/operator-alerts.ts :: map :: mailedAt": { "count": 1, "reason": "The immediate alert emails this process sent in the last hour, per alert. N processes allow N times the hourly limit; the alerts past it go into the one daily email, which is claimed in the record." },
@@ -2439,12 +2439,12 @@
     "src/services/usage-watch/internal/model-assist.ts :: let :: faults": { "count": 1, "reason": "A count of model faults for this process's log only." },
     "src/services/usage-watch/rules-engine.ts :: map :: regexCache": { "count": 1, "reason": "A cache of compiled patterns; each process compiles its own." },
     "src/services/usage-watch/rules-engine.ts :: set :: BUILTIN_IDS": { "count": 1, "reason": "A constant built from the code; every process builds the same." },
-    "src/services/usage-watch/steps-enforce.ts :: let :: bound": { "count": 1, "reason": "The running config whether steps hold is read from; every process binds the same at boot." },
-    "src/services/usage-watch/steps-store.ts :: let :: cache": { "count": 1, "reason": "The steps as this process last read or wrote them, which the request guard reads without a wait. A step another process wrote holds here within five seconds, when the record is read again." },
-    "src/services/usage-watch/steps-store.ts :: let :: timer": { "count": 1, "reason": "This process's steps refresh timer." },
-    "src/services/usage-watch/steps-store.ts :: let :: bound": { "count": 1, "reason": "The storage the steps record is read from; every process binds the same at boot." },
-    "src/services/usage-watch/steps-store.ts :: set :: onRefresh": { "count": 1, "reason": "The expiry sweep this process runs after each read; each end of a step is written on the record's version first, so two processes do not both act on it." },
-    "src/services/usage-watch/steps-store.ts :: interval :: startStepsSync": { "count": 1, "reason": "Each process reads the steps record every five seconds, so a step another process took or lifted holds or ends here too." },
+    "src/services/usage-watch-record/steps-enforce.ts :: let :: bound": { "count": 1, "reason": "The running config whether steps hold is read from; every process binds the same at boot." },
+    "src/services/usage-watch-record/steps-store.ts :: let :: cache": { "count": 1, "reason": "The steps as this process last read or wrote them, which the request guard reads without a wait. A step another process wrote holds here within five seconds, when the record is read again." },
+    "src/services/usage-watch-record/steps-store.ts :: let :: timer": { "count": 1, "reason": "This process's steps refresh timer." },
+    "src/services/usage-watch-record/steps-store.ts :: let :: bound": { "count": 1, "reason": "The storage the steps record is read from; every process binds the same at boot." },
+    "src/services/usage-watch-record/steps-store.ts :: set :: onRefresh": { "count": 1, "reason": "The expiry sweep this process runs after each read; each end of a step is written on the record's version first, so two processes do not both act on it." },
+    "src/services/usage-watch-record/steps-store.ts :: interval :: startStepsSync": { "count": 1, "reason": "Each process reads the steps record every five seconds, so a step another process took or lifted holds or ends here too." },
     "src/services/usage-watch/steps.ts :: let :: deps": { "count": 1, "reason": "The config and storage the steps act with; every process binds the same at boot." },
     "src/services/usage-watch/watch.ts :: let :: bound": { "count": 1, "reason": "The running config the watch reads on every act; every process binds the same at boot." },
     "src/services/usage-watch/watch.ts :: let :: full": { "count": 1, "reason": "The whole running config, for the step policy; every process binds the same at boot." },
@@ -2465,7 +2465,7 @@
     "src/services/reuse/internal/catalogues.ts :: map :: kept": { "count": 1, "reason": "The last answers of the public open data catalogues, kept for a few minutes. A second process asks the catalogue once more for the same words; nothing is stored wrong (2026-12-24)." },
     "src/services/home-link/internal/hub.ts :: interval :: start": { "count": 1, "reason": "Each process pings and checks the home computers' connections it holds itself; the setting, the account and the peer are read from storage each round (2026-12-24)." },
     "src/services/home-link/join.ts :: map :: runners": { "count": 1, "reason": "The connection this process holds to the node it joined; the stored link says whether there is one to open, and the joined node keeps the newest when two processes open one (2026-12-24)." },
-    "src/services/home-link/registry.ts :: map :: links": { "count": 1, "reason": "The hub object of this process, so erasure and deactivation reach it; another process closes its own connections within 30 s, when its round reads the peer and the account (2026-12-24)." },
+    "src/services/home-link-record/registry.ts :: map :: links": { "count": 1, "reason": "The hub object of this process, so erasure and deactivation reach it; another process closes its own connections within 30 s, when its round reads the peer and the account (2026-12-24)." },
     "src/services/home-link/start.ts :: map :: hubs": { "count": 1, "reason": "The hub this process made for the node, one per node id (2026-12-24)." },
     "src/utils/home-route.ts :: map :: open": { "count": 1, "reason": "The connections this process holds; another process answers 'not connected', and a message waits in the retry job until the process that holds the connection sends it (2026-12-24)." },
     "src/utils/home-route.ts :: map :: own": { "count": 1, "reason": "The host this home computer is known by, read from the stored link by each process that opens the connection (2026-12-24)." },
@@ -2478,7 +2478,7 @@
       "count": 1,
       "reason": "How many records each linked server has here, counted from storage at most once a minute and moved on by each new one, so a round of a thousand records asks for the count once. A second process counts by itself for that minute, so a server can pass the operator's maximum by the few records two processes take at the same time (2026-12-23)."
     },
-    "src/services/exchange/package-versions.ts :: map :: tables": {
+    "src/services/datapackage-record/package-versions.ts :: map :: tables": {
       "count": 1,
       "reason": "What the stored files of a data package say about its versions, so a read under a contract does not open every version's descriptor again. A table belongs to one version of the package's own record in storage, which every publish and withdrawal writes, so a second process builds its own and sees a new version at once; a file removed by retention in another process stays in the range for at most a minute, and never as the version a read opens by itself (2026-12-22)."
     },

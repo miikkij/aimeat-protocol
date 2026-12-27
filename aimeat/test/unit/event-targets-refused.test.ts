@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What a target's queue does with an event its receiver does not take
- *   (services/node-admin/event-targets/sender.ts), against real receivers on this machine: one
+ *   (services/siem/sender.ts), against real receivers on this machine: one
  *   refused event never stops the others, a receiver that refuses everything keeps its queue, a
  *   send stays under the size a collector takes, a receiver that reads nothing does not hold the
  *   queue for ever, a flood of refused requests pushes out no operator act, and an event with a very
@@ -18,9 +18,9 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
 import {
     enqueue, flushTargets, onTargetFailure, QUEUE_MAX, resetSenderForTest, targetStatus, type SendTarget,
-} from '../../src/services/node-admin/event-targets/sender.js';
-import { configureSiem, setListedTargets, siemEmit } from '../../src/services/node-admin/siem-export.js';
-import type { SiemEvent, SiemKind } from '../../src/services/node-admin/siem-wire.js';
+} from '../../src/services/siem/sender.js';
+import { configureSiem, setListedTargets, siemEmit } from '../../src/services/siem/siem-export.js';
+import type { SiemEvent, SiemKind } from '../../src/services/siem/siem-wire.js';
 import { watchExportFailures } from '../../src/services/usage-watch/internal/export.js';
 
 const NODE = 'test-node';

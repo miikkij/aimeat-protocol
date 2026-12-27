@@ -37,9 +37,9 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createXai } from '@ai-sdk/xai';
 import { createMistral } from '@ai-sdk/mistral';
 import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4, TranscriptionModelV4 } from '@ai-sdk/provider';
-import { isOpenRouterApiUrl, type AiTarget } from '../../types.js';
+import { isOpenRouterApiUrl, type AiTarget } from '../../../ai-record/types.js';
 import { aiFetch } from '../../fetch.js';
-import { AiCompletionError } from '../../errors.js';
+import { AiCompletionError } from '../../../ai-record/errors.js';
 
 /** The headers OpenRouter's dashboard uses to attribute traffic, as the node has always sent them. */
 const OPENROUTER_ATTRIBUTION = { 'HTTP-Referer': 'https://aimeat.io', 'X-Title': 'AIMEAT' };

@@ -30,7 +30,7 @@
  *   v1.0.0 — 2026-10-16 — Moved out of routes/commerce-beneficiaries.ts and mcp/commerce.ts; the view names created_by (QA audit D2-08).
  */
 import type { Storage } from '../storage/interface.js';
-import { findExtension, isNamespacedName, namespacedName } from '../services/component/address.js';
+import { findExtension, isNamespacedName, namespacedName } from '../services/component-address/address.js';
 import { isValidGHII, localAccountName } from '../utils/gaii.js';
 import { BENEFICIARY_WEIGHT_MAX, SPLIT_TEXT_MAX, SPLITS_PER_ACCOUNT_MAX } from '../models/tool-input-vocabulary.js';
 import {
@@ -188,7 +188,7 @@ export async function declareSplit(
     return refuse(`\`capability\` has at most ${SPLIT_TEXT_MAX.capability} characters`);
   }
   // An extension of the provider's own is keyed by its stored name, `<owner>/<name>`
-  // (services/component/address.ts), which is the name a settled call carries.
+  // (services/component-address/address.ts), which is the name a settled call carries.
   const own = await findExtension(storage, named, localAccountName(who.providerGhii), 'manage');
   const ext = own && own.installedBy === localAccountName(who.providerGhii) ? own.name : named;
 

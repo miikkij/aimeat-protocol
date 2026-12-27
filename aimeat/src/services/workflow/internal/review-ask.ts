@@ -23,7 +23,7 @@ import { canonicalJson } from '../../../utils/memory-content.js';
 import { logger } from '../../../utils/logger.js';
 import { notify } from '../../notify.js';
 import { openItemLink } from '../../notifications/links.js';
-import { loc, template } from '../engine-util.js';
+import { loc, template } from '../../workflow-authority/engine-util.js';
 import { sha256Hex } from './run-log-chain.js';
 import { resolveTeamKey } from './team-data.js';
 import { teamLink } from './team-groups.js';

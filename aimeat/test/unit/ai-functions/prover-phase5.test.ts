@@ -22,7 +22,7 @@ import { buildRecords } from '../../../src/data/example-packages.js';
 import { functionPackPackage } from '../../../src/data/example-package-functions.js';
 import { installPackage } from '../../../src/services/packages/install/package-install.js';
 import { removePackageInstance } from '../../../src/services/packages/install/package-remove.js';
-import { readFunction } from '../../../src/services/ai-functions/store.js';
+import { readFunction } from '../../../src/services/ai-functions-record/store.js';
 
 requirePostgresWhenAsked('ai-functions-prover-phase5');
 

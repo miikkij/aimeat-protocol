@@ -12,7 +12,7 @@
  */
 import { aiUnitNode, chatAnswer, gate, providerNet, type AiUnitNode } from './ai-unit-node.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
-import { loadCatalog } from '../../src/services/ai/catalog/store.js';
+import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 export const pause = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));

@@ -56,7 +56,7 @@ import { readAuditLog, readPolicy, reviewPolicy, writePolicy } from '../services
 import { checkClassificationInput, POLICY_PENDING_NEXT } from '../tool-catalog/definitions/classification.js';
 import { scanContent } from '../services/classification-run/scan.js';
 import { explorerQueryOf, listLabels } from '../services/classification/explorer.js';
-import { setClassificationSwitch } from '../services/classification-run/switch.js';
+import { setClassificationSwitch } from '../services/config/classification-switch.js';
 import { makeException, readExceptions, removeException } from '../services/classification/exception-admin.js';
 import { activatePack, deactivatePack, packStatus } from '../services/classification/packs.js';
 import { readNodePolicy } from '../services/classification/policy.js';

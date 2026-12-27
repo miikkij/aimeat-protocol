@@ -21,13 +21,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { putMember, getMemberRow, writePrivateRecord, NS_PLAN, planKey } from '../../src/services/app/members.js';
+import { putMember, getMemberRow, writePrivateRecord, NS_PLAN, planKey } from '../../src/services/app-members/members.js';
 import { sweepLapsedMemberships } from '../../src/services/app/member-sweep.js';
 import { removeRosterMember, setMember } from '../../src/services/app/roster-write.js';
 import { putInvite, listInvites, applyAppInvitesForVerifiedEmail, NS_INVITE, inviteKey } from '../../src/services/app/member-invites.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
 import { issueGrant, listGrantsByProvider } from '../../src/services/metered/entitlements.js';
-import type { AppOpCaller } from '../../src/services/app/op-outcome.js';
+import type { AppOpCaller } from '../../src/services/app-record/op-outcome.js';
 
 type TestStorage = Storage & { close(): void | Promise<void> };
 const NODE = 'members-end-test';

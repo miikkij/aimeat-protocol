@@ -41,8 +41,8 @@ import { looksLikeNodeName } from '../../src/services/subdomain/node-labels.js';
 import { createSubdomainSite, updateSubdomainSite } from '../../src/services/subdomain/sites.js';
 import { moveAppLabels, sweepHeldAppLabels } from '../../src/services/subdomain/held-app-labels.js';
 import { deleteOwnedApp } from '../../src/services/app/lifecycle.js';
-import { resolveAppOriginTarget } from '../../src/services/app/origin-target.js';
-import { setServedDomainsForTest } from '../../src/services/app-domains/registry.js';
+import { resolveAppOriginTarget } from '../../src/services/app-address/origin-target.js';
+import { setServedDomainsForTest } from '../../src/services/app-domains-record/registry.js';
 import { hostRequest } from '../helpers/host-request.js';
 
 const NODE = 'own-origin-node';

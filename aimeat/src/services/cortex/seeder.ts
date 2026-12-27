@@ -15,6 +15,10 @@
  *   (bundledCortexNames); a record another account already holds is left as it is here, with one
  *   security incident for the operator per holder, never refreshed silently.
  * @version-history
+ *   2026-12-27 — BUNDLED_DIR, shipped moved to component-address/bundled-cortex-names.ts (folder
+ *     boundaries).
+ *   2026-12-27 — bundledCortexNames moved to component-address/bundled-cortex-names.ts (folder
+ *     boundaries).
  *   v1.0.0 — 2026-03-16 — Initial: auto-install all bundled cortexes
  *   v1.1.0 — 2026-06-26 — Version-aware refresh of already-installed bundled cortexes on version bump
  *   v1.2.0 — 2026-10-25 — bundledCortexNames(); a shipped name held by an account other than
@@ -28,32 +32,15 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import type { Storage, CortexExtensionRecord } from '../../storage/interface.js';
-import { parseCortexManifest } from './manifest.js';
+import { parseCortexManifest } from '../cortex-record/manifest.js';
 import { recordSecurityIncident, hasIncidentFromSource } from '../security-incident.js';
 import { logger } from '../../utils/logger.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 // Not ../component/versions.js: that module imports ../component/address.js, which imports this one.
-import { snapshotCortexVersion, servedCortexLibs } from '../component/cortex-snapshot.js';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const BUNDLED_DIR = join(__dirname, '..', '..', '..', 'public', 'cortex-bundled');
-
-let shipped: Set<string> | null = null;
-/** The cortex names this node ships: one per manifest in public/cortex-bundled. Read once. */
-export function bundledCortexNames(): Set<string> {
-  if (!shipped) {
-    try { shipped = new Set(readdirSync(BUNDLED_DIR).filter(f => f.endsWith('.yaml')).map(f => f.replace(/\.yaml$/, ''))); }
-    catch (err) {
-      // A node without the folder ships no cortex, so no name is reserved; the seeder warns too.
-      logger.warn('Bundled cortex directory not readable, no shipped names reserved', { dir: BUNDLED_DIR, error: String(err) });
-      shipped = new Set();
-    }
-  }
-  return shipped;
-}
+import { snapshotCortexVersion, servedCortexLibs } from '../component-address/cortex-snapshot.js';
+import { BUNDLED_DIR } from '../component-address/bundled-cortex-names.js';
 
 /** One incident per account found holding a shipped name; a later boot finds it and opens none. */
 async function reportHeldName(storage: Storage, nodeId: string, existing: CortexExtensionRecord): Promise<void> {
@@ -130,7 +117,7 @@ export async function seedBundledCortexes(storage: Storage, systemGaii: string, 
         }
         if (existing.version === ext.version) continue; // up to date
         // The version being replaced stays addressable: an app pinned to `<name>@<old>` loads the
-        // kept snapshot (services/component/versions.ts resolveCortexLib). Kept before the lib is
+        // kept snapshot (services/component-address/versions.ts resolveCortexLib). Kept before the lib is
         // overwritten; a version already kept is never replaced, so a second boot changes nothing.
         await snapshotCortexVersion(storage, existing, await servedCortexLibs(storage, existing), systemGaii);
         await storage.setCortexLibFile(ext.name, jsFile, jsContent);

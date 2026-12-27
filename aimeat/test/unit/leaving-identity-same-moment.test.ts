@@ -19,7 +19,7 @@ import { twoProviders, people, settledOrWaiting, now, NODE, type People, type Te
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { settlePayment, takeBackFromProvider } from '../../src/services/morsel/morsel.js';
-import { resolveDisputeOnce, type DisputeClosing } from '../../src/services/disputes/audit.js';
+import { resolveDisputeOnce, type DisputeClosing } from '../../src/services/disputes-record/audit.js';
 import type { ClassificationAuditRow, WorkRecord } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('leaving-identity-same-moment');

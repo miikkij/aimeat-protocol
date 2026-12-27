@@ -14,7 +14,7 @@
  * @version-history
  *   2026-12-26 — A change to the reactions or the rounds records who wrote them (`by`), for the
  *     permission their model works spend on (security review portion 71, F-0f319fa536).
- *   2026-12-23 — The next round's time is looked for in the next 50 years only (schedule/cron-check.ts):
+ *   2026-12-23 — The next round's time is looked for in the next 50 years only (schedule-record/cron-check.ts):
  *     an expression that never matches held the node (security review portion 40, F-bfb4acaaf2).
  *   2026-12-22 — A goal whose coordinator agent was removed takes a change to something else; only a change
  *     of the mode or the coordinator asks for one to be named (goals-agent-removed.ts).
@@ -29,7 +29,7 @@
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../../../models/input-limits.js';
 import { patchOf } from '../../../utils/zod-patch.js';
-import { cronRuns } from '../../schedule/cron-check.js';
+import { cronRuns } from '../../schedule-record/cron-check.js';
 import { GoalError, logEntry, newId, type GoalAccess } from '../goals-store.js';
 import { WorkSpecSchema, makeWork, parseWorkSpec, appendWorks } from './goals-work.js';
 import {

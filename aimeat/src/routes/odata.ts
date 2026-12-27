@@ -11,7 +11,7 @@
  *   OData needs GET, needs `$filter` and friends off the query string, needs XML for `$metadata` and
  *   needs an unwrapped JSON body with `@odata.context`. Four of those are impossible there, so the
  *   feed lives here — and this file stays a projection: the CSDL and the query language are
- *   services/datapackage/odata.ts, the bytes are the same ones the CSV address serves.
+ *   services/datapackage-record/odata.ts, the bytes are the same ones the CSV address serves.
  *
  *   IT IS AS OPEN AS THE BYTES IT SERVES, AND NO MORE. A published package's CSV is world-readable
  *   at a permanent address, so a feed over the same rows is world-readable too. Putting a token in
@@ -51,7 +51,7 @@
  *     set as a header before the send, plus `X-Content-Type-Options: nosniff` (CodeQL 1743).
  *   2026-10-17 — The feed reads with the caller's auth: a package published members, organism:<id> or
  *     private answers 404 to whom its audience does not admit, and a public one stays open to anyone
- *     (plan doc-mvcn6c7e4e5q, V3.8; services/datapackage/audience.ts).
+ *     (plan doc-mvcn6c7e4e5q, V3.8; services/datapackage-record/audience.ts).
  *   2026-10-15 — The entity set reads every row and pages the answer: at most 5 000 rows per response, @odata.nextLink to the rest, @odata.count over the whole table. It used to return the first 5 000 rows of a larger table as if they were all of it (feature-list audit #151, #193).
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, the OData surface).
  */
@@ -60,10 +60,10 @@ import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { openPackage, readAllRows, parseRef } from '../services/datapackage/store.js';
-import { lacksPackageReadScope, ownerAuthOf, packageReadAsk } from '../services/datapackage/audience.js';
+import { lacksPackageReadScope, ownerAuthOf, packageReadAsk } from '../services/datapackage-record/audience.js';
 import { withdrawalOfRef, withdrawnMessage } from '../services/datapackage/withdraw.js';
-import { toCsdl, parseQuery, applyQueryPaged, nextLinkFor, edmName, ODATA_SUPPORTED } from '../services/datapackage/odata.js';
-import type { Descriptor } from '../services/datapackage/contract.js';
+import { toCsdl, parseQuery, applyQueryPaged, nextLinkFor, edmName, ODATA_SUPPORTED } from '../services/datapackage-record/odata.js';
+import type { Descriptor } from '../services/datapackage-record/contract.js';
 import { packageReaderFor } from './package-reader.js';
 
 /**

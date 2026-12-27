@@ -30,13 +30,13 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { shownMemoryValue } from '../secret/records.js';
-import { entryAfterNodeWrite } from './internal/risk-entry.js';
-import { bindOld, updateRiskRecord } from './risk-holder.js';
+import { entryAfterNodeWrite } from '../content-record/risk-entry.js';
+import { bindOld, updateRiskRecord } from '../content-record/risk-holder.js';
 import { contentRiskAfterWrite, contentRiskWaiting } from './risk-intake.js';
-import { workspaceRiskKey } from './risk-keys.js';
-import { entryIdOf, homeOf, keysOf, type RiskSubject } from './risk-store.js';
-import { riskTextOf } from './internal/risk-text.js';
-import { systemOwnerOf } from './shared-profile-key.js';
+import { workspaceRiskKey } from '../content-risk/risk-keys.js';
+import { entryIdOf, homeOf, keysOf, type RiskSubject } from '../content-record/risk-store.js';
+import { riskTextOf } from '../content-risk/risk-text.js';
+import { systemOwnerOf } from '../place/shared-profile-key.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

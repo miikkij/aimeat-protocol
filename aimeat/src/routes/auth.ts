@@ -19,7 +19,7 @@
  *     `reason: app_not_signed_in` (services/app/sign-out-proof.ts; security review portion 55).
  *   2026-12-25 — POST /v1/auth/token refuses an agent whose ML-DSA-65 key is pinned (401
  *     PQ_SIGNATURE_REQUIRED), and asks that and the move through agentKeySignIn
- *     (services/agent/key-sign-in.ts), the rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
+ *     (services/identity/key-sign-in.ts), the rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
  *   2026-12-24 — A sign-out ends the browser's push device: POST /v1/auth/revoke takes `push_endpoint` and
  *     answers `push_device_ended`, and the session routes end the devices of the sign-ins they end
  *     (services/notifications/sign-out-devices.ts; security review, item 32.1; Jouni, 2026-12-24).
@@ -31,9 +31,9 @@
  *     (middleware/own-origin-request.ts): an app page's credentialed POST no longer signs the visitor
  *     out of the node. The bearer on the request is revoked as before, and the answer is the same.
  *   2026-12-14 — POST /v1/auth/token refuses an agent that moved with its person to another home with 403
- *     AGENT_MOVED, naming its new identifier (services/identity/move-store.ts movedAgent; federation phase 4).
+ *     AGENT_MOVED, naming its new identifier (services/identity-record/move-store.ts movedAgent; federation phase 4).
  *   2026-11-26 — DELETE /v1/auth/sessions/:id refuses the session of a required operator service's agent
- *     with 403 OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts).
+ *     with 403 OPERATOR_SERVICE_REQUIRED (services/operator-services-record/required.ts).
  *   2026-11-05 — An agent's token and refresh copy its record and add nothing: a store place's default is given at
  *     approval and when the plan is set (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   2026-11-04 — The challenge Map and its sweep timer are removed: GET /v1/auth/challenge wrote to it and no code read it, so its answer is unchanged. The signatures POST /v1/auth/token spends are kept in the node's storage (auth/signed-request.ts; codebase analysis 2026-11-03, HA stage 2).
@@ -144,8 +144,8 @@ import { createSecurityTabService } from '../services/db/security-tab-db-service
 import { ecosystemRefreshDecision, ECO_REAPPROVAL_SECONDS } from '../services/ecosystem/refresh.js';
 import { randomBytes } from 'node:crypto';
 import { AuthTokenRequestSchema, validateBody } from '../models/schemas.js';
-import { requiredAgentRefusal } from '../services/operator-services/required.js';
-import { agentKeySignIn } from '../services/agent/key-sign-in.js';
+import { requiredAgentRefusal } from '../services/operator-services-record/required.js';
+import { agentKeySignIn } from '../services/identity/key-sign-in.js';
 import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
 import { signOutProofOwner } from '../services/app/sign-out-proof.js';
@@ -293,7 +293,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       const agentOwner = localAccountName(gaii);
       const agentOwnerRecord = await storage.getOwner(agentOwner);
       // A pinned post-quantum key, and an agent that moved with its person: the rules every route
-      // where an agent signs in with its key asks (services/agent/key-sign-in.ts).
+      // where an agent signs in with its key asks (services/identity/key-sign-in.ts).
       const keyed = await agentKeySignIn(storage, config.nodeId, agent, agentOwnerRecord, 'ed25519-only');
       if (!keyed.ok) {
         res.status(keyed.status).json(error(config.nodeId, keyed.code, keyed.message));
@@ -725,7 +725,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     // The list above shows only the person's own sign-ins, but an agent's session id reaches this route
-    // too: a required operator service's agent keeps its sign-in (services/operator-services/required.ts).
+    // too: a required operator service's agent keeps its sign-in (services/operator-services-record/required.ts).
     const required = await requiredAgentRefusal(storage, config, target.gaii, 'signing it out');
     if (required) {
       res.status(403).json(error(config.nodeId, required.code, required.message));

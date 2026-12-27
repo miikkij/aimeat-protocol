@@ -19,7 +19,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { collectAppLineage, appForksView, appLineageView } from '../../src/services/app/lineage.js';
-import type { AppReader } from '../../src/services/app/read-gate.js';
+import type { AppReader } from '../../src/services/app-access/read-gate.js';
 
 const NODE_ID = 'forks-node';
 const OWNER = 'alice';

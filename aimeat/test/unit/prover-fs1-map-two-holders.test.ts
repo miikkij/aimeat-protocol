@@ -12,7 +12,8 @@
 import { it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { MEMBERSHIPS_KEY, nodeOfOrganism, recordMemberships } from '../../src/services/federation/member-act/memberships.js';
+import { nodeOfOrganism, recordMemberships } from '../../src/services/federation/member-act/memberships.js';
+import { MEMBERSHIPS_KEY } from '../../src/services/member-account/memberships.js';
 import { updateRecord } from '../../src/services/record-cas.js';
 
 const ALICE = 'alice@aimeat-unit-home-fs3';

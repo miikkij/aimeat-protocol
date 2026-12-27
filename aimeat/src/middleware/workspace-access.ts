@@ -76,7 +76,7 @@ export function workspaceAccessMiddleware(
         scopes: req.auth?.scopes ?? [],
       }, key, ['GET', 'HEAD'].includes(req.method) ? 'read' : 'write', undefined,
         // A write meets the agent policy here (services/place/agent-policy.ts); a DELETE meets it in
-        // the delete gate the route asks (services/team/action-gate.ts teamDeleteGate), as a delete.
+        // the delete gate the route asks (services/team-record/action-gate.ts teamDeleteGate), as a delete.
         // A PUT and a PATCH ask again with the value they write (services/memory/write.ts,
         // services/memory-patch/patch.ts), and a structure write is asked about its value there, once.
         ['GET', 'HEAD', 'DELETE'].includes(req.method) ? undefined : { act: 'auto', valueFollows: ['PUT', 'PATCH'].includes(req.method) });

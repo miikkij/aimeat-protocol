@@ -24,7 +24,7 @@
  *   const line = await contextIndexLine(storage, config, ownerName);
  * @version-history
  *   2026-12-13 — An agent is told of a context exactly when aimeat_memory_read lets it read it
- *     (services/owner/scope-read.ts sameOwnerReaderView): a `group` context or one its organism bars
+ *     (services/owner-scope/scope-read.ts sameOwnerReaderView): a `group` context or one its organism bars
  *     the agent from is no longer named to it, and a private one is named to an agent holding
  *     memory:read-as-owner (security review 2026-12-13, C7).
  *   v1.4.0 — 2026-11-09 — Each line names the context's tags after its key (at most six, each cut
@@ -45,7 +45,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
-import { sameOwnerReaderView, type SameOwnerReader } from '../owner/scope-read.js';
+import { sameOwnerReaderView, type SameOwnerReader } from '../owner-scope/scope-read.js';
 
 export const CONTEXT_PREFIX = 'context.';
 export const CONTEXT_TYPE = 'aimeat.context/v1';

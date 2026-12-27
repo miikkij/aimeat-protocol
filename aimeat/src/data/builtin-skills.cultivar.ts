@@ -14,7 +14,7 @@
  *   context and its solution found the parts, where each is cut, what kind of use it has, and its
  *   test cases. So the skill is mostly questions, in an order.
  *
- *   The Atelier build specification points here from three places (builder/atelier-cultivar.ts).
+ *   The Atelier build specification points here from three places (design-book/atelier-cultivar.ts).
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history

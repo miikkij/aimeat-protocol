@@ -17,7 +17,7 @@ import { agentSessionCaller, callerFromAuth, type CallerContext } from '../../sr
 import { teamSetupForCaller, teamStatusForCaller } from '../../src/services/team/for-caller.js';
 import { acceptProposals, answeringProposal, dismissProposals, proposalsWaiting, proposeToTeam, readProposals, setProposalMode } from '../../src/services/team/proposals.js';
 import { teamMatters } from '../../src/services/team/internal/matters-read.js';
-import { readTeamRecord } from '../../src/services/team/record.js';
+import { readTeamRecord } from '../../src/services/team-record/record.js';
 import { grantsOf } from '../../src/services/team/internal/setup.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { readerFor } from '../../src/services/classification/reader.js';

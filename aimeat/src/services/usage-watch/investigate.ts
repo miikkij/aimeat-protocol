@@ -37,10 +37,10 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { getFinding, listFindings, readCorrections, recordCorrection, storeStatus, updateFinding, type FindingFilter } from './findings-store.js';
 import { currentRules, watchStatus } from './watch.js';
 import { exportFinding } from './internal/export.js';
-import { siemSendsKind, siemStatus } from '../node-admin/siem-export.js';
+import { siemSendsKind, siemStatus } from '../siem/siem-export.js';
 import { actorKindOf, principalId } from './internal/events.js';
-import { noticeHeldBack } from './steps-store.js';
-import { CLASSES, type EvidenceLine, type WatchClass, type WatchFinding } from './types.js';
+import { noticeHeldBack } from '../usage-watch-record/steps-store.js';
+import { CLASSES, type EvidenceLine, type WatchClass, type WatchFinding } from '../usage-watch-record/types.js';
 
 /** Who is looking or deciding: the operator in person, or their agent holding operator:admin. */
 export interface WatchActor { principal: string }

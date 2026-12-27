@@ -57,14 +57,14 @@ import {
   decideForOwner, listDecisions, getDecision, reviewDecision, decisionStatsFor, ruleCallerKind, DecideError, type DecideCaller,
 } from '../services/decide/service.js';
 import { getRule, useAllows, rulesRunnableBy, listRuleProposals, proposeRule } from '../services/decide/rules.js';
-import { agentNameOf } from '../services/agent/ai-keys.js';
+import { agentNameOf } from '../services/ai/agent-keys.js';
 import { decideSettingsView } from '../services/decide/settings.js';
 import {
   startDecideRun, getDecideRun, listDecideRuns, resumeDecideRun, stopDecideRun, runSummary, runViewerOf, type RunItem,
 } from '../services/decide/runs.js';
 import type { JevQuestion } from '../services/decide/limits.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
+import { readsAsOwner, READ_AS_OWNER_NOTE } from '../services/owner-scope/scope-read.js';
 import type { CallerContext } from '../services/caller-context.js';
 
 export function registerDecideTools(

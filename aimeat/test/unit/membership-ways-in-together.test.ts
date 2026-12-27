@@ -30,7 +30,7 @@ import { endInvitationsSentBy } from '../../src/services/invitation/erasure.js';
 import { InvitationUse } from '../../src/services/invitation/use.js';
 import { isExternalAccount } from '../../src/services/account/external.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { TEAM_RECORD_TYPE, writeTeamRecord } from '../../src/services/team/record.js';
+import { TEAM_RECORD_TYPE, writeTeamRecord } from '../../src/services/team-record/record.js';
 
 requirePostgresWhenAsked('membership-ways-in-together');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

@@ -22,7 +22,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 import { listSecurityIncidents, recordSecurityIncident } from '../../src/services/security-incident.js';
-import { appendRequest, readDoc } from '../../src/services/compliance/docs.js';
+import { appendRequest, readDoc } from '../../src/services/compliance-record/docs.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { ERASURE_NAME_INCIDENT_TYPE, readPendingErasure, reserveErasedName } from '../../src/services/owner/erasure-pending.js';
 import { NAMES_LEFT_INCIDENT_TYPE } from '../../src/services/owner/names-left-once.js';

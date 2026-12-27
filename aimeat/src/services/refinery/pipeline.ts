@@ -20,7 +20,7 @@
  * @version-history
  *   2026-12-25 — An attachment is stored with the batch's caller named (security review portion 54).
  *   2026-12-23 — Before each message the batch asks whether the agent or app that started it may go on
- *     (workflow/starter-now.ts), as a decision run does. One that may not stops the batch: the rows filed
+ *     (workflow-authority/starter-now.ts), as a decision run does. One that may not stops the batch: the rows filed
  *     stay, the page is given back, and the run and its history say why (coherence review of portion 42,
  *     C3). The decisions of an app's batch count under that app (C1).
  *   2026-12-23 — A message that always fails (too large, or gone from the mailbox) is filed as Unclear
@@ -36,7 +36,7 @@
  *   v1.2.3 — 2026-12-22 — A batch whose account is erased while it runs stops with ACCOUNT_GONE: no row,
  *     no cursor and no run history in the freed name (ai/account-watch.ts; security review portion 31).
  *   v1.1.0 — 2026-11-21 — A filed message's row gets its content risk marks at the intake point.
- *   v1.0.1 — 2026-11-20 — The default app's file name comes from htmlFilenameOf (services/app/app-ref.ts).
+ *   v1.0.1 — 2026-11-20 — The default app's file name comes from htmlFilenameOf (services/app-record/app-ref.ts).
  *   v1.0.0 — 2026-09-29 — Initial.
  *   v1.0.1 — 2026-09-29 — The "already filed?" row read uses a system classification reader (TARGET-082).
  *   v1.0.2 — 2026-09-29 — TARGET-082 review: an attachment whose text goes to the model is read
@@ -62,7 +62,7 @@
  *   v1.2.1 — 2026-10-29 — A PDF attachment is read under the node's PDF read limits; one whose text
  *     was not read says so on its row (text_not_read) (secaudit2026oct26 round 8c, memory-b-09).
  *   v1.2.2 — 2026-11-08 — An attachment's read asks the labels a data package version keeps of a package
- *     file (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
+ *     file (services/ai-inputs/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -75,28 +75,28 @@ import { storeMailAttachment } from '../connections/attachment-store.js';
 import { decideForOwner } from '../decide/service.js';
 import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
-import { readCallFiles } from '../ai/call-files.js';
+import { readCallFiles } from '../ai-inputs/call-files.js';
 import { extractFileText } from '../file-text/index.js';
 import { pdfReadLimits } from '../file-text/pdf-bounded.js';
 import { appendRows, readRow, type RowCaller } from '../workspace-rows/row-service.js';
-import { WorkspaceRowError } from '../workspace-rows/row-space.js';
+import { WorkspaceRowError } from '../place/row-space.js';
 import { logger } from '../../utils/logger.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { systemReader, readerForCaller } from '../classification/reader.js';
 import { ClassificationError } from '../classification/labels.js';
-import { readAiFile } from '../ai/inputs.js';
+import { readAiFile } from '../ai-inputs/inputs.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { callerFromAuth } from '../caller-context.js';
 import {
   parseMessage, listPage, isGraph, redact, senderOf, ruleFor, extractionPrompt, promptRedactions, parseJsonAnswer, queueFor,
   type MailMessage, type RefineryRule, type Queue,
-} from './message.js';
-import { htmlFilenameOf } from '../app/app-ref.js';
+} from '../refinery-record/message.js';
+import { htmlFilenameOf } from '../app-record/app-ref.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import { intersectScopes } from '../../auth/effective-scopes.js';
-import { starterNow, type StarterTerms } from '../workflow/starter-now.js';
-import { REFINERY_RUN_NEEDS } from './schedule-input.js';
+import { starterNow, type StarterTerms } from '../workflow-authority/starter-now.js';
+import { REFINERY_RUN_NEEDS } from '../refinery-record/schedule-input.js';
 
 export interface RefineryDeps { storage: Storage; config: AimeatConfig }
 
@@ -333,7 +333,7 @@ async function extract(ctx: BatchCtx, cls: RefineryClass, msg: MailMessage, att:
   let r;
   try { r = await ask(); } catch (err) {
     // A provider's rate limit is a wait, not a verdict: one more try after a pause. Read from the code
-    // every AI path answers it with (services/ai/errors.ts), not from the message's words, which
+    // every AI path answers it with (services/ai-record/errors.ts), not from the message's words, which
     // matched "limit" in any refusal that mentioned one (aiprov plan, A9).
     if ((err as { code?: unknown })?.code !== 'RATE_LIMITED') throw err;
     await new Promise((ok) => setTimeout(ok, 8000));

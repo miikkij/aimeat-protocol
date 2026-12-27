@@ -49,7 +49,7 @@
  *   v1.9.1 — 2026-12-24 — The records a run reads as the owner are noted for the person's feed line (security review, item 49.5).
  *   v1.9.1 — 2026-12-24 — A run over stored records asks memory:read of an app beside ai:use, at the start and
  *     at a resume (requireRecordWord; security review portion 33, F-a2e515a103).
- *   v1.9.0 — 2026-12-24 — A record held for its content risk marks is not sent: its item says CONTENT_HELD (ai/inputs.ts).
+ *   v1.9.0 — 2026-12-24 — A record held for its content risk marks is not sent: its item says CONTENT_HELD (ai-inputs/inputs.ts).
  *   v1.8.1 — 2026-12-23 — A run is recorded under the app its starter's credential names
  *     (asking-app.ts), and stops when a new agent has the name of the removed one that started it (coherence
  *     review of portion 42, C1 and C3).
@@ -98,15 +98,15 @@ import { decideAppOf } from './asking-app.js';
 import { decideForOwner, ruleCallerKind, type DecideCaller } from './service.js';
 import { ruleForCaller } from './rules.js';
 import { getProvider } from './providers.js';
-import { DecideError } from './errors.js';
+import { DecideError } from '../decide-record/errors.js';
 import { Semaphore } from '../../utils/semaphore.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
-import { readAiRecords, AiInputHeldError, type AiInputRecord } from '../ai/inputs.js';
+import { readAiRecords, AiInputHeldError, type AiInputRecord } from '../ai-inputs/inputs.js';
 import { systemReader, readerForCaller, warningsNote, type ContentReader } from '../classification/reader.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { ClassificationError } from '../classification/labels.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
-import { ownerScopeView, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
+import { ownerScopeView, READ_AS_OWNER_NOTE } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { assertRunFits, decideRunKey, pruneRuns, RUN_PREFIX, saveEvery, saveRun, type DecideRun, type RunItem } from './run-store.js';
 import { runCallerNow } from './internal/run-starter.js';
@@ -179,7 +179,7 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
   let sinceSave = 0;
   const pending = run.items.filter(i => !run.results[i.subject]?.decision_id);
   const every = saveEvery(run, pending.length);
-  // The one loader of what a model reads (services/ai/inputs.ts) asks with a reader for the agent
+  // The one loader of what a model reads (services/ai-inputs/inputs.ts) asks with a reader for the agent
   // that started or resumed the run, so its clearance and the labels' audience apply as on an AI
   // job's input_keys (secaudit2026oct22); the owner in person and an app grant read with the node's
   // own reader, as before. One reader for the run, so the warning-classified records it sent are
@@ -239,7 +239,7 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
           return;
         }
       }
-      // The one loader of what a model reads (services/ai/inputs.ts): the credential mask and the
+      // The one loader of what a model reads (services/ai-inputs/inputs.ts): the credential mask and the
       // classification check, with the run's reader.
       let rec: AiInputRecord | undefined;
       try {

@@ -28,7 +28,7 @@
  *     /v1/compliance/apps), read after the lists and again by reloadCompliance(); complianceOf(app)
  *     reads one app's matters (wish-compliance-asiat-n-kyviin-app-catalogin-listaan-ja-sovelluks).
  *   v1.4.0 — 2026-11-20 — findApp finds an app named without `.html`, so a link `?app=owner/notes`
- *     opens `notes.html` (the node's order, src/services/app/app-ref.ts).
+ *     opens `notes.html` (the node's order, src/services/app-record/app-ref.ts).
  *   v1.3.0 — 2026-11-14 — `opened`: the day the signed-in person last used each app, from their own
  *     usage report (apps-used, last_bucket), read beside the listing; openedOn(app) reads it. Recently
  *     opened (recent.js) and the six-month section (lists.js) stand on it.
@@ -125,7 +125,7 @@ export function isOwn(app) { return !!(app && state.me && sameOwner(app.owner, s
 
 /**
  * The listing row of owner/filename, or null. `notes` finds `notes.html`: the name as given first,
- * then with `.html` and `.htm`, the order the node resolves it in (src/services/app/app-ref.ts).
+ * then with `.html` and `.htm`, the order the node resolves it in (src/services/app-record/app-ref.ts).
  */
 export function findApp(owner, filename) {
   const name = String(filename || '');

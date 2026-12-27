@@ -48,7 +48,7 @@ export const SCOPE_EXEMPT_TOOLS = new Set<string>([
     'aimeat_app_manage',
     // The same shape: the CSM reads need no word (a public CSM is read without signing in), and its
     // writes ask csm:write per action (definitions/csm.ts CSM_ACTIONS), in the handler and again in
-    // services/csm-service.ts.
+    // services/csm/csm-service.ts.
     'aimeat_csm',
     // The same shape: the read takes any of work:read, work:request and work:accept, and a move takes
     // work:request or work:accept, as its routes do; the handler asks on every call. One word for the

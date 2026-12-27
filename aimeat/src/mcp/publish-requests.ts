@@ -10,7 +10,7 @@
  *   request it did not file, and only holding publish:public; otherwise it is told the owner approves
  *   on their Notifications page.
  *
- *   ONE IMPLEMENTATION. The work is services/publish-requests/decide.ts, the functions the
+ *   ONE IMPLEMENTATION. The work is services/publish-decisions/decide.ts, the functions the
  *   /v1/publish-requests routes call; this file reads who is asking and renders the answer.
  *   memory:write is its word in TOOL_SCOPES, the one those routes ask.
  * @structure registerPublishRequestTools(mcp, storage, config, caller)
@@ -29,7 +29,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
-import { listPublishRequestsFor, readPublishRequestFor, decidePublishRequest } from '../services/publish-requests/decide.js';
+import { listPublishRequestsFor, readPublishRequestFor, decidePublishRequest } from '../services/publish-decisions/decide.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 

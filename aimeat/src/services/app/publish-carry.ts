@@ -22,7 +22,7 @@
  *   const latest = await storage.getApp(ownerGhii, filename);
  *   createApp({ ...carriedOperatorState(latest), ...carriedExposure(gated, live, latest), ... });
  * @version-history
- *   2026-12-17 — Initial: carriedState moved here from services/apps-backup-import.ts so publishApp
+ *   2026-12-17 — Initial: carriedState moved here from services/apps-backup/import.ts so publishApp
  *     carries the operator's search block too (F-40d0b32454, coherence C3); carriedExposure and
  *     carriedOwnerManifest take a setting changed while a publish ran (F-34f87f51fd, remark 9).
  */

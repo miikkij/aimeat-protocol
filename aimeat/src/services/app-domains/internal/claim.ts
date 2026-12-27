@@ -31,8 +31,8 @@
  */
 import { createHash } from 'node:crypto';
 import { ownershipTxt } from './dns.js';
-import type { DomainCtx } from '../store.js';
-import type { AppDomainRecord } from './contract.js';
+import type { DomainCtx } from '../../app-domains-record/store.js';
+import type { AppDomainRecord } from '../../app-domains-record/contract.js';
 
 /**
  * The value this account's TXT record carries for this name, after `aimeat-verify=`. `held` is the

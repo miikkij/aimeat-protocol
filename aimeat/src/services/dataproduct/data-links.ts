@@ -10,7 +10,7 @@
  *   NOTHING IS STATED FOR THIS LIST. Both directions are worked out from what is there for a reason of
  *   its own (Jouni, 2026-12-22):
  *   - AN ORIGIN: a product's source names a workspace, an app, a memory key, a file or an extension, and
- *     the app's data map says where the app keeps its data (services/data-map/app-places.ts). Several
+ *     the app's data map says where the app keeps its data (services/data-map-record/app-places.ts). Several
  *     apps that keep data in one workspace are all origins of a product built from it.
  *   - A CONSUMER that is an app says in its data map which packages it reads (`reads`), with the table
  *     and the columns it depends on. One that is a product says so by a source of kind `datapackage`.
@@ -35,13 +35,13 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { appDataMapId } from '../app/app-ref.js';
-import { packageId } from '../datapackage/contract.js';
+import { appDataMapId } from '../app-record/app-ref.js';
+import { packageId } from '../datapackage-record/contract.js';
 import { openPackage } from '../datapackage/store.js';
 import { readTrustedVisibility } from '../datapackage/version-audience.js';
-import { familyMatches, namesExtension, ownDataMaps, statedPlaces, type AppPlace } from '../data-map/app-places.js';
-import type { DataMap, ReadsRow } from '../data-map/data-map-types.js';
-import { aggregatedColumns, asDefinition, DATAPRODUCT_KEY_PREFIX, type DataProductDefinition, type ShapeChange, type SourceSpec } from './definition.js';
+import { familyMatches, namesExtension, ownDataMaps, statedPlaces, type AppPlace } from '../data-map-record/app-places.js';
+import type { DataMap, ReadsRow } from '../data-map-record/data-map-types.js';
+import { aggregatedColumns, asDefinition, DATAPRODUCT_KEY_PREFIX, type DataProductDefinition, type ShapeChange, type SourceSpec } from '../dataproduct-record/definition.js';
 
 /** One of the owner's apps or data products that reads a package. */
 export interface Consumer {

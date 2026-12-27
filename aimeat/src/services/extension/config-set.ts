@@ -40,9 +40,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
-import { getExtSecretKeys, prepareSecretConfigForWrite } from './secrets.js';
+import { getExtSecretKeys, prepareSecretConfigForWrite } from '../extension-record/secrets.js';
 import { getEncryptionKey } from '../encryption.js';
-import { hostFieldsOf, parseHostFieldValue, unvettedHostFields, HOST_FIELDS_UNVETTED_KEY } from './network-hosts.js';
+import { hostFieldsOf, parseHostFieldValue, unvettedHostFields, HOST_FIELDS_UNVETTED_KEY } from '../extension-record/network-hosts.js';
 import { emitChange } from '../event-bus.js';
 import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
 import { markOwnerSet } from './owner-config.js';

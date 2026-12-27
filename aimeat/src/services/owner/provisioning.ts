@@ -28,9 +28,9 @@
  *     registration routes do: an account made by invitation, identity provider, code key, SCIM, an
  *     install set or as a member account opened an empty feed (coherence C1).
  *   2026-12-13 — provisionOwner takes noWelcomeBonus and managedBy: a member account of a person from
- *     another node (services/federation/member-account/account.ts) gets no bonus and names its home as manager.
+ *     another node (services/federation-accounts/account.ts) gets no bonus and names its home as manager.
  *   2026-11-26 — announceOwnerRegistered tells the operator services that a new account exists
- *     (services/operator-services/events.ts).
+ *     (services/operator-services-record/events.ts).
  *   v1.12.0 — 2026-10-23 — claimOperatorSetupCode, createAccountRows and provisionOwner take
  *     `fromLoopback`, read by the route from the request's socket: a loopback base URL waives the setup
  *     code only for a request from loopback (secaudit2026oct22; Jouni, 2026-10-23).
@@ -84,7 +84,7 @@ import { promoteContactsForVerifiedEmail } from '../contacts.js';
 import { applyAppInvitesForVerifiedEmail } from '../app/member-invites.js';
 import { executeHooks } from '../hooks/hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
-import { announceOperatorServices } from '../operator-services/events.js';
+import { announceOperatorServices } from '../operator-services-record/events.js';
 import { setupCodeGateFor, setupCodeRefusal, setupCodeRequired, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../node/setup-code.js';
 import { watchSignal } from '../usage-watch/watch.js';
 
@@ -224,7 +224,7 @@ export function announceOwnerRegistered(
   via: RegistrationVia,
 ): void {
   fireHook(config, storage, 'post_owner_registration', { name: owner.name, roles: owner.roles, via });
-  // A new person is a new account every operator service covers (services/operator-services/events.ts).
+  // A new person is a new account every operator service covers (services/operator-services-record/events.ts).
   void announceOperatorServices(storage, config);
 }
 

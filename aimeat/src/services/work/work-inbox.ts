@@ -8,7 +8,7 @@
  *
  *   `actingFor` is the owner name of a person reading in person: their own work, their agents' and
  *   their ecosystem apps' are then read in ONE providerGaii IN (…) query over
- *   services/db/owner-identity.ts identitiesActingFor. Without it, the provider's own work only.
+ *   services/owner-scope/owner-identity.ts identitiesActingFor. Without it, the provider's own work only.
  * @structure listPendingWork · PENDING_WORK_STATUSES
  * @usage const pending = await listPendingWork(storage, { principal: me, actingFor: ownerName });
  * @version-history
@@ -16,7 +16,7 @@
  *     mcp/core-work.ts unchanged.
  */
 import type { Storage, WorkRecord } from '../../storage/interface.js';
-import { identitiesActingFor } from '../db/owner-identity.js';
+import { identitiesActingFor } from '../owner-scope/owner-identity.js';
 
 /** The statuses that put a work item in its provider's inbox. */
 export const PENDING_WORK_STATUSES = ['pending', 'accepted', 'in_progress'];

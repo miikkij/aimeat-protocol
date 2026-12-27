@@ -25,7 +25,7 @@ import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { registerExtensionCrudRoutes } from '../../src/routes/extensions/crud.js';
-import { applyExtensionEmailPolicy } from '../../src/services/publish-requests/internal/apply-extension-email-policy.js';
+import { applyExtensionEmailPolicy } from '../../src/services/publish-decisions/internal/apply-extension-email-policy.js';
 import { actionCodeDigest, EMAIL_POLICY_KEY } from '../../src/services/extension/email-policy-ask.js';
 import type { PublishRequest } from '../../src/services/publish-requests/store.js';
 

@@ -97,7 +97,7 @@ export interface NodeRepository {
    * Unregister every device, of any owner, that subscribed from the app `appId` ("owner/filename"),
    * or with `ownerName` only that person's devices of the app.
    * The owner part compares without case, the filename with case, as equalAppId
-   * (services/app/record-keys.ts) does. Answers how many rows it removed.
+   * (services/app-record/record-keys.ts) does. Answers how many rows it removed.
    */
   deletePushSubscriptionsForApp(appId: string, ownerName?: string): Promise<number>;
   listPushSubscriptions(): Promise<PushSubscriptionRecord[]>;
@@ -130,7 +130,7 @@ export interface NodeRepository {
    * `installedBy` keeps the extensions that principal installed (an agent's activity reads its own).
    * `nameEndsWith` keeps the names that end with that literal text, with regard to case, filtered in
    * SQL (`/<short>` finds the accounts that keep a short name under their own,
-   * services/component/address.ts; storage/key-prefix.ts likeShape and globShape).
+   * services/component-address/address.ts; storage/key-prefix.ts likeShape and globShape).
    */
   listExtensions(opts?: { status?: string; lean?: boolean; installedBy?: string; nameEndsWith?: string }): Promise<ExtensionRecord[]>;
   updateExtension(name: string, updates: Partial<ExtensionRecord>): Promise<ExtensionRecord | null>;

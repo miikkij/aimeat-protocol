@@ -35,7 +35,7 @@
  *     (services/company/company-facts-key.ts; security review portion 79, F-625e24d7b2).
  *   2026-12-26 — The room of a write is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — A write of a team's record that turns its approval gate off, by anything but a person in
- *     person, waits for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
+ *     person, waits for a lead (team-record/gate-hold.ts teamRecordWriteGate; security review portion 80).
  *   2026-12-26 — A record is not bound to a sharing group the writer neither owns nor is in.
  *   2026-12-26 — Storage keeps the flag count and the CORS origins; a flag raised while this write ran was lost (portion 72, C2).
  *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
@@ -55,13 +55,13 @@
  *     version it read, and is made again when the record changed meanwhile: an owner's change in between
  *     was put back (security review portion 42).
  *   2026-12-23 — An organism key refuses a held item written back without its words (409 CONTENT_HELD), and
- *     the read's `_contentRisk` is not stored (content/risk-echo.ts; security review portion 41).
+ *     the read's `_contentRisk` is not stored (content-risk/risk-echo.ts; security review portion 41).
  *   2026-12-23 — A crew's model choice (crews.llm.*) passes the crew route's check of its key variable
- *     and addresses (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
+ *     and addresses (crews-record/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — provenanceOfCopy: a copy carries what its source says about AI, and nothing when the
  *     source says nothing (services/ai/provenance-copy.ts; security review portion 38, C3).
  *   2026-12-23 — declaredProvenanceIdFromNode: a record id the node's own code names is attached as before;
- *     one a request names is judged by services/ai/provenance-rights.ts (security review portion 38).
+ *     one a request names is judged by services/ai-provenance/provenance-rights.ts (security review portion 38).
  *   2026-12-22 — An AI job's record (`ai.jobs.`) is refused to an agent, an app and a visitor in every
  *     namespace, their own included (security review portion 33, F-c71e16ab30).
  *   2026-12-22 — Near the quota the write and its question are one step, so writes at the same moment do not
@@ -77,7 +77,7 @@
  *   2026-12-13 — The memory change event names the written key (event-bus.ts emitRecordChangeAt;
  *     decision 7 of 2026-12-13).
  *   2026-12-13 — A refused provenance declaration answers an agent `details.allow_url`, where its person
- *     allows provenance:write with one press (services/ai/provenance.ts ProvenanceScopeError).
+ *     allows provenance:write with one press (services/ai-provenance/provenance.ts ProvenanceScopeError).
  *   2026-12-13 — A knowledge package manifest's record is not raised past what the operator's standing
  *     review allows: the manifest check gets the record's visibility before and after the write (security
  *     review 2026-12-13, F-13edda7f8b).
@@ -92,23 +92,23 @@
  *     (services/place/agent-policy.ts).
  *   2026-11-28 — A knowledge package manifest that newly names an organism its writer is not an active
  *     member of is refused 400 NOT_ORGANISM_MEMBER (F5), and the schema check's exemption for a stored
- *     manifest that fails asks the stored record's tags (F9) (services/knowledge/manifest-write.ts;
+ *     manifest that fails asks the stored record's tags (F9) (services/knowledge-record/manifest-write.ts;
  *     secaudit2026nov26).
  *   2026-11-26 — Step 1b: outside its own namespace an operator service's agent writes only under its
  *     entry's prefixes, 403 OPERATOR_SERVICE_PREFIX (services/operator-services/write-fence.ts).
  *   2026-11-25 — A knowledge package manifest the manifest schema refuses is refused 422
  *     SCHEMA_VALIDATION_FAILED, as the import refuses it; one already stored that fails stays writable
- *     (services/knowledge/manifest-write.ts).
+ *     (services/knowledge-record/manifest-write.ts).
  *   2026-11-21 — An app tool manifest that binds an action marked `decision: person` is refused 422
- *     PERSON_DECIDES (services/app-tools/decision-binding.ts).
+ *     PERSON_DECIDES (services/app-tools-record/decision-binding.ts).
  *   2026-11-21 — An agent's write into its own namespace under a key prefix an app of its owner keeps in
  *     the owner's memory carries APP_READS_OWNER_NAMESPACE with the owner_scope fix, when no owner copy
- *     shadows it yet (services/app/declared-key-prefixes.ts). The write itself is unchanged.
+ *     shadows it yet (services/data-map-record/declared-key-prefixes.ts). The write itself is unchanged.
  *   2026-11-21 — afterMemoryWrite emits the MCP resource notifications on the event bus when the
  *     caller passed no emitters, so an MCP tool's write reaches its own listen stream as REST did.
  *   2026-11-20 — afterMemoryWrite takes the value's size and declared provenance level and hands them
  *     to recordMemoryTouch, for the value signals (services/value/signal-buffer.ts).
- *   2026-11-13 — misdirectedCrewKey and crewSitesWriteRefusal come from crews/def-envelope.ts, not from
+ *   2026-11-13 — misdirectedCrewKey and crewSitesWriteRefusal come from crews-record/def-envelope.ts, not from
  *     crew-def-store.ts, which publishes through this file (structure programme 2026-11, unit 4).
  *   2026-11-13 — memoryContentBytes and isAnonymousGaii are imported from utils/, where they live, and
  *     not through the re-export in routes/memory/shared.ts (structure programme 2026-11, unit 4).
@@ -133,7 +133,7 @@
  *   2026-11-04 — The ceilings take the record this write already read, and the kept totals instead of
  *     a SUM and a COUNT over the writer's rows (codebase analysis 2026-11-03, item C3). The contract's
  *     types moved unchanged to memory-write-types.ts and are exported from here as before.
- *   2026-10-31 — The write tally names an app grant as the app (data-map/tally-writer.ts; secaudit2026oct31w2 round 10).
+ *   2026-10-31 — The write tally names an app grant as the app (value/tally-writer.ts; secaudit2026oct31w2 round 10).
  *   2026-10-27 — A `gatePublic` write asks services/memory-write-asks.ts, which adds a mail refinery
  *     definition's destination changed by a writer that may not run it (secaudit2026oct26).
  *   2026-10-27 — A `gatePublic` write of the welcome page's switch (portfolio.config) asks the publish
@@ -235,7 +235,7 @@ import { memoryCeilings } from './ceilings.js';
 import { heldWhenMeasured, memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm } from '../quota-alarm.js';
 import { isKeyArchived } from '../archive.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
@@ -250,43 +250,43 @@ import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
 import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
 import { logger } from '../../utils/logger.js';
 import { notifyDirectoryChange } from '../catalogue/directory.js';
-import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
+import { recordMemoryTouch } from '../value/write-tally-buffer.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
-import { misdirectedCrewKey, crewSitesWriteRefusal } from '../crews/def-envelope.js';
-import { crewModelWriteRefusal } from '../crews/llm-guard.js';
+import { misdirectedCrewKey, crewSitesWriteRefusal } from '../crews-record/def-envelope.js';
+import { crewModelWriteRefusal } from '../crews-record/llm-guard.js';
 import { parseGAII, isForeignPrincipal, localAccountName } from '../../utils/gaii.js';
-import { undeclaredSpaceForKey } from '../workspace/write-items.js';
+import { undeclaredSpaceForKey } from '../place/undeclared-space.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { legacyPacingWriteRefusal } from '../morsel/legacy-pacing-write.js';
-import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
+import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge-record/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { appMayWriteKey, isReservedInEveryNamespace, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { companyFactsWriteRefusal } from '../company/company-facts-key.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
-import { canonicalAppToolsKey } from '../app/tools-key.js';
+import { canonicalAppToolsKey } from '../app-record/tools-key.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
-import { teamRecordWriteGate } from '../team/gate-hold.js';
+import { teamRecordWriteGate } from '../team-record/gate-hold.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../sharing-groups/reach.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishAsk, publishRequestedBody } from '../publish-requests/ask.js';
-import { memoryWriterAsk, keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from './publish-gate.js';
+import { memoryWriterAsk, keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../memory-gate/publish-gate.js';
 import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/public-update.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
 import { continueOrCreate } from './first-write.js';
 import { shadowWarning, appPrefixWarning } from './internal/write-shadow.js';
-import { appPrefixOfKey } from '../app/declared-key-prefixes.js';
+import { appPrefixOfKey } from '../data-map-record/declared-key-prefixes.js';
 import { memoryWriteAsks, fileMemoryWriteAsks } from './write-asks.js';
-import { tallyWriterOf } from '../data-map/tally-writer.js';
+import { tallyWriterOf } from '../value/tally-writer.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
-import { decisionToolRefusal } from '../app-tools/decision-binding.js';
+import { decisionToolRefusal } from '../app-tools-record/decision-binding.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
-import { stableIdOfAppRef } from '../app-space/identity.js';
-import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
+import { stableIdOfAppRef } from '../app-record/app-space-identity.js';
+import { heldEchoRefusal, withoutRiskMark } from '../content-risk/risk-echo.js';
 import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import type {
     MemoryWriteFanout, MemoryWriteCaller, MemoryWriteInput, MemoryWriteWarning, AfterMemoryWriteReport, MemoryWriteResult,
@@ -444,7 +444,7 @@ async function writeOnVersionRead(
         }, input.key, 'write', { after: input.value }, { act: 'auto' });
         if (refusal) return { ok: false, ...refusal };
         // An item held from this writer, written back as the read gave it: without its words
-        // (services/content/risk-echo.ts). A visibility or tag edit sends no value.
+        // (services/content-risk/risk-echo.ts). A visibility or tag edit sends no value.
         if (!input.valueUnchanged) {
             const echo = await heldEchoRefusal({ storage, config }, { principal: caller.principal, roles: caller.app ? [...caller.roles, 'app'] : caller.roles }, [input]);
             if (echo) return { ok: false, status: echo.status, code: echo.code, message: echo.message, details: echo.details };
@@ -565,7 +565,7 @@ async function writeOnVersionRead(
         // `organism.{id}.w.{ws}.{namespace}.{id}.draft|latest|version.N` keys pay the manifest read.
         // After the archive guard, so an archived workspace is told it is archived. An ecosystem
         // app may hold a write area without the read area the manifest needs, so it is refused
-        // without being shown what the manifest declares (services/ecosystem/access.ts).
+        // without being shown what the manifest declares (services/ecosystem-record/access.ts).
         const undeclared = await undeclaredSpaceForKey(storage, input.key, {
             audience: caller.roles.includes('ecosystem') ? 'writer' : 'member',
         });
@@ -586,7 +586,7 @@ async function writeOnVersionRead(
     // The same two sources carrying the old morsel price, on a node at 4.0.0 or later.
     const legacyPacing = legacyPacingWriteRefusal(input.key, input.value);
     if (legacyPacing) return legacyPacing;
-    // A knowledge package manifest the import would refuse (services/knowledge/manifest-write.ts).
+    // A knowledge package manifest the import would refuse (services/knowledge-record/manifest-write.ts).
     // An update that names no tags keeps the stored ones, so those are what identify the record.
     // The stored record's own tags say whether it was a manifest (secaudit2026nov26 F9).
     const badManifest = knowledgeManifestWriteRefusal(input.key, input.value, input.tags ?? existing?.tags, existing?.value, existing?.tags);
@@ -600,7 +600,7 @@ async function writeOnVersionRead(
         { after: input.visibility, before: existing?.visibility });
     if (badAudience) return badAudience;
     // An app tool manifest that binds an action its extension marks as the person's own decision
-    // (services/app-tools/decision-binding.ts). Any other key answers null without a read.
+    // (services/app-tools-record/decision-binding.ts). Any other key answers null without a read.
     const decisionTool = await decisionToolRefusal(storage, caller.targetGaii, input.key, input.value);
     if (decisionTool) return decisionTool;
 

@@ -34,11 +34,11 @@ import type { StorageFileRecord } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { logger } from '../../../utils/logger.js';
 import { writeStorageFile } from '../../stored-files/write.js';
-import { isPipelineFileKey } from '../../content/own-files.js';
+import { isPipelineFileKey } from '../../stored-files/own-files.js';
 import { closedNodeLevel } from '../../closed-node-level.js';
-import { NOT_MOVED_SHOWN, assertMoving, type MoveDeps, type MoveIn, type MoveOut, type NotMoved } from '../move-store.js';
+import { NOT_MOVED_SHOWN, assertMoving, type MoveDeps, type MoveIn, type MoveOut, type NotMoved } from '../../identity-record/move-store.js';
 import { fileStays } from './moved-record.js';
-import { sendMove } from '../move-wire.js';
+import { sendMove } from '../../identity-record/move-wire.js';
 
 /** One page's bytes, under the move answer cap (move-wire.ts MOVE_ANSWER_MAX_BYTES) once in base64. */
 export const FILE_PAGE_BYTES = 2 * 1024 * 1024;

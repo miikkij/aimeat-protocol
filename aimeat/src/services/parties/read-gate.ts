@@ -17,7 +17,7 @@
  *     6. for a share an EXCHANGE purchase made, the versions of the purchased interface: 403
  *        VERSION_NOT_IN_CONTRACT for another; the route then meters each data read (plan D5.3).
  *   The answer is a package reader that admits this party to this package and nothing else
- *   (services/datapackage/audience.ts): it is never a node account, so the members and organism levels
+ *   (services/datapackage-record/audience.ts): it is never a node account, so the members and organism levels
  *   refuse it, and it carries no owner, so no owner rule reads it as the owner's principal.
  * @structure PartyReadTarget · PartyReadVerdict · shareOfUnversionedRead · shareReader · partyReadVerdict
  * @usage const v = await partyReadVerdict(deps, ctx, { name, version, what: 'rows' }); if (!v.ok) refuse(v);
@@ -37,12 +37,12 @@
  */
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import type { DatapackageReader } from '../datapackage/audience.js';
-import { bare } from '../datapackage/contract.js';
+import type { DatapackageReader } from '../datapackage-record/audience.js';
+import { bare } from '../datapackage-record/contract.js';
 import { OWNER_DEACTIVATED, type PartyContext } from './verify.js';
 import { packageOfPattern, partySharesOf, shareMetaOf, standingShares, type ShareContract } from './shares.js';
 import { logPartyRead, takeReadSlot } from './activity.js';
-import { contractVersionHashes } from '../exchange/datapackage.js';
+import { contractVersionHashes } from '../datapackage-record/contract-hashes.js';
 
 export interface PartyReadTarget {
     /** The package name. */

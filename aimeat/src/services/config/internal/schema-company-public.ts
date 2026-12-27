@@ -14,7 +14,7 @@
  *     (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import type { CompanyPublicConfig } from '../../../config/types-company-public.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 
 const bool = (v: unknown): boolean => typeof v === 'boolean';
 const intIn = (min: number, max: number) => (v: unknown): boolean =>

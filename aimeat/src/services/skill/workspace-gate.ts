@@ -25,7 +25,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from '../place/namespace-access.js';
 import { wsManifestKey } from './refs.js';
-import { SkillAccessError, type SkillAccessor } from './types.js';
+import { type SkillAccessor } from './types.js';
+import { SkillAccessError } from '../skill-record/errors.js';
 
 /**
  * The session the organism namespace rule decides on, from the accessor.
@@ -67,7 +68,7 @@ export async function assertWsSkillWrite(
  * May this caller act on EVERY member's copies of a workspace skill? The workspace's registered
  * creator and an organism manager may, and nobody else: that is what the workspace meta rule
  * answers, so it is asked here on a meta probe key rather than copied (the form
- * services/schema-lock-rule.ts uses). A contributor acts on their own copies only.
+ * services/schema-lock/rule.ts uses). A contributor acts on their own copies only.
  */
 export async function mayActOnEveryWsSkillCopy(
   storage: Storage, config: AimeatConfig, org: string, ws: string, accessor: SkillAccessor,

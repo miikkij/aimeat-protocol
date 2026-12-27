@@ -8,7 +8,7 @@
  *   in memory only until the flush has read the record's label, and is then dropped.
  *
  *   WHERE THE WRITES COME FROM. Memory and workspace records through the write tally's entry point
- *   (data-map/write-tally-buffer.ts recordMemoryTouch), stored files through writeStorageFile, row
+ *   (value/write-tally-buffer.ts recordMemoryTouch), stored files through writeStorageFile, row
  *   space rows through the row service's append, and the content class through the content intake
  *   when it decides one (services/content/intake.ts). DATA_ENDPOINTS names them for a reader.
  *

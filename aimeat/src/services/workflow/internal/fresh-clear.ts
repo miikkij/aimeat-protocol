@@ -6,7 +6,7 @@
  *   step that skips existing work makes it again. Moved out of engine-steps.ts, which held it until
  *   2026-12-23, when it got the rules below (security review portion 39, F-540bfd58ab, F-51baf01685).
  *
- *   WHOSE DELETE IT IS. Every record goes through the shared delete (services/memory/bin.ts): the bin with
+ *   WHOSE DELETE IT IS. Every record goes through the shared delete (services/memory-bin/bin.ts): the bin with
  *   its grace window, the keys no delete by key removes, the organism's rules and the owner's open pages.
  *   Until then the engine called the storage, for any key an output check named, whoever had saved the
  *   workflow. Now:
@@ -34,11 +34,11 @@ import { isReservedServerKey } from '../../../utils/reserved-keys.js';
 import { scopeIsCovered, WRITE_AS_OWNER_SCOPE, WRITE_RESERVED_SCOPE } from '../../../utils/scope-coverage.js';
 import { logger } from '../../../utils/logger.js';
 import { agentSessionCaller } from '../../caller-context.js';
-import { deleteMemoryRecord } from '../../memory/bin.js';
-import { listOwnerScopeMemory, getOwnerScopeMemory } from '../../owner/memory.js';
-import { collectSignalKeys } from './signal-keys.js';
-import { stepOutputKey, keyTarget, type KeyTarget } from './fresh-keys.js';
-import { missingFreshScopes } from '../step-authority.js';
+import { deleteMemoryRecord } from '../../memory-bin/bin.js';
+import { listOwnerScopeMemory, getOwnerScopeMemory } from '../../owner-scope/memory.js';
+import { collectSignalKeys } from '../../workflow-authority/signal-keys.js';
+import { stepOutputKey, keyTarget, type KeyTarget } from '../../workflow-authority/fresh-keys.js';
+import { missingFreshScopes } from '../../workflow-authority/step-authority.js';
 import { stepWriter } from '../step-write.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }

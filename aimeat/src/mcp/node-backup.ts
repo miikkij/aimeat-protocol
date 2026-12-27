@@ -19,7 +19,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { backupsView, startBackup } from '../services/node-backup/desk.js';
-import { operatorActor, recordOperatorNodeAct } from '../services/operator/access-audit.js';
+import { operatorActor, recordOperatorNodeAct } from '../services/operator-record/access-audit.js';
 
 export function registerNodeBackupTool(mcp: McpServer, config: AimeatConfig, caller: () => CallerContext): void {
     mcp.registerTool('aimeat_admin_backup', {

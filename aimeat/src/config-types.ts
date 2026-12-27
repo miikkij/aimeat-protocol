@@ -259,7 +259,7 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
   /**
    * Send the fortnight-of-silence nudge email. Default OFF: it is UNSOLICITED mail to real
    * people, so switching it on has to be a decision somebody made, not a deploy side effect.
-   * See services/inactivity-nudge.ts.
+   * See services/onboarding/inactivity-nudge.ts.
    */
   inactivityNudge: boolean;
   nodeId: string;
@@ -543,7 +543,7 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
   partyPurchasesPerHour: number;
   /** Whether this node runs a data intermediation service and who provides it (services/data-intermediation/). */
   dataIntermediation: DataIntermediationMode;
-  /** Whether the node asks for the balancing test of an app on legitimate interests (services/compliance/internal/lia-need.ts). */
+  /** Whether the node asks for the balancing test of an app on legitimate interests (services/compliance/lia-need.ts). */
   balancingTest: BalancingTestMode;
   /** The operator's mode per regulated domain for an outside AI model, as `domain=mode` entries (services/compliance/regulated-ai.ts). */
   regulatedAiModes: string[];
@@ -818,7 +818,7 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
    * only for an app: its extension's calls and a service's roles. AIMEAT_MSC_CENTRAL_URL.
    */
   microservicesCentralUrl: string;
-  extensionMaxInstalled: number; // -1: grows with the accounts (services/install/quotas.ts)
+  extensionMaxInstalled: number; // -1: grows with the accounts (services/quota/install-quotas.ts)
   maxExtensionsPerOwner: number;
 
 
@@ -827,7 +827,7 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
 
   // Cortex Extensions (Manifest-based)
   cortexEnabled: boolean;
-  cortexMaxInstalled: number; // -1: grows with the accounts (services/install/quotas.ts)
+  cortexMaxInstalled: number; // -1: grows with the accounts (services/quota/install-quotas.ts)
   cortexMaxLibSizeKb: number;
 
   /**

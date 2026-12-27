@@ -2,7 +2,7 @@
  * @file test/unit/federation-relay-prover.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Change-prover candidate for federation phase 5.1 (services/federation/network/relay-receive.ts):
+ * @description Change-prover candidate for federation phase 5.1 (services/federation-intake/relay-receive.ts):
  *   a node whose operator suspended its direct link with another member still takes that member's
  *   messages when they come through the network's hub. The direct route (POST /v1/federation/message,
  *   gatePeer 'allowMessaging') refuses a peer that is not active.
@@ -27,9 +27,9 @@ import { encryptionBundle } from '../../src/auth/node-enc-key.js';
 import type { Membership } from '../../src/services/federation/network/store.js';
 import { saveMembership } from '../../src/services/federation/network/store.js';
 import { MEMBERSHIP_KIND, RULES_KIND, defaultRoles, signDocument, type MembershipCredential, type NetworkRules } from '../../src/services/federation/network/documents.js';
-import { buildEnvelope } from '../../src/services/federation/network/internal/relay-envelope.js';
-import { receiveRelayed } from '../../src/services/federation/network/relay-receive.js';
-import { gatePeer } from '../../src/services/federation/peer-gate.js';
+import { buildEnvelope } from '../../src/services/federation/network/relay-envelope.js';
+import { receiveRelayed } from '../../src/services/federation-intake/relay-receive.js';
+import { gatePeer } from '../../src/services/federation-record/peer-gate.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { AimeatConfig } from '../../src/config.js';
 

@@ -16,7 +16,7 @@ import { commentRiskItems, heldFromReader, heldFromReaderMany, riskForRead, type
 import { markText } from '../../src/services/content/internal/risk-core.js';
 import { contentRiskAfterWrite, contentRiskTextOf, flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
-import { getRiskMarks, type RiskSubject } from '../../src/services/content/risk-store.js';
+import { getRiskMarks, type RiskSubject } from '../../src/services/content-record/risk-store.js';
 import { INJECTION, ORG, PHRASE, WS, aiOf, ghii, makeRiskWorld, personOf, type RiskWorld } from '../helpers/content-risk-world.js';
 
 let w: RiskWorld;

@@ -77,10 +77,11 @@
  */
 import type { Storage, OrganismRecord, MemoryRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import { checkConsentForRead, auditDataAccess } from './consent/consent.js';
+import { checkConsentForRead } from './consent/consent.js';
+import { auditDataAccess } from './consent-audit/audit.js';
 import { isKeyShared } from './sharing-groups/group-shares.js';
 import { personOwnsPrincipal, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
-import { ecoMayReadKey } from './ecosystem/access.js';
+import { ecoMayReadKey } from './ecosystem-record/access.js';
 import { readWorkspaceMetaRecord } from './place/meta-read.js';
 import { readsAsWorkspaceCreator, findWorkspaceRegistration } from './place/meta-read.js';
 import { isOrganismNamespace, workspaceHolder } from './place/own-namespace.js';

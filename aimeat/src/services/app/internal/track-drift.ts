@@ -29,7 +29,7 @@
  *     the retired Classic address now hands out the Atelier token as well.
  *   v1.0.0 — 2026-09-19 — Initial.
  */
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 
 export interface TrackDriftInput {
   isUpdate: boolean;

@@ -227,7 +227,7 @@ export function archiveFenceTarget(
 }
 
 /** One `installer/name` entry: neither part empty, no whitespace, exactly one slash. The row
- *  service's test (workspace-rows/row-space.ts), so one entry means the same on both backings. */
+ *  service's test (place/row-space.ts), so one entry means the same on both backings. */
 const ENTRY = /^[^/\s]+\/[^/\s]+$/;
 
 /** `installer/name`, lower-cased: the marker the capability puts on its caller, and the form a
@@ -235,7 +235,7 @@ const ENTRY = /^[^/\s]+\/[^/\s]+$/;
 export function extensionMarker(installer: string, name: string): string {
     const who = installer.trim().toLowerCase(), what = name.trim().toLowerCase();
     // A name installed since 2026-10-25 already carries its installer (`<owner>/<name>`,
-    // services/component/address.ts), and is itself the marker; a bare one is prefixed as before.
+    // services/component-address/address.ts), and is itself the marker; a bare one is prefixed as before.
     return what.startsWith(`${who}/`) ? what : `${who}/${what}`;
 }
 

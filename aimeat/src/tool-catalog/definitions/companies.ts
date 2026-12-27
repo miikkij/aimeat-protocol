@@ -40,7 +40,7 @@
  *   2026-12-05 — aimeat_company_list takes `ai_act` (a company's AI Act status) and aimeat_company_update
  *     takes `ai_onboarding_reminder` (services/compliance/ai-act-status.ts; NextGen 2026-12 #3).
  *   2026-12-05 — IDENTITY_FIELDS gains peppol_id, the company's Peppol participant id (NextGen 2026-12 #5).
- *   2026-11-20 — An app front page's `target` is "owner/name" without `.html` (services/app/app-ref.ts).
+ *   2026-11-20 — An app front page's `target` is "owner/name" without `.html` (services/app-record/app-ref.ts).
  *   2026-10-18 — aimeat_company_front_page and aimeat_portfolio_publish take `access` (anyone, signed-in,
  *     organism:<id>): who may open the page; `kind` and `html` may be left out to change only that (V3.10).
  *   2026-10-18 — aimeat_company_front_page, aimeat_company_portfolio_publish and aimeat_portfolio_publish

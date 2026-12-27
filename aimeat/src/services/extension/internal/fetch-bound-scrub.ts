@@ -79,7 +79,7 @@ export function boundSecretScrub(deps: {
                     const plain = decrypt(record.ciphertext, key);
                     if (plain) values.push(plain);
                 } catch (err) {
-                    // A row this node's key cannot open is never sent either (owner/secrets.ts).
+                    // A row this node's key cannot open is never sent either (secret/vault.ts).
                     logger.warn('ctx.fetch: a vault value could not be opened for the answer scrub', { name: record.name, error: String(err) });
                 }
             }

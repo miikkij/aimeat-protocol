@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import {
   fromModelsDev, fromOpenRouter, fromLiteLLM, liteLlmRef, mergeSources, applyLifecycle, recordSize, groupByType,
 } from '../../src/services/ai/catalog/internal/normalize.js';
-import type { CatalogModel } from '../../src/services/ai/catalog/types.js';
+import type { CatalogModel } from '../../src/services/ai-catalog/types.js';
 
 const FIXTURES = fileURLToPath(new URL('../fixtures/ai-catalog/', import.meta.url));
 const fixture = (name: string): unknown => JSON.parse(readFileSync(FIXTURES + name, 'utf8'));

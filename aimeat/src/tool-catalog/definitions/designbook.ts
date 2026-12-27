@@ -13,7 +13,7 @@
  * @version-history
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-16 — aimeat_designbook_propose says "taken off the public catalogue" where it said "parked".
- *   2026-11-20 — `filename` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
+ *   2026-11-20 — `filename` is the app's name without `.html`; the file name works too (services/app-record/app-ref.ts).
  *   2026-10-30 — The node's default kit: `node` on aimeat_designbook_kit_default, view "defaults" on
  *     aimeat_designbook_kit. aimeat_designbook_status: the operator publishes a part (a kit waiting for
  *     everyone among them) from chat, as POST /v1/designbook/:id/status does on the admin Apps tab.

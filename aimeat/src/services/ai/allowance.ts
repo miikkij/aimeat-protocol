@@ -76,7 +76,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { AiCompletionError } from './errors.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { readSystem, updateSystem } from '../classification/system-record.js';
 import { nodeKeySpent, markNodeKeyUsed } from './node-key-balance.js';
 import { logger } from '../../utils/logger.js';

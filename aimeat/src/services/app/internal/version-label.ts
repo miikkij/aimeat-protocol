@@ -23,7 +23,7 @@
  * @version-history
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round A6).
  */
-import type { AppArtifactFinding } from '../artifact-lint.js';
+import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { APP_DISPLAY_VERSION_RE } from '../display-version.js';
 import { metaContentOf, metaTags } from '../../../utils/html-tag-scan.js';
 

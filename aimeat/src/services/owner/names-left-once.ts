@@ -72,7 +72,7 @@ async function entryOf(storage: Storage, nodeId: string, name: string, counts: C
   const rows = Object.values(counts).reduce((a, b) => a + b, 0);
   const parts = PARTS.filter(p => counts[p]).map(p => `${counts[p]} ${PART_WORDS[p]}`).join(', ');
   return {
-    // `<group>/<account>`, the form an erasure of that account replaces (services/incident/person-names.ts).
+    // `<group>/<account>`, the form an erasure of that account replaces (services/incident-record/person-names.ts).
     id: `names/${name}`, kind: 'names_in_records', where: `${name}@${nodeId}`, action: 'pseudonymise', status: 'open',
     what: `${rows} record(s) of other people name ${name}@${nodeId} and were written before the account was registered on ${registered}: ${parts}`,
     params: { account: name, registered, rows, parts, pseudonym: erasedPartyPseudonym() },

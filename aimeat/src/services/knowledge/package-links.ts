@@ -11,7 +11,7 @@
  *   memory:read-as-owner got a private package's links on MCP and 404 on REST (structure programme
  *   2026-11, unit 2b, B15; developer approval 2026-11-14).
  *
- *   THE RULE, one for both surfaces and for GET /v1/knowledge/:id: services/knowledge/package-copy.ts
+ *   THE RULE, one for both surfaces and for GET /v1/knowledge/:id: services/knowledge-record/package-copy.ts
  *   readablePackageCopy. Of the caller's own account, the copy the owner-scope rule shows it (the owner
  *   in person, an app grant and an agent holding memory:read-as-owner see every copy; another agent of
  *   the owner the copies kept at owner, members or public); when there is none, the first copy on this
@@ -52,13 +52,13 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { readsAsOwner, visibleToSameOwnerReader } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import type { AudienceAuth } from '../audience.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
-import { readablePackageCopy, packageAudienceAdmits } from './package-copy.js';
+import { readablePackageCopy, packageAudienceAdmits } from '../knowledge-record/package-copy.js';
 
 type Link = Awaited<ReturnType<Storage['listLinks']>>[number];
 /** An incoming row from a package the reader may not read: no source package id and no linker. */

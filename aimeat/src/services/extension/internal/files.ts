@@ -34,7 +34,7 @@
  *   the one rule that keeps an installed extension off the owner's own files, so `keyPrefix` is set
  *   by the factory's caller and is never read from anything the guest supplies.
  *
- *   A PUBLIC WRITE MEETS WHAT AN UPLOAD MEETS. With `publishers` (services/publish-actors.ts), a
+ *   A PUBLIC WRITE MEETS WHAT AN UPLOAD MEETS. With `publishers` (services/publish-requests/actors.ts), a
  *   write asked as public takes the closed node's level, the label's audience cap and the node's
  *   publish gate, as writeStorageFile does for an upload: a principal the owner is asked about gets
  *   the file stored at the level it had (a new one: private), a request filed, and `publishRequest`
@@ -105,15 +105,15 @@ import type { StoragePublishGate } from '../../stored-files/publish.js';
 import { writeStorageFile } from '../../stored-files/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../resource-events.js';
 import { publishAskOf } from '../../publish-requests/ask.js';
-import type { PublishActor } from '../../publish-actors.js';
+import type { PublishActor } from '../../publish-requests/actors.js';
 import { authorizeRead } from '../../access-guard.js';
 import { parseFileRef } from '../../file-refs.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { readerForCaller } from '../../classification/reader.js';
 import { ClassificationError } from '../../classification/labels.js';
-import { fileCopyTargets, storedFileShownTo } from '../../datapackage/source-labels.js';
+import { fileCopyTargets, storedFileShownTo } from '../../datapackage-record/source-labels.js';
 import type { LabelTrail } from '../../datapackage/label-trail.js';
-import type { ReadTrail } from '../read-trail.js';
+import type { ReadTrail } from '../../datapackage/read-trail.js';
 
 /** The warning a classified file carries when an AI caller is shown it (reader.show). */
 export interface ExtensionFileWarning { label: string; name: string; says: string }
@@ -135,7 +135,7 @@ export const parseRef = parseFileRef;
 
 /**
  * The publish gate a sandbox write hands the shared write (services/stored-files/write.ts), from the
- * run's publishers (services/publish-actors.ts): the first publisher the node refuses or asks the
+ * run's publishers (services/publish-requests/actors.ts): the first publisher the node refuses or asks the
  * owner about, or the first one when every publisher may publish. The shared write then asks that one
  * as askActors() would answer for all of them: the closed node's level, the label's audience cap, the
  * raise to public and the hold on new bytes for a file that is public already. A publisher whose
@@ -194,7 +194,7 @@ export function makeExtensionFiles(deps: {
     keyPrefix?: string;
     /**
      * The principals the node's publish gate is asked about when a write makes a file public
-     * (services/publish-actors.ts): the caller of an attended action, the installer of an unattended
+     * (services/publish-requests/actors.ts): the caller of an attended action, the installer of an unattended
      * one. Absent asks nothing, as before.
      */
     publishers?: readonly PublishActor[];
@@ -278,7 +278,7 @@ export function makeExtensionFiles(deps: {
             if (deps.readScopeAsk && file.visibility !== 'public') throw new Error(`SCOPE_DENIED: ${deps.readScopeAsk}`);
             // And the classification check, as the same caller (TARGET-082): a file this caller may
             // not see is refused by name, and a warning label rides along on the answer. It is the ask
-            // every read that serves a stored file's bytes makes (datapackage/source-labels.ts
+            // every read that serves a stored file's bytes makes (datapackage-record/source-labels.ts
             // storedFileShownTo, which GET /v1/memory/files/:key and the MCP storage resource call):
             // the file's label, the labels a data package version keeps, and, because the bytes are
             // served as they are, a regulated domain that protects or drops details holds the file

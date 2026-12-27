@@ -52,11 +52,11 @@
 
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
-import { ownerScopeView } from '../../owner/scope-read.js';
+import { ownerScopeView } from '../../owner-scope/scope-read.js';
 import type { OwnerScopeViewer } from '../kb.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { presentMemory } from '../../classification/present-memory.js';
-import { MAX_INDEX_ON } from '../../workspace/meta.js';
+import { MAX_INDEX_ON } from '../../place/meta-read.js';
 import { MAX_APPEND_BATCH } from '../../workspace-rows/row-service.js';
 
 /** The person's own Central, in their namespace. */

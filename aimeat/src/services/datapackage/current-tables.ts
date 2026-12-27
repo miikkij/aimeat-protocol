@@ -14,11 +14,11 @@
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial (the data contract of a data product).
  */
-import type { Descriptor, DescriptorResource } from './contract.js';
-import { descriptorKey, resourceKey } from './contract.js';
+import type { Descriptor, DescriptorResource } from '../datapackage-record/contract.js';
+import { descriptorKey, resourceKey } from '../datapackage-record/contract.js';
 import type { StoreDeps } from './store.js';
 import { readPointer } from './version-audience.js';
-import { trustedAudienceOf } from './audience-record.js';
+import { trustedAudienceOf } from '../datapackage-record/audience-record.js';
 import { fromCsv } from './table.js';
 
 export interface CurrentTables {

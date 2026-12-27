@@ -2,7 +2,7 @@
  * @file home-peer-tier.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The tier of a person's home computer (services/federation/tiers.ts `home`): messages,
+ * @description The tier of a person's home computer (services/federation-record/tiers.ts `home`): messages,
  *   the public offering and calls cross the link; memory copies, payments, broadcasts and sign-ins do
  *   not, and no flag edit adds them. A home computer is never asked as if it were one of the network's
  *   servers: it relays for nobody and it holds no agents another node looks up by guessing.
@@ -13,10 +13,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   deriveTierFlags, tierCeiling, clampFlagsToTier, coerceTier, tierRank, isHomePeer, type TierFlags,
-} from '../../src/services/federation/tiers.js';
+} from '../../src/services/federation-record/tiers.js';
 import { linkRefusal } from '../../src/services/federation/work/send.js';
 import { discoverPeerRooms } from '../../src/services/realtime/relay.js';
-import { standingOf } from '../../src/services/federation/overview.js';
+import { standingOf } from '../../src/services/federation-admin/overview.js';
 import type { PeerOriginSource } from '../../src/services/peer/origin.js';
 import en from '../../locales/en.json' with { type: 'json' };
 import fi from '../../locales/fi.json' with { type: 'json' };

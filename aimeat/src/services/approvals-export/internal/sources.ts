@@ -47,7 +47,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PendingApprovalRecord } from '../../../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
-import { isTeamGateAction } from '../../team/action-gate.js';
+import { isTeamGateAction } from '../../team-record/action-gate.js';
 import { decisionRowsMarkedSince, gateWroteDecision, readDecisionArchive, type ArchivedDecision } from '../../workspace/operations/decision-archive.js';
 import { DEF_LIST_PREFIX } from '../../workflow/store.js';
 import { readTrail } from '../../activity/place-trail.js';

@@ -28,7 +28,7 @@
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33).
  */
 import type { CapabilityRecord } from '../../storage/interface.js';
-import { isCapabilityOwnersSide } from './reach.js';
+import { isCapabilityOwnersSide } from '../capabilities-record/reach.js';
 
 /** A record as somebody outside the owner's side reads it. */
 export type PublicCapability = CapabilityRecord & { has_webhook: boolean };

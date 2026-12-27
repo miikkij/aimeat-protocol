@@ -19,7 +19,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { addWorkspaceSpaces, setWorkspaceSections, isRefusal } from '../../src/services/workspace/member-changes.js';
 import { decideSuggestion, listSuggestions } from '../../src/services/workspace/operations/suggestions.js';
-import { readWorkspaceManifest } from '../../src/services/workspace/meta.js';
+import { readWorkspaceManifest } from '../../src/services/place/meta-read.js';
 import type { OrganismRecord, GHIIRecord, ConsentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

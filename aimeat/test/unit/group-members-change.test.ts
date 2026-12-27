@@ -21,10 +21,11 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, holdFirst, now, NODE, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { createGroupConversation, isParticipant, sendGroupMessage } from '../../src/services/conversation/group.js';
+import { createGroupConversation, sendGroupMessage } from '../../src/services/message-group/group.js';
+import { isParticipant } from '../../src/services/message-record/participant.js';
 import { answerGroupInvitation, changeGroupMembers, leaveGroupConversation } from '../../src/services/conversation/group-manage.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
-import type { DeliveryCtx } from '../../src/services/message/delivery.js';
+import type { DeliveryCtx } from '../../src/services/message-delivery/delivery.js';
 import type { OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('group-members-change');

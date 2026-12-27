@@ -32,7 +32,7 @@
  *   v1.0.0 — 2026-10-08 — Initial: visibility.ai (layer A).
  */
 import type { VisibilityConfig } from '../../../config/visibility.js';
-import type { ConfigFieldShape } from './field-def.js';
+import type { ConfigFieldShape } from '../field-def.js';
 import { oneOf } from '../schema-validators.js';
 import { CONTENT_DEFAULT_CONFIG_FIELDS } from './schema-content-defaults.js';
 

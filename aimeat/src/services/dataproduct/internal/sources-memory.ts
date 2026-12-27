@@ -22,13 +22,13 @@
  * @structure recordsAudienceCap · readRecordsSource · readAppSource · readMemorySource · descriptionsOfJson
  * @usage const src = await readMemorySource(call);
  * @version-history
- *   2026-12-22 — familyMatches moved to services/data-map/app-places.ts.
+ *   2026-12-22 — familyMatches moved to services/data-map-record/app-places.ts.
  *   2026-12-22 — Each source says which columns its rows held and which its schema declares (shape.ts).
  *   2026-12-17 — familyMatches walks the family over the key once (utils/glob-match.ts) instead of a
  *     backtracking RegExp, with the same answers (secaudit 2026-12, portion 25, coherence review C2).
  *   v1.4.2 — 2026-12-05 — The audience cap asks readsAsWorkspaceCreator, so the creator of a
  *     workspace the organism holds itself is read as its creator (services/place/meta-read.ts).
- *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
+ *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app-record/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-08 — A memory source and an app source name the label address of every record they
  *     copied, as a records source does (secaudit2026nov08b round 15,
@@ -44,24 +44,24 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9.1).
  */
 import type { MemoryRecord, ContentLabelTarget } from '../../../storage/interface.js';
-import type { FieldType } from '../../datapackage/contract.js';
+import type { FieldType } from '../../datapackage-record/contract.js';
 import { readWorkspaceOp } from '../../workspace/tool-ops.js';
 import { workspaceCallerOf, type WorkspaceOpsCaller } from '../../workspace/ops-caller.js';
 import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
 import { readsAsWorkspaceCreator } from '../../place/meta-read.js';
 import { readerFor } from '../../classification/reader.js';
 import { memoryTarget } from '../../classification/labels.js';
-import { listOwnerScopeMemory, getOwnerScopeMemory } from '../../owner/memory.js';
-import { ownerScopeView, readsAsOwner, READ_AS_OWNER_SCOPE } from '../../owner/scope-read.js';
+import { listOwnerScopeMemory, getOwnerScopeMemory } from '../../owner-scope/memory.js';
+import { ownerScopeView, readsAsOwner, READ_AS_OWNER_SCOPE } from '../../owner-scope/scope-read.js';
 import { authorizeRead } from '../../access-guard.js';
-import { appDataMapKey, DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../data-map/data-map-types.js';
+import { appDataMapKey, DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../data-map-record/data-map-types.js';
 import { atPath } from '../../workflow/engine-step-rows.js';
 import {
     type ResolvedSource, type SourceCall, sourceError, needWord, shapeRows, tableOf, audienceOfStored, narrowest,
 } from './source-common.js';
 import { presenceOf, declaredColumns } from './shape.js';
-import { appDataMapId } from '../../app/app-ref.js';
-import { familyMatches } from '../../data-map/app-places.js';
+import { appDataMapId } from '../../app-record/app-ref.js';
+import { familyMatches } from '../../data-map-record/app-places.js';
 
 const now = () => new Date().toISOString();
 
