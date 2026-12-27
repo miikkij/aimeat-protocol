@@ -15,9 +15,11 @@
  *   approval is not filed by hand, not edited and not decided by a member.
  *   80-7, an agent's workplace: a move out of the team, or back to the agent's own memory, waits for a lead
  *   over REST and MCP on one approval, and the approval makes the change; the person is not held.
- * @structure t01..t24 in order; each later test reads what the earlier ones made.
+ *   A whole team's delete by an agent waits for a lead also while the team is archived; the person's own does not.
+ * @structure t01..t25 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-governance
  * @version-history
+ *   2026-12-27 — t25: an agent's delete of an archived team waits for a lead (Jouni, 2026-12-27).
  *   2026-12-26 — t23 and t24: an agent's move out of the team waits for a lead and the lead's approval makes
  *     it; the person moves it at once (security review portion 80, 80-7).
  *   2026-12-25 — Rule 2b: the receiver reads the first message, none while the second waits, and it after the approval.
@@ -426,6 +428,43 @@ await test('t24 the person moves and clears at once; one yes is for one move; af
     const told = await clearPlace(mover.token);
     assert(told.status === 403 && told.body.error?.code === 'TEAM_APPROVAL_DECLINED' && await workplaceOf(mover.name) === teamId, `after a no: ${told.status} ${told.body.error?.code}`);
     assert((await clearPlace(lead.token)).status === 200, 'the person clears it in the end');
+});
+
+await test('t25 an agent\'s delete of an archived team waits for a lead over REST and MCP; the person\'s own is immediate', async () => {
+    const archive = (token: string, id: string, action: 'archive' | 'unarchive') =>
+        json(`/v1/organisms/${id}/${action}`, { method: 'POST', headers: auth(token), body: JSON.stringify({ level: 'organism' }) });
+    const remove = (token: string, id: string) => json(`/v1/organisms/${id}`, { method: 'DELETE', headers: auth(token) });
+    const made = await json('/v1/teams/setup', {
+        method: 'POST', headers: auth(lead.token),
+        body: JSON.stringify({ dry_run: false, teams: [{ name: `Vanha tiimi ${stamp}`, language: 'fi' }, { name: `Toinen vanha ${stamp}`, language: 'fi' }] }),
+    });
+    assert(made.status === 201, `setup ${made.status} ${JSON.stringify(made.body.error ?? '')}`);
+    const [first, second] = (made.body.data.teams as any[]).map(t => t.organism_id as string);
+    const agent = await makeAgent(BASE, lead, ['organism:read', 'organism:write', 'memory:read', 'memory:write', 'memory:purge']);
+    const put = await archive(agent.token, first!, 'archive');
+    assert(put.status === 200, `archiving waits for nobody: ${put.status} ${JSON.stringify(put.body.error ?? '')}`);
+
+    const held = await remove(agent.token, first!);
+    const e = held.body.error;
+    assert(held.status === 403 && e?.code === 'TEAM_APPROVAL_REQUIRED' && e.details?.approval_id, `held ${held.status} ${JSON.stringify(e)}`);
+    const ai = await openSession(BASE, agent.token, 'archived-team-ai');
+    const mcp = await callTool(ai, 'aimeat_organism_delete', { organism_id: first });
+    assert(mcp.isError && mcp.text.includes('TEAM_APPROVAL_REQUIRED') && mcp.text.includes(e.details.approval_id), `the same approval over MCP: ${mcp.text.slice(0, 300)}`);
+    assert((await json(`/v1/organisms/${first}`, { headers: auth(lead.token) })).status === 200, 'the team is still there');
+    assert((await archive(lead.token, first!, 'unarchive')).status === 200, 'the lead brings it back');
+    const status = await json(`/v1/teams/status?organism_id=${first}`, { headers: auth(lead.token) });
+    assert(status.status === 200 && status.body.data.teams?.[0]?.workspaces?.shared, `with its records: ${status.status}`);
+    assert((await archive(lead.token, first!, 'archive')).status === 200, 'and archives it again');
+
+    const yes = await json(`/v1/organisms/${first}/approvals/${e.details.approval_id}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(yes.status === 200, `approve ${yes.status} ${JSON.stringify(yes.body.error ?? '')}`);
+    const gone = await remove(agent.token, first!);
+    assert(gone.status === 200, `the same call then runs: ${gone.status} ${JSON.stringify(gone.body.error ?? '')}`);
+    assert((await json(`/v1/organisms/${first}`, { headers: auth(lead.token) })).status === 404, 'the team is gone');
+
+    assert((await archive(lead.token, second!, 'archive')).status === 200, 'the second team is archived');
+    const own = await remove(lead.token, second!);
+    assert(own.status === 200, `the person deletes it at once: ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
 });
 
 finish();

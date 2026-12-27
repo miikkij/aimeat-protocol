@@ -593,7 +593,8 @@ delete, and no lead is asked.
 Two more of your acts wait for a lead the same way: turning the team's approval gate off, with
 \`aimeat_team_setup\` or with a write of the team record itself, and moving an agent that works for the
 team to a workplace outside it (\`aimeat_agent_workplace_set\`). The move happens when the lead
-approves, with no new call. Both wait in an archived team too, and so does a delete of its team record.
+approves, with no new call. Both wait in an archived team too, and so does a delete of the whole team
+or of its team record.
 The person who does any of these themselves is never held.
 
 ## 5. How knowledge goes stale here

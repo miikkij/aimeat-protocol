@@ -46,7 +46,7 @@ export async function deleteOrganismOp(deps: Deps, caller: DeleteCaller, id: str
   if (!organism) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
   if (!isOrganismOwner(organism, caller.owner)) return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the creator can delete' };
 
-  // An AI's delete of a whole team waits for a lead (services/team/action-gate.ts, T7).
+  // An AI's delete of a whole team waits for a lead, archived or not (services/team/action-gate.ts, T7).
   const held = await teamDeleteGate(deps, caller, [`organism.${id}.*`], 'delete the whole team');
   if (held) return { ok: false, status: held.status, code: held.code, message: held.message, ...(held.details ? { details: held.details as Record<string, unknown> } : {}) };
 

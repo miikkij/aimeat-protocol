@@ -68760,7 +68760,9 @@ paths:
         mail keep their organism id, because bookkeeping and sent mail have retention duties of
         their own. Nothing goes to the deleted-memory bin, so an agent or
         app token needs `memory:purge` beside `organism:write`: deleting an organism is consented
-        separately from changing one.
+        separately from changing one. The delete of a team whose approval gate is on, archived or not,
+        waits for one of its leads when anything but the person in person asks: 403
+        TEAM_APPROVAL_REQUIRED with the approval in `details`, and the same call runs after the approval.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -79765,6 +79767,7 @@ paths:
                           anything but the person in person, and a send or a payment by an agent whose
                           workplace is in the team, answers 403 TEAM_APPROVAL_REQUIRED and files an
                           approval a lead decides; the same call then runs. Only a lead changes it.
+                          Of these, an archived team holds only a delete of the whole team or of its record.
                           Turning it off from anything but a lead in person (an agent, an app) waits
                           too: the answer's `changes.approval_gate_held` names the `team:gate-off`
                           approval, the gate stays on, and the same call turns it off after a lead

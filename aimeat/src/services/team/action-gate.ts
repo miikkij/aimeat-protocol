@@ -14,6 +14,8 @@
  *   team: the member's own AI on their own matters is outside the gate, as the developer ruled. The
  *   workplace counts while its owner is an active member; after they leave, the former team's leads and
  *   the organism's agent policy hold nothing their agent sends or pays, and read none of it.
+ *   In an archived team this gate holds, of the deletes, only that of the whole team and of its record,
+ *   and no send and no payment (Jouni, 2026-12-27).
  *
  *   HOW IT WAITS. The first ask files a pending approval in the team (action `team:delete`,
  *   `team:send` or `team:pay`, approver role `owner`, which every lead holds) with a fingerprint of
@@ -36,6 +38,7 @@
  *   const held = await teamDeleteGate(deps, { principal, roles }, keys);
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   2026-12-27 — A delete of the whole team waits for a lead while the team is archived too (Jouni, 2026-12-27).
  *   2026-12-27 — A delete of an archived team's own record waits for a lead too: it ended the gate
  *     (security review portion 80).
  *   2026-12-26 — The hold itself and the gate's own switch moved to gate-hold.ts, unchanged, where the
@@ -129,8 +132,9 @@ export async function teamDeleteGate(deps: Deps, caller: TeamGateCaller, keys: r
         // A delete in one workspace names it and what it removes, for the approval inbox to describe.
         const ws = oneWorkspaceOf(sorted);
         const target = deleteTargetOf(orgId, ws, sorted);
-        // Without its record a team has no gate when it is brought back, so an archived team holds that delete.
-        const archivedToo = sorted.includes(teamRecordKey(orgId));
+        // An archived team holds the delete of the whole team, and of its record, without which it has no gate
+        // when it is brought back (Jouni, 2026-12-27).
+        const archivedToo = sorted.includes(`organism.${orgId}.*`) || sorted.includes(teamRecordKey(orgId));
         const held = await gateIn(deps, caller.principal, orgId, 'delete', sorted, what, ws && target ? { ws, target } : undefined, { archivedToo });
         if (held) return held;
         // A team whose gate is on decides its deletes through its leads, and one approval is asked

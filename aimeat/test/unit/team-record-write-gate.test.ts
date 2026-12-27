@@ -9,10 +9,12 @@
  *   Usage: the lead in person is immediate; an agent's write that leaves the gate on lands; an agent's
  *   own copy, which decides nothing, lands; after a lead's yes the same write lands.
  *   Attack: the gate off in the value, a value that is no team record, a lifetime; a copy an admin's agent
- *   leaves for the day that admin is a lead; a delete of the record while the team is archived.
+ *   leaves for the day that admin is a lead; a delete of the record, or of the whole team, while the team is
+ *   archived.
  *   Edge: a restore of a co-lead's older copy; an entry a batch skips asks nobody.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-record-write-gate.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The delete of a whole archived team (Jouni, 2026-12-27).
  *   v1.1.0 — 2026-12-27 — An admin's copy, and the delete of an archived team's record (security review portion 80).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 80).
  */
@@ -25,6 +27,8 @@ import { deleteMemoryRecord, restoreMemoryRecord } from '../../src/services/memo
 import { patchMemoryRecord, type MemoryPatchInput } from '../../src/services/memory-patch/patch.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { organismArchiveOp } from '../../src/services/organism/operations/archive-op.js';
+import { deleteOrganismOp } from '../../src/services/organism/operations/delete-op.js';
+import { teamDeleteGate } from '../../src/services/team/action-gate.js';
 import { addOrganismOwner } from '../../src/services/organism/ownership.js';
 import { readTeamRecord, teamRecordKey } from '../../src/services/team/record.js';
 import { makeTeamWorld, type TeamWorld } from '../helpers/team-world.js';
@@ -152,6 +156,55 @@ describe('a write of the team record that turns the approval gate off', () => {
     expect(await gate()).toBe(true);
     expect(await organismArchiveOp(w.deps, caller('person'), team, 'archive', { level: 'organism' })).toMatchObject({ ok: true });
     expect(await drop('person')).toMatchObject({ ok: true });
+  });
+
+  describe('a delete of the whole team while it is archived', () => {
+    const callerOf = (by: 'person' | 'agent') => (by === 'agent' ? w.ai('alice', SCOPES) : w.as('alice'));
+    const archive = async (action: 'archive' | 'unarchive') => expect(await organismArchiveOp(w.deps,
+      { principal: agentOf('alice'), ownerName: 'alice', roles: ['agent'], scopes: SCOPES }, team, action, { level: 'organism' })).toMatchObject({ ok: true });
+    const drop = (by: 'person' | 'agent') => deleteOrganismOp(w.deps, callerOf(by), team);
+    const keysOf = async () => (await w.storage.listAllMemory({ prefix: `organism.${team}.`, limit: 200, archived: 'include' })).items.map(r => r.key).sort();
+
+    it('by an agent waits for a lead, changes nothing until then, and runs after the lead\'s yes', async () => {
+      const before = await keysOf();
+      await archive('archive');
+      expect(await drop('agent')).toMatchObject(REQUIRED);
+      expect(await drop('agent')).toMatchObject(REQUIRED);
+      expect(await asked()).toEqual([['team:delete', 'pending']]);
+      expect(await w.storage.getOrganism(team)).toMatchObject({ id: team, archived: true });
+      expect(await keysOf()).toEqual(before);
+      // Brought back it is the team it was.
+      await archive('unarchive');
+      expect(await gate()).toBe(true);
+      await archive('archive');
+
+      const [approval] = await w.storage.listPendingApprovals(team);
+      const now = new Date().toISOString();
+      await w.storage.updatePendingApproval(approval.id, { status: 'approved', decidedBy: w.ghii('alice'), decidedAt: now, updatedAt: now }, { status: 'pending' });
+      expect(await drop('agent')).toMatchObject({ ok: true });
+      expect(await w.storage.getOrganism(team)).toBeNull();
+    });
+
+    it('as a part of a package install that is removed, waits too', async () => {
+      const keys = [`organism.${team}.*`, `organism.${team}.w.${(await readTeamRecord(w.storage, team))!.workspaces.shared}.*`];
+      await archive('archive');
+      expect(await teamDeleteGate(w.deps, { principal: agentOf('alice'), roles: ['agent'] }, keys, 'remove the package install Kit')).toMatchObject({ status: 403, code: 'TEAM_APPROVAL_REQUIRED' });
+      // Use kept: one workspace of an archived team, as before.
+      expect(await teamDeleteGate(w.deps, { principal: agentOf('alice'), roles: ['agent'] }, keys.slice(1))).toBeNull();
+    });
+
+    it('use kept: the owner in person is immediate', async () => {
+      await archive('archive');
+      expect(await drop('person')).toMatchObject({ ok: true });
+      expect(await w.storage.getOrganism(team)).toBeNull();
+    });
+
+    it('use kept: an agent\'s delete of a team whose gate is off asks nobody', async () => {
+      expect(await patch({ approvalGate: false }, 'person')).toMatchObject({ ok: true });
+      await archive('archive');
+      expect(await drop('agent')).toMatchObject({ ok: true });
+      expect(await w.storage.getOrganism(team)).toBeNull();
+    });
   });
 
   it('as an entry of a batch: refused in its own words, and an entry that is skipped asks nobody', async () => {
