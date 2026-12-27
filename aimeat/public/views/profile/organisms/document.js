@@ -9,6 +9,8 @@
  * @structure loadToastUI (internal), DocumentView, DocumentEditor
  * @usage import { DocumentView, DocumentEditor } from '/views/profile/organisms/document.js';
  * @version-history
+ *   2026-12-27 — The text editor does not take the cursor from a field the person writes in: a title begun
+ *     before the editor had loaded went on in the text.
  *   2026-12-26 — A document's images are found in one pass, and an image or a file link is asked for with
  *     the session only when the browser resolves it to a file route of this node; any other link opens
  *     as an ordinary link (js/services/node-file-address.js). A file link's tab shows the file; it
@@ -294,6 +296,8 @@ export function DocumentEditor({ orgId, page, busy, onSave, onCancel }) {
         previewStyle: 'tab',
         initialValue: initial,
         usageStatistics: false,
+        // The editor comes some time after the page. It takes the cursor, unless the person writes in a field already.
+        autofocus: !document.activeElement?.matches('input, textarea, select'),
         // The page may hold raw HTML another member wrote; the bundled sanitizer is DOMPurify 2.3.3.
         customHTMLSanitizer: sanitizeEditorHtml,
         // Drop Toast UI's own image button — its file popup is unreliable; the "📷 Insert image"

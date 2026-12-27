@@ -6,6 +6,7 @@
  *   and publishes a document and invites; the other accepts in their own browser and reads the document;
  *   a third person, who has the address, is shown nothing.
  * @version-history
+ *   2026-12-27 — The title is written while the text editor still loads, and stays in the title field.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { Page } from '@playwright/test';
@@ -37,10 +38,22 @@ test('a shared place: made, filled, an invitation accepted, and read by its memb
 
     await main.getByRole('button', { name: place, exact: true }).click();
     await main.getByRole('button', { name: 'Team handbook', exact: true }).click();
+    // The text editor is a large file that comes after the page. It comes here in the middle of the title,
+    // and the rest of the title still goes into the title field.
+    let editorMayCome!: () => void;
+    const titleBegun = new Promise<void>(r => { editorMayCome = r; });
+    await page.route('**/lib/toastui/toastui-editor-all.min.js', async route => { await titleBegun; await route.continue(); });
     await main.getByRole('button', { name: '+ New document' }).click();
-    await main.getByRole('textbox', { name: 'Document title' }).fill('First meeting');
+    const title = main.getByRole('textbox', { name: 'Document title' });
+    await title.click();
+    await page.keyboard.type('First ');
+    editorMayCome();
     // The editor's text area has no name of its own: it is the one editable area that shows.
-    await main.locator('[contenteditable="true"]:visible').click();
+    const text = main.locator('[contenteditable="true"]:visible');
+    await expect(text).toBeVisible();
+    await page.keyboard.type('meeting');
+    await expect(title).toHaveValue('First meeting');
+    await text.click();
     await page.keyboard.type(TEXT);
     await main.getByRole('button', { name: 'Save draft' }).click();
     await main.getByRole('button', { name: 'Publish', exact: true }).click();
