@@ -17997,7 +17997,7 @@
   "approvalsExport.file.workflow-answers": "answers given to a workflow's question.",
   "approvalsExport.file.action-trail": "approval acts in the activity log, chosen by the name of the tool or the route.",
   "approvalsExport.rowTitle": "Row contents",
-  "approvalsExport.rowSays": "A row says who decided (decided_by), when (at), what the verdict was (verdict), what kind of thing it was (kind), who asked (asked_by), where (place), which rule or role asked for the decision (ground) and the note the decider wrote (reason). A row never holds the content of what was approved.",
+  "approvalsExport.rowSays": "A row says who decided (decided_by), when (at), what the verdict was (verdict), what kind of thing it was (kind), who asked (asked_by), where (place), which rule or role asked for the decision (ground) and the note the decider wrote (reason). The verdict recorded means that the row came from a written note or a logged act and says no verdict of its own. A row never holds the content of what was approved.",
   "approvalsExport.notHereTitle": "Not included in this export",
   "approvalsExport.notHere.own": "Decisions in shared places the account no longer belongs to. Activity log rows older than the server keeps in its activity log.",
   "approvalsExport.notHere.organism": "A member's own reviews of AI decisions, workflow answers and activity log. They belong to the member, not to the shared place.",

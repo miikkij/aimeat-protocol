@@ -8,22 +8,32 @@
  *   so Jaro-Winkler ran on every pair: a card with that name, 20 such aliases and 50 such beneficial
  *   owners held the event loop for seconds on each save while the AML mode was on.
  *
- *   - A hostile card (21 names and 50 owners, every letter's initial in each) screens in under 1.5 s
- *     against a 20 000-entry list.
+ *   - A hostile card (21 names and 50 owners, every letter's initial in each) scores less than one pair in
+ *     a hundred against a 20 000-entry list. The first letters alone let every pair through.
  *   - The bound that skips a pair is exact: the same card's real near-matches are still found, with
  *     the same scores, and an ordinary name finds the same hits as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/kyc-screening-load.test.ts
  * @version-history
+ *   2026-12-27 — The bound counts the pairs that are scored. In CPU time it failed on a slow CI machine.
  *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall
  *     clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-12-11 — Initial (secaudit2026nov23 round 1, node load).
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jaroWinkler, normaliseName, screen, type SanctionsEntry, type SanctionsList } from '../../src/services/kyc/screening/internal/index.js';
 import { _clearScreeningCache } from '../../src/services/kyc/screening/internal/match.js';
-import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 beforeEach(() => _clearScreeningCache());
+afterEach(() => { vi.unstubAllGlobals(); });
+
+/** How many pairs `run` scores: jaroWinkler() makes two byte arrays for each pair, and nothing else here makes one. */
+function pairsScored(run: () => void): number {
+  let made = 0;
+  const Real = Uint8Array;
+  vi.stubGlobal('Uint8Array', new Proxy(Real, { construct: (target, args) => { made++; return Reflect.construct(target, args) as object; } }));
+  try { run(); } finally { vi.unstubAllGlobals(); }
+  return made / 2;
+}
 
 const syllables = ['ka', 'lo', 'mi', 'ne', 'ru', 'sa', 'to', 'vi', 'ze', 'da', 'ri', 'po', 'gu', 'he', 'bo', 'an', 'el', 'is'];
 let seed = 7;
@@ -57,13 +67,17 @@ function everyInitial(salt: number): string {
 }
 
 describe('sanctions screening on a hostile card (secaudit2026nov23 round 1)', () => {
-  it('a card of 21 names and 50 owners with every initial screens a 20 000-entry list in under 1.5 s', () => {
+  it('a card of 21 names and 50 owners with every initial scores few of the pairs of a 20 000-entry list', () => {
     const lists = [bigList()];
-    const start = threadCpuMs();
-    screen({ kind: 'person', name: everyInitial(0), aliases: Array.from({ length: 20 }, (_, i) => everyInitial(i + 1)) }, lists);
-    for (let o = 0; o < 50; o++) screen({ kind: 'person', name: everyInitial(o + 30).slice(0, 200) }, lists);
-    const ms = threadCpuMs() - start;
-    expect(ms).toBeLessThan(1500);
+    const pairs = 71 * lists[0]!.entries.filter(e => e.kind === 'person').reduce((n, e) => n + e.names.length, 0);
+    const scored = pairsScored(() => {
+      screen({ kind: 'person', name: everyInitial(0), aliases: Array.from({ length: 20 }, (_, i) => everyInitial(i + 1)) }, lists);
+      for (let o = 0; o < 50; o++) screen({ kind: 'person', name: everyInitial(o + 30).slice(0, 200) }, lists);
+    });
+    expect(pairs).toBeGreaterThan(2_000_000);
+    expect(scored).toBeLessThan(pairs / 100);
+    // The count itself is right: one pair that is scored is counted as one.
+    expect(pairsScored(() => { jaroWinkler('ivan', 'iban'); })).toBe(1);
   }, 120_000);
 
   it('the same card still finds a real near-match among its aliases, with the same score', () => {

@@ -14,6 +14,8 @@
  *   goes through the content check first.
  * @structure functionPackPackage
  * @version-history
+ *   v1.0.1 — 2026-12-27 — score-against-criteria declares that it reads outside text: an offer or an
+ *     application is written by somebody else (security review portion 84).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 5).
  */
 import type { ExamplePackageDef } from './example-packages.js';
@@ -67,7 +69,7 @@ const FUNCTIONS: Fn[] = [
     prompt: 'Score the text against each criterion the input lists, from 0 (does not meet it at all) to 10 (meets it fully), with one sentence of reason that refers to the text. Then give the total as the mean of the scores, rounded to one decimal. Answer with { "scores": [{ "criterion", "score", "reason" }], "total": <0 to 10> }.',
     input: obj(['text', 'criteria'], { text: text(20000, 'The text to score.'), criteria: { type: 'array', minItems: 1, maxItems: 15, items: { type: 'string', maxLength: 200 }, description: 'The criteria.' } }),
     output: obj(['scores', 'total'], { scores: { type: 'array', items: { type: 'object', required: ['criterion', 'score', 'reason'], properties: { criterion: { type: 'string' }, score: { type: 'number', minimum: 0, maximum: 10 }, reason: { type: 'string' } } } }, total: { type: 'number', minimum: 0, maximum: 10 } }),
-    purpose: 'scoring texts against criteria the person who asks gives; not for scoring people',
+    purpose: 'scoring texts against criteria the person who asks gives; not for scoring people', externalContent: true,
   },
   {
     name: 'pseudonymise', title: 'Pseudonymise a text', summary: 'Replaces the names, contact details and identifiers of people in a text with placeholders.',

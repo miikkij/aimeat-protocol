@@ -6,11 +6,12 @@
  *   2026-10-11, and the ones that stay limits.
  * @usage pnpm test -- config-range-kind
  * @version-history
+ *   v1.0.1 — 2026-12-27 — The mailbox quota of a personal node is a limit (security review portion 84).
  *   v1.0.0 — 2026-10-11 — Initial (Jouni, 2026-10-11: a range is a recommended range).
  */
 import { describe, it, expect } from 'vitest';
 import { ALL_CONFIG_MAP } from '../../src/services/config/schema.js';
-import { rangeKindOf, numericRangeOf } from '../../src/services/config/schema-validators.js';
+import { acceptsWrite, rangeKindOf, numericRangeOf } from '../../src/services/config/schema-validators.js';
 
 const row = (path: string) => {
     const f = ALL_CONFIG_MAP[path];
@@ -39,6 +40,13 @@ describe('rangeKindOf', () => {
             expect(rangeKindOf(row(path)), path).toBe('recommended');
             expect(row(path).validate(max * 1000), path).toBe(true);
         }
+    });
+
+    it('refuses a mailbox quota that the database cannot store, and keeps every size it can', () => {
+        const quota = row('personal_nodes.mailbox_quota_mb');
+        expect(rangeKindOf(quota)).toBe('limit');
+        expect([1, 50, 1000, 2047, 2048].map(v => acceptsWrite(quota, v))).toEqual([true, true, true, true, false]);
+        expect(2047 * 1024 * 1024).toBeLessThan(2 ** 31);
     });
 
     it('says limit where the check refuses a larger value, and for the four enforced ranges', () => {

@@ -7,6 +7,8 @@
  * @structure isJsonObject · isEmptyOrHttpUrl · oneOf · relayClaimSetting · isBoolean ·
  *   REMOVAL_SWITCHES · readSwitch · numericRangeOf · withinStatedRange · acceptsWrite · rangeKindOf · listFromText · isStringList · asList · isContactList
  * @version-history
+ *   v1.10.0 — 2026-12-27 — RANGE_ENFORCED holds the mailbox quota of a personal node: PostgreSQL stores it in
+ *     bytes in a 32-bit column, which holds at most 2047 MB (security review portion 84).
  *   v1.9.0 — 2026-12-25 — refusedFrom() is gone: relayClaimSetting() and REMOVAL_SWITCHES refuse the
  *     removed value without asking which release this node runs.
  *   v1.8.0 — 2026-12-23 — acceptsWrite() asks the row's writeRefusalFor (security review portion 49,
@@ -117,6 +119,7 @@ export const RANGE_ENFORCED: ReadonlySet<string> = new Set([
   'quota.min_trust_paid_actions',
   'moderation.auto_hide_threshold',
   'federation.max_relay_hops',
+  'personal_nodes.mailbox_quota_mb',
 ]);
 
 /**

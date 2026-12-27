@@ -39,6 +39,6 @@ describe('the node\'s function pack', () => {
   });
   it('reads the text people get from others through the content check', () => {
     const outside = pack.components.filter(c => JSON.parse(c.content).externalContent === true).map(c => c.id).sort();
-    expect(outside).toEqual(['classify', 'compare-texts', 'draft-reply', 'extract-fields', 'pseudonymise', 'summarise', 'translate']);
+    expect(outside).toEqual(['classify', 'compare-texts', 'draft-reply', 'extract-fields', 'pseudonymise', 'score-against-criteria', 'summarise', 'translate']);
   });
 });

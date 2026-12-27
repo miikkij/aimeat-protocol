@@ -18782,7 +18782,7 @@
   "approvalsExport.file.workflow-answers": "respuestas a la pregunta de un flujo de trabajo.",
   "approvalsExport.file.action-trail": "actos de aprobación del registro de actividad, elegidos por el nombre de la herramienta o de la ruta.",
   "approvalsExport.rowTitle": "Contenido de una fila",
-  "approvalsExport.rowSays": "Una fila dice quién decidió (decided_by), cuándo (at), cuál fue la decisión (verdict), qué tipo de cosa era (kind), quién lo pidió (asked_by), dónde (place), qué regla o rol exigió la decisión (ground) y la nota que escribió quien decidió (reason). Una fila nunca contiene el contenido de lo que se aprobó.",
+  "approvalsExport.rowSays": "Una fila dice quién decidió (decided_by), cuándo (at), cuál fue la decisión (verdict), qué tipo de cosa era (kind), quién lo pidió (asked_by), dónde (place), qué regla o rol exigió la decisión (ground) y la nota que escribió quien decidió (reason). La decisión recorded significa que la fila viene de una nota escrita a mano o del registro de actividad y no dice si el asunto se aprobó o se rechazó. Una fila nunca contiene el contenido de lo que se aprobó.",
   "approvalsExport.notHereTitle": "Datos no incluidos en esta exportación",
   "approvalsExport.notHere.own": "Las decisiones en lugares compartidos a los que la cuenta ya no pertenece. Las filas del registro de actividad más antiguas de lo que el servidor conserva en ese registro.",
   "approvalsExport.notHere.organism": "Las revisiones de decisiones de IA, las respuestas de flujos de trabajo y el registro de actividad de cada miembro. Son del miembro, no del lugar compartido.",

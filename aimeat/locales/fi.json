@@ -18782,7 +18782,7 @@
   "approvalsExport.file.workflow-answers": "vastaukset työnkulun kysymyksiin.",
   "approvalsExport.file.action-trail": "toimintalokin hyväksyntäteot. Ne on valittu työkalun tai reitin nimen perusteella.",
   "approvalsExport.rowTitle": "Rivin sisältö",
-  "approvalsExport.rowSays": "Rivi kertoo, kuka päätti (decided_by), milloin (at), mikä päätös oli (verdict), millaisesta asiasta oli kyse (kind), kuka pyysi (asked_by), missä (place), mikä sääntö tai rooli vaati päätöksen (ground) ja minkä huomautuksen päättäjä kirjoitti (reason). Rivillä ei ole koskaan hyväksytyn asian sisältöä.",
+  "approvalsExport.rowSays": "Rivi kertoo, kuka päätti (decided_by), milloin (at), mikä päätös oli (verdict), millaisesta asiasta oli kyse (kind), kuka pyysi (asked_by), missä (place), mikä sääntö tai rooli vaati päätöksen (ground) ja minkä huomautuksen päättäjä kirjoitti (reason). Päätös recorded tarkoittaa, että rivi on peräisin käsin kirjatusta merkinnästä tai toimintalokista eikä kerro, hyväksyttiinkö vai hylättiinkö asia. Rivillä ei ole koskaan hyväksytyn asian sisältöä.",
   "approvalsExport.notHereTitle": "Viennistä puuttuvat tiedot",
   "approvalsExport.notHere.own": "Päätökset yhteisissä paikoissa, joihin tili ei enää kuulu. Toimintalokin rivit, jotka ovat vanhempia kuin palvelin säilyttää toimintalokissaan.",
   "approvalsExport.notHere.organism": "Jäsenen omat tekoälyn päätösten tarkistukset, työnkulkujen vastaukset ja toimintaloki. Ne kuuluvat jäsenelle, eivät yhteiselle paikalle.",
