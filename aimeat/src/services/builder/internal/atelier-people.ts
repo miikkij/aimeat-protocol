@@ -24,6 +24,7 @@
  * @structure ATELIER_PROPOSAL_SECTION · ATELIER_FORK_PEOPLE_SECTION
  * @usage import { ATELIER_PROPOSAL_SECTION, ATELIER_FORK_PEOPLE_SECTION } from './atelier-people.js';
  * @version-history
+ *   v1.14.0 — 2026-12-27 — `no_model` is no longer asked for: an app that keeps data has its data model.
  *   v1.13.0 — 2026-12-27 — ADDITIVE: the build notes name every ready part, kit components and libraries too, and `no_model`.
  *   v1.12.0 — 2026-12-26 — The sign-in pattern empties the account's place on the page at a sign-out and
  *     then paints; it only painted, so the content stayed for the next person at the screen.
@@ -118,7 +119,6 @@ export const ATELIER_MOSAIC_IN_GENRE = '## The Design Book in a genre fork: the 
   + '```\n\n'
   + '`took` is a part that is in this page and what made it fit (a part named here needs no `aimeat-book-parts` meta). `passed` is a part you looked at and left, and what made it NOT fit: it is the only place a part\'s weakness is ever written down, so it is the most useful of the three. `made` is what you built by hand because the Book had nothing, and why it had nothing. '
   + 'NAME EVERY READY PART THE PAGE USES in `took`: a component of the kit (`listDetail`) and a library (`aimeat-organism`) belong there beside the Book\'s own parts. Only the Book\'s are counted; the others stay in the notes, so never take one out. '
-  + 'An app that keeps data with no `aimeat-model` block says why in one more field of the same block, `"no_model": "<one true sentence in the owner\'s language>"`. '
   + 'Write the true reason, including "the name matched and I did not look further": a reason that sounds good and is not why you chose teaches the Book the wrong thing. The publish keeps these with the version they belong to. '
   + 'NOTHING GOES INTO THE BOOK BECAUSE A BUILD IS FINISHED. An app is often rebuilt twice before its owner likes it, and a version that was thrown away must not teach the Book anything. '
   + 'Tell the owner, in one line when you deliver the app, that when they are happy with it they can say so; that is recorded with `aimeat_designbook_keep { filename }`, by whichever AI they say it to, and it is the moment what this app took and made starts to count.\n\n'

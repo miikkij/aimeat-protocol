@@ -90,9 +90,9 @@ await test('section server-side sends an MCP build to the extension skill, which
     assert(!skill.isError && skill.text.length > 1000, `the skill it names answers: ${skill.text.slice(0, 200)}`);
 });
 
-// apps.owed_on_publish = refuse, as production runs it (owed-gate.ts). The first publish goes through
-// because nothing can be written for an app that does not exist; the second is refused until the app
-// has its design spec, its data map, its bound skill and agent face, and a roadmap line.
+// apps.owed_on_publish = refuse, as production runs it (owed-gate.ts). The first publish asks for the
+// data model alone, because it is in the page and nothing else can be written for an app that does not
+// exist; the second is refused until the app has the rest too.
 await test('an update of an app that owes items is refused, naming each, and goes through once they exist', async () => {
     const setting = (value: string) => json('/v1/admin/config', owner, { method: 'PUT', body: JSON.stringify({ changes: [{ path: 'apps.owed_on_publish', value }] }) });
     const on = await setting('refuse');
@@ -100,8 +100,12 @@ await test('an update of an app that owes items is refused, naming each, and goe
     try {
         const f = `owed${stamp}.html`;
         const pub = (html: string, roadmap?: string) => json('/v1/apps', owner, { method: 'POST', body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(html), name: 'Owed app', description: 'An app that keeps notes.', ...(roadmap ? { roadmap } : {}) }) });
-        const first = await pub(page(f));
-        assert(first.status === 201, `the first publish goes through: ${first.status} ${JSON.stringify(first.body?.error)}`);
+        // The data model of its single flag.
+        const model = '<script type="application/json" id="aimeat-model">{"app":"flags","what":"One flag.","usedFor":"Keeping it.","kinds":{"flag":{"label":"Flag","store":"mine","why":"It is the person\'s own.","fields":{"name":{"type":"text","label":"Name"}}}}}</' + 'script><script>window.flags = window.AIMEAT && AIMEAT.data && AIMEAT.data.model();</' + 'script>';
+        const none = await pub(page(f));
+        assert(none.status === 422 && (none.body?.error?.details?.missing ?? []).join() === 'data_model', `the first publish asks for the data model: ${none.status} ${JSON.stringify(none.body?.error)}`);
+        const first = await pub(page(f, model));
+        assert(first.status === 201, `the first publish goes through with it: ${first.status} ${JSON.stringify(first.body?.error)}`);
 
         const bare = await pub(page(f));
         assert(bare.status === 422 && bare.body?.error?.code === 'APP_OWES_ITEMS', `the update is refused: ${bare.status} ${JSON.stringify(bare.body?.error)}`);
@@ -117,13 +121,11 @@ await test('an update of an app that owes items is refused, naming each, and goe
         }) });
         assert(map.status === 200, `data map: ${map.status} ${JSON.stringify(map.body?.error)}`);
 
-        // The data model, or the reason the app has none: this one keeps a single flag.
-        const why = '<script type="application/json" id="aimeat-build-notes">{"no_model":"The app keeps one flag and no records."}</' + 'script>';
-        const still = await pub(page(f, why), 'Second version.');
+        const still = await pub(page(f, model), 'Second version.');
         const left = (still.body?.error?.details?.missing ?? []) as string[];
         assert(still.status === 422 && left.join() === 'bound_skill,agent_face', `only the skill and the face are left: ${still.status} ${JSON.stringify(left)}`);
 
-        const proto = await pub(page(f, `<meta name="aimeat-level" content="proto">${why}`), 'A quick prototype now.');
+        const proto = await pub(page(f, `<meta name="aimeat-level" content="proto">${model}`), 'A quick prototype now.');
         assert(proto.status === 201, `a quick prototype owes no skill and no face: ${proto.status} ${JSON.stringify(proto.body?.error)}`);
     } finally {
         await setting('warn');

@@ -770,7 +770,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
     await test('an app that follows the spec gets NO artifact findings at all', async () => {
         const f = `gateclean${Date.now()}.html`;
         const r = await publish(o.token, {
-            filename: f, mime_type: 'text/html', content: b64(app(f).replace('</head>', '<script type="application/json" id="aimeat-build-notes">{"no_model":"The page keeps one value and no records."}</' + 'script></head>')),
+            filename: f, mime_type: 'text/html', content: b64(app(f).replace('</head>', '<script type="application/json" id="aimeat-model">{"app":"gate-clean","what":"One flag.","usedFor":"Keeping it.","kinds":{"flag":{"label":"Flag","store":"mine","why":"It is the person\'s own.","fields":{"name":{"type":"text","label":"Name"}}}}}</' + 'script><script>window.flags = window.AIMEAT && AIMEAT.data && AIMEAT.data.model();</' + 'script></head>')),
             name: 'Clean', description: 'Follows the spec.', spec_token: specToken,
         });
         assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);

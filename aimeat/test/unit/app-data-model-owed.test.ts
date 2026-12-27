@@ -2,12 +2,13 @@
  * @file test/unit/app-data-model-owed.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A new app that keeps data declares its data model or says why it has none: the first
- *   publish warns, the next one is refused, a written reason lets it through and is kept, an app from
- *   before the rule gets a note only, and an app that keeps no data hears nothing. The build notes
+ * @description A new app that keeps data declares its data model and uses it: every publish without one
+ *   is refused, the first too, and no written reason lets it through. An app from before the rule gets
+ *   a note only, and an app that keeps no data, or whose extension stores nothing, hears nothing. The build notes
  *   take every ready part, so a component of the kit is no mistake there.
  * @usage cd aimeat && pnpm vitest run test/unit/app-data-model-owed.test.ts
  * @version-history
+ *   v2.0.0 — 2026-12-27 — The first publish is refused and no reason is accepted.
  *   v1.0.0 — 2026-12-27 — Initial.
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,7 +17,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { forkApp } from '../../src/services/app/lifecycle.js';
-import { mayKeepData, modelAbsence } from '../../src/services/app/internal/data-model-owed.js';
+import { mayKeepData, modelGap } from '../../src/services/app/internal/data-model-owed.js';
 import { buildNotesDeclared, NO_MODEL_MIN } from '../../src/services/design-book-record/build-notes.js';
 import { OWNER_NOTES_PREFIX } from '../../src/services/design-book-record/reasons.js';
 
@@ -39,7 +40,7 @@ const page = (o: { scopes?: string | null; model?: boolean; notes?: unknown; cod
   + '<meta name="aimeat-level" content="proto"><title>Board</title>'
   + (o.model ? `<script type="application/json" id="aimeat-model">${MODEL}</script>` : '')
   + (o.notes ? `<script type="application/json" id="aimeat-build-notes">${JSON.stringify(o.notes)}</script>` : '')
-  + `</head><body><main>Board</main><script>${o.code ?? ''}</script></body></html>`;
+  + `</head><body><main>Board</main><script>${o.code ?? (o.model ? 'const model = AIMEAT.data.model();' : '')}</script></body></html>`;
 
 async function setup() {
   const storage = new SqliteStorage(':memory:');
@@ -54,6 +55,7 @@ const publish = (storage: SqliteStorage, html: string, over: Record<string, unkn
 } as Parameters<typeof publishApp>[2]);
 const missing = (out: object): string[] => (('refusal' in out ? (out.refusal as { details?: { missing?: string[] } }).details?.missing : undefined) ?? []);
 const hint = (out: object) => ('artifactWarnings' in out ? (out.artifactWarnings as { pitfall: string; message: string }[]).find((w) => w.pitfall === 'data-model-missing') : undefined);
+const WARN = { ...config, appOwedOnPublish: 'warn' } as AimeatConfig;
 /** An app stored by a version of the node that did not know the rule: no mark on it. */
 async function beforeTheRule(storage: SqliteStorage) {
   const app = (await storage.getApp(ALICE, 'board.html'))!;
@@ -63,40 +65,34 @@ async function beforeTheRule(storage: SqliteStorage) {
 }
 
 describe('a new app that keeps data and has no data model', () => {
-  it('is published the first time with a warning, and refused the next time', async () => {
+  it('is refused at its first publish, and nothing is stored', async () => {
     const storage = await setup();
     const first = await publish(storage, page());
-    expect(first).not.toHaveProperty('refusal');
-    expect(hint(first)?.message).toMatch(/next publish is refused/i);
-    expect(missing(await publish(storage, page()))).toContain('data_model');
+    expect(missing(first)).toEqual(['data_model']);
+    expect((first as { refusal: { message: string } }).refusal.message).toMatch(/is not published/);
+    expect(await storage.getApp(ALICE, 'board.html')).toBeNull();
+  });
+
+  it('is refused whatever reason its build notes give, first and later', async () => {
+    const storage = await setup();
+    expect(missing(await publish(storage, page({ notes: { no_model: WHY } })))).toEqual(['data_model']);
+    await publish(storage, page({ model: true }));
+    expect(missing(await publish(storage, page({ notes: { no_model: WHY } })))).toContain('data_model');
     expect((await storage.getApp(ALICE, 'board.html'))?.versionNumber).toBe(1);
   });
 
-  it('is not refused for the model once it declares one, and hears nothing about it', async () => {
+  it('is published with a model the page uses, and a block the page never uses is none', async () => {
     const storage = await setup();
-    await publish(storage, page());
-    expect(missing(await publish(storage, page({ model: true })))).not.toContain('data_model');
-    expect(hint(await publish(await setup(), page({ model: true })))).toBeUndefined();
-  });
-
-  it('is not refused for the model once the page says why, and the reason stays with the version', async () => {
-    const storage = await setup();
-    const first = await publish(storage, page({ notes: { no_model: WHY } }));
+    expect(missing(await publish(storage, page({ model: true, code: 'AIMEAT.data.set("a", 1);' })))).toEqual(['data_model']);
+    const first = await publish(storage, page({ model: true }));
+    expect(first).not.toHaveProperty('refusal');
     expect(hint(first)).toBeUndefined();
-    const mine = JSON.parse(String((await storage.getMemory(ALICE, `${OWNER_NOTES_PREFIX}board.html`))?.value));
-    expect(mine.versions[0].noModel).toBe(WHY);
-    expect(missing(await publish(storage, page({ notes: { no_model: WHY } })))).not.toContain('data_model');
-  });
-
-  it('a word in place of a reason is no reason', async () => {
-    const storage = await setup();
-    await publish(storage, page());
-    expect(missing(await publish(storage, page({ notes: { no_model: 'custom' } })))).toContain('data_model');
+    expect(missing(await publish(storage, page({ model: true })))).not.toContain('data_model');
   });
 
   it('is marked at its first publish', async () => {
     const storage = await setup();
-    await publish(storage, page());
+    await publish(storage, page({ model: true }));
     const app = (await storage.getApp(ALICE, 'board.html'))!;
     expect(app.manifest.dataModelOwed).toBe(true);
   });
@@ -115,7 +111,7 @@ describe('a new app that keeps data and has no data model', () => {
 describe('an app the rule does not refuse', () => {
   it('an app from before the rule is updated as before, with a note', async () => {
     const storage = await setup();
-    await publish(storage, page());
+    await publish(storage, page(), { config: WARN });
     await beforeTheRule(storage);
     const second = await publish(storage, page());
     expect(missing(second)).not.toContain('data_model');
@@ -141,6 +137,32 @@ describe('an app the rule does not refuse', () => {
   });
 });
 
+describe('an app whose data only its extension could keep', () => {
+  const ext = (script: string) => ({
+    name: 'board-tools', version: '1.0.0', description: 'd', status: 'active',
+    actions: [{ id: 'run', method: 'POST', path: '/run', script: 'run.js', scriptContent: script }],
+  });
+  const over = (storage: SqliteStorage, script: string) => Object.assign(storage, {
+    listExtensions: async () => [ext('')], getExtension: async () => ext(script),
+  });
+  const calls = page({ scopes: 'ext:invoke', code: 'AIMEAT.data.action("board-tools", "run", {});' });
+  it.each([
+    ['answers a sum', 'export default async (ctx, i) => { const m = new Map(); m.set("a", i.a); return { sum: i.a + i.b }; }', false],
+    ['reads memory only', 'export default async (ctx) => ctx.memory.get("x")', false],
+    ['saves to memory', 'export default async (ctx, i) => { await ctx.memory.set("x", i); }', true],
+    ['saves to a workspace', 'export default async (ctx, i) => { await ctx.workspace.publishRecords(i); }', true],
+    ['saves under another name', 'export default async (ctx, i) => { const store = ctx.memory; await store.set("x", i); }', true],
+    ['takes memory out of ctx', 'export default async (ctx, i) => { const { memory: m } = ctx; await m.set("x", i); }', true],
+  ])('an extension that %s: refused %s', async (_what, script, refused) => {
+    const storage = over(await setup(), script);
+    expect(missing(await publish(storage, calls))).toEqual(refused ? ['data_model'] : []);
+  });
+  it('an extension the page does not name in a readable way counts as one that stores', async () => {
+    const storage = over(await setup(), 'export default async () => 1');
+    expect(missing(await publish(storage, page({ scopes: 'ext:invoke', code: 'AIMEAT.data.action("board-" + x, "run");' })))).toEqual(['data_model']);
+  });
+});
+
 describe('mayKeepData', () => {
   it.each([
     ['memory:read memory:write', '', true],
@@ -156,14 +178,14 @@ describe('mayKeepData', () => {
   });
 });
 
-describe('modelAbsence, for the structure page', () => {
-  it('answers the reason, or that nobody gave one, and nothing for a page with a model or no data', () => {
-    expect(modelAbsence(page({ notes: { no_model: WHY } }))).toEqual({ reason: WHY });
-    expect(modelAbsence(page())).toEqual({ reason: null });
-    expect(modelAbsence(page({ model: true }))).toBeNull();
-    expect(modelAbsence(page({ scopes: 'memory:read' }))).toBeNull();
-    // A reason somebody wrote is shown whatever the permissions say.
-    expect(modelAbsence(page({ scopes: 'memory:read', notes: { no_model: WHY } }))).toEqual({ reason: WHY });
+describe('modelGap, for the structure page', () => {
+  it('answers what the page lacks and what an older version said, and nothing for a model in use or no data', async () => {
+    const storage = await setup();
+    expect(await modelGap(storage, page({ notes: { no_model: WHY } }))).toEqual({ reason: WHY, unused: false });
+    expect(await modelGap(storage, page())).toEqual({ reason: null, unused: false });
+    expect(await modelGap(storage, page({ model: true, code: '1;' }))).toEqual({ reason: null, unused: true });
+    expect(await modelGap(storage, page({ model: true }))).toBeNull();
+    expect(await modelGap(storage, page({ scopes: 'memory:read' }))).toBeNull();
   });
 });
 

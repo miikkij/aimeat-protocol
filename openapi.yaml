@@ -60382,9 +60382,10 @@ paths:
         next, page_url, values }`: `model` is the data model the draft, or else the published app,
         declares (`kinds`, each with `name`, `label`, `store`, `why` and `fields`, each field with its
         `type` and `shown_in`, the component calls that show it; `problems`), null when it declares none;
-        `model_absent` is `{ reason, update }` for a page that keeps data and declares no model: `reason` is
-        the builder's sentence from the build notes or null, and `update` is `refused` (the next publish
-        is), `as_before` (an app from before the rule) or null;
+        `model_absent` is `{ reason, unused, update }` for a page that keeps data without a data model in use:
+        `unused` is true when the page has the block and never reads it, `reason` is a sentence an older
+        version gave in its build notes or null, and `update` is `refused` (the next publish is),
+        `as_before` (an app from before the rule) or null (the node only warns);
         `plan` holds the choices made on the structure page (layout, nav, look,
         genre, visibility, frame, moments), each with who chose it and whether it is built, and the layouts the AI
         drew in `proposals`; `page_url` is the page that shows all of it; `values` lists the ids each

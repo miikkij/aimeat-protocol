@@ -50,6 +50,7 @@ import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { recordAppAudit } from '../app-audit/audit.js';
 import { resolveAppTarget } from '../app-rights/dev-grant.js';
+import { modelGap } from './internal/data-model-owed.js';
 import { owedMissing } from './internal/owed-gate.js';
 import { readAppDesignSpec } from './design-spec.js';
 import { publishApp } from './publish.js';
@@ -126,11 +127,12 @@ export async function rollbackAppFor(
   // What the app owes beside its bytes: named, never refused (see the file header).
   const html = /html/i.test(old.mimeType) ? old.data.toString('utf8') : '';
   const spec = html ? await readAppDesignSpec(storage, `${t.ownerName}/${ref.filename}`) : null;
+  const lacksDataModel = !!live?.manifest.dataModelOwed && !!html && !!(await modelGap(storage, html));
   const owes = html
     ? await owedMissing(storage, config, {
       ownerName: t.ownerName, ownerGhii: t.ownerGhii, filename: ref.filename, html,
       // The map this publish made from a data model is stored by now, so it is read and not presumed.
-      hasDataModel: false, dataModelOwed: !!live?.manifest.dataModelOwed, hasDesignSpec: !!spec, roadmapLine: 'rollback',
+      hasDataModel: false, lacksDataModel, hasDesignSpec: !!spec, roadmapLine: 'rollback',
     })
     : [];
 

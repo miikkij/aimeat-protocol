@@ -24,6 +24,7 @@
  * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · clearPlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   v1.8.0 — 2026-12-27 — `model_absent.unused`, and its `update` is `refused` whatever reason the page gives.
  *   v1.7.0 — 2026-12-27 — `model_absent`: a page that keeps data and declares no data model, with the reason its
  *     builder wrote in the build notes, or null, and what that means for the next update (internal/data-model-owed.ts).
  *   v1.6.0 — 2026-12-24 — The answer has `model`: the data model the draft, or else the published app,
@@ -63,7 +64,7 @@ import { readAppPlan, writeAppPlan, deleteAppPlan, adoptBarePlan, readPlanPatch,
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from '../app-record/op-outcome.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { modelView } from './data-model-report.js';
-import { modelAbsence } from './internal/data-model-owed.js';
+import { modelGap } from './internal/data-model-owed.js';
 import { appDisplayName, resolveAppFilename } from '../app-record/app-ref.js';
 
 
@@ -208,10 +209,10 @@ async function structureOf(storage: Storage, config: AimeatConfig, t: Target, pl
   const page = draft ?? app;
   const html = page && /html/i.test(page.mimeType) ? Buffer.from(page.data).toString('utf8') : null;
   const model = html ? modelView(html) : null;
-  const absent = html ? modelAbsence(html) : null;
-  // Without a reason: a published app is refused its next update, or was made before the rule and is updated as before.
-  const absentUpdate = !absent || absent.reason || !app ? null
-    : !app.manifest?.dataModelOwed ? 'as_before' as const
+  const absent = html ? await modelGap(storage, html) : null;
+  // The next publish is refused, a draft's first one too, or the app was made before the rule and is updated as before.
+  const absentUpdate = !absent ? null
+    : app && !app.manifest?.dataModelOwed ? 'as_before' as const
       : config.appOwedOnPublish === 'refuse' ? 'refused' as const : null;
   let map: Parameters<typeof computeStructure>[0]['map'] = null;
   let specWritten = false;

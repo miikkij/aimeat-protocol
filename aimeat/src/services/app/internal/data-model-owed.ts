@@ -2,9 +2,15 @@
  * @file src/services/app/internal/data-model-owed.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A new app that keeps data declares its data model (the `aimeat-model` block) or says
- *   in its build notes why it has none (`no_model`). The first publish warns, the next one is refused
- *   (owed-gate.ts, item `data_model`), and the reason is shown on the app's structure page.
+ * @description A new app that keeps data declares its data model (the `aimeat-model` block) and uses
+ *   it. Every publish without one is refused, the first one too (publish.ts, and owed-gate.ts item
+ *   `data_model`), and nothing is stored.
+ *
+ *   NO WRITTEN REASON LETS AN APP THROUGH (Jouni, 2026-12-27). For its first hours the rule took a
+ *   sentence in the build notes (`no_model`), and the first app built under it wrote the one reason
+ *   the specification rules out: that an extension of its own keeps the records. What decides now is
+ *   what the page and its extension do. An extension that stores nothing is no store, and that is read
+ *   from its code. A sentence an older version carries is still shown to the owner.
  *
  *   WHY. The specification puts the data model first, and the bound components, the data map, the
  *   forms and the app tools come from it. On 2026-12-27 a build read that rule three times, lost it
@@ -16,15 +22,19 @@
  *   note. Which app is which is on the manifest (`dataModelOwed`, set at the first publish and
  *   carried forward), and not a date, because each node takes the rule on the day it is updated. An
  *   app installed from a package is not marked, and a fork is what its source was (Jouni, 2026-12-27).
- * @structure DATA_WRITE_WORDS · mayKeepData(html) · modelAbsence(html) · DATA_MODEL_HOW · dataModelFindings(input)
- * @usage const gap = modelAbsence(html); if (gap && !gap.reason) …
+ * @structure DATA_WRITE_WORDS · mayKeepData(html) · modelGap(storage, html) · DATA_MODEL_HOW · dataModelFindings(input)
+ * @usage const gap = await modelGap(storage, html); if (gap) …
  * @version-history
+ *   v2.0.0 — 2026-12-27 — No reason is accepted, the first publish is refused too, a block the page never
+ *     uses is no model, and an extension that stores nothing asks for none
+ *     (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  *   v1.0.0 — 2026-12-27 — Initial (wish-uusi-atelier-sovellus-tarvitsee-tietomallin-tai-kirjoitetun-).
  */
 import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { parseAppModel } from '../../app-model/data-model.js';
 import { buildNotesDeclared } from '../../design-book-record/build-notes.js';
 import { parseAppScopes } from '../../subdomain/protected-resource.js';
+import type { Storage } from '../../../storage/interface.js';
 
 /** The permission words that mean the app writes data somewhere. */
 export const DATA_WRITE_WORDS = ['memory:write', 'organism:write', 'organism:rows', 'storage:write', 'files:write'];
@@ -46,35 +56,63 @@ export function mayKeepData(html: string): boolean {
     : STORES_IN_CODE.test(html);
 }
 
+/** The page takes its model into use: `AIMEAT.data.model(…)`, under any name the page gives the library. */
+const USES_MODEL = /\.\s*model\s*\(/;
+
+/** An extension's code that stores: a write on its memory, a workspace or files, or one of these under another name. */
+const EXTENSION_STORES = /\b(?:memory|workspace|files)\s*\??\.\s*(?:set|write|writeDoc|publish|publishRecords|appendRows|createWorkspace)\b|=\s*ctx\s*\.\s*(?:memory|workspace|files)\b(?!\s*\??\.)|\{[^{}]*\b(?:memory|workspace|files)\b[^{}]*\}\s*=\s*ctx\b/;
+
 /**
- * A page that keeps data and declares no data model: the reason its builder wrote, or null when
- * there is none. Null for a page with a model, and for one that keeps no data and says nothing.
+ * Whether an extension the page names stores anything. An extension the page names in a way this
+ * cannot read counts as one that stores: the rule is never lost to a name built in code.
  */
-export function modelAbsence(html: string): { reason: string | null } | null {
-  if (parseAppModel(html)) return null;
-  const reason = buildNotesDeclared(html)?.notes.noModel ?? null;
-  return reason || mayKeepData(html) ? { reason } : null;
+async function extensionStores(storage: Storage, html: string): Promise<boolean> {
+  const named = (await storage.listExtensions({ lean: true })).map((e) => e.name).filter((name) => {
+    const short = name.slice(name.lastIndexOf('/') + 1);
+    return ['\'', '"', '`'].some((q) => html.includes(q + short + q) || html.includes(`/${short}${q}`)) || html.includes(`/${short}/`);
+  });
+  if (!named.length) return true;
+  const found = await Promise.all(named.map((name) => storage.getExtension(name)));
+  return found.some((e) => !e || e.actions.some((a) => EXTENSION_STORES.test(a.scriptContent)));
+}
+
+/** What a page that keeps data lacks. `unused`: it has the block and never reads it. `reason`: what an older version said. */
+export interface ModelGap { reason: string | null; unused: boolean }
+
+/** A page that keeps data without a data model in use, or null when there is nothing to put right. */
+export async function modelGap(storage: Storage, html: string): Promise<ModelGap | null> {
+  const declared = parseAppModel(html);
+  // A block that cannot be read is refused by the publish itself, with what is wrong in it.
+  if (declared && ('error' in declared || USES_MODEL.test(html))) return null;
+  if (!declared) {
+    if (!mayKeepData(html)) return null;
+    const onlyExtension = parseAppScopes(html).length > 0 && !parseAppScopes(html).some((s) => DATA_WRITE_WORDS.includes(s));
+    if (onlyExtension && !(await extensionStores(storage, html))) return null;
+  }
+  return { reason: buildNotesDeclared(html)?.notes.noModel ?? null, unused: !!declared };
 }
 
 /** How the missing model is put right, in the refusal and in the warning. */
 export const DATA_MODEL_HOW = 'declare the records the app keeps in the `aimeat-model` block '
-  + '(`aimeat_handbook_get { tier: "build-app-atelier/patterns" }`, "The data model comes before the code"; records an extension of the '
-  + 'app stores are declared too, with `"store": "app"`), and let `records`, `form` and `detail` draw them. When the model '
-  + 'cannot describe this app, write the true reason in the page\'s build notes, '
-  + '`<script type="application/json" id="aimeat-build-notes">{ "no_model": "<one sentence in the owner\'s language: what the model cannot say here>" }</script>`: '
-  + 'the owner reads it on the app\'s structure page';
+  + '(`aimeat_handbook_get { tier: "build-app-atelier/patterns" }`, "The data model comes before the code"), take it into use with '
+  + '`AIMEAT.data.model()`, and let `records`, `form` and `detail` draw them. Records the app\'s own extension saves are declared too: '
+  + '`"store": "app"`, or `"store": "team"` when they are in a workspace, with '
+  + '`AIMEAT.data.model({ stores: { task: { list: () => rows, save: (rec, isNew, about) => call(…), remove: (rec) => call(…) } } })`. '
+  + 'One saved value is a kind with one record. A written reason (`no_model`) is not accepted. An app that only reads data declares only '
+  + 'read permissions in `aimeat-scopes`, and is not asked for a model';
 
 const PITFALL = 'data-model-missing';
 const finding = (message: string): AppArtifactFinding => ({ pitfall: PITFALL, severity: 'warn', message, url: `/v1/appdev/pitfalls/${PITFALL}` });
 
 /** What the publish answer says about a missing data model. `owed`: the app is held to the rule. */
-export function dataModelFindings(input: { html: string; owed: boolean; refuses: boolean }): AppArtifactFinding[] {
-  const gap = modelAbsence(input.html);
-  if (!gap || gap.reason) return [];
+export function dataModelFindings(input: { gap: ModelGap | null; owed: boolean }): AppArtifactFinding[] {
+  if (!input.gap) return [];
+  const lacks = input.gap.unused ? 'has a data model block and never uses it' : 'declares no data model';
   if (!input.owed) {
-    return [finding('This app keeps data and declares no data model. It was made before new apps were asked for one, so it is updated as before. '
+    return [finding(`This app keeps data and ${lacks}. It was made before new apps were asked for one, so it is updated as before. `
       + `When you change what it stores, a model saves the hand-written reading, saving, lists and forms: ${DATA_MODEL_HOW}.`)];
   }
-  return [finding('This app keeps data and declares no data model, so its lists, forms, record views and data map are written by hand. '
-    + `${input.refuses ? 'THE NEXT PUBLISH IS REFUSED until this is put right' : 'Put this right before you deliver it'}: ${DATA_MODEL_HOW}.`)];
+  // Reached only where the node warns: with `refuse` such a publish has already been refused.
+  return [finding(`This app keeps data and ${lacks}, so its lists, forms, record views and data map are written by hand. `
+    + `Put this right before you deliver it: ${DATA_MODEL_HOW}.`)];
 }

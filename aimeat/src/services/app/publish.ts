@@ -41,7 +41,7 @@
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
  *   2026-12-27 — A new app that keeps data declares its data model or says why it has none: the first publish
- *     marks the app and warns, a later one is refused (internal/data-model-owed.ts, owed-gate.ts).
+ *     marks the app, and every publish of it without one is refused, the first too (internal/data-model-owed.ts, owed-gate.ts).
  *   2026-12-27 — The app limit is asked of quota/install-quotas.ts, as a fork asks it (consumer accounts phase 6).
  *   2026-12-27 — A first version under the name of an app that was removed gives its tool list and listings
  *     back (internal/records-after-version.ts, with the step that closes the map and the layout). The
@@ -211,8 +211,8 @@ import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
 import { stampPendingFixes } from './feedback-ops.js';
 import { pruneAppVersions } from './version-retention.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
-import { owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './internal/owed-gate.js';
-import { dataModelFindings } from './internal/data-model-owed.js';
+import { DATA_MODEL_ITEM, owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './internal/owed-gate.js';
+import { dataModelFindings, modelGap } from './internal/data-model-owed.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
@@ -531,9 +531,12 @@ export async function publishApp(
   // A rollback is not held to it: it names what is owed in its own answer (rollback-ops.ts). A builder
   // of another account is not refused for what only the owner can write; the owner is told below.
   let ownerOwes: OwedItem[] = [];
+  // The data model is in the page itself, so a new app that keeps data is refused for it from its first publish.
+  const gap = isHtml && input.source !== 'package-install' ? await modelGap(storage, html) : null;
+  if (!isUpdate && gap && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal([DATA_MODEL_ITEM], `${ownerName}/${filename}`, true) };
   if (isUpdate && isHtml && input.source !== 'package-install' && input.source !== 'rollback' && config.appOwedOnPublish === 'refuse') {
     const missing = await owedMissing(storage, config, {
-      ownerName, ownerGhii, filename, html, hasDataModel: !!modelDecl && !delegated, dataModelOwed: !!prev?.dataModelOwed, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
+      ownerName, ownerGhii, filename, html, hasDataModel: !!modelDecl && !delegated, lacksDataModel: !!gap && !!prev?.dataModelOwed, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
     });
     const owed = splitOwed(missing, delegated);
     if (owed.refuse.length) return { refusal: owedRefusal(owed.refuse, `${ownerName}/${filename}`) };
@@ -972,8 +975,8 @@ export async function publishApp(
       isUpdate, track, loadsAtelier: loadsAtelierKit(html),
       carriedAtelierToken: typeof input.specToken === 'string' && input.specToken.trim() === buildAtelierSpecToken(config),
     }) : []), ...(isHtml ? oneLanguageFindings({ isUpdate, html }) : []), ...(isHtml ? genreForkFindings(html) : []), ...(isHtml ? handRolledFindings(html) : []), ...(isHtml ? levelFindings(html) : []),
-      // An app that keeps data with no data model and no reason (services/app/internal/data-model-owed.ts).
-      ...(isHtml && input.source !== 'package-install' ? dataModelFindings({ html, owed: !!manifest.dataModelOwed, refuses: config.appOwedOnPublish === 'refuse' }) : []),
+      // An app that keeps data with no data model (services/app/internal/data-model-owed.ts).
+      ...dataModelFindings({ gap, owed: !!manifest.dataModelOwed }),
       // A game on the Phaser base whose play field is not the page (services/app/internal/game-frame.ts).
       ...(isHtml ? gameFrameFindings(html) : []),
       // Pictures, sounds or game data carried inside the page (services/app/internal/inline-data.ts).

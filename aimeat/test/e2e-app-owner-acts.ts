@@ -58,8 +58,8 @@ const page = (file: string, word: string) => [
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<meta name="aimeat-app" content="${file}">`,
     '<meta name="aimeat-scopes" content="memory:read memory:write">',
-    // Why it has no data model, which a new app that keeps data owes: a builder writes it, so it is not this suite's subject.
-    '<script type="application/json" id="aimeat-build-notes">{"no_model":"The page shows one word and keeps no records."}</' + 'script>',
+    // Its data model, which a new app that keeps data has: a builder writes it, so it is not this suite's subject.
+    '<script type="application/json" id="aimeat-model">{"app":"owner-acts","what":"One flag.","usedFor":"Keeping it.","kinds":{"flag":{"label":"Flag","store":"mine","why":"It is the person\'s own.","fields":{"name":{"type":"text","label":"Name"}}}}}</' + 'script><script>window.flags = window.AIMEAT && AIMEAT.data && AIMEAT.data.model();</' + 'script>',
     `<title>${file}</title></head><body><h1>${word}</h1></body></html>`,
 ].join('\n');
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');

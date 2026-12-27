@@ -19,6 +19,7 @@
  *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
  * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `patterns` (atelier-layers.ts)
  * @version-history
+ *   v1.9.0 — 2026-12-27 — The first publish is refused without the block, and no reason is accepted.
  *   v1.8.0 — 2026-12-27 — ADDITIVE: a new app that keeps data without the block, or a reason, is refused at its second publish.
  *   v1.6.2 — 2026-12-26 — A poll in a `public` kind: one id for everybody, one answer each.
  *   v1.7.0 — 2026-12-26 — Texts in several languages, lines and objects inside a record, several choices, times and
@@ -239,4 +240,4 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
 
 /** The pointer in "Data, in short", which every build reads. */
 export const ATELIER_DATA_MODEL_LINE = '**First the data model.** Declare what the app keeps in the `aimeat-model` block before you write a screen (part `patterns`, "The data model comes before the code"): '
-  + '`AIMEAT.data.model()` then reads, stores and follows the records, `records`, `form` and `detail` draw them from it, and the publish writes the data map. Write reading and saving by hand only for what the block cannot say, as below. A new app that keeps data without the block, or without its reason in the build notes (`no_model`), is refused at its second publish. An extension of your own is no such reason: its records are kinds too.\n\n';
+  + '`AIMEAT.data.model()` then reads, stores and follows the records, `records`, `form` and `detail` draw them from it, and the publish writes the data map. Write reading and saving by hand only for what the block cannot say, as below. A NEW APP THAT KEEPS DATA IS NOT PUBLISHED WITHOUT THE BLOCK, not even the first time, and no written reason changes that. The records of your own extension are kinds too (`stores`), and so is one saved value.\n\n';
