@@ -57,6 +57,8 @@
  *     return { status: res.status, body: await res.json() };
  *   });
  * @version-history
+ *   2026-12-28 — `storedName`: a dispatch whose path holds the name of a record found already (F-1 of security
+ *     review portions 85 and 86).
  *   v1.2.0 — 2026-12-24 — `from`: a request another node sent through a home computer's connection keeps
  *     that node's address for it, its own remote address, and no mark of this node's own dispatch.
  *   v1.1.0 — 2026-11-27 — A path with a dot segment is refused, not sent (secaudit2026nov26).
@@ -174,7 +176,7 @@ function asConnection(end: Duplex, remote: { address: string; family: 'IPv4' | '
 
 /** One in-process connection to the target: the client end for the dispatcher, the server end to the server. */
 function connect(
-  target: Target, port: number, opts: { bearer: string | null; from?: DispatchedFor }, callback: (err: Error | null, socket: Duplex | null) => void,
+  target: Target, port: number, opts: { bearer: string | null; storedName?: boolean; from?: DispatchedFor }, callback: (err: Error | null, socket: Duplex | null) => void,
 ): void {
   const local = remoteOf(target);
   if (!local) { setImmediate(() => callback(refused(port), null)); return; }
@@ -182,7 +184,7 @@ function connect(
   const [clientEnd, serverEnd] = duplexPair();
   const traffic = asConnection(serverEnd, remote, port);
   // A request another node sent is not this node's own dispatch, so it carries no mark of one.
-  if (!opts.from) markInjectedConnection(serverEnd, opts.bearer);
+  if (!opts.from) markInjectedConnection(serverEnd, opts.bearer, opts.storedName);
   // Every chunk the client writes reaches the server in a fresh async context, so the server's
   // parser, the 'request' event and everything the app runs for it start with no store of the
   // caller's, as they do for a request read from a socket.
@@ -223,13 +225,14 @@ export type InProcessFetch = (path: string, init?: RequestInit) => Promise<Respo
 
 /**
  * Run `run` with a fetch that reaches this node's own app in process. `forBearer` marks every
- * request it sends as the node's dispatch for that caller's bearer (auth/injected-request.ts).
+ * request it sends as the node's dispatch for that caller's bearer (auth/injected-request.ts), and
+ * `storedName` as one whose path holds the stored name of a record the caller of this function checked.
  * The connections end when `run` settles, so `run` reads every body it needs before it returns.
  * Without a registered app for `config.port` the fetch fails as a fetch to a closed port does.
  */
 export async function withInProcessFetch<T>(
   config: { port: number },
-  opts: { forBearer?: string | null; from?: DispatchedFor },
+  opts: { forBearer?: string | null; storedName?: boolean; from?: DispatchedFor },
   run: (fetchIn: InProcessFetch) => Promise<T>,
 ): Promise<T> {
   const port = config.port;
@@ -238,7 +241,7 @@ export async function withInProcessFetch<T>(
     connect: (_options, callback) => {
       const target = targets.get(port);
       if (!target) { setImmediate(() => callback(refused(port), null)); return; }
-      connect(target, port, { bearer: opts.forBearer ?? null, from: opts.from }, callback as (err: Error | null, socket: Duplex | null) => void);
+      connect(target, port, { bearer: opts.forBearer ?? null, storedName: opts.storedName, from: opts.from }, callback as (err: Error | null, socket: Duplex | null) => void);
     },
   });
   const fetchIn: InProcessFetch = (path, init) => {

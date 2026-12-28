@@ -26,6 +26,8 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   2026-12-28 — A line of an extension is resolved again as the extension it was quoted for (security review
+ *     portions 85 and 86, F-1).
  *   2026-12-26 — opts.idempotencyKey: a completion sent again under its key answers the completed session, and
  *     another payment under it is refused (checkout-key.ts; security review portion U4).
  *   2026-12-26 — The pacing goes back through PacingCharge.reverse alone, which asks both accounts, so an
@@ -82,6 +84,7 @@ import { latePurchase, expiredAfterCollect, temporaryFailure } from './late-card
 import { cardPageOf, notOurCardPage, refusePaidPage } from './session-card-page.js';
 import { fulfilLines, returnUndeliveredLines, sumLines } from './session-fulfil.js';
 import { closeCheckout, finishClosing } from './session-close.js';
+import { namesAnExtension } from './sellable-resolvers.js';
 import { sessionRecordKey as sessionKey } from './session-record.js';
 import { readStoredSession, resolveOne, agentStage, legacyMorselSessionRefusal, requireOpen } from './session-shared.js';
 
@@ -155,6 +158,8 @@ async function linesAsQuoted(storage: Storage, config: AimeatConfig, session: Ch
     sellables.push(await resolveOne(storage, config, {
       kind: item.kind, agent: item.agent, offer_id: item.offerId, app: item.app, quantity: item.quantity,
       currency: session.currency,
+      // The extension the quote was given for (Sellable.agentGaii is its stored name), never read again by its name.
+      ...(namesAnExtension(item.kind) ? { storedExtension: item.agent } : {}),
     }, session.buyerOwner));
   }
   // The quote is compared with the live price before anything is charged: a price the seller changed

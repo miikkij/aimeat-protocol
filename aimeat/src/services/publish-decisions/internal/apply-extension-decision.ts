@@ -18,6 +18,8 @@
  * @structure applyExtensionDecision
  * @usage registered in appliers.ts under the kind 'extension-decision'
  * @version-history
+ *   2026-12-28 — The stored name in the request is read as that record. A person who has an own extension of
+ *     the same short name was told that the action had changed (security review portions 85 and 86, F-1).
  *   2026-12-17 — The header says the run mails through the node's mail service: invoke.ts takes it when
  *     no surface passes one (security review portion 27, C1). No code change here.
  *   2026-12-14 — The run is held to the digest too (invoke.ts `expectAction`): the invoke resolves the
@@ -51,7 +53,8 @@ export async function applyExtensionDecision(
     return { ok: false, reason: 'the input in this request does not parse' };
   }
   // The code the person was asked about, and nothing else: a changed action runs nothing.
-  const now = await resolveExtensionForCall(ctx.storage, extension, ownerName);
+  // The request holds the stored name of the record that was called (extension/internal/person-decision.ts).
+  const now = await resolveExtensionForCall(ctx.storage, extension, ownerName, { storedName: true });
   const action = now.ok ? now.ext.actions.find(a => a.id === actionId) : undefined;
   if (!action) return { ok: false, reason: `the action ${actionId} of the extension ${extension} is no longer installed` };
   const asAsked = (a: { scriptContent: string; decision?: unknown }) => memoryValueDigest({ script: a.scriptContent, decision: a.decision ?? null }) === digest;
@@ -60,7 +63,7 @@ export async function applyExtensionDecision(
   const recorder = createRefusalRecorder();
   const out = await invokeExtensionAction({
     config: ctx.config, storage: ctx.storage, enforcePaywall,
-    extRef: extension,
+    extRef: extension, storedName: true,
     instanceId: typeof instance === 'string' && instance ? instance : undefined,
     actionId,
     input: parsed,

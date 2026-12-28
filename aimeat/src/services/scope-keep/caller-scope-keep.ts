@@ -19,7 +19,10 @@
  *   says which app it is; of two apps of one file name the person is signed in to, the one whose publisher
  *   installed the extension is taken, and none when that does not tell them apart. A word its owner removed is not given back, and a grant its
  *   holder narrowed by hand stays as it is. A name counts when it stands as a whole path part or string
- *   in code that calls extensions and one of the extension's action ids is in that code too.
+ *   in code that calls extensions and one of the extension's action ids is in that code too. Only a grant
+ *   that holds ext:invoke gets a word, and only an app that asks for it, kept it, or has such a grant gets
+ *   an allowance: without that word the call was refused before the step too, so there was no use to keep.
+ *   A node that ran the step before 2026-12-28 did not ask this; caller-scope-repair.ts repairs it.
  *
  *   AGENTS, ECOSYSTEM APPS AND PERSONAL ACCESS TOKENS that existed before the step, hold ext:invoke and
  *   are recorded as having called such an extension (services/extension/asking-extensions.ts) get the
@@ -41,10 +44,12 @@
  *   and the operator by one incident on the Security page. Each change is noted in a record of the step as it
  *   is made, so a run that stops halfway is told about by the run that finishes it. The step runs once per
  *   node: a new install, a new app, a new principal and a new function get nothing.
- * @structure EXTENSION_CALLER_KEEP_KEY · CallerKeepResult · keepExtensionCallersOnce(storage, config, opts?)
+ * @structure EXTENSION_CALLER_KEEP_KEY · CALL_SCOPE · CallerKeepResult · keepExtensionCallersOnce(storage, config, opts?)
  * @usage
  *   await keepExtensionCallersOnce(storage, config, { existedBefore: before });   // once-only-keep-steps.ts
  * @version-history
+ *   v1.3.0 — 2026-12-28 — An app and a grant without ext:invoke get no word, and a word taken off a principal
+ *     after an unfinished run is not given again (security review portion 86).
  *   v1.2.0 — 2026-12-26 — A recorded app is the one the person signed in to, not every app of its file name; what
  *     a run changed before it stopped is told by the next run; a free call over MCP counts (asking-extensions.ts).
  *   v1.1.0 — 2026-12-25 — AI functions with an extension body, and the principals that ran one as themselves.
@@ -76,6 +81,12 @@ export const EXTENSION_CALLER_KEEP_KEY = 'migrations.extension-caller-scopes.kee
 /** Beside it while the step is unfinished: what its runs changed so far. */
 const PROGRESS_KEY = `${EXTENSION_CALLER_KEEP_KEY}.changed`;
 
+/**
+ * What POST /v1/ext asks of every caller: an app or a grant without it had no use to keep. The step's record
+ * says `holding` when every run of it asked for the word, so caller-scope-repair.ts leaves that node alone.
+ */
+export const CALL_SCOPE = 'ext:invoke';
+
 const READ = 'storage:read';
 const PUBLISH = ['storage:write', 'memory:write'] as const;
 
@@ -92,23 +103,35 @@ export interface CallerKeepResult {
 
 type KeptList = Exclude<keyof CallerKeepResult, 'ran'>;
 type Kept = CallerKeepResult[KeptList][number];
-/** Notes one change in the record of the step and in the result. */
-type Note = (list: KeptList, kept: Kept) => Promise<void>;
+interface Progress {
+    /** Notes one change in the record of the step and in the result. */
+    note(list: KeptList, kept: Kept): Promise<void>;
+    /** The words an earlier, unfinished run gave this one. */
+    givenBefore(list: KeptList, id: string): readonly string[];
+    /** Did every run so far give a word only to a holder of CALL_SCOPE? */
+    allHolding: boolean;
+}
 
 const LISTS: readonly KeptList[] = ['apps', 'agents', 'ecosystemApps', 'tokens', 'functions'];
 const idOf = (k: Kept): string => ('appId' in k ? k.appId : k.id);
 
 /** What the runs of the step changed so far, an unfinished one's included. */
-async function openProgress(storage: Storage, holder: string, result: CallerKeepResult): Promise<Note> {
-    const before = (await storage.getMemory(holder, PROGRESS_KEY))?.value as Partial<CallerKeepResult> | undefined;
+async function openProgress(storage: Storage, holder: string, result: CallerKeepResult): Promise<Progress> {
+    const before = (await storage.getMemory(holder, PROGRESS_KEY))?.value as Partial<CallerKeepResult & { holding: string }> | undefined;
     for (const list of LISTS) result[list] = [...(before?.[list] ?? [])] as never;
-    return async (list, kept) => {
-        const all = result[list] as Kept[];
-        const same = all.findIndex(k => idOf(k) === idOf(kept));
-        const words = [...new Set([...(all[same]?.words ?? []), ...kept.words])];
-        if (same < 0) all.push(kept); else all[same] = { ...kept, words };
-        const changed = Object.fromEntries(LISTS.map(l => [l, result[l]]));
-        await updateRecord<unknown>(storage, holder, PROGRESS_KEY, v => v, () => changed, { tag: 'migration' });
+    const allHolding = !before || before.holding === CALL_SCOPE;
+    const given = new Map(LISTS.map(list => [list, new Map((result[list] as Kept[]).map(k => [idOf(k), k.words]))]));
+    return {
+        allHolding,
+        givenBefore: (list, id) => given.get(list)?.get(id) ?? [],
+        async note(list, kept) {
+            const all = result[list] as Kept[];
+            const same = all.findIndex(k => idOf(k) === idOf(kept));
+            const words = [...new Set([...(all[same]?.words ?? []), ...kept.words])];
+            if (same < 0) all.push(kept); else all[same] = { ...kept, words };
+            const changed = { ...Object.fromEntries(LISTS.map(l => [l, result[l]])), ...(allHolding ? { holding: CALL_SCOPE } : {}) };
+            await updateRecord<unknown>(storage, holder, PROGRESS_KEY, v => v, () => changed, { tag: 'migration' });
+        },
     };
 }
 
@@ -125,15 +148,15 @@ export async function keepExtensionCallersOnce(
     const claim = await claimOnceOnlyStep(storage, holder, EXTENSION_CALLER_KEEP_KEY);
     if (!claim) return result;
     try {
-        const note = await openProgress(storage, holder, result);
+        const progress = await openProgress(storage, holder, result);
         const asking = await readAskingExtensions(storage, config.nodeId);
         const cutoff = keptBefore(claim, opts.existedBefore);
         const appCalls: AppCalls = new Map();
-        await keepPrincipals(storage, config.nodeId, asking, cutoff, note, appCalls);
-        if (asking.shortNames.size) await keepFunctionWords(storage, config.nodeId, await keptAccounts(storage), asking, cutoff, kept => note('functions', kept));
+        await keepPrincipals(storage, config.nodeId, asking, cutoff, progress, appCalls);
+        if (asking.shortNames.size) await keepFunctionWords(storage, config.nodeId, await keptAccounts(storage), asking, cutoff, kept => progress.note('functions', kept));
         await keepWorkingAppsOnce(storage, config, cutoff, {
-            only: [READ, ...PUBLISH], rules: [EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE],
-            find: (app, sources) => extensionNeeds(asking, appCalls, app, sources), onKept: kept => note('apps', kept),
+            only: [READ, ...PUBLISH], rules: [EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE], holding: CALL_SCOPE,
+            find: (app, sources) => extensionNeeds(asking, appCalls, app, sources), onKept: kept => progress.note('apps', kept),
             reason: 'kept working: it calls an extension that reads files or publishes data packages, which asks the permission of the calling app since 2026-12-25',
         });
         await tellAppOwners(storage, config, result.apps, EXTENSION_CALLER_KEEP_KEY);
@@ -146,7 +169,7 @@ export async function keepExtensionCallersOnce(
         await claim.finish({
             at: new Date().toISOString(), apps: result.apps.map(a => ({ id: a.appId, words: a.words, grants: a.grants })),
             agents: listed(result.agents), ecosystemApps: listed(result.ecosystemApps), tokens: listed(result.tokens),
-            functions: listed(result.functions),
+            functions: listed(result.functions), ...(progress.allHolding ? { holding: CALL_SCOPE } : {}),
         });
         await storage.deleteMemory(holder, PROGRESS_KEY, holder);
         if (changed.length + result.apps.length > 0) {
@@ -208,7 +231,7 @@ function appThatCalled(signedInTo: ReadonlySet<string>, slug: string, e: AskingE
 }
 
 async function keepPrincipals(
-    storage: Storage, nodeId: string, asking: AskingExtensions, cutoff: number, note: Note, appCalls: AppCalls,
+    storage: Storage, nodeId: string, asking: AskingExtensions, cutoff: number, progress: Progress, appCalls: AppCalls,
 ): Promise<void> {
     // A call pinned to an older version can ask something the live scripts do not, so the calls are read
     // whenever an extension is installed at all.
@@ -235,12 +258,15 @@ async function keepPrincipals(
             const reached = await reachedBy(asking, calls.get(c.principal), owner, unrecorded);
             const byFunction = functionCalls.get(c.principal) ?? [];
             if (!reached.length && !byFunction.length) continue;
+            // A word an unfinished run gave and the list lacks now was taken away since: it is not given twice.
+            const given = progress.givenBefore(c.into, c.target.id);
             const changed = await changeScopeList(storage, c.target, c.scopes, held => {
                 // Calling an extension asks ext:invoke; running an AI function does not.
-                const missing = wordsAskedOf(c, held, scopeIsCovered([...held], 'ext:invoke') ? [...reached, ...byFunction] : byFunction);
+                const missing = wordsAskedOf(c, held, scopeIsCovered(held, CALL_SCOPE) ? [...reached, ...byFunction] : byFunction)
+                    .filter(w => !given.includes(w));
                 return missing.length ? [...held, ...missing] : null;
             });
-            if (changed) await note(c.into, { id: c.target.id, owner, name: c.name, words: changed.after.slice(changed.before.length) });
+            if (changed) await progress.note(c.into, { id: c.target.id, owner, name: c.name, words: changed.after.slice(changed.before.length) });
         }
     }
 }

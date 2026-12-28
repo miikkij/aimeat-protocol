@@ -27,6 +27,8 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-28 — `storedName`: a run for a record that was found and checked already uses that record. A
+ *     ctx.buy run read the name again for the buyer (security review portions 85 and 86, F-1).
  *   2026-12-26 — While the operator has extensions turned off a call is refused FEATURE_DISABLED on every
  *     path, unless the extension is one the node ships (feature-switch/shipped.ts; security review portion U8).
  *   2026-12-27 — A closed account's extension answers as a missing one, except to who holds a right to the
@@ -243,6 +245,12 @@ export interface ExtensionInvokeArgs {
   enforcePaywall: typeof EnforcePaywall;
   /** `name`, `<owner>/<name>`, either with `@version`. */
   extRef: string;
+  /**
+   * `extRef` is the stored name of a record the caller of this function found and checked already: the run
+   * uses that record and reads the name for nobody. Set by code that resolved it (a capability's invoke, a
+   * purchase, an approved decision, a function's body), never from a header or a body of a request.
+   */
+  storedName?: boolean;
   /** The name a 404 gives when the extension is kept from the caller and the path held more than `extRef`. */
   unknownRef?: string;
   /** Run against this instance of the extension: its own config and namespace `ext:{name}.{id}`. */
@@ -356,7 +364,8 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   const writtenIn = party ? party.appId : callingApp ?? args.fromApp ?? null;
   const account = party || caller.kind === 'anonymous' ? null : caller.owner;
   const resolved = await resolveExtensionForCall(storage, args.extRef,
-    (writtenIn ? appNameContext({ storage, config }, writtenIn, account) : null) ?? (party ? party.appOwner : account));
+    (writtenIn ? appNameContext({ storage, config }, writtenIn, account) : null) ?? (party ? party.appOwner : account),
+    { storedName: args.storedName });
   const extName = resolved.name;
   // The caller's organism workspace, when the manifest declares it. Declared before the run so a
   // failure can tell a workspace refusal from a script error.
@@ -632,7 +641,8 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
             try {
               return await invokeExtensionAction({
                 config, storage, enforcePaywall: args.enforcePaywall, emailService: args.emailService,
-                extRef: run.extRef, actionId: run.actionId, method: 'POST', input: run.input,
+                // The record the purchase was checked and charged for (purchase.ts sellerExtensionTarget).
+                extRef: run.extRef, storedName: true, actionId: run.actionId, method: 'POST', input: run.input,
                 caller: run.caller, paywall: { res: run.res, internalPass: run.internalPass },
                 // Admitted as part of this run: taking a slot the refusing way could refuse a purchase mid-run.
                 admission: 'inherited',

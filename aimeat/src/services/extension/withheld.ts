@@ -14,10 +14,11 @@
  *   The name resolver (services/component-address/address.ts) does not ask this. An owner's own name check, a
  *   scheduled run and an erasure read the record by the same resolver.
  * @structure extensionWithheld(ext) · extensionKnownTo(storage, ext, auth) · mayCallWithheld(deps, ext, actionId, call) ·
- *   visitorMayCall(deps, ext, actionId, purchases) · withheldMemoryOpenTo(deps, memoryOwner, gaii, auth)
+ *   withheldActionRight(deps) · visitorMayCall(deps, ext, actionId, purchases) · withheldMemoryOpenTo(deps, memoryOwner, gaii, auth)
  * @usage
  *   const ext = await extensionKnownTo(storage, await findExtension(storage, address, req.auth?.owner), req.auth);
  * @version-history
+ *   v1.0.1 — 2026-12-28 — withheldActionRight(), the same right for a call by a capability's id (security review portions 85 and 86, C-2).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -80,6 +81,15 @@ export async function mayCallWithheld(
   if (await holdsWhole(storage, ext, call.gaii) || await holdsAction(deps, ext, actionId, call.gaii)) return true;
   return (await checkExtPayToken(storage, call.payToken, { buyerOwner: localAccountName(call.gaii), ext: ext.name, action: actionId })).ok;
 }
+
+/**
+ * The question services/capabilities/capability-for.ts asks for a capability the node withholds: does this
+ * caller hold a right to the withheld extension's action that the capability runs? The route and the MCP tool
+ * pass it in, because the capability services do not import the extension services.
+ */
+export const withheldActionRight = (deps: { storage: Storage; config: AimeatConfig }) =>
+  async (ext: ExtensionRecord, actionId: string, gaii: string): Promise<boolean> =>
+    extensionWithheld(ext) && mayCallWithheld(deps, ext, actionId, { gaii, bare: false });
 
 /** A right to every action of the extension: its own account, or a running subscription. */
 async function holdsWhole(storage: Storage, ext: ExtensionRecord, gaii: string): Promise<boolean> {

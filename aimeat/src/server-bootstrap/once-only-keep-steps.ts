@@ -25,6 +25,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-28 -- repairExtensionCallerScopesOnce, after the scope chain: the words keepExtensionCallersOnce gave
+ *     to apps and sign-ins without ext:invoke (services/scope-keep/caller-scope-repair.ts; security review portion 86).
  *   2026-12-27 -- reportOpenExternalsOnce, last: the outsider accounts open past their last day
  *     (services/account/external-open-once.ts; security review portion 72, item 8).
  *   2026-12-27 -- closeLayoutsOfClosedAppsOnce, after the data maps: the page layout records of closed apps,
@@ -213,7 +215,9 @@ import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js
 import { keepAiRecordsForAppsOnce } from '../services/app/ai-record-keep-migration.js';
 import { keepProvenanceForAppsOnce } from '../services/app/provenance-keep-migration.js';
 import { keepWorkflowRecordsForAppsOnce } from '../services/app/workflow-keep-migration.js';
-import { keepExtensionCallersOnce } from '../services/scope-keep/caller-scope-keep.js';
+import { EXTENSION_CALLER_KEEP_KEY, keepExtensionCallersOnce } from '../services/scope-keep/caller-scope-keep.js';
+import { CALLER_SCOPE_REPAIR_KEY, repairExtensionCallerScopesOnce } from '../services/scope-keep/caller-scope-repair.js';
+import { onceOnlyStepState } from '../services/once-only-step.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
 import { keepExtensionPublishOnce } from '../services/extension-access/publish-keep.js';
 import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.js';
@@ -388,6 +392,14 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     // whose use goes through an extension that now asks them of its caller (services/scope-keep/caller-scope-keep.ts).
     .then(() => keepExtensionCallersOnce(storage, config, { existedBefore: scopeStepsBegan }))
     .catch(err => logger.error('Failed to give the scopes of the REST scope gates to existing principals; the next boot tries again', { error: String(err) }));
+  // What the last step gave, on a node that ran it before 2026-12-28, to apps and sign-ins that hold no
+  // ext:invoke is taken back (services/scope-keep/caller-scope-repair.ts). Only a finished step has something
+  // to repair, so an unfinished one is left to the next start and is not reported as an unfinished repair.
+  const keepStep = await onceOnlyStepState(storage, `system@${config.nodeId}`, EXTENSION_CALLER_KEEP_KEY)
+    .catch((err: unknown) => { logger.error('Failed to read whether the permissions of extension callers need a repair; the next boot tries again', { error: String(err) }); return null; });
+  if (keepStep === 'done') {
+    await closing.run({ key: CALLER_SCOPE_REPAIR_KEY, what: 'take back the permissions given to apps that could not call an extension', run: () => repairExtensionCallerScopesOnce(storage, config) });
+  }
   // The agents and ecosystem apps that called app tools over HTTP before that route asked exchange:write
   // keep calling them (services/app/tool-invoke-keep.ts). After the chain, which it reads and does not
   // write; awaited, so no kept caller meets the refusal first.

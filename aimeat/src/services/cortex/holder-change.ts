@@ -24,6 +24,15 @@
  *     namespace (HOLDER_CHANGE_KEY), and asks each app owner once in the request store under the
  *     approval standard (services/permission/approval-standard.ts): a notice with Allow and Don't allow, the new
  *     holder hears the answer either way and reads the question as pending.
+ *   - A freed plain name can be answered at once by an account that installed `<account>/<name>` before the
+ *     erasure, with no install to note it. The library route notes that change at the first request from a
+ *     page (noteReachedUnderFreedName), and each owner is asked when an app of theirs loads the library.
+ *   - An uninstall of the `<account>/<name>` that answered the plain address frees the plain name in the same
+ *     way (lifecycle.ts removeCortex), and the same questions follow. The account's own reinstall takes the
+ *     address back and asks nobody (settleOwnReturn). An uninstall of a plain record retires the name, so
+ *     nobody else's library answers it.
+ *   - The exact address `<account>/<name>` changes holder when an erased account's name is registered
+ *     again. Its install asks the owners of the apps that are older than the account (formerCallers).
  *   - The library route asks heldForRequest(): a lib request whose page is one of those apps
  *     (its Origin or Referer, matched to this node's app addresses) answers 404 until the app's owner
  *     allowed it (publish-decisions/internal/apply-cortex-holder.ts). Every other request is served as before.
@@ -49,8 +58,11 @@
  *   heldOnBareAppHost · askAgainIfDue · allowHolderChange · moveAppInHolderChanges
  * @usage
  *   await noteCortexHolderChange({ storage, config }, record, caller.gaii);   // before settleReclaimed
- *   if (await heldForRequest({ storage, config }, found.name, req)) return 404;
+ *   if (await heldForRequest({ storage, config }, found.name, headers, askedName)) return 404;
  * @version-history
+ *   2026-12-28 — The question also comes when the account that answers a freed plain name installed its
+ *     library before the erasure, for `<account>/<name>` when the account name was registered again, and
+ *     when the account that answered a plain name uninstalls (security review portions 85 and 86, F-3 and F-4).
  *   2026-12-26 — A library request from the bare app host, whose Referer carries no path, is held while an
  *     owner with an unlabelled app has not allowed the new holder (F-4fc0d8ebc9); a new holder's record is
  *     written on its version (coherence C4). Security review portion 71, decision 12.
@@ -67,6 +79,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, MemoryRecord } from '../../storage/interface.js';
 import { isFreedRelease } from '../../storage/types/component-versions.js';
+import { findCortex, isNamespacedName, namespacedName, shortNameOf } from '../component-address/address.js';
 import { dependentsOf } from '../dependency-map.js';
 import { appRefOfRequest } from '../app-address/request-app.js';
 import { fileAsk, accountGhii } from '../publish-requests/ask.js';
@@ -145,9 +158,12 @@ async function writeAsk(
  * The record of a new holder's install: it replaces any earlier one whole, because it is about this
  * install. Written on the version it is read at (updateMemoryRecord), so a write of the record by
  * another process is not overwritten by a version number guessed from an earlier read (coherence C4).
+ * A stored record that `keep` accepts stays as it is.
  */
-async function writeChange(storage: Storage, config: AimeatConfig, change: CortexHolderChange): Promise<void> {
-    await updateMemoryRecord(storage, nodeOwner(config), HOLDER_CHANGE_KEY(change.name), () => ({
+async function writeChange(
+    storage: Storage, config: AimeatConfig, change: CortexHolderChange, keep: (cur: CortexHolderChange | null) => boolean = () => false,
+): Promise<void> {
+    await updateMemoryRecord(storage, nodeOwner(config), HOLDER_CHANGE_KEY(change.name), stored => (keep(changeOf(stored)) ? UNCHANGED : {
         value: change, visibility: 'private', tags: ['cortex-holder-change'], ttlHours: null,
     }));
 }
@@ -190,7 +206,7 @@ async function fileOwnerAsk(deps: Deps, change: CortexHolderChange, owner: strin
             approval: {
                 approver: 'owner',
                 asks: `let your apps ${apps.join(', ')} load the library ${change.name}, which now belongs to ${change.holder}`,
-                why: `The account that held the library ${change.name} is gone, and ${change.holder} installed a new library under the same name. `
+                why: `The account that had the library ${change.name} removed it, or the account itself was removed. The same name now gives the library of ${change.holder}, which is another account even if its name is the same. `
                     + `Your apps load it by that name, so they would run code by ${change.holder}. Until you allow it, they do not load it.`,
                 approve_scope: 'app:write',
                 i18n: { key: 'approval_cortex_holder', vars: { cortex: change.name, holder: change.holder, apps: apps.join(', ') } },
@@ -212,22 +228,64 @@ async function fileOwnerAsk(deps: Deps, change: CortexHolderChange, owner: strin
 }
 
 /**
- * A new cortex record took a bare name the erasure or the settlement freed: ask each owner of an app
- * that loaded the earlier library. Asked before the install settles the released row. Never throws:
+ * Has the plain name come back to the account whose uninstall freed it? The uninstall writes the account's
+ * own `<account>/<name>` row and the freed one at the same time (component-address/address.ts releaseName),
+ * and an erasure deletes the first, so a person who registers the name again does not match. The freed row
+ * is then removed: the address gives the same account's library as before, and nobody is asked.
+ */
+async function settleOwnReturn(storage: Storage, plain: string, account: string): Promise<boolean> {
+    if (typeof storage.getReleasedComponentName !== 'function') return false;
+    const freed = await storage.getReleasedComponentName('cortex', plain);
+    if (!freed || !isFreedRelease(freed)) return false;
+    const own = await storage.getReleasedComponentName('cortex', namespacedName(account, plain));
+    if (own?.holder !== account || own.releasedAt !== freed.releasedAt) return false;
+    await storage.deleteReleasedComponentName('cortex', plain);
+    return true;
+}
+
+/**
+ * The apps of other owners that loaded another account's library at an address this new record answers:
+ *   - at the plain name, when an erasure, the settlement or an uninstall freed it: the apps from before that;
+ *   - at `<account>/<name>`: the apps from before the account itself was made. An erased account's name can
+ *     be registered again, and a library such an app loads there was the earlier account's. The account's
+ *     own uninstall leaves a released row for its holder, so its reinstall asks nobody.
+ */
+async function formerCallers(
+    storage: Storage, record: Pick<CortexExtensionRecord, 'name' | 'installedBy'>,
+): Promise<{ byOwner: Map<string, string[]>; freedAt: string }> {
+    const byOwner = new Map<string, string[]>();
+    let freedAt = '';
+    if (typeof storage.getReleasedComponentName !== 'function') return { byOwner, freedAt };
+    const addCallers = async (address: string, before: string): Promise<void> => {
+        for (const [owner, apps] of await formerCallerApps(storage, address, record.installedBy, before)) {
+            byOwner.set(owner, [...new Set([...(byOwner.get(owner) ?? []), ...apps])]);
+        }
+        freedAt ||= before;
+    };
+    const plain = isNamespacedName(record.name) ? null : await storage.getReleasedComponentName('cortex', record.name);
+    if (plain && isFreedRelease(plain)) await addCallers(record.name, plain.releasedAt);
+    else if (plain) return { byOwner, freedAt };
+    const full = isNamespacedName(record.name) ? record.name : namespacedName(record.installedBy, record.name);
+    const account = isNamespacedName(full) ? await storage.getOwner(record.installedBy) : null;
+    if (account && !await storage.getReleasedComponentName('cortex', full)) await addCallers(full, account.createdAt);
+    return { byOwner, freedAt };
+}
+
+/**
+ * A new cortex record answers an address another account's library had (formerCallers): ask each owner of
+ * an app that loaded the earlier one. Asked before the install settles the released row. Never throws:
  * a failure is logged and the install goes on.
  */
 export async function noteCortexHolderChange(deps: Deps, record: Pick<CortexExtensionRecord, 'name' | 'installedBy' | 'installedAt'>, asker: string): Promise<void> {
     const { storage, config } = deps;
     try {
-        if (record.name.includes('/') || typeof storage.getReleasedComponentName !== 'function') return;
-        const released = await storage.getReleasedComponentName('cortex', record.name);
-        if (!released || !isFreedRelease(released)) return;
-        const byOwner = await formerCallerApps(storage, record.name, record.installedBy, released.releasedAt);
+        await settleOwnReturn(storage, shortNameOf(record.name), record.installedBy);
+        const { byOwner, freedAt } = await formerCallers(storage, record);
         // No app of another owner loaded it: nobody to ask, and an older record names another holder.
         if (byOwner.size === 0) return;
         await serialByKey(`cortex-holder:${record.name}`, async () => {
             const change: CortexHolderChange = {
-                name: record.name, holder: record.installedBy, freedAt: released.releasedAt, since: record.installedAt,
+                name: record.name, holder: record.installedBy, freedAt, since: record.installedAt,
                 // The acting principal: an agent's GAII, or the account holder, whom the request store keeps as a GHII.
                 asker: asker.includes('@') ? asker : accountGhii(asker, config.nodeId),
                 owners: {},
@@ -266,7 +324,8 @@ export async function askAgainIfDue(deps: Deps, name: string, owner: string, now
             const since = (t: string | undefined) => (t ? now - Date.parse(t) : Infinity);
             if (since(ask.asked_at) < ASK_AGAIN_AFTER_MS || since(ask.tried_at) < RETRY_FULL_QUEUE_AFTER_MS) return;
             // The holder may have installed the name again since; the question names the install that runs.
-            const live = await storage.getCortexExtension(name);
+            // A plain name may be answered by the holder's `<account>/<name>` (noteReachedUnderFreedName).
+            const live = await findCortex(storage, name);
             if (!live || live.installedBy !== change.holder) return;
             change.since = live.installedAt;
             await fileOwnerAsk(deps, change, owner, ask);
@@ -354,20 +413,63 @@ async function heldOnBareAppHost(
 }
 
 /**
- * Is this lib request from an app whose owner has not allowed the cortex's new holder? A request from a
- * page costs one record read; the app is resolved only when the node holds a holder change for the name.
- * A held app with no waiting question files it again (askAgainIfDue), without delaying the answer. A
- * request from the bare app host that names no app is decided by heldOnBareAppHost.
+ * The plain name `plain` was freed, no plain record has it, and `stored`, another account's
+ * `<account>/<name>`, answers it. That account may have installed it before the name was freed, so no install
+ * noted the change: it is written down here, once for each holder, with the apps from before the name was
+ * freed. Each owner is asked at the next load from an app of theirs (askAgainIfDue). Never throws.
+ */
+async function noteReachedUnderFreedName(deps: Deps, plain: string, stored: string): Promise<void> {
+    const { storage, config } = deps;
+    try {
+        const freed = typeof storage.getReleasedComponentName === 'function' ? await storage.getReleasedComponentName('cortex', plain) : null;
+        const live = freed && isFreedRelease(freed) ? await storage.getCortexExtension(stored) : null;
+        if (!freed || !live) return;
+        const noted = (c: CortexHolderChange | null): boolean => c?.holder === live.installedBy && Date.parse(c.freedAt) === Date.parse(freed.releasedAt);
+        if (noted((await readChange(storage, config, plain)).change)) return;
+        // A record put back with no install of its own (a restore) has settled nothing yet.
+        if (await settleOwnReturn(storage, plain, live.installedBy)) return;
+        const owners: Record<string, AppOwnerAsk> = {};
+        for (const [owner, apps] of await formerCallerApps(storage, plain, live.installedBy, freed.releasedAt)) {
+            owners[owner] = { apps, request_id: null, allowed: false };
+        }
+        // With nobody to ask it is written too, so the next request does not look for the apps again.
+        await writeChange(storage, config, {
+            name: plain, holder: live.installedBy, freedAt: freed.releasedAt, since: live.installedAt, asker: accountGhii(live.installedBy, config.nodeId), owners,
+        }, noted);
+    } catch (err) {
+        logger.warn('cortex holder change: not recorded for a freed plain name', { cortex: plain, error: String(err) });
+    }
+}
+
+/**
+ * Is this lib request from an app whose owner has not allowed the cortex's new holder? `name` is the
+ * record that answers and `asked` the name in the address. A request from a page costs one record read,
+ * and two or three more when a plain address is answered by an account's `<account>/<name>`.
  */
 export async function heldForRequest(
-    deps: Deps, name: string, headers: { origin?: string; referer?: string },
+    deps: Deps, name: string, headers: { origin?: string; referer?: string }, asked: string = name,
 ): Promise<boolean> {
     // A request with no page behind it is no app's: nothing to read.
     if (!headers.origin && !headers.referer) return false;
+    if (await heldUnder(deps, name, name, headers)) return true;
+    if (asked === name || asked.includes('/')) return false;
+    await noteReachedUnderFreedName(deps, asked, name);
+    return heldUnder(deps, asked, name, headers);
+}
+
+/**
+ * The same question for the change noted under `name`, while `stored` is the record that answers. The app
+ * is resolved only when the node holds a change for the name. A held app with no waiting question files it
+ * again (askAgainIfDue), without delaying the answer. A request from the bare app host that names no app
+ * is decided by heldOnBareAppHost.
+ */
+async function heldUnder(
+    deps: Deps, name: string, stored: string, headers: { origin?: string; referer?: string },
+): Promise<boolean> {
     const { change } = await readChange(deps.storage, deps.config, name);
     if (!change) return false;
     // The change is about the holder that installed after it; a later holder is asked anew.
-    if ((await deps.storage.getCortexExtension(name))?.installedBy !== change.holder) return false;
+    if ((await deps.storage.getCortexExtension(stored))?.installedBy !== change.holder) return false;
     const ref = await appRefOfRequest(deps.config, deps.storage, headers);
     if (!ref) return heldOnBareAppHost(deps, name, change, headers);
     const owner = Object.keys(change.owners).find(o => change.owners[o].apps.includes(ref));

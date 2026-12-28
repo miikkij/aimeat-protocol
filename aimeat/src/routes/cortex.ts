@@ -11,6 +11,8 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-28 — A library request tells the holder question the name in the address, so a freed plain name
+ *     that another account's library answers asks too (security review portions 85 and 86, F-3).
  *   2026-12-27 — A cortex the caller may not see is named in the 404 as the caller wrote it, so a stored
  *     name is not told (consumer accounts phase 5).
  *   2026-12-27 — An operator's switch-off or delete of somebody's cortex is kept as a decision, and the switch-on asks it (consumer accounts phase 5).
@@ -109,7 +111,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { cortexDetail, cortexSource } from '../services/cortex/read.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
 import { heldForRequest } from '../services/cortex/holder-change.js';
-import { resolveCortexLib, listVersions } from '../services/component-address/versions.js';
+import { resolveCortexLib, listVersions, splitPinnedName } from '../services/component-address/versions.js';
 import { findCortex, nameFieldsOf } from '../services/component-address/address.js';
 import { nameReaderOfRequest } from '../services/component-address/app-name-context.js';
 import { libFileType, libFileBody, nodeShelfNames, libraryFactsOf, licenceStatusOf } from '../services/cortex-record/library.js';
@@ -603,9 +605,10 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     }
     // An app that loaded this name from an earlier holder loads the new holder's library only after its
     // owner allowed it (services/cortex/holder-change.ts).
-    if (await heldForRequest({ storage, config }, found.name, { origin: req.get('origin'), referer: req.get('referer') })) {
+    const asked = splitPinnedName(raw).name;
+    if (await heldForRequest({ storage, config }, found.name, { origin: req.get('origin'), referer: req.get('referer') }, asked)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND',
-        `The library "${found.name}" now belongs to another account, and the owner of this app has not allowed it yet. The owner was asked with a notification.`));
+        `The library "${asked}" now belongs to another account, and the owner of this app has not allowed it yet. The owner was asked with a notification.`));
       return;
     }
 

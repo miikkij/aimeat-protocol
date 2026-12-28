@@ -10,6 +10,7 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-names-in-tools.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-28 — A capability that pins a version asks the members-only stance too.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -144,6 +145,15 @@ describe('an app tool\'s binding', () => {
         expect(await membersOnlyRefusalForCapability(storage, `own-${n}`, ghii(bea), ann), at).toEqual({ appId: `${ann}/club.html` });
         expect(await membersOnlyRefusalForCapability(storage, `own-${n}`, ghii(ann), ann), `${at}: the owner`).toBeNull();
         expect(await membersOnlyRefusalForCapability(storage, `old-${n}`, ghii(bea), ann), `${at}: the platform's has no stance`).toBeNull();
+    }));
+
+    it('refuses the same stranger when the capability pins a version, and not the owner', () => each(async (a) => {
+        const { storage, ann, bea, n, at } = a;
+        await twoWeathers(a, { config: { app: `${ann}/club.html` } });
+        await putCarryPlan(storage, { appId: `${ann}/club.html`, access: 'members-only', roles: {}, setBy: ghii(ann) });
+        await storage.createCapability(cap(`pinned-${n}`, ann, `ext:${n}@1.0.0:run`, day(9)));
+        expect(await membersOnlyRefusalForCapability(storage, `pinned-${n}`, ghii(bea), ann), at).toEqual({ appId: `${ann}/club.html` });
+        expect(await membersOnlyRefusalForCapability(storage, `pinned-${n}`, ghii(ann), ann), `${at}: the owner`).toBeNull();
     }));
 
     it('covers the call its payment was for, by the tool\'s own capability', () => each(async (a) => {

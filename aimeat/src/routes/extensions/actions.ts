@@ -7,6 +7,8 @@
  *   node MCP tool aimeat_extension_invoke runs too, and render its answer as HTTP. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — The node's own request for a capability names the stored record, which runs as it is
+ *     (auth/injected-request.ts injectedNamesStored; security review portions 85 and 86, F-1).
  *   2026-12-27 — A public action of a closed account's extension answers a visitor as an unknown one
  *     (services/extension/withheld.ts; consumer accounts phase 5).
  *   2026-12-25 — A plain extension name called from a published app's page is read for the app's owner,
@@ -84,6 +86,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth } from '../../auth/middleware.js';
+import { injectedNamesStored } from '../../auth/injected-request.js';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { EXT_HASH_REFERENCE_JS } from '../../services/extension/runtime.js';
@@ -141,11 +144,13 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
    */
   const runAction = async (req: Request, res: Response, shape: PathShape): Promise<void> => {
     const session = callerOf(req, config.nodeId, storage);
-    const fromApp = await callingPage(req);
+    // The node's own request for a capability: the path holds the stored name of the record it checked.
+    const storedName = shape === 'two' && injectedNamesStored(req);
+    const fromApp = storedName ? null : await callingPage(req);
     const { extRef, instanceId } = await callTarget(req, shape, readerIn(fromApp, session.owner));
     const out = await invokeExtensionAction({
       config, storage, enforcePaywall, emailService,
-      extRef, fromApp,
+      extRef, storedName, fromApp,
       ...(shape === 'three' ? { unknownRef: unknownCallRef(req.params.extName as string, req.params.instanceId as string) } : {}),
       instanceId,
       actionId: req.params.actionId as string,

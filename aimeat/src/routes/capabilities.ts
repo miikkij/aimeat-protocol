@@ -9,6 +9,8 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   2026-12-28 — The read, the invoke and the telemetry of a capability the node withholds go on for a buyer
+ *     whose right is running (security review portions 85 and 86, C-2).
  *   2026-12-27 — The list leaves out what the node withholds, for all but an operator (consumer accounts phase 5).
  *   2026-12-25 — An invoke reads the caller's account before the call, so an account erased while it ran
  *     gets no line in the call log (security review portion 60).
@@ -99,6 +101,7 @@ import { FunctionRunError } from '../services/ai-functions-record/run-error.js';
 import { resolveIdentity, callerPrincipal } from '../utils/gaii.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import { capabilityFor, capabilityUnknownTo } from '../services/capabilities/capability-for.js';
+import { withheldActionRight } from '../services/extension/withheld.js';
 import { isCapabilityOwnersSide, isPublishedStatus } from '../services/capabilities-record/reach.js';
 import { capabilityForReader, listPage, listPageSize, LIST_MAX, LIST_MAX_ANONYMOUS } from '../services/capabilities/public-view.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
@@ -116,6 +119,8 @@ const MAX_TELEMETRY_DURATION_MS = 3_600_000;
 export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const resolve = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
+  // A buyer whose right is running goes on by the capability's id when the node withholds the extension.
+  const holdsRight = withheldActionRight({ storage, config });
   /** Who is asking, in the shape the shared write expects. */
   // `aiAllowed`: an AI function's update plan runs its tests as this writer (services/ai-functions/internal/plan.ts).
   const caller = async (req: Request) => {
@@ -193,7 +198,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     // everyone else as a missing id does (services/capabilities-record/reach.ts; secaudit2026oct22). The same
     // function answers aimeat_capabilities_get.
     const found = await capabilityFor(storage, config, { identity: req.auth ? resolve(req) : null, auth: req.auth },
-      req.params.id as string, 'read');
+      req.params.id as string, 'read', holdsRight);
     if (!found.ok) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
 
     // An AI function's row carries the function: its kept versions and its current definition, the
@@ -278,7 +283,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     // for the person using it although the function is private (ai-functions/reach.ts).
     const viaApp = req.auth?.roles?.includes('app') && typeof req.auth.app === 'string' ? req.auth.app : null;
     // An id that names this node with its owner is this node's own function.
-    const found = await capabilityFor(storage, config, { identity: callerGhii, auth: req.auth, app: viaApp }, localFunctionId(req.params.id as string, config.nodeId), 'invoke');
+    const found = await capabilityFor(storage, config, { identity: callerGhii, auth: req.auth, app: viaApp }, localFunctionId(req.params.id as string, config.nodeId), 'invoke', holdsRight);
     if (!found.ok && found.reason === 'BOUND_USE_ONLY') {
       return res.status(403).json(error(config.nodeId, 'FUNCTION_BOUND_USE_ONLY', 'This AI function runs only through the app or the workflow it is bound to; its author did not allow calling it directly.'));
     }
@@ -346,7 +351,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     // A capability this caller may not read keeps its counters: the caller cannot have called it. The answer
     // is the one of a missing id, so a report does not tell that a private id is in use.
     const viaApp = req.auth?.roles?.includes('app') && typeof req.auth.app === 'string' ? req.auth.app : null;
-    const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth, app: viaApp }, capId, 'read');
+    const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth, app: viaApp }, capId, 'read', holdsRight);
     if (!found.ok) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
       return;

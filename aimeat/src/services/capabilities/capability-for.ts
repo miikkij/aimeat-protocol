@@ -19,12 +19,15 @@
  *   A WRITE ON A CAPABILITY SOMEBODY MAY NOT READ (change, delete, vouch, a statistics report) answers as
  *   a missing id too, so the answer tells nobody that a private id is in use: capabilityUnknownTo() is the
  *   same rule without the operator's pass, for the service functions of record.ts.
- * @structure CapabilityReach · capabilityFor(storage, config, reader, id, action) ·
+ * @structure CapabilityReach · HoldsActionRight · capabilityFor(storage, config, reader, id, action, holdsRight) ·
  *   capabilityUnknownTo(storage, config, capability, identity)
  * @usage
- *   const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth }, id, 'read');
+ *   const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth }, id, 'read',
+ *     withheldActionRight({ storage, config }));
  *   if (!found.ok) return notFound();
  * @version-history
+ *   2026-12-28 — A buyer whose right is running goes on reaching an extension's capability the node withholds
+ *     (security review portions 85 and 86, C-2).
  *   2026-12-24 — capabilityUnknownTo(): the writes on a capability the caller may not read answer as a
  *     missing id does (security review portion 33, F-d22a50e729).
  *   2026-12-23 — The reach takes the operator's list of other networks whose tags count here (portion 47).
@@ -34,8 +37,11 @@
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, phase B, B10).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, CapabilityRecord } from '../../storage/interface.js';
-import { capabilityHiddenFrom } from '../capabilities-record/reach.js';
+import type { Storage, CapabilityRecord, ExtensionRecord } from '../../storage/interface.js';
+import { capabilityHiddenFrom, capabilityOnlyWithheld } from '../capabilities-record/reach.js';
+import { splitExtensionRef } from './extension-ref.js';
+import { resolveExtensionForCall } from '../component-address/versions.js';
+import { writtenInCapability } from '../component-address/name-context.js';
 import { isNetworkVisibility, networkWordsFor, type ReachConfig } from '../federation/network/visibility-reach.js';
 import { functionAdmits } from '../ai-functions/reach.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
@@ -60,6 +66,25 @@ async function admits(
     return capabilityHiddenFrom(capability, reader.identity, words) ? null : 'open';
 }
 
+/** Does this caller hold a right to the action of a withheld extension (withheldActionRight, services/extension/withheld.ts)? */
+export type HoldsActionRight = (ext: ExtensionRecord, actionId: string, gaii: string) => Promise<boolean>;
+
+/**
+ * May the caller go on using an extension's capability that only the node's withholding closes, on a right
+ * agreed before? An AI function's row answers that by its own rule (ai-functions/reach.ts).
+ */
+async function boughtBefore(
+    storage: Storage, config: ReachConfig, capability: CapabilityRecord, identity: string | null, holdsRight: HoldsActionRight,
+): Promise<boolean> {
+    if (!identity || capability.source.type !== 'extension') return false;
+    const words = isNetworkVisibility(capability.visibility) ? await networkWordsFor(storage, config, identity) : undefined;
+    if (!capabilityOnlyWithheld(capability, words)) return false;
+    // The record is read as invoke reads it (invoke.ts, the `extension` case).
+    const segments = splitExtensionRef(capability.source.ref);
+    const resolved = segments ? await resolveExtensionForCall(storage, segments.pinned, writtenInCapability(capability)) : null;
+    return !!segments && !!resolved?.ok && holdsRight(resolved.ext, segments.action, identity);
+}
+
 /** True when `identity` may not read the capability, so a write on it answers as a missing id does. The operator is the caller's own check. */
 export async function capabilityUnknownTo(
     storage: Storage, config: ReachConfig, capability: CapabilityRecord, identity: string | null,
@@ -70,18 +95,20 @@ export async function capabilityUnknownTo(
 /**
  * The capability `id` when `reader` may reach it: open to others, on the owner's side of
  * `reader.identity`, or the operator's pass (which writes the trail). `identity` is null and `auth`
- * absent for a request with no credential.
+ * absent for a request with no credential. A capability the node withholds (its owner's account closed, or
+ * a moderator's decision) also opens to a buyer whose right is running, which `holdsRight` answers.
  */
 export async function capabilityFor(
     storage: Storage, config: Pick<AimeatConfig, 'accountEventWindow'> & ReachConfig,
     reader: { identity: string | null; auth: OperatorAuth | null | undefined; app?: string | null },
-    id: string, action: 'read' | 'invoke',
+    id: string, action: 'read' | 'invoke', holdsRight: HoldsActionRight,
 ): Promise<CapabilityReach> {
     const capability = await storage.getCapability(id);
     if (!capability) return { ok: false };
     const admit = await admits(storage, config, capability, reader, action);
     if (admit === 'open') return { ok: true, capability };
     if (admit === 'bound-only') return { ok: false, reason: 'BOUND_USE_ONLY' };
+    if (await boughtBefore(storage, config, capability, reader.identity, holdsRight)) return { ok: true, capability };
     const admitted = !!reader.auth && await operatorOverride(storage, config, reader.auth,
         { ownerOf: capability.ownerGhii, area: 'capability', action, subject: capability.name });
     return admitted ? { ok: true, capability } : { ok: false };

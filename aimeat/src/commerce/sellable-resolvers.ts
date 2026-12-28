@@ -16,6 +16,8 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-28 — A line whose extension was read already is priced and sold for that record (extensionOfLine;
+ *     security review portions 85 and 86, F-1).
  *   2026-12-26 — An app tool delivered as a task carries the seller's fixed input over the buyer's, as a
  *     tool that is called does (security review portion 78).
  *   2026-12-27 — An offer and an extension call of a closed account, and an offer of an agent a moderator decided
@@ -84,7 +86,7 @@
  *   v1.0.0 — 2026-07-13 — Initial resolver registry + core offer resolver (TARGET-033 phase 4)
  */
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { ExtensionRecord, Storage } from '../storage/interface.js';
 import { normalizeOfferPacing, type Offer } from '../models/offer-schemas.js';
 import { resolvePacingToll } from '../services/metered/settlement.js';
 import { AppToolsDocSchema, appToolsKey, applyLockedInput, toolMoneyPrices, type AppTool } from '../models/app-tool-schemas.js';
@@ -133,6 +135,12 @@ export interface SellableRef {
   tool?: string;
   /** app-tool: "ownerName/appId" — locates the apps.{appId}.tools manifest. */
   app?: string;
+  /**
+   * ext-call, subscription: the stored name of the extension the line was read as already
+   * (cart-extension-names.ts at the opening, the session's line at the completion). The resolver then takes
+   * that record and does not read `app` again for the buyer. No request schema has this field.
+   */
+  storedExtension?: string;
   /** app-tool: the buyer's tool input, forwarded to the capability invoke at fulfillment. */
   input?: Record<string, unknown>;
   quantity?: number;
@@ -141,6 +149,14 @@ export interface SellableRef {
   /** The price of ONE unit the buyer read, in micro-units, with its currency (commerce/expected-price.ts). */
   expected_price?: number;
   expected_currency?: string;
+}
+
+/** Is a line's `app` the name of an extension? */
+export const namesAnExtension = (kind: string | undefined): boolean => kind === 'ext-call' || kind === 'subscription';
+
+/** The extension a line of kind `ext-call` or `subscription` sells: the record it was read as already, else `app` read for the buyer. */
+export function extensionOfLine(storage: Storage, ref: Pick<SellableRef, 'app' | 'storedExtension'>, buyerOwner: string): Promise<ExtensionRecord | null> {
+  return ref.storedExtension ? storage.getExtension(ref.storedExtension) : findExtension(storage, ref.app ?? '', buyerOwner);
 }
 
 /**
@@ -429,7 +445,7 @@ export function extCallSellableResolver(): SellableResolver {
       requireOneUnit(ref, 'A paid extension call is one call per line item; add multiple line items for multiple calls');
       // The name is read as the buyer's own call reads it; the price, the split and the token are kept
       // under the stored name, which is what the paywall asks of the token.
-      const ext = await findExtension(storage, asked, buyerOwner);
+      const ext = await extensionOfLine(storage, ref, buyerOwner);
       if (!ext || ext.status !== 'active' || (ext.installedBy !== buyerOwner && contentWithheld(ext.installedBy, 'extension', ext.name))) {
         throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
       }

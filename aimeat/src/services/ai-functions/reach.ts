@@ -11,20 +11,23 @@
  *     binding   a run through an app or a workspace workflow the function is bound to: a person who uses
  *               that app runs it there, and only there, though the function stays private and its card
  *               does not show to them (`invoke` only, never `read`)
- *     open      the row is open to others (visibility owner or public, published)
+ *     open      the row is open to others (visibility owner or public, published), or it was, the node
+ *               withholds it now, and the caller holds a contract for it that is in force
  *     grant     the caller, its account, or an organism it is a member of is named in visibility.grants
  *   A CLOSED function whose author did not allow a direct call (openness.directCall false) is run by
  *   anyone but its owner's side through a binding only: `invoke` by an open row or a grant is refused
  *   as BOUND_USE_ONLY, while the card stays readable to them.
  * @structure FunctionVia · FunctionAdmit · functionAdmits
  * @version-history
+ *   v1.1.2 — 2026-12-28 — The holder of a contract goes on running a sold function the node withholds (security review portions 85 and 86, C-2).
  *   v1.1.1 — 2026-12-22 — The time a grant was given is the copied version's when an update plan published (security review portion 33, F-9036d5c202).
  *   v1.1.0 — 2026-12-12 — A grant by name holds only for the account that held the name at publish (change-prover, phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
-import { isCapabilityOwnersSide, capabilityOpenToOthers } from '../capabilities-record/reach.js';
-import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { isCapabilityOwnersSide, capabilityOnlyWithheld, capabilityOpenToOthers } from '../capabilities-record/reach.js';
+import { localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { holdsContract } from './internal/sale.js';
 import { organismMemberGate } from '../organism-read/member.js';
 import { heldSince } from '../account/instance.js';
 import { loadFunctionForRow } from '../ai-functions-record/store.js';
@@ -60,10 +63,17 @@ export async function functionAdmits(
   }
   const current = record?.versions.find(v => v.version === record.current);
   const grantedAt = current ? grantedAtOf(current) : undefined;
-  const seen = capabilityOpenToOthers(cap) ? 'open' as const : (await granted(storage, def.visibility.grants, via.identity, grantedAt)) ? 'grant' as const : null;
+  const seen = capabilityOpenToOthers(cap) || await boughtBefore(storage, cap, record!, via.identity) ? 'open' as const
+    : (await granted(storage, def.visibility.grants, via.identity, grantedAt)) ? 'grant' as const : null;
   if (!seen) return null;
   if (action === 'invoke' && def.openness.level === 'closed' && !def.openness.directCall) return 'bound-only';
   return seen;
+}
+
+/** An open function the node withholds now, and the caller holds a contract for it that is in force. */
+async function boughtBefore(storage: Storage, cap: CapabilityRecord, record: AiFunctionRecord, identity: string | null): Promise<boolean> {
+  return !!identity && capabilityOnlyWithheld(cap)
+    && holdsContract(storage, identity, localAccountOf(record.ownerGhii) ?? record.ownerGhii, record.name);
 }
 
 /**

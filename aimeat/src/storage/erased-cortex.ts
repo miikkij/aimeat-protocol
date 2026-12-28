@@ -22,9 +22,12 @@
  * @structure
  *   - ErasedCortexParts: what one record's activation made, as the cascades delete it
  *   - erasedCortexParts(raw): read from the stored activationArtifacts (a JSON object or its text)
+ *   - freedPlainNames(erased, left, retired) and shortNamesOf(names): the plain names to write down as freed
  * @usage
  *   const parts = erasedCortexParts(row.activationArtifacts);
  * @version-history
+ *   v1.2.0 — 2026-12-28 — freedPlainNames: also the plain name an erased `<account>/<name>` answered is written
+ *     down as freed (security review portions 85 and 86, F-3).
  *   v1.1.1 — 2026-12-26 — The description says what happens to a lock on an organism's keys. No change to
  *     the rule (security review portion 66, U4-18).
  *   v1.1.0 — 2026-12-26 — ownKeys and partsHolders: the prompts and ontologies an operator's activation
@@ -35,6 +38,7 @@
  *     2026-09, R4 "found": the cortex record).
  */
 import type { CortexActivationArtifacts } from './interface.js';
+import { byNameTaken, type NamedRecord } from './types/component-versions.js';
 
 /** What one cortex's activation made, read from its record, as the erasure deletes it. */
 export interface ErasedCortexParts {
@@ -53,6 +57,26 @@ export interface ErasedCortexParts {
   /** The identities the activations stored them under, other than the installer's account name. */
   partsHolders: string[];
 }
+
+/**
+ * The plain names whose library addresses the erased cortexes answered: each plain one, and the short name
+ * of each `<account>/<name>` that the plain address reached, because no plain record had it and this account
+ * took it first (services/component-address/address.ts firstHolder). The erasure writes each one down as
+ * freed. The full name is not written down: it names the person, and the install under a name registered
+ * again reads the account's own age (services/cortex/holder-change.ts). `left` are the other records of
+ * those short names and `retired` the plain names an uninstall keeps for their holder.
+ */
+export function freedPlainNames(erased: NamedRecord[], left: NamedRecord[], retired: ReadonlySet<string>): string[] {
+  const shortOf = (name: string): string => name.slice(name.indexOf('/') + 1);
+  const all = [...erased, ...left];
+  const answered = erased.filter(r => !r.name.includes('/')
+    || (!retired.has(shortOf(r.name)) && !all.some(o => o.name === shortOf(r.name))
+      && all.filter(o => o.name.includes('/') && shortOf(o.name) === shortOf(r.name)).sort(byNameTaken)[0] === r));
+  return answered.map(r => shortOf(r.name));
+}
+
+/** The short names of the erased cortexes stored as `<account>/<name>`: what freedPlainNames needs the other records of. */
+export const shortNamesOf = (names: string[]): string[] => names.filter(n => n.includes('/')).map(n => n.slice(n.indexOf('/') + 1));
 
 /**
  * The parts of one stored activation. `raw` is the record's activationArtifacts as the provider

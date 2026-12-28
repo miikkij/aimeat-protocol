@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-28 -- The incident app_grant_words_repaired and its two decisions (security review portion 86).
  *   2026-12-27 -- Moderation: opening and deciding content, and the moderator role (consumer accounts phase 5).
  *   2026-12-26 -- The incident of the rows an earlier account of a name left (Jouni, 2026-12-26).
  *   2026-12-26 -- A feature turned off is off at once, and on at the next start (security review portion U8).
@@ -731,7 +732,11 @@ question), and the account names with records of their own (messages, invoices, 
 an earlier account's of the same name (type \`erased_account_rows\`, the entry id is \`rows/<account>\`: either an account
 holds the name now and the records are older than it, or no account holds the name and nothing shows how it ended.
 "delete" removes those records as an account erasure does, keeps invoices and other records the law asks for under a
-pseudonym, and changes nothing the current account wrote; "keep" leaves them). Read them with
+pseudonym, and changes nothing the current account wrote; "keep" leaves them), and the sign-ins to published apps
+that an update gave storage or memory permissions the app could not use, where the person may have approved
+them since (type \`app_grant_words_repaired\`, the entry id is the sign-in's grant id: "clear" takes those
+permissions off that sign-in and the app asks for them again, "keep" leaves them; the ones nobody approved were
+taken back at start without a question). Read them with
 \`aimeat_admin_security_overview\`, tell the operator what each one is, and decide each with
 \`aimeat_admin_incident_resolve\` (\`name\`: the entry id, \`resolution\`: its action or "keep") only as
 the operator says. The incident is resolved with the last entry.

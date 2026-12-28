@@ -36,6 +36,8 @@
  *   const words = await appAllowanceWords(storage, 'alice/notes.html');
  *   const asked = withAllowance(requested, words);
  * @version-history
+ *   2026-12-28 — keepWorkingAppsOnce takes `holding`: the word without which the kept use was refused
+ *     before too, so an app and a grant without it get nothing (security review portion 86).
  *   2026-12-25 — keepWorkingAppsOnce takes `find`: needs a step reads outside the app's own text, here the
  *     scripts of the extensions it calls (services/scope-keep/caller-scope-keep.ts).
  *   2026-12-26 — keepWorkingAppsOnce takes onKept, called after each app that got words.
@@ -70,6 +72,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { equalAppId } from '../app-record/record-keys.js';
 import { buildTargetFor } from '../app-rights/dev-grant.js';
 import { changeScopeList } from '../scope/list-swap.js';
@@ -113,6 +116,12 @@ export interface KeepWorkingAppsOptions {
    * loads (services/scope-keep/caller-scope-keep.ts reads the scripts of the extensions the app calls).
    */
   find?: (app: { ownerName: string; filename: string }, sources: ReadonlyArray<{ source: string; text: string }>) => Promise<ScopeNeed[]>;
+  /**
+   * The word a credential must hold for the use this step keeps: a grant that does not cover it gets
+   * nothing, and the app gets the allowance only when its sign-in, its allowance or a live grant covers it.
+   * Without that word the call was refused before too, so there is no use to keep.
+   */
+  holding?: string;
   /** Called after each app that got words, so a step that stops halfway knows them (caller-scope-keep.ts). */
   onKept?: (app: KeptApp) => Promise<void>;
 }
@@ -165,6 +174,8 @@ export async function keepWorkingAppsOnce(
         (!opts.only || opts.only.includes(w)) && !had?.words.includes(w) && !had?.removed.includes(w)
         && needs.needs.some(n => n.word === w && ruled(n)));
       if (!missing.length) continue;
+      const holds = (words: readonly string[]) => !opts.holding || scopeIsCovered(words, opts.holding);
+      if (!holds(needs.asks) && !holds(had?.words ?? []) && !(await liveGrantsOf(storage, appId)).some(g => holds(g.scopes))) continue;
       const evidence = (opts.rules ? needs.needs.filter(ruled) : needs.evidence).filter(e => missing.includes(e.word))
         .map(e => ({ word: e.word, source: e.source, evidence: e.evidence.slice(0, 240) }));
       const changedGrants = new Set<string>();
@@ -178,7 +189,7 @@ export async function keepWorkingAppsOnce(
           if (grant.scopesFixedAt) { narrowedLeft++; continue; }
           // Written on the list that was read, so a refresh or the owner's edit meanwhile is kept.
           const changed = await changeScopeList(storage, { kind: 'app-grant', id: grant.grantId }, grant.scopes, held => {
-            const add = missing.filter(w => !held.includes(w));
+            const add = holds(held) ? missing.filter(w => !held.includes(w)) : [];
             return add.length ? [...held, ...add] : null;
           });
           if (changed) changedGrants.add(grant.grantId);

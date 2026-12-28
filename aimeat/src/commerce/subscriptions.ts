@@ -43,6 +43,7 @@
  *   subscriptionSellableResolver · activeSubscriptions · listSubscriptions · cancelSubscription ·
  *   runSubscriptionRenewals · renewalPossible · allowRaisedPrice
  * @version-history
+ *   2026-12-28 — A line whose extension was read already sells that one's plan (sellable-resolvers.ts extensionOfLine).
  *   2026-12-27 — A plan of a closed account opens no new sale (consumer accounts phase 5).
  *   2026-12-26 — A renewal's income is written in the renewal's own transaction (security review portion U3).
  *   2026-12-26 — An extension's plan is neither sold nor renewed while the operator has extensions turned
@@ -111,12 +112,11 @@ import { agentSessionCaller } from '../services/caller-context.js';
 import type { Sellable, SavedPayment, PaymentContext, PaymentHandler, CheckoutSessionRecord } from './types.js';
 import { paymentAccounts } from './payment-accounts.js';
 import { refundCollected, recordUndeliveredPayment, UNDELIVERED_PREFIX } from './undelivered-payment.js';
-import { requireOneUnit, type SellableResolver } from './sellable-resolvers.js';
+import { extensionOfLine, requireOneUnit, type SellableResolver } from './sellable-resolvers.js';
 import { CommerceError } from './errors.js';
 import { getPaymentHandler, listPaymentHandlers } from './payment-handlers.js';
 import { integerMicros, percentFee, formatMoneyMajor } from './money.js';
 import { resolveGatedAppRef } from '../services/extension-access/members-only.js';
-import { findExtension } from '../services/component-address/address.js';
 import { appSaleRefused } from '../services/app-access/purchase-gate.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -316,7 +316,7 @@ export function subscriptionSellableResolver(): SellableResolver {
       const planId = ref.tool ?? ref.offer_id ?? '';
       if (!asked || !planId) throw new CommerceError('INVALID_ITEM', 400, 'subscription items need app: "<extension>" and tool: "<plan id>"');
       requireOneUnit(ref, 'A subscription is bought one period at a time.');
-      const ext = await findExtension(storage, asked, buyerOwner);
+      const ext = await extensionOfLine(storage, ref, buyerOwner);
       if (!ext || ext.status !== 'active' || contentWithheld(ext.installedBy, 'extension', ext.name)) throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
       const off = await extensionOff(storage, config, ext);
       if (off) throw new CommerceError(off.code, off.status, off.message, off.details);

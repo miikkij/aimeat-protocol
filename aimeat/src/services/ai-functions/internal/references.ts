@@ -8,13 +8,14 @@
  *
  *   A run asks each of them again (body-workflow.ts, body-extension.ts, chain.ts): this check tells
  *   the author while they write the function, the run's check is the one that holds.
- * @structure checkReferences · dependentsOf
+ * @structure bodyExtensionOf · checkReferences · dependentsOf
  * @version-history
+ *   v1.3.0 — 2026-12-28 — bodyExtensionOf: which extension a body names, one answer for the save and the run.
  *   v1.2.0 — 2026-12-12 — An app binding takes the app's name without `.html` and is stored as the resolved `<owner>/<file>.html` (app-ref.ts).
  *   v1.1.0 — 2026-12-12 — Phase 3: the node as payer for an operator's function only, grants of this node, bindings to the owner's own app or organism.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
-import type { Storage } from '../../../storage/interface.js';
+import type { ExtensionRecord, Storage } from '../../../storage/interface.js';
 import { getDefVersion } from '../../workflow-record/def-versions.js';
 import { findExtension } from '../../component-address/address.js';
 import { functionRef, parseFunctionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../ai-functions-record/definition.js';
@@ -29,6 +30,16 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 
 /** How many function versions a cycle check reads before it stops and refuses. */
 const GRAPH_READS_MAX = 200;
+
+/**
+ * The extension a function's body names: the one its owner has installed under that name, or null. The
+ * check at the save and every run (body-extension.ts) ask this one function, so a run never uses another
+ * account's extension, whoever holds the plain name and whoever runs the function.
+ */
+export async function bodyExtensionOf(storage: Storage, ownerName: string, extension: string): Promise<ExtensionRecord | null> {
+  const ext = await findExtension(storage, extension, ownerName, 'manage');
+  return ext?.installedBy === ownerName ? ext : null;
+}
 
 export async function checkReferences(
   storage: Storage, owner: { ghii: string; name: string }, writer: string, def: AiFunctionDefinition, writerIsOperator = false,
@@ -75,10 +86,10 @@ export async function checkReferences(
     }
   }
   if (def.body.kind === 'extension') {
-    const ext = await findExtension(storage, def.body.extension, owner.name, 'manage');
+    const ext = await bodyExtensionOf(storage, owner.name, def.body.extension);
     const action = def.body.action;
     // Same answer whether the extension is missing or another account's: which extensions exist is not a stranger's business.
-    if (!ext || ext.installedBy !== owner.name) return refuse(400, 'EXTENSION_NOT_FOUND', `function.body names the extension ${def.body.extension}, which is not installed in this account.`);
+    if (!ext) return refuse(400, 'EXTENSION_NOT_FOUND', `function.body names the extension ${def.body.extension}, which is not installed in this account.`);
     if (!ext.actions.some(a => a.id === action)) return refuse(400, 'EXTENSION_NOT_FOUND', `The extension ${def.body.extension} has no action ${action}.`);
   }
 

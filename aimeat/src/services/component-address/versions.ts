@@ -23,6 +23,8 @@
  *   const r = await resolveExtensionForCall(storage, 'btc-price-data@1.2.0');
  *   const refusal = await keptVersionRefusal(storage, 'extension', name, record.version, extensionCodeOf(record));
  * @version-history
+ *   2026-12-28 — resolveExtensionForCall takes `storedName`: the name of a record found already is read as
+ *     that record and not again for the caller (security review portions 85 and 86, F-1).
  *   2026-12-27 — resolveCortexLib answers a closed account's cortex as a missing one (consumer accounts
  *     phase 5).
  *   2026-12-25 — resolveExtensionForCall takes who the name is read for: a caller, or the code it is
@@ -205,14 +207,20 @@ export type ExtensionCallResolution =
  * code kept under that version, not whatever the live record holds today. Only a version with no
  * snapshot at all, which a record older than kept versions can have, falls back to the live record,
  * and only at the live version.
+ *
+ * `storedName`: the address holds the stored name of a record the node found already (a capability's
+ * check, a purchase, an approved decision). It is that record or nothing, and `who` is not asked: a name
+ * read again for the caller could be the caller's own extension of the same short name.
  */
-export async function resolveExtensionForCall(storage: Storage, raw: string, who?: NameReader): Promise<ExtensionCallResolution> {
+export async function resolveExtensionForCall(
+  storage: Storage, raw: string, who?: NameReader, opts: { storedName?: boolean } = {},
+): Promise<ExtensionCallResolution> {
   const { name: address, version } = splitPinnedName(raw);
   // The address names the record (services/component-address/address.ts): `<owner>/<name>`, the alias of a
   // bare record its holder holds, or a bare name read for `who`, the caller or the code it is written
   // in. Everything after uses the stored name, which is the extension's memory namespace and the key of
   // its kept versions.
-  const live = await findExtension(storage, address, who);
+  const live = opts.storedName ? await storage.getExtension(address) : await findExtension(storage, address, who);
   if (!live) return { ok: false, name: address, reason: 'extension', pinned: version };
   const name = live.name;
   if (!version) return { ok: true, ext: live, name, pinned: version };

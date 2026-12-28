@@ -22,10 +22,11 @@
  *   one a plain owner may offer to other signed-in accounts on a self_only node. The list hides it
  *   from others (storage filter publicOrOwner), which is unchanged.
  * @structure CAPABILITY_VISIBILITIES · capabilityVisibilityRefusal() · isCapabilityOwnersSide() ·
- *   capabilityOpenToOthers() · capabilityHiddenFrom() · isPublishedStatus()
+ *   capabilityOpenToOthers() · capabilityOnlyWithheld() · capabilityHiddenFrom() · isPublishedStatus()
  * @usage
  *   if (capabilityHiddenFrom(cap, identity) && !operatorPasses) return notFound();
  * @version-history
+ *   2026-12-28 — capabilityOnlyWithheld(), so a buyer with a running right can be told from a stranger (security review portions 85 and 86, C-2).
  *   2026-12-27 — A capability the node withholds is open to nobody outside the owner's side (consumer accounts phase 5).
  *   2026-12-22 — isPublishedStatus() for the list without an account (security review portion 33, F-317f51c6c5).
  *   2026-12-16 — network and tag:<t> are visibility words, and capabilityHiddenFrom opens a published one to a caller who reaches it from the network (federation phase C.2).
@@ -81,9 +82,25 @@ function capabilityWithheld(cap: Pick<CapabilityRecord, 'ownerGhii' | 'source'>)
     return contentWithheld(cap.ownerGhii, 'action', actionId) || capabilitySourceWithheld(cap.source.ref);
 }
 
+/** Published, with a visibility word that opens it to this caller: what its owner decided, before what the node withholds. */
+function openedByOwner(cap: Pick<CapabilityRecord, 'visibility' | 'status'>, networkWords?: ReadonlySet<string>): boolean {
+    return PUBLISHED_STATUSES.has(cap.status) && (OPEN_VISIBILITIES.has(cap.visibility) || !!networkWords?.has(cap.visibility));
+}
+
 /** True when a caller outside the owner's side may reach the capability by its id. */
 export function capabilityOpenToOthers(cap: Pick<CapabilityRecord, 'ownerGhii' | 'source' | 'visibility' | 'status'>): boolean {
-    return OPEN_VISIBILITIES.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status) && !capabilityWithheld(cap);
+    return openedByOwner(cap) && !capabilityWithheld(cap);
+}
+
+/**
+ * True when only the node's withholding keeps the capability from this caller. A buyer whose right to what
+ * it runs was agreed before goes on reaching it by its id (services/extension/withheld.ts); the caller of
+ * this function asks for that right.
+ */
+export function capabilityOnlyWithheld(
+    cap: Pick<CapabilityRecord, 'ownerGhii' | 'source' | 'visibility' | 'status'>, networkWords?: ReadonlySet<string>,
+): boolean {
+    return capabilityWithheld(cap) && openedByOwner(cap, networkWords);
 }
 
 /**
@@ -94,6 +111,6 @@ export function capabilityOpenToOthers(cap: Pick<CapabilityRecord, 'ownerGhii' |
 export function capabilityHiddenFrom(
     cap: Pick<CapabilityRecord, 'ownerGhii' | 'source' | 'visibility' | 'status'>, identity: string | null | undefined, networkWords?: ReadonlySet<string>,
 ): boolean {
-    if (networkWords?.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status) && !capabilityWithheld(cap)) return false;
-    return !capabilityOpenToOthers(cap) && !isCapabilityOwnersSide(cap, identity);
+    if (openedByOwner(cap, networkWords) && !capabilityWithheld(cap)) return false;
+    return !isCapabilityOwnersSide(cap, identity);
 }

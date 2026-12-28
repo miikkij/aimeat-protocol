@@ -17,6 +17,8 @@
  *     rows issued in the account name
  * @usage import { cascadeDeleteIdentityData } from './identity-erasure.js';
  * @version-history
+ *   2026-12-28 — deleteInstalledCortexesDb also writes the plain name an erased `<account>/<name>` answered
+ *     down as freed (security review portions 85 and 86, F-3).
  *   2026-12-26 — The prompts and ontologies an operator's activation stored under the operator go too.
  *   2026-12-22 — The replies under the identity's board posts go with them (board-threads.ts)
  *     (security review portion 32).
@@ -49,9 +51,9 @@ import type { DB } from '../db-types.js';
 import { deleteRepliesUnderDb, lockBoardsOfDb } from './board-threads.js';
 import { partyIdentities, erasedPartyPseudonym } from '../../../erased-party.js';
 import { REMOVED_APP_COLUMNS } from '../../../removed-app-columns.js';
-import { erasedCortexParts } from '../../../erased-cortex.js';
+import { erasedCortexParts, freedPlainNames, shortNamesOf } from '../../../erased-cortex.js';
 import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
-import { FREED_RELEASE_PREFIX } from '../../../types/component-versions.js';
+import { FREED_RELEASE_PREFIX, isFreedRelease } from '../../../types/component-versions.js';
 
 /** A Kysely handle: the root connection or an open transaction. */
 type Db = Kysely<DB>;
@@ -244,7 +246,7 @@ export async function deleteInstalledCortexesDb(
   db: Db, name: string, ghiis: string[], opts: { names?: string[] } = {},
 ): Promise<number> {
   if (opts.names && opts.names.length === 0) return 0;
-  const rows = await db.selectFrom('CortexExtension').select(['name', 'activationArtifacts'])
+  const rows = await db.selectFrom('CortexExtension').select(['name', 'activationArtifacts', 'installedAt', 'nameSince'])
     .where('installedBy', '=', name)
     .$if(opts.names !== undefined, qb => qb.where('name', 'in', opts.names as string[]))
     .execute();
@@ -292,10 +294,15 @@ export async function deleteInstalledCortexesDb(
   await db.deleteFrom('ComponentVersion').where('kind', '=', 'cortex').where('name', 'in', names).execute();
   await db.deleteFrom('DependencyEdge').where('fromKind', '=', 'cortex').where('fromRef', 'in', names).execute();
   await db.deleteFrom('CortexExtension').where('installedBy', '=', name).where('name', 'in', names).execute();
-  // Each bare name is written down as freed, under a pseudonym no account matches: it stays free for
-  // the next install, and the apps that loaded this library ask their owner before they load the next
-  // holder's (services/cortex/holder-change.ts; secaudit2026oct26 round 8c).
-  const bare = names.filter(n => !n.includes('/'));
+  // Each plain name these answered is written down as freed, under a pseudonym no account matches: it stays
+  // free for the next install, and the apps that loaded this library ask their owner before they load the
+  // next holder's (services/cortex/holder-change.ts; secaudit2026oct26 round 8c).
+  const shorts = shortNamesOf(names);
+  const left = shorts.length ? await db.selectFrom('CortexExtension').select(['name', 'installedAt', 'nameSince'])
+    .where(eb => eb.or([eb('name', 'in', shorts), ...shorts.map(s => eb(sql<string>`right("name", ${s.length + 1}::int)`, '=', `/${s}`))])).execute() : [];
+  const released = shorts.length ? await db.selectFrom('ReleasedComponentName').select(['name', 'holder'])
+    .where('kind', '=', 'cortex').where('name', 'in', shorts).execute() : [];
+  const bare = freedPlainNames(rows, left, new Set(released.filter(r => !isFreedRelease(r)).map(r => r.name)));
   if (bare.length) {
     const holder = `${FREED_RELEASE_PREFIX}${erasedPartyPseudonym()}`;
     const releasedAt = new Date();

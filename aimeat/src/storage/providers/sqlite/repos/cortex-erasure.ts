@@ -10,6 +10,8 @@
  * @structure deleteInstalledCortexes(db, name, ghiis, opts)
  * @usage deleteInstalledCortexes(this.db, name, ghiiRows.map(r => r.ghii));
  * @version-history
+ *   v1.4.0 — 2026-12-28 — The plain name an erased `<account>/<name>` answered is written down as freed too
+ *     (security review portions 85 and 86, F-3).
  *   v1.3.0 — 2026-12-26 — The prompts and ontologies an operator's activation stored under the operator go too.
  *   v1.2.0 — 2026-10-29 — Each bare cortex name deleted is written down as freed (`freed:<pseudonym>`):
  *     free for the next install, and the apps that loaded it ask their owner first (secaudit2026oct26
@@ -22,9 +24,9 @@
  */
 import type Database from 'better-sqlite3';
 import { partyIdentities, erasedPartyPseudonym } from '../../../erased-party.js';
-import { erasedCortexParts } from '../../../erased-cortex.js';
+import { erasedCortexParts, freedPlainNames, shortNamesOf } from '../../../erased-cortex.js';
 import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
-import { FREED_RELEASE_PREFIX } from '../../../types/component-versions.js';
+import { FREED_RELEASE_PREFIX, isFreedRelease, type NamedRecord } from '../../../types/component-versions.js';
 
 /**
  * Take the cortexes an erased account installed off the node, with what their activation made.
@@ -46,8 +48,8 @@ export function deleteInstalledCortexes(
 ): number {
   if (opts.names && opts.names.length === 0) return 0;
   const only = opts.names ? ` AND name IN (${opts.names.map(() => '?').join(', ')})` : '';
-  const rows = db.prepare(`SELECT name, activationArtifacts FROM cortex_extensions WHERE installedBy = ?${only}`)
-    .all(name, ...(opts.names ?? [])) as { name: string; activationArtifacts: string }[];
+  const rows = db.prepare(`SELECT name, activationArtifacts, installedAt, nameSince FROM cortex_extensions WHERE installedBy = ?${only}`)
+    .all(name, ...(opts.names ?? [])) as { name: string; activationArtifacts: string; installedAt: string; nameSince: string | null }[];
   if (rows.length === 0) return 0;
 
   const { exact, suffixPatterns } = partyIdentities(name, ghiis);
@@ -98,10 +100,17 @@ export function deleteInstalledCortexes(
   const drop = db.prepare('DELETE FROM cortex_extensions WHERE installedBy = ? AND name = ?');
   let removed = 0;
   for (const row of rows) removed += drop.run(name, row.name).changes;
-  // Each bare name is written down as freed, under a pseudonym no account matches: it stays free for
-  // the next install, and the apps that loaded this library ask their owner before they load the next
-  // holder's (services/cortex/holder-change.ts; secaudit2026oct26 round 8c).
-  const bare = rows.map(r => r.name).filter(n => !n.includes('/'));
+  // Each plain name these answered is written down as freed, under a pseudonym no account matches: it stays
+  // free for the next install, and the apps that loaded this library ask their owner before they load the
+  // next holder's (services/cortex/holder-change.ts; secaudit2026oct26 round 8c).
+  const shorts = shortNamesOf(rows.map(r => r.name));
+  const left = shorts.flatMap(s => db.prepare('SELECT name, installedAt, nameSince FROM cortex_extensions WHERE name = @s OR substr(name, -length(@s) - 1) = \'/\' || @s')
+    .all({ s }) as NamedRecord[]);
+  const retired = db.prepare("SELECT holder FROM released_component_names WHERE kind = 'cortex' AND name = ?");
+  const bare = freedPlainNames(rows, left, new Set(shorts.filter(s => {
+    const row = retired.get(s) as { holder: string } | undefined;
+    return !!row && !isFreedRelease(row);
+  })));
   if (bare.length) {
     const holder = `${FREED_RELEASE_PREFIX}${erasedPartyPseudonym()}`;
     const releasedAt = new Date().toISOString();

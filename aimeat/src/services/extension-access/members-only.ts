@@ -19,6 +19,7 @@
  *   const refused = await membersOnlyRefusalForCapability(storage, tool.action_id, buyer);
  *   if (refused) throw new CommerceError('MEMBERS_ONLY', 403, MEMBERS_ONLY_MESSAGE);
  * @version-history
+ *   2026-12-28 — membersOnlyRefusalForCapability finds the extension of a capability that pins a version.
  *   2026-12-25 — membersOnlyRefusalForCapability reads the binding for the app the tool belongs to, and the
  *     extension a capability's plain name means as the call does: a stance on the registrant's own
  *     `<owner>/<name>` was found only after the payment.
@@ -37,6 +38,7 @@ import { isSameAccount } from '../../utils/same-account.js';
 import { getCarryPlan, getMember } from '../app-members/members.js';
 import { findBackingCapability, findExtension } from '../component-address/address.js';
 import { writtenInCapability, type NameContext } from '../component-address/name-context.js';
+import { splitPinnedName } from '../component-address/versions.js';
 import { resolveOwnerAppRef } from '../app-record/app-ref.js';
 
 /** What the caller is told, on every route. Nothing has been charged when it is said. */
@@ -117,8 +119,9 @@ export async function membersOnlyRefusalForCapability(
   if (!capabilityId) return null;
   const cap = appOwner ? await findBackingCapability(storage, capabilityId, appOwner, app) : await storage.getCapability(capabilityId);
   if (!cap || cap.source?.type !== 'extension') return null;
-  const extName = String(cap.source.ref ?? '').split(':')[1];
-  if (!extName) return null;
-  const ext = await findExtension(storage, extName, writtenInCapability(cap));
+  const address = String(cap.source.ref ?? '').split(':')[1];
+  if (!address) return null;
+  // `<name>@<version>` pins the code; whom the extension serves is the live record's setting, as in the run.
+  const ext = await findExtension(storage, splitPinnedName(address).name, writtenInCapability(cap));
   return ext ? membersOnlyRefusal(storage, ext, callerGaii) : null;
 }

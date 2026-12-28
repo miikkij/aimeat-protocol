@@ -10,6 +10,8 @@
  * @usage Registered by mcp/index.ts per agent session; the shared write lives in
  *   services/capabilities/record.ts, which the REST routes call as well.
  * @version-history
+ *   2026-12-28 — The read and the invoke of a capability the node withholds go on for a buyer whose right is
+ *     running, as on REST (security review portions 85 and 86, C-2).
  *   2026-12-27 — The list leaves out what the node withholds (consumer accounts phase 5).
  *   2026-12-25 — aimeat_capabilities_invoke reads the caller's account before the call, as its REST route does
  *     (security review portion 60).
@@ -68,6 +70,7 @@ import {
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { capabilityFor } from '../services/capabilities/capability-for.js';
+import { withheldActionRight } from '../services/extension/withheld.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { accountsNow } from '../services/account/late-write.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
@@ -134,7 +137,7 @@ export function registerCapabilitiesTools(
      */
     function capabilityForSession(id: string, action: 'read' | 'invoke') {
         const session = sessionCaller ? sessionCaller() : agentSessionCaller(getAgentGaii(), '', scopes, config.nodeId, storage);
-        return capabilityFor(storage, config, { identity: getAgentGaii(), auth: session.auth }, id, action);
+        return capabilityFor(storage, config, { identity: getAgentGaii(), auth: session.auth }, id, action, withheldActionRight({ storage, config }));
     }
 
     mcp.registerTool(

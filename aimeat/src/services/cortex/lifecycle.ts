@@ -44,6 +44,8 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-28 — removeCortex notes when the plain address reached the removed `<owner>/<name>`, so the next
+ *     account's library asks first (security review portions 85 and 86, F-3).
  *   2026-12-26 — dropUndeclaredLibs(): an install stores only the lib files the manifest declares, and
  *     answers a warning naming the others (security review portion 71, F-77c7bfbc48, decision 13).
  *   2026-12-27 — canSeeCortex: a closed account's public cortex, and one decided against, is seen by nobody else (consumer accounts
@@ -786,10 +788,14 @@ export async function removeCortex(
         await storage.deleteCortexLibFile(name, file);
     }
 
+    // Does the plain address reach this `<owner>/<name>`? Asked while the record is there.
+    const short = shortNameOf(name);
+    const answeredPlain = short !== name && (await findCortex(storage, short))?.name === name;
     const removed = await storage.deleteCortexExtension(name);
     // A bare name stays its holder's: written down so only they install under it again
-    // (services/component-address/address.ts).
-    if (removed) await releaseName(storage, 'cortex', name, ext.installedBy, ext.nameSince);
+    // (services/component-address/address.ts). A plain address that moves to the next account's library
+    // is written down too, so the apps that loaded this one ask their owner first (holder-change.ts).
+    if (removed) await releaseName(storage, 'cortex', name, ext.installedBy, ext.nameSince, answeredPlain);
     // The place its install reserved is free at once (quota/install-quotas.ts).
     await releaseInstallReservation(storage, 'cortex', name)
         .catch(err => logger.warn('removeCortex: install reservation not freed', { name, error: String(err) }));

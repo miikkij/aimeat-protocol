@@ -13,6 +13,8 @@
  * @structure IncidentCaseResult · decideIncidentCase()
  * @usage const r = await decideIncidentCase(config, storage, { incidentId, name, resolution, by });
  * @version-history
+ *   2026-12-28 -- And of the incident of app sign-ins that got permissions at an update: 'clear' takes them
+ *     off that sign-in (services/scope-keep/caller-scope-repair.ts; security review portion 86).
  *   2026-12-26 -- And of the incident of rows an older account erasure left under a name: 'delete' settles
  *     them as an erasure does (services/owner/rows-left-once.ts; Jouni, 2026-12-26).
  *   2026-12-25 -- And of the incident of names in other people's records older than the account that has
@@ -71,6 +73,7 @@ import { ERASURE_NAME_INCIDENT_TYPE } from '../owner/erasure-pending.js';
 import { retryReservedName } from '../owner/erasure-retry.js';
 import { NAMES_LEFT_INCIDENT_TYPE, settleOlderNameEntry } from '../owner/names-left-once.js';
 import { ROWS_LEFT_INCIDENT_TYPE, settleRowsEntry } from '../owner/rows-left-once.js';
+import { CALLER_SCOPE_REPAIR_INCIDENT_TYPE, takeWordsOffGrant } from '../scope-keep/caller-scope-repair.js';
 import { recordOperatorNodeAct } from '../operator-record/access-audit.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 
@@ -110,6 +113,7 @@ async function decideByType(config: AimeatConfig, storage: Storage, input: CaseD
     : type === RUN_MOVE_INCIDENT_TYPE ? deleteLeftRunRecord
     : type === NAMES_LEFT_INCIDENT_TYPE ? settleOlderNameEntry
     : type === ROWS_LEFT_INCIDENT_TYPE ? settleRowsEntry
+    : type === CALLER_SCOPE_REPAIR_INCIDENT_TYPE ? takeWordsOffGrant
     : type === ERASURE_NAME_INCIDENT_TYPE ? retryReservedName : null;
   if (actor) return decideIncidentEntry(config, storage, input, actor);
   // A workspace space members wrote before its writeRole held: 'enforce' applies it, 'keep' sets the

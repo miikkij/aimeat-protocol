@@ -6,6 +6,8 @@
  *   extension through the node's own route in process, a manual webhook, an ecosystem app over the connect-tunnel,
  *   or a tool on an MCP server this node has attached.
  * @version-history
+ *   2026-12-28 — The extension route is told that the name in the path is a stored one, so the record this
+ *     module checked is the record that runs (security review portions 85 and 86, F-1).
  *   2026-12-26 — A capability of kind mcp tells the remote call which publisher's app asks (security review
  *     portion 76).
  *   2026-12-25 — A plain extension name in a capability registered after its owner installed their own of
@@ -347,8 +349,10 @@ export async function invokeCapability(
       // marked for the caller's own token (auth/injected-request.ts). A session that signed in over
       // MCP OAuth holds a token bound to the MCP endpoint, which `/v1/ext` refuses from 4.0.0 when it
       // comes from outside; with the mark the route reads the same token, so the caller's identity,
-      // scopes and the paywall are as before.
-      const { status, body } = await withInProcessFetch(config, { forBearer: jwt }, async (fetchIn) => {
+      // scopes and the paywall are as before. `storedName`: the name in the path is the record resolved and
+      // checked above, and the route reads it as that record. Read again for the caller, or for the app the
+      // call comes from, it was their own extension of the same short name where they have one.
+      const { status, body } = await withInProcessFetch(config, { forBearer: jwt, storedName: true }, async (fetchIn) => {
         const response = await fetchIn(`/v1/ext/${extName}/${actionId}`, {
           method: 'POST',
           headers: {

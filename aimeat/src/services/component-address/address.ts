@@ -41,6 +41,9 @@
  *   withOwnerFields · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-28 — The order of the holders of one short name moved to storage/types/component-versions.ts
+ *     (byNameTaken), which the erasure of an account asks too. Same order. releaseName writes the plain
+ *     name down as freed when the plain address reached the uninstalled `<owner>/<name>` (F-3).
  *   2026-12-27 — unknownCallRef: the name in the 404 of a three-segment call to an extension of a closed
  *     account is the one a missing extension gets (consumer accounts phase 5).
  *   2026-12-26 — In an app that moved to another account, a plain name beside a plain record means the
@@ -87,7 +90,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (owner namespaces wish; secaudit2026oct22 leads 589 and 2827).
  */
 import type { Storage, ExtensionRecord, CortexExtensionRecord, CapabilityRecord } from '../../storage/interface.js';
-import { isFreedRelease, type ComponentKind } from '../../storage/types/component-versions.js';
+import { byNameTaken, FREED_RELEASE_PREFIX, isFreedRelease, type ComponentKind } from '../../storage/types/component-versions.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { bundledCortexNames } from './bundled-cortex-names.js';
 import { componentNaming, isAfter, tookNameAfter, type NameContext, type NameReader } from './name-context.js';
@@ -187,9 +190,7 @@ async function firstHolder<T extends Named>(look: NameLook<T>, alsoOf: Array<str
     const parts = splitComponentAddress(r.name);
     return parts?.name === look.address && (!own || !r.nameSince || alsoOf.includes(parts.owner));
   });
-  holders.sort((a, b) => (a.nameSince ? 1 : 0) - (b.nameSince ? 1 : 0)
-    || Date.parse(a.nameSince ?? a.installedAt) - Date.parse(b.nameSince ?? b.installedAt)
-    || a.name.localeCompare(b.name));
+  holders.sort(byNameTaken);
   // The listing is lean (no scripts, no lib bodies): the whole record is read by its key.
   return holders[0] ? look.get(holders[0].name) : null;
 }
@@ -577,13 +578,22 @@ export async function settleReclaimed(storage: Storage, kind: ComponentKind, nam
  * An uninstall writes the name down with its holder. A bare name is kept for that holder. Nobody else
  * can create `<owner>/<name>`, so of that one only `nameSince`, the date the record took it, is kept for
  * the reinstall (newPlace).
+ *
+ * `answeredPlain`: the plain address reached this `<owner>/<name>` (firstHolder). The plain name is then
+ * written down as freed, with no account in the row: it stays free and the next account's record answers it.
+ * The two rows have the same time, which is how the holder's own reinstall is told from another account's
+ * (services/cortex/holder-change.ts).
  */
-export async function releaseName(storage: Storage, kind: ComponentKind, name: string, holder: string, nameSince?: string): Promise<void> {
+export async function releaseName(
+  storage: Storage, kind: ComponentKind, name: string, holder: string, nameSince?: string, answeredPlain = false,
+): Promise<void> {
   const namespaced = isNamespacedName(name);
   if ((!namespaced && name.includes('/')) || !holder || typeof storage.recordReleasedComponentName !== 'function') return;
-  await storage.recordReleasedComponentName({
-    kind, name, holder, releasedAt: new Date().toISOString(), ...(namespaced && nameSince ? { nameSince } : {}),
-  });
+  const releasedAt = new Date().toISOString();
+  await storage.recordReleasedComponentName({ kind, name, holder, releasedAt, ...(namespaced && nameSince ? { nameSince } : {}) });
+  if (namespaced && answeredPlain) {
+    await storage.recordReleasedComponentName({ kind, name: shortNameOf(name), holder: `${FREED_RELEASE_PREFIX}uninstall`, releasedAt });
+  }
 }
 
 /**
