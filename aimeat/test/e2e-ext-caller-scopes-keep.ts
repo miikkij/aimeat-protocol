@@ -8,9 +8,9 @@
  *
  *   The suite starts its own node twice on one database. On the first start alice publishes an extension
  *   and apps, and bob uses them with apps, agents, an ecosystem app and access tokens that hold ext:invoke
- *   alone, as an earlier version let them. Each program calls the extension once in a way the new rule
- *   still allows (a public file), so the node records the call by itself. The second start runs the
- *   once-only step with its record deleted, as a node updated now would.
+ *   alone, as an earlier version let them. Each program calls both actions in a way the new rule still
+ *   allows (a public file, and a release that only checks), so the node records the calls by itself. The
+ *   second start runs the once-only step with its record deleted, as a node updated now would.
  *
  *   KEPT (red without the step): the app, a person's second app that loads the call from a cortex library,
  *   the agent on REST and on MCP, the ecosystem app and the access token read bob's file; each publishes a
@@ -18,10 +18,13 @@
  *   An AI function whose body is such an action publishes in its owner's name, and an agent that ran one
  *   as itself publishes through it (services/ai-functions/caller-words-keep.ts).
  *   REFUSED: an agent and a token that never called it, an app that names no extension, an app and an agent
- *   made after the update with the same shape, and a grant bob narrowed before the update.
+ *   made after the update with the same shape, and a grant bob narrowed before the update. An agent that
+ *   only read a file keeps the reading and may not publish: a recorded call keeps the words of the action
+ *   it used (Jouni, 2026-12-28).
  * @structure setup · before the step · the step · kept · refused · told
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ext-caller-scopes-keep
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-ext-caller-scopes-keep
  * @version-history
+ *   v1.2.0 — 2026-12-28 — The programs use both actions before the update, and one that only read may not publish.
  *   v1.1.0 — 2026-12-25 — AI functions whose body is such an action, in the owner's name and as the caller.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -184,6 +187,11 @@ async function readsPublic(token: string, who: string, ext = EXT): Promise<void>
   const r = await invoke(token, ext, 'fetchfile', publicRef());
   assert(r.status === 200 && r.body?.data?.base64 === b64(PUBLIC_TEXT), `${who} reads the public file: ${show(r)}`);
 }
+/** The release action answers without publishing, so the node records a use of it. */
+async function checksRelease(token: string, who: string, ext = EXT): Promise<void> {
+  const r = await invoke(token, ext, 'release', { check: true });
+  assert(r.status === 200 && r.body?.data?.ready === true, `${who} checks the release: ${show(r)}`);
+}
 /** The package is made, and bob finds it in his list. */
 async function publishes(token: string, who: string, ext = EXT): Promise<void> {
   const name = `eck-${who.replace(/[^a-z]+/g, '-')}-${stamp}`;
@@ -260,7 +268,7 @@ await test('Setup: two accounts, two extensions, and programs of bob\'s that hol
   await appOf('library', 'Papers.load("x");', `<script src="/v1/cortex/${LIB}/libs/${LIB}.js"></script>`);
   await appOf('narrowed', CALL);
   await appOf('other', 'AIMEAT.data.action("something-else", "count", {});');
-  for (const name of ['caller', 'talker', 'own', 'silent']) agent[name] = await makeAgent(BASE, bob, ['ext:invoke'], `eck${name}${stamp}`);
+  for (const name of ['caller', 'reader', 'talker', 'own', 'silent']) agent[name] = await makeAgent(BASE, bob, ['ext:invoke'], `eck${name}${stamp}`);
   await ecosystemApp('early');
   await accessToken('script');
   await accessToken('idle');
@@ -270,10 +278,12 @@ await test('Setup: two accounts, two extensions, and programs of bob\'s that hol
 });
 
 await test('Before the update: each program calls the extension, and the node records it', async () => {
-  await readsPublic(agent.caller.token, 'the agent');
-  await readsPublic(eco.early.access, 'the ecosystem app');
-  await readsPublic(pat.script, 'the access token');
-  await readsPublic(agent.own.token, 'the agent in its owner\'s extension', OWN);
+  for (const [who, token, ext] of [['the agent', agent.caller.token, EXT], ['the ecosystem app', eco.early.access, EXT],
+    ['the access token', pat.script, EXT], ['the agent in its owner\'s extension', agent.own.token, OWN]] as const) {
+    await readsPublic(token, who, ext);
+    await checksRelease(token, who, ext);
+  }
+  await readsPublic(agent.reader.token, 'the agent that only reads');
   const m = await callTool(await openSession(BASE, agent.talker.token), 'aimeat_extension_invoke', { extension_name: OWN, action_id: 'fetchfile', input: publicRef() });
   assert(!m.isError && m.text.includes(b64(PUBLIC_TEXT)), `MCP: ${m.text.slice(0, 400)}`);
   const f = await callTool(await openSession(BASE, agent.runner.token), 'aimeat_capabilities_invoke', { id: fnRef('called'), input: { check: true } });
@@ -358,6 +368,10 @@ await test('A program that never called the extension, an app that names no such
   await refused(pat.idle, 'fetchfile', 'storage:read', 'idle token');
   await refused(app.other.access, 'fetchfile', 'storage:read', 'other app');
   await refused(app.narrowed.access, 'fetchfile', 'storage:read', 'narrowed grant');
+});
+await test('An agent that used the reading action alone reads on, and may not publish', async () => {
+  await reads(agent.reader.token, 'reading agent');
+  await refused(agent.reader.token, 'release', 'storage:write', 'reading agent');
 });
 await test('A new app, a new agent, a new ecosystem app and a new token of the same shape', async () => {
   await appOf('late', CALL);
