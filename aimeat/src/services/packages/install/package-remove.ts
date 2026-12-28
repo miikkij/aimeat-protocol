@@ -158,7 +158,7 @@ export async function takeBackParts(
     const left: string[] = [];
     const binnedBefore = new Set(opts.accountGone ? (await storage.listDeletedMemory(ownerGhii)).map(m => m.key) : []);
     for (const part of [...parts].reverse()) {
-        if (!await partInTurn(deps, [part.type], part.registeredAs, () => deleteComponent(storage, part.type, part.registeredAs, ownerGhii, { config, ...pkg }))) left.push(part.registeredAs);
+        if (!await partInTurn(deps, [part.type], { name: part.registeredAs, owner: ownerGhii }, () => deleteComponent(storage, part.type, part.registeredAs, ownerGhii, { config, ...pkg }))) left.push(part.registeredAs);
         if (part.type === 'app') await removeAppLeftovers(storage, config, { ownerName: localAccountName(ownerGhii), ownerGhii, filename: part.registeredAs });
     }
     if (opts.accountGone) {
@@ -176,7 +176,7 @@ async function removeComponentsOf(
     const pkgRef = { config: deps.config, groupId: instance.packageGroupId, instanceId: instance.id, mayRemove };
     let removed = 0;
     for (const ic of reversed) {
-        if (await partInTurn(deps, [ic.type], ic.registeredAs, () => deleteComponent(deps.storage, ic.type, ic.registeredAs, ownerGhii, pkgRef))) removed++;
+        if (await partInTurn(deps, [ic.type], { name: ic.registeredAs, owner: ownerGhii }, () => deleteComponent(deps.storage, ic.type, ic.registeredAs, ownerGhii, pkgRef))) removed++;
         // Its public data map states where an app keeps data, and that app is gone. A map that cannot be
         // removed does not stop the removal of the parts after it.
         if (ic.type === 'app') {

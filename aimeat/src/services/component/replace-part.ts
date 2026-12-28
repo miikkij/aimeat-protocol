@@ -13,11 +13,12 @@
  *   A cortex part is installed, replaced and removed when no other change of the same cortex runs
  *   (partInTurn; services/cortex/one-at-a-time.ts), so its visibility is read and written without another
  *   change between. Neither registerComponent nor deleteComponent takes that turn: their callers do, once.
- * @structure partInTurn(deps, types, name, work) · replacePart(deps, part)
+ * @structure partInTurn(deps, types, { name, owner }, work) · replacePart(deps, part)
  * @usage
  *   const { result, stays } = await replacePart({ storage, config }, { existing, pkg, input });
- *   await partInTurn({ storage, config }, [type], registeredAs, () => registerComponent(storage, input));
+ *   await partInTurn({ storage, config }, [type], { name: registeredAs, owner }, () => registerComponent(storage, input));
  * @version-history
+ *   v1.0.1 — 2026-12-28 — partInTurn takes the owner: a cortex's turn is per installing account.
  *   v1.0.0 — 2026-12-28 — Out of packages/install/internal/package-migrate.ts, with the old version put back
  *     after a failed registration, and one change of a cortex at a time (security review portion 87, C-2, C-4).
  */
@@ -39,9 +40,11 @@ import { registerComponent, type ComponentRegistrationInput, type ComponentRegis
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
-/** Run `work` on the part `name`: when it is a cortex, only when no other change of that cortex runs. */
-export function partInTurn<T>(deps: Deps, types: ReadonlyArray<PackageComponentType | undefined>, name: string, work: () => Promise<T>): Promise<T> {
-  return types.includes('cortex') ? cortexOneAtATime(deps, name, work) : work();
+/** Run `work` on the part `name` of `owner`: when it is a cortex, only when no other change of that cortex runs. */
+export function partInTurn<T>(
+  deps: Deps, types: ReadonlyArray<PackageComponentType | undefined>, part: { name: string; owner: string }, work: () => Promise<T>,
+): Promise<T> {
+  return types.includes('cortex') ? cortexOneAtATime(deps, { name: part.name, installedBy: part.owner }, work) : work();
 }
 
 export interface ReplacePartInput {
@@ -56,8 +59,8 @@ export interface ReplacePartInput {
 
 /** The registration's answer, and whether the installed part is still there, as it was, after a failed one. */
 export async function replacePart(deps: Deps, part: ReplacePartInput): Promise<{ result: ComponentRegistrationResult; stays: boolean }> {
-  const { type, registeredAs } = part.input;
-  return partInTurn(deps, [type, part.existing?.type], registeredAs, () => replaceNow(deps, part));
+  const { type, registeredAs, owner } = part.input;
+  return partInTurn(deps, [type, part.existing?.type], { name: registeredAs, owner }, () => replaceNow(deps, part));
 }
 
 /** Give the new version of a skill the visibility its owner gave the old one. An organism the owner has left keeps it the owner's alone. */

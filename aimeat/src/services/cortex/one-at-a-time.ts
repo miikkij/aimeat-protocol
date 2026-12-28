@@ -14,25 +14,34 @@
  *
  *   The work reads the record again inside: the one read before it may be the one another change replaced.
  *   It must not call another of these, which would wait for itself.
- * @structure cortexOneAtATime(deps, name, work)
- * @usage return cortexOneAtATime(deps, ext.name, async () => { const now = await storage.getCortexExtension(ext.name); … });
+ *
+ *   A cortex is its name and the account that installed it. When an account is erased and its name taken
+ *   again, the new account's cortex of the same name does not wait for a change of the erased one's.
+ * @structure cortexOneAtATime(deps, { name, installedBy }, work)
+ * @usage return cortexOneAtATime(deps, ext, async () => { const now = await storage.getCortexExtension(ext.name); … });
  * @version-history
+ *   v1.2.0 — 2026-12-28 — The turn is per cortex and installing account, not per name alone.
  *   v1.1.0 — 2026-12-28 — Out of the folder's internal/: the package parts take it too.
  *   v1.0.0 — 2026-12-28 — Moved from upsert.ts (redeployOneAtATime), for the four of them.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
+import { accountMark } from '../account/mark.js';
 import { releaseHeldLease, waitForHeldLease } from '../process-lease.js';
 
 /**
- * Run `work` when no other change of the cortex `name` runs. serialByKey orders this process's changes and
- * the held lease `cortex-redeploy.<name>` (services/process-lease.ts) another process's; the lease keeps
- * the name it had when only redeploys took it, so an older version beside this one waits for it too.
+ * Run `work` when no other change of the cortex runs. serialByKey orders this process's changes and the held
+ * lease `cortex-redeploy.<name>` (services/process-lease.ts) another process's. Both carry which account
+ * `installedBy` is now (services/account/mark.ts), and the name alone when no account stands behind it, as
+ * for a cortex the node seeds.
  */
-export async function cortexOneAtATime<T>(deps: { storage: Storage; config: AimeatConfig }, name: string, work: () => Promise<T>): Promise<T> {
-  return serialByKey(`cortex-redeploy:${name}`, async () => {
-    const lease = `cortex-redeploy.${name}`;
+export async function cortexOneAtATime<T>(
+  deps: { storage: Storage; config: AimeatConfig }, cortex: { name: string; installedBy: string }, work: () => Promise<T>,
+): Promise<T> {
+  const mark = await accountMark(deps.storage, cortex.installedBy);
+  const lease = `cortex-redeploy.${cortex.name}${mark ? `.${mark.replace(/\W+/g, '-')}` : ''}`;
+  return serialByKey(lease, async () => {
     await waitForHeldLease(deps.storage, deps.config, lease);
     try {
       return await work();

@@ -308,7 +308,7 @@ export async function upsertCortex(
   }
 
   // ── UPDATE branch, one change of a cortex at a time (one-at-a-time.ts says why). ──
-  return cortexOneAtATime(deps, name, async () => {
+  return cortexOneAtATime(deps, existing, async () => {
     // Read again under the lock: the record read above may be the one another redeploy just replaced.
     const current = await storage.getCortexExtension(name);
     if (!current) return upsertRefusal(404, 'NOT_FOUND', `The cortex "${name}" was removed while this redeploy waited. Install it again.`);

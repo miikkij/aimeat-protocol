@@ -691,7 +691,7 @@ async function migrateNow(
                 if (!targetComp) break;
                 const registeredAs = nameFor(compId, targetComp.type);
 
-                const result = await partInTurn({ storage, config }, [targetComp.type], registeredAs, () => registerComponent(storage, {
+                const result = await partInTurn({ storage, config }, [targetComp.type], { name: registeredAs, owner }, () => registerComponent(storage, {
                     config, accounts,
                     componentId: compId,
                     type: targetComp.type,

@@ -18,6 +18,8 @@
  * @structure CHAT_LIST_MAX_CHARS · CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
  * @usage in createMcpServer, for role 'chat', after keepOnly(): shortenChatTools(mcp, toolsForSurface('chat'))
  * @version-history
+ *   2026-12-28 — aimeat_memory_read gets a short text: the notice about others' text, which it carries
+ *     since today, took the start set to 26 835 characters, over 26 800.
  *   2026-12-24 — CHAT_LIST_MAX_CHARS: the limit is read by a unit test too, not by the E2E suite alone.
  *   2026-12-24 — aimeat_discover's short text says it finds by what should get done and names scope
  *     "all", as its full text does since 2026-12-23. That longer full text took the start set to
@@ -117,6 +119,12 @@ export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
     },
     aimeat_connector_list: {
         description: 'The computers the person\'s agents run on: each one\'s name, whether it is connected now, and its agents. To the person say "computer" and its name, never its id.',
+    },
+    aimeat_memory_read: {
+        description: 'Read one memory entry in full by its exact `key` (from aimeat_memory_list or aimeat_memory_search): its value, visibility, tags and version. `response_format: "concise"` gives key and value only.',
+        params: {
+            owner_scope: 'true: look also in the owner\'s and same-owner agents\' memory. An entry they keep private answers READ_AS_OWNER_REQUIRED with the address where the person allows it.',
+        },
     },
     aimeat_memory_search: {
         description: 'Search your own memory by words; each hit is a snippet, not the whole value. Read a hit in full with aimeat_memory_read. `type` keeps to one kind of record, such as schema:Person.',

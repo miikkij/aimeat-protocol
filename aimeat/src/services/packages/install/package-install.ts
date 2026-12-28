@@ -669,7 +669,7 @@ export async function installPackage(
         const planned = plannedComponents.find(p => p.componentId === comp.id)!;
         const registeredAs = planned.registeredAs;
 
-        const result = await partInTurn({ storage, config }, [comp.type], registeredAs, () => registerComponent(storage, {
+        const result = await partInTurn({ storage, config }, [comp.type], { name: registeredAs, owner }, () => registerComponent(storage, {
             ...registrationOf(comp, registeredAs, false),
             urlRewrites: { cortexNames: cortexNameMap, extensionNames: extensionNameMap },
             ...(configFor.has(comp.id) ? { configValues: configFor.get(comp.id) } : {}),

@@ -586,7 +586,7 @@ export async function activateCortex(
     const found = await findCortex(deps.storage, name, caller.ownerName, 'manage');
     if (!found) return { ok: false, refusal: missingCortex(name) };
     // One change of a cortex at a time, on the record read inside (one-at-a-time.ts).
-    return cortexOneAtATime(deps, found.name, () => activateFound(deps, caller, name, found.name));
+    return cortexOneAtATime(deps, found, () => activateFound(deps, caller, name, found.name));
 }
 
 async function activateFound(
@@ -644,7 +644,7 @@ export async function deactivateCortex(
     // `<owner>/<name>`, the alias of a bare record, or a bare name read for the caller, own first.
     const found = await findCortex(deps.storage, name, caller.ownerName, 'manage');
     if (!found) return { ok: false, refusal: missingCortex(name) };
-    return cortexOneAtATime(deps, found.name, () => deactivateFound(deps, caller, name, found.name));
+    return cortexOneAtATime(deps, found, () => deactivateFound(deps, caller, name, found.name));
 }
 
 async function deactivateFound(

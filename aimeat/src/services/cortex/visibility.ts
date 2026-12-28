@@ -112,7 +112,8 @@ export function cortexAskedFields(asked: DoorAsk | undefined, warnings: string[]
 export async function setCortexVisibility(
   ctx: Ctx, name: string, visibility: 'public' | 'private', by?: CapOptions['by'],
 ): Promise<CortexVisibilitySet | null> {
-  return cortexOneAtATime(ctx, name, () => setUnderLock(ctx, name, visibility, by));
+  const found = await ctx.storage.getCortexExtension(name);
+  return found ? cortexOneAtATime(ctx, found, () => setUnderLock(ctx, name, visibility, by)) : null;
 }
 
 /** The record after the change; going public, also the parts that stayed closed and the boards that opened. */
