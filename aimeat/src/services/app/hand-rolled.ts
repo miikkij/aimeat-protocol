@@ -63,6 +63,7 @@
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import type { AppArtifactFinding } from '../app-record/artifact-finding.js';
+import { isAtelier2 } from '../app-record/atelier-version.js';
 import { GENRE_BODIES } from '../../data/app-templates/genres.js';
 import { elementBodies, withoutBlockComments } from '../../utils/html-blocks.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
@@ -203,7 +204,7 @@ function drawsInCode(bare: string): boolean {
   return /\.getContext\s*\(/.test(bare);
 }
 
-const loaded = (html: string, lib: string): boolean => html.includes(`/v1/libs/${lib}.js`) || html.includes(`/v1/libs/${lib}?`)
+const loaded = (html: string, lib: string): boolean => (lib === 'aimeat-atelier' && isAtelier2(html)) || html.includes(`/v1/libs/${lib}.js`) || html.includes(`/v1/libs/${lib}?`)
   // A cortex pack loads from its own address.
   || html.includes(`/v1/cortex/${lib}/`);
 

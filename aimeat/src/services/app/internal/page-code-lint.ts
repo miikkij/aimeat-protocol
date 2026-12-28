@@ -146,7 +146,7 @@ export function leafletFindings(html: string): AppArtifactFinding[] {
  * used with fill forwards or both, keeps that element hidden for its whole life.
  */
 export function keyframeHideFindings(html: string): AppArtifactFinding[] {
-  if (!/\/v1\/libs\/aimeat-atelier(?:\.js|\?)/.test(html)) return [];
+  if (!/\/v1\/libs\/aimeat-atelier(?:-2)?(?:\.js|\?)/.test(html)) return [];
   const css = elementBodies(html, 'style').join('\n');
   const hiding: string[] = [];
   const kfRe = /@keyframes\s+([\w-]{1,80})\s*\{/g;

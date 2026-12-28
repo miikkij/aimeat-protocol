@@ -23,6 +23,7 @@
  *   AIMEAT.atelier.notices({ target, data: { items }, onOpen(item) {}, onRead(ids) {} });
  *   AIMEAT.atelier.facets({ target, data: { facets }, onChange(selection) {} });
  * @version-history
+ *   v0.86.2 — 2026-12-28 — facets: `values: true`, for a facet whose records may hold the value "all".
  *   v0.84.0 — 2026-12-26 — notices: an item's `href` is a link only with a web, mail or relative address
  *     (_core/safe-href.js). facets: a facet id may be a word every object inherits (security review
  *     portion 84).
@@ -431,10 +432,11 @@ export function notices(spec) {
  * for free. A count that changes through `set({ data })` ROLLS to its new figure rather than
  * blinking, because the same chip node stays in place across a repaint. Every change reports the
  * WHOLE selection, so the app never has to reassemble it. An option with the id `all` stands for no
- * filter: it is not counted, and it is the pressed one while nothing else of its facet is.
+ * filter: it is not counted, and it is the pressed one while nothing else of its facet is. In a facet with
+ * `values: true` every option is a value of a record, and `all` is one like the others.
  *
  * @param {{ target?: string|Element, title?: string,
- *   data?: { facets: Array<{ id: string, label: string, multi?: boolean,
+ *   data?: { facets: Array<{ id: string, label: string, multi?: boolean, values?: boolean,
  *     options: Array<{ id: string, label: string, count?: number }> }> },
  *   selected?: Record<string, string[]>,
  *   onChange?: (selection: Record<string, string[]>) => void,
@@ -461,6 +463,9 @@ export function facets(spec) {
   let picked = Object.create(null);
   let mounted = false;
   let emptyCard = null;
+  /** The facets whose options are all values. @type {Set<string>} */
+  let valued = new Set();
+  const isNone = function (/** @type {string} */ facetId, /** @type {string} */ id) { return id === 'all' && !valued.has(facetId); };
 
   function adopt(source) {
     picked = Object.create(null);
@@ -482,10 +487,10 @@ export function facets(spec) {
   function paint() {
     chips.forEach(function (rec) {
       const mine = picked[rec.facet.id] || [];
-      const on = mine.indexOf(rec.option.id) >= 0 || (rec.option.id === 'all' && !mine.length);
+      const on = mine.indexOf(rec.option.id) >= 0 || (isNone(rec.facet.id, rec.option.id) && !mine.length);
       rec.chip.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    const n = Object.keys(picked).reduce(function (sum, key) { return sum + picked[key].filter(function (id) { return id !== 'all'; }).length; }, 0);
+    const n = Object.keys(picked).reduce(function (sum, key) { return sum + picked[key].filter(function (id) { return !isNone(key, id); }).length; }, 0);
     clear(summary);
     tally.textContent = n === 0 ? t('facetsNone') : n === 1 ? t('facets1') : t('facetsN', { n: n });
     summary.appendChild(tally);
@@ -534,6 +539,7 @@ export function facets(spec) {
 
   function render(data) {
     const defs = (data && Array.isArray(data.facets) ? data.facets : []).filter(function (f) { return f && f.id; });
+    valued = new Set(defs.filter(function (f) { return f.values; }).map(function (f) { return f.id; }));
     if (emptyCard) { emptyCard.destroy(); emptyCard = null; }
     clear(root);
     clear(groups);

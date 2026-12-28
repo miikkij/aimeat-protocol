@@ -22,7 +22,7 @@
  * @usage
  *   const drift = trackDriftFindings({ isUpdate, track, loadsAtelier, carriedAtelierToken });
  * @version-history
- *   2026-12-28 — The warnings name shell-records for an app that keeps records.
+ *   2026-12-28 — The warnings send an app that keeps records to Atelier 2.
  *   v2.0.0 — 2026-11-19 — One track (decision-atelier-is-the-only-app-build-guide-classic-and-t1-t2-t3-are):
  *     a NEW app that is not an Atelier app is warned that every app is built with the Atelier
  *     specification, and a page of its own goes inside the shell as `custom:<name>`; an update of a
@@ -55,9 +55,11 @@ export function trackDriftFindings(input: TrackDriftInput): AppArtifactFinding[]
   // apps are updated every week.
   if (input.isUpdate) return [];
   return [finding(
-    'This is a new app that is not an Atelier app: it loads no Atelier kit and does not declare the track. Every app is '
+    'This is a new app that is not an Atelier app: it loads no Atelier kit and does not declare the track. A new app that '
+    + 'keeps records is made with Atelier 2 (`aimeat_handbook_get { tier: "build-app-atelier-2" }`, skill '
+    + '`node:aimeat-app-builder-atelier-2`), from the template `shell-records`. Any other app is '
     + 'built with the Atelier specification (`aimeat_handbook_get { tier: "build-app-atelier" }`, skill '
-    + '`node:aimeat-app-builder-atelier`): started from `shell-records` when it keeps records, forked from a genre, or started from `shell-atelier`, with the served component '
+    + '`node:aimeat-app-builder-atelier`): forked from a genre, or started from `shell-atelier`, with the served component '
     + 'kit providing the header, the sign-in and the loading, empty and error states. A page with a look or an engine of its '
     + 'own goes inside the Atelier shell and names its register as `custom:<name>`. The Classic track that built pages like '
     + 'this one was retired on 2026-11-19. Tell the owner, and move the page to the shell before you deliver it.')];

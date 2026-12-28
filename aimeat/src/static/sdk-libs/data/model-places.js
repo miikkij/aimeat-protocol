@@ -261,7 +261,7 @@ export function workspaceSpec(block, name, app) {
     // One workspace for the group: the next member asks to be let in, and a new one opens to every member.
     whenClosed: 'ask', openTo: mayInvite() ? 'members' : undefined,
     app: place ? block.app + '.' + name : block.app, kind: place ? place.kind || block.app + '-' + name : block.app,
-    name: place ? words(place.name) || words(place.label) || own : own, purpose: place ? words(place.purpose) || block.what : block.what,
+    name: place ? words(place.name) || words(place.label) || own : own, purpose: place ? words(place.purpose) || words(block.what) : words(block.what),
     objectTypes: Object.keys(block.kinds).filter(function (n) { return block.kinds[n].store === 'team' && block.kinds[n].place === name; }).map(function (n) {
       const raw = block.kinds[n];
       if (raw.rows) return rowSpace(n, raw, app);

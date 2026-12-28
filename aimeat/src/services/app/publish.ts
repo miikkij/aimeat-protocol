@@ -217,6 +217,7 @@ import { pruneAppVersions } from './version-retention.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
 import { dataModelItem, owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './internal/owed-gate.js';
 import { dataModelFindings, modelGap } from './internal/data-model-owed.js';
+import { isAtelier2 } from '../app-record/atelier-version.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
@@ -236,7 +237,7 @@ import { type AppArtifactFinding } from '../app-record/artifact-finding.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
 import { parseAppModel } from '../app-model/data-model.js';
 import { modelReport, type ModelReport } from './data-model-report.js';
-import { mapFromModel, modelAppInvites, followsModel } from '../data-map/data-map-from-model.js';
+import { mapFromModel, modelAppInvites, modelAppVisits, followsModel } from '../data-map/data-map-from-model.js';
 import { evaluateSpecCheck, type AppSpecCheck } from './internal/spec-gate.js';
 import { buildAtelierSpecToken } from '../builder/atelier-prompt.js';
 import { trackDriftFindings } from './internal/track-drift.js';
@@ -628,8 +629,8 @@ export async function publishApp(
   // kind: settings no publish states (services/app/publish-carry.ts). Taken here from the row read
   // above, and again from the row read at the write below, so a setting changed meanwhile stays.
   carriedOwnerManifest(manifest, prev, requested.protection);
-  // A new app is held to the data model rule from here on; a package's app was made elsewhere.
-  if (!isUpdate && isHtml && input.source !== 'package-install') manifest.dataModelOwed = true;
+  // A new Atelier 2 app is held to the data model rule from here on; a package's app was made elsewhere.
+  if (!isUpdate && isHtml && input.source !== 'package-install' && isAtelier2(html)) manifest.dataModelOwed = true;
 
   // What the app DECLARES survives a version whose author forgot the meta tag; what the node
   // OBSERVES is re-measured from the bytes being published, never carried. HTML only — there is
@@ -661,7 +662,7 @@ export async function publishApp(
     const at = new Date().toISOString();
     const appId = appDataMapId(filename);
     const existing = await readAppDataMap(storage, ownerGhii, appId);
-    if (modelDecl && !delegated && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at, { invites: modelAppInvites(html, modelDecl.model, parseAppScopes(html)) });
+    if (modelDecl && !delegated && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at, { invites: modelAppInvites(html, modelDecl.model, parseAppScopes(html)), visits: modelAppVisits(html, modelDecl.model) });
     dataMap = stampFor(modelMap ?? existing, appId, at, parseAppScopes(html));
     manifest.dataMap = dataMap;
   }

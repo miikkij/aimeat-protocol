@@ -27,8 +27,6 @@
  *   visible afterwards) · blocking artifacts on all three REST doors · the warnings · next_steps
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-publish-gate
  * @version-history
- *   (2026-12-28) The specification's parts `model` and `components`.
- *   (2026-12-27) The correct app says in its build notes why it has no data model.
  *   (2026-12-15) Rule 2b: an app that publishes with a warning, and a Classic app with no register, is read back from the owner's catalogue.
  *   (2026-11-28) A spec part is held to 50 000 characters, the hard limit; 24 000 is the recommended size.
  *   (2026-11-19) One track: build-app hands out the Atelier token, a new non-Atelier page is warned
@@ -385,13 +383,13 @@ const publish = (token: string, body: Record<string, unknown>) =>
         const list = await json('/v1/prompts/build-app-atelier/sections');
         assert(list.status === 200, `parts list ${list.status}`);
         const ids = (list.body.data.parts as any[]).map(p => p.id);
-        assert(JSON.stringify(ids) === JSON.stringify(['start', 'model', 'components', 'genre', 'libraries', 'book', 'patterns', 'screens', 'look', 'motion']), `parts: ${JSON.stringify(ids)}`);
+        assert(JSON.stringify(ids) === JSON.stringify(['start', 'genre', 'libraries', 'book', 'patterns', 'screens', 'look', 'motion']), `parts: ${JSON.stringify(ids)}`);
         for (const p of list.body.data.parts as any[]) assert(p.chars > 1000 && p.chars <= 50_000, `${p.id} is ${p.chars} characters`);
         const start = await json('/v1/prompts/build-app-atelier/sections/start');
         assert(start.status === 200 && start.body.data.spec_token === atelierToken, 'part start carries the Atelier token');
         assert((start.body.data.prompt as string).includes('build-app-atelier/<id>'), 'part start says how to read the others');
         const none = await json('/v1/prompts/build-app-atelier/sections/no-such-part');
-        assert(none.status === 404 && /start, model, components, genre, libraries, book, patterns, screens, look, motion/.test(none.body.error.message), `an unknown part names the ones there are: ${JSON.stringify(none.body.error)}`);
+        assert(none.status === 404 && /start, genre, libraries, book, patterns, screens, look, motion/.test(none.body.error.message), `an unknown part names the ones there are: ${JSON.stringify(none.body.error)}`);
     });
 
     await test('the Atelier shell is served, declares its track, and points at its own guide', async () => {
@@ -771,7 +769,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
     await test('an app that follows the spec gets NO artifact findings at all', async () => {
         const f = `gateclean${Date.now()}.html`;
         const r = await publish(o.token, {
-            filename: f, mime_type: 'text/html', content: b64(app(f).replace('</head>', '<script type="application/json" id="aimeat-model">{"app":"gate-clean","what":"One flag.","usedFor":"Keeping it.","kinds":{"flag":{"label":"Flag","store":"mine","why":"It is the person\'s own.","fields":{"name":{"type":"text","label":"Name"}}}}}</' + 'script><script>window.flags = window.AIMEAT && AIMEAT.data && AIMEAT.data.model();</' + 'script></head>')),
+            filename: f, mime_type: 'text/html', content: b64(app(f)),
             name: 'Clean', description: 'Follows the spec.', spec_token: specToken,
         });
         assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);

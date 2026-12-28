@@ -5,6 +5,7 @@
  * @description The data map a publish writes from the app's data model: a map the node's own check
  *   accepts, with nothing guessed, and never over a map somebody wrote.
  * @version-history
+ *   v1.2.0 — 2026-12-28 — An Atelier 2 app has a row for the time of the last visit.
  *   v1.1.0 — 2026-12-28 — An app drawn with modelApp() says in its map that it invites, when it may.
  *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -15,7 +16,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { readAppDataMap } from '../../src/services/data-map/data-map-store.js';
-import { mapFromModel, modelAppInvites, followsModel } from '../../src/services/data-map/data-map-from-model.js';
+import { mapFromModel, modelAppInvites, modelAppVisits, followsModel } from '../../src/services/data-map/data-map-from-model.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
 import type { AppModel } from '../../src/services/app-model/data-model.js';
 import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
@@ -54,6 +55,19 @@ describe('the data map made from the model', () => {
     expect(modelAppInvites('<script>own()</script>', shared, ['organism:invite'])).toBe(false);
     expect(mapFromModel(shared, AT, { invites: true }).machinery).toEqual(['invites-people']);
     expect(mapFromModel(shared, AT).machinery).toEqual([]);
+  });
+  it('has a row for the time of the last visit where an Atelier 2 app keeps one, and only there', () => {
+    const shared = model({ loan: kind('team', { writers: ['person', 'ai'] }) });
+    const v2 = '<script src="/v1/libs/aimeat-atelier-2.js"></script>';
+    const call = '<script>AIMEAT.atelier.modelApp({ title: "Lent" });</script>';
+    expect(modelAppVisits(v2 + call, shared)).toBe(true);
+    expect(modelAppVisits(v2 + call.replace('{ title', '{ activity: false, title'), shared)).toBe(false);
+    expect(modelAppVisits('<script src="/v1/libs/aimeat-atelier.js"></script>' + call, shared)).toBe(false);
+    expect(modelAppVisits(v2 + call, model({ loan: kind('mine') }))).toBe(false);
+    const map = mapFromModel(shared, AT, { visits: true });
+    expect(map.held.at(-1)).toMatchObject({ what: 'lent-items.visits', readers: 'owner-only', personalData: 'yes' });
+    expect(checkMap(map, AT).findings.map((f) => f.code).filter((c) => c !== 'DATAMAP_FORM_UNSTATED')).toEqual([]);
+    expect(mapFromModel(shared, AT).held).toHaveLength(1);
   });
   it('is written when there is no map or the last one was made so, never over one somebody wrote', () => {
     const made = mapFromModel(model({ loan: kind('mine') }), AT);

@@ -1,0 +1,26 @@
+/*
+ * @file aimeat-atelier-2.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Stylesheet of the library of Atelier 2 (/v1/libs/aimeat-atelier-2.js): the whole stylesheet of the
+ *   kit, with what the pages made from a data model add. The colours, the type and the shapes are the kit's own
+ *   `--ak-*` values, so a look of the kit dresses these too.
+ * @structure menu label · project head · add button · start of an AI
+ * @usage <link rel="stylesheet" href="/lib/aimeat-atelier-2.css">
+ * @version-history
+ *   v2.0.0 — 2026-12-28 — Initial.
+ */
+@import url('./aimeat-atelier.css');
+
+/* A page name longer than the menu goes on a second line; cut, it does not say which page it is. */
+.ak-sidenav__label { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.3; }
+
+.ak2-project { display: grid; gap: var(--ak-gap, 16px); }
+.ak2-project:empty { display: none; }
+.ak2-add { justify-self: start; }
+/* The page has this name already. */
+.ak2-people .ak-mem__title { display: none; }
+.ak2-lead { margin: 0; max-width: 62ch; color: var(--ak-ink-dim); }
+.ak2-start { display: grid; gap: var(--ak-gap, 16px); min-width: 0; }
+.ak2-start > * { min-width: 0; }
+.ak2-field { display: grid; gap: 6px; max-width: 320px; }

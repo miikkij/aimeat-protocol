@@ -29,11 +29,15 @@ import type { PromptSeedEntry } from '../prompt-defaults.js';
  */
 const BUILD_FROM_SPEC = `## How to build it
 
-The complete, current build specification for a new app on this AIMEAT is the Atelier track's. Read it before you write code:
+A new app that keeps records (tasks, bookings, customers, notes, a team's shared work) is made from its data model. Read this before you write code:
+
+  GET {{node_url}}/v1/prompts/build-app-atelier-2?format=txt
+
+A page that keeps nothing, a game, or an app already made with the first Atelier has the first specification:
 
   GET {{node_url}}/v1/prompts/build-app-atelier?format=txt
 
-Connected over MCP, the same document comes in parts: aimeat_handbook_get { tier: "build-app-atelier" } is the first and lists the rest.
+Connected over MCP, the same documents are aimeat_handbook_get { tier: "build-app-atelier-2" } and { tier: "build-app-atelier" }; each names its other parts.
 
 An AI that cannot connect to this AIMEAT reads GET {{node_url}}/v1/prompts/build-app-atelier?delivery=paste&format=txt instead: the same specification, with the steps it cannot run marked and how a finished file comes back.
 

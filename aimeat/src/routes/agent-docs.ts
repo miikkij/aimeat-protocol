@@ -75,7 +75,8 @@ ${pages}
 - [OpenAPI contract](${b}/v1/spec): the canonical API contract this node is held to
 - [API documentation](${b}/v1/docs): browsable endpoint reference
 - [Agent registration](${b}/auth.md): RFC 8628 device flow, owner-approved
-- [App building spec](${b}/v1/prompts/build-app-atelier): the one spec every app is built and changed with
+- [New app that keeps records](${b}/v1/prompts/build-app-atelier-2?format=txt): one short text; starts from a working app made from its data model
+- [App building spec](${b}/v1/prompts/build-app-atelier): every other app, and changing an app made with it
 - [Platform sections](${b}/v1/prompts/build-app-atelier/sections/platform?format=txt): what only some apps need, each read when the app needs it
 - [App templates](${b}/v1/app-templates): starter skeletons
 - [App-build pitfalls](${b}/v1/appdev/pitfalls): the curated registry of what breaks app builds

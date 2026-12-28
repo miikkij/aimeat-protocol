@@ -14,8 +14,6 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
- *   2026-12-28 — An app that keeps records starts from the template shell-records and modelApp(), and part `model`
- *     alone is read before the code.
  *   2026-12-27 — similar_apps carries the content risk marks of other accounts' words for an AI.
  *   2026-12-25 — opts.needs answers part_matches too: the kit's components, the Design Book's and Cultivar's parts
  *     and the libraries in one ordered list (part-need.ts). opts.caller is who asks, for Cultivar's reach. sections: ['parts'] answers that list alone.
@@ -283,7 +281,7 @@ export async function buildAppdevOverview(
                 id: t.id, kind: t.kind,
                 title: (t as { title?: string }).title ?? t.id,
             }))),
-            start_guide: 'An app that keeps records starts from shell-records: a whole working app from its data model, whose kinds you replace. A page that tells or shows something forks a genre (genre-<id>) on the level fine and starts from shell-atelier on proto or plain; a game starts from shell-phaser-game. What only some apps need (a team, files, AI, intake, server-side work) is a platform section of the Atelier spec: aimeat_handbook_get { tier: "build-app-atelier/platform" }.',
+            start_guide: 'A NEW APP THAT KEEPS RECORDS starts from shell-records, a whole working app with its data model: aimeat_handbook_get { tier: "build-app-atelier-2" }. Any other app: on the level fine a new app forks a genre (genre-<id>); on proto or plain it starts from shell-atelier; a game starts from shell-phaser-game. What only some apps need (a team, files, AI, intake, server-side work) is a platform section of the Atelier spec: aimeat_handbook_get { tier: "build-app-atelier/platform" }.',
             // Both doors: the tool read agent proposals only until 2026-09-18, so a chat connected
             // over MCP was pointed at a call it could not make.
             drill_down: 'The scaffold content of one: aimeat_app_template_get { id } over MCP, or GET /v1/app-templates/{id}.',
@@ -303,11 +301,11 @@ export async function buildAppdevOverview(
         // The builder skill ahead of the cap: builder_skill below names it, and with more node skills
         // than CAP a named skill fell past the cut whenever the store listed it late, which
         // PostgreSQL does in no fixed order (nightly 43700514021).
-        const BUILDERS = ['aimeat-app-builder-atelier'];
+        const BUILDERS = ['aimeat-app-builder-atelier-2', 'aimeat-app-builder-atelier'];
         const rank = (n: string): number => { const i = BUILDERS.indexOf(n); return i < 0 ? BUILDERS.length : i; };
         const builderFirst = [...nodeSkills].sort((a, b) => rank(a.name) - rank(b.name));
         out.skills = {
-            builder_skill: 'node:aimeat-app-builder-atelier — load this FIRST (aimeat_skill_get), for a new app and for changing one; an app built on the retired Classic track is moved with section from-classic of the Atelier spec',
+            builder_skill: 'node:aimeat-app-builder-atelier-2 for a NEW app that keeps records, node:aimeat-app-builder-atelier for every other app and for changing one made with it — load the one that fits FIRST (aimeat_skill_get); an app built on the retired Classic track is moved with section from-classic of the Atelier spec',
             node: capped(builderFirst.map(s => ({ ref: s.ref, description: s.description ?? null }))),
             user: capped(userSkills.map(s => ({ ref: s.ref, description: s.description ?? null, binding: s.binding ?? null }))),
             drill_down: 'aimeat_skill_get {ref}; app-bound skills via aimeat_skill_list binding=app:{owner}/{filename}',

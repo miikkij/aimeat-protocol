@@ -1339,6 +1339,18 @@ await test('GET /v1/libs — catalogue lists aimeat-atelier with no dependencies
         'aimeat-atelier must include its stylesheet — the JS alone renders unstyled');
 });
 
+await test('GET /v1/libs/aimeat-atelier-2.js — the second Atelier has its own library, stylesheet and catalogue row', async () => {
+    const [two, one, css, cat] = await Promise.all([
+        fetch(`${BASE}/v1/libs/aimeat-atelier-2.js`), fetch(`${BASE}/v1/libs/aimeat-atelier.js`), fetch(`${BASE}/lib/aimeat-atelier-2.css`), fetch(`${BASE}/v1/libs`)]);
+    assert(two.ok && css.ok, `served: ${two.status} and ${css.status}`);
+    const [src, first] = [await two.text(), await one.text()];
+    for (const name of ['modelApp', 'projectsPage', 'aiPage', 'eventsOf', 'records']) assert(new RegExp(`function ${name}\\d*\\(`).test(src), `the second one has ${name}()`);
+    // A published app that calls the first form of modelApp() from the first library goes on working.
+    assert(/function modelApp\d*\(/.test(first) && !/function projectsPage\d*\(/.test(first), 'the first one keeps modelApp() for the apps that call it, and has none of what is new');
+    const row = ((await cat.json() as any).libraries ?? []).find((l: any) => l.name === 'aimeat-atelier-2');
+    assert(row?.include?.includes('/lib/aimeat-atelier-2.css') && row.requires?.includes('aimeat-data'), `the catalogue row: ${JSON.stringify(row)?.slice(0, 300)}`);
+});
+
 await test('GET /v1/libs/aimeat-living.js — serves the living document with every part', async () => {
     const res = await fetch(`${BASE}/v1/libs/aimeat-living.js`);
     assert(res.ok, `living lib failed: ${res.status}`);

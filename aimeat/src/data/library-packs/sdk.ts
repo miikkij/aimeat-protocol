@@ -269,6 +269,7 @@ import { SDK_UI_PACKS } from './sdk-ui.js';
 // The living document's aiDoc teaches a whole record format and is the longest text in the
 // registry, so it lives in its own file for the same reason. Pure list, spread back in below.
 import { LIVING_PACKS } from './sdk-living.js';
+import { ATELIER_2_PACKS } from './sdk-atelier-2.js';
 import { PROMPT_PACKS } from './sdk-prompt.js';
 import { OFFLINE_PACKS } from './sdk-offline.js';
 import { EMBED_PACKS } from './sdk-embed.js';
@@ -701,6 +702,7 @@ export const SDK_PACKS: LibraryPack[] = [
   },
   ...SDK_UI_PACKS,
   ...LIVING_PACKS,
+  ...ATELIER_2_PACKS,
   ...PROMPT_PACKS,
   ...OFFLINE_PACKS,
   ...EMBED_PACKS,

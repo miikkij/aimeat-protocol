@@ -8,7 +8,6 @@
  *   prototype get no line. A recommendation: every publish here answers 201.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ai-path
  * @version-history
- *   2026-12-27 — The refused update names the data model too, and the page answers it with its reason.
  *   2026-12-15 — Rule 2b: the owner reads the app's data map after another owner's refused write.
  *   v1.2.0 — 2026-11-24 — apps.owed_on_publish = refuse: an update that owes items is refused, naming
  *     each, and goes through once they exist; a quick prototype owes no skill and no face.
@@ -90,9 +89,9 @@ await test('section server-side sends an MCP build to the extension skill, which
     assert(!skill.isError && skill.text.length > 1000, `the skill it names answers: ${skill.text.slice(0, 200)}`);
 });
 
-// apps.owed_on_publish = refuse, as production runs it (owed-gate.ts). The first publish asks for the
-// data model alone, because it is in the page and nothing else can be written for an app that does not
-// exist; the second is refused until the app has the rest too.
+// apps.owed_on_publish = refuse, as production runs it (owed-gate.ts). The first publish goes through
+// because nothing can be written for an app that does not exist; the second is refused until the app
+// has its design spec, its data map, its bound skill and agent face, and a roadmap line.
 await test('an update of an app that owes items is refused, naming each, and goes through once they exist', async () => {
     const setting = (value: string) => json('/v1/admin/config', owner, { method: 'PUT', body: JSON.stringify({ changes: [{ path: 'apps.owed_on_publish', value }] }) });
     const on = await setting('refuse');
@@ -100,19 +99,14 @@ await test('an update of an app that owes items is refused, naming each, and goe
     try {
         const f = `owed${stamp}.html`;
         const pub = (html: string, roadmap?: string) => json('/v1/apps', owner, { method: 'POST', body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(html), name: 'Owed app', description: 'An app that keeps notes.', ...(roadmap ? { roadmap } : {}) }) });
-        // The data model of its single flag.
-        const model = '<script type="application/json" id="aimeat-model">{"app":"flags","what":"One flag.","usedFor":"Keeping it.","kinds":{"flag":{"label":"Flag","store":"mine","why":"It is the person\'s own.","fields":{"name":{"type":"text","label":"Name"}}}}}</' + 'script><script>window.flags = window.AIMEAT && AIMEAT.data && AIMEAT.data.model();</' + 'script>';
-        const none = await pub(page(f));
-        assert(none.status === 422 && (none.body?.error?.details?.missing ?? []).join() === 'data_model', `the first publish asks for the data model: ${none.status} ${JSON.stringify(none.body?.error)}`);
-        const first = await pub(page(f, model));
-        assert(first.status === 201, `the first publish goes through with it: ${first.status} ${JSON.stringify(first.body?.error)}`);
+        const first = await pub(page(f));
+        assert(first.status === 201, `the first publish goes through: ${first.status} ${JSON.stringify(first.body?.error)}`);
 
         const bare = await pub(page(f));
         assert(bare.status === 422 && bare.body?.error?.code === 'APP_OWES_ITEMS', `the update is refused: ${bare.status} ${JSON.stringify(bare.body?.error)}`);
         const missing = (bare.body.error.details?.missing ?? []) as string[];
-        // The data map is not among them: the first publish made it from the data model.
-        for (const item of ['design_spec', 'data_model', 'bound_skill', 'agent_face', 'roadmap']) assert(missing.includes(item), `${item} is named: ${JSON.stringify(missing)}`);
-        assert(/aimeat_skill_publish/.test(bare.body.error.message) && /spec_set/.test(bare.body.error.message), `the refusal says how: ${bare.body.error.message.slice(0, 300)}`);
+        for (const item of ['design_spec', 'data_map', 'bound_skill', 'agent_face', 'roadmap']) assert(missing.includes(item), `${item} is named: ${JSON.stringify(missing)}`);
+        assert(/aimeat_datamap_set/.test(bare.body.error.message) && /spec_set/.test(bare.body.error.message), `the refusal says how: ${bare.body.error.message.slice(0, 300)}`);
 
         const spec = await json(`/v1/apps/${ownerName}/${f}/design-spec`, owner, { method: 'PUT', body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nNotes the person keeps.\n' }) });
         assert(spec.status === 201, `design spec: ${spec.status} ${JSON.stringify(spec.body?.error)}`);
@@ -122,11 +116,11 @@ await test('an update of an app that owes items is refused, naming each, and goe
         }) });
         assert(map.status === 200, `data map: ${map.status} ${JSON.stringify(map.body?.error)}`);
 
-        const still = await pub(page(f, model), 'Second version.');
+        const still = await pub(page(f), 'Second version.');
         const left = (still.body?.error?.details?.missing ?? []) as string[];
         assert(still.status === 422 && left.join() === 'bound_skill,agent_face', `only the skill and the face are left: ${still.status} ${JSON.stringify(left)}`);
 
-        const proto = await pub(page(f, `<meta name="aimeat-level" content="proto">${model}`), 'A quick prototype now.');
+        const proto = await pub(page(f, '<meta name="aimeat-level" content="proto">'), 'A quick prototype now.');
         assert(proto.status === 201, `a quick prototype owes no skill and no face: ${proto.status} ${JSON.stringify(proto.body?.error)}`);
     } finally {
         await setting('warn');

@@ -120,6 +120,16 @@ describe('records({ from })', () => {
     list.destroy();
   });
 
+  it('leaves an empty field off the row, so its gap moves nothing', async () => {
+    const m = await model();
+    await m.loan.load();
+    const h = kit.records({ target: host(), from: m.loan, fields: { title: 'thing', person: () => '', state: 'state' } });
+    await settle();
+    expect(byAttr(h.el, 'data-ak-part', 'state')).toHaveLength(2);
+    expect(byAttr(h.el, 'data-ak-part', 'person')).toHaveLength(0);
+    h.destroy();
+  });
+
   it('gives each row one main action, and a dense list none', async () => {
     const m = await model();
     const mains = async (variant?: string) => {

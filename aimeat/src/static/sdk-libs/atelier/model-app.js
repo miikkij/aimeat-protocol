@@ -15,13 +15,13 @@
  *   page of the app's own is one more entry.
  *
  *   AN ADDRESS FOR EACH PAGE AND RECORD: #task and #task/<id>, which a reload, a link and the back button keep.
- * @parts modelApp page · top · heading · switch · body
- * @use modelApp navigate · list · status
- * @fork modelApp Call app() and draw the pages yourself with listDetail(), records() and the other parts; you give up the overview, the board, the addresses and the workspace choice, and write each page that a new kind needs. Give `pages` a function for one page instead.
+ *   KEPT FOR THE APPS THAT CALL IT. The first form of modelApp(), served in aimeat-atelier.js from v0.86.0. A new app
+ *   takes Atelier 2 (../atelier-2/model-app.js), so no guide names this one and nothing new comes here.
  * @structure modelApp(spec) → { app, model, open, page, destroy }
  * @usage
  *   AIMEAT.atelier.modelApp({ title: 'Lent items', mark: 'box', motto: 'Who has what' });
  * @version-history
+ *   v0.86.1 — 2026-12-28 — Kept as it was for the apps that call it; the guide and the kit reference name Atelier 2's.
  *   v0.86.0 — 2026-12-28 — Initial (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  */
 import { el, clear } from './dom.js';

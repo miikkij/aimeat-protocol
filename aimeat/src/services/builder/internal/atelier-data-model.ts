@@ -15,12 +15,11 @@
  *   The block's shape is checked by services/app-model/data-model.ts; the example here is read by it in
  *   test/unit/atelier-data-model-prompt.test.ts, so the two cannot part.
  *   Every example call is read against the example block by the same test.
- * @structure ATELIER_MODEL_EXAMPLE · ATELIER_DATA_MODEL_SECTION · ATELIER_DATA_MODEL_LINE (in "Data, in
- *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
- * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `components` (atelier-layers.ts)
+ * @structure ATELIER_MODEL_EXAMPLE · ATELIER_DATA_MODEL_SECTION · ATELIER_RECORD_COMPONENTS (the components' entries)
+ * @usage ATELIER_DATA_MODEL_SECTION   // section `details` of Atelier 2 (atelier-2-prompt.ts)
  * @version-history
- *   v2.0.0 — 2026-12-28 — The section is "The data model in detail", looked up in part `components`; what a builder
- *     needs first (`plural`, "me", an action of the extension with a button) is atelier-model-first.ts.
+ *   v2.0.0 — 2026-12-28 — The section `details` of Atelier 2 and of nothing else; what a builder needs first is
+ *     atelier-2-start.ts.
  *   v1.9.0 — 2026-12-27 — The first publish is refused without the block, and no reason is accepted.
  *   v1.8.0 — 2026-12-27 — ADDITIVE: a new app that keeps data without the block, or a reason, is refused at its second publish.
  *   v1.6.2 — 2026-12-26 — A poll in a `public` kind: one id for everybody, one answer each.
@@ -40,13 +39,6 @@
  *   v1.1.0 — 2026-12-25 — `when` of a field.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
-
-/** The first entry of the catalogue: the whole app. */
-export const ATELIER_MODEL_APP_COMPONENT: { id: string; summary: string; example: string } = {
-  id: 'modelApp',
-  summary: 'THE WHOLE APP FROM ITS DATA MODEL, and where an app that keeps records starts: the frame, the sign-in, the choice of the shared workspace, an overview, a page for each kind (search, filters, list, opened record, form, board) and the people. `pages` changes a page, leaves one out or adds one of your own. Call the components below by themselves for what is inside such a page.',
-  example: "AIMEAT.atelier.modelApp({ title: 'Tool Shed', mark: 'box', pages: { fault: { above: function (host, ctx) { drawTips(host); } }, people: false } });",
-};
 
 /** The catalogue entries of the components that read the data model, beside `list` and `form`. */
 export const ATELIER_RECORD_COMPONENTS: ReadonlyArray<{ id: string; summary: string; example: string }> = [
@@ -140,7 +132,7 @@ export const ATELIER_MODEL_EXAMPLE = `{ "app": "lent-items",
       } } } }`;
 
 export const ATELIER_DATA_MODEL_SECTION = '## The data model in detail: look up what you need\n\n'
-  + 'Part `model` says what to start from. This is the whole of the block and of the components that read it, for the moment you need one of them. The components below read the block, '
+  + 'Part `start` says what to start from. This is the whole of the block and of the components that read it, for the moment you need one of them. The components below read the block, '
   + 'so they fetch, store, check, label and follow the records without any code of yours, and the node writes the app\'s data map from it at the first publish.\n\n'
   + '```html\n<script type="application/json" id="aimeat-model">\n' + ATELIER_MODEL_EXAMPLE + '\n</script>\n```\n\n'
   + '- **A kind is one sort of record**, and the answers of the data map questions decide its `store`: `mine` (each person their own), '
@@ -242,11 +234,7 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model in detail: look up 
   + '- **Events with hours, repeats or a time zone**: `schedule({ target: box, zone, kinds: [{ from: model.event, onPick: open, onMove: true }] })` is the week and `calendar({ target: box, zone, kinds })` the month. Repeats, the clock change, dragging and the list on a phone are in them: write none of that.\n'
   + '- **Records in and out of files** are `importer` and `exportRecords`, a written message with templates is `composer`, the rows of a quote are `lineItems`, many rows edited as in a spreadsheet are `sheetGrid`, and a filter the person builds is `savedFilters`. A long text field takes `dictate: true` in a form, for speaking in place of typing.\n'
   + '- **In an opened record**, `related` also takes `match: function (other, rec) { … }` for records with no `ref`, and `draw: function (host, rec) { … }` for a part of your own.\n\n'
-  + '**These parts have no look of their own.** They wear the page they stand in: on the level `fine` fork the genre first, as this document begins, set its `--ak-*` bridge, and draw them inside its page. A ready part is no reason to propose or settle for the shell\'s plain look.\n\n'
+  + '**These parts have no look of their own.** They wear the page they stand in: set the app\'s own colours, type and shapes as `--ak-*` tokens, and every part follows. A ready part is no reason to propose or settle for a plain look.\n\n'
   + '**When a field changes, change the block first.** Every draft write answers `data_model`: the changes, the components and code lines each one reaches (`reaches`), and `problems` such as a place that asks for a field the kind no longer has. '
   + 'Fix those lines, then go on. A field with a new name says `"was": "<old name>"` and keeps the stored values. A text that becomes a kind of its own is `"type": "ref", "to": "item", "was": "thing"` with `model.loan.link(\'item\', { category: \'other\' })` at the start: every old name gets its record, names that differ only in capitals or spaces share one, and nothing is asked of the person. '
   + 'A published app without the block works as before; give it one when you next change its data, with the names its records already have.\n\n';
-
-/** The pointer in "Data, in short", which every build reads. */
-export const ATELIER_DATA_MODEL_LINE = '**First the data model.** Declare what the app keeps in the `aimeat-model` block before you write a screen (part `model`, "The data model comes before the code"): '
-  + '`AIMEAT.data.model()` then reads, stores and follows the records, `records`, `form` and `detail` draw them from it, and the publish writes the data map. Write reading and saving by hand only for what the block cannot say, as below. A NEW APP THAT KEEPS DATA IS NOT PUBLISHED WITHOUT THE BLOCK, not even the first time, and no written reason changes that. The records of your own extension are kinds too (`stores`), and so is one saved value.\n\n';

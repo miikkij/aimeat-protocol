@@ -12,8 +12,6 @@
  *   import { registerAtelierPrompt } from './prompts-atelier.js';
  *   registerAtelierPrompt(router, config);   // BEFORE /v1/prompts/:tier
  * @version-history
- *   2026-12-28 — An app that keeps records starts from the template shell-records and modelApp(), and part `model`
- *     alone is read before the code.
  *   v1.7.0 — 2026-12-19 — ?part=<id> on the whole-text address answers that one part or platform
  *     section, the same answer as …/sections/<id>, and an unknown id is a 404 that names the ids.
  *   v1.5.0 — 2026-11-19 — ?delivery=paste on the whole text: the preface and the publish-by-hand
@@ -127,8 +125,7 @@ export function registerAtelierPrompt(router: Router, config: AimeatConfig, stor
       // tell the app was built against the Atelier spec currently in force.
       spec_token: buildAtelierSpecToken(config),
     }, [
-      { description: 'Where an app that keeps records starts: a whole working app, its data model and one call. Replace the kinds', method: 'GET', url: '/v1/app-templates/shell-records' },
-      { description: 'The genres: complete pages in a committed register. A page that tells or shows something starts here; each carries its aimeat-register meta', method: 'GET', url: '/v1/designbook?kind=genre' },
+      { description: 'The genres: complete pages in a committed register. A build starts here; each carries its aimeat-register meta', method: 'GET', url: '/v1/designbook?kind=genre' },
       { description: 'The Atelier shell: the frame the genres are built on. Read it for the structure; published bare it is refused', method: 'GET', url: '/v1/app-templates/shell-atelier' },
       { description: 'The game shell: the same frame with a Phaser canvas, menus, settings and a leaderboard wired', method: 'GET', url: '/v1/app-templates/shell-phaser-game' },
       { description: 'Publish the finished app (pass spec_token)', method: 'POST', url: '/v1/apps' },

@@ -21,7 +21,7 @@
 /** Whether the page calls `AIMEAT.atelier` with no script tag for the kit and no test for it first. */
 export function kitCalledButNotLoaded(html: string): boolean {
   if (!/\bAIMEAT\s*\.\s*atelier\b/.test(html)) return false;
-  if (/aimeat-atelier\.js/i.test(html)) return false;
+  if (/aimeat-atelier(?:-2)?\.js/i.test(html)) return false;
   return !/typeof\s+(?:window\s*\.\s*)?AIMEAT\s*\.\s*atelier\b|\bAIMEAT\s*\.\s*atelier\s*(?:&&|\?|\))/.test(html);
 }
 

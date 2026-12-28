@@ -28,8 +28,8 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
- *   v1.61.0 — 2026-12-28 — Part `model` (atelier-model-first.ts) is the one part read before any code: an app that
- *     keeps records starts from its model and modelApp(); modelApp leads the catalogue.
+ *   v1.61.0 — 2026-12-28 — The data model, its components and its first step are in the specification of Atelier 2
+ *     (atelier-2-prompt.ts) and no longer here: this one gets repairs only (Jouni, 2026-12-28).
  *   v1.53.0 — 2026-12-24 — ADDITIVE: the section "The data model comes before the code" (part `patterns`),
  *     its line in "Data, in short", and records and detail in the catalogue (atelier-data-model.ts).
  *   v1.60.0 — 2026-12-21 — ADDITIVE: Finishing gains "The accessibility statement": the keyboard
@@ -248,8 +248,6 @@ import { atelierLayoutRules, ATELIER_WORKBENCH_COMPONENTS } from './internal/ate
 import { atelierMotionParts } from './internal/atelier-motion-parts.js';
 import { ATELIER_DATA_MAP_STEER, buildDataMapStep } from './internal/data-map-step.js';
 import { INTRODUCTION_QUESTION, ATELIER_INTRODUCTION_SECTION } from '../app-build/build-introduction-step.js';
-import { ATELIER_DATA_MODEL_LINE, ATELIER_DATA_MODEL_SECTION, ATELIER_MODEL_APP_COMPONENT, ATELIER_RECORD_COMPONENTS } from './internal/atelier-data-model.js';
-import { ATELIER_MODEL_FIRST_SECTION } from './internal/atelier-model-first.js';
 import { ATELIER_STRUCTURE_STEP } from './internal/structure-step.js';
 import { ATELIER_REVIEW_SECTION } from './internal/atelier-review.js';
 import { ornamentsPromptPart } from '../../data/atelier-ornaments.js';
@@ -270,7 +268,6 @@ const SPEC_TOKEN_SLOT = '{{aimeat_spec_token}}';
  * path. This array is the seam the app-ui declaration registry replaces later.
  */
 export const ATELIER_COMPONENTS: ReadonlyArray<{ id: string; summary: string; example: string }> = [
-  ATELIER_MODEL_APP_COMPONENT,
   {
     id: 'app',
     summary: 'The shell that handles the whole boilerplate: login pill + boot, language re-render, designed loading/empty/error/sign-in states, the only scrolling region, the bottom chrome reserve, and the ambient layer behind the frame (the look decides; `ambient` names a preset, `{ preset, alpha, speed }`, or `false`). Fill handle.main; switch states with handle.status(). SIGN-IN IS ON BY DEFAULT: a signed-out visitor sees only the sign-in card, "Sign in to continue" with its own Sign in button; `signInWhy` gives the one sentence on why the app needs an account. An app used without signing in passes `requireLogin: false`, and onReady runs at once with a null session.',
@@ -286,7 +283,6 @@ export const ATELIER_COMPONENTS: ReadonlyArray<{ id: string; summary: string; ex
     summary: 'The KPI strip. On set(), a changed figure counts up — the state-change motion arrives with the data.',
     example: "var kpis = AIMEAT.atelier.statRow({ target: a.main, tiles: [{ id: 'open', label: 'Open', value: 3 }] }); kpis.set({ tiles: [{ id: 'open', label: 'Open', value: 4 }] });",
   },
-  ...ATELIER_RECORD_COMPONENTS,
   {
     id: 'list',
     summary: 'Rows keyed by id: set() adds (slides in), removes and updates (flashes) instead of rebuilding. Rows are real buttons when onPick exists; an empty list renders the designed empty state.',
@@ -427,21 +423,25 @@ export interface AtelierPromptOptions {
   delivery?: 'mcp' | 'paste';
 }
 
+/** Where a new app that keeps records goes. An AI that cannot connect cannot read the other text, so the pasted one leaves it out. */
+const RECORDS_GO_TO_2 = '**A NEW app that keeps records (tasks, projects, bookings, customers, notes, a team\'s shared work) is not built from this document.** '
+  + 'It is made with Atelier 2, one short text that starts from a working app: `aimeat_handbook_get { tier: "build-app-atelier-2" }`, over HTTP `GET /v1/prompts/build-app-atelier-2?format=txt`. '
+  + 'Read that one and leave this. This document is for a game, a page that keeps nothing, and every app already made with it.\n\n';
+
 /** The platform-instructions body (the part the spec token digests). */
 function composeBody(config: AimeatConfig): string {
   const base = config.baseUrl.replace(/\/+$/, '');
   let body = '';
 
   body += '## The Atelier track\n\n';
+  body += RECORDS_GO_TO_2;
   body += 'You are building on the ATELIER track, the one build guide on this node: THIS document and the '
     + '`node:aimeat-app-builder-atelier` skill. The Classic guide it replaced (daisyUI classes, '
     + 'hand-written boilerplate, its own shells) was retired on 2026-11-19; an app built on it is '
     + 'moved with the platform section `from-classic`. The app declares `<meta name="aimeat-track" content="atelier">`.\n\n';
-  body += 'AN APP THAT KEEPS RECORDS STARTS FROM ITS DATA MODEL, on every level: copy the page `shell-records`, whose code is one call, `AIMEAT.atelier.modelApp()`, and have it working before you think about its look (part `model`). '
-    + 'On `fine` it then gets a look of its own: a `look`, a `mark`, colours and type of its own under the register `custom:<name>`, or a genre with the same model and components inside its page.\n\n';
-  body += 'A PAGE THAT TELLS OR SHOWS SOMETHING (a front, a story, a poster, a report) STARTS, ON THE LEVEL `fine`, WITH THE GENRE FORK. A `fine` page (and a '
-    + 'page that states no level, which is held to `fine`) commits to a '
-    + 'register, never to the bare shell: list the genres with `GET ' + base
+  body += 'ON THE LEVEL `fine`, THE FIRST MOVE OF THE BUILD IS THE GENRE FORK. A `fine` app (and a '
+    + 'page that states no level, which is held to `fine`) starts from a committed '
+    + 'register, never from the bare shell: list the genres with `GET ' + base
     + '/v1/designbook?kind=genre`, fork the one that has the page\'s register with `GET ' + base
     + '/v1/app-templates/genre-<id>`, and swap the words, sources and images (the genre section '
     + 'below has the menu). COPY THE GENRE, NEVER RETYPE IT: with files, save that address with `?format=raw` and EDIT it; '
@@ -481,7 +481,6 @@ function composeBody(config: AimeatConfig): string {
 
   // The need table (data/library-packs.ts): what a person asks for and the library that does it,
   // read before any design. The library list itself stays where it is, in part `libraries`.
-  body += ATELIER_MODEL_FIRST_SECTION;
   body += buildNeedTable(base);
 
   body += '## The components (`AIMEAT.atelier`)\n\n';
@@ -849,8 +848,7 @@ function composeBody(config: AimeatConfig): string {
     + 'applies THIS VIEWER\'S own arrangement over the owner\'s page — store it in the viewer\'s '
     + 'own memory (`atelier.overlay.<filename>`), never in the owner\'s layout.\n\n';
 
-  body += ATELIER_DATA_MODEL_SECTION;
-  body += '## Data, in short\n\n' + ATELIER_DATA_MODEL_LINE;
+  body += '## Data, in short\n\n';
   body += 'Login and data come from `aimeat-auth` and `aimeat-data` exactly as on the rest of the '
     + 'platform: the shell gives you the session in `onReady`; private data is '
     + '`AIMEAT.data.set/get` with a `<app-name>.`-prefixed key; one key holds one record a user '
@@ -874,7 +872,7 @@ function composeBody(config: AimeatConfig): string {
     + 'app is not finished while one of the things it owes at its level is missing, and a '
     + 'successful publish does not mean they are there. They are the agent face '
     + '(`agent_face_present`), a skill bound to the app (`bound_skills_count` above zero), the '
-    + 'data map (`data_map_present`; the publish writes it from the data model, and `aimeat_datamap_set` for an app without one) and the design spec '
+    + 'data map (`data_map_present`, written with `aimeat_datamap_set`) and the design spec '
     + '(`design_spec_present`, written with `aimeat_app_manage { action: "spec_set" }`); step 9 '
     + 'of the skill `node:aimeat-app-builder-atelier` says what each holds, by level. These sizes '
     + 'are the one size matrix for every check, the skill\'s included; on the level `fine`, the '
@@ -949,7 +947,7 @@ function composeFull(config: AimeatConfig, body: string, opts: AtelierPromptOpti
     + '3. How should it look and FEEL? (Map the answer to a look from the table below.)\n'
     + '4. Which languages should it speak?\n'
     + '5. Anything it must NOT do?\n\n'
-    + 'THE LEVEL DECIDES THE REST. `proto`: ask 1, 2 and 4 only, draw no layouts, no introduction, the data map only for shared data, read part `model` and then build. `plain`: no introduction unless asked, no `genre` or `book`. `fine` or no answer: all of it.\n\n'
+    + 'THE LEVEL DECIDES THE REST. `proto`: ask 1, 2 and 4 only, draw no layouts, no introduction, the data map only for shared data, read parts `libraries` and `patterns` only. `plain`: no introduction unless asked, no `genre` or `book`. `fine` or no answer: all of it.\n\n'
     + 'BEFORE YOU SEND THESE QUESTIONS, start the app\'s structure page: call `aimeat_app_manage` action `structure_set` with a `filename`, `name`, `purpose` and, unless the level is `proto`, `proposals.layout`, two or three layouts you drew for this app. Give `page_url` from its answer in one sentence and point question 3 there: the person sees the steps and picks a layout and a look by seeing them, or says "you decide". Do not list the steps in the chat; the page shows them. After the answers, read action `structure`: a choice with `"state": "waiting"` is theirs. Section "The structure page" (part `libraries`) has the rest.\n'
     + 'AN ORDER THAT SAYS TO DECIDE: ask nothing, draw no layouts, write the plan once with `"state": "done"`.\n'
     + 'WHO THE APP IS FOR IS SETTLED FIRST, EVEN THEN: your first sentence says who opens the app (only the owner, a named group, or anyone) and whose each kind of data is (each person\'s own, one set the group shares, or public), as you read the order. '
@@ -982,5 +980,5 @@ export function buildAtelierPrompt(
   const body = composeBody(config).replaceAll(SPEC_TOKEN_SLOT, token);
   const full = (opts.mode === 'improve' ? body : composeFull(config, composeBody(config), opts).replaceAll(SPEC_TOKEN_SLOT, token));
   // The token digests the body only, so a pasted text proves the same specification.
-  return { full: opts.delivery === 'paste' ? atelierPasteDelivery(full, config.baseUrl) : full, body };
+  return { full: opts.delivery === 'paste' ? atelierPasteDelivery(full.replace(RECORDS_GO_TO_2, ''), config.baseUrl) : full, body };
 }

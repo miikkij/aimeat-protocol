@@ -115,7 +115,7 @@ export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
         description: 'List the apps published on this node, each with its `url`: give the person that address to open one. `search` finds by words, `own: true` keeps to the person\'s own. Paged: call again with offset += limit while `has_more` is true.',
     },
     aimeat_handbook_get: {
-        description: 'This node\'s guide. With no arguments: the guide for this chat and the node\'s skills, one line each. `tier: "build-app-atelier"` is the app build specification; `tier: "settings/concept.<word>"` explains one of this system\'s words.',
+        description: 'This node\'s guide. With no arguments: the guide for this chat and the node\'s skills, one line each. `tier: "build-app-atelier-2"` is how a new app that keeps records is built, `tier: "build-app-atelier"` every other app; `tier: "settings/concept.<word>"` explains one of this system\'s words.',
     },
     aimeat_connector_list: {
         description: 'The computers the person\'s agents run on: each one\'s name, whether it is connected now, and its agents. To the person say "computer" and its name, never its id.',

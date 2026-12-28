@@ -4,10 +4,11 @@
  *   the publish makes the data map from it for a person and for their AI, a draft names the component
  *   and the line a changed field reaches, a model that cannot be read is refused before anything is
  *   written, a map the owner edited is kept, and a stranger reads neither the structure nor the draft.
- *   A new app that keeps data and declares no model is warned at its first publish and refused at the
- *   next, for its owner, their AI and a builder of another account, until it has a model or a reason.
+ *   An app made with Atelier 2 that keeps data and has no model in use is refused from its first publish, for its
+ *   owner, their AI and a builder of another account; an app of the first Atelier is never asked for one.
  * @usage pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-app-data-model
  * @version-history
+ *   v1.2.0 — 2026-12-28 — The rule is of an app made with Atelier 2 alone.
  *   v1.1.0 — 2026-12-27 — A new app without a model: the warning, the refusal, the reason and who reads it
  *     (wish-uusi-atelier-sovellus-tarvitsee-tietomallin-tai-kirjoitetun-).
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -56,7 +57,7 @@ const pageOf = (file: string, kinds: unknown = { loan: LOAN }) => `<!DOCTYPE htm
 <meta name="aimeat-app" content="${file}"><meta name="aimeat-scopes" content="memory:read memory:write memory:delete"><title>Lent</title>
 <script type="application/json" id="aimeat-model">${JSON.stringify({ app: 'lent-things', what: 'What was lent and to whom.', usedFor: 'Getting things back.', kinds })}</script>
 </head><body><main id="list"></main>
-<script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script><script src="/v1/libs/aimeat-atelier.js"></script>
+<script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script><script src="/v1/libs/aimeat-atelier-2.js"></script>
 <script>
 var model = AIMEAT.data.model();
 AIMEAT.atelier.records({ target: '#list', from: model.loan, fields: { title: 'thing', end: 'due' } });
@@ -178,7 +179,7 @@ await test('FAILURE: the map of an app that is closed is not read by someone who
     assert(member.body.data?.data_map?.what === 'What was lent and to whom.', `a signed-in person still reads it, got ${member.status}`);
 });
 
-// ── A new app that keeps data and declares no data model ──
+// ── An app made with Atelier 2 that keeps data and declares no data model ──
 // The first owner on the suite's fresh node is its operator. The runner pins the setting to warn.
 const BOARD = 'board-things.html';
 const WHY = 'The records belong to another service, and this page only sends one text to it.';
@@ -222,6 +223,17 @@ await test('with its model it is published, and an update that drops the model i
     expectRefusal(theirs, 422, 'APP_OWES_ITEMS');
     assert(missingOf(theirs).join() === 'data_model', `the builder can write it, so the builder is asked: ${JSON.stringify(missingOf(theirs))}`);
     assert(await versionsOf(BOARD) === 1, 'no version was stored');
+});
+
+await test('an app of the first Atelier keeps data without a model, and nothing asks for one', async () => {
+    const old = 'older-things.html';
+    const page = bare(old).replace('aimeat-atelier-2.js', 'aimeat-atelier.js');
+    const r = await publish(ai, old, page);
+    assert(r.status === 201 && !modelHint(r), `it is published with no word of a model: ${r.status} ${JSON.stringify(r.body?.data?.app_hints ?? r.body?.error)}`);
+    const again = await publish(ai, old, page, { roadmap: 'Second.' });
+    assert(!missingOf(again).includes('data_model'), `nor is its update: ${JSON.stringify(missingOf(again))}`);
+    const absent = (await structureOf(old)).body.data?.model_absent;
+    assert(!absent || absent.update !== 'refused', `its page tells no refusal: ${JSON.stringify(absent)}`);
 });
 
 await test('where the node only warns, the app is published and its structure says what is missing', async () => {

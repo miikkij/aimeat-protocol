@@ -28,6 +28,7 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.9.1 — 2026-12-28 — `what` and `usedFor` may be given in each language; the data map keeps the English one.
  *   v1.9.0 — 2026-12-28 — A step only a person takes (`by`), a field a step must be given (`required` in `ask`),
  *     moments counted from now (`now-4h`), and `leaves`: what the app sends out, for its data map.
  *   v1.8.0 — 2026-12-28 — `plural` of a kind, and a tool with `label`, `given` and `when`.
@@ -574,9 +575,10 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
     }
     if (!isObject(raw)) return { error: `the ${MODEL_BLOCK_ID} block is one JSON object` };
     if (typeof raw.app !== 'string' || !APP_RE.test(raw.app)) return { error: 'app is the app\'s short name, small letters, digits and dashes, such as "lent-items"' };
-    for (const key of ['what', 'usedFor'] as const) {
-        const v = raw[key];
-        if (typeof v !== 'string' || !v.trim() || v.length > 1000) return { error: `${key} is ${key === 'what' ? 'what the app is' : 'what a person gets done with it'}, in one or two sentences` };
+    // In one language or in each; the data map keeps the English one, or the first.
+    const [what, usedFor] = [raw.what, raw.usedFor].map((v) => { const t = textOf(v, 1000); return typeof t === 'string' ? t : t?.en ?? Object.values(t ?? {})[0]; });
+    for (const [key, v] of [['what', what], ['usedFor', usedFor]] as const) {
+        if (!v) return { error: `${key} is ${key === 'what' ? 'what the app is' : 'what a person gets done with it'}, in one or two sentences` };
     }
     if (raw.form !== undefined && !oneOf(DATA_MAP_FORMS, raw.form)) return { error: `form is one of ${DATA_MAP_FORMS.join(', ')}` };
     if (raw.leaves !== undefined && (!Array.isArray(raw.leaves) || raw.leaves.length > MAX_KINDS || raw.leaves.some((l) => !isObject(l) || typeof l.what !== 'string' || !l.what.trim() || typeof l.to !== 'string' || !l.to.trim() || typeof l.recallable !== 'boolean'))) return { error: 'leaves lists what the app sends to another service: [{ "what": "The text of a question", "to": "The AI model of the person", "recallable": false }], or [] when nothing leaves' };
@@ -596,7 +598,7 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
     }
     const clash = keysClash(kinds, raw.app);
     if (clash) return { error: clash };
-    return { model: { app: raw.app, what: (raw.what as string).trim(), usedFor: (raw.usedFor as string).trim(), ...(raw.form ? { form: raw.form as DataMapForm } : {}), ...(raw.leaves ? { leaves: (raw.leaves as LeavesRow[]).map((l) => ({ what: l.what, to: l.to, recallable: l.recallable })) } : {}), ...(places ? { places } : {}), kinds } };
+    return { model: { app: raw.app, what: what!, usedFor: usedFor!, ...(raw.form ? { form: raw.form as DataMapForm } : {}), ...(raw.leaves ? { leaves: (raw.leaves as LeavesRow[]).map((l) => ({ what: l.what, to: l.to, recallable: l.recallable })) } : {}), ...(places ? { places } : {}), kinds } };
 }
 
 /**

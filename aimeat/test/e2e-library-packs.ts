@@ -192,7 +192,7 @@ const conditionalGet = (path: string, etag: string) => new Promise<{ status: num
 });
 
 await test('a served library is kept by the browser and re-read only when it changed', async () => {
-  for (const lib of ['aimeat-atelier', 'aimeat-auth', 'aimeat-header', 'portfolio-standalone']) {
+  for (const lib of ['aimeat-atelier', 'aimeat-atelier-2', 'aimeat-auth', 'aimeat-header', 'portfolio-standalone']) {
     const first = await fetch(`${BASE}/v1/libs/${lib}.js`);
     assert(first.status === 200, `${lib}: ${first.status}`);
     const cache = first.headers.get('cache-control') ?? '';
@@ -218,7 +218,7 @@ await test('a served library is kept by the browser and re-read only when it cha
 // Lines per kB tell the two builds apart whatever the size: minified, a bundle has under one line per
 // ten kB; with its spacing it has over twenty lines per kB. A ceiling in kB went red when a library grew.
 await test('the served bundles ship without spacing, and keep their names', async () => {
-  for (const lib of ['aimeat-atelier', 'aimeat-auth', 'aimeat-data']) {
+  for (const lib of ['aimeat-atelier', 'aimeat-atelier-2', 'aimeat-auth', 'aimeat-data']) {
     const src = await (await fetch(`${BASE}/v1/libs/${lib}.js`)).text();
     const kb = Math.round(Buffer.byteLength(src, 'utf8') / 1024);
     const lines = src.split('\n').length;

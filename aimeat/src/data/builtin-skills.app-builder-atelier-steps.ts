@@ -26,7 +26,7 @@ the proposal. Then ask what the app does,
 who uses it, how it should FEEL (this picks the look preset), which languages, what it must not
 do. **The level decides the rest of this step.** On \`proto\`: ask what it does, who uses it and
 the languages, draw no layouts, no introduction, the data map only for shared data, and read the
-specification's part \`model\` only; then a one-line proposal and build. On
+specification's part \`start\` only; then a one-line proposal and build. On
 \`plain\`: no introduction unless they ask, and parts \`genre\` and \`book\` stay unread. On the
 finest, or with no answer, all of it.
 **WHEN THE PERSON HAS ALREADY ANSWERED AND TOLD YOU TO DECIDE**, ask nothing and draw no layouts: write the plan once with \`structure_set\`, your own choices each \`"state": "done"\`, and build.

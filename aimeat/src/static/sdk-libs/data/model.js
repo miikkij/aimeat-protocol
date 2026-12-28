@@ -33,6 +33,8 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.8.0 — 2026-12-28 — save() takes `seen`, the record as the person saw it: a value somebody else changed after that
+ *     is not replaced unawares (model-guarded.js).
  *   v1.7.0 — 2026-12-28 — step(): the app's own code takes a step of the model; the steps extend() adds join those of the block.
  *   v1.6.1 — 2026-12-27 — When another person signs in, or another workspace is opened, during together(), what follows
  *     the kind is told at once and not when the work is over (security review portion 84).
@@ -76,7 +78,7 @@ import { viewOf } from './model-view.js';
 import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
 import { troubleOf, saveError } from './model-trouble.js';
 import { meWritten } from './model-me.js';
-import { saveGuarded } from './model-guarded.js';
+import { saveGuarded, writtenMeanwhile } from './model-guarded.js';
 import { actsOf, runAct } from './model-acts.js';
 import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore, savedByApp } from './model-stores.js';
 import { claimed, besideMine } from './model-claim.js';
@@ -514,15 +516,18 @@ export class Collection {
    * { amount: 5 } }` one value of an object; `lines` are given whole. In a public kind each person has a record of
    * their own under an id (model-claim.js), and `{ change: true }` says that the save changes a record that is
    * there: somebody else's is refused with NOT_YOURS.
-   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, change?: boolean, step?: string, as?: (origin: any, stored: any, rows: any[]) => any }} [by]  `step` is the step the save takes, as step() gives it
+   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, change?: boolean, step?: string, seen?: any, as?: (origin: any, stored: any, rows: any[]) => any }} [by]  `step` is the step the save takes, as step() gives it, and `seen` the record as the person saw it when they began to write: a value somebody else changed after that is refused with FIELD_CHANGED, which says what it now is
    */
   async save(rec, by) {
     const own = this.store.claim ? await claimed(this, rec, by)
       : { id: rec.id ? String(rec.id) : this.raw.key && keyParts(this.raw.key).one ? ONLY : newId(), rec: rec, isNew: false };
     const id = own.id;
-    if (this.store.guarded && (this.asks || this.store.whole || (by && (by.as || by.step)) || Object.keys(own.rec).some((n) => (this.raw.fields[n] || {}).moves))) return this.saveGuarded(id, own.rec, by, own.isNew);
+    if (this.store.guarded && (this.asks || this.store.whole || (by && (by.as || by.step || by.seen)) || Object.keys(own.rec).some((n) => (this.raw.fields[n] || {}).moves))) return this.saveGuarded(id, own.rec, by, own.isNew);
     const old = own.isNew ? undefined : this.stored.get(id);
     const change = this.change(id, own.rec, Array.from(this.stored.values()).filter(function (r) { return !own.isNew || String(r.id) !== id; }), by);
+    // A store of the app's own reads no newest record, so what this page last read is what is compared.
+    const late = by && by.seen && old ? writtenMeanwhile(this, by.seen, toView(old, this.fields), this.dated(own.rec)) : null;
+    if (late) throw late;
     if (!change.patch) return change.next;
     const whole = applyPatch(old || {}, change.patch);
     const about = { patch: wholeMoney(this.fields, change.patch, whole), before: old || null, move: takenMove(this, old ? toView(old, this.fields) : null, change.next) };

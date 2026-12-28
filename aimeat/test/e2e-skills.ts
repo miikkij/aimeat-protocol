@@ -1094,6 +1094,18 @@ await test('27b2b. a fresh node carries the six conversation skills, and the fir
     assert((await res.text()).includes('aimeat_portfolio_publish'), 'and it is the welcome-page skill');
 });
 
+await test('27b2. the Atelier 2 specification and its skill are public, and every section the list names is served', async () => {
+    const start = await rawFetch('/v1/prompts/build-app-atelier-2?format=txt');
+    const text = await start.text();
+    assert(start.status === 200 && text.includes('modelApp') && text.length < 20_000, `one short text: ${start.status}, ${text.length} characters`);
+    const list = (await (await rawFetch('/v1/prompts/build-app-atelier-2/sections')).json() as any).data;
+    assert(String(list.spec_token).startsWith('atelier2-'), `its own token: ${list.spec_token}`);
+    for (const s of list.sections) assert((await rawFetch(`/v1/prompts/build-app-atelier-2/sections/${s.id}`)).status === 200, `section ${s.id} is not served`);
+    assert((await rawFetch('/v1/prompts/build-app-atelier-2/sections/no-such')).status === 404, 'an unknown section is a 404');
+    const skill = await rawFetch('/.well-known/agent-skills/aimeat-app-builder-atelier-2/SKILL.md');
+    assert(skill.status === 200 && (await skill.text()).includes('build-app-atelier-2'), `the skill: ${skill.status}`);
+});
+
 // The paved path is the Atelier skill's since 2026-11-19; the retired Classic skill points to it.
 await test('27b3. seeded aimeat-app-builder-atelier is public and serves the paved-path workflow; the retired Classic one points to it', async () => {
     const idx = await (await rawFetch('/.well-known/agent-skills/index.json')).json() as any;

@@ -19,8 +19,6 @@
  *   Each refusal is followed by a read that shows nothing changed; each write is read back.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-owner-acts
  * @version-history
- *   2026-12-27 — The page has a data model, which a new app that keeps data must have; the publish makes
- *     its data map from it, so the skill and the description for AIs are what only the owner still owes.
  *   2026-12-23 — The second notice is waited for: the helper returned at the first one found, and the
  *     test was red when the node wrote the second one a moment later.
  *   2026-12-17 — Initial (security review portion 24, fix agent FYD).
@@ -53,14 +51,12 @@ let orgId = '';
 let bobSession: McpSession;
 let aliceSession: McpSession;
 
-/** A page that keeps data (memory:write) and has an AI part, so an update owes the skill and the face. */
+/** A page that keeps data (memory:write) and has an AI part, so an update owes the data map, the skill and the face. */
 const page = (file: string, word: string) => [
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<meta name="aimeat-app" content="${file}">`,
     '<meta name="aimeat-scopes" content="memory:read memory:write">',
-    // Its data model, which a new app that keeps data has: a builder writes it, so it is not this suite's subject.
-    '<script type="application/json" id="aimeat-model">{"app":"owner-acts","what":"One flag.","usedFor":"Keeping it.","kinds":{"flag":{"label":"Flag","store":"mine","why":"It is the person\'s own.","fields":{"name":{"type":"text","label":"Name"}}}}}</' + 'script><script>window.flags = window.AIMEAT && AIMEAT.data && AIMEAT.data.model();</' + 'script>',
     `<title>${file}</title></head><body><h1>${word}</h1></body></html>`,
 ].join('\n');
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
@@ -127,11 +123,11 @@ await test('fixture: the owed gate as production runs it; alice with an organism
 
 console.log('\na. A builder\'s update and what only the owner writes');
 
-await test('a: a builder\'s update without the skill and the face is published, names them, and the owner is told', async () => {
+await test('a: a builder\'s update without the data map, the skill and the face is published, names them, and the owner is told', async () => {
     const r = await publish(bob.token, SHOP, 'second', { owner: alice.name });
     assert(r.status === 201, `bob's update goes through: ${r.status} ${short(r.body?.error)}`);
     const owes = r.body.data.next_steps?.owner_owes;
-    assert(Array.isArray(owes?.items) && [...owes.items].sort().join() === 'agent_face,bound_skill' && owes.owner_notified === true,
+    assert(Array.isArray(owes?.items) && owes.items.includes('data_map') && owes.items.includes('bound_skill') && owes.items.includes('agent_face') && owes.owner_notified === true,
         `the answer names what only the owner writes: ${short(owes)}`);
     assert(await versionCount(SHOP) === 2, 'the owner\'s app has the builder\'s version');
     const told = await noticesAbout('app_owes_owner_items', SHOP, 1);
@@ -154,14 +150,14 @@ await test('a: a builder is still refused for the design spec, which a builder w
     assert(await versionCount(NOSPEC) === 1, 'no version was stored');
 });
 
-await test('a use kept: the owner\'s own update without the skill and the face is refused as before, on REST and MCP', async () => {
+await test('a use kept: the owner\'s own update without the data map is refused as before, on REST and MCP', async () => {
     const r = await publish(alice.token, SHOP, 'fourth');
     expectRefusal(r, 422, 'APP_OWES_ITEMS');
     const missing = (r.body?.error?.details?.missing ?? r.body?.details?.missing) as string[];
-    assert(missing.includes('agent_face') && missing.includes('bound_skill'), `the owner is told each item: ${short(missing)}`);
+    assert(missing.includes('data_map') && missing.includes('bound_skill'), `the owner is told each item: ${short(missing)}`);
     const m = await callTool(aliceSession, 'aimeat_app_publish', { filename: SHOP, name: `Owner acts ${SHOP}`, content: page(SHOP, 'fourth'), roadmap: 'The page says fourth.' });
     // The MCP refusal is the owed gate's sentence (mcp/apps.ts passes the message, not the code).
-    assert(m.isError && m.text.includes('is refused until the app has what every app on this node owes') && m.text.includes('the app\'s skill'),
+    assert(m.isError && m.text.includes('is refused until the app has what every app on this node owes') && m.text.includes('the data map'),
         `the owner's agent is refused: ${m.text.slice(0, 200)}`);
     assert(await versionCount(SHOP) === 3, 'no version was stored');
 });

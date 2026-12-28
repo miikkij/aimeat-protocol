@@ -347,6 +347,7 @@ import { HTML_PAGE_SKILL_ENTRY } from './builtin-skills.html-page.js';
 import { WORKSTATION_SKILL_ENTRY } from './builtin-skills.workstation.js';
 import { APP_BUILDER_SKILL_ENTRY } from './builtin-skills.app-builder.js';
 import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
+import { APP_BUILDER_ATELIER_2_SKILL_ENTRY } from './builtin-skills.app-builder-atelier-2.js';
 import { GAME_SKILL_ENTRIES } from './builtin-skills-games.js';
 import { DECIDE_SKILL_ENTRY } from './builtin-skills.decide.js';
 import { REFINERY_SKILL_ENTRY } from './builtin-skills.refinery.js';
@@ -410,6 +411,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   HTML_PAGE_SKILL_ENTRY,
   WORKSTATION_SKILL_ENTRY,
   APP_BUILDER_SKILL_ENTRY,
+  APP_BUILDER_ATELIER_2_SKILL_ENTRY,
   APP_BUILDER_ATELIER_SKILL_ENTRY,
   APP_AGENTS_SKILL_ENTRY,
   APP_PAYMENTS_SKILL_ENTRY,

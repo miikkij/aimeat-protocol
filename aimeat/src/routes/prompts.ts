@@ -83,6 +83,7 @@ import { registerIntentPoolPrompt } from './prompts-intent-pool.js';
 import { registerHomeIdeasPrompt } from './prompts-home-ideas.js';
 import { registerOpenItemsPrompt } from './prompts-open-items.js';
 import { registerAtelierPrompt } from './prompts-atelier.js';
+import { registerAtelier2Prompt } from './prompts-atelier-2.js';
 import { registerFeaturesPrompt } from './prompts-features.js';
 import { registerPlacesPrompt } from './prompts-places.js';
 import { registerToursPrompt } from './help/tours.js';
@@ -236,6 +237,7 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   // The Atelier track's build spec (TARGET-074) — its own module and route so the two tracks'
   // guides never mix. MUST be registered before /v1/prompts/:tier.
   registerAtelierPrompt(router, config, storage);
+  registerAtelier2Prompt(router, config, storage);
   registerFeaturesPrompt(router, config);
   registerPlacesPrompt(router, config);
   registerToursPrompt(router, config);
@@ -287,7 +289,8 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
       prompt,
       system_prompt: prompt,
     }, [
-      { description: 'The build spec for a new app', method: 'GET', url: '/v1/prompts/build-app-atelier' },
+      { description: 'The build spec for a new app that keeps records', method: 'GET', url: '/v1/prompts/build-app-atelier-2' },
+      { description: 'The build spec for every other app', method: 'GET', url: '/v1/prompts/build-app-atelier' },
       { description: 'The one-call research surface (MCP: aimeat_appdev_overview)', method: 'GET', url: '/v1/appdev/overview' },
       { description: 'Curated pitfalls', method: 'GET', url: '/v1/appdev/pitfalls' },
     ]));

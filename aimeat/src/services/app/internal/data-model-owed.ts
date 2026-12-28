@@ -2,9 +2,12 @@
  * @file src/services/app/internal/data-model-owed.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A new app that keeps data declares its data model (the `aimeat-model` block) and uses
+ * @description A new Atelier 2 app that keeps data declares its data model (the `aimeat-model` block) and uses
  *   it. Every publish without one is refused, the first one too (publish.ts, and owed-gate.ts item
  *   `data_model`), and nothing is stored.
+ *
+ *   ONLY AN ATELIER 2 APP IS ASKED (Jouni, 2026-12-28). A page of Atelier 1 is published without a model and is
+ *   told nothing about one: its guide has no data model (services/app-record/atelier-version.ts).
  *
  *   NO WRITTEN REASON LETS AN APP THROUGH (Jouni, 2026-12-27). For its first hours the rule took a
  *   sentence in the build notes (`no_model`), and the first app built under it wrote the one reason
@@ -30,6 +33,7 @@
  * @structure DATA_WRITE_WORDS · mayKeepData(html) · modelGap(storage, html) · onlyRead(model) · DATA_MODEL_HOW · DATA_MODEL_WRITTEN_HOW · dataModelFindings(input)
  * @usage const gap = await modelGap(storage, html); if (gap) …
  * @version-history
+ *   v3.0.0 — 2026-12-28 — The rule holds for Atelier 2 alone.
  *   v2.1.0 — 2026-12-28 — A model that is only read, on a page that saves, is a gap (`idle`), and
  *     AIMEAT.atelier.modelApp() takes the model into use (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  *   v2.0.0 — 2026-12-27 — No reason is accepted, the first publish is refused too, a block the page never
@@ -37,6 +41,7 @@
  *     (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  *   v1.0.0 — 2026-12-27 — Initial (wish-uusi-atelier-sovellus-tarvitsee-tietomallin-tai-kirjoitetun-).
  */
+import { isAtelier2 } from '../../app-record/atelier-version.js';
 import type { AppArtifactFinding } from '../../app-record/artifact-finding.js';
 import { parseAppModel, type AppModel } from '../../app-model/data-model.js';
 import { buildNotesDeclared } from '../../design-book-record/build-notes.js';
@@ -95,8 +100,9 @@ async function extensionStores(storage: Storage, html: string): Promise<boolean>
  */
 export interface ModelGap { reason: string | null; unused: boolean; idle?: true }
 
-/** A page that keeps data without a data model in use, or null when there is nothing to put right. */
+/** An Atelier 2 page that keeps data without a data model in use, or null when there is nothing to put right. */
 export async function modelGap(storage: Storage, html: string): Promise<ModelGap | null> {
+  if (!isAtelier2(html)) return null;
   const declared = parseAppModel(html);
   // A block that cannot be read is refused by the publish itself, with what is wrong in it.
   if (declared && 'error' in declared) return null;
@@ -111,7 +117,7 @@ export async function modelGap(storage: Storage, html: string): Promise<ModelGap
 
 /** How the missing model is put right, in the refusal and in the warning. */
 export const DATA_MODEL_HOW = 'declare the records the app keeps in the `aimeat-model` block '
-  + '(`aimeat_handbook_get { tier: "build-app-atelier/model" }`, "The data model comes before the code"; the template `shell-records` is a whole app with one) and '
+  + '(`aimeat_handbook_get { tier: "build-app-atelier-2" }`, "The data model"; the template `shell-records` is a whole app with one) and '
   + 'let `AIMEAT.atelier.modelApp({ title })` make the pages, or take it into use with `AIMEAT.data.model()` and let `records`, `form` and `detail` draw them. Records the app\'s own extension saves are declared too: '
   + '`"store": "app"`, or `"store": "team"` when they are in a workspace, with '
   + '`AIMEAT.data.model({ stores: { task: { list: () => rows, save: (rec, isNew, about) => call(…), remove: (rec) => call(…) } } })`. '
@@ -123,7 +129,7 @@ export const DATA_MODEL_WRITTEN_HOW = 'the page saves data, and every field of i
   + 'can draw a form or a button and each one is written by hand. Say in the model what is written: take `readonly` off each field a person fills in, write each step of the '
   + 'work as a `moves` entry of its `choice` (`"set": { "maker": "me" }` for who takes it; two people cannot take the same step), and name an action of your own extension in '
   + '`tools` with a `label`, which makes its button and its form. Then `AIMEAT.atelier.modelApp({ title })` draws the whole app from the model '
-  + '(`aimeat_handbook_get { tier: "build-app-atelier/model" }`), and your own code is for what is special in this app';
+  + '(`aimeat_handbook_get { tier: "build-app-atelier-2" }`), and your own code is for what is special in this app';
 
 const PITFALL = 'data-model-missing';
 const finding = (message: string): AppArtifactFinding => ({ pitfall: PITFALL, severity: 'warn', message, url: `/v1/appdev/pitfalls/${PITFALL}` });

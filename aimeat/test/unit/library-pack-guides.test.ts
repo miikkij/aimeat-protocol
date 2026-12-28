@@ -33,6 +33,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** UI kits whose guide points to a fuller reference; their exports are not all named in the aiDoc. */
 const KIT_PACKS: Record<string, string> = {
   'aimeat-atelier': 'about 200 components; the aiDoc teaches the model and AIMEAT.atelier.describe() answers per component',
+  'aimeat-atelier-2': 'the kit above with modelApp(); the aiDoc has the calls this generation adds',
   'aimeat-header': 'mounts itself and attaches nothing to window.AIMEAT',
 };
 

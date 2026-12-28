@@ -90,9 +90,11 @@ Three areas hold most of the work:
   The first such write may answer with an address where the person allows it with one press: give
   them the address, and write again when they have allowed it.
 - **Apps** are single-file web apps published on this node. \`aimeat_app_list\` gives each one the
-  \`url\` you give the person. ${MODEL_QUALITY_ADVICE} Before you build one, load the skill
-  \`node:aimeat-app-builder-atelier\`: every app is built and changed with the Atelier
-  specification, \`aimeat_handbook_get { tier: "build-app-atelier" }\` in parts, and an app built on
+  \`url\` you give the person. ${MODEL_QUALITY_ADVICE} Before you build one, load its
+  skill. **A new app that keeps records** (tasks, projects, bookings, customers): \`node:aimeat-app-builder-atelier-2\`,
+  one short text that starts from a working app. **Any other app**, and one already made with the first Atelier:
+  \`node:aimeat-app-builder-atelier\`, whose specification is
+  \`aimeat_handbook_get { tier: "build-app-atelier" }\` in parts, and an app built on
   the retired Classic track is moved with its section \`from-classic\`. **A new app's first
   message contains its structure page**: before your first question, call \`aimeat_app_manage\`
   \`{ action: "structure_set", filename, name, purpose, proposals }\` with two or three layouts you

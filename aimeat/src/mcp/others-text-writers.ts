@@ -51,7 +51,7 @@ export function wroteAnything(otherServers: unknown): boolean {
 
 /** The handbook parts that list what people published: part `book` of the Atelier specification carries the
  *  Design Book's map, also at the address of the retired Classic one (services/builder/classic-retired.ts). */
-const HANDBOOK_PARTS_OF_OTHERS = new Set(['build-app-atelier/book', 'build-app/book']);
+const HANDBOOK_PARTS_OF_OTHERS = new Set(['build-app-atelier/book', 'build-app-atelier-2/book', 'build-app/book']);
 
 /**
  * The writers of an answer that its input decides, or undefined. For a tool whose answer is one text and

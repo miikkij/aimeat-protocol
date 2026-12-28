@@ -497,6 +497,8 @@ describe('lintAppArtifact — the two tracks never mix', () => {
       'var K = AIMEAT.atelier; const a = K.app({ title: \'Ate\' });');
     const alias = await findings(aliased);
     expect(alias.ids).not.toContain('app-declared-unused');
+    const whole = await findings(html.replace('AIMEAT.atelier.app({', 'AIMEAT.atelier.modelApp({'));
+    expect(whole.ids).not.toContain('app-declared-unused');
   });
 
   it('flags the Atelier kit loaded in an app that declares Classic', async () => {

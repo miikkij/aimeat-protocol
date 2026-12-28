@@ -2,20 +2,21 @@
  * @file app-templates/shell-records.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The starting point of every app that keeps records: a whole working app whose head holds the
- *   data model and whose code is one call, AIMEAT.atelier.modelApp(). A builder copies it, replaces the
- *   kinds with the owner's and has the pages, forms, steps, sign-in, shared workspace and app tools before
- *   writing a line.
+ * @description The starting point of a new app that keeps records, on Atelier 2: a whole working app whose head
+ *   holds the data model and whose code is one call, AIMEAT.atelier.modelApp(). A builder copies it, replaces the
+ *   kinds with the owner's and has the pages, forms, steps, sign-in, sharing, the start of an AI and app tools
+ *   before writing a line.
  *
- *   WHY. Three builds in a row (2026-12-27) read the rule "the data model first" and then copied a shell
- *   with an empty main, so they wrote the pages, the saving and a server part by hand. The page that is
- *   copied now has the model in it.
+ *   THE EXAMPLE IS A GROUP'S PROJECTS, because that is the app builders wrote by hand most often: many projects,
+ *   people and AIs in the same one, a task only one can take, a step only a person may do, rules and decisions.
+ *   An app without projects leaves out `projects` and the kind it names.
  *
  *   test/unit/shell-records-template.test.ts holds the block to the node's own reader and to the publish
  *   rules, so the example cannot drift from what the node accepts.
  * @structure SHELL_RECORDS
- * @usage aimeat_app_draft_seed { filename: "tool-shed.html", template: "shell-records" }
+ * @usage aimeat_app_draft_seed { filename: "shared-projects.html", template: "shell-records" }
  * @version-history
+ *   v2.0.0 — 2026-12-28 — Atelier 2, and the example is a group's projects.
  *   v1.0.0 — 2026-12-28 — Initial.
  */
 
@@ -35,51 +36,94 @@ export const SHELL_RECORDS = `<!DOCTYPE html>
   <meta name="aimeat-scopes" content="memory:read memory:write memory:delete organism:read organism:write organism:invite" />
   <meta name="description" content="{{one line on what the app does}}" />
   <title>{{App Title}}</title>
-  <link href="/lib/aimeat-atelier.css" rel="stylesheet" type="text/css" />
+  <link href="/lib/aimeat-atelier-2.css" rel="stylesheet" type="text/css" />
   <script src="/lib/aimeat-boot.js"></script>
 
-  <!-- THE APP IS THIS BLOCK. Replace the two kinds with the owner's: the pages, the forms, the buttons,
-       the board, the figures, the checks and the AI's tools are all made from it. -->
+  <!-- THE APP IS THIS BLOCK. Replace the kinds with the owner's: the pages, the forms, the buttons, the board,
+       the figures, the checks, the introduction, the tour and the AI's tools are all made from it. -->
   <script type="application/json" id="aimeat-model">
-{ "app": "tool-shed",
-  "what": "Things a group shares, who has each of them now, and what is broken",
-  "usedFor": "Everybody sees what is free and who has the rest",
+{ "app": "shared-projects",
+  "what": "The projects of a group: who does what, the rules everybody follows, questions and decisions",
+  "usedFor": "Everybody sees where a project stands, and the next one goes on from where the last one stopped",
   "kinds": {
-    "thing": {
-      "label": { "en": "Thing", "fi": "Tavara" }, "plural": { "en": "Things", "fi": "Tavarat" },
-      "store": "team", "title": "name", "personal": true, "domains": [],
-      "why": { "en": "The group shares one list, so that two people do not plan on the same thing", "fi": "Ryhmällä on yksi yhteinen lista, jotta kaksi ihmistä ei varaudu samaan tavaraan" },
-      "tools": ["list", "save", "move"],
-      "conditions": { "late": { "label": { "en": "Late", "fi": "Myöhässä" }, "tone": "err", "when": { "state": "out", "due": { "before": "today" } } } },
+    "task": {
+      "label": { "en": "Task", "fi": "Tehtävä" }, "plural": { "en": "Tasks", "fi": "Tehtävät" },
+      "store": "team", "title": "title", "personal": true, "domains": [],
+      "why": { "en": "The members of the project share one list, so that two do not do the same work", "fi": "Projektin jäsenillä on yksi yhteinen lista, jotta kaksi ei tee samaa työtä" },
+      "writers": ["person", "ai", "agent"], "tools": ["list", "save", "move"],
+      "conditions": {
+        "quiet": { "label": { "en": "Gone quiet", "fi": "Tekijä hiljentynyt" }, "tone": "err", "when": { "state": "doing", "next": { "before": "now" } } },
+        "late": { "label": { "en": "Late", "fi": "Myöhässä" }, "tone": "err", "when": { "state": ["open", "doing"], "due": { "before": "today" } } } },
+      "fields": {
+        "title": { "type": "text", "label": { "en": "Task", "fi": "Tehtävä" }, "required": true },
+        "about": { "type": "longtext", "label": { "en": "What is wanted", "fi": "Mitä halutaan" } },
+        "due": { "type": "date", "label": { "en": "Ready by", "fi": "Valmis viimeistään" } },
+        "maker": { "type": "person", "label": { "en": "Who does it", "fi": "Kuka tekee" }, "readonly": true },
+        "next": { "type": "datetime", "label": { "en": "You hear from me by", "fi": "Kuulette minusta viimeistään" }, "required": true, "readonly": true, "when": { "state": "doing" } },
+        "done": { "type": "longtext", "label": { "en": "What is done", "fi": "Mitä on tehty" }, "readonly": true },
+        "left": { "type": "longtext", "label": { "en": "What remains", "fi": "Mitä on jäljellä" }, "readonly": true },
+        "result": { "type": "markdown", "label": { "en": "What came of it", "fi": "Mitä syntyi" }, "readonly": true },
+        "note": { "type": "longtext", "label": { "en": "What to change", "fi": "Mitä pitää muuttaa" }, "readonly": true },
+        "approver": { "type": "person", "label": { "en": "Who approved it", "fi": "Kuka hyväksyi" }, "readonly": true },
+        "state": { "type": "choice", "label": { "en": "State", "fi": "Vaihe" }, "readonly": true, "default": "open",
+          "options": {
+            "open": { "label": { "en": "Free to take", "fi": "Vapaana" }, "tone": "accent" },
+            "doing": { "label": { "en": "Being done", "fi": "Työn alla" }, "tone": "ok" },
+            "review": { "label": { "en": "Waits for approval", "fi": "Odottaa hyväksyntää" }, "tone": "warn" },
+            "ready": { "label": { "en": "Done", "fi": "Valmis" }, "tone": "quiet" },
+            "dropped": { "label": { "en": "Not needed", "fi": "Ei tarvita" }, "tone": "quiet", "off": true } },
+          "moves": [
+            { "id": "take", "label": { "en": "Take", "fi": "Ota tehtävä" }, "from": "open", "to": "doing", "ask": ["next"], "set": { "maker": "me" } },
+            { "id": "finish", "label": { "en": "Send for approval", "fi": "Lähetä hyväksyttäväksi" }, "from": "doing", "to": "review", "ask": ["result"], "set": { "left": null, "note": null }, "when": { "maker": "me" } },
+            { "id": "approve", "label": { "en": "Approve", "fi": "Hyväksy" }, "by": "person", "from": "review", "to": "ready", "set": { "approver": "me" } },
+            { "id": "return", "label": { "en": "Send back", "fi": "Palauta tekijälle" }, "by": "person", "from": "review", "to": "doing", "ask": ["note"], "tone": "quiet" },
+            { "id": "progress", "label": { "en": "Tell how it goes", "fi": "Kerro etenemisestä" }, "from": "doing", "to": "doing", "ask": ["done", "left", "next"], "when": { "maker": "me" }, "tone": "quiet" },
+            { "id": "leave", "label": { "en": "Leave it to the next one", "fi": "Jätä seuraavalle" }, "from": "doing", "to": "open", "ask": ["done", "left"], "set": { "maker": null, "next": null }, "when": { "maker": "me" }, "tone": "quiet" },
+            { "id": "continue", "label": { "en": "Continue this", "fi": "Jatka tätä" }, "from": "doing", "to": "doing", "ask": ["next"], "set": { "maker": "me" }, "when": { "next": { "before": "now" } } },
+            { "id": "drop", "label": { "en": "Not needed", "fi": "Ei tarvita" }, "by": "person", "from": "open", "to": "dropped", "tone": "quiet" },
+            { "id": "reopen", "label": { "en": "Open again", "fi": "Avaa uudelleen" }, "from": ["ready", "dropped"], "to": "open", "ask": ["left"], "set": { "maker": null, "approver": null }, "tone": "quiet" } ] }
+      } },
+    "question": {
+      "label": { "en": "Question", "fi": "Kysymys" }, "plural": { "en": "Questions and decisions", "fi": "Kysymykset ja päätökset" },
+      "store": "team", "title": "title", "personal": true, "domains": [],
+      "why": { "en": "A question stays with its answer, so that a decision is found later and nobody asks it again", "fi": "Kysymys ja vastaus ovat yhdessä, jotta päätös löytyy myöhemmin eikä samaa kysytä uudelleen" },
+      "writers": ["person", "ai", "agent"], "tools": ["list", "save", "move"],
+      "fields": {
+        "title": { "type": "text", "label": { "en": "What is asked", "fi": "Mitä kysytään" }, "required": true },
+        "about": { "type": "longtext", "label": { "en": "Why it matters", "fi": "Miksi se on tärkeä" } },
+        "task": { "type": "ref", "to": "task", "label": { "en": "Task", "fi": "Tehtävä" } },
+        "answer": { "type": "longtext", "label": { "en": "What was decided", "fi": "Mitä päätettiin" }, "readonly": true },
+        "decider": { "type": "person", "label": { "en": "Who decided", "fi": "Kuka päätti" }, "readonly": true },
+        "state": { "type": "choice", "label": { "en": "State", "fi": "Vaihe" }, "readonly": true, "default": "open",
+          "options": { "open": { "label": { "en": "Open", "fi": "Avoin" }, "tone": "warn" }, "decided": { "label": { "en": "Decided", "fi": "Päätetty" }, "tone": "ok" } },
+          "moves": [
+            { "id": "decide", "label": { "en": "Decide", "fi": "Päätä" }, "by": "person", "from": "open", "to": "decided", "ask": ["answer"], "set": { "decider": "me" } },
+            { "id": "ask_again", "label": { "en": "Ask again", "fi": "Kysy uudelleen" }, "from": "decided", "to": "open", "ask": ["about"], "tone": "quiet" } ] }
+      } },
+    "rule": {
+      "label": { "en": "Rule", "fi": "Ohje" }, "plural": { "en": "Rules", "fi": "Ohjeet" },
+      "store": "team", "title": "title", "personal": false,
+      "why": { "en": "People and AIs read the same rules from one place", "fi": "Ihmiset ja tekoälyt lukevat samat ohjeet yhdestä paikasta" },
+      "writers": ["person", "ai", "agent"], "tools": ["list", "propose"],
+      "fields": {
+        "title": { "type": "text", "label": { "en": "Rule", "fi": "Ohje" }, "required": true },
+        "text": { "type": "markdown", "label": { "en": "What it says", "fi": "Mitä se sanoo" }, "required": true },
+        "sort": { "type": "choice", "label": { "en": "Who it is for", "fi": "Ketä se koskee" }, "required": true, "default": "all",
+          "options": {
+            "all": { "label": { "en": "Everybody follows this", "fi": "Kaikki noudattavat" }, "tone": "accent" },
+            "may": { "label": { "en": "An AI may do this by itself", "fi": "Tekoäly saa tehdä itse" }, "tone": "ok" },
+            "ask": { "label": { "en": "Waits for a person", "fi": "Odottaa ihmistä" }, "tone": "quiet" } } },
+        "reason": { "type": "text", "label": { "en": "Why it is so", "fi": "Miksi näin" }, "required": true }
+      } },
+    "project": {
+      "label": { "en": "Project", "fi": "Projekti" }, "plural": { "en": "Projects", "fi": "Projektit" },
+      "store": "team", "title": "name", "personal": false,
+      "why": { "en": "What the project is about and where it stands, the same for everybody in it", "fi": "Mistä projektissa on kyse ja missä mennään, sama kaikille sen jäsenille" },
+      "writers": ["person", "ai", "agent"], "tools": ["list", "save"],
       "fields": {
         "name": { "type": "text", "label": { "en": "Name", "fi": "Nimi" }, "required": true },
-        "about": { "type": "longtext", "label": { "en": "Good to know", "fi": "Hyvä tietää" } },
-        "holder": { "type": "person", "label": { "en": "Who has it", "fi": "Kenellä" }, "readonly": true },
-        "due": { "type": "date", "label": { "en": "Back by", "fi": "Palautus viimeistään" }, "readonly": true },
-        "state": { "type": "choice", "label": { "en": "State", "fi": "Tila" }, "readonly": true, "default": "free",
-          "options": {
-            "free": { "label": { "en": "Free", "fi": "Vapaa" }, "tone": "ok" },
-            "out": { "label": { "en": "In use", "fi": "Käytössä" }, "tone": "accent" } },
-          "moves": [
-            { "id": "take", "label": { "en": "Take", "fi": "Ota käyttöön" }, "from": "free", "to": "out", "ask": ["due"], "set": { "holder": "me" } },
-            { "id": "give_back", "label": { "en": "Give back", "fi": "Palauta" }, "from": "out", "to": "free", "set": { "holder": null, "due": null }, "when": { "holder": "me" } } ] }
-      } },
-    "fault": {
-      "label": { "en": "Fault", "fi": "Vika" }, "plural": { "en": "Faults", "fi": "Viat" },
-      "store": "team", "title": "what", "personal": false,
-      "why": { "en": "The next person knows what is broken before they take the thing", "fi": "Seuraava tietää vian ennen kuin ottaa tavaran" },
-      "tools": ["list", "save", "move"],
-      "conditions": { "open": { "label": { "en": "Not fixed", "fi": "Korjaamatta" }, "tone": "warn", "when": { "state": "open" } } },
-      "fields": {
-        "what": { "type": "text", "label": { "en": "What is wrong", "fi": "Mikä on vialla" }, "required": true },
-        "thing": { "type": "ref", "to": "thing", "label": { "en": "Thing", "fi": "Tavara" }, "required": true },
-        "fix": { "type": "longtext", "label": { "en": "What was done", "fi": "Mitä tehtiin" }, "readonly": true },
-        "state": { "type": "choice", "label": { "en": "State", "fi": "Tila" }, "readonly": true, "default": "open",
-          "options": {
-            "open": { "label": { "en": "Not fixed", "fi": "Korjaamatta" }, "tone": "warn" },
-            "fixed": { "label": { "en": "Fixed", "fi": "Korjattu" }, "tone": "ok" } },
-          "moves": [
-            { "id": "fix", "label": { "en": "Fixed", "fi": "Korjattu" }, "from": "open", "to": "fixed", "ask": ["fix"] } ] }
+        "goal": { "type": "longtext", "label": { "en": "Goal", "fi": "Tavoite" }, "required": true },
+        "now": { "type": "longtext", "label": { "en": "Where it stands now", "fi": "Missä nyt mennään" } }
       } }
   } }
   </script>
@@ -89,15 +133,17 @@ export const SHELL_RECORDS = `<!DOCTYPE html>
   <script src="/v1/libs/aimeat-data.js"></script>
   <script src="/v1/libs/aimeat-live.js"></script>
   <script src="/v1/libs/aimeat-organism.js"></script>
-  <script src="/v1/libs/aimeat-atelier.js"></script>
+  <script src="/v1/libs/aimeat-atelier-2.js"></script>
   <script>
     // The whole app. Open it before you write anything more, and add code only for what is still missing:
     // \`pages\` changes one page or adds one (the specification's part \`model\` shows how).
     AIMEAT.atelier.modelApp({
       title: '{{App Title}}',
       motto: { en: '{{what it is for, in a few words}}', fi: '{{sama suomeksi}}' },
-      mark: 'box',
+      mark: 'people',
       signInWhy: { en: '{{why the app needs an account}}', fi: '{{miksi sovellus tarvitsee kirjautumisen}}' },
+      // One project is one group of people with its own records. An app with a single shared list leaves this out.
+      projects: 'project',
     });
   </script>
 </body>

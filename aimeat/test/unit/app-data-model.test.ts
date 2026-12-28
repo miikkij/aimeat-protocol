@@ -65,6 +65,9 @@ describe('the declaration', () => {
         const error = (raw: unknown) => { const o = parseAppModel(page(raw)); return o && 'error' in o ? o.error : ''; };
         expect(error({ ...block(), app: 'Lent items' })).toContain('app is');
         expect(error({ ...block(), usedFor: '' })).toContain('usedFor');
+        expect(error({ ...block(), what: { fi: ' ' } })).toContain('what');
+        // In each language like every other text of the block; the data map keeps one of them.
+        expect(modelOf({ ...block(), what: { en: 'Lent things.', fi: 'Lainatut tavarat.' }, usedFor: { fi: 'Takaisin saaminen.' } })).toMatchObject({ what: 'Lent things.', usedFor: 'Takaisin saaminen.' });
         expect(error(block({ loan: { ...loan, why: '' } }))).toContain('kinds.loan.why');
         expect(error(changed({ thing: { type: 'string', label: 'x' } }))).toContain('fields.thing.type');
         expect(error(changed({ thing: loan.fields.thing, item: { type: 'ref', label: 'x', to: 'nothing' } }))).toContain('.to names');

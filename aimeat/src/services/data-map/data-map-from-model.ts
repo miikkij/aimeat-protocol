@@ -11,9 +11,11 @@
  *
  *   A MAP SOMEBODY WROTE IS NEVER REPLACED. A map made here is marked `fromModel`; the marker goes when
  *   aimeat_datamap_set writes the map, and from then on a publish leaves it alone.
- * @structure mapFromModel(model, at, { invites }) · followsModel(map)
+ * @structure mapFromModel(model, at, { invites, visits }) · modelAppInvites(html, model, scopes) · modelAppVisits(html, model) · followsModel(map)
  * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
  * @version-history
+ *   v1.6.0 — 2026-12-28 — An Atelier 2 app that tells what happened while the person was away keeps the time of their
+ *     last visit, and the map has a row for it.
  *   v1.5.0 — 2026-12-28 — What the app sends elsewhere is in the map when the model says it (`leaves`), an empty list too.
  *   v1.4.0 — 2026-12-28 — An app drawn with modelApp() that may invite says so in the map: its people page invites.
  *   v1.3.0 — 2026-12-26 — A kind with a memory key of its own, a kind in a place beside the main workspace, and the
@@ -23,6 +25,7 @@
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import type { AppModel, ModelField, ModelKind, ModelStore, ModelText, ModelWriter } from '../app-model/data-model.js';
+import { isAtelier2 } from '../app-record/atelier-version.js';
 import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow } from '../data-map-record/data-map-types.js';
 
 const wordsOf = (t: ModelText): string => (typeof t === 'string' ? t : t.en ?? Object.values(t)[0] ?? '');
@@ -85,7 +88,34 @@ export function modelAppInvites(html: string, model: AppModel, scopes: readonly 
     && scopes.some((s) => s === 'organism:invite' || s === 'organism:*');
 }
 
-export function mapFromModel(model: AppModel, at: string, more: { invites?: boolean } = {}): DataMap {
+/**
+ * Whether the page keeps the time of the person's last visit: the overview of an Atelier 2 app says what has
+ * happened since then (sdk-libs/atelier-2/activity.js), unless the app leaves that part out.
+ */
+export function modelAppVisits(html: string, model: AppModel): boolean {
+  if (!isAtelier2(html)) return false;
+  if (/\.activity\s{0,8}\(/.test(html)) return true;
+  return /\.modelApp\s{0,8}\(/.test(html) && !/\bactivity\s{0,8}:\s{0,8}false\b/.test(html)
+    && Object.values(model.kinds).some((k) => k.writers?.length);
+}
+
+/** The row of the last visit: the person's own, and nobody else reads it. */
+const visitsRow = (app: string): DataMapRow => ({
+  what: `${app}.visits`,
+  holds: 'The time of the person\'s last visit in each workspace',
+  kind: 'register',
+  usedFor: 'app-resumes-where-it-left',
+  ...BY_STORE.mine,
+  shape: 'one-record',
+  writers: ['the-app-for-the-person'],
+  keptFor: 'until-deleted',
+  lossRisk: 'may-vanish',
+  personalData: 'yes',
+  domains: [],
+  why: 'The app tells the person what has happened since they were last here.',
+});
+
+export function mapFromModel(model: AppModel, at: string, more: { invites?: boolean; visits?: boolean } = {}): DataMap {
   const kinds = Object.entries(model.kinds);
   const byExtension = kinds.some(([, k]) => k.store === 'app' || k.actions);
   return {
@@ -97,7 +127,7 @@ export function mapFromModel(model: AppModel, at: string, more: { invites?: bool
     machinery: [...(byExtension ? ['extensions'] : []), ...(more.invites ? ['invites-people'] : [])],
     leaves: model.leaves ?? [],
     ...(model.leaves ? { leavesTold: true as const } : {}),
-    held: kinds.map(([name, k]) => rowOf(model, name, k)),
+    held: [...kinds.map(([name, k]) => rowOf(model, name, k)), ...(more.visits ? [visitsRow(model.app)] : [])],
     elsewhere: [],
     source: 'declared',
     fromModel: true,

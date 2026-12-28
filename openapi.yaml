@@ -23490,6 +23490,82 @@ paths:
                               `spec_check.status` ok | stale | missing | skipped.
                             example: atelier-3c81f0a29b4d
 
+  /v1/prompts/build-app-atelier-2:
+    get:
+      operationId: getBuildAppAtelier2Prompt
+      summary: The build specification of Atelier 2, for a new app that keeps records
+      description: >-
+        The whole way from an order to a published app: the data model first, the app made from it with
+        AIMEAT.atelier.modelApp(), and the check before it is given to the owner. It is short enough to
+        be read in one piece and names the sections that answer one question each. It stands beside
+        /v1/prompts/build-app-atelier, which is for a page that keeps nothing, a game, and an app made
+        with it. data.spec_token starts with `atelier2-`: pass it back as `spec_token` when
+        publishing. Public.
+      tags:
+        - Discovery
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [txt] }
+          description: txt returns the specification as text/plain instead of the JSON envelope
+      responses:
+        '200':
+          description: The specification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+            text/plain:
+              schema: { type: string }
+
+  /v1/prompts/build-app-atelier-2/sections:
+    get:
+      operationId: listBuildAppAtelier2PromptSections
+      summary: The sections of the Atelier 2 build specification
+      description: >-
+        Every section with the moment it is read. Some are this specification's own (details, kit,
+        interview, own-pages, build-notes); the others are shared with the first Atelier specification. Public.
+      tags:
+        - Discovery
+      responses:
+        '200':
+          description: The sections
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+
+  /v1/prompts/build-app-atelier-2/sections/{id}:
+    get:
+      operationId: getBuildAppAtelier2PromptSection
+      summary: One section of the Atelier 2 build specification
+      description: >-
+        One section by its id: `start`, a section the list names, `kit-{name}` for one component or
+        `lib-{name}` for one library. The MCP tool aimeat_handbook_get serves the same text for tier
+        "build-app-atelier-2/{id}". Public.
+      tags:
+        - Discovery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, example: details }
+        - name: format
+          in: query
+          schema: { type: string, enum: [txt] }
+          description: txt returns the section as text/plain instead of the JSON envelope
+      responses:
+        '200':
+          description: The section
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+            text/plain:
+              schema: { type: string }
+        '404':
+          description: No section has that id; the message names the ids
+
   /v1/prompts/build-cortex:
     get:
       operationId: getBuildCortexPrompt
@@ -53467,9 +53543,8 @@ paths:
         authorization. Owner sessions retain access. Missing permission returns `403` before
         changing any app or issuing an upload token.
         From an app's second version on, a publish answers `422 APP_OWES_ITEMS` and stores nothing
-        while the app lacks its design spec, its data model or the reason it has none (`no_model` in the
-        page's build notes; only an app that keeps data and was first published under this rule, which
-        the first publish says with the `app_hints` pitfall `data-model-missing`), its data map when it keeps data, its bound skill and
+        while the app lacks its design spec, its data model (only an app made with Atelier 2 that keeps
+        data, and then from the first publish), its data map when it keeps data, its bound skill and
         agent face (not on a quick prototype or a declared presentation), or a `roadmap` line for the
         update; `error.details.missing` names each item and `error.details.how` how to write it.
         The node setting `apps.owed_on_publish` = `warn` lets the update through instead.
@@ -53556,8 +53631,8 @@ paths:
                 spec_token:
                   type: string
                   description: >
-                    The `spec_token` from GET /v1/prompts/build-app-atelier, or from
-                    GET /v1/prompts/build-app for an app on the Classic track — the digest of the build spec
+                    The `spec_token` from GET /v1/prompts/build-app-atelier-2 (a new app that keeps
+                    records) or GET /v1/prompts/build-app-atelier — the digest of the build spec
                     this app was written against. Honoured in BOTH modes (with `mode: presigned` it
                     rides in the signed upload token). Omitting it publishes anyway and answers
                     `spec_check.status: missing`; an out-of-date one answers `stale`.

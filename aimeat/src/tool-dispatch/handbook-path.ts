@@ -12,6 +12,7 @@
  * @structure handbookTierPath(tier)
  * @usage client.get(handbookTierPath('build-app'))   // → /v1/prompts/build-app/sections/start
  * @version-history
+ *   2026-12-28 — "build-app-atelier-2" and "build-app-atelier-2/<id>" map to the Atelier 2 route.
  *   2026-12-13 — "tours" and "tours/<id>" map to the guided tours' parts route (routes/help/tours.ts).
  *   2026-10-11 — "build-app/agent/<name>" maps to the agent section route (prompts-build-app-agent.ts).
  *   2026-10-02 — "settings" and "settings/<term>" map to the setting explanations' parts route.
@@ -25,6 +26,10 @@
 export function handbookTierPath(tier: string): string {
   // The first of the four parts, not the 66 kB core: a connector agent is an MCP client too, and
   // its client keeps a result of that size out of the conversation.
+  if (tier === 'build-app-atelier-2') return '/v1/prompts/build-app-atelier-2/sections/start';
+  if (tier.startsWith('build-app-atelier-2/')) {
+    return '/v1/prompts/build-app-atelier-2/sections/' + encodeURIComponent(tier.slice('build-app-atelier-2/'.length));
+  }
   if (tier === 'build-app-atelier') return '/v1/prompts/build-app-atelier/sections/start';
   if (tier.startsWith('build-app-atelier/')) {
     return '/v1/prompts/build-app-atelier/sections/' + encodeURIComponent(tier.slice('build-app-atelier/'.length));

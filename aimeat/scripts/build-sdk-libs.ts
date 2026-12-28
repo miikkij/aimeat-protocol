@@ -119,6 +119,7 @@ export const SDK_LIBS: SdkLib[] = [
   { name: 'events', entry: 'events/index.js' },
   { name: 'auth', entry: 'auth/index.js' },
   { name: 'atelier', entry: 'atelier/index.js' },
+  { name: 'atelier-2', entry: 'atelier-2/index.js' },
   { name: 'living', entry: 'living/index.js' },
   { name: 'onto', entry: 'onto/index.js' },
   { name: 'push', entry: 'push/index.js' },

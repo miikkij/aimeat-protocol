@@ -98,7 +98,7 @@ await test('overview returns every section with caps + drill-downs', async () =>
         const r = await json('/v1/appdev/overview', { headers: { Authorization: `Bearer ${tokenA}` } });
         assert(r.status === 200, `status ${r.status}`);
         d = r.body.data;
-        if (d?.skills?.node?.items?.some((s: any) => s.ref === 'node:aimeat-app-builder-atelier')) break;
+        if (d?.skills?.node?.items?.some((s: any) => s.ref === 'node:aimeat-app-builder-atelier-2')) break;
         await new Promise(r2 => setTimeout(r2, 250));
     }
     for (const s of ['apps', 'library_packs', 'app_templates', 'skills', 'pitfalls_curated', 'pitfalls_learned', 'template_proposals']) {
@@ -117,7 +117,7 @@ await test('overview returns every section with caps + drill-downs', async () =>
     assert(/aimeat-app-builder-atelier/.test(d.skills.builder_skill) && /from-classic/.test(d.skills.builder_skill), 'builder skill names the Atelier skill and section from-classic');
     // The builder skill leads, whatever order the store lists the node skills in: with more node
     // skills than the cap, a builder skill left to the store's order can fall past the cut.
-    assert(d.skills.node.items[0]?.ref === 'node:aimeat-app-builder-atelier', `the builder skill leads the node skills: ${d.skills.node.items[0]?.ref}`);
+    assert(d.skills.node.items[0]?.ref === 'node:aimeat-app-builder-atelier-2' && d.skills.node.items.some((s: any) => s.ref === 'node:aimeat-app-builder-atelier'), `the builder skill leads the node skills: ${d.skills.node.items[0]?.ref}`);
     assert(d.pitfalls_curated.total >= 20 && d.pitfalls_curated.facets, 'curated pitfalls index missing');
 });
 

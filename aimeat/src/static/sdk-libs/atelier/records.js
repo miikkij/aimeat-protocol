@@ -43,6 +43,7 @@
  * @fork records Do not fork it for a layout or a look: set `layout`, `look` or a token. For content it does not have, fill the `extra` slot.
  * @use records list · view · act · status
  * @version-history
+ *   v0.86.1 — 2026-12-28 — A field with an empty word takes no place on the row.
  *   v0.83.0 — 2026-12-25 — `page` holds for `items` too.
  *   v0.83.0 — 2026-12-25 — A heading of a table over a view orders it by that field; `scroll` for a table with many columns.
  *   v0.82.0 — 2026-12-25 — The first 100 records of a collection are drawn, and a button shows the next ones (`page`). In a
@@ -321,7 +322,8 @@ export function records(spec) {
     const out = [];
     const put = function (name, cls, own, always) {
       const host = el('div');
-      let node = slotInto(host, conf, name, own, { tag: 'div', cls: cls, args: [rec] });
+      // An empty word takes no place on the row: its gap would push the next one in.
+      let node = slotInto(host, conf, name, own === '' ? null : own, { tag: 'div', cls: cls, args: [rec] });
       if (!node && always) node = partEl('div', cls, name);
       if (node) out.push(node);
       return node;

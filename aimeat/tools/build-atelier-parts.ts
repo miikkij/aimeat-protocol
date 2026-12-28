@@ -58,6 +58,8 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const SRC = fileURLToPath(new URL('../src/static/sdk-libs/atelier/', import.meta.url));
+/** The library of Atelier 2: its own parts, over the kit's. They are in the reference and not in describe-data.js. */
+const SRC_2 = fileURLToPath(new URL('../src/static/sdk-libs/atelier-2/', import.meta.url));
 const OUT = join(SRC, 'describe-data.js');
 const OUT_REFERENCE = fileURLToPath(new URL('../src/services/builder/atelier-kit-reference.generated.ts', import.meta.url));
 
@@ -87,11 +89,11 @@ export const USES = [
 ] as const;
 
 /** Read every `@<tag> <component> …` line out of the atelier sources. */
-export function readTags(): Record_[] {
+export function readTags(src = SRC): Record_[] {
   const found = new Map<string, Record_>();
-  const files = readdirSync(SRC).filter((f) => f.endsWith('.js') && f !== 'describe-data.js').sort();
+  const files = readdirSync(src).filter((f) => f.endsWith('.js') && f !== 'describe-data.js').sort();
   for (const file of files) {
-    const text = readFileSync(join(SRC, file), 'utf8');
+    const text = readFileSync(join(src, file), 'utf8');
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.replace(/^\s*\*\s?/, '').trim();
       const m = /^@(parts|slots|variants|tokens|fork|use)\s+([A-Za-z][A-Za-z0-9]*)\s+(.+)$/.exec(line);
@@ -153,7 +155,7 @@ ${body}
 // ── The reference a builder reads without a browser ──────────────────────────────────────────────
 
 /** One component's call and the options it takes, as its own module documents them. */
-type Reference = Record_ & { call: string; doc: string };
+type Reference = Record_ & { call: string; doc: string; generation?: 2 };
 
 /**
  * A JSDoc block's text with the comment frame taken away. A type named through its module
@@ -171,10 +173,10 @@ const unframe = (block: string): string => block.split(/\r?\n/)
  * The `@typedef` blocks of that file whose names the block uses follow it, so `fields: FormField[]`
  * comes with what a FormField is.
  */
-export function readReference(records: Record_[]): Reference[] {
+export function readReference(records: Record_[], src = SRC): Reference[] {
   // bound.js only passes a call on, so the component's own file is asked before it.
-  const files = readdirSync(SRC).filter((f) => f.endsWith('.js') && f !== 'describe-data.js').sort((a, b) => Number(a === 'bound.js') - Number(b === 'bound.js') || (a < b ? -1 : 1));
-  const text = new Map(files.map((f) => [f, readFileSync(join(SRC, f), 'utf8')]));
+  const files = readdirSync(src).filter((f) => f.endsWith('.js') && f !== 'describe-data.js').sort((a, b) => Number(a === 'bound.js') - Number(b === 'bound.js') || (a < b ? -1 : 1));
+  const text = new Map(files.map((f) => [f, readFileSync(join(src, f), 'utf8')]));
   // Every function the kit's public object carries, with the components describe() knows first:
   // a builder calls app(), mosaic() and toast() as often as a component that declares parts.
   const known = new Set(records.map((r) => r.id));
@@ -258,7 +260,7 @@ function publicNames(index: string): string[] {
 
 /** The generated server-side module: one line per component, so its size follows the kit and not the docs. */
 function emitReference(refs: Reference[]): string {
-  const body = refs.map((r) => `  ${JSON.stringify(r.id)}: ${JSON.stringify({ call: r.call, doc: r.doc, use: r.use, parts: r.parts, slots: r.slots, variants: r.variants, tokens: r.tokens, fork: r.fork, file: r.file })},`).join('\n');
+  const body = refs.map((r) => `  ${JSON.stringify(r.id)}: ${JSON.stringify({ call: r.call, doc: r.doc, use: r.use, parts: r.parts, slots: r.slots, variants: r.variants, tokens: r.tokens, fork: r.fork, file: r.file, generation: r.generation })},`).join('\n');
   return `/**
  * @file src/services/builder/atelier-kit-reference.generated.ts
  * @author Jouni Miikki
@@ -276,6 +278,8 @@ function emitReference(refs: Reference[]): string {
  */
 export interface KitReference {
   call: string; doc: string; use: string[]; parts: string[]; slots: string[]; variants: string[]; tokens: string[]; fork: string; file: string;
+  /** 2 for a part only the library of Atelier 2 has. */
+  generation?: 2;
 }
 
 export const KIT_REFERENCE: Record<string, KitReference> = {
@@ -286,7 +290,9 @@ ${body}
 
 const records = readTags();
 const want = emit(records);
-const wantReference = emitReference(readReference(records));
+const second = readReference(readTags(SRC_2), SRC_2).map((r): Reference => ({ ...r, file: `atelier-2/${r.file}`, generation: 2 }));
+// A call both have is told once, as Atelier 2 has it: the first form of modelApp() stays served for the apps that call it.
+const wantReference = emitReference([...readReference(records).filter((r) => !second.some((s) => s.id === r.id)), ...second]);
 const same = (a: string, b: string): boolean => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
 const read = (path: string): string => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
 if (process.argv.includes('--check')) {

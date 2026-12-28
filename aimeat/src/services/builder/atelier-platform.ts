@@ -24,8 +24,7 @@
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
- *   v1.14.0 — 2026-12-28 — The sections `interview`, `own-pages` and `build-notes`: three steps of the
- *     build skill whole (data/builtin-skills.app-builder-atelier-steps.ts), read when the work reaches them.
+ *   v1.14.0 — 2026-12-28 — `lib` names the organism and live libraries.
  *   v1.13.0 — 2026-12-24 — The section `source-material` (atelier-source-material.ts): data and content
  *     from others, found by its terms, read in the app and shown with its source.
  *   v1.12.0 — 2026-12-20 — The section `reuse` (atelier-reuse.ts): when a part of an app becomes a
@@ -63,7 +62,6 @@
 import { buildAppPrompt } from './app-prompt.js';
 import { splitBuildAppSpec } from './internal/app-layers.js';
 import { AFTER_PUBLISH_SECTION, DATES_NUMBERS_SECTION, PUBLISH_CHECKS_SECTION, VERIFY_SECTION } from '../../data/builtin-skills.app-builder-common.js';
-import { BUILD_NOTES_SECTION, INTERVIEW_STEP_SECTION, OWN_PAGES_SECTION } from '../../data/builtin-skills.app-builder-atelier-steps.js';
 import { PAYMENTS_SECTION } from '../../data/builtin-skills.app-payments.js';
 import { buildCapabilityPackLines } from '../../data/library-packs.js';
 import { OTHER_OWNERS_SECTION, OTHER_OWNERS_POINTER } from './internal/atelier-other-owners.js';
@@ -92,9 +90,6 @@ const MOVED_FROM_CLASSIC_SKILL: Record<string, string> = {
  */
 export const ATELIER_PLATFORM: Array<{ id: string; from?: string; when: string }> = [
   { id: 'research', when: 'Connected over MCP, before you frame the build: what already exists on this node to start from, and when to skip straight to building.' },
-  { id: 'interview', when: 'You will ask the person something before you build: what to ask on each level, the app\'s name, the designs you offer, the introduction, the languages and the colours.' },
-  { id: 'own-pages', when: 'The app needs a page `modelApp()` does not make, or a look of its own: the ready part for each job (a page in a genre, members and paid roles, forms with checks, a board, a handbook, a tour, the app\'s mark). Read it before you write such a page yourself.' },
-  { id: 'build-notes', when: 'The app is finished and you write down why it is made as it is, or its owner says it turned out well: what is recorded, and the parts you then offer to others.' },
   { id: 'engines', when: 'The app needs a third-party engine: charts, maps, 3D, a game engine, PDF, video, a database in the browser. Each is hosted on this node, with how to load it and what breaks.' },
   { id: 'calling-the-node', when: 'The app calls the node itself (`session.fetch`) for something the kit\'s blocks and `AIMEAT.data` do not cover. Every answer is read `ok` first.' },
   { id: 'scopes', when: 'The app needs more than reading and writing its own records: deleting keys, files, AI, organisms, agents or extensions.' },
@@ -231,9 +226,6 @@ export function atelierPlatformPiece(id: string, baseUrl: string): { id: string;
   if (id === 'app-tools') return { id, text: APP_TOOLS_SECTION };
   if (id === 'ai-path') return { id, text: AI_PATH_SECTION };
   if (id === 'from-classic') return { id, text: FROM_CLASSIC_SECTION };
-  if (id === 'interview') return { id, text: INTERVIEW_STEP_SECTION };
-  if (id === 'own-pages') return { id, text: OWN_PAGES_SECTION };
-  if (id === 'build-notes') return { id, text: BUILD_NOTES_SECTION };
   if (id === 'verify') return { id, text: VERIFY_SECTION };
   if (id === 'payments') return { id, text: PAYMENTS_SECTION };
   if (id === 'cultivar') return { id, text: ATELIER_CULTIVAR_PLATFORM_SECTION };

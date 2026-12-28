@@ -2,12 +2,49 @@
  * @file data/model-guarded.js
  * @description A save made on the newest record: the store reads what stands now, the change is put on it, and
  *   the store writes it only while that is still what stands.
- * @structure saveGuarded(col, id, rec, by, isNew)
+ *
+ *   WHAT THE PERSON HAD SEEN. A save that says `seen`, the record as it was when they began to write, is refused
+ *   when somebody else changed one of the same values after that: the answer says who, and what it now says, and
+ *   carries the `seen` of a save that puts their own in its place. Without `seen` the later save wins.
+ * @structure saveGuarded(col, id, rec, by, isNew) · writtenMeanwhile(col, seen, newest, rec)
  * @version-history
+ *   v1.1.0 — 2026-12-28 — `seen`: a value somebody else changed meanwhile is not replaced unawares.
  *   v1.0.0 — 2026-12-28 — Moved out of model.js; a step somebody else took first is refused (model-me.js).
  */
 import { toView, changedOnly, applyPatch, say } from './model-fields.js';
 import { stepLost } from './model-me.js';
+
+const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a == null || a === '' ? null : a) === JSON.stringify(b == null || b === '' ? null : b);
+const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The value as seen, brought up to what stands now where both changed it; undefined when they did not meet. @param {any} def @param {any} seen @param {any} now @param {any} mine @returns {any} */
+function met(def, seen, now, mine) {
+  if (def && (def.languages || def.type === 'object') && isObject(mine) && isObject(now)) {
+    const was = isObject(seen) ? seen : {};
+    /** @type {any} */
+    const parts = {};
+    Object.keys(mine).forEach(function (k) { const at = met(null, was[k], now[k], mine[k]); if (at !== undefined) parts[k] = at; });
+    return Object.keys(parts).length ? Object.assign({}, was, parts) : undefined;
+  }
+  return same(now, seen) || same(now, mine) || same(mine, seen) ? undefined : now === undefined ? null : now;
+}
+
+/**
+ * The refusal when somebody else changed a value of `rec` after the person had seen the record, or null.
+ * @param {any} col @param {any} seen @param {any} newest  the record as it is now @param {any} rec  what the save changes @returns {any}
+ */
+export function writtenMeanwhile(col, seen, newest, rec) {
+  /** @type {Record<string, any>} */
+  const parts = {};
+  Object.keys(rec).forEach(function (n) { if (!col.fields[n] || n === 'id') return; const at = met(col.fields[n], seen[n], newest[n], rec[n]); if (at !== undefined) parts[n] = at; });
+  const field = Object.keys(parts)[0];
+  if (!field) return null;
+  const origin = newest.origin || {};
+  const who = String((origin.changed || origin).who || '').split('@')[0];
+  const text = String(col.text(newest, field) || say('unset'));
+  const words = say(who ? 'wroteBy' : 'wrote').replace('{who}', function () { return who; }).replace('{text}', function () { return text.length > 300 ? text.slice(0, 300) + '…' : text; });
+  return Object.assign(new Error(words), { code: 'FIELD_CHANGED', field: field, seen: Object.assign({}, seen, parts) });
+}
 
 /** @param {any} col @param {string} id @param {any} rec @param {any} by @param {boolean} [isNew] */
 export async function saveGuarded(col, id, rec, by, isNew) {
@@ -28,6 +65,8 @@ export async function saveGuarded(col, id, rec, by, isNew) {
       col.stored = new Map(now.map(function (r) { return [String(r.id), r]; }));
       col.tell();
     }
+    const met = by && by.seen && newest ? writtenMeanwhile(col, by.seen, toView(newest, col.fields), col.dated(rec)) : null;
+    if (met) throw met;
     if (taken) throw Object.assign(new Error(say('stepTaken').replace('{now}', col.text(toView(newest, col.fields), taken))), { code: 'STEP_TAKEN', field: taken });
     const change = col.change(id, shown ? changedOnly(col.fields, shown, col.dated(rec), toView(newest, col.fields)) : rec, now, by);
     patch = change.patch;

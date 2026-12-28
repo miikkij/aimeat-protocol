@@ -24,7 +24,8 @@ downloadedFrom: {{BASE_URL}}/llms-full.txt
 - [OpenAPI contract]({{BASE_URL}}/v1/spec): the canonical API contract
 - [API documentation]({{BASE_URL}}/v1/docs): browsable endpoint reference
 - [Agent registration]({{BASE_URL}}/auth.md): RFC 8628 device flow, owner-approved
-- [App building spec]({{BASE_URL}}/v1/prompts/build-app-atelier): the canonical spec for a new app, the Atelier track
+- [New app that keeps records]({{BASE_URL}}/v1/prompts/build-app-atelier-2?format=txt): one short text; starts from a working app made from its data model
+- [App building spec]({{BASE_URL}}/v1/prompts/build-app-atelier): the spec for every other app, the Atelier track
 - [Platform sections]({{BASE_URL}}/v1/prompts/build-app-atelier/sections/platform?format=txt): what only some apps need, each read when the app needs it
 - [App templates]({{BASE_URL}}/v1/app-templates): starter skeletons
 - [App-build pitfalls]({{BASE_URL}}/v1/appdev/pitfalls): what breaks app builds, curated
@@ -57,7 +58,11 @@ downloadedFrom: {{BASE_URL}}/llms-full.txt
 ## For AI assistants: How to help the user
 
 You are helping a human build an app. Not connecting as an agent.
-Ask what they want to build, then follow the Atelier build specification:
+Ask what they want to build. **A new app that keeps records** (tasks, projects, bookings,
+customers, a team's shared work) is made with Atelier 2, one short text that starts from a
+working app: `GET {{BASE_URL}}/v1/prompts/build-app-atelier-2?format=txt`, or over MCP
+`aimeat_handbook_get { tier: "build-app-atelier-2" }`. For any other app follow the Atelier
+build specification:
 `GET {{BASE_URL}}/v1/prompts/build-app-atelier?format=txt`, or over MCP
 `aimeat_handbook_get { tier: "build-app-atelier" }`.
 
@@ -66,9 +71,7 @@ build the HTML from a genre, with the kit and libraries that specification lists
 Do not ask about deployment, cortex, extensions, CSM, or
 architecture. Just ask what the app should do and start building.
 
-Start from a page the node ships, never from a blank file. An app that keeps records starts from
-`GET {{BASE_URL}}/v1/app-templates/shell-records`: a whole working app from its data model, whose
-kinds you replace with the user's. A page that tells or shows something starts from a genre
+Start from a frame the node ships, never from a blank file: a genre
 (`GET {{BASE_URL}}/v1/designbook?kind=genre`, then `GET {{BASE_URL}}/v1/app-templates/genre-<id>`)
 on the finest level, or the Atelier shell (`GET {{BASE_URL}}/v1/app-templates/shell-atelier`)
 for a quick prototype or an ordinary page. A page that must be readable without login sets
@@ -257,7 +260,13 @@ for completeness but are NOT needed for typical app building:
 
 ## Building Apps on AIMEAT
 
-**Start here: fetch the Atelier build specification and FOLLOW IT as your
+**A new app that keeps records starts here:**
+`GET {{BASE_URL}}/v1/prompts/build-app-atelier-2?format=txt` (over MCP
+`aimeat_handbook_get { tier: "build-app-atelier-2" }`, skill
+`node:aimeat-app-builder-atelier-2`). It is one short text: copy the working app, make its data
+model the owner's, open it, and write code only for what is missing.
+
+**Any other app: fetch the Atelier build specification and FOLLOW IT as your
 primary build instructions:**
 `GET {{BASE_URL}}/v1/prompts/build-app-atelier?format=txt` (add
 `?idea=<what to build>` to embed the idea, `?lang=fi` for a Finnish-facing
@@ -272,7 +281,6 @@ this node serves, the data patterns, AI inside an app, the look presets and the
 publish steps. Build from THAT specification. Do not re-derive the platform from
 the rest of this file or by probing endpoints; treat the sections below as
 reference material for details the specification doesn't cover. Starting points:
-for an app that keeps records `GET {{BASE_URL}}/v1/app-templates/shell-records`,
 the genres at `GET {{BASE_URL}}/v1/designbook?kind=genre` and the frame they are
 built on at `GET {{BASE_URL}}/v1/app-templates/shell-atelier`. If you have
 AIMEAT MCP tools
@@ -281,7 +289,7 @@ operations (`aimeat_app_publish`, `aimeat_storage_upload`, `aimeat_memory_*`)
 instead of raw HTTP, and load the paved-path skill first:
 `aimeat_skill_get` ref `node:aimeat-app-builder-atelier`.
 
-The Atelier specification is the one build guide. An app built on the retired Classic track
+An app made with the first Atelier is changed with that specification. An app built on the retired Classic track
 is changed with it and moved with its platform section `from-classic`; the old address
 `GET {{BASE_URL}}/v1/prompts/build-app` now serves the Atelier text. An Atelier file
 carries `<meta name="aimeat-track" content="atelier">`.

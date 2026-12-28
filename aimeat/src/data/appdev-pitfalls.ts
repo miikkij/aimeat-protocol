@@ -12,8 +12,7 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
- *   2026-12-28 — data-model-missing says to start from shell-records and modelApp().
- *   2026-12-27 — data-model-missing.
+ *   2026-12-28 — data-model-missing, for an app made with Atelier 2.
  *   2026-12-20 — app-name-is-its-address: the display name says what the app does in plain words, never a
  *     coined brand word, a picture, a trademark or all capitals.
  *   2026-12-20 — cortex-register-reactivate names the MCP redeploy (aimeat_cortex_install update: true)
@@ -279,14 +278,14 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   E({
     id: 'data-model-missing',
     enforcedBy: 'data-model-owed:dataModelFindings',
-    title: 'A new app that keeps data and declares no data model',
-    symptom: 'The app stores records and has no `aimeat-model` block. Its reading, saving, lists, forms, record views, help texts and data map are all written by hand, and the ready components bound to a model are not used. Every publish of it is refused, the first one too (422 `APP_OWES_ITEMS`, item `data_model`), and nothing is stored. A block the page never takes into use with `AIMEAT.atelier.modelApp()` or `AIMEAT.data.model()` counts as none, and so does one that is only read: every field `readonly`, no `moves` and no action with a `label`, on a page that saves. It happens when the server side is built first, or when the rule is read at the start and lost when a long conversation is summarised.',
-    fix: 'Start from the template `shell-records` and replace its kinds: `AIMEAT.atelier.modelApp()` makes the pages, the forms, the steps and the shared workspace from the `aimeat-model` block (part `model` of the build specification, "The data model comes before the code"). A page of your own draws the same records with `records`, `form` and `detail`. Two people cannot take the same step, so that is no reason for server code. Records an extension of the app stores are a kind with `"store": "app"`, or `AIMEAT.data.model({ stores })`, so an extension is no reason to go without, and no written reason (`no_model`) is accepted. One saved value is a kind with one record. An app that only reads data declares only read permissions and is not asked. An app first published before the rule gets this hint and is never refused for it.',
+    title: 'An Atelier 2 app that keeps data and declares no data model',
+    symptom: 'The page loads `aimeat-atelier-2.js`, stores records, and has no `aimeat-model` block in use. Its reading, saving, lists, forms, help texts and data map are then all written by hand, and what the library makes from a model is not used. The publish is refused (422 `APP_OWES_ITEMS`, item `data_model`), and nothing is stored. A block the page never takes into use with `AIMEAT.atelier.modelApp()` or `AIMEAT.data.model()` counts as none, and so does one that is only read: every field `readonly`, no `moves` and no action with a `label`, on a page that saves. It happens when the server side is built first, or when the way is lost when a long conversation is summarised. An app made with the first Atelier (`aimeat-atelier.js`) is not asked for a model.',
+    fix: 'Start from the template `shell-records` and replace its kinds (`aimeat_handbook_get { tier: "build-app-atelier-2" }`): `AIMEAT.atelier.modelApp()` makes the pages, the forms, the steps and the projects from the `aimeat-model` block. A page of your own draws the same records with `records`, `form` and `detail`. Two people cannot take the same step, so that is no reason for server code. Records an extension of the app stores are a kind with `"store": "app"`, or `AIMEAT.data.model({ stores })`. One saved value is a kind with one record.',
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
-    updatedAt: '2026-12-27',
-    verifiedAt: '2026-12-27',
+    updatedAt: '2026-12-28',
+    verifiedAt: '2026-12-28',
     verifiedVersion: '4.9.0',
   }),
   E({

@@ -11,6 +11,7 @@
  * @structure .ak-tour__spot · .ak-tour__note (--sheet, --center) · .ak-tour__nav · .ak-tour__invite ·
  *   .ak-tour__button · .ak-tour__mark
  * @version-history
+ *   v0.86.2 — 2026-12-28 — The invitation stands above the bottom navigation; it covered two of its pages.
  *   v0.72.0 — 2026-11-22 — Initial: the rules moved from parts.css and the tour grew its card,
  *     spotlight, sheet, invitation and button (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-).
  */
@@ -111,6 +112,16 @@
 .ak-tour__invite .ak-tour__text { margin: 0; }
 @media (max-width: 640px) {
   .ak-tour__invite { left: 8px; right: 8px; bottom: calc(var(--ak-chrome-bottom, 0px) + 8px + env(safe-area-inset-bottom, 0px)); width: auto; }
+}
+/* The bar's height comes from the kit's tokens, which this card, drawn on the body, reads from the root. */
+body:has(.ak-app--bottomnav:not(.ak-app--sidenav, .ak-app--gate)) .ak-tour__invite {
+  bottom: calc(var(--ak-chrome-bottom, 0px) + var(--ak-touch, 44px) + 24px + env(safe-area-inset-bottom, 0px));
+}
+/* With the side menu the bar shows only on a narrow screen (workbench.css). */
+@media (max-width: 760px) {
+  body:has(.ak-app--bottomnav.ak-app--sidenav:not(.ak-app--gate)) .ak-tour__invite {
+    bottom: calc(var(--ak-chrome-bottom, 0px) + var(--ak-touch, 44px) + 24px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* ── The header's button: a compass and the word, beside the guide's question mark ──────── */

@@ -27,10 +27,14 @@
  *   and `lines` are rows with a form each, or cells of a table with `{ name: 'lines', edit: 'cells' }`.
  *
  *   A NEW RECORD OF A KIND IN SEVERAL WORKSPACES asks first which one it goes to, unless `values.workspace` says it.
- * @structure boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: spread(col, asked) · toControl(def) · fromControl(def, value, was) · fieldFor()
+ *
+ *   TWO PEOPLE IN THE SAME FIELD. With tellWhatChanged(true), which Atelier 2 says, the second one is told what the
+ *   first one wrote, and a second press puts their own in its place. Atelier 1 stores the later one, as before.
+ * @structure tellWhatChanged(on) · boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: spread(col, asked) · toControl(def) · fromControl(def, value, was) · fieldFor()
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.86.1 — 2026-12-28 — tellWhatChanged(): for Atelier 2, a value somebody else changed meanwhile is told, not replaced.
  *   v0.83.1 — 2026-12-26 — form({ from, id }) with an id the app gives to everybody stores the person's own record, and a
  *     form opened on somebody else's record is still refused (security review portion 56).
  *   v0.84.0 — 2026-12-26 — Texts in several languages, several choices, times, months, zones, local times, objects and
@@ -299,6 +303,10 @@ function fieldFor(col, asked, rec, placed) {
   return Object.assign(out, own);
 }
 
+let tells = false;
+/** Whether a form says what somebody else wrote in a field while it was open. @param {boolean} on */
+export function tellWhatChanged(on) { tells = on; }
+
 /**
  * @param {any} spec  form()'s own spec, with `from` (the collection), `rec` or `id` (the record to change),
  *   `fields` (names, or `{ name, …form field }`; without them what `model.<kind>.form([…])` said; an object's
@@ -395,7 +403,9 @@ export function boundForm(spec) {
       /** @type {any} */
       let saved;
       // A form opened on a record changes that one, and nobody else's becomes the person's own.
-      try { saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next, spec.rec ? { change: true } : undefined); } catch (e) {
+      try { saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next, Object.assign({}, spec.rec ? { change: true } : null, tells && opened ? { seen: opened } : null)); } catch (e) {
+        // The person has now read what stands there, so the next press replaces it.
+        if (/** @type {any} */ (e).code === 'FIELD_CHANGED') opened = /** @type {any} */ (e).seen;
         // The server needs more than the form asked: the fields it names are added and what is filled in stays.
         const names = asked.map(function (/** @type {any} */ f) { return f.name || f; });
         const more = (/** @type {any} */ (e).ask || []).filter(function (/** @type {string} */ n) { return col.fields[n] && names.indexOf(n) < 0; });

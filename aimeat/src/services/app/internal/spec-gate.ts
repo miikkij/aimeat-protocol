@@ -46,6 +46,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import { buildAppSpecToken } from '../../builder/app-prompt.js';
 import { buildAtelierSpecToken } from '../../builder/atelier-prompt.js';
+import { buildAtelier2SpecToken } from '../../builder/atelier-2-prompt.js';
 
 /** The skill that teaches the whole paved path for a new app, named in every non-ok answer. */
 export const ATELIER_BUILDER_SKILL_REF = 'node:aimeat-app-builder-atelier';
@@ -82,6 +83,13 @@ export function evaluateSpecCheck(config: AimeatConfig, input: SpecCheckInput): 
   const expected = buildAppSpecToken(config);
   const given = typeof input.specToken === 'string' ? input.specToken.trim() : '';
   const specUrl = `${config.baseUrl.replace(/\/+$/, '')}/v1/prompts/build-app-atelier`;
+
+  if (given && given === buildAtelier2SpecToken()) {
+    return {
+      status: 'ok',
+      message: 'You sent the current Atelier 2 build spec token, so that text was fetched at this version. Compare the open app with what the owner asked, line by line, before you call it done.',
+    };
+  }
 
   if (given && given === buildAtelierSpecToken(config)) {
     return {

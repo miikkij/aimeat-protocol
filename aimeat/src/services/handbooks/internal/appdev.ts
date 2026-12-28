@@ -5,8 +5,6 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
- *   2026-12-28 — An app that keeps records starts from the template shell-records and modelApp(), and part `model`
- *     alone is read before the code.
  *   2026-12-26 — The withdrawal line: only an operator puts back a version an operator withdrew (security
  *     review portion 63, U4-3).
  *   2026-12-25 — The research paragraph names the search for ready parts (needs with sections parts).
@@ -445,18 +443,21 @@ required, upserts by slug, share:true publishes platform-wide) · \`aimeat_app_t
 with \`recipe\` it carries the look, frame, screens, moments, data and checks as fields).
 
 ## Research-first build flow (research → frame → propose → build → finish)
-0. THE GUIDE: every app is built and changed with the **Atelier specification**. An app that keeps
-   records starts from \`shell-records\` (its data model and one call make the whole app); a page that
-   tells or shows something is forked from a genre on the finest level (\`fine\`) and started from
-   \`shell-atelier\` on \`proto\` or \`plain\`, with the served component kit providing the header, the sign-in and the states.
+0. THE GUIDE, by what the app is. **A NEW APP THAT KEEPS RECORDS** (tasks, projects, bookings, customers, a
+   team's shared work) is made with **Atelier 2**: load \`node:aimeat-app-builder-atelier-2\`, read
+   \`aimeat_handbook_get { tier: "build-app-atelier-2" }\` and follow its five steps in place of the steps
+   below; it starts from a working app, and the research in 1 is a look at \`similar_apps\`.
+   **Every other app** (a game, a page that keeps nothing), and an app already made with the first Atelier, is
+   built and changed with the **Atelier specification**, on the finest
+   level (\`fine\`) forked from a genre and on \`proto\` or \`plain\` started from the shell
+   \`shell-atelier\`, with the served component kit providing the header, the sign-in and the states.
    Load \`node:aimeat-app-builder-atelier\` and read the specification, \`aimeat_handbook_get { tier:
    "build-app-atelier" }\` (in parts; over HTTP \`GET /v1/prompts/build-app-atelier\`). Its part
    \`platform\` lists what only some apps need (a team, files, AI, intake, server-side work). An app
    built on the retired Classic track is moved with its section \`from-classic\`. ${MODEL_QUALITY_ADVICE}
-1. RESEARCH: load the \`node:aimeat-app-builder-atelier\` skill (\`aimeat_skill_get\`), call
-   \`aimeat_appdev_overview\`, and read the specification's parts \`start\` and \`model\` (follow them
-   exactly); read each other part when the work reaches it.
-2. FRAME: the level first; \`shell-records\` for an app that keeps records, else a genre or \`shell-atelier\`. The
+1. RESEARCH (steps 1 to 5 are the first Atelier's): load the \`node:aimeat-app-builder-atelier\` skill (\`aimeat_skill_get\`), call
+   \`aimeat_appdev_overview\`, and read the specification's parts (follow them exactly).
+2. FRAME: the level first; on \`fine\` a genre to fork, on \`proto\` or \`plain\` \`shell-atelier\`. The
    platform sections the app needs, packs, start point (fork a prior app / template proposal / genre),
    own-users → aimeat-iam pack (gate) + AIMEAT.iam (panel), decided NOW. A role belongs to the
    PERSON: a member's agents inherit it.

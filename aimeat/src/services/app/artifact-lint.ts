@@ -47,6 +47,7 @@
  *   const { blocking, warnings } = await lintAppArtifact(html, config);
  *   if (blocking.length) return refusal;
  * @version-history
+ *   2026-12-28 — modelApp() of Atelier 2 mounts the shell too; the page's kit is asked of app-record/atelier-version.ts.
  *   2026-12-27 — AppArtifactFinding moved to app-record/artifact-finding.ts (folder boundaries).
  *   2026-12-21 — checkTheme: a page that loads the Atelier kit and draws in its --ak-* tokens uses the
  *     theme whether or not it declares the track; its hex fallbacks no longer warn hardcoded-theme-colors.
@@ -137,6 +138,7 @@ import type { AimeatConfig } from '../../config.js';
 import { extractInlineScripts, moduleGoalAvailable, parseSource, selfTest } from '../../utils/inline-script-parse.js';
 import { logger } from '../../utils/logger.js';
 import { isAppGrantable } from '../app-record/grant-vocabulary.js';
+import { loadsKit } from '../app-record/atelier-version.js';
 import { registerIsOwed } from './internal/build-level-meta.js';
 import { undeclaredScopeFindings } from './scope-needs.js';
 import { readTextCapped } from '../../utils/read-capped.js';
@@ -349,7 +351,8 @@ function checkDeclaredButUnused(html: string): AppArtifactFinding[] {
   // mount too — and an app may hold the namespace in an alias (`var K = AIMEAT.atelier; K.app(...)`),
   // so the shell test is "the atelier namespace appears AND some .app( is called", not one spelling.
   // Both halves of the first AEB bench run (phase 3) hit this: three direct calls, then one alias.
-  const usesAtelierShell = /AIMEAT\s*\.\s*atelier/.test(html) && /\.\s*app\s*\(/.test(html);
+  // modelApp() of Atelier 2 calls app(), so it is one more spelling of the same mount.
+  const usesAtelierShell = /AIMEAT\s*\.\s*atelier/.test(html) && /\.\s*(?:app|modelApp)\s*\(/.test(html);
   const mountsPill = usesAtelierShell
     || /mountLoginButton\s*\(|mountPill\s*\(|data-aimeat-pill|aimeat-login-pill/i.test(html);
   if (loadsAuth && !mountsPill) {
@@ -408,7 +411,7 @@ function declaredTrack(head: string): 'classic' | 'atelier' | undefined {
 
 /** Whether the page loads the Atelier kit (its script or its stylesheet) anywhere. */
 export function loadsAtelierKit(html: string): boolean {
-  return /aimeat-atelier\.(js|css)/i.test(html);
+  return loadsKit(html);
 }
 
 // ── Blocking check 3: does an Atelier app name the look it committed to? ────────────────────────

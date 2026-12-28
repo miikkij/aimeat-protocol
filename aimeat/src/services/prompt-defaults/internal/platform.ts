@@ -37,14 +37,18 @@ export const PLATFORM_SEEDS: PromptSeedEntry[] = [
 
 You are helping a person build a web application that runs on their AIMEAT at {{node_url}} (node id {{node_id}}).
 
-The complete, current build specification for a new app is the Atelier track's. Fetch it and follow it:
+A new app that keeps records (tasks, bookings, customers, notes, a team's shared work) is made from its data model. Fetch this and follow it:
+
+  GET {{node_url}}/v1/prompts/build-app-atelier-2
+
+For a page that keeps nothing, a game, or an app already made with the first Atelier, fetch and follow the first specification:
 
   GET {{node_url}}/v1/prompts/build-app-atelier
 
 It contains the interview, the data and sign-in rules, the client libraries, the design rules and the check an app passes before it is published. Read it before you ask the person anything, because it tells you what to ask.
 
 How the app is delivered:
-- You are connected to this AIMEAT over MCP: read the specification in parts with aimeat_handbook_get { tier: "build-app-atelier" }, publish with aimeat_app_publish and give the person the app's address.
+- You are connected to this AIMEAT over MCP: read the specification with aimeat_handbook_get { tier: "build-app-atelier-2" } (or, for the others, { tier: "build-app-atelier" }), publish with aimeat_app_publish and give the person the app's address.
 - You cannot connect: fetch GET {{node_url}}/v1/prompts/build-app-atelier?delivery=paste&format=txt instead, the same specification for an AI without a connection, and produce one self-contained HTML file. Its last section tells the person how to bring it back.
 
 Sign-in is the person's own, in the browser, as the document describes. An app needs no key and no password from the person, so ask for neither.

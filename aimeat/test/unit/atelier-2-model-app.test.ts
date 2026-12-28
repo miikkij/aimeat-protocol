@@ -1,10 +1,10 @@
 /**
- * @file test/unit/atelier-model-app.test.ts
+ * @file test/unit/atelier-2-model-app.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description modelApp(): the pages an app gets from its data model with no code of its own, what the
  *   overview shows with and without records, the opened record in the address, and what `pages` changes
- *   (sdk-libs/atelier/model-app.js).
+ *   (sdk-libs/atelier-2/model-app.js).
  * @version-history
  *   v1.0.0 — 2026-12-28 — Initial (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  */
@@ -57,7 +57,7 @@ beforeAll(async () => {
   const find = document.getElementById?.bind(document);
   document.getElementById = (id: string) => (id === 'aimeat-model' ? { textContent: JSON.stringify(BLOCK) } : find?.(id) ?? null);
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
-  ({ modelApp } = await import('../../src/static/sdk-libs/atelier/model-app.js'));
+  ({ modelApp } = await import('../../src/static/sdk-libs/atelier-2/model-app.js'));
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   (await import('../../src/static/sdk-libs/atelier/i18n.js')).i18n.setLang('en');
 });
@@ -86,6 +86,13 @@ describe('an app made of its data model', () => {
     expect(buttons(document.body, 'Give back').length).toBeGreaterThan(0);
   });
 
+  it('leaves out what the person\'s own AI is doing: it waits for nobody', async () => {
+    kept.thing = [{ id: 'b', name: 'Ladder', state: 'out', holder: 'claude#bob' }];
+    const a = await start();
+    const back = buttons(a.app.main, 'Give back');
+    expect(back).toHaveLength(0);
+    expect(words(a.app.main)).toContain('Nothing waits for you');
+  });
   it('opens a record at its own address, with the steps of the model on it', async () => {
     const a = await start();
     a.open('thing', 'a');

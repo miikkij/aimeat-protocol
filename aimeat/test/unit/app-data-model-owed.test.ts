@@ -2,12 +2,14 @@
  * @file test/unit/app-data-model-owed.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A new app that keeps data declares its data model and uses it: every publish without one
+ * @description A new Atelier 2 app that keeps data declares its data model and uses it, and an app of the first
+ *   Atelier is never asked: every publish without one
  *   is refused, the first too, and no written reason lets it through. An app from before the rule gets
  *   a note only, and an app that keeps no data, or whose extension stores nothing, hears nothing. The build notes
  *   take every ready part, so a component of the kit is no mistake there.
  * @usage cd aimeat && pnpm vitest run test/unit/app-data-model-owed.test.ts
  * @version-history
+ *   v3.0.0 — 2026-12-28 — The rule is Atelier 2's; an app that loads aimeat-atelier.js hears nothing.
  *   v2.1.0 — 2026-12-28 — A model that is only read is refused on a page that saves; modelApp() is a use of the model.
  *   v2.0.0 — 2026-12-27 — The first publish is refused and no reason is accepted.
  *   v1.0.0 — 2026-12-27 — Initial.
@@ -34,13 +36,13 @@ const MODEL = JSON.stringify({
   app: 'board', what: 'Tasks.', usedFor: 'Doing them.',
   kinds: { task: { label: 'Task', store: 'mine', why: 'w', fields: { title: { type: 'text', label: 'Title' } } } },
 });
-const page = (o: { scopes?: string | null; model?: boolean; notes?: unknown; code?: string } = {}) =>
+const page = (o: { scopes?: string | null; model?: boolean; notes?: unknown; code?: string; kit?: string } = {}) =>
   '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
   + (o.scopes === null ? '' : `<meta name="aimeat-scopes" content="${o.scopes ?? 'memory:read memory:write'}">`)
   + '<meta name="aimeat-level" content="proto"><title>Board</title>'
   + (o.model ? `<script type="application/json" id="aimeat-model">${MODEL}</script>` : '')
   + (o.notes ? `<script type="application/json" id="aimeat-build-notes">${JSON.stringify(o.notes)}</script>` : '')
-  + `</head><body><main>Board</main><script>${o.code ?? (o.model ? 'const model = AIMEAT.data.model();' : '')}</script></body></html>`;
+  + `<script src="/v1/libs/${o.kit ?? 'aimeat-atelier-2'}.js"></script></head><body><main>Board</main><script>${o.code ?? (o.model ? 'const model = AIMEAT.data.model();' : '')}</script></body></html>`;
 
 async function setup() {
   const storage = new SqliteStorage(':memory:');
@@ -109,6 +111,17 @@ describe('a new app that keeps data and has no data model', () => {
 });
 
 describe('an app the rule does not refuse', () => {
+  it('an app of the first Atelier is published without a model, first and later, and hears nothing', async () => {
+    const storage = await setup();
+    const v1 = page({ kit: 'aimeat-atelier' });
+    const first = await publish(storage, v1);
+    expect(first).not.toHaveProperty('refusal');
+    expect(hint(first)).toBeUndefined();
+    expect((await storage.getApp(ALICE, 'board.html'))?.manifest.dataModelOwed).toBeUndefined();
+    expect(missing(await publish(storage, v1))).not.toContain('data_model');
+    expect(await modelGap(storage, v1)).toBeNull();
+  });
+
   it('an app from before the rule is updated as before, with a note', async () => {
     const storage = await setup();
     await publish(storage, page(), { config: WARN });

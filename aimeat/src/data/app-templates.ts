@@ -132,9 +132,9 @@ const TEMPLATES: AppTemplate[] = [
     kind: 'app-shell',
     track: 'atelier',
     title: 'Records app: a data model and one call',
-    description: 'START HERE when the app keeps records (tasks, loans, bookings, customers, notes). A whole working app: the data model in the head and one call, AIMEAT.atelier.modelApp(), which makes the sign-in, the shared workspace, an overview, a page for each kind with list, form, steps and board, the people, and the tools of the person\'s AI. Replace the kinds with the owner\'s.',
-    libs: ['aimeat-auth', 'aimeat-data', 'aimeat-live', 'aimeat-organism', 'aimeat-atelier'],
-    packs: ['aimeat-atelier'],
+    description: 'START HERE when a new app keeps records (tasks, projects, loans, bookings, customers, notes). A whole working app for a group\'s projects, made with Atelier 2: the data model in the head and one call, AIMEAT.atelier.modelApp(), which makes the sign-in, the projects with their own people, an overview of what waits and what has happened, a page for each kind with list, form, steps and board, the start text for an AI, the tour, and the tools of the person\'s AI. Replace the kinds with the owner\'s. Guide: GET /v1/prompts/build-app-atelier-2.',
+    libs: ['aimeat-auth', 'aimeat-data', 'aimeat-live', 'aimeat-organism', 'aimeat-atelier-2'],
+    packs: ['aimeat-atelier-2'],
     content: SHELL_RECORDS,
   },
   {
@@ -248,7 +248,7 @@ const TEMPLATES: AppTemplate[] = [
 // here, keyed by id. Only the picker-visible templates (shells + use-cases) need it.
 const TRANSLATIONS: Record<string, Record<string, { title: string; description?: string }>> = {
   fi: {
-    'shell-records': { title: 'Tietoja säilyttävä sovellus', description: 'Kokonainen toimiva sovellus kopioitavaksi: kirjautuminen, ryhmän yhteinen tila, yleiskuva, sivu jokaiselle asialle (lista, lomake, vaiheet ja taulu), ihmiset sekä työkalut omalle tekoälylle. Vaihda asiat omiksesi.' },
+    'shell-records': { title: 'Tietoja säilyttävä sovellus', description: 'Kokonainen toimiva sovellus kopioitavaksi: kirjautuminen, ryhmän projektit, yleiskuva siitä mikä odottaa ja mitä on tapahtunut, sivu jokaiselle asialle (lista, lomake, vaiheet ja taulu), ihmiset, tekoälyn aloitusohje ja työkalut omalle tekoälylle. Vaihda asiat omiksesi.' },
     'shell-atelier': { title: 'Atelier-sovellus (valmiit käyttöliittymän osat)', description: 'Atelier-sovelluksen pohja: kahdeksan rivin head-osa, palvelimelta tulevat käyttöliittymän osat (sovelluksen kehys, otsikkokuva, luettelot, lomakkeet, taulukot, seitsemän valmista ulkoasua) sekä rakenne, joka varmistaa mobiilikäytön ja saavutettavuuden. Ohjeet: GET /v1/prompts/build-app-atelier ja node:aimeat-app-builder-atelier, ei tavallinen rakennusohje.' },
     'shell-phaser-game': { title: 'Phaser-peli (Atelier-kuori + aimeat-phaser)', description: 'Valmis pieni peli kopioitavaksi: Atelier-kuori ja kirjautuminen, alkuruutu (Pelaa / Asetukset / Tulostaulu), pelattava kenttä ASCII-kartasta, ohjaus näppäimistöltä, ohjaimelta ja kosketusnäytöltä, HUD, kolikko- ja voittoäänet, taukovalikko, yksi tallennustietue pelaajaa kohden ja kenttäkohtaiset ennätykset, asetukset sivupaneelissa sekä julkinen tulostaulu. Vaihda kartta, sanat ja ulkoasu, fysiikka on jo kunnossa.' },
     'usecase-realtime-social': { title: 'Reaaliaikainen yhteisöhuone', description: 'Kirjautuneet käyttäjät näkevät, ketkä ovat paikalla, ja keskustelevat. Keskusteluhistoria säilyy. Sopii keskusteluihin, läsnäolotauluihin ja moninpelien odotushuoneisiin.' },
@@ -256,7 +256,7 @@ const TRANSLATIONS: Record<string, Record<string, { title: string; description?:
     'usecase-homepage': { title: 'Kotisivu / henkilökohtainen sivusto', description: 'Yhden kirjoittajan julkinen sivusto. Kuka tahansa voi lukea profiilin ja blogin; omistaja muokkaa ja julkaisee.' },
   },
   es: {
-    'shell-records': { title: 'Aplicación que guarda registros', description: 'Una aplicación completa para copiar: inicio de sesión, espacio compartido del grupo, resumen, una página para cada cosa (lista, formulario, pasos y tablero), las personas y las herramientas para tu propia IA. Cambia las cosas por las tuyas.' },
+    'shell-records': { title: 'Aplicación que guarda registros', description: 'Una aplicación completa para copiar: inicio de sesión, los proyectos del grupo, un resumen de lo que espera y lo que ha pasado, una página para cada cosa (lista, formulario, pasos y tablero), las personas, el texto de inicio para una IA y las herramientas para tu propia IA. Cambia las cosas por las tuyas.' },
     'shell-atelier': { title: 'Aplicación Atelier (con los componentes de interfaz listos)', description: 'Plantilla de una aplicación Atelier: un head de ocho líneas, los componentes de interfaz que sirve el servidor (marco de la aplicación, imagen de portada, listas, formularios, tablas, siete estilos listos) y una estructura que asegura el uso en el celular y la accesibilidad. Guías: GET /v1/prompts/build-app-atelier y node:aimeat-app-builder-atelier, no la guía de construcción normal.' },
     'shell-phaser-game': { title: 'Juego con Phaser (marco Atelier + aimeat-phaser)', description: 'Un juego pequeño y completo para copiar: marco Atelier e inicio de sesión, pantalla inicial (Jugar / Ajustes / Tabla de puntos), un nivel que se juega y sale de un mapa ASCII, control con teclado, mando y pantalla táctil, marcador en pantalla, sonidos de moneda y de victoria, menú de pausa, un registro de partida por jugador y récords por nivel, ajustes en el panel lateral y una tabla de puntos pública. Cambia el mapa, los textos y el estilo; la física ya está lista.' },
     'usecase-realtime-social': { title: 'Sala social en tiempo real', description: 'Quienes inician sesión ven quién está presente y conversan. El historial de la conversación se conserva. Sirve para chats, tableros de presencia y salas de espera de juegos multijugador.' },

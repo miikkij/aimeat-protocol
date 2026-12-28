@@ -17,6 +17,7 @@
  *   AIMEAT.atelier.filters({ target: '#find', from: seen, fields: ['state', 'category'], conditions: ['late'] });
  *   AIMEAT.atelier.records({ target: '#loans', from: seen });
  * @version-history
+ *   v0.86.2 — 2026-12-28 — A value "all" of a field looked chosen while nothing was, and narrowed nothing.
  *   v0.84.0 — 2026-12-26 — Search reads the lines, the objects and the new kinds of time too; a month, a local time and a time zone can be filters.
  *   v0.83.0 — 2026-12-25 — A view keeps its filters, words and order when its page is drawn again; `start` is what
  *     is chosen at first.
@@ -154,7 +155,7 @@ export function filters(spec) {
     const options = every.map(function (/** @type {any} */ g) { return { id: g.key || NOTHING, label: g.label, count: left.get(g.key) || 0, there: g.count }; })
       .filter(function (/** @type {any} */ o) { return o.there || mine.indexOf(o.id) >= 0; });
     if (dated) options.reverse();
-    return { id: f.field, label: f.label || def.label, multi: f.multi !== false, options: options, as: f.as || (variant === 'dense' || options.length > CHIPS_AT_MOST ? 'menu' : 'chips') };
+    return { id: f.field, label: f.label || def.label, values: true, multi: f.multi !== false, options: options, as: f.as || (variant === 'dense' || options.length > CHIPS_AT_MOST ? 'menu' : 'chips') };
   }
 
   function menu(/** @type {string} */ id, /** @type {string} */ label, /** @type {{ id: string, label: string }[]} */ options, /** @type {string} */ value, /** @type {string|null} */ first, /** @type {(v: string) => void} */ onPick) {

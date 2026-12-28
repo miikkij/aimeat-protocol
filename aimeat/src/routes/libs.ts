@@ -217,6 +217,8 @@ const SDK_LIB_NAMES = [
   'workflows', 'header', 'editor', 'live', 'storage', 'social', 'work', 'commerce', 'exchange',
   'webmcp', 'markdown', 'audio', 'tunnel', 'game', 'iam', 'connect', 'datapackage', 'events',
   'atelier', 'living', 'phaser', 'assets',
+  // aimeat-atelier-2.js — the whole kit and the app made from its data model (2026-12-28).
+  'atelier-2',
   // aimeat-refinery.js — an app's side of the mail refinery the node runs (2026-09-29).
   'refinery',
   // aimeat-labels.js — the classification of content, its policy, audit and scan (TARGET-082 V5).
