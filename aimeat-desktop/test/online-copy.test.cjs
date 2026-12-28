@@ -3,6 +3,7 @@
  * @description The page that copies the online AIMEAT: every word in three languages, a sentence for
  *   every error the app answers with, and only commands and arguments the app has.
  * @version-history 2026-12-23: first version.
+ *   2026-12-28: the page says everything an import reports.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -53,6 +54,12 @@ test('the script uses only words and elements that exist', () => {
   for (const key of keys) assert.equal(typeof words.en[key], 'string', key);
   for (const [, id] of script.matchAll(/\$\('(\w+)'\)/g)) if (id !== 'copyLine') assert.ok(page.includes('id="' + id + '"'), id);
   for (const file of ['index.html', 'status.html']) assert.match(read('src', file), /id="copyLine"[\s\S]*online-copy-strings\.js[\s\S]*online-copy\.js/, file);
+});
+
+test('the page says everything the import reports', () => {
+  const fields = [...rust('import').match(/pub struct ImportReport \{([\s\S]*?)\n\}/)[1].matchAll(/pub (\w+):/g)].map((m) => m[1]);
+  assert.ok(fields.length > 10, fields.join());
+  for (const field of fields) assert.ok(script.includes('report.' + field), field);
 });
 
 test('every command the page calls is in the app, and takes the arguments the page gives', () => {

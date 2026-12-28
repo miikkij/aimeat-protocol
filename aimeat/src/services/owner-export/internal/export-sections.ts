@@ -17,6 +17,8 @@
  *   const extra = await exportExtraSections(storage, ghii, agentGaiis);
  *   const messages = await exportAgentMessages(storage, agent.gaii);
  * @version-history
+ *   2026-12-28 — A published app says who may open it (`access`), so an import can keep it (security review
+ *     portion 88, B-3).
  *   2026-12-25 — `app_drafts`: the drafts waiting to be published, which the account erasure deletes too
  *     (security review portion 60).
  *   2026-12-25 — The apps taken are read page by page, without the copy each receipt keeps (security review
@@ -30,6 +32,7 @@
  *   2026-10-15 — Initial (feature-list audit #160).
  */
 import type { Storage } from '../../../storage/interface.js';
+import { appAccessOf } from '../../app-record/access-facts.js';
 import { purchaseReceiptsOf } from '../../app-record/purchase-receipts.js';
 
 /** Rows read per page from a paged listing. Far above what one account holds in practice. */
@@ -53,6 +56,8 @@ async function publishedApps(storage: Storage, owners: string[]) {
         parked: !!app.parked,
         forkable: !!app.forkable,
         operator_hidden: !!app.operatorHidden,
+        // Always named, 'anyone' too: a file without it is from before the field, and an import says so.
+        access: appAccessOf(app),
         protected_by_access_code: !!app.accessCode,
         created_at: app.createdAt,
       });

@@ -404,6 +404,75 @@ fn a_copy_with_a_password_keeps_no_open_file() {
     assert!(!fs::read(folder.join("aimeat-export-02.zip.age")).unwrap().windows(50).any(|w| w == &pattern(1000)[..50]));
 }
 
+/// A server with one place for an export, as the real one has: a start replaces a ready one and is
+/// refused while one is being written. `first` is the state and the parts of the export that is there
+/// already. Only the first removal fails, when `removal_fails`.
+fn with_one_place(first: Option<(&'static str, &'static [&'static str])>, removal_fails: bool) -> Server {
+    let place: Mutex<(u32, Option<(String, Vec<String>)>)> = Mutex::new((1, first.map(|(s, p)| (s.to_string(), p.iter().map(|x| x.to_string()).collect()))));
+    let removals = AtomicUsize::new(0);
+    Server::start(move |a| {
+        if a.path.starts_with("/v1/exports/download/") { return part_of(a, &pattern(1000)); }
+        let mut place = place.lock().unwrap();
+        let view = |n: u32, state: &str, parts: &[String]| json!({ "export": { "id": format!("exp-{n}"), "state": state, "mine": true, "parts": parts,
+            "files": [{ "n": 1, "file": "aimeat-export-01.zip", "bytes": 1000, "sha256": hex(&Sha256::digest(pattern(1000))), "url": "https://x/v1/exports/download/t" }] } });
+        match (a.method.as_str(), a.path.as_str()) {
+            ("GET", p) if p.ends_with("/plan") => ok(json!({ "parts": [{ "id": "memories", "bytes": 1000, "default": true }, { "id": "files", "bytes": 1000 }] })),
+            ("GET", EXPORT) => match &place.1 { Some((state, parts)) => ok(view(place.0, state, parts)), None => refused(404, "NO_EXPORT") },
+            ("POST", EXPORT) => {
+                if place.1.as_ref().is_some_and(|(state, _)| state != "ready") { return refused(409, "EXPORT_RUNNING"); }
+                let parts: Vec<String> = a.json()["parts"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()).collect();
+                *place = (place.0 + 1, Some(("ready".into(), parts.clone())));
+                ok(view(place.0, "ready", &parts))
+            }
+            ("DELETE", EXPORT) => {
+                if removal_fails && removals.fetch_add(1, Ordering::SeqCst) == 0 { return refused(503, "BUSY"); }
+                if place.1.take().is_some() { ok(json!({})) } else { refused(404, "NO_EXPORT") }
+            }
+            _ => refused(404, "NOT_FOUND"),
+        }
+    })
+}
+
+#[test]
+fn a_copy_whose_files_stayed_on_the_server_does_not_stop_the_next_one() {
+    let server = with_one_place(None, true);
+    let f = Folder::new("stayed");
+    let (first, warning) = copy(&f.0, &server, None, flag()).unwrap();
+    assert_eq!(warning.as_deref(), Some("SERVER_FILES_REMAIN"));
+    // The next copy is a new export of the account, and both copies are kept.
+    let (second, warning) = copy(&f.0, &server, None, flag()).unwrap();
+    assert_eq!(warning, None);
+    assert_ne!(first.id, second.id);
+    assert_eq!((copies(&f.0).len(), server.count("POST", EXPORT)), (2, 2));
+}
+
+#[test]
+fn an_export_with_other_parts_is_not_taken_for_the_one_asked() {
+    for state in ["ready", "running", "queued"] {
+        let server = with_one_place(Some((state, &["files"])), false);
+        let f = Folder::new("parts");
+        // What a cancelled download of the other parts left here.
+        fs::create_dir(f.0.join("exp-1.partial")).unwrap();
+        fs::write(f.0.join("exp-1.partial").join("aimeat-export-01.zip"), &pattern(1000)[..400]).unwrap();
+        let (record, _) = copy(&f.0, &server, None, flag()).unwrap_or_else(|e| panic!("{state}: {e}"));
+        assert_eq!((record.parts, names(&f.0)), (vec!["memories".to_string()], vec!["exp-2".to_string()]), "{state}");
+        assert_eq!(server.count("POST", EXPORT), 1, "{state}");
+    }
+}
+
+#[test]
+fn a_cancelled_download_with_the_same_parts_goes_on() {
+    let server = with_one_place(Some(("ready", &["memories"])), false);
+    let f = Folder::new("goes-on");
+    fs::create_dir(f.0.join("exp-1.partial")).unwrap();
+    fs::write(f.0.join("exp-1.partial").join("aimeat-export-01.zip"), &pattern(1000)[..400]).unwrap();
+    let (record, _) = copy(&f.0, &server, None, flag()).unwrap();
+    assert_eq!((record.id.as_str(), server.count("POST", EXPORT)), ("exp-1", 0));
+    let asked = server.asked.lock().unwrap();
+    let download = asked.iter().find(|a| a.path.starts_with("/v1/exports/download/")).unwrap();
+    assert_eq!(download.header("range"), Some("bytes=400-"));
+}
+
 #[test]
 fn names_from_the_server_cannot_leave_the_folder() {
     for bad in ["../evil.zip", "C:evil.zip", "a/b.zip", ".hidden.zip", "evil.exe"] {
@@ -579,6 +648,93 @@ fn a_note_without_end_is_passed_over_and_the_others_are_imported() {
     assert!(report.problems.iter().any(|p| p.what == "note" && p.reason == "TOO_LARGE"), "{:?}", report.problems);
     let keys: Vec<Value> = done.asked.iter().filter(|a| a.is("POST", "/v1/memory/import")).flat_map(|a| a.json()["entries"].as_array().unwrap().clone()).map(|e| e["key"].clone()).collect();
     assert_eq!(keys, [json!("first"), json!("last")]);
+}
+
+/// Import one ZIP file into a server that takes every app and does not know the organism `org-1`.
+/// Gives the report, the app.json of each app that was sent, and the notes that were sent.
+fn import_apps_and_notes(name: &str, entries: &[(&str, String)]) -> (import::ImportReport, Vec<Value>, Vec<Value>) {
+    let f = Folder::new(name);
+    zip_with(&f.0.join("one.zip"), entries);
+    let record = CopyRecord { id: "exp-1".into(), created_at: String::new(), base_url: String::new(), owner: "alice".into(), parts: vec!["app_code".into()], bytes: 0, encrypted: false,
+        files: vec![CopyFile { file: "one.zip".into(), bytes: 0, sha256: String::new(), encrypted: false }], imported_at: None };
+    let sent: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let apps = sent.clone();
+    let server = Server::start(move |a| match (a.method.as_str(), a.path.as_str()) {
+        ("POST", "/v1/access/tokens") => ok(json!({ "id": "t1", "token": "p" })),
+        ("POST", "/v1/storage") => panic!("no file of an outside app is sent: {}", a.json()),
+        ("POST", "/v1/apps/backup/inspect") => {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(a.body.clone())).unwrap();
+            let at = zip.file_names().flatten().find(|n| n.ends_with("/app.json")).unwrap().to_string();
+            apps.lock().unwrap().push(serde_json::from_reader(zip.by_name(&at).unwrap()).unwrap());
+            ok(json!({ "backup_token": "b" }))
+        }
+        ("POST", "/v1/apps/backup/restore") => {
+            let app = apps.lock().unwrap().last().unwrap().clone();
+            // As the server answers: a limit to an organism it does not know is not kept.
+            let lost = app["access"].as_str().filter(|x| x.starts_with("organism:"));
+            ok(json!({ "apps_created": [app["filename"]], "access_not_kept": lost.map(|x| json!({ "filename": app["filename"], "access": x, "reason": "no" })).into_iter().collect::<Vec<_>>() }))
+        }
+        ("POST", "/v1/memory/import") => ok(json!({ "created": a.json()["entries"].as_array().unwrap().len(), "skipped": 0, "left_out": 0, "failed": [] })),
+        _ => ok(json!({})),
+    });
+    let report = import::run(&Import { folder: &f.0, record: &record, password: None, base_url: server.base.clone(), session: "page".into(), cancel: flag(), progress: &quiet, pause: Duration::from_millis(5) }).unwrap();
+    let notes = server.asked.lock().unwrap().iter().filter(|a| a.is("POST", "/v1/memory/import")).flat_map(|a| a.json()["entries"].as_array().unwrap().clone()).collect();
+    let apps = sent.lock().unwrap().clone();
+    (report, apps, notes)
+}
+
+#[test]
+fn an_app_comes_home_with_the_limit_it_had_on_who_may_open_it() {
+    let app = |name: &str, access: Option<&str>| {
+        let mut app = json!({ "owner_gaii": "alice@far", "filename": name, "name": name, "latest_version": 1 });
+        if let Some(access) = access { app["access"] = access.into(); }
+        app
+    };
+    let account = json!({ "ghii": { "ghii": "alice@far" }, "published_apps": [
+        app("mine.html", Some("owner")), app("members.html", Some("signed-in")), app("team.html", Some("organism:org-1")), app("open.html", Some("anyone")), app("before.html", None)] });
+    let names = ["mine.html", "members.html", "team.html", "open.html", "before.html"];
+    let paths: Vec<String> = names.iter().map(|n| format!("apps/you/{n}/v1/{n}")).collect();
+    let mut entries = vec![("account.json", account.to_string())];
+    entries.extend(paths.iter().map(|p| (p.as_str(), "<html>".to_string())));
+    let (report, apps, _) = import_apps_and_notes("access", &entries);
+    assert_eq!(report.apps.added, 5);
+    let sent: Vec<&Value> = apps.iter().map(|a| &a["access"]).collect();
+    // The server takes `anyone` and a missing value as an app without a limit, as before.
+    assert_eq!(sent, [&json!("owner"), &json!("signed-in"), &json!("organism:org-1"), &json!("anyone"), &Value::Null]);
+    assert_eq!(report.apps_access_not_kept, ["team.html"]);
+    assert_eq!(report.apps_access_unknown, ["before.html"], "a copy made before the server named the limit says so");
+}
+
+#[test]
+fn a_note_keeps_the_end_it_had_online() {
+    let hours_ago = |h: i64| (chrono::Utc::now() - chrono::Duration::hours(h)).to_rfc3339();
+    let line = |key: &str, ttl: Value, age: i64| json!({ "key": key, "value": 1, "ttl_hours": ttl, "created_at": hours_ago(age) }).to_string() + "\n";
+    let notes = line("no-end", Value::Null, 100) + &line("zero", json!(0), 100) + &line("two-days", json!(48), 12) + &line("ended", json!(48), 49);
+    let (report, _, sent) = import_apps_and_notes("ends", &[("account.json", "{}".into()), ("memories/you-0001.ndjson", notes)]);
+    let left = |key: &str| sent.iter().find(|n| n["key"] == key).map(|n| n["ttl_hours"].clone());
+    assert_eq!((left("no-end"), left("zero")), (Some(Value::Null), Some(Value::Null)));
+    // It ends here when it would have ended online: 36 hours from now, not 48.
+    let hours = left("two-days").unwrap().as_f64().expect("the note has an end");
+    assert!((35.9..=36.0).contains(&hours), "{hours}");
+    assert_eq!((left("ended"), report.notes_ended, report.notes.added), (None, 1, 3), "a note whose end has passed stays in the copy");
+    assert!(!report.note_ends_unknown);
+
+    // A copy made before the server named the end of a note is imported as before, and the report says so.
+    let old = json!({ "key": "old", "value": 1, "created_at": hours_ago(1) }).to_string() + "\n";
+    let (report, _, sent) = import_apps_and_notes("ends-before", &[("account.json", "{}".into()), ("memories/you-0001.ndjson", old)]);
+    assert_eq!((report.notes.added, report.note_ends_unknown, &sent[0]["ttl_hours"]), (1, true, &Value::Null));
+}
+
+#[test]
+fn what_an_outside_app_stored_stays_in_the_copy_and_the_report_names_the_app() {
+    let note = json!({ "key": "crm.customers", "value": 1, "ttl_hours": null }).to_string() + "\n";
+    let (report, _, sent) = import_apps_and_notes("outside", &[
+        ("account.json", "{}".into()), ("memories/you-0001.ndjson", note.clone()),
+        ("memories/outside-apps/drum-news-0001.ndjson", note.clone()), ("memories/outside-apps/drum-news-0002.ndjson", note),
+        ("files/outside-apps/drum-news/reports/one.txt", "one".into()), ("files/outside-apps/old-desk/two.txt", "two".into()),
+    ]);
+    assert_eq!(report.outside_apps_left, ["drum-news", "old-desk"]);
+    assert_eq!((sent.len(), report.files.failed, report.problems.len()), (1, 0, 0), "{:?}", report.problems);
 }
 
 #[test]

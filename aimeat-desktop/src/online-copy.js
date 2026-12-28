@@ -5,6 +5,8 @@
  *   reads online_status, draws it, and reads it again when an `online-copy` event has no payload.
  *   An event with a payload is progress. Answers and names enter through textContent only.
  * @version-history 2026-12-23: first version.
+ *   2026-12-28: the report says which apps may be open to more people here than online, what outside
+ *     apps stored, and which records had an end.
  */
 (() => {
   'use strict';
@@ -129,8 +131,13 @@
     if (report.shared_notes_left) lines.push(t('reportShared', { n: number(report.shared_notes_left) }));
     if (report.server_records_left) lines.push(t('reportServer', { n: number(report.server_records_left) }));
     if (report.app_spaces_left) lines.push(t('reportSpaces'));
+    if (report.outside_apps_left.length) lines.push(t('reportOutside', { names: report.outside_apps_left.join(', ') }));
+    if (report.notes_ended) lines.push(t('reportEnded', { n: number(report.notes_ended) }));
+    if (report.note_ends_unknown) lines.push(t('reportNoEnds'));
     if (report.agents_not_here.length) lines.push(t('reportAgents', { names: report.agents_not_here.join(', ') }));
     if (report.apps_with_new_code.length) lines.push(t('reportCodes', { names: report.apps_with_new_code.join(', ') }));
+    if (report.apps_access_not_kept.length) lines.push(t('reportAccess', { names: report.apps_access_not_kept.join(', ') }));
+    if (report.apps_access_unknown.length) lines.push(t('reportAccessUnknown', { names: report.apps_access_unknown.join(', ') }));
     box.replaceChildren(el('h3', 'help-title', t('reportTitle')), list(lines));
     if (report.problems.length) {
       const failures = report.problems.map((p) => (p.name ? p.name + ': ' : '') + (words().errors[p.reason] || p.reason));

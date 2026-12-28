@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   2026-12-28 — A memory record says how long it lives (`ttl_hours`), so an import can keep its end (security
+ *     review portion 88, part B).
  *   2026-12-28 — The flags on the person's content leave out a report on a message they sent (security review
  *     portion 85, A-8).
  *   2026-12-28 — A membership somebody made by a direct add says `added_directly` (security review portion 85, D-1).
@@ -113,10 +115,13 @@ function workRequestedView(w: WorkRecord) {
   };
 }
 
-/** A memory record as the export shows it. */
+/**
+ * A memory record as the export shows it. `ttl_hours` counts from `created_at`, as in GET
+ * /v1/memory/export, and is null for a record with no end: a file without the field is from before it.
+ */
 function memoryView(m: MemoryRecord) {
   // The person's identity checks come out without the value that tells two of them apart (F-6f5e6dafa4).
-  return { key: m.key, value: historyForExport(m.key, m.value), visibility: m.visibility, tags: m.tags, version: m.version, created_at: m.createdAt, updated_at: m.updatedAt };
+  return { key: m.key, value: historyForExport(m.key, m.value), visibility: m.visibility, tags: m.tags, version: m.version, ttl_hours: m.ttlHours ?? null, created_at: m.createdAt, updated_at: m.updatedAt };
 }
 
 /**

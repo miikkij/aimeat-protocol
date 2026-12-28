@@ -4,8 +4,12 @@
 //
 // THE ORDER. Files first, because a note may refer to a file; then the newest version of each app;
 // then the notes. What this AIMEAT has no place for stays in the copy and is counted: the notes of
-// shared places, the apps' own spaces, and everything in account.json but its lists of files and
-// apps (messages, tasks, bookkeeping).
+// shared places, the apps' own spaces, what outside apps stored, and everything in account.json but
+// its lists of files and apps (messages, tasks, bookkeeping).
+//
+// WHAT AN ITEM KEEPS. An app keeps its limit on who may open it when this AIMEAT can keep it, and a
+// note ends when it would have ended online. A copy from before the server named these two is
+// imported without them, and the report says so.
 //
 // WHAT AN AGENT HELD goes to the agent of the same name here, or to the person under
 // `imported.<agent>.` (a note) or `imported/<agent>/` (a file).
@@ -57,10 +61,20 @@ pub struct ImportReport {
     /// Settings, waiting jobs and notifications of the online server: they stay in the copy.
     pub server_records_left: u64,
     pub app_spaces_left: bool,
+    /// Outside apps connected to the online account: what they stored there stays in the copy.
+    pub outside_apps_left: Vec<String>,
+    /// Notes whose time had run out: online they are deleted, so they stay in the copy.
+    pub notes_ended: u64,
+    /// The copy is from before the server said when a note ends, so the notes came without an end.
+    pub note_ends_unknown: bool,
     /// Agents of the account that are not here: what they held is under `imported`.
     pub agents_not_here: Vec<String>,
     /// Apps that had an access code: they got a new one, shown in each app's settings.
     pub apps_with_new_code: Vec<String>,
+    /// Apps only some people could open online, where this server cannot keep that limit.
+    pub apps_access_not_kept: Vec<String>,
+    /// Apps in a copy from before the server said who may open an app.
+    pub apps_access_unknown: Vec<String>,
     pub problems: Vec<Problem>,
     pub problems_left_out: u64,
 }
@@ -70,6 +84,10 @@ impl ImportReport {
         if self.problems.len() < MAX_PROBLEMS {
             self.problems.push(Problem { what: what.into(), name: name.into(), reason: reason.into() });
         } else { self.problems_left_out += 1; }
+    }
+
+    fn outside_app(&mut self, app: &str) {
+        if !self.outside_apps_left.iter().any(|a| a == app) { self.outside_apps_left.push(app.into()); }
     }
 }
 
@@ -103,6 +121,8 @@ struct AgentFacts { gaii: String, storage_files: Vec<FileFacts> }
 struct AppFacts {
     owner_gaii: String, filename: String, name: Option<String>, description: Option<String>,
     latest_version: u64, mime_type: Option<String>, protected_by_access_code: bool, created_at: Option<String>,
+    /// Who may open it. None in a copy from before the server named it.
+    access: Option<String>,
 }
 
 struct Session<'a> { work: &'a Import<'a>, client: reqwest::Client, token: String, done: u64, total: u64 }
@@ -260,6 +280,11 @@ fn import_files(session: &mut Session, volumes: &mut [Zip], account: &Account, r
             let mut entry = zip.by_index(i).map_err(|_| "COPY_UNREADABLE")?;
             let (name, size) = (entry.name().map_err(|_| "COPY_UNREADABLE")?.into_owned(), entry.size());
             if !name.starts_with("files/") || entry.is_dir() { continue; }
+            if let Some((app, _)) = name.strip_prefix("files/outside-apps/").and_then(|rest| rest.split_once('/')) {
+                report.outside_app(app);
+                session.step("files", size);
+                continue;
+            }
             let Some(Some((key, about))) = facts.get(&name) else {
                 report.files.failed += 1;
                 report.problem("file", &name, "NAME_NOT_CERTAIN");
@@ -329,11 +354,15 @@ fn import_apps(session: &mut Session, volumes: &mut [Zip], account: &Account, re
         match restore_app(session, app, &code) {
             Ok(answer) => {
                 let list = |n: &str| answer.pointer(&format!("/data/{n}")).and_then(|v| v.as_array()).cloned().unwrap_or_default();
-                if !list("apps_created").is_empty() { report.apps.added += 1; }
+                if !list("apps_created").is_empty() {
+                    report.apps.added += 1;
+                    if app.access.is_none() { report.apps_access_unknown.push(app.filename.clone()); }
+                }
                 else if !list("apps_skipped").is_empty() { report.apps.kept += 1; }
                 else { report.apps.failed += 1; }
                 for e in list("errors") { report.problem("app", &app.filename, e.get("message").and_then(|m| m.as_str()).unwrap_or("")); }
                 if !list("access_codes").is_empty() { report.apps_with_new_code.push(app.filename.clone()); }
+                if !list("access_not_kept").is_empty() { report.apps_access_not_kept.push(app.filename.clone()); }
             }
             Err(e) if ends_it(&e) => return Err(e),
             Err(e) => { report.apps.failed += 1; report.problem("app", &app.filename, &e); }
@@ -350,6 +379,8 @@ fn restore_app(session: &Session, app: &AppFacts, code: &[u8]) -> Result<Value, 
     let version = format!("versions/v{}.{extension}", app.latest_version);
     let about = json!({
         "filename": file, "name": app.name.as_deref().unwrap_or(file), "protected": app.protected_by_access_code,
+        // The server keeps a limit it can keep and names the app when it cannot (`access_not_kept`).
+        "access": app.access,
         "versions": [{
             "version": app.latest_version, "file": version, "size": code.len(), "createdAt": app.created_at,
             "mimeType": app.mime_type.as_deref().unwrap_or("text/html"),
@@ -386,6 +417,24 @@ fn holder_of(entry: &str) -> Option<Option<String>> {
     name.strip_prefix("agents/").map(|a| Some(a.to_string()))
 }
 
+/// The outside app whose notes an entry holds: `memories/outside-apps/<name>-0001.ndjson`.
+fn outside_app_of(entry: &str) -> Option<&str> {
+    Some(entry.strip_prefix("memories/outside-apps/")?.strip_suffix(".ndjson")?.rsplit_once('-')?.0)
+}
+
+/// The end of a note, as the hours it has left. A lifetime counts from the note's creation online,
+/// and here the note is created now.
+#[derive(Debug, PartialEq)]
+enum End { None, In(f64), Passed }
+
+fn end_of(record: &Value) -> End {
+    let Some(hours) = record.get("ttl_hours").and_then(|h| h.as_f64()).filter(|h| *h > 0.0) else { return End::None };
+    let age = record.get("created_at").and_then(|c| c.as_str()).and_then(|c| chrono::DateTime::parse_from_rfc3339(c).ok())
+        .map(|made| (chrono::Utc::now() - made.with_timezone(&chrono::Utc)).num_seconds().max(0) as f64 / 3600.0);
+    let left = hours - age.unwrap_or(0.0);
+    if left > 0.0 { End::In(left) } else { End::Passed }
+}
+
 /// The next line, or its first part and `false` when it is longer than `limit`: then the rest of it
 /// is read past and not held in memory.
 fn next_line(reader: &mut impl BufRead, limit: usize) -> std::io::Result<(Vec<u8>, bool)> {
@@ -401,6 +450,11 @@ fn import_notes(session: &mut Session, volumes: &mut [Zip], here: &HashMap<Strin
         for i in 0..zip.len() {
             let entry = zip.by_index(i).map_err(|_| "COPY_UNREADABLE")?;
             let file = entry.name().map_err(|_| "COPY_UNREADABLE")?.into_owned();
+            if let Some(app) = outside_app_of(&file) {
+                report.outside_app(app);
+                session.step("notes", entry.size());
+                continue;
+            }
             let Some(holder) = holder_of(&file) else { continue };
             let agent = holder.as_ref().and_then(|h| here.get(h)).cloned();
             let prefix = match (&holder, &agent) { (Some(h), None) => format!("imported.{h}."), _ => String::new() };
@@ -425,9 +479,15 @@ fn import_notes(session: &mut Session, volumes: &mut [Zip], here: &HashMap<Strin
                 let mut record: Value = serde_json::from_slice(&line).map_err(|_| "COPY_UNREADABLE")?;
                 let key = record.get("key").and_then(|k| k.as_str()).unwrap_or("").to_string();
                 if key.starts_with("organism.") { report.shared_notes_left += 1; continue; }
+                if record.get("ttl_hours").is_none() { report.note_ends_unknown = true; }
+                let hours = match end_of(&record) {
+                    End::Passed => { report.notes_ended += 1; continue; }
+                    End::In(hours) => Some(hours),
+                    End::None => None,
+                };
                 let mut take = |name: &str| record.get_mut(name).map(Value::take).unwrap_or(Value::Null);
                 let (value, tags, visibility) = (take("value"), take("tags"), take("visibility"));
-                batch.push(json!({ "key": format!("{prefix}{key}"), "value": value, "tags": tags, "visibility": level(visibility.as_str()) }));
+                batch.push(json!({ "key": format!("{prefix}{key}"), "value": value, "tags": tags, "visibility": level(visibility.as_str()), "ttl_hours": hours }));
             }
             session.step("notes", size as u64);
         }

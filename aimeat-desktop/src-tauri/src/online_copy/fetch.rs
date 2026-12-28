@@ -2,7 +2,9 @@
 //
 // A copy counts as made only after every file has the size and the SHA-256 the server gave. Until
 // then its folder ends in `.partial`, and the next attempt goes on from the bytes already there. The
-// server's own files are removed afterwards, and only when this computer asked for them.
+// server's own files are removed afterwards, and only when this computer asked for them. When that
+// removal did not arrive, or the files have other parts than the copy asked now, the next copy starts
+// a new export in their place.
 
 use super::{api, code_of, http_client, http_download_client, total_of, Connection, CopyFile, CopyRecord, COPY_FILE};
 use crate::backup_archive::{self, SecretString};
@@ -10,6 +12,7 @@ use reqwest::{Method, Url};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -85,13 +88,31 @@ async fn wait(pause: Duration, cancel: &AtomicBool) -> Result<(), String> {
     stop_if(cancel)
 }
 
-/// Ask the server for its files, or find the ones it already wrote for this computer.
+/// Whether this computer's own export on the server belongs to another copy than the one asked now:
+/// its copy is finished here already (only the removal of the server's files did not arrive), or it
+/// has other parts. Without chosen parts, as in a schedule, it is the server's own choice of parts.
+fn of_another_copy(work: &Work<'_>, export: &Value) -> bool {
+    let id = text(export, "id");
+    if text(export, "state") == "ready" && safe_name(id) && work.folder.join(id).exists() { return true; }
+    let (Some(has), Some(asked)) = (export.get("parts").and_then(|p| p.as_array()), &work.parts) else { return false };
+    let has: HashSet<&str> = has.iter().filter_map(|p| p.as_str()).collect();
+    has != asked.iter().map(String::as_str).collect()
+}
+
+/// Ask the server for its files, or find the ones it already wrote for this copy.
 async fn ready_export(work: &Work<'_>) -> Result<Value, String> {
     let mut export = current(work.connection).await?;
-    let usable = export.as_ref().is_some_and(|e| ["queued", "running", "ready"].contains(&text(e, "state")));
+    let mut usable = export.as_ref().is_some_and(|e| ["queued", "running", "ready"].contains(&text(e, "state")));
     if usable && export.as_ref().is_some_and(|e| e.get("mine").and_then(|m| m.as_bool()) != Some(true)) {
         // The person asked for this one themselves, on the web. It is theirs to use and remove.
         return Err("OTHER_EXPORT".into());
+    }
+    if let Some(e) = export.as_ref().filter(|e| usable && of_another_copy(work, e)) {
+        // A start replaces a ready export by itself, and is refused while one waits or is written.
+        if text(e, "state") != "ready" {
+            remove_export(work.connection).await.or_else(|e| if code_of(&e) == "NO_EXPORT" { Ok(()) } else { Err(e) })?;
+        }
+        usable = false;
     }
     if !usable {
         let body = match &work.parts { Some(parts) => json!({ "parts": parts }), None => json!({}) };
@@ -240,24 +261,29 @@ fn encrypt_file(folder: &Path, file: &mut CopyFile, password: &SecretString) -> 
     Ok(())
 }
 
+/// The unfinished folders of all attempts.
+fn partials(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(folder).into_iter().flatten().flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".partial") && e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+}
+
 /// Unfinished folders of other attempts hold nothing that can be used.
 fn remove_other_partials(folder: &Path, keep: &Path) {
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let path = entry.path();
-        let ours = entry.file_name().to_string_lossy().ends_with(".partial") && entry.file_type().is_ok_and(|t| t.is_dir());
-        if ours && path != keep { let _ = fs::remove_dir_all(path); }
-    }
+    for path in partials(folder).filter(|p| p != keep) { let _ = fs::remove_dir_all(path); }
 }
 
 pub async fn make_copy(work: &Work<'_>) -> Result<(CopyRecord, Option<String>), String> {
     if let Some(password) = &work.password { backup_archive::validate_backup_password(password)?; }
     fs::create_dir_all(work.folder).map_err(|e| format!("DISK: {e}"))?;
     // Before the server starts its work: is there room for what it measured?
-    if current(work.connection).await?.is_none_or(|e| text(&e, "state") != "ready") {
+    if current(work.connection).await?.is_none_or(|e| text(&e, "state") != "ready" || (e.get("mine").and_then(|m| m.as_bool()) == Some(true) && of_another_copy(work, &e))) {
         let plan = plan(work.connection).await?;
         let wanted = |p: &Value| match &work.parts { Some(list) => list.iter().any(|x| x == text(p, "id")), None => p.get("default").and_then(|d| d.as_bool()) == Some(true) };
         let need = total_of(plan.get("parts").and_then(|p| p.as_array()).into_iter().flatten().filter(|p| wanted(p)).map(|p| number(p, "bytes")));
-        room_for(work.folder, need)?;
+        // What a broken-off download left here is removed when the new files are ready.
+        let freed = total_of(partials(work.folder).flat_map(|p| fs::read_dir(p).into_iter().flatten().flatten()).map(|f| length_of(&f.path())));
+        room_for(work.folder, need.saturating_sub(freed))?;
     }
     let export = ready_export(work).await?;
     let id = text(&export, "id").to_string();

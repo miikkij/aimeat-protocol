@@ -7,6 +7,7 @@
  *   holds the AIMEAT of this computer.
  * @version-history 2026-12-23: first version.
  *   2026-12-26: what an import says about an item that is too large.
+ *   2026-12-28: what an import says about who may open an app, what outside apps stored, and records with an end.
  */
 const COPY_STRINGS = {
   en: {
@@ -68,6 +69,11 @@ const COPY_STRINGS = {
     reportShared: '{n} records of shared places are in the copy only.', reportServer: '{n} records of settings and notifications are in the copy only.', reportSpaces: 'The data stored by apps is in the copy only.',
     reportAgents: 'These agents are not on this computer: {names}. What they had saved is in your memory, under “imported”.',
     reportCodes: 'These apps got a new access code: {names}. You see it in the settings of the app.',
+    reportOutside: 'What these outside apps stored is in the copy only: {names}.',
+    reportEnded: '{n} records are in the copy only, because the time you kept them for has ended.',
+    reportNoEnds: 'This copy does not say if a record was to be deleted after some time. If you had set such a time online, the record now stays here until you delete it.',
+    reportAccess: 'Online, only some people could open these apps, and that limit could not be kept here: {names}. Choose in the settings of the app who may open it.',
+    reportAccessUnknown: 'This copy does not say who could open these apps online: {names}. Here they may be open to everyone who can reach this AIMEAT. Check in the settings of the app who may open it.',
     reportProblems: 'What failed', reportMore: 'And {n} more.',
 
     scheduleTitle: 'Automatic copies', schedule: 'Make copies automatically',
@@ -173,6 +179,11 @@ const COPY_STRINGS = {
     reportShared: 'Yhteisten paikkojen tietueita jäi vain kopioon {n}.', reportServer: 'Asetusten ja ilmoitusten tietueita jäi vain kopioon {n}.', reportSpaces: 'Sovellusten tallentamat tiedot ovat vain kopiossa.',
     reportAgents: 'Näitä agentteja ei ole tällä koneella: {names}. Niiden tallentama sisältö on muistissasi otsikon ”imported” alla.',
     reportCodes: 'Nämä sovellukset saivat uuden pääsykoodin: {names}. Näet koodin sovelluksen asetuksissa.',
+    reportOutside: 'Näiden ulkoisten sovellusten tallentamat tiedot ovat vain kopiossa: {names}.',
+    reportEnded: 'Tietueita, joiden säilytysaika on päättynyt, jäi vain kopioon {n}.',
+    reportNoEnds: 'Tästä kopiosta ei näy, oliko jollekin tietueelle annettu säilytysaika. Jos olit antanut sellaisen verkossa, tietue säilyy nyt täällä, kunnes poistat sen.',
+    reportAccess: 'Verkossa vain osa ihmisistä sai avata nämä sovellukset, eikä samaa rajausta voinut asettaa täällä: {names}. Valitse sovelluksen asetuksissa, kuka saa avata sen.',
+    reportAccessUnknown: 'Tästä kopiosta ei näy, kuka sai avata nämä sovellukset verkossa: {names}. Täällä ne voivat olla auki kaikille, jotka pääsevät tähän AIMEATiin. Tarkista sovelluksen asetuksista, kuka saa avata sen.',
     reportProblems: 'Mikä epäonnistui', reportMore: 'Lisäksi {n} muuta.',
 
     scheduleTitle: 'Automaattiset kopiot', schedule: 'Tee kopiot automaattisesti',
@@ -278,6 +289,11 @@ const COPY_STRINGS = {
     reportShared: '{n} registros de lugares compartidos quedaron solo en la copia.', reportServer: '{n} registros de ajustes y avisos quedaron solo en la copia.', reportSpaces: 'Los datos guardados por las aplicaciones quedaron solo en la copia.',
     reportAgents: 'Estos agentes no están en esta computadora: {names}. Lo que guardaron está en tu memoria, bajo “imported”.',
     reportCodes: 'Estas aplicaciones recibieron un código de acceso nuevo: {names}. Lo ves en los ajustes de la aplicación.',
+    reportOutside: 'Lo que guardaron estas aplicaciones externas quedó solo en la copia: {names}.',
+    reportEnded: '{n} registros quedaron solo en la copia, porque ya terminó el tiempo por el que los guardabas.',
+    reportNoEnds: 'Esta copia no dice si algún registro debía eliminarse después de un tiempo. Si pusiste ese límite en línea, el registro ahora se queda aquí hasta que lo elimines.',
+    reportAccess: 'En línea solo algunas personas podían abrir estas aplicaciones, y aquí no se pudo poner el mismo límite: {names}. Elige en los ajustes de la aplicación quién puede abrirla.',
+    reportAccessUnknown: 'Esta copia no dice quién podía abrir estas aplicaciones en línea: {names}. Aquí pueden estar abiertas para cualquiera que tenga acceso a este AIMEAT. Revisa en los ajustes de la aplicación quién puede abrirla.',
     reportProblems: 'Qué falló', reportMore: 'Y {n} más.',
 
     scheduleTitle: 'Copias automáticas', schedule: 'Hacer copias automáticamente',
