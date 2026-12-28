@@ -15,6 +15,8 @@
  * @structure answerWriteRefusal() · writeScheduleAnswer(deps, by, answer) · runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.7.0 -- 2026-12-28 -- The inputs are read for the models the fire may use, and the call is held to them; an
+ *     input a rule keeps out of the run stops the fire with the reason (security review portion 89).
  *   v1.6.0 -- 2026-12-26 -- The prompt also carries the lists of the node the schedule names
  *     (`input_sources`, node-sources.ts), and `deliver: "owner"` sends the answer to the owner.
  *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out (ai-inputs/inputs.ts).
@@ -66,6 +68,7 @@ import { recordMemoryTouch } from '../value/write-tally-buffer.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { BudgetHeldError, inBudgetTurn, WorkEndedError } from '../ai/budget-hold.js';
 import { completeForOwner } from '../ai/completion.js';
+import { modelsOfAiCall } from '../ai/call-models.js';
 import { isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { readerForCaller } from '../classification/reader.js';
 import { withAiContentRank } from '../classification/ai-use-rank.js';
@@ -243,9 +246,16 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
   const reader = maker.kind === 'agent'
     ? readerForCaller({ storage, config }, { gaii: actor.principal, owner: localAccountName(owner), roles: [...actor.roles], scopes: [...actor.scopes] })
     : unattendedReader({ storage, config }, owner);
+  // What chooses the model of this fire: the read asks the rules of the inputs about it, and the call is held to them.
+  const call = {
+    model: cfg.model, appId: `schedule:${job.id}`, caller: actor.ai.caller,
+    ...(actor.ai.agent ? { agent: actor.ai.agent } : {}),
+    ...(actor.ai.verifiedApp ? { verifiedApp: actor.ai.verifiedApp } : {}),
+  };
+  const models = modelsOfAiCall(storage, config, owner, call);
   let inputs: Awaited<ReturnType<typeof readAiRecords>>;
   try {
-    inputs = await readAiRecords({ storage, config }, reader, owner, named, { capability: 'text' }, viewer);
+    inputs = await readAiRecords({ storage, config }, reader, owner, named, { capability: 'text', models }, viewer);
   } catch (err) {
     // On the agent's card and in the owner's bell, once while the refusal stays open, as a fire
     // refused for a missing word is (services/schedule/fire-refusal.ts).
@@ -278,11 +288,7 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
   const ask = () => completeForOwner(storage, config, owner, {
     prompt: composedPrompt,
     systemPrompt: cfg.systemPrompt,
-    model: cfg.model,
-    appId: `schedule:${job.id}`,
-    caller: actor.ai.caller,
-    ...(actor.ai.agent ? { agent: actor.ai.agent } : {}),
-    ...(actor.ai.verifiedApp ? { verifiedApp: actor.ai.verifiedApp } : {}),
+    ...call, models,
     ...(turn.how === 'beside' ? { besideRunning: { refuse: true, ended: turn.ended } } : {}),
   });
   let result: Awaited<ReturnType<typeof ask>>;

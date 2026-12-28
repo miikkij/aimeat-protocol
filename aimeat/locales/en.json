@@ -27889,6 +27889,21 @@
     "importOrg": "Import shared place",
     "importOrgHint": "Restore a shared place from a .zip backup",
     "orgImported": "Shared place imported",
+    "importNotes": {
+      "permission": {
+        "set": "The permission to use AI came along.",
+        "narrowed": "The permission to use AI came along, but it allows less than in the backup. The permission of the whole place here allows no more.",
+        "place_holds": "In the backup, the workspace had a permission to use AI of its own. The permission of the whole place is at least as strict, so it holds here.",
+        "not_set": "The permission to use AI was not written down here, because you do not manage this place."
+      },
+      "inBackup": "In the backup: {rule}",
+      "here": "Here: {rule}",
+      "hereFree": "Here nothing limits AI: each person's own AI reads what the person reads.",
+      "ask": "Ask an owner of the place to write the permission down: {who}.",
+      "items": "Items that had a classification in the backup: {n}.",
+      "workspaceToo": "The workspace itself had a classification in the backup.",
+      "labels": "Classifications do not come along. Classify the content again here."
+    },
     "requestAccess": "Request access",
     "accessRequested": "Access requested, {creator} will decide.",
     "byCreator": "by {creator}",

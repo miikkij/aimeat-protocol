@@ -15,6 +15,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance-classification.test.ts
  *   (with DATABASE_URL=postgresql://… for the Postgres half)
  * @version-history
+ *   v1.1.0 — 2026-12-28 — The sums by reader and key, and another owner on one owner's rows with one label.
  *   v1.0.0 — 2026-09-30 — Initial (TARGET-082 test gaps).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -112,6 +113,57 @@ describe('the storage providers agree on the classification tables (TARGET-082)'
       await storage.addClassificationAudit([auditRow(scope, { label: 'erittain-luottamuksellinen', readerKind: 'ai', firstAt: at(50), lastAt: at(50) })]);
       [row] = await storage.listClassificationAudit({ scope });
       expect(row, name).toMatchObject({ label: 'erittain-luottamuksellinen', readerKind: 'ai', count: 3, lastAt: at(50) });
+    }
+  });
+
+  it('adds the counts up by reader and key, over the rows the filter names and no others', async () => {
+    for (const { name, storage } of provs) {
+      const scope = newScope();
+      const other = newScope();
+      const at = (min: number) => `2026-09-30T12:${String(min).padStart(2, '0')}:00.000Z`;
+      const use = (min: number, over: Partial<ClassificationAuditRow> = {}) => auditRow(scope, {
+        minute: at(min), key: 'ai-permission:a_b', label: 'permission:named', reader: 'program:B', firstAt: at(min), lastAt: at(min), ...over,
+      });
+      await storage.addClassificationAudit([
+        use(1, { count: 3 }), use(2, { count: 4, label: 'permission:approved' }), use(3, { action: 'used', count: 2 }), use(4, { action: 'refused' }),
+        // The same time for two readers: their names decide the order, capitals first.
+        use(5, { reader: 'program:a' }), use(5, { reader: 'program:Z' }),
+        use(6, { key: 'ai-permission:aXb', reader: 'program:a' }),
+        // Not in the sum: another label, another key, another scope, an earlier day.
+        use(7, { action: 'changed', label: 'results' }), use(8, { key: 'notes.a' }), use(9, { scope: other }),
+        use(0, { lastAt: '2026-09-01T00:00:00.000Z', firstAt: '2026-09-01T00:00:00.000Z', action: 'used', count: 50 }),
+      ]);
+      const filter = { scope, keyPrefix: 'ai-permission:', labelPrefix: 'permission:', since: '2026-09-15T00:00:00.000Z' };
+      const sums = await storage.sumClassificationAudit(filter);
+      expect(sums, name).toEqual([
+        { reader: 'program:a', key: 'ai-permission:aXb', shown: 1, used: 0, refused: 0, lastAt: at(6) },
+        { reader: 'program:Z', key: 'ai-permission:a_b', shown: 1, used: 0, refused: 0, lastAt: at(5) },
+        { reader: 'program:a', key: 'ai-permission:a_b', shown: 1, used: 0, refused: 0, lastAt: at(5) },
+        { reader: 'program:B', key: 'ai-permission:a_b', shown: 7, used: 2, refused: 1, lastAt: at(4) },
+      ]);
+      expect(await storage.sumClassificationAudit({ ...filter, limit: 2 }), name).toEqual(sums.slice(0, 2));
+      // The prefix is taken literally: '_' is a character.
+      expect((await storage.sumClassificationAudit({ ...filter, keyPrefix: 'ai-permission:a_' })).map(s => s.key), name).not.toContain('ai-permission:aXb');
+      expect((await storage.sumClassificationAudit({ ...filter, since: undefined })).find(s => s.reader === 'program:B')?.used, name).toBe(52);
+      expect(await storage.sumClassificationAudit({ ...filter, scope: newScope() }), name).toEqual([]);
+    }
+  });
+
+  it('sets another owner on the rows of one owner with one label, up to a time, and on no others', async () => {
+    for (const { name, storage } of provs) {
+      const scope = newScope();
+      const owner = `erin${randomUUID().slice(0, 8)}@test-node`;
+      const at = (min: number) => `2026-09-30T13:${String(min).padStart(2, '0')}:00.000Z`;
+      const row = (min: number, over: Partial<ClassificationAuditRow> = {}) => auditRow(scope, {
+        minute: at(min), ownerGaii: owner, key: `k${min}`, label: 'result', action: 'changed', firstAt: at(min), lastAt: at(min), ...over,
+      });
+      await storage.addClassificationAudit([row(1), row(2), row(3, { label: 'sisainen' }), row(4, { ownerGaii: 'dave@test-node' }), row(5)]);
+      expect(await storage.renameClassificationAuditOwner({ ownerGaii: owner, label: 'result', to: 'erased:x', before: at(5) }), name).toBe(2);
+      const holders = async () => Object.fromEntries((await storage.listClassificationAudit({ scope })).map(r => [r.key, r.ownerGaii]));
+      expect(await holders(), name).toEqual({ k1: 'erased:x', k2: 'erased:x', k3: owner, k4: 'dave@test-node', k5: owner });
+      expect(await storage.renameClassificationAuditOwner({ ownerGaii: owner, label: 'result', to: 'erased:x' }), name).toBe(1);
+      expect(await holders(), name).toMatchObject({ k3: owner, k4: 'dave@test-node', k5: 'erased:x' });
+      expect(await storage.renameClassificationAuditOwner({ ownerGaii: owner, label: 'result', to: 'erased:x' }), name).toBe(0);
     }
   });
 

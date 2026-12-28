@@ -7,17 +7,19 @@
  *   (workspace/operations/gate.ts) and by the acceptance of a proposal (team/proposals.ts).
  *
  *   An AI that publishes its own work writes no row: nobody approved it.
- * @structure RESULT_LABEL · ApprovedByPerson · noteResultApproved
+ *
+ *   The row belongs to the organism. When the person who approved deletes their account, it stays, with the
+ *   pseudonym in the place of their identity (services/team/erasure.ts).
+ * @structure ApprovedByPerson · noteResultApproved
  * @version-history
+ *   v1.0.1 — 2026-12-28 — The label's name lives with the log (APPROVED_RESULT_LABEL in classification/audit.ts).
  *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
  */
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { recordClassificationAudit } from '../classification/audit.js';
+import { APPROVED_RESULT_LABEL, recordClassificationAudit } from '../classification/audit.js';
 import { placeKey, programOfAgent } from '../classification/permission-gate.js';
 import { readAiPermission, ruleAt } from '../ai-permission-record/record.js';
-
-export const RESULT_LABEL = 'permission-result';
 
 export interface ApprovedByPerson {
   orgId: string;
@@ -43,7 +45,7 @@ export async function noteResultApproved(storage: Storage, r: ApprovedByPerson):
     if (!r.program && !writer?.includes('#')) return;
     const program = r.program || programOfAgent(await storage.getAgent(writer!));
     recordClassificationAudit({
-      scope: `organism:${r.orgId}`, ownerGaii: r.approver, kind: 'memory', key: placeKey(r.ws), label: RESULT_LABEL,
+      scope: `organism:${r.orgId}`, ownerGaii: r.approver, kind: 'memory', key: placeKey(r.ws), label: APPROVED_RESULT_LABEL,
       reader: `program:${program || 'unknown'}`, readerKind: 'ai', action: 'changed', purpose: r.what,
     });
   } catch (err) {

@@ -40,6 +40,8 @@
  *   const out = await gate.show(items, targets, covers);       // HELD for what is held back
  *   const use = await gate.use(targets, { model, capability, redacts }, covers);
  * @version-history
+ *   v1.4.0 — 2026-12-28 — modelRule(): whether the modes in force depend on the model, for a call that says which
+ *     models may answer it (ai-record/models-of-call.ts; security review portion 89).
  *   v1.3.0 — 2026-12-24 — RegulatedFact.unavailable: content waits for an outside model while the
  *     registers cannot be read on a node with a stricter mode, and the reason says to try again (security
  *     review portion 52, F-4cc63dfc0a).
@@ -168,6 +170,8 @@ export interface ShowPath {
 
 export interface RegulatedGate {
   show<T>(items: readonly T[], targets: ReadonlyArray<ContentLabelTarget | null>, covers: Covers, opts?: ShowPath): Promise<Array<T | typeof HELD>>;
+  /** Null when the model changes nothing here; `localOnly`: only a model on this server may have the content. */
+  modelRule(targets: ReadonlyArray<ContentLabelTarget | null>, use: { redacts?: boolean }, covers: Covers): Promise<{ localOnly: boolean } | null>;
   use(targets: ReadonlyArray<ContentLabelTarget | null>, use: { capability: string; model?: string; redacts?: boolean }, covers: Covers): Promise<RegulatedUse>;
   /** leave(): for each target, the reason it stays behind, or null. */
   leave(targets: ReadonlyArray<ContentLabelTarget | null>, covers: Covers): Promise<Array<string | null>>;
@@ -307,6 +311,15 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
       }
       writeMarks(who, marks);
       return out;
+    },
+
+    async modelRule(targets, use, covers) {
+      const facts = await regulatedOf(deps, targets);
+      const depends = facts.map((f, i) => (f && f.mode !== 'block' && f.mode !== 'notify' ? i : -1)).filter(i => i >= 0);
+      if (!depends.length) return null;
+      const excepted = await aiSendExceptions(deps, who, targets, depends.filter(i => !facts[i]!.unavailable), covers);
+      const open = depends.filter(i => !excepted.has(i));
+      return open.length ? { localOnly: open.some(i => facts[i]!.mode === 'local' || !use.redacts) } : null;
     },
 
     async use(targets, use, covers) {

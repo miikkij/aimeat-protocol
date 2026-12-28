@@ -21,6 +21,8 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-28 — A voice attachment is read for the models that will transcribe it (services/ai/call-models.ts;
+ *     security review portion 89).
  *   2026-12-27 — A send refused because a message waits with the person already answers 409
  *     AWAITING_ACCEPTANCE (services/message/account-limits.ts; consumer accounts phase 5).
  *   2026-12-26 — An answer to a question asked in a group is checked as in a one-to-one thread
@@ -190,6 +192,7 @@ import { duplicateMessageAttachments, storeAttachmentOutcome } from '../services
 import { mailboxReaderOf, readOwnerInbox, readOwnerConversations, readOwnerThread, readOwnerOverview, riskWarningField } from '../services/owner/mailbox-reads.js';
 import { createMessagesInboxService } from '../services/db/messages-inbox-db-service.js';
 import { requireOwnerMailboxRead } from '../auth/owner-mailbox-gate.js';
+import { modelsOfAiCall } from '../services/ai/call-models.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { AiCompletionError, nodeFailureOf } from '../services/ai-record/errors.js';
 import { retryAfterOf, type AiCallLimitMark } from '../services/account/limits.js';
@@ -779,11 +782,14 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       res.status(f.status).json(error(config.nodeId, f.code, f.message, f.status, f.details));
     };
     let limit: AiCallLimitMark;
+    const call = { model, appId: 'inbox', caller: aiCallerOf(req, config.nodeId).caller };
+    // The models that may answer: a rule of the recording asks about them (services/ai/call-models.ts).
+    const models = modelsOfAiCall(storage, config, ghii, { op: 'transcribe', ...call });
     try {
       // Its size and the account's AI call limit first: a refused call loads no bytes.
       await assertStoredAudioSize({ storage, config }, ghii, key);
       limit = await countCallBeforeFiles(config, ghii);
-      file = await readAiFile({ storage, config }, reader, ghii, key, { capability: 'transcription' });
+      file = await readAiFile({ storage, config }, reader, ghii, key, { capability: 'transcription', models });
     } catch (e) {
       if (e instanceof ClassificationError) {
         res.status(e.status).json(error(config.nodeId, e.code, e.message));
@@ -800,7 +806,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     try {
       const r = await transcribeForOwner(storage, config, ghii, {
         audio: { data: file.data, mime: att.mime || file.mimeType, filename: att.name || 'voice-message' },
-        model, language, appId: 'inbox', caller: aiCallerOf(req, config.nodeId).caller, limit,
+        ...call, language, limit, models,
       });
       const transcript = {
         text: r.text,

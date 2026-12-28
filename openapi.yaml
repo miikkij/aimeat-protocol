@@ -1727,7 +1727,8 @@ components:
         `details.decide_url`; the agent's own person or an organism creator or admin decides it
         (POST /v1/organisms/{id}/approvals/{aid}) and the same call then runs once. A workspace only
         tightens its organism; the node's floor (agents.policy_level, agents.policy_always_ask)
-        holds under both. An agent's change that loosens the rules always waits for a person.
+        holds under both. An agent's change that loosens the rules always waits for a person, and so does one that
+        removes the level and the list, by any update, manifest write or delete.
       properties:
         level: { type: string, enum: [L1, L2, L3, L4, L5, null], nullable: true }
         always_ask:
@@ -14641,10 +14642,13 @@ paths:
         included, whatever its classification (TARGET-082, decided 2026-09-30). When the export holds
         organism records, `classified_organism_content` { count, keys, note } names them and says the
         file contains content an organism classified. The ordinary export (GET /v1/memory/export and the
-        bundle) keeps such a record behind and names it in `left_out`.
+        bundle) keeps such a record behind and names it in `left_out`. Since 2026-12-28 each memory
+        record of `memories` has `ttl_hours`: its lifetime in hours from `created_at`, or null when it
+        has no end.
 
         Since 2026-10-15 the export also includes `published_apps` (each app with its latest manifest
-        fields and its version numbers; the bytes come from GET /v1/apps/{owner}/{filename}),
+        fields and its version numbers, and since 2026-12-28 `access`, who may open it: `anyone`,
+        `signed-in`, `organism:<id>` or `owner`; the bytes come from GET /v1/apps/{owner}/{filename}),
         `app_drafts` (since 2026-12-25: each draft waiting to be published, `{ filename, name,
         description, size, mime_type, updated_at }`; the page comes from
         GET /v1/apps/{owner}/{filename}/draft and is in the ZIP export with the apps' code),
@@ -14910,8 +14914,8 @@ paths:
         payments do not. Allowing the same computer again answers 200 with the same record. Refusals:
         JOIN_REQUEST_INVALID and JOIN_REQUEST_ELSEWHERE (400), HOME_COMPUTERS_OFF (403),
         STOPPED_BY_OPERATOR (403, the operator suspended or banned this computer; it joins again after
-        they remove the peer or set it active; also when the identifier or the key is the one of a server the
-        operator removed),
+        they remove the peer or set it active; also when the computer asks with another identifier and the
+        same key, and when the identifier or the key is the one of a server the operator removed),
         TOO_MANY_HOME_COMPUTERS and ALREADY_PEER (409; ALREADY_PEER also when the identifier is the one of
         another server this AIMEAT knows through its networks or the federation's directory, the one of a
         server whose people have accounts here, or a known one in another letter case),
@@ -16113,7 +16117,8 @@ paths:
         deletes their own account from their own session on this node and confirms it in the body:
         `password`, and with two-step sign-in on also `totp_code` or `backup_code`. An account with no
         password, or whose first password was set after the caller signed in, needs a sign-in at most
-        10 minutes old in place of the password. Without it the answer is 403
+        10 minutes old in place of the password. So does an account whose home is another server: it signs
+        in there, and no password or code of its earlier time here is asked. Without it the answer is 403
         CONFIRMATION_REQUIRED or SIGN_IN_AGAIN, `details.confirm_with` (password or
         recent_sign_in) and `details.two_step` name what is asked, and nothing is deleted. At most 5 tries in 10 minutes for one account. GET
         /v1/owners/{name}/erasure says beforehand what goes, what stays and what the confirmation
@@ -16134,9 +16139,11 @@ paths:
         deleted: the other party keeps the record, and a person who later registers the same name
         inherits no access. An identity of another node is not touched. The account's apps: body `apps`
         chooses per file name "delete", "operator" (an operator account holds it in custody until it is
-        given to someone) or { "give": "<account>" } (custody until that account accepts); an app with no
+        given to someone) or { "give": "<account>" } (custody until that account accepts; the account is one
+        on this server, `bob` or `bob@<this node's id>`); an app with no
         choice goes to the operator when others use it and is deleted when nobody does (GET
-        /v1/me/erasure-plan says which beforehand). Of the apps it deletes, the records a law asks to
+        /v1/me/erasure-plan says which beforehand). A file name that is no app of the account is refused
+        before anything is written. Of the apps it deletes, the records a law asks to
         keep (the audit log, compliance documents, product purchases) are held by the node when the
         setting apps.legal_records is keep or operator-holds; with export-and-consent the erasure answers
         409 LEGAL_RECORDS_CONSENT_REQUIRED unless the body carries legal_records_consent { exported: true,
@@ -16182,7 +16189,10 @@ paths:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '400':
-          description: INVALID_INPUT, or APP_RECEIVER_NOT_FOUND when an app is given to a name that is no other account here (`details.accounts`)
+          description: >-
+            INVALID_INPUT, APP_NOT_FOUND when `apps` has a file name that is no app of the account
+            (`details.apps`), or APP_RECEIVER_NOT_FOUND when an app is given to a name that is no other
+            account here (`details.accounts`). Nothing was deleted
         '409':
           description: LEGAL_RECORDS_CONSENT_REQUIRED, asked before the confirmation, so no code is spent
         '403':
@@ -25114,7 +25124,8 @@ paths:
                                     decides: a team that asks to belong to the unit (`ask`), a blocker nobody has
                                     taken, or a decision of the unit the team has not answered. On a
                                     `team_handover` row: `take` work that came to a team the person receives
-                                    for, or `fix` their own work that came back.
+                                    for, or `fix` work that came back: their own, or for a lead what
+                                    somebody who has left the team sent.
                                 group: { type: string, enum: [decide, answer, look] }
                                 from:
                                   type: string
@@ -40426,7 +40437,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
       responses:
         '200':
-          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, country?, own?, folder?: { files, bytes, matching, names }, connected? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `importable` on an item: POST /v1/reuse/imports can bring it into a workspace (`yes` a table on this node, `probably` a file a catalogue lists as CSV, XLSX or JSON). `asked` names the places that answered and `unreached` the ones that did not. `country` on an item of a catalogue is two letters, `eu` for the whole of Europe. `folder` marks a folder on its maker''s own computer: `names` are files that met the words, and `connected` says whether they can be downloaded now.'
+          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, country?, own?, folder?: { files, bytes, matching, names }, connected? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `importable` on an item: POST /v1/reuse/imports can bring it into a workspace (`yes` a table on this node, `probably` a file a catalogue lists as CSV, XLSX or JSON). `asked` names the places that answered and `unreached` the ones that did not; a search that another node sent here asks no other node, and `unreached` then has the place `nodes` with the code NOT_FORWARDED. `country` on an item of a catalogue is two letters, `eu` for the whole of Europe. `folder` marks a folder on its maker''s own computer: `names` are files that met the words, and `connected` says whether they can be downloaded now.'
         '400':
           description: INVALID_INPUT. A use or a place that does not exist, or a country that is not two letters
         '401':
@@ -50584,6 +50595,11 @@ paths:
         Such a call runs once per request id: a second one with the same id answers 409 CALL_TAKEN, and
         POST /v1/federation/act/receipt says how the first ended. The calls of one person that can pace
         run one after another; one that waits longer than the home does (`x-act-wait-ms`) does not run.
+
+        A home computer's call runs in the account that joined it, within what the person allows: this is
+        asked when the call arrives and again when its turn comes. When the account has as many agents as it
+        may have, the first call of a home agent answers `error.code` AGENT_LIMIT (`status` 409) and makes
+        no agent. The call is not sent on to a third node (`error.code` NOT_FORWARDED).
       tags: [Federation]
       parameters:
         - in: header
@@ -51013,7 +51029,8 @@ paths:
         `audience_signature`; the timestamp must be within five minutes, and each notice is taken
         once. The notice is STORED for this node's operator (direction `received`, `acted: false`)
         and acts on nothing. One stored notice per sending peer, target and type; a peer holds at
-        most 50 here (429 beyond that).
+        most 50 here (429 beyond that). A person's home computer (tier `home`) sends no trust notice
+        (403 POLICY_DENIED); its person writes to `support@operators`.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -68281,7 +68298,7 @@ paths:
                     - { type: object, additionalProperties: true }
       responses:
         '200': { description: 'Erased: deleted, owner, agents_deleted, deletion_log and provider_access_left (provider, provider_name and reason of each connected account whose access the node could not end at the provider; the account itself is not named), and a note when the chat tool keeps its own copy of the account''s conversations' }
-        '400': { description: 'You cannot erase your own account here, or apps holds an unknown choice' }
+        '400': { description: 'You cannot erase your own account here, apps holds an unknown choice, a file name that is no app of the account (APP_NOT_FOUND) or a receiver no other account here has the name of (APP_RECEIVER_NOT_FOUND). Nothing was deleted' }
         '403': { description: Operator role required }
         '404': { description: Owner not found }
         '409': { description: 'ACCOUNT_ACTIVE (deactivate it first), LEGAL_RECORDS_CONSENT_REQUIRED, or CONFLICT when the account is the only active operator of the node' }
@@ -70298,7 +70315,7 @@ paths:
                       data:
                         type: object
                         properties:
-                          updated: { type: array, items: { type: string }, description: "Which records changed: manifest / registry / readme / schemas / apps / rules" }
+                          updated: { type: array, items: { type: string }, description: "Which records changed: manifest / registry / readme / schemas / apps / rules, and agent_policy when the call set the AI rules" }
                           creator: { type: string }
                           name: { type: string }
                           member_changes: { type: string, enum: [direct, suggest], description: "The rule now in force, when this call set it" }
@@ -70621,7 +70638,9 @@ paths:
         uses the app, `team` from the first team on, `everyone` when a unit took it into use for all its teams)
         and `teams_using`, how many teams use it. An app its owner made
         unlisted, or the operator hid, is left out. There is no popularity order. A training is an
-        organism of its own, so the apps of a training are this app list of that organism. The MCP tool
+        organism of its own, so the apps of a training are this app list of that organism. For an AI reader
+        an app of another account has `content_risk` (ContentRisk) when its name or description has risk
+        marks, and the answer has `content_risk_warning` when the reader's setting warns. The MCP tool
         aimeat_organism_apps answers the same. A non-member is refused with 403 ACCESS_DENIED.
       tags: [Organisms]
       security:
@@ -71743,7 +71762,9 @@ paths:
         (`backing: 'rows'`) are in `workspace.json` `rows`. A limit the export reached (200 000 memory
         records, read in pages, or the most rows a workspace may hold) is named in `workspace.json` `truncated`
         (`{ what: records|rows, namespace?, exported, total }`), in base64 mode in `truncated`, and on
-        the binary download by the header `X-Aimeat-Export-Truncated: true`.
+        the binary download by the header `X-Aimeat-Export-Truncated: true`. The permission to use AI that
+        held for the workspace is in `workspace.json` `aiPermission`. Classification labels are not
+        exported; `labels` counts the items that had one.
       tags: [Organisms]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -71950,6 +71971,11 @@ paths:
         row quotas (413 QUOTA_EXCEEDED), and the size of a section index (at most 500 sections and
         5000 documents in one; 400 INVALID_INPUT). A schema lock is restored only for a namespace the
         archive's own manifest declares as a space; any other is named in `skipped`.
+        The archive's permission to use AI (`aiPermission`) is written down for the new workspace when
+        the importer manages this organism or the archive was exported from it. It never allows more
+        than this organism's own permission does, and nothing is written when that one is as strict.
+        Otherwise `considerations` says what the permission was and whom to ask. Classification labels
+        do not come along, and `considerations` says so when the archive had some.
         The importer becomes the new workspace's creator. Body is the raw ZIP (Content-Type:
         application/zip) or JSON `{ zip_base64 }`. Member of the target organism.
       tags: [Organisms]
@@ -71994,6 +72020,57 @@ paths:
                           images: { type: integer }
                           images_deduped: { type: integer }
                           schemas: { type: integer }
+                          considerations:
+                            type: array
+                            description: >-
+                              Sentences to hand the person: what became of the workspace's permission to use
+                              AI, and that its classification labels did not come along. Absent when it had
+                              neither.
+                            items: { type: string }
+                          carried:
+                            type: array
+                            description: >-
+                              The same as data, for a page that says it in the reader's language: one entry per
+                              place. Absent when there is nothing to tell.
+                            items:
+                              type: object
+                              required: [ws, name]
+                              properties:
+                                ws: { type: [string, 'null'], description: 'The new workspace; null for the organism itself in an organism import' }
+                                name: { type: string }
+                                permission:
+                                  type: object
+                                  required: [state, rule]
+                                  properties:
+                                    state:
+                                      type: string
+                                      enum: [set, narrowed, place_holds, not_set]
+                                      description: >-
+                                        set: written down as it was. narrowed: written down, allowing less than the
+                                        archive, because the organism's own permission does. place_holds: the
+                                        organism's own permission holds instead. not_set: not written down, because the
+                                        importer does not manage the organism.
+                                    rule:
+                                      type: object
+                                      description: What was written down, or what the archive says when nothing was
+                                      properties:
+                                        allow: { type: string, enum: [none, local, named, approved] }
+                                        programs: { type: array, items: { type: string } }
+                                        given_by: { type: string }
+                                        until: { type: [string, 'null'], description: The last day }
+                                        ended: { type: boolean, description: The last day has passed, so no AI gets the material }
+                                    here:
+                                      type: [object, 'null']
+                                      description: >-
+                                        The organism's own permission, with the fields of `rule`, when `state` is
+                                        place_holds or not_set; null when nothing is limited there
+                                    ask: { type: array, items: { type: string }, description: 'Who can write it down, when `state` is not_set' }
+                                labels:
+                                  type: object
+                                  description: What had a classification label in the archive; labels do not come along
+                                  properties:
+                                    items: { type: integer }
+                                    workspace: { type: boolean, description: The workspace itself had one }
                           skipped_undeclared:
                             type: array
                             description: >-
@@ -72838,6 +72915,9 @@ paths:
         publishes the team skill again. `preview` true reads organism.json and answers who and what
         would come back, with `considerations`, and makes nothing. The choices are query parameters
         beside a raw ZIP, or fields beside `zip_base64`.
+
+        The permission to use AI comes back as it was, for the organism and for each workspace that had
+        its own. Classification labels do not come along. `considerations` says both.
       tags: [Organisms]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -72864,8 +72944,9 @@ paths:
           description: >-
             Imported — returns the new organism id, the restored workspaces, publish_request when
             making the organism public waits for the owner, `team`, `people` (each person and what
-            became of them: invited, already, by_address, not_invited, you, refused) and
-            `considerations`.
+            became of them: invited, already, by_address, not_invited, you, refused),
+            `considerations`, and `carried`: what became of the permission to use AI and of the labels,
+            one entry per place as in the workspace import's answer, the organism itself (`ws` null) first.
         '400': { $ref: '#/components/responses/BadRequest' }
 
   /v1/presence/me:
@@ -80744,7 +80825,7 @@ paths:
         empty `detail`. `to_decide` is what waits outside those workspaces, one row per team and need,
         the oldest first: `{ organism_id, team, kind, needs, count, first, at, act_with, decide_url }`.
         `kind` `handover` is work from another team to `take`, or the caller's own that came back, to
-        `fix`; `unit` is what a lead decides between a unit and its teams (`ask`, `blocker`,
+        `fix` (a lead's too, when whoever sent it has left the team); `unit` is what a lead decides between a unit and its teams (`ask`, `blocker`,
         `decision`); `proposal` is what the caller's AI proposed to the team (`review`).
       tags: [Organisms]
       security:
@@ -80770,7 +80851,8 @@ paths:
         does not allow this prompt. 409 AI_NOT_ALLOWED when this team's own permission allows no prompt.
         A matter, a work or the context whose classification hides it from AI, or that is held for its
         content risk marks, is left out, also when a person asks, and one line says how many matters and
-        contexts are left out.
+        contexts are left out. An app the team uses whose name or description has content risk marks is
+        there by its name, its address and what the team uses it for, without its description.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -80790,7 +80872,10 @@ paths:
       description: >-
         Reads the DECISION:, OPEN:, BLOCKER: and WAITING: lines of a pasted answer and, unless dry_run is
         true (the default), writes them as drafts in the team's workspaces with the caller's own
-        rights. A dry run answers what would be written.
+        rights. A dry run answers what would be written. Where the team's AI rules hold an agent's writes,
+        one call asks for every line, writes nothing and answers 403 AGENT_APPROVAL_REQUIRED with how many
+        lines wait; the same call with the same text writes them all once they are approved. The same text
+        pasted again after it was written makes a second set of records.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -81044,8 +81129,10 @@ paths:
         team uses the app, `team` from the first one on, `everyone` when a unit took it into use for all its teams) and
         `teams`, how many use it. An app the caller cannot open is not named, only counted in `not_open_to_you`.
         `candidates` are apps the whole team can open and does not use yet, the ones used by the most teams of the
-        same unit first; `more_candidates` is true when there are more than listed, and `q` finds them. The MCP
-        twin is aimeat_team_tools, which lists 20.
+        same unit first; `more_candidates` is true when there are more than listed, and `q` finds them. For an
+        AI reader an app of another account has `content_risk` (ContentRisk) when its name or description has
+        risk marks, in `tools` and in `candidates`, and the answer has `content_risk_warning` when the reader's
+        setting warns. The MCP twin is aimeat_team_tools, which lists 20.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -81106,7 +81193,8 @@ paths:
         `allow` reads `none` and `ended` is true), `note`, and who wrote it down and when. `your_ai` says for an
         AI caller what it may read. For whoever manages the organism also `programs` (the AI programs the members
         connect with, how many use each), `use` (what each program did with the material in 90 days: `read`,
-        `used`, `refused`), `results` (AI-written work a person approved) and `history`. The node enforces the
+        `used`, `refused`; the newest 1000 pairs of program and place, with `use_more` true when there are more),
+        `results` (AI-written work a person approved, the latest 50) and `history`. The node enforces the
         permission on every read by an AI and on every call to a model: an answer that left something out says so in
         `data.ai_permission` (`meta.ai_permission` when data is a list). The MCP twin is aimeat_ai_permission.
       tags: [Organisms]
@@ -81393,8 +81481,10 @@ paths:
         `intake` (what it takes in and its terms), `targets` (teams the caller can send to), `sendable` (open matters
         of the team), and two figures about the intake over 90 days, from three works on. With `to` it answers what
         that other team takes in and on which terms, before sending. A work the caller may not read has no title and
-        no `reason`, and that is every work for a member who may not read the team's shared knowledge. The MCP twin is
-        aimeat_team_handover.
+        no `reason`, and that is every work for a member who may not read the team's shared knowledge. An AI that the
+        receiving team's permission to use AI bars gets `reason_withheld`, which says where the person reads the reason,
+        in place of `reason`. `waits_for_you` marks returned work the caller corrects: what they sent, and for a lead
+        what somebody who has left the team sent. The MCP twin is aimeat_team_handover.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -81414,7 +81504,8 @@ paths:
         team, `title` and `text` a new one, and `id` a returned work again. Every term of the receiving team needs an
         answer in `checks`; a term answered `missing` does not stop the sending. TERMS_OPEN names the terms
         without an answer, NO_INTAKE when the other team takes no work in, INTAKE_FULL when too many wait there,
-        VERSION_CONFLICT when somebody else sends the same matter at that moment.
+        VERSION_CONFLICT when somebody else sends or changes the same matter at that moment. Where the team's AI rules
+        hold an agent's writes, AGENT_APPROVAL_REQUIRED; the same call goes on after the approval.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -81460,7 +81551,8 @@ paths:
       operationId: setTeamIntake
       summary: Say what work the team takes in, and on which terms
       description: >-
-        The team's lead decides. A field left out keeps its value. `on: false` stops new work; what came in stays.
+        The team's lead decides. A field left out keeps its value. `on: false` stops new work; what came in stays. An
+        agent's change waits (AGENT_APPROVAL_REQUIRED) where the organism's AI rules hold a change of structure.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -81493,7 +81585,9 @@ paths:
       summary: One work that went between teams, whole
       description: >-
         For a member of the team that sent it or of the team that got it: the text, the documents, the answers to the
-        terms and every return with its reason.
+        terms and every return with its reason. An AI that the receiving team's permission to use AI bars gets the
+        returns without their words (`reason` and `basis` are empty) and `reason_withheld`. The sending team, when its
+        own item is gone, gets the title the work was taken with.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -81512,7 +81606,9 @@ paths:
         A member of the receiving team takes it (`who` names the member who goes on with it, the caller when left out) or
         returns it with a `reason`. The one who has it marks it done, and the sender reads the `answer`. The sending team
         withdraws a work nobody has taken. TAKEN when somebody was faster, NOT_READABLE when the caller may not read the
-        work they withdraw. A member who may not read the team's shared knowledge does none of these.
+        work they withdraw. A member who may not read the team's shared knowledge does none of these, and one without
+        the contributor role there gets CONSENT_REQUIRED. An agent's act waits (AGENT_APPROVAL_REQUIRED) where the
+        team's AI rules hold its writes. The sending team's leads hear of the work when whoever sent it has left.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -81822,7 +81918,9 @@ paths:
         Writes a copy of one decision into the Decisions of each named team the caller is an active
         member of. The copy has `from` (the team and the decision it came from), `shared_by` and
         `shared_at`. With `withdraw: true` a new record marked withdrawn is written instead; nothing
-        is deleted, because Decisions only takes new records. A team the caller is not in comes back
+        is deleted, because Decisions only takes new records. The caller's withdrawal that is there
+        already and still holds is answered with its `record_id` and not written again; after a new
+        share, a withdrawal is a new record. A team the caller is not in comes back
         `refused` with the reason. The source decision is read with the caller's own read rule, so a
         decision the caller cannot read cannot be shared, and a copy cannot be shared on. One held from
         an AI caller for its content risk marks is not shared by it (409 CONTENT_HELD). A dry run
@@ -81865,7 +81963,9 @@ paths:
         each other in the last 30 days (handed, taken, returned, waiting, and the reasons of the
         returns), without names; it is null until three members have handed over five pieces of work
         in all, and in the list of every team. A context held from an AI caller for its content
-        risk marks has `held` true and no words. An AI's `last_seen` is null when its owner hides
+        risk marks has `held` true and no words. With organism_id, an app in `tools` that another account
+        made has `content_risk` for an AI caller when its name or description has risk marks, and the team
+        has `content_risk_warning` when the caller's setting warns. An AI's `last_seen` is null when its owner hides
         their presence from the caller; `connected` stays.
       tags: [Organisms]
       security:
@@ -86229,6 +86329,11 @@ paths:
         GHII, in the claim's `caller`, and takes 1 morsel of routing pacing from that identity. Each
         later hop passes the same `caller` forward and takes none.
 
+        A person's home computer (a peer at tier `home`) relays only for the person who joined it: its claim
+        names an account on the computer itself or the account that joined it. The node it joined passes
+        the request on in the name of that account, and takes the 1 morsel of pacing from it. Any other name,
+        and a computer whose account is deactivated, is refused with `RELAY_NOT_PERMITTED`.
+
         The fee is taken for a route that is made. It is taken as the first call goes out, after the
         address check; a balance that cannot cover it is refused with 402 INSUFFICIENT_MORSELS and
         nothing is sent. It goes back, with a `federation_routing_return` line in the wallet, when the
@@ -86239,7 +86344,8 @@ paths:
         invite a retry with credentials, and no credential of the original caller's fixes any of
         these. Every message says the refusal is about the link between the two nodes rather than
         about the caller being relayed for.
-          - `RELAY_NOT_PERMITTED` - the receiver has `allow_routing` off for the relaying peer
+          - `RELAY_NOT_PERMITTED` - the receiver has `allow_routing` off for the relaying peer, or a home
+            computer names somebody whose computer it is not
           - `RELAY_PEER_UNKNOWN` - no active peering with the relaying node
           - `RELAY_CLAIM_REQUIRED` - no claim
           - `RELAY_CLAIM_INVALID` - the claim does not decode or is missing fields

@@ -10,9 +10,11 @@
  *   arrives late (a retried flush) never overwrites a newer label with an older one.
  *   Mirrors ../../postgres-kysely/methods/classification-audit.ts. Schema: ../schema-tables-4.ts.
  * @structure classificationAuditMethods — addClassificationAudit · listClassificationAudit ·
- *   pruneClassificationAudit · deleteClassificationAuditByScope
+ *   sumClassificationAudit · renameClassificationAuditOwner · pruneClassificationAudit ·
+ *   deleteClassificationAuditByScope
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-28 — sumClassificationAudit and renameClassificationAuditOwner, as in the PostgreSQL twin.
  *   2026-12-24 — listClassificationAudit takes `keyPrefix`, as the PostgreSQL twin does.
  *   2026-12-13 — listClassificationAudit takes `before` (keyset pages), as the PostgreSQL twin does.
  *   v1.2.0 — 2026-11-10 — listClassificationAudit takes ownerGaiis (IN), as the PostgreSQL twin does.
@@ -20,7 +22,8 @@
  *   v1.0.0 — 2026-09-29 — TARGET-082 V4. Initial.
  */
 import type {
-  ClassificationAuditRow, ClassificationAuditFilter, ContentLabelKind,
+  ClassificationAuditRow, ClassificationAuditFilter, ClassificationAuditSum, ClassificationAuditSumFilter,
+  ClassificationAuditOwnerRename, ContentLabelKind,
 } from '../../../interface.js';
 import type Database from 'better-sqlite3';
 
@@ -96,6 +99,33 @@ export const classificationAuditMethods = {
     const rows = this.db.prepare(`SELECT * FROM classification_audit ${clause} ORDER BY lastAt DESC, id ASC LIMIT ?`)
       .all(...args, limit) as Record<string, unknown>[];
     return rows.map(deserialize);
+  },
+
+  async sumClassificationAudit(this: SqliteStorage, filter: ClassificationAuditSumFilter): Promise<ClassificationAuditSum[]> {
+    const limit = Math.min(Math.max(filter.limit ?? 1000, 1), 5000);
+    const args: unknown[] = [filter.scope, filter.keyPrefix, filter.keyPrefix, filter.labelPrefix, filter.labelPrefix];
+    if (filter.since) args.push(filter.since);
+    const rows = this.db.prepare(`
+      SELECT reader, key,
+        SUM(CASE WHEN action = 'shown' THEN count ELSE 0 END) AS shown,
+        SUM(CASE WHEN action = 'used' THEN count ELSE 0 END) AS used,
+        SUM(CASE WHEN action = 'refused' THEN count ELSE 0 END) AS refused,
+        MAX(lastAt) AS newest
+      FROM classification_audit
+      WHERE scope = ? AND substr(key, 1, length(?)) = ? AND substr(label, 1, length(?)) = ?${filter.since ? ' AND lastAt >= ?' : ''}
+      GROUP BY reader, key
+      ORDER BY newest DESC, reader ASC, key ASC
+      LIMIT ?`).all(...args, limit) as Record<string, unknown>[];
+    return rows.map(r => ({
+      reader: r.reader as string, key: r.key as string,
+      shown: Number(r.shown), used: Number(r.used), refused: Number(r.refused), lastAt: r.newest as string,
+    }));
+  },
+
+  async renameClassificationAuditOwner(this: SqliteStorage, r: ClassificationAuditOwnerRename): Promise<number> {
+    const args = [r.to, r.ownerGaii, r.label, ...(r.before ? [r.before] : [])];
+    return this.db.prepare(`UPDATE classification_audit SET ownerGaii = ? WHERE ownerGaii = ? AND label = ?${r.before ? ' AND lastAt < ?' : ''}`)
+      .run(...args).changes;
   },
 
   async pruneClassificationAudit(this: SqliteStorage, before: string): Promise<number> {

@@ -17,6 +17,8 @@
  *   Its cost goes onto the step for the run's cost cap, as an ai step's does (run-cost.ts spendsAi).
  * @structure dispatchFunctionStep
  * @version-history
+ *   v1.1.6 — 2026-12-28 — input_key is read for the models the function's prompt may use, and the run is held to
+ *     them (ai-functions/run.ts modelsOfFunctionRun; security review portion 89).
  *   v1.1.5 — 2026-12-24 — An input_key held for its content risk marks ends the step with CONTENT_HELD (ai-inputs/inputs.ts).
  *   v1.1.4 — 2026-12-23 — A function that fails after paid model calls reports what they cost (security review portion 39, F-f169b188ee).
  *   v1.1.3 — 2026-12-22 — A run in the owner's name with only some words calls the function with those words (security review portion 33, C2).
@@ -38,7 +40,8 @@ import { callIdOf } from '../run-cost.js';
 import { stepCallEnded } from './step-work.js';
 import { principalCaller } from '../../caller-facts.js';
 import { reachableFunction } from '../../ai-functions/job.js';
-import { runAiFunction, FunctionRunError } from '../../ai-functions/run.js';
+import { runAiFunction, modelsOfFunctionRun, FunctionRunError, type FunctionCaller, type RunOptions } from '../../ai-functions/run.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
 import { chainFromRef, topChain } from '../../ai-functions/chain.js';
 import { readAiRecords, AiInputHeldError } from '../../ai-inputs/inputs.js';
 import { runReader } from './run-reader.js';
@@ -97,10 +100,9 @@ export function dispatchFunctionStep(
   // the one loader of what a model reads (ai-inputs/inputs.ts), with the classification reader of the principal
   // the run acts for (run-reader.ts), which refuses a record its clearance or label hides and masks a
   // credential (secaudit2026oct26, the same rule for the new step kind).
-  const inputOf = async (): Promise<unknown> => {
-    if (!action.input_key) return templated(action.input ?? {}, run.vars);
-    const key = (run.keyPrefix ?? '') + template(action.input_key, run.vars);
-    const [rec] = await readAiRecords(deps, runReader(deps, run, ownerGhii), ownerGhii, [{ key }], { capability: 'text' });
+  const inputOf = async (inputKey: string, models: ModelsOfCall | undefined): Promise<unknown> => {
+    const key = (run.keyPrefix ?? '') + template(inputKey, run.vars);
+    const [rec] = await readAiRecords(deps, runReader(deps, run, ownerGhii), ownerGhii, [{ key }], { capability: 'text', models });
     if (rec?.held) {
       const refused = new AiInputHeldError(key);
       throw new FunctionRunError(refused.code, refused.status, refused.message);
@@ -132,9 +134,12 @@ export function dispatchFunctionStep(
     const session = { principal, ownerGhii: memberGhii ?? ownerGhii, payer: principalCaller(principal).payer, visitor: false, anonymous: false };
     // A run in the owner's name with only some words (a function that runs as its owner) keeps them here.
     const narrow = !team && run.principal?.kind === 'owner' && run.principal.scopes ? { narrow: run.principal.scopes } : {};
-    const out = await runAiFunction(deps, { session, ai, aiAllowed: true, appId: `workflow:${workflowId}`, ...narrow }, rec, await inputOf(), {
-      ...(action.version ? { version: action.version } : {}),
-      chain,
+    const caller: FunctionCaller = { session, ai, aiAllowed: true, appId: `workflow:${workflowId}`, ...narrow };
+    const asked: RunOptions = { ...(action.version ? { version: action.version } : {}), chain };
+    const models = action.input_key ? modelsOfFunctionRun(deps, caller, rec, asked) : undefined;
+    const input = action.input_key ? await inputOf(action.input_key, models) : templated(action.input ?? {}, run.vars);
+    const out = await runAiFunction(deps, caller, rec, input, {
+      ...asked, ...(models ? { models } : {}),
       // The run's cost cap holds its paid steps; the account's AI call limit is not taken per step.
       limit: 'exempt',
       // A model call that waits for the daily budget is sent only while the stored run still waits for it.

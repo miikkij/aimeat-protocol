@@ -13,9 +13,10 @@
  *   WHO PAYS. `payer`, the person who chose rules+ai at the layer the choice came from, on their own AI
  *   allowance and under their AI rules (completeForOwner). The caller asks the sensitivity
  *   classification's useForAi first, as the pipeline's model stages do.
- * @structure MAX_MODEL_CHARS · detectRiskModel()
+ * @structure MAX_MODEL_CHARS · RISK_MODEL_CALL · detectRiskModel()
  * @usage const r = await detectRiskModel(deps, payer, text, kinds);
  * @version-history
+ *   2026-12-28 — RISK_MODEL_CALL, and `models`: the models the item may go to (security review portion 89).
  *   v1.3.1 — 2026-12-23 — The text stands in the shared data block (utils/prompt-data-block.ts), so a closing
  *     tag among its words does not end it (coherence review of portion 42, C4).
  *   v1.3.0 — 2026-12-23 — The model's reason is cleaned before it is kept (risk-rules.ts cleanWhy;
@@ -33,6 +34,10 @@ import { parseJsonAnswer } from '../../refinery-record/message.js';
 import { dataBlock } from '../../../utils/prompt-data-block.js';
 import { cleanWhy, excerptOf, markFp } from '../../content-record/risk-rules.js';
 import { RISK_KINDS, type RiskKind, type RiskMark } from '../../content-risk/risk-types.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
+
+/** What chooses the model of the check: the options of the call below, for its plan (ai/call-models.ts). */
+export const RISK_MODEL_CALL = { appId: 'contentrisk', caller: 'owner' } as const;
 
 /** The most text the model reads. */
 export const MAX_MODEL_CHARS = 24_000;
@@ -78,13 +83,14 @@ function placeOf(text: string, quote: string): { start: number; words: string } 
  */
 export async function detectRiskModel(
   deps: { storage: Storage; config: AimeatConfig }, payer: string, input: string, asked: readonly RiskKind[],
+  models?: ModelsOfCall,
 ): Promise<{ marks: RiskMark[]; model: string }> {
   const text = input.slice(0, MAX_MODEL_CHARS);
   // The rules' kind alone: the model is never asked to quote a secret back.
   const kinds: readonly RiskKind[] = asked.filter((k) => k !== 'secret');
   if (!kinds.length || !text.trim()) return { marks: [], model: '' };
   const r = await completeForOwner(deps.storage, deps.config, payer, {
-    prompt: promptFor(text, kinds), temperature: 0, appId: 'contentrisk', caller: 'owner',
+    prompt: promptFor(text, kinds), temperature: 0, ...RISK_MODEL_CALL, ...(models ? { models } : {}),
   });
   const json = parseJsonAnswer(r.content);
   const raw = Array.isArray(json?.marks) ? (json!.marks as unknown[]) : [];

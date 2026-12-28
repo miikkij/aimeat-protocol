@@ -22,6 +22,7 @@
  *   import { generateForOwner } from './image.js';
  *   const out = await generateForOwner(storage, config, gaii, { prompt: 'a red bicycle' });
  * @version-history
+ *   2026-12-28 — `models`: the models the pictures and records given to the call may go to (security review portion 89).
  *   2026-12-23 — A picture on a paid key is never recorded at $0: it is priced by its tokens, or at what
  *     the call held (call-run.ts priceOf; security review portion 38, F-aac3d756a9).
  *   2026-12-22 — A picture is stored through writeStorageFile (image-store.ts): the key rules, the
@@ -98,6 +99,7 @@ import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
 import { image as gatewayImage, type MaskMode } from './gateway.js';
 import type { ImageInput } from '../ai-record/image-input.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import type { AiRoute } from './internal/route-run.js';
 import { providerFailureOf } from '../ai-record/errors.js';
 import { contentHashOf } from '../ai-provenance/provenance.js';
@@ -173,6 +175,8 @@ export interface GenerateForOwnerOptions {
   /** Skip these generation rules for this one picture, with the reason. Only the owner in person
    *  may (services/ai-record/gen-rules.ts); anyone else is refused before anything is spent. */
   genRulesBypass?: GenRuleBypass;
+  /** The models the stored content of this call may go to (PrepareAiCallOptions.models). */
+  models?: ModelsOfCall;
 }
 
 export interface GenerateForOwnerResult {
@@ -321,7 +325,7 @@ export async function generateForOwner(
     caller: opts.caller, ...(opts.verifiedApp ? { verifiedApp: opts.verifiedApp } : {}),
     ...(opts.lang ? { lang: opts.lang } : {}),
     ...(opts.provider ? { provider: opts.provider } : {}), ...(opts.fallback !== undefined ? { fallback: opts.fallback } : {}),
-    ...(opts.role ? { role: opts.role } : {}),
+    ...(opts.role ? { role: opts.role } : {}), ...(opts.models ? { models: opts.models } : {}),
   });
   // The chosen model's own prompt limit, with the rules' directive counted: over it the call is
   // refused naming the model and the limit, and a fallback with a shorter limit is left out of the

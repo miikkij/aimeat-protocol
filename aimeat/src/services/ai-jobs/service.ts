@@ -22,6 +22,8 @@
  *   const service = new AiJobService(config, storage);
  *   await service.startJob({ prompt, result_key }, { ownerGhii, createdBy });
  * @version-history
+ *   2026-12-28 — The reads before the queue moved to internal/prepare-input.ts, and the models the inputs may go to
+ *     are carried to the call with the prompt (security review portion 89).
  *   2026-12-24 — dropAccountJobs takes a line, so the next holder of the name keeps their jobs; its part on
  *     the node's index moved to account-end.ts (security review, item 51.4b).
  *   2026-12-24 -- A start marks its job `asks_record_word` too: an app's job asks memory:read for the records it
@@ -145,19 +147,17 @@ import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { BudgetHeldError, inBudgetTurn, WORK_ENDED } from '../ai/budget-hold.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { assembleJobPrompt } from './internal/prompt.js';
-import { jobReader, jobReadViewer, starterMayInvokeExtensions, onDoneScopeRefusal } from './starter.js';
+import { prepareJobInput, type JobInput } from './internal/prepare-input.js';
+import { jobReader, starterMayInvokeExtensions, onDoneScopeRefusal } from './starter.js';
 import { isJobAnswer, writeJobResult } from './internal/write-result.js';
 import { resultWriteRefusal } from './internal/result-precheck.js';
 import { StartPlaces } from './internal/start-places.js';
 import { assertCountRoom, assertPromptRoom, promptMemory } from './internal/queue-room.js';
-import { warningsNote } from '../classification/reader.js';
-import { withAiContentRank, aiContentRank } from '../classification/ai-use-rank.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { fireOnDone } from './internal/on-done.js';
 import { aiOpOf } from '../ai-record/op.js';
 import { assertCallbackAllowed, assertKeysInReach, assertOpFields, assertResultKey } from './internal/start-checks.js';
-import { runJobOp, assertAudioInReach, type JobOpOutcome } from './internal/run-op.js';
+import { runJobOp, type JobOpOutcome } from './internal/run-op.js';
 import { functionJobPrincipal, startFunctionJob } from '../ai-functions/job.js';
 import { FunctionRunError } from '../ai-functions/run.js';
 import { fileJobPictureRequest } from './internal/picture-request.js';
@@ -177,7 +177,7 @@ import {
 import { dropIndexedJobs, startedAfter } from './internal/account-end.js';
 import {
     AiJobError,
-    type AiJobRecord, type AiJobState, type AiJobLogEntry, type AiJobClassificationWarnings,
+    type AiJobRecord, type AiJobState, type AiJobLogEntry,
     type StartAiJobInput, type StartAiJobContext, type StartAiJobResult, type AiJobStarter,
     type AiJobResultRead, type AiJobViewer, visibleToViewer,
 } from './types.js';
@@ -185,14 +185,9 @@ import {
 
 
 /** What a live job carries in this process, beside the record in storage. */
-interface LiveEntry {
+interface LiveEntry extends JobInput {
     job: AiJobRecord;
     controller: AbortController;
-    /** The assembled prompt. In memory only: it may be two megabytes, which is more than a memory
-     *  value may hold, and a restart re-assembles it from the record's own fields anyway. */
-    prompt: string;
-    /** The highest classification rank of the stored content the prompt was assembled from (ai-use-rank.ts). */
-    labelRank?: number | null;
     /** Resolves when the job reaches a terminal state, so cancel() can answer with the real one. */
     finished: Promise<void>;
     resolveFinished: () => void;
@@ -284,9 +279,9 @@ export class AiJobService implements AiJobStarter {
         const account = ownerGhiiOf(ownerGhii);
         const giveBackPlace = this.places.take(account);
         let giveBackPrompt: (() => void) | undefined;
-        let prepared: Awaited<ReturnType<AiJobService['prepareInput']>>;
+        let prepared: Awaited<ReturnType<typeof prepareJobInput>>;
         try {
-            prepared = await this.prepareInput(ownerGhii, {
+            prepared = await prepareJobInput({ storage: this.storage, config: this.config }, ownerGhii, {
                 ...input, function: fn, op, asks_data_words: true, asks_record_word: true, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
             });
 
@@ -311,7 +306,7 @@ export class AiJobService implements AiJobStarter {
             giveBackPlace();
             giveBackPrompt?.();
         }
-        const { prompt, warnings, labelRank } = prepared;
+        const { warnings, ...toRun } = prepared;
 
         // ── nothing above this line has written anything, and nothing from here to the live map waits ──
 
@@ -353,7 +348,7 @@ export class AiJobService implements AiJobStarter {
 
         let resolveFinished!: () => void;
         const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
-        this.live.set(job.id, { job, controller: new AbortController(), prompt, labelRank, finished, resolveFinished });
+        this.live.set(job.id, { job, controller: new AbortController(), ...toRun, finished, resolveFinished });
 
         try {
             await writeJob(this.storage, job);
@@ -626,7 +621,7 @@ export class AiJobService implements AiJobStarter {
         let answered = false;
         try {
             // A starter the owner narrowed reads the inputs again with what it may read now.
-            if (narrowed) ({ prompt: entry.prompt, labelRank: entry.labelRank } = await this.prepareInput(entry.job.owner, entry.job));
+            if (narrowed) ({ prompt: entry.prompt, labelRank: entry.labelRank, models: entry.models } = await prepareJobInput(deps, entry.job.owner, entry.job));
             // Several processes: a job another process cancelled or took over is not paid for here. One
             // process: a job its account's erasure let go meanwhile (dropAccountJobs) is not either.
             if (!this.ownsEntry(entry) || !await stillHeld(deps, entry.job)) { this.dropHere(jobId); return; }
@@ -642,6 +637,7 @@ export class AiJobService implements AiJobStarter {
             const outcome = await runJobOp(
                 { storage: this.storage, config: this.config }, entry.job, entry.prompt, entry.controller.signal, entry.labelRank,
                 async () => entry.controller.signal.aborted || !this.ownsEntry(entry) || !await stillHeld(deps, entry.job),
+                entry.models,
             );
             answered = true;
 
@@ -797,39 +793,6 @@ export class AiJobService implements AiJobStarter {
         return dropped;
     }
 
-    // ── input ─────────────────────────────────────────────────────────────────
-
-    /**
-     * The reads a job needs before it may queue, and what the runner is handed: the assembled prompt
-     * for text and image, nothing for a transcription (whose audio is checked here and read again
-     * when it runs, see run-op.ts). Used by the start and by the restart path, so both hold a job to
-     * the same reads.
-     */
-    private async prepareInput(
-        ownerGhii: string,
-        spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as' | 'asks_data_words' | 'asks_record_word' | 'function'>,
-    ): Promise<{ prompt: string; warnings?: AiJobClassificationWarnings; labelRank?: number | null }> {
-        const deps = { storage: this.storage, config: this.config };
-        // An AI function's job reads nothing here: its input is on the record, and its run reads the function.
-        if (spec.function) return { prompt: '' };
-        // Which same-owner records and files the model may be handed (starter.ts jobReadViewer).
-        const viewer = jobReadViewer(spec);
-        if (aiOpOf(spec.op) === 'transcribe') {
-            await assertAudioInReach(deps, ownerGhii, spec.audio_key ?? '', viewer);
-            return { prompt: '' };
-        }
-        // The job reads as whoever started it; a job with no starter recorded reads as an unattended
-        // AI run (starter.ts). The same reader at the start and when a restart rebuilds the prompt.
-        const reader = jobReader(deps, { owner: ownerGhii, started_by: spec.started_by });
-        // The assembly runs with a holder of its own, so the rank of what it read goes with the prompt
-        // to the model call, which runs later in another call chain (run-op.ts).
-        const { prompt, labelRank } = await withAiContentRank(async () =>
-            ({ prompt: await assembleJobPrompt(deps, reader, ownerGhii, spec, viewer), labelRank: aiContentRank() }));
-        // The warning-classified records the prompt holds go on the job, so the caller is told.
-        const warnings = warningsNote(reader).classification_warnings;
-        return { prompt, labelRank, ...(warnings ? { warnings } : {}) };
-    }
-
     /** Queued jobs, node-wide or for one account (an agent's or access token's job counts under its owner).
      *  Counted from this process's own live map, the only place that knows what was accepted but not started,
      *  and the places of the starts on their way into it (start-places.ts). */
@@ -907,11 +870,11 @@ export class AiJobService implements AiJobStarter {
                 assertOpFields(job);
                 // Re-assembled rather than carried: the assembled prompt lives in the dead
                 // process's heap, and the record has the fields it was built from.
-                const { prompt, warnings, labelRank } = await this.prepareInput(job.owner, job);
+                const { warnings, ...toRun } = await prepareJobInput({ storage: this.storage, config: this.config }, job.owner, job);
                 if (warnings) job.classification_warnings = warnings;
                 let resolveFinished!: () => void;
                 const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
-                this.live.set(job.id, { job, controller: new AbortController(), prompt, labelRank, finished, resolveFinished });
+                this.live.set(job.id, { job, controller: new AbortController(), ...toRun, finished, resolveFinished });
                 void this.run(job.id);
             },
         };

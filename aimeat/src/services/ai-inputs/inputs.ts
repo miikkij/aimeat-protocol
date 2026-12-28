@@ -28,6 +28,9 @@
  *   const recs = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer);
  *   const file = await readAiFile({ storage, config }, reader, ownerGhii, key, { capability: 'text' });
  * @version-history
+ *   v1.8.0 -- 2026-12-28 -- `use` takes `models`, the models that may answer the call, so a rule that depends on the
+ *     model lets the content go to those it names. A named record or file that a rule about the reading AI
+ *     leaves out refuses the call with that reason; it read as "there is nothing" (security review portion 89).
  *   v1.7.1 -- 2026-12-24 -- What a viewer that reads as the owner gives a model is noted for the person's feed
  *     line on an operator service's reads (operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-24 -- A viewer that lacks memory:read (an app grant) is refused the record it names, unless the record
@@ -58,8 +61,9 @@ import type { AimeatConfig } from '../../config.js';
 import { getOwnerScopeMemory } from '../owner-scope/memory.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { presentMemories } from '../classification/present-memory.js';
-import { memoryTarget, fileTarget } from '../classification/labels.js';
+import { ClassificationError, memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { visibleToSameOwnerReader } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { aiFileRefusal, fileWordError, hiddenRecordError, recordWordError, AiInputHiddenError, type AiReadViewer } from '../ai/read-viewer.js';
@@ -87,6 +91,15 @@ export class AiInputHeldError extends Error {
   }
 }
 
+/** What the call is, and the models that may answer it (ai/call-models.ts modelsOfAiCall). */
+export interface AiInputUse { capability: string; models?: ModelsOfCall }
+
+/** The refusal of a named input that a rule about the reading AI leaves out of this run. */
+function keptInputError(reader: ContentReader, target: ReturnType<typeof memoryTarget>, name: string): ClassificationError | null {
+  const why = reader.keptFromRun?.(target);
+  return why ? new ClassificationError('CLASSIFIED', 403, `"${name}" may not be read by the AI that this call runs for, so the model was not asked. ${why}`) : null;
+}
+
 /**
  * Read the records a model will be given, in the order asked. A key without `namespace` is read the
  * way the owner's own tools read one, across the owner scope (the owner and their agents); a key
@@ -101,7 +114,7 @@ export async function readAiRecords(
   reader: ContentReader,
   ownerGhii: string,
   keys: ReadonlyArray<{ key: string; namespace?: string }>,
-  use: { capability: string },
+  use: AiInputUse,
   viewer?: AiReadViewer,
 ): Promise<AiInputRecord[]> {
   const { storage, config } = deps;
@@ -131,6 +144,10 @@ export async function readAiRecords(
   const given = present.filter(r => !held.has(r));
   const aiUse = await reader.useForAi(given.map(r => memoryTarget(r.ownerGaii, r.key)), { ...use, redacts: true });
   const shown = await presentMemories(reader, given);
+  for (const r of shown.length < given.length ? given : []) {
+    const kept = shown.some(s => s.ownerGaii === r.ownerGaii && s.key === r.key) ? null : keptInputError(reader, memoryTarget(r.ownerGaii, r.key), r.key);
+    if (kept) throw kept;
+  }
   // Read as the owner for a model: an operator service's agent writes the person's feed line.
   if (viewer?.readsAll) noteServiceRead(viewer.principal, shown);
   const byId = new Map(shown.map(r => [`${r.ownerGaii}\u0000${r.key}`,
@@ -180,7 +197,7 @@ export async function readAiFile(
   ownerGaii: string,
   storageKey: string,
   /** `firstBytes`: only the start of the file is loaded; `size` still says how large the file is. */
-  use: { capability: string; firstBytes?: number },
+  use: AiInputUse & { firstBytes?: number },
   fence?: { config: AimeatConfig; viewer?: AiReadViewer },
 ): Promise<StorageFileRecord | null> {
   const { storage, config } = aiFileDeps(source);
@@ -195,11 +212,11 @@ export async function readAiFile(
     const refusal = await aiFileRefusal(storage, fence.config, fence.viewer, file);
     if (refusal) throw new AiInputHiddenError(refusal);
   }
-  await reader.useForAi([fileTarget(ownerGaii, storageKey, file.workspaceRef)], use);
+  const target = fileTarget(ownerGaii, storageKey, file.workspaceRef);
+  await reader.useForAi([target], use);
   if (fence?.viewer?.readsAll) noteServiceRead(fence.viewer.principal, [file]);
-  if (!config) {
-    const [shown] = await reader.show([file], () => fileTarget(ownerGaii, storageKey, file.workspaceRef));
-    return shown ?? null;
-  }
-  return (await storedFileShownTo({ storage, config }, reader, ownerGaii, storageKey, file)) ?? null;
+  const shown = config ? await storedFileShownTo({ storage, config }, reader, ownerGaii, storageKey, file) : (await reader.show([file], () => target))[0];
+  const kept = shown ? null : keptInputError(reader, target, storageKey);
+  if (kept) throw kept;
+  return shown ?? null;
 }

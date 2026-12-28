@@ -19,6 +19,7 @@
  *   import OrganismsTab from '/views/profile/organisms-tab.js';
  *   <OrganismsTab session={session} showToast={showToast} onStats={onStats} />
  * @version-history
+ *   v2.44.0 -- 2026-12-28 -- After an import a dialog says what became of the permission to use AI and of the classifications, when there is something to say (organisms/import-notes.js; security review portion 88).
  *   v2.43.4 -- 2026-12-28 -- The create form preselects the node's default visibility for an open type (security review portion 87).
  *   v2.43.3 -- 2026-12-24 -- A link to another shared place opens it clean: the page no longer asks the new place for the previous one's workspaces.
  *   v2.43.2 -- 2026-12-22 -- A refused import is said in the reader's language, as a failure.
@@ -140,6 +141,7 @@ import * as orgService from '/js/services/organisms.js';
 import * as memoryService from '/js/services/memory.js';
 import { fmtDate, orgInitials, orgName, exportOrganismZip } from '/views/profile/organisms/helpers.js';
 import { IncomingInvitations } from '/views/profile/organisms/panels.js';
+import { ImportNotes } from '/views/profile/organisms/import-notes.js';
 import { createLevel, isClosedType } from '/views/profile/organisms/create-level.js';
 import { TeamMap } from '/views/profile/organisms/team-map.js';
 import { OrganismHome } from '/views/profile/organisms/home.js';
@@ -335,6 +337,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
   // Import a whole organism from a ZIP backup → creates a new organism + opens it.
   const orgFileRef = useRef(null);
   const [importingOrg, setImportingOrg] = useState(false);
+  const [imported, setImported] = useState(null);   // { id, carried } while the import's dialog is open
   const doImportOrg = async (file) => {
     if (!file) return;
     setImportingOrg(true);
@@ -342,9 +345,11 @@ export default function OrganismsTab({ session, showToast, onStats }) {
       const res = await fetch('/v1/organisms/import', { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/zip' }, body: file });
       const body = await res.json();
       if (!res.ok) throw new Error(refusalMessage(body, 'Import failed'));
+      const { organism_id: id, carried } = body.data ?? {};
+      if (id && carried?.length) { setImported({ id, carried }); await loadData(); return; }
       showToast(t('organisms.orgImported') || 'Shared place imported');
       await loadData();
-      if (body.data?.organism_id) setOpenId(body.data.organism_id);
+      if (id) setOpenId(id);
     } catch (e) { showToast((e && e.message) || 'Import failed', true); }
     finally { setImportingOrg(false); }
   };
@@ -713,7 +718,8 @@ export default function OrganismsTab({ session, showToast, onStats }) {
       start=${html`<${PageStart} id="organisms" done=${myOrganisms.length > 0} action=${{ onClick: () => setShowCreate(true) }} />`}
       railTitle=${t('profile.landing.railTitle')}
       sections=${pageSections}
-      after=${html`<${ConfirmUI} />`}>
+      after=${html`<${ConfirmUI} />${imported ? html`<${ImportNotes} title=${t('organisms.orgImported')} carried=${imported.carried} onClose=${() => setImported(null)}
+        onOpen=${() => { setImported(null); setOpenId(imported.id); }} />` : null}`}>
 
     ${/* Create form (opened from the topbar button) */ ''}
     ${!showCreate ? null : html`

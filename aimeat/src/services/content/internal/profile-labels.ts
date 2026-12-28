@@ -20,12 +20,14 @@
  * @structure LABEL_QUESTIONS_PER_SECTION · labelQuestions() · chunkSections() · labelSections()
  * @usage const { labels, decisionIds, model } = await labelSections(ctx, title, sections, sourceId);
  * @version-history
+ *   2026-12-28 — The labels are asked only of a model the item may go to (decideCallerOf; security review
+ *     portion 89).
  *   v1.0.1 — 2026-12-22 — No further decision for an account erased meanwhile (security review portion 31).
  *   v1.0.0 — 2026-11-02 — Initial (wish-aineiston-sormenj-lki-millaista-aineisto-on-yhdell-silm-ykse).
  */
 import { decideForOwner } from '../../decide/service.js';
 import { estimateTokens, type JevQuestion } from '../../decide/limits.js';
-import type { StageCtx } from './ai-stages.js';
+import { decideCallerOf, type StageCtx } from './ai-stages.js';
 import type { ProfileAxis, ProfileGenre, ProfileMark, TextSection } from '../../content-record/types.js';
 
 export const LABEL_QUESTIONS_PER_SECTION = 9;
@@ -119,7 +121,7 @@ export async function labelSections(
   for (const chunk of chunkSections(title, sections, config.decideMaxRequestTokens)) {
     await ctx.mustBeThere?.();
     const r = await decideForOwner(storage, config,
-      { gaii: ctx.ownerGhii, principal: ctx.principal, appRef: ctx.appRef, appId: 'contentclass', isOwner: ctx.isOwner, limit: 'exempt' },
+      decideCallerOf(ctx),
       { state: stateOf(title, chunk), questions: labelQuestions(chunk), subject: `contentclass:profile:${sourceId}`.slice(0, 200),
         gates: 'the fingerprint of an item: each section\'s kind of text, what it rests on, how firmly, and where it leans' });
     decisionIds.push(r.decision_id);

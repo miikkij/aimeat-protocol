@@ -24,6 +24,8 @@
  * @structure assembleJobPrompt(deps, reader, ownerGhii, spec, viewer?) → string (throws RESERVED_KEY, SCOPE_DENIED, AI_JOB_PROMPT_TOO_LARGE)
  * @usage const prompt = await assembleJobPrompt({ storage, config }, reader, ownerGhii, job, jobReadViewer(job));
  * @version-history
+ *   v1.6.0 -- 2026-12-28 -- The records are read for `models`, the models the job's call may use (security review
+ *     portion 89).
  *   v1.5.0 -- 2026-12-24 -- An input held for its content risk marks is named as left out, and a held
  *     prompt_key is refused 409 CONTENT_HELD (ai-inputs/inputs.ts).
  *   v1.4.0 -- 2026-12-22 -- The size cap is asked while the records are read, and a key named twice is read
@@ -47,6 +49,7 @@ import { aiJobKeyRefusal } from '../../ai/job-keys.js';
 import { readAiRecords, AiInputHeldError, HELD_LEFT_OUT, type AiInputRecord } from '../../ai-inputs/inputs.js';
 import { AiInputHiddenError, type AiReadViewer } from '../../ai/read-viewer.js';
 import type { ContentReader } from '../../classification/reader.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
 import { AiJobError } from '../types.js';
 
 export interface PromptSpec {
@@ -71,6 +74,7 @@ export async function assembleJobPrompt(
     ownerGhii: string,
     spec: PromptSpec,
     viewer?: AiReadViewer,
+    models?: ModelsOfCall,
 ): Promise<string> {
     const { config } = deps;
 
@@ -83,7 +87,7 @@ export async function assembleJobPrompt(
     // that would admit it, instead of reaching the model.
     const readOwnerRecord = async (key: string): Promise<Partial<AiInputRecord>> => {
         try {
-            return (await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer))[0] ?? {};
+            return (await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text', models }, viewer))[0] ?? {};
         } catch (err) {
             if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message, undefined, err.details);
             throw err;

@@ -13,15 +13,17 @@
  * @structure AiPermissionView · readPermission · setPermission · clearPermission · permissionPath · PERMISSION_LIMITS
  * @usage const view = await readPermission(deps, caller, orgId);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — The use is counted over every row of the 90 days, in the database, and `use_more` says
+ *     when there are more lines than the answer holds (security review portion 88).
  *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
  */
-import type { ClassificationAuditRow, OrganismRecord, Storage } from '../../storage/interface.js';
+import type { OrganismRecord, Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { decideWorkspaceRead, managesByMembership } from '../access-guard.js';
 import { programApproved } from '../ai-tools-inventory/approved-clients.js';
 import { programIdOf } from '../ai-tools-inventory/program-id.js';
-import { listClassificationAuditMerged } from '../classification/audit.js';
+import { APPROVED_RESULT_LABEL, listClassificationAuditMerged, sumClassificationAuditMerged } from '../classification/audit.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { agentBarred } from '../place/agent-access.js';
@@ -30,13 +32,15 @@ import { listWorkspaces } from '../place/workspace-list.js';
 import { parseDay } from '../team-record/day.js';
 import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import { LOG_KEY, PERMISSION_LABEL, programOfAgent } from '../classification/permission-gate.js';
-import { AI_ALLOW, changeAiPermission, namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionRule, type LiveRule } from '../ai-permission-record/record.js';
-import { RESULT_LABEL } from './results.js';
+import { AI_ALLOW, changeAiPermission, namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionChange, type AiPermissionRule, type LiveRule } from '../ai-permission-record/record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
-const MAX_PROGRAMS = 20;
+export const MAX_PROGRAMS = 20;
 const LOG_DAYS = 90;
+/** The most lines of use in one answer: one AI in one place is one line. */
+const MAX_USE = 1000;
+const MAX_RESULTS = 50;
 /** Members whose AI programs are offered as choices. */
 const MEMBERS_READ = 500;
 
@@ -46,7 +50,7 @@ export const PERMISSION_LIMITS = [
   'The server does not know in which country a program handles the material, and it does not see what a person copies out of it by hand.',
 ] as const;
 
-const oneLine = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+export const oneLine = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 export const permissionPath = (orgId: string) => `/v1/profile?tab=organisms&org=${encodeURIComponent(orgId)}#ai-permission`;
 
 export interface RuleView {
@@ -74,6 +78,8 @@ export interface AiPermissionView {
   programs?: { id: string; people: number }[];
   /** For a manager: what the AIs did with the material in the last 90 days, by program. */
   use?: ProgramUse[];
+  /** Set when `use` holds only the newest 1000 of its lines. */
+  use_more?: true;
   /** For a manager: what an AI wrote and a person approved. */
   results?: ApprovedResult[];
   history?: { at: string; by: string; ws: string | null; rule: Pick<AiPermissionRule, 'allow' | 'programs' | 'given_by' | 'until'> | null }[];
@@ -98,29 +104,23 @@ function viewOf(live: LiveRule | null): RuleView | null {
   };
 }
 
-/** What the log says, by AI and place. */
-async function useOf(storage: Storage, orgId: string, now: number): Promise<{ use: ProgramUse[]; results: ApprovedResult[] }> {
-  const rows = await listClassificationAuditMerged(storage, {
-    scope: `organism:${orgId}`, keyPrefix: LOG_KEY, since: new Date(now - LOG_DAYS * 86_400_000).toISOString(), limit: 1000,
-  });
-  const wsOf = (r: ClassificationAuditRow) => { const ws = r.key.slice(LOG_KEY.length).split('/')[0]; return ws === '*' ? null : ws!; };
-  const use = new Map<string, ProgramUse>();
-  const results: ApprovedResult[] = [];
-  for (const r of rows) {
-    if (r.label === RESULT_LABEL) {
-      results.push({ ai: r.reader, ws: wsOf(r), what: r.purpose ?? '', by: r.ownerGaii ?? '', at: r.lastAt });
-      continue;
-    }
-    if (!r.label.startsWith(PERMISSION_LABEL)) continue;
-    const key = `${r.reader}\u0000${r.key}`;
-    const had = use.get(key) ?? { ai: r.reader, ws: wsOf(r), read: 0, used: 0, refused: 0, last: r.lastAt };
-    if (r.action === 'shown') had.read += r.count;
-    if (r.action === 'used') had.used += r.count;
-    if (r.action === 'refused') had.refused += r.count;
-    if (r.lastAt > had.last) had.last = r.lastAt;
-    use.set(key, had);
-  }
-  return { use: [...use.values()].sort((a, b) => b.last.localeCompare(a.last)), results: results.slice(0, 50) };
+/**
+ * What the log says, by AI and place. The counts are added up in the database, over every row of the
+ * days, because an organism in daily use writes more rows in them than one read of the log holds.
+ */
+async function useOf(storage: Storage, orgId: string, now: number): Promise<{ use: ProgramUse[]; use_more?: true; results: ApprovedResult[] }> {
+  const rows = { scope: `organism:${orgId}`, keyPrefix: LOG_KEY, since: new Date(now - LOG_DAYS * 86_400_000).toISOString() };
+  const wsOf = (r: { key: string }) => { const ws = r.key.slice(LOG_KEY.length).split('/')[0]; return ws === '*' ? null : ws!; };
+  const { sums, more } = await sumClassificationAuditMerged(storage, { ...rows, labelPrefix: PERMISSION_LABEL, limit: MAX_USE });
+  // Only an approved result has the action `changed` under these keys, so the newest of them are found
+  // however many reads came after.
+  const results = (await listClassificationAuditMerged(storage, { ...rows, action: 'changed', limit: MAX_RESULTS }))
+    .filter(r => r.label === APPROVED_RESULT_LABEL);
+  return {
+    use: sums.map(s => ({ ai: s.reader, ws: wsOf(s), read: s.shown, used: s.used, refused: s.refused, last: s.lastAt })),
+    ...(more ? { use_more: true as const } : {}),
+    results: results.map(r => ({ ai: r.reader, ws: wsOf(r), what: r.purpose ?? '', by: r.ownerGaii ?? '', at: r.lastAt })),
+  };
 }
 
 /** The AI programs the active members connect with. How many people, never who. */
@@ -160,7 +160,7 @@ export async function readPermission(deps: Deps, caller: CallerContext, orgId: s
   }
   if (manages) {
     const [programs, log] = await Promise.all([programsOf(storage, orgId), useOf(storage, orgId, now)]);
-    Object.assign(view, { programs, use: log.use, results: log.results, history: record.history.map(({ at, by, ws, rule }) => ({ at, by, ws, rule })) });
+    Object.assign(view, { programs, ...log, history: record.history.map(({ at, by, ws, rule }) => ({ at, by, ws, rule })) });
   }
   return view;
 }
@@ -186,7 +186,18 @@ async function tellManagers(deps: Deps, caller: CallerContext, organism: Organis
   }
 }
 
-const saidBy = (caller: CallerContext) => ({ by: caller.owner, ...(caller.principal === caller.ownerGhii ? {} : { agent: caller.principal }) });
+export const saidBy = (caller: CallerContext) => ({ by: caller.owner, ...(caller.principal === caller.ownerGhii ? {} : { agent: caller.principal }) });
+
+/** The notice of a rule that was written down for `place`. */
+export async function tellOfRule(deps: Deps, caller: CallerContext, organism: OrganismRecord, place: string, rule: AiPermissionRule): Promise<void> {
+  await tellManagers(deps, caller, organism, `ai_permission_${rule.allow}`, { place, programs: rule.programs.join(', ') || '-', given_by: rule.given_by || caller.owner, by: caller.owner },
+    `${place}: the permission to use AI changed`, `${caller.owner} wrote it down${rule.given_by ? `; it was given by ${rule.given_by}` : ''}.`);
+}
+
+/** The entry of the record's history for a rule that was set. */
+export const ruleSet = (ws: string | null, rule: AiPermissionRule): AiPermissionChange => ({
+  at: rule.at, by: rule.by, ...(rule.agent ? { agent: rule.agent } : {}), ws, rule: { allow: rule.allow, programs: rule.programs, given_by: rule.given_by, until: rule.until },
+});
 
 export async function setPermission(deps: Deps, caller: CallerContext, orgId: string, input: PermissionInput, now = Date.now()): Promise<AiPermissionView> {
   const { organism, ws, place } = await managerOf(deps, caller, orgId, input.ws);
@@ -203,11 +214,10 @@ export async function setPermission(deps: Deps, caller: CallerContext, orgId: st
   const rule: AiPermissionRule = { allow, programs: allow === 'named' ? programs : [], given_by: givenBy, until: allow === 'none' ? null : until, note: oneLine(input.note, 500), ...saidBy(caller), at };
   await changeAiPermission(deps.storage, orgId, live => {
     if (ws) live.workspaces[ws] = rule; else live.organism = rule;
-    return [{ at, ...saidBy(caller), ws, rule: { allow: rule.allow, programs: rule.programs, given_by: rule.given_by, until: rule.until } }];
+    return [ruleSet(ws, rule)];
   });
   emitChange('organisms');
-  await tellManagers(deps, caller, organism, `ai_permission_${allow}`, { place, programs: rule.programs.join(', ') || '-', given_by: givenBy || caller.owner, by: caller.owner },
-    `${place}: the permission to use AI changed`, `${caller.owner} wrote it down${givenBy ? `; it was given by ${givenBy}` : ''}.`);
+  await tellOfRule(deps, caller, organism, place, rule);
   return readPermission(deps, caller, orgId, now);
 }
 

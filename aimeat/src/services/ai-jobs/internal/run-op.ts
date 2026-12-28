@@ -21,6 +21,8 @@
  * @structure runJobOp(deps, job, prompt, signal) → JobOpOutcome · assertAudioInReach(deps, owner, key, viewer?)
  * @usage const outcome = await runJobOp({ storage, config }, entry.job, entry.prompt, signal);
  * @version-history
+ *   v1.13.0 -- 2026-12-28 -- The call is held to the models its stored content may go to; its options moved to
+ *     call-options.ts (security review portion 89).
  *   v1.12.0 -- 2026-12-22 -- A job an agent started in its owner's space runs under that agent's cap, model
  *     rules and key, and its usage names the agent; an app without storage:read names only audio it made
  *     itself (security review portion 33, F-ced6cc1a44, F-c06a8d99f2).
@@ -73,7 +75,9 @@ import { completeForOwner } from '../../ai/completion.js';
 import { readAiFile } from '../../ai-inputs/inputs.js';
 import { assertStoredAudioSize } from '../../ai-inputs/call-files.js';
 import { aiFileRefusal, AiInputHiddenError, fileWordError, type AiReadViewer } from '../../ai/read-viewer.js';
-import { jobReader, jobCaller, jobWriter, jobReadViewer } from '../starter.js';
+import { jobReader, jobWriter, jobReadViewer } from '../starter.js';
+import { jobCallOptions, modelsOfJob } from './call-options.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
 import { memoryWriterAsk } from '../../memory-gate/publish-gate.js';
 import { warningsNote } from '../../classification/reader.js';
 import { withAiContentRank, noteAiContentRank } from '../../classification/ai-use-rank.js';
@@ -156,10 +160,12 @@ export function runJobOp(
     promptRank?: number | null,
     /** Has the job ended (cancelled, erased, taken over)? An AI function asks nothing more then. */
     ended?: () => Promise<boolean>,
+    /** The models the records in the prompt may go to (prepare-input.ts). A transcription asks for its audio here. */
+    promptModels?: ModelsOfCall,
 ): Promise<JobOpOutcome> {
     return withAiContentRank(() => {
         if (typeof promptRank === 'number') noteAiContentRank(promptRank);
-        return runJobOpNow(deps, job, prompt, signal, ended);
+        return runJobOpNow(deps, job, prompt, signal, ended, promptModels);
     });
 }
 
@@ -169,26 +175,14 @@ async function runJobOpNow(
     prompt: string,
     signal: AbortSignal,
     ended: (() => Promise<boolean>) | undefined,
+    promptModels: ModelsOfCall | undefined,
 ): Promise<JobOpOutcome> {
     const { storage, config } = deps;
-    const { payer, agent: ownerAgent, ecoApp } = principalCaller(job.owner).payer;
-    // An agent may start a job in its owner's space (aimeat_ai_job_start, `owner_scope`): the job is the
-    // owner's, and the agent that started it still pays with its own key first, under its own cap, and is
-    // named in the usage, as its job in its own space and its direct call are.
-    const agent = ownerAgent ?? (job.started_by ? principalCaller(job.started_by.principal).payer.agent : undefined);
-    // Who the call runs as: the app or agent that started the job, under the owner's rules for it.
-    const who = jobCaller(job);
-    const common = {
-        ...(agent ? { agent } : {}),
-        caller: who.caller,
-        ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
-        ...(job.model ? { model: job.model } : {}),
-        ...(job.app_id ? { appId: job.app_id } : {}),
-        ...(job.provider ? { provider: job.provider } : {}),
-        ...(job.role ? { role: job.role } : {}),
-        signal,
-    };
+    const { ecoApp } = principalCaller(job.owner).payer;
+    const { payer, who, choice } = jobCallOptions(job);
     const op = aiOpOf(job.op);
+    const models = op === 'transcribe' ? modelsOfJob(deps, job) : promptModels;
+    const common = { ...choice, ...(models ? { models } : {}), signal };
 
     // An AI function: the same run as a call (services/ai-functions/job.ts), as the job's principal
     // under the starter's rules; its output object is the job's answer, written as it is.
@@ -247,7 +241,7 @@ async function runJobOpNow(
             // Its stored size first: a recording over the node's limit is refused before it is loaded.
             const viewer = jobReadViewer(job);
             await assertStoredAudioSize({ storage, config }, job.owner, key, viewer);
-            file = await readAiFile({ storage, config }, reader, job.owner, key, { capability: 'transcription' }, { config, viewer });
+            file = await readAiFile({ storage, config }, reader, job.owner, key, { capability: 'transcription', models }, { config, viewer });
         } catch (err) {
             if (err instanceof AiInputHiddenError) throw new AiJobError(err.code, err.status, err.message, undefined, err.details);
             throw err;

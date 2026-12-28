@@ -28834,6 +28834,21 @@
     "importOrg": "Importar un lugar compartido",
     "importOrgHint": "Restaurar un lugar compartido desde una copia .zip",
     "orgImported": "Lugar compartido importado",
+    "importNotes": {
+      "permission": {
+        "set": "El permiso para usar IA vino con la copia.",
+        "narrowed": "El permiso para usar IA vino con la copia, pero permite menos que en ella. Aquí el permiso de todo el lugar no permite más.",
+        "place_holds": "En la copia, el espacio de trabajo tenía su propio permiso para usar IA. El permiso de todo el lugar es igual de estricto o más, así que aquí se aplica ese.",
+        "not_set": "El permiso para usar IA no se anotó aquí, porque no administras este lugar."
+      },
+      "inBackup": "En la copia: {rule}",
+      "here": "Aquí: {rule}",
+      "hereFree": "Aquí nada limita a la IA: la IA de cada persona lee lo que lee esa persona.",
+      "ask": "Pide que anote el permiso a una de las personas dueñas del lugar: {who}.",
+      "items": "Elementos que tenían una clasificación en la copia: {n}.",
+      "workspaceToo": "El propio espacio de trabajo tenía una clasificación en la copia.",
+      "labels": "Las clasificaciones no vienen con la copia. Vuelve a clasificar el contenido aquí."
+    },
     "requestAccess": "Pedir acceso",
     "accessRequested": "Acceso pedido, {creator} lo decidirá.",
     "byCreator": "de {creator}",

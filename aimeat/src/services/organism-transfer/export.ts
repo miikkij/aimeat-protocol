@@ -10,6 +10,8 @@
  *   organism's creator and chooses whether the people are invited.
  * @structure ORG_EXPORT_VERSION; exportOrganism(storage, config, { orgId, exporterGaii, callerSub, exportedAt })
  * @version-history
+ *   2026-12-28 -- organism.json carries `aiPermission`, the permission to use AI that holds for the whole
+ *     organism (security review portion 88).
  *   2026-12-17 -- An export is signalled to the usage watch (kind 11; services/usage-watch/watch.ts).
  *   2026-11-15 -- organism.json carries `people` and, for a team, `team` (team setup T12).
  *   2026-10-20 -- `callerSub`, the caller's resolved principal, goes to every workspace's collection.
@@ -40,6 +42,7 @@ import { collectWorkspace, type ExportTruncation } from '../workspace/operations
 import { listOrganismWorkspaceEntries } from '../workspace/meta.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { permissionToCarry } from '../ai-permission/carry.js';
 import { teamTransferOf } from '../team/transfer.js';
 import type { ContentReader } from '../classification/reader.js';
 import type { LeftOut } from '../classification-answer/exits.js';
@@ -88,6 +91,9 @@ export async function exportOrganism(
     // own view of the organism, which every active member reads.
     ...(membership?.status === 'active' ? await teamTransferOf(storage, config, org) : {}),
   };
+  // The permission to use AI that holds for the whole organism; each workspace.json has its own.
+  const permission = await permissionToCarry(storage, orgId, null, localAccountName(exporterGaii));
+  if (permission) orgJson.aiPermission = permission;
 
   const archive = new ZipArchive({ zlib: { level: 6 } });
   const chunks: Buffer[] = [];

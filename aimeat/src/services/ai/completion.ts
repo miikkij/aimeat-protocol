@@ -21,6 +21,8 @@
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
+ *   2026-12-28 — `models`: the models the content read for the call may go to, given by the caller that read it
+ *     (ai-record/models-of-call.ts); every plan of the call is held to them (security review portion 89).
  *   2026-12-25 — The chat agent's name comes from agent-record/chat-agent-name.ts, which ends an import cycle.
  *   2026-12-23 — A plan carries `estimateOn`: the estimate of each provider that may answer, not only of
  *     the first one (security review portion 38, round 1).
@@ -181,9 +183,10 @@ import {
 import { appAiMetaOf } from './policy-store.js';
 import { text as gatewayText, type TextFile, type TextResult } from './gateway.js';
 import type { AiCapability, AiOp } from '../ai-record/types.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { loadPolicyDecision, freeModelAllowed } from './policy-gate.js';
 import { modelsLocked } from './node-model-rules.js';
-import type { CallerClass } from './policy.js';
+import { refOf, type CallerClass } from './policy.js';
 import { AiCompletionError, PROVIDER_KEY_REFUSED_STATUS, providerFailureOf } from '../ai-record/errors.js';
 import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app-record/custody-gate.js';
 import { providersForOwner } from './provider-store.js';
@@ -284,6 +287,8 @@ export interface CompleteForOwnerOptions {
   besideRunning?: true | BesideWork;
   /** PrepareAiCallOptions.feeUsd. */
   feeUsd?: number;
+  /** PrepareAiCallOptions.models. */
+  models?: ModelsOfCall;
 }
 
 export interface CompleteForOwnerResult {
@@ -409,6 +414,9 @@ export interface PrepareAiCallOptions {
   besideRunning?: true | 'ahead';
   /** What the call costs beyond its tokens, when the caller knows it (a web search fee): held with their price. */
   feeUsd?: number;
+  /** The models the stored content of this call may go to, from the read of it (call-models.ts modelsOfAiCall).
+   *  Set by code, never from a request. Absent, the content of the call has no rule about the model. */
+  models?: ModelsOfCall;
 }
 
 /**
@@ -548,6 +556,7 @@ async function planAiCall(
   // ── Candidates: the model, the policy and the key, per provider, before anything is spent ──
   // services/ai/internal/route-plan.ts. Every refusal about the model and the key comes before the budget,
   // as it always did (Refuse before you write).
+  const mayUse = opts.models && ((ref: string) => opts.models!.allows(ref));
   const route = await planRoute({
     storage, config, gaii, op, capability, providers, routing, rules, policy, policyCtx,
     ...(requested ? { requested } : {}),
@@ -559,6 +568,7 @@ async function planAiCall(
     ...(role ? { roleOrder: role.role.capabilities[capability] ?? [] } : {}),
     ...(role?.declared?.context ? { minContext: role.declared.context } : {}),
     ...(opts.estimate ? { estimate: opts.estimate } : {}),
+    ...(mayUse ? { mayUse } : {}),
     legacyModel,
     ...(locked ? { modelsLocked: true } : {}),
     nodeAllowance: (key) => nodeKeyStanding(storage, config, gaii, key, standing),
@@ -593,7 +603,8 @@ async function planAiCall(
   // no model, when the owner's policy allows the free model on OpenRouter.
   // The free router is not offered in the EU, so an EU-only node has none (freeModelOf).
   const free = freeModelOf(config);
-  const noCreditModel = op === 'text' && !requested && free && freeModelAllowed(policy, free, 'openrouter') ? free : undefined;
+  const noCreditModel = op === 'text' && !requested && free && freeModelAllowed(policy, free, 'openrouter')
+    && (!mayUse || mayUse(refOf('openrouter', free))) ? free : undefined;
   return planFor({
     prefs, provider: first.provider.id, baseUrl: first.target.baseUrl, key: first.target.key, keyScope: first.keyScope,
     ...(opts.agent ? { agent: opts.agent } : {}),
@@ -661,6 +672,7 @@ async function completeOnce(
     ...(capability ? { capability } : {}), ...(opts.lang ? { lang: opts.lang } : {}),
     ...(opts.requires?.local ? { requires: { local: true } } : {}),
     ...(how ? { besideRunning: how } : {}), ...(opts.feeUsd ? { feeUsd: opts.feeUsd } : {}),
+    ...(opts.models ? { models: opts.models } : {}),
     // The answer's ceiling when the call set one.
     estimate: {
       promptTokens, inputTokens,

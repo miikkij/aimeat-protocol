@@ -13,6 +13,7 @@
  *   import { transcribeForOwner } from './transcription.js';
  *   const r = await transcribeForOwner(storage, config, gaii, { audio, appId: 'inbox' });
  * @version-history
+ *   2026-12-28 — `models`: the models the recording may go to (security review portion 89).
  *   2026-12-25 — Imports assertAudioSize from ai/audio-size.ts, where it moved; call-files.ts closed an
  *     import cycle.
  *   2026-12-23 — A transcription on a paid key whose length nobody measured, or whose model has no price
@@ -65,6 +66,7 @@ import { assertAudioSize } from './audio-size.js';
 import { transcribeAudio } from './gateway.js';
 import type { AiRoute } from './internal/route-run.js';
 import { providerFailureOf } from '../ai-record/errors.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { logger } from '../../utils/logger.js';
 import { resolveSttLanguage } from './model-defaults.js';
 import type { CallerClass } from './policy.js';
@@ -103,6 +105,8 @@ export interface TranscribeForOwnerOptions {
   /** 'exempt' for node-internal work; absent, the call counts against the account's AI call limit
    *  (services/account/limits.ts). */
   limit?: AiCallLimitMark;
+  /** The models the stored recording may go to (PrepareAiCallOptions.models). */
+  models?: ModelsOfCall;
 }
 
 export interface TranscribeForOwnerResult {
@@ -164,7 +168,7 @@ export async function transcribeForOwner(
     caller: opts.caller, ...(opts.verifiedApp ? { verifiedApp: opts.verifiedApp } : {}),
     ...(opts.lang ? { lang: opts.lang } : {}),
     ...(opts.provider ? { provider: opts.provider } : {}), ...(opts.fallback !== undefined ? { fallback: opts.fallback } : {}),
-    ...(opts.role ? { role: opts.role } : {}),
+    ...(opts.role ? { role: opts.role } : {}), ...(opts.models ? { models: opts.models } : {}),
     estimate: length,
   });
   // The call's money is held until it is settled or failed (services/ai/call-run.ts).

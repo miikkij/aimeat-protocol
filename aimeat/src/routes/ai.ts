@@ -22,6 +22,9 @@
  *   import { aiRouter } from './routes/ai.js';
  *   app.use(aiRouter(config, storage));
  * @version-history
+ *   2026-12-28 — A stored file of /complete, /transcribe and /image is read for the models that will really
+ *     answer, and the call is held to the ones the file allows (services/ai/call-models.ts; security review
+ *     portion 89).
  *   2026-12-22 — /complete, /transcribe and /image refuse an app grant without storage:read a stored file it
  *     did not make itself, with 403 SCOPE_DENIED (services/ai/use-reach.ts; security review portion 33).
  *   2026-12-23 — POST /v1/ai/config takes app_allowlist, the apps that may use the AI (decision D3, portion 31).
@@ -152,6 +155,7 @@ import { nodeFailureOf } from '../services/ai-record/errors.js';
 import { getAdminAiUsage } from '../services/usage/ai-usage-admin.js';
 import { getUsageHistory } from '../services/ai/usage-history.js';
 import { aiSettingsBodyProblem, aiSettingsProblems, aiSettingsVersion, repairedAiSettings, type RepairableSetting } from '../services/ai/app-limits.js';
+import { modelsOfAiCall } from '../services/ai/call-models.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { registerVoiceRoutes, voiceAppId } from './ai-voice.js';
 import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
@@ -264,11 +268,8 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         // Files for a model that reads them itself (the files capability), from the caller's own
         // storage or a data: URL (services/ai-inputs/call-files.ts).
         const reader = readerFor({ storage, config }, req.auth);
-        const fileList = files !== undefined ? await readCallFiles({ storage, config }, reader, resolve(req), files, viewerOf(req)) : undefined;
-        const r = await completeForOwner(storage, config, gaii, {
-          prompt: prompt as string, systemPrompt, model: modelOverride, modelRole,
-          temperature, topP: top_p, maxTokens: max_tokens, appId: app_id, images: imageList,
-          ...(fileList ? { files: fileList } : {}),
+        const call = {
+          model: modelOverride, modelRole, appId: app_id,
           // The agent's own key pays first and its daily cap applies; then the owner's key, then the server's.
           ...(agent ? { agent } : {}),
           // Whose call it is and which app the grant names, for the owner's model policy.
@@ -277,6 +278,14 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
           ...(typeof provider === 'string' && provider ? { provider } : {}),
           ...(typeof fallback === 'boolean' ? { fallback } : {}),
           ...(role ? { role } : {}),
+        };
+        // The models that may answer: a rule of a file asks about them (services/ai/call-models.ts).
+        const models = files === undefined ? undefined
+          : modelsOfAiCall(storage, config, gaii, { ...call, capability: 'files', ...(imageList?.length ? { hasImages: true } : {}) });
+        const fileList = files !== undefined ? await readCallFiles({ storage, config }, reader, resolve(req), files, viewerOf(req), models) : undefined;
+        const r = await completeForOwner(storage, config, gaii, {
+          prompt: prompt as string, systemPrompt, temperature, topP: top_p, maxTokens: max_tokens, images: imageList,
+          ...(fileList ? { files: fileList } : {}), ...call, ...(models ? { models } : {}),
         });
         // TARGET-058: the provenance of the bytes we are about to hand back, on the ONE envelope
         // carrier. `meta`, never `data` — the `data` shape is what every published app reads, and it
@@ -362,6 +371,14 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       // The audio is looked up under the caller; the call is PAID by the human, in the agent's name,
       // exactly as /v1/ai/complete does (services/caller-facts.ts payerOfPrincipal).
       const { payer, agent } = callerOf(req, config.nodeId, storage).payer;
+      const call = {
+        model, appId: voiceAppId(req, app_id), ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId),
+        ...(typeof provider === 'string' && provider ? { provider } : {}),
+        ...(typeof fallback === 'boolean' ? { fallback } : {}),
+        ...(role ? { role } : {}),
+      };
+      // The models that may answer: a rule of a stored recording asks about them (services/ai/call-models.ts).
+      const models = modelsOfAiCall(storage, config, payer, { op: 'transcribe', ...call });
 
       if (typeof storage_key === 'string' && storage_key) {
         if (!temperatureOk) return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'temperature must be 0..1.'));
@@ -370,7 +387,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
           // Its size and the account's AI call limit first: a refused call loads no bytes.
           await assertStoredAudioSize({ storage, config }, gaii, storage_key, viewerOf(req));
           limit = await countCallBeforeFiles(config, payer);
-          found = await readCallerAudio({ storage, config }, reader, gaii, storage_key, { mime, filename });
+          found = await readCallerAudio({ storage, config }, reader, gaii, storage_key, { mime, filename, models });
         } catch (e) {
           if (e instanceof AiCompletionError) return sendAiFailure(res, e, 'POST /v1/ai/transcribe');
           if (!(e instanceof ClassificationError)) throw e;
@@ -404,11 +421,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         // only its answer says what it cost, so the call runs on and is settled.
         const r = await transcribeForOwner(storage, config, payer, {
           ...(limit ? { limit } : {}),
-          audio, model, language, verbose: !!verbose, appId: voiceAppId(req, app_id), temperature,
-          ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId),
-          ...(typeof provider === 'string' && provider ? { provider } : {}),
-          ...(typeof fallback === 'boolean' ? { fallback } : {}),
-          ...(role ? { role } : {}),
+          audio, language, verbose: !!verbose, temperature, ...call, models,
         });
         const prov = r.provenance ? servedProvenanceOf(config, r.provenance, { full: true }) : undefined;
         setProvenanceHeaders(res, prov);
@@ -474,21 +487,25 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         const hasInputs = reference_images !== undefined || mask !== undefined;
         if (hasInputs) readImagePrompt(prompt);
         const limit = hasInputs ? await countCallBeforeFiles(config, gaii) : undefined;
+        const call = {
+          model, appId: app_id, ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId),
+          ...(typeof provider === 'string' && provider ? { provider } : {}),
+          ...(typeof fallback === 'boolean' ? { fallback } : {}),
+          ...(role ? { role } : {}),
+        };
+        // The models that may answer: a rule of an input picture asks about them (services/ai/call-models.ts).
+        const models = modelsOfAiCall(storage, config, gaii, { op: 'image', ...call });
         const inputs = hasInputs
-          ? await readImageInputs({ storage, config }, readerFor({ storage, config }, req.auth), resolve(req), { references: reference_images, mask }, gaii, viewerOf(req))
+          ? await readImageInputs({ storage, config }, readerFor({ storage, config }, req.auth), resolve(req), { references: reference_images, mask }, gaii, viewerOf(req), models)
           : undefined;
         // No cancel on a client disconnect: the picture is stored and billed when it arrives, as it
         // always has been, because a provider may charge for a generation the node stopped reading.
         const r = await generateForOwner(storage, config, gaii, {
-          prompt: prompt ?? '', model, size, storageKey: storage_key, ...(holder !== gaii ? { storeIn: holder } : {}),
-          publicVisibility: isPublic === true, appId: app_id,
+          prompt: prompt ?? '', size, storageKey: storage_key, ...(holder !== gaii ? { storeIn: holder } : {}),
+          publicVisibility: isPublic === true, ...call, models,
           // A public picture asks the node's publish gate as POST /v1/storage asks it for the same
           // bytes: a caller the owner is asked about gets it private, with a request (202 below).
           publishGate: { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) },
-          ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId),
-          ...(typeof provider === 'string' && provider ? { provider } : {}),
-          ...(typeof fallback === 'boolean' ? { fallback } : {}),
-          ...(role ? { role } : {}),
           ...(inputs?.references.length ? { references: inputs.references } : {}),
           ...(inputs?.mask ? { mask: inputs.mask } : {}),
           ...(bypass.bypass ? { genRulesBypass: bypass.bypass } : {}), ...(limit ? { limit } : {}),
@@ -532,6 +549,8 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
           { description: 'Download the image', method: 'GET', url: r.fetchUrl },
         ], envelopeMeta(prov)));
       } catch (e) {
+        // A picture no model may read is refused before the call, and said as that, as /complete does.
+        if (e instanceof ClassificationError) return res.status(e.status).json(error(config.nodeId, e.code, e.message));
         return sendAiFailure(res, e, 'POST /v1/ai/image');
       }
     });

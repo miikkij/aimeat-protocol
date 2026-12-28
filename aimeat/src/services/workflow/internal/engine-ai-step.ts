@@ -7,6 +7,8 @@
  * @structure dispatchAiStep(deps, ownerGhii, run, step, action, onPushTerminal)
  * @usage  imported by engine-steps.ts dispatchStep() for `action.kind === 'ai'`
  * @version-history
+ *   2026-12-28 — The step's inputs are read for the models its call may use, and the call is held to them
+ *     (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-24 — An input held for its content risk marks is left out: the prompt and the step name it
  *     (AnswerInfo.heldInputs), and a held prompt_key ends the step with CONTENT_HELD (ai-inputs/inputs.ts).
  *   2026-12-09 — In a run whose cost cap is never passed the call is sent with the output limit its upper bound
@@ -85,6 +87,7 @@
 import type { StepDeps, OnPushTerminal } from './engine-steps.js';
 import type { WorkflowRun, WorkflowStep } from '../../../models/workflow-schemas.js';
 import { completeForOwner } from '../../ai/completion.js';
+import { modelsOfAiCall } from '../../ai/call-models.js';
 import { generateForOwner } from '../../ai/image.js';
 import { transcribeForOwner } from '../../ai/transcription.js';
 import { aiOpOf, aiOpRefusal } from '../../ai-record/op.js';
@@ -197,6 +200,11 @@ function dispatchAiStepNow(
     const w = await (whoP ??= workflowAiCaller(deps.storage, run));
     return { caller: w.caller, ...(w.agent ? { agent: w.agent } : {}), ...(w.verifiedApp ? { verifiedApp: w.verifiedApp } : {}) };
   };
+  // What chooses the step's model, in its call and in the plan its inputs are read for.
+  const choice = {
+    ...(action.model ? { model: action.model } : {}), ...(action.provider ? { provider: action.provider } : {}),
+    ...(action.role ? { role: action.role } : {}), appId,
+  };
   // A workspace workflow's inputs are workspace records, read from whichever member holds each.
   const located = async (keys: Array<{ key: string }>): Promise<Array<{ key: string; namespace?: string }>> => {
     if (!team) return keys;
@@ -236,17 +244,15 @@ function dispatchAiStepNow(
     await assertStoredAudioSize(deps, ownerGhii, audioKey);
     const caller = await who();
     const r = await inBudgetTurn(work, async () => {
+      const models = modelsOfAiCall(deps.storage, deps.config, ownerGhii, { op: 'transcribe', ...choice, ...caller });
       // The one loader of what a model reads (services/ai-inputs/inputs.ts). Read for each attempt, so a call
       // that waits for the budget keeps no recording in memory.
-      const file = await readAiFile(deps, reader, ownerGhii, audioKey, { capability: 'transcription' });
+      const file = await readAiFile(deps, reader, ownerGhii, audioKey, { capability: 'transcription', models });
       if (!file) throw new Error(`audio_key "${audioKey}" is not a file in the owner's storage`);
       return transcribeForOwner(deps.storage, deps.config, ownerGhii, {
         audio: { data: file.data, mime: file.mimeType || 'application/octet-stream', filename: audioKey.split('/').pop() || 'audio' },
-        ...(action.model ? { model: action.model } : {}),
         ...(action.language ? { language: action.language } : {}),
-        ...(action.provider ? { provider: action.provider } : {}),
-        ...(action.role ? { role: action.role } : {}),
-        appId, ...caller, limit: 'exempt',
+        ...choice, ...caller, models, limit: 'exempt',
       });
     });
     addSpend(r.usage.costUsd);
@@ -263,6 +269,12 @@ function dispatchAiStepNow(
     if (refusal) throw new Error(refusal);
     const op = aiOpOf(action.op);
     if (op === 'transcribe') return transcribe();
+    // The records are read for the models of the call they go to: a picture on the owner's account, a text on the payer's.
+    const caller = await who();
+    const models = op === 'image'
+      ? modelsOfAiCall(deps.storage, deps.config, ownerGhii, { op, ...choice, ...caller })
+      : modelsOfAiCall(deps.storage, deps.config, payerGhii, { ...choice, ...caller });
+    const use = { capability: 'text', models };
 
     // The prompt comes from a record when one is named, so changing it is a memory write. The
     // record's own text is templated too: a prompt that names {ref} means the same thing here as a
@@ -270,7 +282,7 @@ function dispatchAiStepNow(
     let prompt = action.prompt ? template(action.prompt, run.vars) : '';
     if (action.prompt_key) {
       const key = template(action.prompt_key, run.vars);
-      const [rec] = await readAiRecords(deps, reader, payerGhii, await located([{ key }]), { capability: 'text' });
+      const [rec] = await readAiRecords(deps, reader, payerGhii, await located([{ key }]), use);
       if (rec?.held) throw new AiInputHeldError(key);
       const val = rec?.value as unknown;
       const fromRecord = typeof val === 'string' ? val : (val && typeof val === 'object' && typeof (val as { prompt?: unknown }).prompt === 'string'
@@ -291,7 +303,7 @@ function dispatchAiStepNow(
       // has always been prefix-aware, eval-context.ts), and the assembling step answered
       // confidently from the previous run's data. Green and wrong is the worst shape available.
       const keys = action.input_keys.map(raw => ({ key: (run.keyPrefix ?? '') + template(raw, run.vars) }));
-      const read = await readAiRecords(deps, reader, payerGhii, await located(keys), { capability: 'text' });
+      const read = await readAiRecords(deps, reader, payerGhii, await located(keys), use);
       const heldInputs = keys.filter((_, i) => read[i]!.held).map(k => k.key);
       if (heldInputs.length) info.heldInputs = heldInputs;
       const parts = read.map(({ key, value, held }, i) =>
@@ -305,14 +317,10 @@ function dispatchAiStepNow(
     // op 'image': one picture from the assembled prompt, stored in the owner's storage (private);
     // the answer is the record that names it. The service builds the URL, once.
     if (op === 'image') {
-      const caller = await who();
       const r = await inBudgetTurn(work, () => generateForOwner(deps.storage, deps.config, ownerGhii, {
         prompt,
-        ...(action.model ? { model: action.model } : {}),
         ...(action.size ? { size: action.size } : {}),
-        ...(action.provider ? { provider: action.provider } : {}),
-        ...(action.role ? { role: action.role } : {}),
-        appId, ...caller, limit: 'exempt',
+        ...choice, ...caller, models, limit: 'exempt',
       }));
       addSpend(r.usage.costUsd);
       answeredBy(r);
@@ -323,17 +331,13 @@ function dispatchAiStepNow(
     // provider's finish_reason, and that throw is this step's red. `reasoning` goes to the provider
     // as the action wrote it; `uncapped` keeps the owner's max_tokens preference off this call.
     const ask = async () => {
-      const caller = await who();
       const answer = await inBudgetTurn(work, () => completeForOwner(deps.storage, deps.config, payerGhii, {
         prompt,
-        ...(action.model ? { model: action.model } : {}),
         ...(action.reasoning ? { reasoning: action.reasoning } : {}),
-        ...(action.provider ? { provider: action.provider } : {}),
-        ...(action.role ? { role: action.role } : {}),
         uncapped: true,
         // In a run whose cap is never passed the call is sent with the output limit its upper bound counted (call-bound.ts).
         ...(boundTokens ? { maxTokens: boundTokens } : {}),
-        appId, ...caller,
+        ...choice, ...caller, models,
       }));
       addSpend(answer.usage?.costUsd);
       answeredBy(answer);

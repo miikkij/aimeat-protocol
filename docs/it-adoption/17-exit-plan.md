@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.9.0 (commit 84b85027b) on 2026-12-28. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 8b4c20c16) on 2026-12-28. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -35,9 +35,9 @@ An organism is a group with members; a workspace is a shared space inside it.
 
 | Export | Interface | Format | Contents | Source |
 |---|---|---|---|---|
-| Whole organism | `GET /v1/organisms/:id/export`, or `aimeat_organism_export` over MCP | ZIP (base64 over MCP) | Settings and every workspace the exporting member can read: records, documents, images and row spaces. Reports `truncated` at a limit (200 000 memory records, or the most rows a workspace may hold) and `left_out` for what classification kept back. The MCP answer is size-capped; a large organism is downloaded over REST or the UI | `aimeat/src/routes/organisms/workspace-transfer.ts`, `aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts` |
+| Whole organism | `GET /v1/organisms/:id/export`, or `aimeat_organism_export` over MCP | ZIP (base64 over MCP) | Settings and every workspace the exporting member can read: records, documents, images, row spaces and the permission to use AI on them. Classification labels are counted, not exported. Reports `truncated` at a limit (200 000 memory records, or the most rows a workspace may hold) and `left_out` for what classification kept back. The MCP answer is size-capped; a large organism is downloaded over REST or the UI | `aimeat/src/routes/organisms/workspace-transfer.ts`, `aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts` |
 | One workspace | `GET /v1/organisms/:id/workspace/export` | ZIP | One workspace | `aimeat/src/routes/organisms/workspace-transfer.ts` |
-| Import elsewhere | `POST /v1/organisms/import`, or `aimeat_organism_import` | Reads the export ZIP | A new organism on the target node, with ids remapped. Membership and the board are not restored | `aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts` |
+| Import elsewhere | `POST /v1/organisms/import`, or `aimeat_organism_import` | Reads the export ZIP | A new organism on the target node, with ids remapped and the permission to use AI as it was. Membership, the board and the classification labels are not restored | `aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts` |
 | Data package resource | `aimeat_datapackage_export` | A permanent CSV address with the Table Schema (default) and the OData feed address, or CSV or JSON rows inline (up to 5000 per call). The CSV keeps every value as published, so a spreadsheet program that opens it may run a cell that starts with =, +, - or @ as a formula; a spreadsheet opens the OData feed (`/v1/odata/<owner>/<name>`) instead | One resource of a data package, pinnable to a content hash (`pkg:<owner>/<name>@sha256:<hash>`) | `aimeat/src/tool-catalog/definitions/discovery-work-boards.ts` |
 
 ### What the organisation takes out as a whole

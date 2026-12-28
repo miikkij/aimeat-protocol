@@ -30,6 +30,8 @@
  *   memoryValueText · isTextValue · loadItem
  * @usage const out = await inspectSource(deps, caller, { kind: 'file', owner, key }, { automatic: true });
  * @version-history
+ *   2026-12-28 — The read of an item asks about the models its stages will really use, and each stage is held to
+ *     the ones the item allows (stage-models.ts; security review portion 89).
  *   v1.10.2 — 2026-12-23 — An inspection of a text at a deleted record's key showed the deleted one's risk
  *     marks: the entry is settled before it is read (risk-bin.ts; security review portion 41).
  *   v1.10.1 — 2026-12-23 — The owner's approval rule is asked under the app that started the inspection, as
@@ -88,7 +90,8 @@ import { workspaceDocOfKey, workspaceItemOfKey } from '../../place/shared-profil
 import { readSettings } from './settings.js';
 import { listClasses, addProposal, decideProposal, entityFor } from '../../content-record/classes.js';
 import { fieldsOf } from './correct-fields.js';
-import { describeItem, classifyItem, extractClass, proposeClass, type StageCtx, type StageItem } from './ai-stages.js';
+import { decideCallerOf, describeItem, classifyItem, extractClass, proposeClass, type StageCtx, type StageItem } from './ai-stages.js';
+import { modelsOfStages } from './stage-models.js';
 import {
   AI_STAGES, type ContentFacts, type ContentSource, type ContentSettings, type StageName, type SettingStage, type ClassProposal,
   type ProfileSection,
@@ -373,20 +376,21 @@ async function inspectItem(
   let sections: ProfileSection[] | null = null;
   if (wanted.length) {
     let allowed = true;
+    const ctx: StageCtx = {
+      deps, ownerGhii, principal: automatic ? ownerGhii : caller.principal, isOwner: automatic || caller.inPerson,
+      ai: automatic ? OWNER_CALLER : aiCallerFromCredential({ roles: caller.roles, app: opts.appRef ?? null }, caller.principal),
+      ...(opts.appRef ? { appRef: opts.appRef } : {}),
+      settings, mustBeThere,
+    };
+    ctx.models = modelsOfStages(ctx);
     try {
-      await reader.useForAi([item.target], { capability: 'contentclass' });
+      await reader.useForAi([item.target], { capability: 'contentclass', models: ctx.models });
     } catch (err) {
       if (!(err instanceof ClassificationError)) throw err;
       allowed = false;
       for (const s of wanted) skipped[s] = `${err.code}: ${err.message}`;
     }
     if (allowed) {
-      const ctx: StageCtx = {
-        deps, ownerGhii, principal: automatic ? ownerGhii : caller.principal, isOwner: automatic || caller.inPerson,
-        ai: automatic ? OWNER_CALLER : aiCallerFromCredential({ roles: caller.roles, app: opts.appRef ?? null }, caller.principal),
-        ...(opts.appRef ? { appRef: opts.appRef } : {}),
-        settings, mustBeThere,
-      };
       const run: StageRun = { facts, source, item, text, wanted, writer, ran, skipped, proposals, now, sourceId, mustBeThere, sections };
       await runModelStages(deps, ctx, run);
       sections = run.sections;
@@ -591,8 +595,7 @@ async function settle(deps: Deps, ctx: StageCtx, r: StageRun, p: ClassProposal):
   if (s.approval === 'auto') return decideProposal(deps, r.writer, p.id, 'approve', 'auto');
   if (s.approval === 'rule' && s.approvalRule) {
     try {
-      const d = await decideForOwner(deps.storage, deps.config,
-        { gaii: ctx.ownerGhii, principal: ctx.principal, appRef: ctx.appRef, appId: 'contentclass', isOwner: ctx.isOwner, limit: 'exempt' },
+      const d = await decideForOwner(deps.storage, deps.config, decideCallerOf(ctx),
         { rule: s.approvalRule, state: { proposal: { kind: p.kind, class: p.class, classId: p.classId, properties: p.properties, why: p.why } },
           subject: `contentclass:proposal:${p.id}` });
       if (d.outcome === 'act') return decideProposal(deps, r.writer, p.id, 'approve', `rule:${s.approvalRule}`);

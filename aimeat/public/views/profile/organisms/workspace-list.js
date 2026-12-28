@@ -10,6 +10,8 @@
  * @structure WorkspaceList
  * @usage import { WorkspaceList } from '/views/profile/organisms/workspace-list.js';
  * @version-history
+ *   v1.24.0 -- 2026-12-28 -- After an import a dialog says what became of the permission to use AI and of the
+ *     classifications, when there is something to say (import-notes.js; security review portion 88).
  *   v1.23.2 -- 2026-12-27 -- The list is read again also while events keep coming (js/paced-reload.js).
  *   v1.23.1 -- 2026-12-22 -- A refused import is said in the reader's language, as a failure.
  *   v1.23.0 -- 2026-12-05 -- A workspace whose creator's account was erased, or who left, says "by
@@ -107,6 +109,7 @@ import * as memoryService from '/js/services/memory.js';
 import { relTime, wsDisplayName } from '/views/profile/organisms/helpers.js';
 import { useWorkspacePeeks } from './workspace-peek.js';
 import { OrgSearch } from '/views/profile/organisms/panels.js';
+import { ImportNotes } from '/views/profile/organisms/import-notes.js';
 import { swallowed } from '/js/swallowed.js';
 import { useLoadState, LoadFailed } from '/js/load-state.js';
 import { authHeaders } from '/js/services/auth.js';
@@ -338,6 +341,7 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
 
   // ── Export (download ZIP backup) + Import (upload a ZIP as a new workspace) ──
   const fileRef = useRef(null);
+  const [imported, setImported] = useState(null);         // { ws, carried } while the import's dialog is open
   const doExport = async (w) => {
     try {
       const res = await fetch(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/export?ws=${encodeURIComponent(w.id)}`, { headers: authHeaders() });
@@ -356,9 +360,11 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
       const res = await fetch(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/import`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/zip' }, body: file });
       const body = await res.json();
       if (!res.ok) throw new Error(refusalMessage(body, 'Import failed'));
+      const { ws, carried } = body.data ?? {};
+      if (ws && carried?.length) { setImported({ ws, carried }); await load(); return; }
       showToast(t('organisms.imported') || 'Workspace imported');
       await load();
-      if (body.data?.ws) onOpen(body.data.ws);
+      if (ws) onOpen(ws);
     } catch (e) { showToast((e && e.message) || 'Import failed', true); }
     finally { setBusy(false); }
   };
@@ -473,6 +479,8 @@ export function WorkspaceList({ org, showToast, onOpen, onCount, creating: creat
   return html`
     <div>
       <${ConfirmUI} />
+      ${imported ? html`<${ImportNotes} title=${t('organisms.imported')} carried=${imported.carried} onClose=${() => setImported(null)}
+        onOpen=${() => { setImported(null); onOpen(imported.ws); }} />` : null}
       <${FileDrop} hidden accept=".zip,application/zip" inputRef=${fileRef} onFiles=${([f]) => doImport(f)} />
 
       ${creating ? html`

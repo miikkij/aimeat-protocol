@@ -25,6 +25,8 @@
  *   members- and public-visibility ones (services/owner-scope/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-28 — A section's sources are read for the models of its call, and the calls are held to them
+ *     (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-26 — A pulse asks the holder's memory limits before it writes: refused, it stops with QUOTA_EXCEEDED
  *     on its status (`quota_exceeded`) and one ledger line, and writes nothing else. The document's keys and
  *     writers moved to ./internal/pulse-store.ts; the status write is writeStatus, the sections pulseSections
@@ -119,6 +121,8 @@ import { readsAsOwner, ownerScopeView } from '../owner-scope/scope-read.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../caller-context.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { completeForOwner, AiCompletionError } from '../ai/completion.js';
+import { modelsOfAiCall } from '../ai/call-models.js';
+import { modelsOfCall, type ModelsOfCall } from '../ai-record/models-of-call.js';
 import { librarianSearch } from '../discovery/librarian.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
@@ -146,6 +150,8 @@ export interface LivingNotify { push?: PushService; email?: EmailService }
 // linear where two lazy `.+?` around `.w.` backtracked polynomially (code scanning 1784).
 const CONFIG_RE = /^organism\.([^.]+)\.w\.([^.]+)\.living\.([^.]+)\.latest$/;
 const MAX_PER_SCAN = 25;           // safety cap per scheduler tick
+/** What chooses the model of the pulse's calls: the owner's own AI, with nobody else asking. */
+const LIVING_CALL = { appId: 'living', caller: OWNER_CALLER.caller };
 const DERIVE_SYSTEM =
   'You maintain ONE section of a living document. Rewrite the section so it is current, concise and well-organized, using ONLY the sources provided. Keep strictly to the section scope. Output clean markdown only — no preamble. Cite sources inline as 〔origin〕 where useful. Do not invent facts beyond the sources.';
 
@@ -533,6 +539,8 @@ async function pulseSections(
   const gated = charter.trust?.derive === 'gated';
   const sections = Array.isArray(cfg.template) ? cfg.template as Array<Record<string, unknown>> : [];
   const rendered: string[] = [];
+  // The stop question sends the sections written now, so it may use only the models that wrote each of them.
+  const stopModels = modelsOfCall();
   await checkFit(deps, ownerGaii, plannedPulseWrites(loc, sections, gated));
   // Read with the authority of whoever holds the config, never more (secaudit 2026-10, v51), and of
   // the agent that wrote it last when that agent may read less (pulseReader; secaudit2026oct26).
@@ -609,11 +617,13 @@ async function pulseSections(
     try {
       // The sources go to a model: the classification component decides first (TARGET-082). A
       // refusal fails this derive the way any other failure does, into the ledger.
-      await systemReader({ storage, config }, ownerGaii).useForAi(activeRecs.map(i => memoryTarget(i.ownerGaii, i.key)), { capability: 'text' });
+      const models = modelsOfAiCall(storage, config, ownerGaii, LIVING_CALL);
+      await systemReader({ storage, config }, ownerGaii).useForAi(activeRecs.map(i => memoryTarget(i.ownerGaii, i.key)), { capability: 'text', models });
       const srcList = active.map(s => `- ${s.text}${s.origin ? ` 〔${s.origin}〕` : ''}`).join('\n');
       const prompt = `Section: ${sec.section}\nScope: ${sec.desc || ''}\nDocument scope: ${charter.scope || ''}\n\nSources:\n${srcList}\n\nWrite the section.`;
       // The node's pulse writes the owner's living document with nobody else asking.
-      const r = await completeForOwner(storage, config, ownerGaii, { prompt, systemPrompt: DERIVE_SYSTEM, appId: 'living', caller: OWNER_CALLER.caller, besideRunning: true });
+      const r = await completeForOwner(storage, config, ownerGaii, { prompt, systemPrompt: DERIVE_SYSTEM, ...LIVING_CALL, models, besideRunning: true });
+      stopModels.hold(models.allows);
       await account.mustBeThere();
       progress.costUsd += r.usage.costUsd || 0;
       const md = (r.content || '').trim();
@@ -637,7 +647,7 @@ async function pulseSections(
 
   // 3. Update status (+ evaluate stop conditions → retire).
   const pulses = (Number(((cfg.status as Record<string, unknown>) || {}).pulses) || 0) + 1;
-  const stopReason = await evaluateStop(storage, config, ownerGaii, charter as Record<string, unknown>, rendered.join('\n\n'), pulses);
+  const stopReason = await evaluateStop(storage, config, ownerGaii, charter as Record<string, unknown>, rendered.join('\n\n'), pulses, stopModels);
   await account.mustBeThere();
   const nextStatusOf = (status: Record<string, unknown>): Record<string, unknown> => {
     const next: Record<string, unknown> = {
@@ -671,7 +681,7 @@ async function pulseSections(
  *  natural-language `stop_when` judged by the owner's AI ("good enough"). */
 async function evaluateStop(
   storage: Storage, config: AimeatConfig, ownerGaii: string,
-  charter: Record<string, unknown>, renderedDoc: string, pulses: number,
+  charter: Record<string, unknown>, renderedDoc: string, pulses: number, models: ModelsOfCall,
 ): Promise<string | null> {
   const stop = Array.isArray(charter.stop) ? charter.stop as Array<Record<string, unknown>> : [];
   for (const s of stop) {
@@ -684,7 +694,7 @@ async function evaluateStop(
       const r = await completeForOwner(storage, config, ownerGaii, {
         prompt: `Stop condition: ${stopWhen}\n\nCurrent document:\n${renderedDoc.slice(0, 12000)}\n\nIs the stop condition met? Answer only YES or NO.`,
         systemPrompt: 'You judge whether a living document has met its stop condition. Answer with only YES or NO.',
-        appId: 'living', caller: OWNER_CALLER.caller, besideRunning: true,
+        ...LIVING_CALL, models, besideRunning: true,
       });
       if (/^\s*yes\b/i.test(r.content || '')) return `condition met: ${stopWhen}`;
     } catch (err) { logger.warn('evaluateStop: judge best-effort; do not retire on error', { error: String(err) }); }

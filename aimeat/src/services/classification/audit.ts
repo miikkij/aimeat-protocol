@@ -48,13 +48,15 @@
  * @structure ClassificationAuditEvent · asReader · asWriter · recordClassificationAudit ·
  *   purgeClassificationAudit · removeWithClassificationAudit · flushClassificationAudit ·
  *   initClassificationAudit · shutdownClassificationAudit · pendingClassificationAudit ·
- *   listClassificationAuditMerged · pruneClassificationAuditOlderThan · minuteOf ·
- *   resetClassificationAudit
+ *   listClassificationAuditMerged · sumClassificationAuditMerged · pruneClassificationAuditOlderThan ·
+ *   minuteOf · resetClassificationAudit · APPROVED_RESULT_LABEL
  * @usage
  *   import { recordClassificationAudit } from '../classification/audit.js';
  *   recordClassificationAudit({ scope, ownerGaii, kind: 'memory', key, label: 'luottamuksellinen',
  *     reader: 'claude#alice@node', readerKind: 'ai', action: 'used', purpose: 'chat:anthropic/claude' });
  * @version-history
+ *   2026-12-28 -- sumClassificationAuditMerged: the use added up over every row, in the database. An
+ *     approved result still waiting is kept through the erasure of its approver (security review portion 88).
  *   2026-12-24 -- A waiting row matches a filter's keyPrefix (services/ai-permission).
  *   v1.6.0 -- 2026-11-21 -- The action `regulated` is evidence: a mark of regulated content that went to
  *     an outside model is never evicted (feature audit item 1.3, compliance/regulated-ai.ts).
@@ -74,7 +76,7 @@
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
-  Storage, ClassificationAuditRow, ClassificationAuditFilter, ContentLabelKind,
+  Storage, ClassificationAuditRow, ClassificationAuditFilter, ClassificationAuditSum, ClassificationAuditSumFilter, ContentLabelKind,
   ClassificationAuditReaderKind, ClassificationAuditAction,
 } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
@@ -98,6 +100,14 @@ export interface ClassificationAuditEvent {
 
 /** The safety net: retries a failed write. The merged read is never behind. */
 const FLUSH_INTERVAL_MS = 60_000;
+/**
+ * The label of a row that says a person took an AI's work into an organism's material
+ * (services/ai-permission/results.ts). Its `ownerGaii` is that person, and the row is the organism's:
+ * the erasure of their account keeps it under the pseudonym.
+ */
+export const APPROVED_RESULT_LABEL = 'permission-result';
+/** How many sums the merged read asks the database for: one place and one AI are one sum. */
+const MAX_SUMS = 5_000;
 /** How soon a recorded row is written: the most a process that ends without stopping can lose (a
  *  stop loses nothing). Rows recorded within it are merged and go in one flush. */
 const FLUSH_SOON_MS = 1_000;
@@ -279,7 +289,7 @@ export function recordClassificationAudit(e: ClassificationAuditEvent): void {
  * storage delete goes through removeWithClassificationAudit, which also orders it against a write
  * in progress.
  */
-export function purgeClassificationAudit(what: { owner?: string; scope?: string }): number {
+export function purgeClassificationAudit(what: { owner?: string; scope?: string }, keep: { ownersResults?: boolean } = {}): number {
   const owner = what.owner ? ownerGhiiOf(what.owner) : null;
   const scope = what.scope ?? null;
   if (!owner && !scope) return 0;
@@ -287,7 +297,8 @@ export function purgeClassificationAudit(what: { owner?: string; scope?: string 
   for (const m of [routine, evidence]) {
     for (const [address, r] of m) {
       const hit = (scope && r.scope === scope)
-        || (owner && (r.ownerGaii === owner || ownerGhiiOf(r.scope) === owner));
+        || (owner && (ownerGhiiOf(r.scope) === owner
+          || (r.ownerGaii === owner && !(keep.ownersResults && r.label === APPROVED_RESULT_LABEL))));
       if (hit) { m.delete(address); n++; }
     }
   }
@@ -301,10 +312,14 @@ export function purgeClassificationAudit(what: { owner?: string; scope?: string 
  * answered. The waiting rows of `what` are dropped before it and again after it, which takes the
  * rows a request recorded while the delete ran. Inside `remove`, flushClassificationAudit writes at
  * once.
+ *
+ * A waiting row of an approved result (APPROVED_RESULT_LABEL) stays in the first drop of a person's
+ * rows: it is the organism's record. The flush inside `remove` writes it, and the erasure puts the
+ * pseudonym on it with the stored ones (services/team/erasure.ts). The second drop takes any left.
  */
 export async function removeWithClassificationAudit<T>(what: { owner?: string; scope?: string }, remove: () => Promise<T>): Promise<T> {
   return asWriter(async () => {
-    purgeClassificationAudit(what);
+    purgeClassificationAudit(what, { ownersResults: true });
     try {
       return await remove();
     } finally {
@@ -416,6 +431,29 @@ export async function listClassificationAuditMerged(storage: Storage, filter: Cl
     return [...byAddress.values()]
       .sort((a, b) => (a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0))
       .slice(0, limit);
+  });
+}
+
+/**
+ * The stored rows and the waiting rows added up by reader and key, newest first: over every row that
+ * matches, however long the log is. `limit` (default 1000) bounds the sums in the answer, and `more`
+ * says that there were more of them. It runs as a reader, as the merged read does.
+ */
+export async function sumClassificationAuditMerged(storage: Storage, filter: ClassificationAuditSumFilter): Promise<{ sums: ClassificationAuditSum[]; more: boolean }> {
+  const limit = Math.min(Math.max(filter.limit ?? 1000, 1), MAX_SUMS);
+  return asReader(async () => {
+    const stored = await storage.sumClassificationAudit({ ...filter, limit: MAX_SUMS });
+    const byPlace = new Map<string, ClassificationAuditSum>(stored.map(s => [`${s.reader}\u0000${s.key}`, { ...s }]));
+    for (const r of waitingRows()) {
+      if (!matches(r, { scope: filter.scope, keyPrefix: filter.keyPrefix, since: filter.since }) || !r.label.startsWith(filter.labelPrefix)) continue;
+      const place = `${r.reader}\u0000${r.key}`;
+      const sum = byPlace.get(place) ?? { reader: r.reader, key: r.key, shown: 0, used: 0, refused: 0, lastAt: r.lastAt };
+      if (r.action === 'shown' || r.action === 'used' || r.action === 'refused') sum[r.action] += r.count;
+      if (r.lastAt > sum.lastAt) sum.lastAt = r.lastAt;
+      byPlace.set(place, sum);
+    }
+    const sums = [...byPlace.values()].sort((a, b) => (a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0));
+    return { sums: sums.slice(0, limit), more: sums.length > limit || stored.length >= MAX_SUMS };
   });
 }
 

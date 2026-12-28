@@ -25,6 +25,8 @@
  *   tellInForce · tellLapsed · storedPdf · MAX_COPIES_WAITING · signedCopyOp · confirmOp
  * @usage const a = await syncDocsign(deps, agreement);
  * @version-history
+ *   2026-12-28 — The read of a scan asks about the model that will check it, and the check is held to the models
+ *     the file allows (security review portion 89).
  *   2026-12-26 — The check of a scan names the app that asks, so the owner's AI settings for that app hold
  *     (security review portion 79).
  *   2026-12-25 — The counterparty's own signed copy is answered from an allow list (agreements-counterparty.ts;
@@ -63,6 +65,7 @@ import { readOwnFile } from '../docsign-record/files.js';
 import { validatePdf, type ValidationReport } from '../docsign/validate.js';
 import { PdfChanges } from '../docsign/pdf-changes.js';
 import { completeForOwner } from '../ai/completion.js';
+import { modelsOfAiCall } from '../ai/call-models.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { readerFor } from '../classification/reader.js';
@@ -341,15 +344,18 @@ async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: Agr
     checks: ['version', 'pages', 'signature', 'date', 'changes'].map(id => ({ id, ok: null, note })),
     verdict: 'attention', level: 'scanned',
   });
+  const payer = ownerGhiiOf(caller.auth, deps.config.nodeId)!;
+  const who = aiCallerFromCredential(caller, caller.principal);
+  const models = modelsOfAiCall(deps.storage, deps.config, payer, { ...who, ...(isPdf ? { capability: 'files' } : { hasImages: true }) });
   try {
     await readerFor({ storage: deps.storage, config: deps.config }, caller.auth)
-      .useForAi([fileTarget(file.owner, file.key, file.workspaceRef)], { capability: isPdf ? 'files' : 'image' });
+      .useForAi([fileTarget(file.owner, file.key, file.workspaceRef)], { capability: isPdf ? 'files' : 'image', models });
   } catch (err) {
     return unrun(`No model may read this copy (${String((err as Error).message ?? err).slice(0, 200)}). Look at it yourself.`);
   }
   try {
-    const out = await completeForOwner(deps.storage, deps.config, ownerGhiiOf(caller.auth, deps.config.nodeId)!, {
-      prompt, ...aiCallerFromCredential(caller, caller.principal), temperature: 0,
+    const out = await completeForOwner(deps.storage, deps.config, payer, {
+      prompt, ...who, temperature: 0, models,
       ...(isPdf ? { files: [{ data: new Uint8Array(file.data), mediaType: 'application/pdf', filename: 'scan.pdf' }] } : { images: [`data:${file.mimeType};base64,${file.data.toString('base64')}`] }),
     });
     const m = jsonObjectIn(out.content);

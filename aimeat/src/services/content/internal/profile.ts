@@ -39,6 +39,8 @@
  *   const { profile, sections } = await profileItem(ctx, item, 'Report.pdf');
  *   const tag = fingerprintTag(profile);
  * @version-history
+ *   2026-12-28 — The model of the fingerprint is resolved in ai-stages.ts (profileModelOf), where the read of the
+ *     item asks for it too (security review portion 89).
  *   v1.2.3 — 2026-12-23 — The text and the title are never cut inside an e-mail address, and a section's
  *     heading is redacted as its text is (coherence review of portion 42, C5).
  *   v1.2.2 — 2026-12-23 — The document's title is redacted and cut before a model reads it, as its text is
@@ -55,7 +57,7 @@
 import { redact } from '../../refinery-record/message.js';
 import { logger } from '../../../utils/logger.js';
 import { ACCOUNT_GONE } from '../../ai/account-watch.js';
-import { askJson, redactedStart, startOf, type StageCtx, type StageItem } from './ai-stages.js';
+import { askJson, profileModelOf, redactedStart, startOf, type StageCtx, type StageItem } from './ai-stages.js';
 import { labelSections } from './profile-labels.js';
 import type {
   ContentProfile, ProfileAxis, ProfileGenre, ProfileMark, ProfileSection, ProfileTopic, TextSection,
@@ -296,7 +298,7 @@ export async function profileItem(
     `=== Section ${s.n} ===\nGiven heading: ${redact(s.heading).text || '(none)'}\n${redact(s.text).text}`).join('\n\n');
   // The owner's own fingerprint model, else the node's (content_class.profile_model), else the
   // owner's text model and defaults (askJson).
-  const model = ctx.settings.models.profile || ctx.deps.config.contentClassProfileModel || undefined;
+  const model = profileModelOf(ctx);
   const ask = (instruction: string) => askJson(ctx, `${instruction}\n\n${doc}`, { maxTokens: MAX_TOKENS, ...(model ? { model } : {}) });
   const common = { at: new Date().toISOString(), ...(whole.length > MAX_PROFILE_CHARS ? { truncatedAt: MAX_PROFILE_CHARS } : {}) };
 

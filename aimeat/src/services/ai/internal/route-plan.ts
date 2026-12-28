@@ -37,6 +37,8 @@
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   2026-12-28 — `mayUse`: the rules of the content read for the call decide each model, the free and the EU model
+ *     included (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-24 — One rule for a list with no key: when the node's own provider refuses too, its refusal is the
  *     answer (security review portion 38).
  *   2026-12-23 — The refusal of a held key carries that key's own words (key-binding.ts; security review
@@ -114,7 +116,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { AiCompletionError } from '../../ai-record/errors.js';
 import { chooseModel, freeModelAllowed, type LoadedPolicy, type PolicyCallContext } from '../policy-gate.js';
-import { parseModelRef } from '../policy.js';
+import { parseModelRef, refOf } from '../policy.js';
 import {
   TYPE_CAPABILITIES, typeAllowed, providerTarget, NODE_OPENROUTER_ID, type AiProvider,
 } from '../providers.js';
@@ -172,7 +174,7 @@ export interface NodeKeyAnswer {
 export type RejectReason =
   | 'problem' | 'type-not-allowed' | 'capability-off' | 'requires-local' | 'host-not-allowed' | 'no-model'
   | 'policy' | 'no-key' | 'key-held' | 'node-key-host' | 'allowance-spent' | 'untested' | 'failing' | 'leaves-machine' | 'too-costly'
-  | 'too-small' | 'region';
+  | 'too-small' | 'region' | 'content-rule';
 
 export interface RejectedCandidate {
   provider: string;
@@ -234,6 +236,9 @@ export interface RoutePlanInput {
   /** The least context an app's role says it needs (`role.<name>.context=`): a model the catalogue
    *  says reads less is passed over. A model the catalogue does not know is not. */
   minContext?: number;
+  /** Whether the content read for the call may go to this model (`<type>:<model>`; ai-record/models-of-call.ts).
+   *  A model it refuses is passed over. */
+  mayUse?: (ref: string) => boolean;
 }
 
 /** The capabilities whose price is per token, so the pool can be ordered by it. */
@@ -470,6 +475,14 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
       ? `${p.title}'s ${model} would cost about $${est.toFixed(4)} for this call, over your ceiling of $${rules.maxCostPerCallUsd}.` : null;
   };
 
+  /** Passes over a model that the content of the call may not go to, with that as its reason. */
+  const keptFromModel = (p: AiProvider, model: string): boolean => {
+    if (!input.mayUse || input.mayUse(refOf(p.type, parseModelRef(model).id))) return false;
+    const message = `The rules of the content for this call do not let ${p.title}'s ${model} read it. Leave that content out, or use a model the rules allow.`;
+    reject(p, 'content-rule', message, { model, error: new AiCompletionError('CLASSIFIED', 403, message, { model, capability }) });
+    return true;
+  };
+
   for (const [p, by, sameModelRef] of list) {
     if (candidates.length >= wanted) break;
     // With no fallback the provider that waits behind the working ones is the call's only one: it is
@@ -513,6 +526,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     const firstModel = (candidates[0] ?? deferred[0]?.candidate)?.model ?? (standIns.has(p) ? keylessModel : undefined);
     if ((input.requested || capability === 'embed') && firstModel && !answersAsSameModel(firstModel, chosen.model)) continue;
     leading ??= p;
+    if (keptFromModel(p, chosen.model)) continue;
     // Files: only a model that reads them itself, unless OpenRouter converts the PDF for it with the
     // engine the owner chose (plan 11, section 3b). The node converts nothing. A model the catalogue
     // does not know is given the benefit of the doubt, as the owner turned the capability on.
@@ -564,6 +578,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
         }
         const over = overCeiling(p, model);
         if (over) { reject(p, 'too-costly', over); continue; }
+        if (keptFromModel(p, model)) continue;
       }
       allowance ??= await input.nodeAllowance('openrouter');
       allowanceRemainingUsd = allowance.remainingUsd;
@@ -589,6 +604,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
         const lastResortOn = keySpent ? rules.freeModelLastResort === true
           : rules.freeModelLastResort ?? freeLastResortOf(config);
         if (freeAllowed && !input.requested && lastResortOn) {
+          if (keptFromModel(p, free)) continue;
           model = free; degradedToFree = true;
         } else if (!(freeAllowed && model === free)) {
           const spent = tooCostly ? tooCostlyMessage(price.usd, room) : allowance.message;

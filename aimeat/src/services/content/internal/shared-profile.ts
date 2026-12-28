@@ -44,6 +44,8 @@
  *   makeSharedProfile · correctSharedProfile · listSharedProfiles
  * @usage const view = await sharedViewFor(deps, caller, 'organism.o.w.ws.shared.notes.doc-1.latest', true);
  * @version-history
+ *   2026-12-28 — The read of the document asks about the models the fingerprint will really use, and the run is
+ *     held to the ones the document allows (stage-models.ts; security review portion 89).
  *   2026-12-27 — listSharedProfiles takes the workspace loader from its caller (folder boundaries).
  *   v1.1.0 — 2026-12-23 — A held document's fingerprint is held from the same AIs (F-b52be63584); a run and a
  *     correction keep what was stored meanwhile (F-b9768ed797; security review portion 41).
@@ -75,6 +77,7 @@ import { getFacts, putFacts, getProfileDetail, deleteProfileDetail, listFacts, s
 import { profileItem, keepCorrections, correctSections, fingerprintTag, MIN_PROFILE_CHARS } from './profile.js';
 import { readSettings } from './settings.js';
 import type { StageCtx, StageItem } from './ai-stages.js';
+import { modelsOfStages } from './stage-models.js';
 import { workspaceDocOfKey, sharedProfileKeyOf, sharedProfilePrefixOf, systemOwnerOf } from '../../place/shared-profile-key.js';
 import type { ContentFacts, ContentProfile, ProfileSection, StageName, TechnicalFacts } from '../../content-record/types.js';
 
@@ -341,20 +344,21 @@ export async function makeSharedProfile(
     skipped.profile = 'too few words to profile';
     return answer(existing);
   }
-  try {
-    await d.reader.useForAi([memoryTarget(d.record.ownerGaii, d.key)], { capability: 'contentclass' });
-  } catch (err) {
-    if (!(err instanceof ClassificationError)) throw err;
-    skipped.profile = `${err.code}: ${err.message}`;
-    return answer(existing);
-  }
-
   const settings = await readSettings(deps.storage, caller.ownerGhii);
   const ctx: StageCtx = {
     deps, ownerGhii: caller.ownerGhii, principal: automatic ? caller.ownerGhii : caller.principal, isOwner: automatic || caller.inPerson,
     ai: automatic ? OWNER_CALLER : aiCallerFromCredential({ roles: caller.roles, app: opts.appRef ?? null }, caller.principal),
     ...(opts.appRef ? { appRef: opts.appRef } : {}), settings, mustBeThere: account.mustBeThere,
   };
+  ctx.models = modelsOfStages(ctx);
+  try {
+    await d.reader.useForAi([memoryTarget(d.record.ownerGaii, d.key)], { capability: 'contentclass', models: ctx.models });
+  } catch (err) {
+    if (!(err instanceof ClassificationError)) throw err;
+    skipped.profile = `${err.code}: ${err.message}`;
+    return answer(existing);
+  }
+
   const item: StageItem = {
     sourceId: `memory:${key}`, kind: 'text', mimeType: technicalOf(d).mimeType, text: d.text, filename: d.title, technical: technicalOf(d),
   };

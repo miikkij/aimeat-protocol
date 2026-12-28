@@ -62,6 +62,10 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.14.0 — 2026-12-28 — useForAi() takes `models`, the models that may answer the call (ai-record/models-of-call.ts):
+ *     a rule that depends on the model is asked about those, and the call is held to the ones it lets. The node's
+ *     own unattended run is judged by its model only: what useForAi() accepted, its show() gives. keptFromRun()
+ *     says why an accepted item was still left out (security review portion 89).
  *   2026-12-27 — show() leaves out a memory record a moderator decided against (decided.ts), for every
  *     reader but its owner and the operator, whether classification is on or off (consumer accounts phase 5).
  *   v2.13.0 — 2026-12-24 — What the one whose material it is allowed AI to do (permission-gate.ts)
@@ -126,7 +130,9 @@ import { ClassificationError, targetId } from './labels.js';
 import { effectiveLabels, type EffectiveFrom } from './effective.js';
 import { audienceCheck } from './audience.js';
 import { clearanceFor } from './clearance.js';
-import { externalAiFor, modelRefuses } from './external-ai.js';
+import { externalAiFor, isLocalModelRef, modelRefuses } from './external-ai.js';
+import { refusesExternalAi } from './levels.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { recordClassificationAudit, type ClassificationAuditEvent } from './audit.js';
 import { activeExceptionsFor, recordAutoException, recordExceptionUse, type ClassificationException } from './exceptions.js';
 import { HELD, regulatedGate, regulatedRefusalMessage, type Covers, type ShowPath } from './regulated-gate.js';
@@ -179,8 +185,19 @@ export interface ContentReader {
    * Refuses (ClassificationError) what may not go to the model. A caller that sends the content
    * through the answer's protect() says so with `redacts: true`; content of a regulated data domain
    * in protect mode is refused for any other caller (regulated-gate.ts). The answer may be absent.
+   *
+   * `models`: the models that may answer the call (ai/call-models.ts, decide/call-models.ts). A rule that
+   * depends on the model is asked about those, and the call, made with the same object, is held to the
+   * ones the rule lets. Without it, and without `model`, such a rule refuses: the model is not known.
    */
-  useForAi(targets: readonly ContentLabelTarget[], use: { capability: string; model?: string; redacts?: boolean }): Promise<AiUse | void>;
+  useForAi(targets: readonly ContentLabelTarget[], use: AiUseOf): Promise<AiUse | void>;
+  /**
+   * Why the last show() left out an item, when the rule that did so is about which AI reads: the
+   * permission to use AI, or a rule that keeps content on this server. Null for every other reason, which
+   * reads as absence. For an unattended call that named the item: it stops with this, rather than go on
+   * without it (ai-inputs/inputs.ts).
+   */
+  keptFromRun?(target: ContentLabelTarget): string | null;
   /**
    * `from` on what stayed behind: the item's own label, or the container whose label kept it.
    * `opts.atLeast` names, per item, a label the content going out reads as at least: what the
@@ -189,6 +206,17 @@ export interface ContentReader {
    */
   leave<T>(items: readonly T[], targetOf: (item: T) => ContentLabelTarget | null, where: EgressDestination, opts?: LeaveOptions<T>):
     Promise<{ kept: T[]; left: Array<{ item: T; label: string; reason: string; from: EffectiveFrom }> }>;
+}
+
+/** What an AI call says of itself when it asks for its content. */
+export interface AiUseOf {
+  capability: string;
+  /** The one model that answers, when the caller knows it. */
+  model?: string;
+  /** The models that may answer, when the node makes the call. */
+  models?: ModelsOfCall;
+  /** The caller sends the content through the answer's protect(). */
+  redacts?: boolean;
 }
 
 /** What leave() takes beside the items and where they go. */
@@ -332,7 +360,8 @@ const AUDIT_SHOWN_ITEMS = 3;
 /** The owner an audit row belongs to: the person behind a personal scope, null for an organism. */
 const auditOwnerOf = (scope: string): string | null => ownerOfScope(scope);
 
-function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identity' | 'principal' | 'auth'>): ContentReader {
+/** `unattended`: the node's own run with nobody present, whose one AI is the model it calls. */
+function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identity' | 'principal' | 'auth'>, unattended = false): ContentReader {
   // The owner this reader acts for: an AI reads for its owner, a visitor from another node is its
   // home identity and no local account.
   const foreign = !!who.auth && isForeignPrincipal(who.auth);
@@ -378,6 +407,29 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
   const warn = (d: Decided) => {
     if (!warnings.some(w => w.key === d.target.key)) warnings.push({ key: d.target.key, label: d.label.id, name: d.label.name.en });
   };
+  // What an unattended run asked a model for and got, with whether that model is on this server. The run
+  // states no program, so the model it calls is the AI the rules are about, and useForAi() has judged it.
+  const accepted = new Map<string, { local: boolean }>();
+  /** Why show() left an item out because of which AI reads (ContentReader.keptFromRun). */
+  const keptBack = new Map<string, string>();
+
+  /**
+   * The model the checks of useForAi() judge. A rule here that depends on the model holds `use.models` to
+   * the models it lets, and the strictest of those is judged: one outside this server, when there is one.
+   * Unchanged when no such rule is in force, so nothing is planned then.
+   */
+  const judgedModel = async (targets: readonly ContentLabelTarget[], use: AiUseOf, decided: ReadonlyArray<Decided | null>): Promise<string | undefined> => {
+    if (!use.models) return use.model;
+    const label = decided.some(d => !!d && refusesExternalAi(d.label));
+    const allowed = await permission.modelRule(targets);
+    const domain = await regulated.modelRule(targets, use, covers(decided, targets.map((_, i) => i)));
+    if (!label && !allowed && !domain) return use.model;
+    const localOnly = label || !!domain?.localOnly;
+    const { left, first } = await use.models.narrow(ref => (!localOnly || isLocalModelRef(ref)) && (!allowed || allowed(ref)));
+    // Content judged for a model on this server goes as it is, so no fallback takes it elsewhere.
+    if (left.length && left.every(isLocalModelRef)) use.models.hold(isLocalModelRef);
+    return left.find(ref => !isLocalModelRef(ref)) ?? left[0] ?? first;
+  };
 
   return {
     ...who,
@@ -413,7 +465,11 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         // AI reading, because the clearance is the owner's limit on this one agent.
         if (await clearance.refuses(d.label, d.policy)) { audit(d, 'refused', `clearance${viaContainer(d)}`); continue; }
         // Only a model on this machine reads it, and no exception opens that (external-ai.ts).
-        if (await external.refuses(d.label)) { audit(d, 'refused', `outside model${viaContainer(d)}`); continue; }
+        if (!accepted.has(exceptionKey(d.target)) && await external.refuses(d.label)) {
+          audit(d, 'refused', `outside model${viaContainer(d)}`);
+          keptBack.set(exceptionKey(d.target), `Its classification, ${d.label.name.en}${viaContainer(d)}, lets only an AI model on this server read it.`);
+          continue;
+        }
         if (keptInOrganism(d)) {
           const leave = (excepted.get(exceptionKey(d.target)) ?? []).find(e => e.action === 'leave');
           if (!leave) { audit(d, 'refused', `federation: organism${viaContainer(d)}`); continue; }
@@ -442,14 +498,25 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         pass(items[i]);
       }
       if (shown.length) auditShown(shown);
-      const barred = await permission.barred(passed.map(p => targets[p.i]));
-      const allowed = passed.filter((_, k) => !barred[k]);
-      const gated = await regulated.show(allowed.map(p => p.item), allowed.map(p => targets[p.i]), covers(decided, allowed.map(p => p.i)), opts);
-      return gated.filter((x): x is typeof items[number] => x !== HELD);
+      const accept = (i: number) => { const t = targets[i]; return t ? accepted.get(exceptionKey(t)) : undefined; };
+      const keep = (i: number, why: string) => { const t = targets[i]; if (t) keptBack.set(exceptionKey(t), why); };
+      const judged = passed.filter(p => !accept(p.i));
+      const barred = new Map((await permission.barred(judged.map(p => targets[p.i]))).map((why, k) => [judged[k]!.i, why]));
+      for (const [i, why] of barred) if (why) keep(i, why);
+      const allowed = passed.filter(p => !barred.get(p.i));
+      // What a model on this server was accepted for goes whole: a domain's mode is about a model elsewhere.
+      const elsewhere = allowed.filter(p => !accept(p.i)?.local);
+      const gated = await regulated.show(elsewhere.map(p => p.item), elsewhere.map(p => targets[p.i]), covers(decided, elsewhere.map(p => p.i)), opts);
+      const shownAt = new Map(elsewhere.map((p, k) => [p.i, gated[k]!]));
+      for (const [i, x] of shownAt) if (x === HELD) keep(i, 'It is in a regulated data domain that this AI may not read here.');
+      return allowed.map(p => (shownAt.has(p.i) ? shownAt.get(p.i)! : p.item)).filter((x): x is typeof items[number] => x !== HELD);
     },
 
-    async useForAi(targets, use) {
+    keptFromRun: target => keptBack.get(exceptionKey(target)) ?? null,
+
+    async useForAi(targets, asked) {
       const decided = await decideAll(deps, targets);
+      const use = { ...asked, model: await judgedModel(targets, asked, decided) };
       const refused: Decided[] = [];
       // An app does what it is built for (decided 2026-09-30): content hidden from AI goes into the
       // app's AI call, and the act is recorded as an automatic exception, one per scope and label.
@@ -512,6 +579,7 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       for (const d of decided) if (d && d.label.audit) audit(d, 'used', purpose);
       // The call is accepted: the usage event records the highest rank it carries (ai-use-rank.ts).
       for (const d of decided) if (d) noteAiContentRank(d.label.rank);
+      if (unattended) for (const t of targets) accepted.set(exceptionKey(t), { local: isLocalModelRef(use.model) });
       // Nothing to protect answers nothing, as useForAi always did.
       return reg.protects ? { protect: reg.protect } : undefined;
     },
@@ -648,9 +716,13 @@ export function readerFor(deps: ReaderDeps, auth: ReaderAuth | null | undefined)
   });
 }
 
-/** The reader behind an extension's caller (`ctx.caller`), which already carries its identity. */
+/**
+ * The reader behind an extension's caller (`ctx.caller`), which already carries its identity.
+ * `unattended`: the node's own run for the person, with nobody and no other program asking
+ * (ai-jobs/starter.ts unattendedReader). Its show() gives what its useForAi() accepted for the model.
+ */
 export function readerForCaller(
-  deps: ReaderDeps, caller: { gaii: string; owner: string; roles: string[]; scopes?: string[] },
+  deps: ReaderDeps, caller: { gaii: string; owner: string; roles: string[]; scopes?: string[] }, how: { unattended?: boolean } = {},
 ): ContentReader {
   const kind = readerKindOf(caller);
   return makeReader(deps, {
@@ -658,7 +730,7 @@ export function readerForCaller(
     identity: caller.gaii,
     principal: caller.gaii,
     auth: { sub: caller.gaii, owner: caller.owner, roles: caller.roles, scopes: caller.scopes },
-  });
+  }, how.unattended);
 }
 
 /**

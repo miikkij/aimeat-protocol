@@ -10,6 +10,8 @@
  *     programs when only some may. The strictest of the places it is made from decides.
  * @structure PermissionLine · permissionLine · ChatRule · chatRule · chatRefusal · chatLimit
  * @version-history
+ *   v1.1.0 — 2026-12-28 — permissionLine names a workspace only to a reader who may read it, and gives a reader
+ *     outside the organism the number (security review portion 88).
  *   v1.0.1 — 2026-12-26 — chatRule: a rule for "claude" and one for "claude-code" meet in "claude-code", as in the reader.
  *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
  */
@@ -22,19 +24,27 @@ export interface PermissionLine {
   /** What holds today for the whole organism; null when only some of its workspaces have a rule. */
   allow: AiAllow | null;
   programs: string[]; given_by: string; until: string | null; ended: boolean;
-  /** The workspaces with a rule of their own, which holds there in place of this one. */
+  /** The workspaces the reader may read that have a rule of their own, which holds there in place of this one. */
   own_in_workspaces: string[];
+  /** For a reader outside the organism: how many workspaces have a rule of their own. No ids go there. */
+  own_workspaces?: number;
 }
 
-/** Null when nothing is written down. */
-export async function permissionLine(storage: Storage, orgId: string): Promise<PermissionLine | null> {
+/**
+ * Null when nothing is written down that this reader may know of. `mayRead`: whether the reader may read
+ * the workspace, asked for each workspace with a rule of its own. Left out for a reader outside the
+ * organism, who gets their number.
+ */
+export async function permissionLine(storage: Storage, orgId: string, mayRead?: (ws: string) => Promise<boolean>): Promise<PermissionLine | null> {
   const record = await readAiPermission(storage, orgId);
   const live = ruleAt(record, null);
-  const own = Object.keys(record.workspaces);
-  if (!live && !own.length) return null;
+  const all = Object.keys(record.workspaces);
+  const readable = mayRead ? await Promise.all(all.map(mayRead)) : [];
+  const own = all.filter((_, i) => readable[i]);
+  if (!live && !(mayRead ? own : all).length) return null;
   return {
     allow: live?.allow ?? null, programs: live?.rule.programs ?? [], given_by: live?.rule.given_by ?? '', until: live?.rule.until ?? null,
-    ended: live?.ended ?? false, own_in_workspaces: own,
+    ended: live?.ended ?? false, own_in_workspaces: own, ...(mayRead ? {} : { own_workspaces: all.length }),
   };
 }
 
@@ -46,7 +56,7 @@ export interface ChatRule {
 }
 
 /** The programs both rules let in. A program covers its own family (record.ts namesProgram), so the narrower name stays. */
-const inBoth = (a: readonly string[], b: readonly string[]) => [...new Set([...a.filter(p => namesProgram(b, p)), ...b.filter(p => namesProgram(a, p))])];
+export const inBoth = (a: readonly string[], b: readonly string[]) => [...new Set([...a.filter(p => namesProgram(b, p)), ...b.filter(p => namesProgram(a, p))])];
 
 export async function chatRule(
   storage: Storage, config: Pick<AimeatConfig, 'approvedClients' | 'approvedClientList'>, orgId: string, wsIds: readonly string[],

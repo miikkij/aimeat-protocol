@@ -11,6 +11,9 @@
  *   restoreOrganismFromFiles(storage, config, { importerGaii, importerOwner, caller, files, options }) ·
  *   previewOrganismImport(config, zip, options)
  * @version-history
+ *   2026-12-28 -- The bundle's permission to use AI comes back, for the organism and for each workspace that
+ *     had its own, before the material is written; `considerations` say so, and `carried` as data (security
+ *     review portion 88).
  *   2026-12-27 -- The team's skill of a bundle is published as the session that imports it.
  *   2026-12-26 -- Every interest of a bundle comes back, also when a new organism could not have so many.
  *   v1.5.0 -- 2026-11-15 -- The bundle's people and a team's setup come back as the importer chooses
@@ -33,12 +36,13 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { unzipBuffer, restoreWorkspace } from '../workspace/operations/import.js';
+import { carriedOf, unzipBuffer, restoreWorkspace, type ImportCarried } from '../workspace/operations/import.js';
 import { ORG_EXPORT_VERSION } from './export.js';
 import { logger } from '../../utils/logger.js';
 import { createOrganismRecord, RESTORED_INTERESTS_MAX } from '../organism/lifecycle.js';
 import { importCallerContext, type ImportCaller } from '../workspace/operations/import-gates.js';
 import type { PublishRequestedBody } from '../publish-requests/door.js';
+import { carryPermission, tellOfCarried } from '../ai-permission/carry.js';
 import { restoreTeamAndPeople, parseTransferOptions, previewTransfer, type TransferOptions, type TransferPerson } from '../team/transfer.js';
 
 interface OrgJson {
@@ -48,6 +52,8 @@ interface OrgJson {
   /** Who was in it and a team's setup (services/team/transfer.ts); absent in a bundle made before 2026-11-15. */
   people?: unknown;
   team?: unknown;
+  /** The permission to use AI that held for the whole organism; absent when none was written down. */
+  aiPermission?: unknown;
 }
 
 export interface OrganismImportResult {
@@ -62,6 +68,9 @@ export interface OrganismImportResult {
   people?: TransferPerson[];
   /** What to keep in mind, in sentences to hand the person. */
   considerations?: string[];
+  /** What became of each place's permission to use AI and of its labels, as data for a page; the organism's
+   *  own (`ws` null) first. Absent when there is nothing to tell. */
+  carried?: ImportCarried[];
 }
 
 /** Allowed entry layout for an organism bundle ZIP — anything else is rejected as a bad format. */
@@ -125,6 +134,13 @@ export async function restoreOrganismFromFiles(
   if (!created.ok) throw new Error(created.message);
   const id = created.organism.id;
 
+  // The permission to use AI on the organism's material, before the material is there.
+  const importingAs = () => importCallerContext({ storage, config }, caller);
+  const permission = await carryPermission({ storage, config }, importingAs, { orgId: id, ws: null, name, newOrganism: true }, oj.aiPermission);
+  if (permission.rule) await tellOfCarried({ storage, config }, importingAs(), created.organism, null, permission.rule);
+  const said = [...permission.said];
+  const carried = carriedOf(null, name, permission.told);
+
   // Restore each workspace into the new organism.
   const restored: Array<{ from: string; ws: string }> = [];
   for (const w of (oj.workspaces ?? [])) {
@@ -137,8 +153,10 @@ export async function restoreOrganismFromFiles(
     const imgs = new Map<string, Buffer>();
     for (const [fname, buf] of files) if (fname.startsWith(`${folder}/images/`)) imgs.set(fname.slice(folder.length + 1), buf);
     try {
-      const r = await restoreWorkspace(storage, config, { orgId: id, importerGaii, importerOwner, caller, data, images: imgs });
+      const r = await restoreWorkspace(storage, config, { orgId: id, importerGaii, importerOwner, caller, data, images: imgs, newOrganism: true });
       restored.push({ from: w.ws, ws: r.ws });
+      said.push(...(r.considerations ?? []));
+      carried.push(...(r.carried ?? []));
     } catch (err) { logger.warn('name: skip a workspace that fails to restore', { error: String(err) }); }
   }
 
@@ -150,7 +168,8 @@ export async function restoreOrganismFromFiles(
   return {
     organism_id: id, name, workspaces: restored,
     ...(created.publishRequest ? { publish_request: created.publishRequest } : {}),
-    team: transfer.team, people: transfer.people, considerations: transfer.considerations,
+    team: transfer.team, people: transfer.people, considerations: [...transfer.considerations, ...said],
+    ...(carried.length ? { carried } : {}),
   };
 }
 

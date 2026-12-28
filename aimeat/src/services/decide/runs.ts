@@ -46,6 +46,8 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   2026-12-28 — A record is read for the decision model that will be asked, and the decision is held to it
+ *     (call-models.ts; security review portion 89).
  *   v1.9.1 — 2026-12-24 — The records a run reads as the owner are noted for the person's feed line (security review, item 49.5).
  *   v1.9.1 — 2026-12-24 — A run over stored records asks memory:read of an app beside ai:use, at the start and
  *     at a resume (requireRecordWord; security review portion 33, F-a2e515a103).
@@ -96,6 +98,8 @@ import { WORK_ENDED } from '../ai/budget-hold.js';
 import type { JevQuestion } from './limits.js';
 import { decideAppOf } from './asking-app.js';
 import { decideForOwner, ruleCallerKind, type DecideCaller } from './service.js';
+import { modelsOfDecision } from './call-models.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { ruleForCaller } from './rules.js';
 import { getProvider } from './providers.js';
 import { DecideError } from '../decide-record/errors.js';
@@ -222,6 +226,8 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
   const one = async (item: RunItem): Promise<void> => {
     if (flag.stop || !(await mayGoOn())) return;
     let state = item.state;
+    // The decision model a stored record may go to (call-models.ts); a state given with the run has no such rule.
+    let models: ModelsOfCall | undefined;
     if (run.source !== 'items') {
       // Checked again at the read, where the record would leave: a run stored before startDecideRun
       // refused these keys can still be resumed.
@@ -242,9 +248,10 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
       // The one loader of what a model reads (services/ai-inputs/inputs.ts): the credential mask and the
       // classification check, with the run's reader.
       let rec: AiInputRecord | undefined;
+      models = modelsOfDecision(storage, config, caller, { ...(run.rule ? { rule: run.rule } : {}), ...(run.provider ? { provider: run.provider } : {}) });
       try {
         [rec] = await readAiRecords({ storage, config }, reader, caller.gaii,
-          [{ key: item.subject, namespace: caller.gaii }], { capability: 'decide' });
+          [{ key: item.subject, namespace: caller.gaii }], { capability: 'decide', models });
       } catch (err) {
         if (!(err instanceof ClassificationError)) throw err;
         run.results[item.subject] = { error: { code: err.code, message: err.message } };
@@ -267,7 +274,7 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
       try {
         // A run that names a rule sends each state and nothing else, exactly as a single call does.
         // The run's start or resume counted the AI call limit once; its items are not counted again.
-        const r = await decideForOwner(storage, config, { ...caller, limit: 'exempt', work: { account, ended: async () => flag.stop } }, {
+        const r = await decideForOwner(storage, config, { ...caller, ...(models ? { models } : {}), limit: 'exempt', work: { account, ended: async () => flag.stop } }, {
           state: project(state, run.fields), subject: item.subject,
           ...(run.rule ? { rule: run.rule } : {
             questions: run.questions,

@@ -27,12 +27,15 @@
  *   PERMISSION_LABEL · LOG_KEY · placeKey
  * @usage const gate = permissionGate(deps, who, external); const why = await gate.barred(targets);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — modelRule(): the models the rules in force let have the content, for a call that says
+ *     which models may answer it (ai-record/models-of-call.ts). barred() tells of every place that kept
+ *     something back, not of the first one only (security review portion 89).
  *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
  */
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isGEAI, isValidGAII, parseGaiiLoose } from '../../utils/gaii.js';
-import { noteBarredByPermission } from '../../utils/request-context.js';
+import { BARRED_NOTICES, noteBarredByPermission } from '../../utils/request-context.js';
 import { programApproved } from '../ai-tools-inventory/approved-clients.js';
 import { programIdOf } from '../ai-tools-inventory/program-id.js';
 import { namesProgram, readAiPermission, ruleAt, type AiPermissionRecord, type LiveRule } from '../ai-permission-record/record.js';
@@ -55,6 +58,8 @@ export interface PermissionReader { kind: ReaderKind | 'system'; principal: stri
 export interface PermissionGate {
   /** For each target, why the reader does not get it, or null. */
   barred(targets: ReadonlyArray<ContentLabelTarget | null>): Promise<Array<string | null>>;
+  /** Which models the content may go to, or null when no rule in force here depends on the model. */
+  modelRule(targets: ReadonlyArray<ContentLabelTarget | null>): Promise<((model: string) => boolean) | null>;
   /** Whether the call may go to the model. `accept` writes the log of a call every check let through. */
   use(targets: ReadonlyArray<ContentLabelTarget | null>, use: { capability: string; model?: string }): Promise<{ refusal: string | null; accept(): void }>;
 }
@@ -73,6 +78,18 @@ export function programOfAgent(agent: { mcpClient?: string | null; platform?: st
 }
 
 interface Hit { target: ContentLabelTarget; org: string; ws: string | null; live: LiveRule }
+
+/** The place a rule is asked for: the organism, or one workspace of it. */
+const placeOf = (h: Hit): string => `${h.org}\u0000${h.ws ?? ''}`;
+
+/** Why a rule keeps content from this model (`<provider type>:<model>`), or null. No model named is no local and no named one. */
+function modelBarred({ allow, ended, rule }: LiveRule, model: string | undefined): Barred | null {
+  if (allow === 'none') return ended ? 'ended' : 'none';
+  if (isLocalModelRef(model) || allow === 'approved') return null;
+  if (allow === 'local') return 'local';
+  const parts = (model ?? '').split(/[:/]/).map(programIdOf).filter(Boolean);
+  return parts.some(p => rule.programs.includes(p)) ? null : 'named';
+}
 
 export function permissionGate(deps: PermissionGateDeps, who: PermissionReader, external: ExternalAiCheck): PermissionGate {
   const records = new Map<string, Promise<AiPermissionRecord>>();
@@ -102,7 +119,7 @@ export function permissionGate(deps: PermissionGateDeps, who: PermissionReader, 
 
   function log(rows: readonly Hit[], action: 'shown' | 'used' | 'refused', reader: string, purpose: string): void {
     const groups = new Map<string, Hit[]>();
-    for (const h of rows) groups.set(`${h.org}\u0000${h.ws ?? ''}`, [...(groups.get(`${h.org}\u0000${h.ws ?? ''}`) ?? []), h]);
+    for (const h of rows) groups.set(placeOf(h), [...(groups.get(placeOf(h)) ?? []), h]);
     for (const list of groups.values()) {
       const h = list[0]!;
       recordClassificationAudit({
@@ -113,10 +130,12 @@ export function permissionGate(deps: PermissionGateDeps, who: PermissionReader, 
   }
 
   /** Tell a member's AI what was left out and whom to ask. Anybody else learns nothing of the permission. */
-  async function notice(h: Hit, why: string): Promise<void> {
-    if (!who.account || (await deps.storage.getMembership(h.org, who.account))?.status !== 'active') return;
+  async function notice(h: Hit, why: string): Promise<boolean> {
+    if (!who.account || (await deps.storage.getMembership(h.org, who.account))?.status !== 'active') return false;
     const organism = await deps.storage.getOrganism(h.org);
-    if (organism) noteBarredByPermission({ organism_id: h.org, ...(h.ws ? { ws: h.ws } : {}), says: barredText(why, organismOwners(organism)) });
+    if (!organism) return false;
+    noteBarredByPermission({ organism_id: h.org, ...(h.ws ? { ws: h.ws } : {}), says: barredText(why, organismOwners(organism)) });
+    return true;
   }
 
   return {
@@ -146,21 +165,27 @@ export function permissionGate(deps: PermissionGateDeps, who: PermissionReader, 
       const reader = who.kind === 'anonymous' ? 'anonymous' : `program:${name || ANY_PROGRAM}`;
       log(passed, 'shown', reader, 'read by an AI the permission allows');
       log(kept, 'refused', reader, 'kept from an AI the permission does not allow');
-      const first = found.findIndex((h, i) => !!h && out[i] !== null);
-      if (first >= 0) await notice(found[first]!, out[first]!);
+      // Each place that kept something back has its own rule and its own managers, so each is told, up to
+      // the number one answer holds.
+      const places = new Map<string, { h: Hit; why: string }>();
+      found.forEach((h, i) => { if (h && out[i] !== null && !places.has(placeOf(h))) places.set(placeOf(h), { h, why: out[i]! }); });
+      let told = 0;
+      for (const { h, why } of places.values()) {
+        if (told >= BARRED_NOTICES) break;
+        if (await notice(h, why)) told++;
+      }
       return out;
+    },
+
+    async modelRule(targets) {
+      const live = (await hits(targets)).filter((h): h is Hit => !!h && (h.live.allow === 'local' || h.live.allow === 'named')).map(h => h.live);
+      return live.length ? model => live.every(l => modelBarred(l, model) === null) : null;
     },
 
     async use(targets, use) {
       const found = (await hits(targets)).filter((h): h is Hit => !!h);
       if (!found.length) return { refusal: null, accept: () => {} };
-      const parts = (use.model ?? '').split(/[:/]/).map(programIdOf).filter(Boolean);
-      const reasonOf = ({ allow, ended, rule }: LiveRule): Barred | null => {
-        if (allow === 'none') return ended ? 'ended' : 'none';
-        if (isLocalModelRef(use.model) || allow === 'approved') return null;
-        if (allow === 'local') return 'local';
-        return parts.some(p => rule.programs.includes(p)) ? null : 'named';
-      };
+      const reasonOf = (live: LiveRule): Barred | null => modelBarred(live, use.model);
       const reader = `model:${use.model || ANY_PROGRAM}`.slice(0, 200);
       const kept = found.filter(h => reasonOf(h.live) !== null);
       if (kept.length) {

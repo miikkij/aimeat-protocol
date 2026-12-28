@@ -11,6 +11,8 @@
  *   storage and the call is paid by the owner, in the agent's name, as the REST route does.
  * @structure registerAiCapabilityTools(mcp, storage, config, getAgentGaii)
  * @version-history
+ *   2026-12-28 — aimeat_ai_transcribe reads the recording for the models that will transcribe it, as POST
+ *     /v1/ai/transcribe does (services/ai/call-models.ts; security review portion 89).
  *   2026-12-22 — aimeat_ai_transcribe checks the recording's stored size and counts the call before it reads
  *     the bytes, as POST /v1/ai/transcribe does (security review portion 31, F-6e0370d5a2).
  *   2026-12-16 — The caller class comes from aiCallerOfPrincipal, the rule REST reads: the node chat's own agent is planned as the chat, so the owner's policy switch for the chat binds its calls through these four tools (security review portion 16, F-8dcb7321c5).
@@ -39,6 +41,7 @@ import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
 import { AiCompletionError } from '../services/ai-record/errors.js';
 import { aiCapabilitiesView } from '../services/ai/capabilities.js';
 import { queryModels } from '../services/ai/catalog/query.js';
+import { modelsOfAiCall } from '../services/ai/call-models.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { embedForOwner } from '../services/ai/embed.js';
 import { assertStoredAudioSize, countCallBeforeFiles, readCallerAudio } from '../services/ai-inputs/call-files.js';
@@ -89,14 +92,15 @@ export function registerAiCapabilityTools(
       const reader = readerForAgent({ storage, config }, getAgentGaii());
       await assertStoredAudioSize({ storage, config }, getAgentGaii(), storage_key);
       const limit = await countCallBeforeFiles(config, w.payer);
-      const audio = await readCallerAudio({ storage, config }, reader, getAgentGaii(), storage_key, { ...(filename ? { filename } : {}) });
-      if (!audio) return toolError('NOT_FOUND', 'No such file in your storage.');
-      const r = await transcribeForOwner(storage, config, w.payer, {
-        audio, limit,
-        ...(language ? { language } : {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}),
-        ...(role ? { role } : {}),
+      const call = {
+        ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(role ? { role } : {}),
         ...(app_id ? { appId: app_id } : {}), caller: w.caller, ...(w.agent ? { agent: w.agent } : {}),
-      });
+      };
+      // The models that may answer: a rule of the recording asks about them (services/ai/call-models.ts).
+      const models = modelsOfAiCall(storage, config, w.payer, { op: 'transcribe', ...call });
+      const audio = await readCallerAudio({ storage, config }, reader, getAgentGaii(), storage_key, { ...(filename ? { filename } : {}), models });
+      if (!audio) return toolError('NOT_FOUND', 'No such file in your storage.');
+      const r = await transcribeForOwner(storage, config, w.payer, { audio, limit, ...(language ? { language } : {}), ...call, models });
       return text({
         text: r.text, model: r.model, language: r.language ?? null, seconds: r.seconds, route: r.route,
         usage: { cost_usd: r.usage.costUsd, cost_exact: r.usage.costExact },

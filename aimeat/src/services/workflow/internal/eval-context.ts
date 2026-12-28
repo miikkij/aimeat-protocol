@@ -12,6 +12,8 @@
  * @structure buildEvalCtx(storage, config, ownerGhii, run) → SignalEvalCtx
  * @usage import { buildEvalCtx } from './eval-context.js';
  * @version-history
+ *   2026-12-28 — The judged record is read for the models the judge may use, and the judge is held to them
+ *     (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-24 — A record held for its content risk marks from the principal the run acts for is not sent to
  *     the judge, and is no list of a fan-out (ai-inputs/inputs.ts AiInputHeldError).
  *   2026-12-23 — readInput: the list of a fan-out is read for the principal the run acts for (security review
@@ -54,6 +56,8 @@ import type { Storage } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { completeForOwner } from '../../ai/completion.js';
+import { modelsOfAiCall } from '../../ai/call-models.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
 import { watchAccount } from '../../ai/account-watch.js';
 import { validateValueAgainstSchema } from '../../schema-validator.js';
 import { listOwnerScopeMemory, getOwnerScopeMemory } from '../../owner-scope/memory.js';
@@ -111,8 +115,16 @@ function makeLlmJudge(
 ) {
   // From when the checks of this evaluation start: a run's leaves can each ask the model.
   const account = watchAccount(storage, ownerGhii);
-  /** One question to the model. Null when its answer holds no yes or no. */
-  const askOnce = async (ask: string, text: string): Promise<LlmVerdict | null> => {
+  // What chooses the judge's model: the principal the run acts for (ai-caller.ts), like the run's ai steps.
+  const judgeCall = async () => {
+    const who = await workflowAiCaller(storage, run);
+    return {
+      appId: `workflow:${run.workflowId}`,
+      caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
+    };
+  };
+  /** One question to the model. Null when its answer holds no yes or no. `models`: those the judged record may go to. */
+  const askOnce = async (ask: string, text: string, models: ModelsOfCall | undefined): Promise<LlmVerdict | null> => {
     // In a paid loop or fan-out the judge call is held against the cap like an ai call; one that does not fit
     // follows on_cost_limit, and the engine applies no verdict for it (cost-guards.ts; security review of L4b, F2).
     const admit = await admitJudgeCall({ storage, config }, ownerGhii, run, ask, text);
@@ -120,15 +132,13 @@ function makeLlmJudge(
     // In a tree of sub-workflows the hold goes back with what the call cost, or with nothing when it failed (tree-ledger.ts).
     let cost: unknown = 0;
     try {
-      // As the principal the run acts for (ai-caller.ts), like the run's ai steps.
-      const who = await workflowAiCaller(storage, run);
+      const call = await judgeCall();
       // A check is made under the run's lock and in the sweep of every account's runs, so it waits only a
       // short time, and only for the calls held as it is (ai/budget-hold.ts inBesideTurn). Then it goes ahead,
       // because a refusal is a pass here. A cancel needs the same lock, so the run does not end during the wait.
       const result = await completeForOwner(storage, config, ownerGhii, {
         prompt: judgePrompt(ask, text),
-        appId: `workflow:${run.workflowId}`, besideRunning: true,
-        caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
+        ...call, besideRunning: true, ...(models ? { models } : {}),
         // Where the call was held at its upper bound, it is sent with the model's own output limit the bound counted (cost-guards.ts).
         ...(admit.maxTokens ? { maxTokens: admit.maxTokens } : {}),
       });
@@ -148,9 +158,11 @@ function makeLlmJudge(
     // The content goes to a model: the classification component decides first (TARGET-082). A
     // refusal is a red leaf with its reason, never a silent pass.
     const rec = recordOf(key);
+    let models: ModelsOfCall | undefined;
     if (rec) {
       if (await held(rec)) return { ok: false, unjudged: true, reason: `llm not asked: ${new AiInputHeldError(key).message}` };
-      try { await reader.useForAi([memoryTarget(rec.ownerGaii, rec.key)], { capability: 'text' }); }
+      models = modelsOfAiCall(storage, config, ownerGhii, await judgeCall());
+      try { await reader.useForAi([memoryTarget(rec.ownerGaii, rec.key)], { capability: 'text', models }); }
       catch (err) {
         if (err instanceof ClassificationError) return { ok: false, unjudged: true, reason: `llm not asked: ${err.message}` };
         throw err;
@@ -159,7 +171,7 @@ function makeLlmJudge(
     const text = (typeof content === 'string' ? content : JSON.stringify(content)) ?? '';
     const cut = text.length > JUDGED_CHARS ? ` (only the first ${JUDGED_CHARS} of ${text.length} characters were judged)` : '';
     for (let asked = 1; asked <= JUDGE_ASKS; asked++) {
-      const said = await askOnce(ask, text.slice(0, JUDGED_CHARS));
+      const said = await askOnce(ask, text.slice(0, JUDGED_CHARS), models);
       // Asked again after an unreadable answer: a judge that is unavailable now does not turn that answer into a yes.
       if (said && !said.unjudged) return { ...said, reason: said.reason + cut };
       if (said && (!said.ok || asked === 1)) return said;

@@ -57,6 +57,8 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-28 — `models` on the caller: a decision is refused (CLASSIFIED) when the content read for it may not
+ *     go to the provider that decides (decide/call-models.ts; security review portion 89).
  *   2026-12-24 — An answer that cannot be used is metered when the provider reported its usage; the caller gets
  *     the same PROVIDER_ERROR.
  *   2026-12-24 — An outside app (`eco:<app>`) declares the provider in its data map too, as a hosted app does.
@@ -130,6 +132,7 @@ import { assertAppAllowed, assertWithinBudget, AiCompletionError, PROVIDER_KEY_R
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import type { UnattendedWork } from '../ai/budget-hold.js';
 import type { AiUseActor } from '../ai/use-reach.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { assertNodeMayPay, settleDecideCall } from './internal/settlement.js';
 import { readProgramMap, NODE_READ } from '../compliance/data-map-access.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -142,7 +145,7 @@ import { holdDecision, readDecisionMoney, type DecisionCall, type DecisionMoney 
 import { checkDecideRequest, DEFAULT_DECIDE_LIMITS, estimateTokens, type JevQuestion } from './limits.js';
 import { callSystemOne, SystemOneError, type SystemOnePaid } from './internal/systemone-client.js';
 import {
-  selectProvider, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
+  selectProvider, decisionModelRef, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
   type DecisionProvider, type ProviderChosenBy,
 } from './providers.js';
 import { takeSlot } from './internal/pacer.js';
@@ -199,6 +202,9 @@ export interface DecideCaller {
   /** The decision run this call is an item of. Such a call waits for the calls in flight instead of being
    *  refused for what they hold, and ends with the run (call-hold.ts). Never read from a request body. */
   work?: UnattendedWork;
+  /** The models the stored content in the state may go to, from the read of it (decide/call-models.ts).
+   *  Never read from a request body. */
+  models?: ModelsOfCall;
 }
 
 export interface DecideInput {
@@ -482,6 +488,10 @@ export async function decideForOwner(
     named: rule?.provider ?? inputIn.provider ?? null,
     namedBy: rule?.provider ? 'rule' : 'call',
   });
+  // The content of the state may go only to some models: refused here, a stored answer of it included.
+  if (caller.models && !caller.models.allows(decisionModelRef(provider))) {
+    throw new DecideError('CLASSIFIED', 403, `The rules of the content in this state do not let the decision provider "${provider.title}" read it. Leave that content out, or choose a provider the rules allow.`, { provider: provider.id });
+  }
   const cannot = providerViolations(provider, input.state, questions);
   if (cannot.length) {
     throw new DecideError('PROVIDER_CANNOT_CARRY', 400, cannot.map(v => v.message).join(' '), { provider: provider.id, violations: cannot });

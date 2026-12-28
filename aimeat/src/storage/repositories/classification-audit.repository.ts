@@ -9,14 +9,19 @@
  * @structure
  *   - addClassificationAudit(rows)            -- upsert a batch, adding counts on the unique address
  *   - listClassificationAudit(filter)         -- filtered rows, newest first
+ *   - sumClassificationAudit(filter)          -- counts added up by reader and key, in the database
+ *   - renameClassificationAuditOwner(rename)  -- another owner value on one owner's rows with one label
  *   - pruneClassificationAudit(before)        -- remove rows whose lastAt is older than `before`
  *   - deleteClassificationAuditByScope(scope) -- everything recorded in one scope (an organism going)
  * @usage
  *   import type { ClassificationAuditRepository } from './repositories/classification-audit.repository.js';
  * @version-history
+ *   v1.1.0 — 2026-12-28 — sumClassificationAudit and renameClassificationAuditOwner (security review portion 88).
  *   v1.0.0 — 2026-09-29 — TARGET-082 V4. Initial.
  */
-import type { ClassificationAuditRow, ClassificationAuditFilter } from '../types/classification-audit.js';
+import type {
+  ClassificationAuditRow, ClassificationAuditFilter, ClassificationAuditSum, ClassificationAuditSumFilter, ClassificationAuditOwnerRename,
+} from '../types/classification-audit.js';
 
 export interface ClassificationAuditRepository {
   /**
@@ -29,6 +34,15 @@ export interface ClassificationAuditRepository {
 
   /** Newest first by lastAt. `limit` defaults to 200 and is capped at 1000. */
   listClassificationAudit(filter: ClassificationAuditFilter): Promise<ClassificationAuditRow[]>;
+
+  /**
+   * The counts of the matching rows added up by (reader, key), over every matching row, newest `lastAt`
+   * first, then reader and key. An action other than shown, used and refused adds to no count.
+   */
+  sumClassificationAudit(filter: ClassificationAuditSumFilter): Promise<ClassificationAuditSum[]>;
+
+  /** Sets another owner on one owner's rows with one label. Returns the number changed. */
+  renameClassificationAuditOwner(rename: ClassificationAuditOwnerRename): Promise<number>;
 
   /** Removes rows whose lastAt is before `before` (ISO). Returns the number removed. */
   pruneClassificationAudit(before: string): Promise<number>;

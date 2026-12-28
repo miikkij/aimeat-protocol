@@ -22,6 +22,8 @@
  *   const reader = jobReader({ storage, config }, job);
  *   const written = await writeMemoryRecord(deps, jobWriter(job), { ... });
  * @version-history
+ *   2026-12-28 -- unattendedReader() says that it is the node's own run, so the permission to use AI is asked
+ *     about the model the run calls (classification/reader.ts; security review portion 89).
  *   v1.6.0 -- 2026-12-24 -- jobReadViewer(): a job an app grant started also asks memory:read for the records it
  *     names, for a job started since then (`asks_record_word`; security review portion 33, F-a2e515a103).
  *   v1.5.0 -- 2026-12-22 -- jobReadViewer(): a job an app grant started also asks the permission for the
@@ -147,7 +149,7 @@ export function jobCaller(job: Pick<AiJobRecord, 'owner' | 'started_by'>): AiCal
  * reader-kind.ts counts as an AI. A scheduled job, and an AI job with no starter recorded.
  */
 export function unattendedReader(deps: ReaderDeps, ownerGaii: string): ContentReader {
-    return readerForCaller(deps, { gaii: ownerGaii, owner: localAccountName(ownerGaii), roles: ['operator'], scopes: [] });
+    return readerForCaller(deps, { gaii: ownerGaii, owner: localAccountName(ownerGaii), roles: ['operator'], scopes: [] }, { unattended: true });
 }
 
 /**

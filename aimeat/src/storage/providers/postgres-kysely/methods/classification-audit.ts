@@ -10,9 +10,11 @@
  *   clause, so a retried older batch never overwrites a newer label.
  *   Mirrors ../../sqlite/methods/classification-audit.ts. Schema: migrations/0091_classification_audit.sql.
  * @structure mergeByAddress · classificationAuditMethods — addClassificationAudit ·
- *   listClassificationAudit · pruneClassificationAudit · deleteClassificationAuditByScope
+ *   listClassificationAudit · sumClassificationAudit · renameClassificationAuditOwner ·
+ *   pruneClassificationAudit · deleteClassificationAuditByScope
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-28 — sumClassificationAudit and renameClassificationAuditOwner, as in the SQLite twin.
  *   2026-12-24 — listClassificationAudit takes `keyPrefix`, as the SQLite twin does.
  *   2026-12-13 — listClassificationAudit takes `before` (keyset pages), as the SQLite twin does.
  *   v1.2.0 — 2026-11-10 — listClassificationAudit takes ownerGaiis (IN), as the SQLite twin does.
@@ -21,7 +23,8 @@
  */
 import { sql, type Kysely, type Selectable } from 'kysely';
 import type {
-  ClassificationAuditRow, ClassificationAuditFilter, ContentLabelKind,
+  ClassificationAuditRow, ClassificationAuditFilter, ClassificationAuditSum, ClassificationAuditSumFilter,
+  ClassificationAuditOwnerRename, ContentLabelKind,
 } from '../../../interface.js';
 import type { ClassificationAudit as ClassificationAuditTable, DB } from '../db-types.js';
 
@@ -115,6 +118,31 @@ export const classificationAuditMethods = {
     }
     const rows = await q.orderBy('lastAt', 'desc').orderBy('id', 'asc').limit(limit).execute();
     return rows.map(toRow);
+  },
+
+  async sumClassificationAudit(this: PostgresKyselyStorage, filter: ClassificationAuditSumFilter): Promise<ClassificationAuditSum[]> {
+    const limit = Math.min(Math.max(filter.limit ?? 1000, 1), 5000);
+    const of = (action: string) => sql<string>`coalesce(sum("count") filter (where "action" = ${action}), 0)`;
+    let q = this.db.selectFrom('ClassificationAudit')
+      .select(['reader', 'key', of('shown').as('shown'), of('used').as('used'), of('refused').as('refused'), sql<string>`max("lastAt")`.as('newest')])
+      .where('scope', '=', filter.scope)
+      .where(sql<boolean>`starts_with("key", ${filter.keyPrefix})`)
+      .where(sql<boolean>`starts_with("label", ${filter.labelPrefix})`);
+    if (filter.since) q = q.where('lastAt', '>=', filter.since);
+    const rows = await q.groupBy(['reader', 'key'])
+      // Byte order for the ties, as in SQLite, whatever the database's own collation is.
+      .orderBy('newest', 'desc').orderBy(sql`"reader" collate "C"`).orderBy(sql`"key" collate "C"`).limit(limit).execute();
+    return rows.map(r => ({
+      reader: r.reader, key: r.key, shown: Number(r.shown), used: Number(r.used), refused: Number(r.refused), lastAt: r.newest,
+    }));
+  },
+
+  async renameClassificationAuditOwner(this: PostgresKyselyStorage, r: ClassificationAuditOwnerRename): Promise<number> {
+    let q = this.db.updateTable('ClassificationAudit').set({ ownerGaii: r.to })
+      .where('ownerGaii', '=', r.ownerGaii).where('label', '=', r.label);
+    if (r.before) q = q.where('lastAt', '<', r.before);
+    const done = await q.executeTakeFirst();
+    return Number(done.numUpdatedRows ?? 0);
   },
 
   async pruneClassificationAudit(this: PostgresKyselyStorage, before: string): Promise<number> {

@@ -14,6 +14,8 @@
  *   - exportWorkspace(storage, config, { orgId, ws, exporterGaii, callerSub, exportedAt }) -> { buffer, filename }
  * @usage import { exportWorkspace } from './export.js';
  * @version-history
+ *   2026-12-28 -- The permission to use AI that held for the workspace leaves with it, and the number of
+ *     its items that had a classification label (security review portion 88).
  *   2026-12-23 -- The hold question gets each record with its words, so an item not checked yet and the
  *     version copy of a held document stay out of an AI exporter's bundle too (security review portion 41).
  *   2026-12-13 -- A record or row held from an AI exporter for its content risk marks stays out of the
@@ -68,7 +70,7 @@
  *     `leftOut` ({ key, label, reason }, records and images) and returned by exportWorkspace.
  */
 import { ZipArchive } from 'archiver';
-import type { Storage, MemoryRecord } from '../../../storage/interface.js';
+import type { Storage, MemoryRecord, ContentLabelTarget } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { authorizeRead } from '../../access-guard.js';
 import { localAccountName, localAccountOf, isGEAI } from '../../../utils/gaii.js';
@@ -76,11 +78,13 @@ import { ecoMayReadKey } from '../../ecosystem-record/access.js';
 import { shownMemoryValue } from '../../secret/records.js';
 import { workspaceMetaReader, findWorkspaceRegistration } from '../../place/meta-read.js';
 import { decideWorkspaceRead } from '../../place/access.js';
-import { memoryTarget, fileTarget } from '../../classification/labels.js';
+import { memoryTarget, fileTarget, rowTarget } from '../../classification/labels.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { leaveMemories, leftOutOf, type LeftOut } from '../../classification-answer/exits.js';
 import { logger } from '../../../utils/logger.js';
 import { collectRowSpaces, leaveHeld, type ExportRow, type ExportTruncation } from '../internal/transfer-rows.js';
+import { labelsOf, type ExportLabels } from '../internal/transfer-labels.js';
+import { permissionToCarry, type CarriedPermission } from '../../ai-permission/carry.js';
 import { recordRiskItem } from '../../content/risk-read.js';
 import { listAllMemoryPages } from '../../../storage/memory-pages.js';
 
@@ -118,6 +122,10 @@ export interface WorkspaceExportJson {
   rows?: ExportRow[];
   /** What the export did not carry in full because a limit was reached. Empty when it carried everything. */
   truncated?: ExportTruncation[];
+  /** The permission to use AI that held for the workspace. Absent when none was written down. */
+  aiPermission?: CarriedPermission;
+  /** How many of these items had a classification label. The labels are not in the export. Absent when none had. */
+  labels?: ExportLabels;
 }
 
 /**
@@ -329,6 +337,7 @@ export async function collectWorkspace(
   }
 
   const images = new Map<string, Buffer>();
+  const fileTargets: ContentLabelTarget[] = [];
   let imgN = 0;
   for (const key of imageKeys) {
     const stored = await storage.getStorageFile(exporterGaii, key).catch(err => { logger.warn('md: continuing after a suppressed failure', { error: String(err) }); return null; });
@@ -339,11 +348,22 @@ export async function collectWorkspace(
     const { kept: [file], left } = await reader.leave(shown, () => fileTarget(exporterGaii, key, stored?.workspaceRef), { kind: 'export', organismId: orgId });
     out.leftOut.push(...leftOutOf(left, () => key));
     if (!file) continue;
+    fileTargets.push(fileTarget(exporterGaii, key, file.workspaceRef));
     const ext = (file.mimeType.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'bin';
     const fileName = `images/img-${imgN++}.${ext}`;
     out.images.push({ key, file: fileName, mimeType: file.mimeType, visibility: file.visibility });
     images.set(fileName, file.data);
   }
+
+  // The rule that says which AI may use this material is kept beside the workspace, in the organism's own
+  // record, so no scan above meets it: without it an import opened the material to every AI. The labels are
+  // counted only, and the import says that they stayed behind (internal/transfer-labels.ts).
+  const permission = await permissionToCarry(storage, orgId, ws, localAccountOf(callerSub));
+  if (permission) out.aiPermission = permission;
+  const labels = await labelsOf(storage, orgId, ws, [
+    ...readable.map(target), ...out.rows.map(r => rowTarget(orgId, ws, r.namespace, r.rowId)), ...fileTargets,
+  ]);
+  if (labels) out.labels = labels;
   return { json: out, images };
 }
 

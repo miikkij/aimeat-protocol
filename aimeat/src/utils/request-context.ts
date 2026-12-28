@@ -11,6 +11,7 @@
  *   currentCall() · noteCurrentTool() · noteBarredByPermission() · barredByPermission()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-28 — BARRED_NOTICES: the number of notices one answer holds, for the gate that writes them.
  *   2026-12-24 — RequestContext.barred: the notice that material was left out of the answer because of
  *     the permission written down for it (services/classification/permission-gate.ts).
  *   2026-12-23 — currentCall(): the MCP tool or the endpoint of the request, for the owner's feed line
@@ -120,11 +121,14 @@ export interface RequestContext {
 /** One notice: the place, and the sentence for the AI and its person. */
 export interface BarredNotice { organism_id: string; ws?: string; says: string }
 
+/** How many notices one answer holds. */
+export const BARRED_NOTICES = 5;
+
 export function noteBarredByPermission(notice: BarredNotice): void {
   const store = requestContext.getStore();
   if (!store?.scope?.open) return;
   const known = (store.barred ??= []);
-  if (known.length < 5 && !known.some(n => n.organism_id === notice.organism_id && n.ws === notice.ws)) known.push(notice);
+  if (known.length < BARRED_NOTICES && !known.some(n => n.organism_id === notice.organism_id && n.ws === notice.ws)) known.push(notice);
 }
 
 /** The notices of the request being answered, or undefined. `take` clears them, for an MCP answer that carries them itself. */

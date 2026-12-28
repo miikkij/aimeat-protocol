@@ -13,9 +13,11 @@
  *   and `purpose` are what the latest merge into the row said. `ownerGaii` names the person whose
  *   content it is, for erasure; it is null on organism content, which goes with the organism.
  * @structure ClassificationAuditReaderKind · ClassificationAuditAction · ClassificationAuditRow ·
- *   ClassificationAuditFilter
+ *   ClassificationAuditFilter · ClassificationAuditSumFilter · ClassificationAuditSum ·
+ *   ClassificationAuditOwnerRename
  * @usage import type { ClassificationAuditRow } from '../storage/interface.js';
  * @version-history
+ *   2026-12-28 — ClassificationAuditSum and its filter, and ClassificationAuditOwnerRename (security review portion 88).
  *   2026-12-13 — ClassificationAuditFilter.before: keyset pages, so the account's data export reads the whole log.
  *   v1.3.0 — 2026-11-21 — The action `regulated` (feature audit item 1.3; a text column, no migration).
  *   v1.2.0 — 2026-11-10 — ClassificationAuditFilter.ownerGaiis: many identities' rows in one read.
@@ -74,4 +76,37 @@ export interface ClassificationAuditFilter {
   before?: { lastAt: string; id: string };
   /** Defaults to 200, capped at 1000. */
   limit?: number;
+}
+
+/** Which rows of one scope are added up. `since` compares with `lastAt`. */
+export interface ClassificationAuditSumFilter {
+  scope: string;
+  /** Rows whose key starts with this. */
+  keyPrefix: string;
+  /** Rows whose label starts with this. */
+  labelPrefix: string;
+  since?: string;
+  /** How many sums, newest first. Defaults to 1000, capped at 5000. */
+  limit?: number;
+}
+
+/** What one reader did under one key: the counts of its rows added up, by action. */
+export interface ClassificationAuditSum {
+  reader: string;
+  key: string;
+  shown: number;
+  used: number;
+  refused: number;
+  /** The newest `lastAt` of the rows added up. */
+  lastAt: string;
+}
+
+/** Which rows of one owner get another owner value. */
+export interface ClassificationAuditOwnerRename {
+  ownerGaii: string;
+  label: string;
+  /** What the rows hold afterwards. */
+  to: string;
+  /** Only rows whose `lastAt` is earlier than this (ISO). */
+  before?: string;
 }

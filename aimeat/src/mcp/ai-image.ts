@@ -15,6 +15,8 @@
  *   import { registerAiImageTool } from './ai-image.js';
  *   registerAiImageTool(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-28 — The input pictures are read for the models that will work from them, as on POST /v1/ai/image
+ *     (services/ai/call-models.ts; security review portion 89).
  *   2026-12-22 — A picture for a key that holds a public file, by an agent the publish gate asks the owner
  *     about, waits in the owner's queue and the public file stays (services/ai/internal/image-store.ts; security
  *     review portion 33, F-3b733d9785).
@@ -50,6 +52,7 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveAppOwnerScope } from '../services/app/lifecycle.js';
+import { modelsOfAiCall } from '../services/ai/call-models.js';
 import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
 import { countCallBeforeFiles, readImageInputs } from '../services/ai-inputs/call-files.js';
 import { readerForAgent } from '../services/classification/reader.js';
@@ -93,18 +96,22 @@ export function registerAiImageTool(
                 const hasInputs = reference_images !== undefined || mask !== undefined;
                 if (hasInputs) readImagePrompt(prompt);
                 const limit = hasInputs ? await countCallBeforeFiles(config, gaii) : undefined;
-                const inputs = hasInputs
-                    ? await readImageInputs({ storage, config }, readerForAgent({ storage, config }, getAgentGaii()), getAgentGaii(), { references: reference_images, mask }, gaii)
-                    : undefined;
-                const r = await generateForOwner(storage, config, gaii, {
-                    prompt, size, storageKey: storage_key,
-                    publicVisibility: isPublic === true, model, appId: app_id,
-                    // Making it public asks the node's publish gate, as aimeat_storage_upload does.
-                    ...(caller ? { publishGate: { caller: caller() } } : {}),
-                    ...(agent ? { agent } : {}), caller: aiCallerOfPrincipal(getAgentGaii()).caller,
+                const call = {
+                    model, appId: app_id, ...(agent ? { agent } : {}), caller: aiCallerOfPrincipal(getAgentGaii()).caller,
                     ...(provider ? { provider } : {}),
                     ...(fallback !== undefined ? { fallback } : {}),
                     ...(role ? { role } : {}),
+                };
+                // The models that may answer: a rule of an input picture asks about them (services/ai/call-models.ts).
+                const models = modelsOfAiCall(storage, config, gaii, { op: 'image', ...call });
+                const inputs = hasInputs
+                    ? await readImageInputs({ storage, config }, readerForAgent({ storage, config }, getAgentGaii()), getAgentGaii(), { references: reference_images, mask }, gaii, undefined, models)
+                    : undefined;
+                const r = await generateForOwner(storage, config, gaii, {
+                    prompt, size, storageKey: storage_key,
+                    publicVisibility: isPublic === true, ...call, models,
+                    // Making it public asks the node's publish gate, as aimeat_storage_upload does.
+                    ...(caller ? { publishGate: { caller: caller() } } : {}),
                     ...(inputs?.references.length ? { references: inputs.references } : {}),
                     ...(inputs?.mask ? { mask: inputs.mask } : {}),
                     ...(limit ? { limit } : {}),

@@ -21,10 +21,12 @@
  *   classification's useForAi for the item first and calls none of these when it is refused.
  *
  *   One instruction per stage, built here, so every model is told the same thing.
- * @structure StageCtx · StageItem · askJson · startOf · redactedStart · describeItem · classifyItem ·
+ * @structure StageCtx · StageItem · stageCall · decideCallerOf · profileModelOf · askJson · startOf · redactedStart · describeItem · classifyItem ·
  *   extractClass · proposeClass · CLASS_THRESHOLD
  * @usage const d = await describeItem(ctx, item); const m = await classifyItem(ctx, item, classes);
  * @version-history
+ *   2026-12-28 — StageCtx.models: every call of the stages is held to the models the item may go to; who a call
+ *     and a decision run as is said once (stageCall, decideCallerOf; security review portion 89).
  *   v1.0.0 — 2026-10-20 — Initial (wish-sis-ll-n-purku-luokittelu-ja-owl).
  *   v1.1.0 — 2026-10-21 — A proposed property asks for a label in fi, en and es; cleanNewProperties
  *     keeps it when fi and en are strings of at most 80 characters and drops it otherwise.
@@ -42,7 +44,8 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { completeForOwner } from '../../ai/completion.js';
-import { decideForOwner } from '../../decide/service.js';
+import { decideForOwner, type DecideCaller } from '../../decide/service.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
 import { transcribeForOwner } from '../../ai/transcription.js';
 import type { AiCallerContext } from '../../ai/caller-context.js';
 import { logger } from '../../../utils/logger.js';
@@ -73,6 +76,8 @@ export interface StageCtx {
   /** Throws ACCOUNT_GONE when the account was erased since the work started: asked before each call of
    *  a stage that makes more than one, and before a failed call is passed over (ai/account-watch.ts). */
   mustBeThere?: () => Promise<void>;
+  /** The models the item may go to (stage-models.ts), from the read that asked: every call of the stages is held to them. */
+  models?: ModelsOfCall;
 }
 
 /** What the stages are given about one item. Bytes only for a file a model reads itself. */
@@ -95,8 +100,25 @@ export interface StageItem {
 
 type Json = Record<string, unknown>;
 
-function callerOpts(ctx: StageCtx): { caller: AiCallerContext['caller']; agent?: string; verifiedApp?: string } {
-  return { caller: ctx.ai.caller, ...(ctx.ai.agent ? { agent: ctx.ai.agent } : {}), ...(ctx.ai.verifiedApp ? { verifiedApp: ctx.ai.verifiedApp } : {}) };
+/** Who a stage's model call runs as, and the models the item may go to. */
+export function stageCall(ctx: StageCtx): { appId: string; caller: AiCallerContext['caller']; agent?: string; verifiedApp?: string; models?: ModelsOfCall } {
+  return {
+    appId: 'contentclass', caller: ctx.ai.caller, ...(ctx.ai.agent ? { agent: ctx.ai.agent } : {}), ...(ctx.ai.verifiedApp ? { verifiedApp: ctx.ai.verifiedApp } : {}),
+    ...(ctx.models ? { models: ctx.models } : {}),
+  };
+}
+
+/** Who a stage's decision is made for. */
+export function decideCallerOf(ctx: StageCtx): DecideCaller {
+  return {
+    gaii: ctx.ownerGhii, principal: ctx.principal, appRef: ctx.appRef, appId: 'contentclass', isOwner: ctx.isOwner, limit: 'exempt',
+    ...(ctx.models ? { models: ctx.models } : {}),
+  };
+}
+
+/** The model of the fingerprint: the owner's choice, the node's, or none (the owner's text model answers then). */
+export function profileModelOf(ctx: StageCtx): string | undefined {
+  return ctx.settings.models.profile || ctx.deps.config.contentClassProfileModel || undefined;
 }
 
 function languageLine(settings: ContentSettings): string {
@@ -117,7 +139,7 @@ export async function askJson(
 ): Promise<{ json: Json; model: string; provenanceId?: string }> {
   const model = opts.model || (opts.vision || opts.images?.length || opts.files?.length ? ctx.settings.models.vision : ctx.settings.models.text) || undefined;
   const ask = () => completeForOwner(ctx.deps.storage, ctx.deps.config, ctx.ownerGhii, {
-    prompt, model, temperature: 0, appId: 'contentclass', ...callerOpts(ctx),
+    prompt, model, temperature: 0, ...stageCall(ctx),
     ...(opts.maxTokens ? { maxTokens: opts.maxTokens } : {}),
     ...(opts.images?.length ? { images: opts.images } : {}),
     ...(opts.files?.length ? { files: opts.files } : {}),
@@ -217,7 +239,7 @@ export async function describeItem(ctx: StageCtx, item: StageItem): Promise<Desc
     if (item.audio) {
       try {
         const t = await transcribeForOwner(ctx.deps.storage, ctx.deps.config, ctx.ownerGhii, {
-          audio: { data: item.audio, mime: 'audio/mpeg', filename: 'sound.mp3' }, appId: 'contentclass', limit: 'exempt', ...callerOpts(ctx),
+          audio: { data: item.audio, mime: 'audio/mpeg', filename: 'sound.mp3' }, limit: 'exempt', ...stageCall(ctx),
         });
         transcript = t.text?.trim() || undefined;
       } catch (err) {
@@ -270,7 +292,7 @@ export async function classifyItem(
   }
   const text = item.text ? redactedStart(item.text, MAX_STATE_TEXT) : '';
   const r = await decideForOwner(ctx.deps.storage, ctx.deps.config,
-    { gaii: ctx.ownerGhii, principal: ctx.principal, appRef: ctx.appRef, appId: 'contentclass', isOwner: ctx.isOwner, limit: 'exempt' },
+    decideCallerOf(ctx),
     {
       state: { kind: item.kind, type: item.mimeType, facts: factLine(item.technical), title: titleOf(item.technical), description: item.description ?? '', text },
       questions: questions as never,

@@ -44,6 +44,8 @@
  *   firstJsonObject()
  * @usage const out = await classifyText(deps, target, text);
  * @version-history
+ *   2026-12-28 — The content is read for the models of the classifier's call, and the call is held to them
+ *     (ai-record/models-of-call.ts; security review portion 89).
  *   v2.3.0 — 2026-12-23 — A queued item may have several current copies: the rules read each by
  *     itself and the model reads a part of each in its one call (security review portion 51,
  *     F-1651f377f7).
@@ -77,7 +79,10 @@ import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf } from '../../utils/gaii.js';
-import { decideForOwner } from '../decide/service.js';
+import { decideForOwner, type DecideCaller } from '../decide/service.js';
+import { modelsOfDecision } from '../decide/call-models.js';
+import { modelsOfAiCall } from '../ai/call-models.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
 import { createScrubber } from '../decide/scrub.js';
@@ -277,9 +282,23 @@ function criteriaOf(policy: ClassificationPolicy): Record<string, string> {
   return out;
 }
 
-async function askJev(deps: Deps, payer: string, policy: ClassificationPolicy, target: ContentLabelTarget, content: string) {
+/** Who a decision of the classifier is made for, and what chooses the model of its text call: the owner's
+ *  own AI, with nobody else asking (services/ai/caller-context.ts). */
+const jevCaller = (deps: Deps, payer: string): DecideCaller =>
+  ({ gaii: payer, principal: `classifier@${deps.config.nodeId}`, appId: 'classification', isOwner: false, limit: 'exempt' });
+const llmCall = (policy: ClassificationPolicy) => ({
+  capability: 'text' as const, appId: 'classification', caller: OWNER_CALLER.caller,
+  ...(policy.classifier.provider ? { provider: policy.classifier.provider } : {}),
+});
+
+/** The models the classifier of this policy may ask. */
+const classifierModels = (deps: Deps, payer: string, policy: ClassificationPolicy): ModelsOfCall => (policy.classifier.type === 'llm'
+  ? modelsOfAiCall(deps.storage, deps.config, payer, llmCall(policy))
+  : modelsOfDecision(deps.storage, deps.config, jevCaller(deps, payer), policy.classifier.provider ? { provider: policy.classifier.provider } : {}));
+
+async function askJev(deps: Deps, payer: string, policy: ClassificationPolicy, target: ContentLabelTarget, content: string, models: ModelsOfCall) {
   const r = await decideForOwner(deps.storage, deps.config,
-    { gaii: payer, principal: `classifier@${deps.config.nodeId}`, appId: 'classification', isOwner: false, limit: 'exempt' },
+    { ...jevCaller(deps, payer), models },
     {
       state: { content },
       questions: { label: { type: 'choice', instructions: 'Which classification fits this content? Pick the most sensitive one the content calls for.', criteria: criteriaOf(policy) } } as never,
@@ -327,7 +346,7 @@ export function firstJsonObject(text: string): Record<string, unknown> | null {
   return null;
 }
 
-async function askLlm(deps: Deps, payer: string, policy: ClassificationPolicy, content: string) {
+async function askLlm(deps: Deps, payer: string, policy: ClassificationPolicy, content: string, models: ModelsOfCall) {
   const labels = policy.labels.filter(l => l.status === 'active')
     .map(l => `- ${l.id} (rank ${l.rank}): ${l.name.en}. ${l.description}`).join('\n');
   const rules = policy.rules.filter(r => r.enabled && r.kind === 'classifier').map(r => `- ${r.name}: at least ${r.minLabel}`).join('\n');
@@ -335,12 +354,7 @@ async function askLlm(deps: Deps, payer: string, policy: ClassificationPolicy, c
     + `when two could fit, pick the more sensitive one.\n${labels}\n${rules ? `Rules the owner wrote:\n${rules}\n` : ''}`
     + `Personal data in the content has been replaced by placeholders such as [EMAIL_1]; a placeholder is evidence that such data was there.\n`
     + `Answer with one JSON object and nothing else: {"label": "<id>", "confidence": <0..1>, "reason": "<one sentence>"}.\n\nCONTENT:\n${content}`;
-  const out = await completeForOwner(deps.storage, deps.config, payer, {
-    prompt, capability: 'text', appId: 'classification',
-    // The node classifies for the owner with nobody else asking (services/ai/caller-context.ts).
-    caller: OWNER_CALLER.caller,
-    ...(policy.classifier.provider ? { provider: policy.classifier.provider } : {}),
-  });
+  const out = await completeForOwner(deps.storage, deps.config, payer, { prompt, ...llmCall(policy), models });
   const j = firstJsonObject(out.content) ?? {};
   return {
     label: typeof j.label === 'string' ? j.label.trim() : '',
@@ -382,14 +396,15 @@ export async function classifyText(
   if (policy.aiMode === 'off') return { ...out, skipped: 'AI_LABELLING_OFF' };
 
   // The model reads the content only when its current label lets an AI read it (spec §7).
+  const payer = await payerOf(deps, target.scope);
+  const models = payer ? classifierModels(deps, payer, policy) : undefined;
   try {
-    await systemReader(deps, target.scope).useForAi([target], { capability: 'classify' });
+    await systemReader(deps, target.scope).useForAi([target], { capability: 'classify', models });
   } catch (e) {
     if (e instanceof ClassificationError) return { ...out, skipped: 'HIDDEN_FROM_AI', message: e.message };
     throw e;
   }
-  const payer = await payerOf(deps, target.scope);
-  if (!payer) return { ...out, skipped: 'FAILED', message: 'Nobody holds this organism, so nobody pays for its classifier.' };
+  if (!payer || !models) return { ...out, skipped: 'FAILED', message: 'Nobody holds this organism, so nobody pays for its classifier.' };
   const cap = await takeCall(deps, policy, queueOwnerOf(target.scope));
   if (cap !== 'ok') {
     if (opts.queueWhenCapped !== false) await enqueue(deps, target);
@@ -403,8 +418,8 @@ export async function classifyText(
   let answer: { label: string; confidence: number; reason: string };
   try {
     answer = policy.classifier.type === 'llm'
-      ? await askLlm(deps, payer, policy, scrubbed)
-      : await askJev(deps, payer, policy, target, scrubbed);
+      ? await askLlm(deps, payer, policy, scrubbed, models)
+      : await askJev(deps, payer, policy, target, scrubbed, models);
     await account?.mustBeThere();
   } catch (e) {
     await account?.mustBeThere();

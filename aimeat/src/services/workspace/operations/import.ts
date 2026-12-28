@@ -17,6 +17,9 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-28 -- The workspace's permission to use AI is written down for the new workspace, or named in
+ *     `considerations`, which also say that classification labels stay behind; `carried` says both as data
+ *     (security review portion 88).
  *   2026-12-26 -- The restored schema locks answer to the room of the organism (services/place/lock-room.ts;
  *     security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 -- The room of a restore is asked with its keys: an archive can hold skill versions
@@ -67,6 +70,9 @@ import { safeUnzip, BACKUP_ZIP_LIMITS } from '../../compression/safe-zip.js';
 import { logger } from '../../../utils/logger.js';
 import { undeclaredSpaceRefusal, isPlatformWorkspaceNamespace, type WriteObjectType } from '../../place/undeclared-space.js';
 import { prepareRowRestore, writeRestoredRows } from '../internal/transfer-rows.js';
+import { labelsIn, labelsNote, type ExportLabels } from '../internal/transfer-labels.js';
+import { carryPermission, tellOfCarried, type ToldPermission } from '../../ai-permission/carry.js';
+import { forgetWorkspacePermission } from '../../ai-permission-record/record.js';
 import { updateRecord } from '../../record-cas.js';
 import { AccountGoneError, accountsNow } from '../../account/late-write.js';
 import { invalidateSchemaLockCache } from '../../../storage/schema-lock-cache.js';
@@ -112,6 +118,19 @@ export interface ImportResult {
   skipped?: RestoreSkip[];
   /** What the restore stored at a narrower level than the archive named, and why. */
   clamped?: RestoreClamp[];
+  /** What to keep in mind, in sentences to hand the person: what became of the workspace's permission to
+   *  use AI, and that its classification labels stayed behind. Absent when it had neither. */
+  considerations?: string[];
+  /** The same as data, for a page that says it in the reader's language. */
+  carried?: ImportCarried[];
+}
+
+/** What became of one place's permission to use AI and of its labels. `ws` is null for the organism itself. */
+export interface ImportCarried { ws: string | null; name: string; permission?: ToldPermission; labels?: ExportLabels }
+
+/** One place's part of `carried`; empty when there is nothing to tell. */
+export function carriedOf(ws: string | null, name: string, permission?: ToldPermission, labels?: ExportLabels | null): ImportCarried[] {
+  return permission || labels ? [{ ws, name, ...(permission ? { permission } : {}), ...(labels ? { labels } : {}) }] : [];
 }
 
 /** Safely unzip a backup ZIP into a filename → Buffer map (hardened: bomb/traversal/format guards).
@@ -149,6 +168,8 @@ export async function restoreWorkspace(storage: Storage, config: AimeatConfig, o
 interface RestoreOpts {
   orgId: string; importerGaii: string; importerOwner: string; caller: ImportCaller;
   data: WorkspaceExportJson; images: Map<string, Buffer>;
+  /** The organism was made by this import from a bundle (services/organism-transfer/import.ts). */
+  newOrganism?: boolean;
 }
 
 async function restoreInto(storage: Storage, config: AimeatConfig, opts: RestoreOpts, taken: Array<() => Promise<void>>): Promise<ImportResult> {
@@ -305,6 +326,15 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   if (!room.ok) throw new RestoreRefused(413, 'QUOTA_EXCEEDED', `${room.reason} Nothing was restored.`);
   taken.push(room.release);
 
+  // 0e) The permission to use AI on the material, before any of it is written, so no AI reads it in
+  // between. A step 0d that is refused takes it away again.
+  const name = String(data.name || newWs).replace(/\s+/g, ' ').slice(0, 200);
+  const importingAs = () => importCallerContext({ storage, config }, caller);
+  const permission = await carryPermission({ storage, config }, importingAs, {
+    orgId, ws: newWs, name, newOrganism: opts.newOrganism === true,
+    sameOrganism: data.source.organismId === orgId && data.source.nodeId === config.nodeId,
+  }, data.aiPermission);
+
   // 0d) The rows of the row spaces, as prepared above, FIRST of the writes: the quota is counted in the
   // same step as their write (transfer-rows.ts writeRestoredRows, F-167076e0a1), so an append in the
   // organism meanwhile that leaves no room refuses the restore with nothing written. A row of a space
@@ -320,6 +350,9 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
     // Thrown inside the step, so the rows above go too.
     if (full) throw new RestoreRefused(full.status, full.code, `${full.message} Nothing was restored.`);
     return written;
+  }).catch(async (e: unknown) => {
+    if (permission.rule) await forgetWorkspacePermission(storage, orgId, newWs);
+    throw e;
   });
   invalidateSchemaLockCache(); // a memory write before the commit cached the locks without these
   skippedUndeclared.push(...rowPlan.skipped);
@@ -385,8 +418,15 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
     await restoreShare({ storage, config }, caller, { orgId, ws: newWs, share: shareValue as Record<string, unknown> }, clamped, skipped);
   }
 
+  if (permission.rule) await tellOfCarried({ storage, config }, importingAs(), await storage.getOrganism(orgId), name, permission.rule);
+  const labels = labelsIn(data.labels);
+  const considerations = [...permission.said, ...(labels ? [labelsNote(name, labels)] : [])];
+  const carried = carriedOf(newWs, name, permission.told, labels);
+
   return {
     ws: newWs, objects, documents, rows, images: imagesCreated, images_deduped: imagesDeduped, schemas,
+    ...(considerations.length ? { considerations } : {}),
+    ...(carried.length ? { carried } : {}),
     ...(skippedUndeclared.length ? { skipped_undeclared: skippedUndeclared } : {}),
     ...(skipped.length ? { skipped } : {}),
     ...(clamped.length ? { clamped } : {}),

@@ -41,6 +41,7 @@
  *   const { provider, chosenBy } = await selectProvider(storage, config, { ownerGhii, agent, named });
  *   const problems = providerViolations(provider, state, questions);
  * @version-history
+ *   2026-12-28 — decisionModelRef: a decision model as the rules of the content name it (security review portion 89).
  *   2026-12-23 — The provider choice is written on its version, so two agents' choices made at the same moment
  *     both stay (security review portion 42, F-fc88ca3eb5).
  *   2026-12-23 — A key saved for a provider with no address to read is held, never stored without the mark
@@ -152,6 +153,13 @@ export interface DecisionProvider {
   measured?: string;
   /** The answer reshaper for a provider that deviates (SYSTEMONE_ADAPTERS in systemone-client.ts). */
   adapter?: string;
+}
+
+/** The provider's model as a rule of the content reads it (classification/external-ai.ts isLocalModelRef):
+ *  `local:<model>` when the state stays on this machine, else `decide:<provider id>:<model>`. An owner
+ *  names the ids, so an id alone never decides where the model runs. */
+export function decisionModelRef(p: Pick<DecisionProvider, 'id' | 'model' | 'leaves'>): string {
+  return p.leaves ? `decide:${p.id}:${p.model}` : `local:${p.model}`;
 }
 
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;

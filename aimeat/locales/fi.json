@@ -28834,6 +28834,21 @@
     "importOrg": "Tuo yhteinen paikka",
     "importOrgHint": "Palauta yhteinen paikka .zip-varmuuskopiosta",
     "orgImported": "Yhteinen paikka tuotu",
+    "importNotes": {
+      "permission": {
+        "set": "Lupa käyttää tekoälyä tuli mukana.",
+        "narrowed": "Lupa käyttää tekoälyä tuli mukana, mutta se sallii vähemmän kuin varmuuskopiossa. Koko paikan lupa ei salli täällä enempää.",
+        "place_holds": "Varmuuskopiossa työtilalla oli oma lupa käyttää tekoälyä. Koko paikan lupa on vähintään yhtä tiukka, joten täällä noudatetaan sitä.",
+        "not_set": "Lupaa käyttää tekoälyä ei kirjattu tänne, koska et hallinnoi tätä paikkaa."
+      },
+      "inBackup": "Varmuuskopiossa: {rule}",
+      "here": "Täällä: {rule}",
+      "hereFree": "Täällä mitään tekoälyä ei rajata: jokaisen oma tekoäly lukee sen, minkä ihminen itsekin.",
+      "ask": "Pyydä yhteisen paikan omistajaa kirjaamaan lupa: {who}.",
+      "items": "Kohteita, joilla oli varmuuskopiossa luokitus: {n}.",
+      "workspaceToo": "Myös työtilalla itsellään oli varmuuskopiossa luokitus.",
+      "labels": "Luokitukset eivät tule mukana. Luokittele sisältö täällä uudelleen."
+    },
     "requestAccess": "Pyydä pääsyä",
     "accessRequested": "Pääsyä pyydetty, {creator} päättää.",
     "byCreator": "tekijä {creator}",

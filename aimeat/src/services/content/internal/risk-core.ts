@@ -27,6 +27,8 @@
  *   behaviourAt · placeOf · markText (hashText, openMarks and marksKnownTo from risk-entry.ts)
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   2026-12-28 — The model check asks the permission to use AI and the regulated domains with the classification
+ *     off too, and is held to the models they allow (security review portion 89).
  *   2026-12-23 — A read or a request that marks new words does not give them the release of the earlier ones
  *     (risk-entry.ts releaseCovers; security review portion 41).
  *   2026-12-23 — A check that finds nothing removes the entry of its own record only (risk-holder.ts;
@@ -71,7 +73,9 @@ import { readSettings } from './settings.js';
 import { systemOwnerOf } from '../../place/shared-profile-key.js';
 import { resolveRisk, lenientRiskLayer, type LayerIn } from './risk-settings.js';
 import { detectRiskRules } from '../../content-record/risk-rules.js';
-import { detectRiskModel } from './risk-model.js';
+import { detectRiskModel, RISK_MODEL_CALL } from './risk-model.js';
+import { modelsOfAiCall } from '../../ai/call-models.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
 import { homeOf, getRiskMarks, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from '../../content-record/risk-store.js';
 import type { ResolvedRisk, RiskBehaviour, RiskHold, RiskMarks, RiskPoint } from '../../content-risk/risk-types.js';
 import { watchSignal } from '../../usage-watch/watch.js';
@@ -265,14 +269,17 @@ export interface MarkInput {
   onModel?: (skipped: string | undefined) => void;
 }
 
-/** Whether a model may read this item, by the sensitivity classification of its label (risk-label.ts). */
-async function modelMayRead(deps: Deps, subject: RiskSubject, payer: string): Promise<string | null> {
-  // With the classification off no item has a label, so an address that cannot be found decides nothing.
-  if (deps.config.classificationMode === 'off') return null;
+/**
+ * Whether a model may read this item: its label, the permission to use AI on the organism's material and the
+ * regulated data domains, of which the last two hold with the classification off too. `models`: the models
+ * of the check, held to what the item allows.
+ */
+async function modelMayRead(deps: Deps, subject: RiskSubject, payer: string, models: ModelsOfCall): Promise<string | null> {
   const at = await labelAddressOf(deps, subject);
-  if (!at.target) return 'none' in at ? null : 'The item\'s sensitivity label could not be found, so no model was asked.';
+  // With the classification off no item has a label, so an address that cannot be found decides nothing.
+  if (!at.target) return 'none' in at || deps.config.classificationMode === 'off' ? null : 'The item\'s sensitivity label could not be found, so no model was asked.';
   try {
-    await systemReader(deps, payer).useForAi([at.target], { capability: 'contentrisk' });
+    await systemReader(deps, payer).useForAi([at.target], { capability: 'contentrisk', models });
     return null;
   } catch (err) {
     if (err instanceof ClassificationError) return `${err.code}: ${err.message}`;
@@ -309,10 +316,11 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
       modelSkipped = pays.skipped;
       if (pays.gone && home.kind === 'workspace') await tellPayerGone(deps, home);
     } else {
-      modelSkipped = (await modelMayRead(deps, input.subject, pays.payer)) ?? undefined;
+      const models = modelsOfAiCall(deps.storage, deps.config, pays.payer, RISK_MODEL_CALL);
+      modelSkipped = (await modelMayRead(deps, input.subject, pays.payer, models)) ?? undefined;
       if (!modelSkipped) {
         try {
-          const m = await detectRiskModel(deps, pays.payer, input.text, r.kinds);
+          const m = await detectRiskModel(deps, pays.payer, input.text, r.kinds, models);
           model = m.model || undefined;
           for (const mm of m.marks) if (!marks.some((x) => x.kind === mm.kind && x.start === mm.start && x.end === mm.end)) marks.push(mm);
         } catch (err) {

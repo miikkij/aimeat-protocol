@@ -14,6 +14,8 @@
  *   · countCallBeforeFiles(config, payer) · assertStoredAudioSize
  *   · IMAGE_INPUT_LIMITS · readImageInputs(deps, reader, callerGaii, { references, mask }, payerGaii?)
  * @version-history
+ *   2026-12-28 — The readers take `models`, the models that may answer the call (ai-record/models-of-call.ts;
+ *     security review portion 89).
  *   2026-12-27 — ImageInput moved to ai-record/image-input.ts (folder boundaries).
  *   2026-12-25 — assertAudioSize moved unchanged to audio-size.ts, which ends an import cycle.
  *   v1.5.0 — 2026-12-22 — A `viewer` without storage:read (an app grant) is refused a storage key it names,
@@ -44,6 +46,7 @@ import { requireAiCallTurnOnNode, type AiCallLimitConfig, type AiCallLimitMark }
 import { sniffImage } from '../ai/openrouter.js';
 import { isBase64Text, withoutWhitespace } from '../../utils/base64.js';
 import { type ImageInput } from '../ai-record/image-input.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 
 /** At most this many files, and this many bytes in all: a few documents, inside one request. */
 export const CALL_FILE_LIMITS = { maxFiles: 5, maxTotalBytes: 20 * 1024 * 1024 } as const;
@@ -111,10 +114,11 @@ export async function assertStoredAudioSize(
  * which the caller answers as 404: whether someone else's file exists is not something it says.
  */
 export async function readCallerAudio(
-  deps: AiFileSource, reader: ContentReader, callerGaii: string, storageKey: string, opts: { mime?: string; filename?: string } = {},
+  deps: AiFileSource, reader: ContentReader, callerGaii: string, storageKey: string,
+  opts: { mime?: string; filename?: string; models?: ModelsOfCall } = {},
 ): Promise<{ data: Buffer; mime: string; filename: string } | null> {
   // The one loader of content a model reads (services/ai-inputs/inputs.ts): classification first.
-  const file = await readAiFile(deps, reader, callerGaii, storageKey, { capability: 'transcription' });
+  const file = await readAiFile(deps, reader, callerGaii, storageKey, { capability: 'transcription', models: opts.models });
   if (!file) return null;
   return {
     data: file.data,
@@ -144,7 +148,7 @@ function byteRoom(maxBytes: number, what: string): ByteRoom {
  * only files it made itself.
  */
 export async function readCallFiles(
-  deps: AiFileSource, reader: ContentReader, callerGaii: string, files: unknown, viewer?: AiReadViewer,
+  deps: AiFileSource, reader: ContentReader, callerGaii: string, files: unknown, viewer?: AiReadViewer, models?: ModelsOfCall,
 ): Promise<TextFile[]> {
   if (!Array.isArray(files) || files.length === 0) {
     throw new AiCompletionError('INVALID_BODY', 400, 'files must be a list of { storage_key } or { data_url } objects.');
@@ -161,7 +165,7 @@ export async function readCallFiles(
     let filename = typeof raw.filename === 'string' && raw.filename ? raw.filename.slice(0, 200) : undefined;
     if (typeof raw.storage_key === 'string' && raw.storage_key) {
       room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, raw.storage_key, viewer));
-      const file = await readAiFile(deps, reader, callerGaii, raw.storage_key, { capability: 'text' });
+      const file = await readAiFile(deps, reader, callerGaii, raw.storage_key, { capability: 'text', models });
       if (!file) throw new AiCompletionError('NOT_FOUND', 404, `No such file in your storage: ${raw.storage_key}.`);
       data = file.data;
       mediaType = (typeof raw.mime === 'string' && raw.mime) || file.mimeType || 'application/octet-stream';
@@ -198,15 +202,15 @@ const IMAGE_INPUT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'ima
  */
 async function readImageInput(
   deps: AiFileSource, reader: ContentReader, callerGaii: string, raw: unknown, field: string, payerGaii: string | undefined, room: ByteRoom,
-  viewer: AiReadViewer | undefined,
+  viewer: AiReadViewer | undefined, models: ModelsOfCall | undefined,
 ): Promise<ImageInput> {
   if (!raw || typeof raw !== 'object') throw new AiCompletionError('INVALID_BODY', 400, `${field}: each entry is an object with storage_key or data_url.`);
   const input = raw as CallFileInput;
   let data: Buffer;
   if (typeof input.storage_key === 'string' && input.storage_key) {
     room.check(await storedSize(aiFileDeps(deps).storage, callerGaii, input.storage_key, viewer));
-    const file = await readAiFile(deps, reader, callerGaii, input.storage_key, { capability: 'image' })
-      ?? await readOwnPictureInPayerStorage(deps, reader, callerGaii, payerGaii, input.storage_key, room);
+    const file = await readAiFile(deps, reader, callerGaii, input.storage_key, { capability: 'image', models })
+      ?? await readOwnPictureInPayerStorage(deps, reader, callerGaii, payerGaii, input.storage_key, room, models);
     if (!file) throw new AiCompletionError('NOT_FOUND', 404, `${field}: no such file in your storage: ${input.storage_key}.`);
     data = file.data;
   } else if (typeof input.data_url === 'string' && input.data_url) {
@@ -232,6 +236,7 @@ async function readImageInput(
  */
 async function readOwnPictureInPayerStorage(
   deps: AiFileSource, reader: ContentReader, callerGaii: string, payerGaii: string | undefined, key: string, room: ByteRoom,
+  models: ModelsOfCall | undefined,
 ) {
   if (!payerGaii || payerGaii === callerGaii) return null;
   const { storage } = aiFileDeps(deps);
@@ -241,7 +246,7 @@ async function readOwnPictureInPayerStorage(
   const record = await storage.getAiProvenance(file.aiProvenanceId);
   if (record?.principal !== callerGaii) return null;
   room.check(file.size);
-  return readAiFile(deps, reader, payerGaii, key, { capability: 'image' });
+  return readAiFile(deps, reader, payerGaii, key, { capability: 'image', models });
 }
 
 /**
@@ -255,6 +260,7 @@ export async function readImageInputs(
   input: { references?: unknown; mask?: unknown },
   payerGaii?: string,
   viewer?: AiReadViewer,
+  models?: ModelsOfCall,
 ): Promise<{ references: ImageInput[]; mask?: ImageInput }> {
   const refs = input.references === undefined ? [] : input.references;
   if (!Array.isArray(refs)) throw new AiCompletionError('INVALID_BODY', 400, 'reference_images must be a list of { storage_key } or { data_url } objects.');
@@ -263,10 +269,10 @@ export async function readImageInputs(
   }
   const references: ImageInput[] = [];
   const room = byteRoom(IMAGE_INPUT_LIMITS.maxTotalBytes, 'reference_images and mask');
-  for (const r of refs) references.push(await readImageInput(deps, reader, callerGaii, r, 'reference_images', payerGaii, room, viewer));
+  for (const r of refs) references.push(await readImageInput(deps, reader, callerGaii, r, 'reference_images', payerGaii, room, viewer, models));
   const mask = input.mask === undefined || input.mask === null
     ? undefined
-    : await readImageInput(deps, reader, callerGaii, input.mask, 'mask', payerGaii, room, viewer);
+    : await readImageInput(deps, reader, callerGaii, input.mask, 'mask', payerGaii, room, viewer, models);
   if (mask && references.length === 0) {
     throw new AiCompletionError('INVALID_BODY', 400, 'mask edits the first reference image, so it needs reference_images with the picture to edit first.');
   }

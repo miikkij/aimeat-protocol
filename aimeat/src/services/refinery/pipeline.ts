@@ -18,6 +18,8 @@
  * @structure RefineryDefinition · RefineryCaller · RunState · Ctx · loadDefinition · readAttachments · runBatch
  * @usage const run = await runBatch(deps, caller, 'mail', { onProgress });
  * @version-history
+ *   2026-12-28 — The attachments are read for the models of the extraction, and the extraction is held to them
+ *     (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-25 — An attachment is stored with the batch's caller named (security review portion 54).
  *   2026-12-23 — Before each message the batch asks whether the agent or app that started it may go on
  *     (workflow-authority/starter-now.ts), as a decision run does. One that may not stops the batch: the rows filed
@@ -75,6 +77,8 @@ import { storeMailAttachment } from '../connections/attachment-store.js';
 import { decideForOwner } from '../decide/service.js';
 import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
+import { planOfAiCall } from '../ai/call-models.js';
+import { modelsOfCall, type ModelsOfCall } from '../ai-record/models-of-call.js';
 import { readCallFiles } from '../ai-inputs/call-files.js';
 import { extractFileText } from '../file-text/index.js';
 import { pdfReadLimits } from '../file-text/pdf-bounded.js';
@@ -261,9 +265,31 @@ async function classify(ctx: Ctx, msg: MailMessage): Promise<Json> {
   };
 }
 
+/**
+ * What chooses the model of an extraction, with files (`vision`) or without: as whoever runs the batch, the
+ * app or agent that started it, under the owner's rules for it (services/ai/caller-context.ts; secaudit
+ * 2026-10, AI-3).
+ */
+function extractionCall(ctx: Ctx, files: boolean) {
+  const who = aiCallerFromCredential({ roles: ctx.caller.roles, app: ctx.caller.appRef }, ctx.caller.principal);
+  return {
+    model: (files ? ctx.def.models.vision : ctx.def.models.text) || undefined, appId: ctx.def.app,
+    caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
+  };
+}
+
+/** The models a message's attachments may reach: a text layer goes to the text call, a file to the one with files. */
+function extractionModels(ctx: Ctx): ModelsOfCall {
+  const { storage, config } = ctx.deps;
+  return modelsOfCall(
+    planOfAiCall(storage, config, ctx.caller.ownerGhii, extractionCall(ctx, false)),
+    planOfAiCall(storage, config, ctx.caller.ownerGhii, { ...extractionCall(ctx, true), capability: 'files' }),
+  );
+}
+
 /** Store the PDFs and pictures; a PDF's text layer is read here, a PDF with none goes to the model whole.
  *  Exported for the unit test of its classification check; runBatch is the caller. */
-export async function readAttachments(ctx: Ctx, msg: MailMessage): Promise<{ text: string; fileKeys: string[]; stored: Json[] }> {
+export async function readAttachments(ctx: Ctx, msg: MailMessage, models?: ModelsOfCall): Promise<{ text: string; fileKeys: string[]; stored: Json[] }> {
   const wanted = msg.attachments.filter((a) => /pdf|image\//i.test(a.mime) || /\.pdf$/i.test(a.filename)).slice(0, 4);
   const out = { text: '', fileKeys: [] as string[], stored: [] as Json[] };
   const taken = new Set<string>();
@@ -284,7 +310,7 @@ export async function readAttachments(ctx: Ctx, msg: MailMessage): Promise<{ tex
     // is named on the row and left out of the extraction; the message is still filed.
     let file;
     try {
-      file = await readAiFile(ctx.deps, callerReader(ctx), ctx.caller.principal, stored.key, { capability: 'refinery.extract' });
+      file = await readAiFile(ctx.deps, callerReader(ctx), ctx.caller.principal, stored.key, { capability: 'refinery.extract', models });
     } catch (err) {
       if (!(err instanceof ClassificationError)) throw err;
       out.stored.push({ filename: att.filename, key: stored.key, mime: stored.mime_type, size: stored.size, error: `${err.code}: ${err.message}` });
@@ -314,19 +340,15 @@ function callerReader(ctx: Ctx) {
   return readerForCaller(ctx.deps, { gaii: ctx.caller.principal, owner: ctx.caller.owner, roles: ctx.caller.roles, scopes: ctx.caller.scopes });
 }
 
-async function extract(ctx: BatchCtx, cls: RefineryClass, msg: MailMessage, att: { text: string; fileKeys: string[] }): Promise<Json> {
+async function extract(ctx: BatchCtx, cls: RefineryClass, msg: MailMessage, att: { text: string; fileKeys: string[] }, models: ModelsOfCall): Promise<Json> {
   const files = att.fileKeys.length
-    ? await readCallFiles(ctx.deps, callerReader(ctx), ctx.caller.principal, att.fileKeys.map((k) => ({ storage_key: k })))
+    ? await readCallFiles(ctx.deps, callerReader(ctx), ctx.caller.principal, att.fileKeys.map((k) => ({ storage_key: k })), undefined, models)
     : undefined;
-  const model = (files ? ctx.def.models.vision : ctx.def.models.text) || undefined;
-  // As whoever runs the batch: the app or agent that started it, under the owner's rules for it
-  // (services/ai/caller-context.ts; secaudit 2026-10, AI-3).
-  const who = aiCallerFromCredential({ roles: ctx.caller.roles, app: ctx.caller.appRef }, ctx.caller.principal);
   const ask = async () => {
     await ctx.mustBeThere();
     return completeForOwner(ctx.deps.storage, ctx.deps.config, ctx.caller.ownerGhii, {
-      prompt: extractionPrompt(cls, msg, att.text, att.fileKeys.length), model, temperature: 0, appId: ctx.def.app, files, besideRunning: true,
-      caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
+      prompt: extractionPrompt(cls, msg, att.text, att.fileKeys.length), temperature: 0, files, besideRunning: true,
+      ...extractionCall(ctx, !!files), models,
     });
   };
   let tries = 1;
@@ -362,9 +384,10 @@ async function processOne(ctx: BatchCtx, run: RunState, id: string, tick: () => 
   if (cls && cls.process && confidence >= ctx.def.thresholds.unclear) {
     try {
       run.step = 'attach'; tick();
-      att = await readAttachments(ctx, msg);
+      const models = extractionModels(ctx);
+      att = await readAttachments(ctx, msg, models);
       run.step = 'extract'; tick();
-      ex = await extract(ctx, cls, msg, att);
+      ex = await extract(ctx, cls, msg, att, models);
     } catch (err) { error = (err as Error).message; }
   }
   // Erased while the models worked: no row is filed in the name.

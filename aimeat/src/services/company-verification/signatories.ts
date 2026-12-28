@@ -23,6 +23,8 @@
  *   removeSignatory · linkSignatoryAccount · releaseSignatoryAccount · setSignatoriesShown
  * @usage const p = await proposeSignatories(deps, caller, companyId, { storage_key });
  * @version-history
+ *   2026-12-28 — The read of an extract asks about the model that will read it, and the call is held to the models
+ *     the file allows (security review portion 89).
  *   v1.2.2 — 2026-12-26 — readExtractFile(): the extract's own refusals, asked before a call stores anything
  *     (security review portion 78).
  *   v1.2.1 — 2026-12-26 — Every change of the list is written only over the list it was made from
@@ -50,6 +52,7 @@ import type {
 import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
 import { readOwnFile } from '../docsign-record/files.js';
 import { completeForOwner } from '../ai/completion.js';
+import { modelsOfAiCall } from '../ai/call-models.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { readerFor } from '../classification/reader.js';
@@ -122,16 +125,18 @@ async function readExtract(deps: VerificationDeps, caller: CallerContext, compan
   const none = (note: string): Reading => ({ entries: [], extractDate: null, businessId: null, ruleText: null, note, readBy: null });
   const isPdf = file.mimeType === 'application/pdf';
   if (!isPdf && !file.mimeType.startsWith('image/')) return none('The file is not a PDF or a picture, so no model read it. Type the signatories from the extract yourself.');
+  // As who asked: an agent or an app is held to the switch, the models and the limits the owner gave it.
+  const who = aiCallerFromCredential(caller, caller.principal);
+  const models = modelsOfAiCall(deps.storage, deps.config, caller.ownerGhii, { ...who, ...(isPdf ? { capability: 'files' } : { hasImages: true }) });
   try {
     await readerFor({ storage: deps.storage, config: deps.config }, caller.auth)
-      .useForAi([fileTarget(file.owner, file.key, file.workspaceRef)], { capability: isPdf ? 'files' : 'image' });
+      .useForAi([fileTarget(file.owner, file.key, file.workspaceRef)], { capability: isPdf ? 'files' : 'image', models });
   } catch (err) {
     return none(`No model may read this file (${String((err as Error).message ?? err).slice(0, 200)}). Type the signatories from the extract yourself.`);
   }
   try {
     const out = await completeForOwner(deps.storage, deps.config, caller.ownerGhii, {
-      // As who asked: an agent or an app is held to the switch, the models and the limits the owner gave it.
-      prompt: extractPrompt(company), ...aiCallerFromCredential(caller, caller.principal), temperature: 0,
+      prompt: extractPrompt(company), ...who, temperature: 0, models,
       ...(isPdf ? { files: [{ data: new Uint8Array(file.data), mediaType: 'application/pdf', filename: 'trade-register-extract.pdf' }] } : { images: [`data:${file.mimeType};base64,${file.data.toString('base64')}`] }),
     });
     const m = jsonObjectIn(out.content);
