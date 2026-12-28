@@ -164,9 +164,9 @@ import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
 import { bundledCortexNames } from '../component-address/bundled-cortex-names.js';
 import { placeCortexInstall, releaseName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE } from '../component-address/address.js';
 import { nodePrefixRefusal } from '../component-address/name-prefix.js';
-import { noteCortexHolderChange } from './holder-change.js';
+import { noteCortexHolderChange, noteCortexHolderLeft } from './holder-change.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { currentNodeId, localAccountName } from '../../utils/gaii.js';
 import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from '../cortex-record/library.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
@@ -788,14 +788,17 @@ export async function removeCortex(
         await storage.deleteCortexLibFile(name, file);
     }
 
-    // Does the plain address reach this `<owner>/<name>`? Asked while the record is there.
+    // A plain address that reaches this `<owner>/<name>` moves to the next account's library: the apps that
+    // loaded this one are written down while the record is there, and their owners are asked (holder-change.ts).
     const short = shortNameOf(name);
-    const answeredPlain = short !== name && (await findCortex(storage, short))?.name === name;
+    const nodeId = currentNodeId();
+    if (nodeId && short !== name && (await findCortex(storage, short))?.name === name) {
+        await noteCortexHolderLeft(storage, nodeId, short, ext.installedBy);
+    }
     const removed = await storage.deleteCortexExtension(name);
     // A bare name stays its holder's: written down so only they install under it again
-    // (services/component-address/address.ts). A plain address that moves to the next account's library
-    // is written down too, so the apps that loaded this one ask their owner first (holder-change.ts).
-    if (removed) await releaseName(storage, 'cortex', name, ext.installedBy, ext.nameSince, answeredPlain);
+    // (services/component-address/address.ts).
+    if (removed) await releaseName(storage, 'cortex', name, ext.installedBy, ext.nameSince);
     // The place its install reserved is free at once (quota/install-quotas.ts).
     await releaseInstallReservation(storage, 'cortex', name)
         .catch(err => logger.warn('removeCortex: install reservation not freed', { name, error: String(err) }));

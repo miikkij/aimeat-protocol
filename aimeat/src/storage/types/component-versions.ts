@@ -69,8 +69,6 @@ export interface ReleasedComponentNameRecord {
  * `freed:<erasure pseudonym>`, which no account matches. Such a row records that the holder changed and
  * leaves the name free for the next install; an uninstall's row retires it instead
  * (services/component-address/address.ts, services/cortex/holder-change.ts; secaudit2026oct26 round 8c).
- * The uninstall of a cortex `<owner>/<name>` that answered the plain address writes `freed:uninstall` under
- * the plain name.
  */
 export const FREED_RELEASE_PREFIX = 'freed:';
 

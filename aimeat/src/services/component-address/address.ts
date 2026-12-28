@@ -34,7 +34,7 @@
  *     the bare record first, except in code created after the owner took the name under their own.
  *     `nameSince` on the record is that moment; a record without it is from before and never comes first.
  * @structure SYSTEM_NAMESPACE · splitComponentAddress · isNamespacedName · namespacedName ·
- *   shortNameOf · findExtension · findCortex · cortexMeantInPage · ownComponent · Installer · installNameFor ·
+ *   shortNameOf · findExtension · findCortex · cortexAnsweringPlain · cortexMeantInPage · ownComponent · Installer · installNameFor ·
  *   releaseBareName · isLegacyExtensionHead · extensionCallTarget · ownExtensionFileKey ·
  *   ownExtensionMemoryOwner · readExtensionMemory · readExtensionFile · InstallPlace · ownNameNotice · extensionToUpdate ·
  *   cortexToUpdate · placeExtensionInstall · placeCortexInstall · settleReclaimed · cortexLibPath · addressSegment · nameFieldsOf ·
@@ -42,8 +42,8 @@
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
  *   2026-12-28 — The order of the holders of one short name moved to storage/types/component-versions.ts
- *     (byNameTaken), which the erasure of an account asks too. Same order. releaseName writes the plain
- *     name down as freed when the plain address reached the uninstalled `<owner>/<name>` (F-3).
+ *     (byNameTaken), which the erasure of an account asks too. Same order.
+ *     cortexAnsweringPlain: whose cortex a plain address reaches, also without one record (F-3).
  *   2026-12-27 — unknownCallRef: the name in the 404 of a three-segment call to an extension of a closed
  *     account is the one a missing extension gets (consumer accounts phase 5).
  *   2026-12-26 — In an app that moved to another account, a plain name beside a plain record means the
@@ -90,7 +90,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (owner namespaces wish; secaudit2026oct22 leads 589 and 2827).
  */
 import type { Storage, ExtensionRecord, CortexExtensionRecord, CapabilityRecord } from '../../storage/interface.js';
-import { byNameTaken, FREED_RELEASE_PREFIX, isFreedRelease, type ComponentKind } from '../../storage/types/component-versions.js';
+import { byNameTaken, isFreedRelease, type ComponentKind } from '../../storage/types/component-versions.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { bundledCortexNames } from './bundled-cortex-names.js';
 import { componentNaming, isAfter, tookNameAfter, type NameContext, type NameReader } from './name-context.js';
@@ -320,6 +320,19 @@ export function findCortex(
 
 const cortexLook = (storage: Storage, address: string): NameLook<CortexExtensionRecord> =>
   ({ get: n => storage.getCortexExtension(n), list: () => leanCortexes(storage, address), kind: 'cortex', storage, address });
+
+/**
+ * The cortex the plain library address `plain` reaches for everybody, as if the record `without` were not
+ * there: who answered the address before that record took it (services/cortex/holder-change.ts).
+ */
+export function cortexAnsweringPlain(storage: Storage, plain: string, without: string): Promise<CortexExtensionRecord | null> {
+  const look = cortexLook(storage, plain);
+  return findForCaller({
+    ...look,
+    get: async n => (n === without ? null : look.get(n)),
+    list: async () => (await look.list()).filter(r => r.name !== without),
+  }, null, 'call');
+}
 
 /** The names an answer gives a record. */
 export interface NameFields { name: string; owner: string; full_name: string; stored_name: string }
@@ -578,22 +591,13 @@ export async function settleReclaimed(storage: Storage, kind: ComponentKind, nam
  * An uninstall writes the name down with its holder. A bare name is kept for that holder. Nobody else
  * can create `<owner>/<name>`, so of that one only `nameSince`, the date the record took it, is kept for
  * the reinstall (newPlace).
- *
- * `answeredPlain`: the plain address reached this `<owner>/<name>` (firstHolder). The plain name is then
- * written down as freed, with no account in the row: it stays free and the next account's record answers it.
- * The two rows have the same time, which is how the holder's own reinstall is told from another account's
- * (services/cortex/holder-change.ts).
  */
-export async function releaseName(
-  storage: Storage, kind: ComponentKind, name: string, holder: string, nameSince?: string, answeredPlain = false,
-): Promise<void> {
+export async function releaseName(storage: Storage, kind: ComponentKind, name: string, holder: string, nameSince?: string): Promise<void> {
   const namespaced = isNamespacedName(name);
   if ((!namespaced && name.includes('/')) || !holder || typeof storage.recordReleasedComponentName !== 'function') return;
-  const releasedAt = new Date().toISOString();
-  await storage.recordReleasedComponentName({ kind, name, holder, releasedAt, ...(namespaced && nameSince ? { nameSince } : {}) });
-  if (namespaced && answeredPlain) {
-    await storage.recordReleasedComponentName({ kind, name: shortNameOf(name), holder: `${FREED_RELEASE_PREFIX}uninstall`, releasedAt });
-  }
+  await storage.recordReleasedComponentName({
+    kind, name, holder, releasedAt: new Date().toISOString(), ...(namespaced && nameSince ? { nameSince } : {}),
+  });
 }
 
 /**

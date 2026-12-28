@@ -10,6 +10,8 @@
  *     - the node's workflow lists: refused triggers, installed workspace workflows, drafts and who an open
  *       run asks (services/workflow/erased-holder.ts); the other lists go with the runs (index-erasure.ts)
  *     - the lock record of an app move: the name only
+ *     - the node's records of which apps wait for an answer about a library's new holder
+ *       (services/cortex/holder-change.ts): the name goes, the wait of other people's apps stays
  *     - another person's answer that a living document they own may use their AI for the changes the
  *       erased person, an agent or an app of theirs published (services/living/pulse-spend.ts)
  *     - another person's grant on an MCP server, written for one of the same three (mcp-client/grants.ts)
@@ -21,6 +23,7 @@
  * @structure forgetAccountInSharedRecords(deps, name, pseudonym) → what named the person
  * @usage const n = await forgetAccountInSharedRecords({ storage, config }, name, pseudonym);   // services/owner/erasure.ts
  * @version-history
+ *   v1.5.0 — 2026-12-28 — The records of a library address's holders (security review portions 85 and 86, F-4).
  *   v1.4.0 — 2026-12-27 — The records extensions keep in their own namespace (security review portion 84).
  *   v1.3.0 — 2026-12-24 — The person's uses in the records of other makers' material, and the records of
  *     their own (services/reuse/receipts.ts).
@@ -34,6 +37,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { forgetAccountMscRoles } from '../../app-record/msc-roles-records.js';
 import { moveLockKey } from '../../app/move-ops.js';
+import { forgetAccountInHolderChanges } from '../../cortex/holder-change.js';
 import { forgetLivingSpenders } from '../../living/pulse-spend.js';
 import { removeMcpGrantsForAccount } from '../../mcp-client/grants.js';
 import { forgetReuseOf } from '../../reuse/receipts.js';
@@ -52,6 +56,7 @@ export async function forgetAccountInSharedRecords(
   n += await removeMcpGrantsForAccount(storage, ghii);
   n += await forgetWorkflowHolder(storage, nodeId, ghii);
   n += await forgetReuseOf(storage, nodeId, ghii);
+  n += await forgetAccountInHolderChanges(storage, nodeId, name);
   n += await eraseExtensionRecordsOf(storage, name, ghii, pseudonym);
   if (await storage.deleteMemory(`system@${nodeId}`, moveLockKey(name))) n++;
   return n;

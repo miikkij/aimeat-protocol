@@ -8,12 +8,17 @@
  *   - the erased account held the plain address through `<account>/<name>`;
  *   - the account name is registered again and the same cortex is installed under it.
  *   The same holds when the account that answered the plain address through `<account>/<name>` uninstalls.
+ *   Only an account whose library the app loaded, or that the app's owner allowed, comes back with no
+ *   question, whoever answered between. An erasure takes the account's name out of the node's records of it.
  *   The library route runs on express over a real storage, with the real installs, erasure and decision.
  *
  *   FAIL FIRST, 2026-12-28: the seven "asks" tests were red on the old code (the library was served and no
- *   question was filed); the "KEPT" tests were green.
+ *   question was filed); the "KEPT" tests were green. The tests of the last group were red on the
+ *   code of v1.1.0 (the library was served or held for the wrong account, or a record named the erased
+ *   one), except the one of the moved app, which was green.
  * @usage cd aimeat && pnpm exec vitest run test/unit/cortex-holder-freed-address.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-28 — The return of an account in every order of events, and the erased name in the records.
  *   v1.1.0 — 2026-12-28 — The uninstall of the account that answered the plain address.
  *   v1.0.0 — 2026-12-28 — Initial (security review portions 85 and 86, F-3 and F-4).
  */
@@ -28,6 +33,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { cortexRouter } from '../../src/routes/cortex.js';
 import { activateCortex, deleteCortex, installCortex } from '../../src/services/cortex/lifecycle.js';
+import { moveAppInHolderChanges } from '../../src/services/cortex/holder-change.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
 import { seedBundledCortexes } from '../../src/services/cortex/seeder.js';
 import { refreshAppDependencies } from '../../src/services/dependency-map.js';
@@ -326,5 +332,131 @@ describe.each(names)('a plain library address after the account that answered it
     await seedBundledCortexes(storage, `system@${NODE}`);
     expect(await text(uses)).toBe(original);
     expect(await questions(carol)).toEqual([]);
+  }, 60_000);
+});
+
+describe.each(names)('an account that comes back to a plain library address: %s', (which) => {
+  let carol = '', dave = '', erin = '', frank = '', lib = '', uses = '';
+  const own = (owner: string): string => `${owner}/${lib}`;
+  const put = (owner: string): Promise<string> => install(owner, own(owner));
+  const uninstall = async (owner: string): Promise<void> =>
+    expect(await deleteCortex({ storage, config }, installer(owner), own(owner), { force: true })).toMatchObject({ ok: true });
+  const holdersAsked = async (): Promise<string[]> => (await questions(carol)).map(r => String(r.target.holder)).sort();
+  /** The node's holder records that name `name`, in the key or in the value. */
+  const naming = async (name: string): Promise<string[]> => (await storage.listMemory(`system@${NODE}`, { prefix: 'cortex.holder-change.' }))
+    .filter(r => JSON.stringify([r.key, r.value]).includes(name)).map(r => r.key);
+  beforeEach(async () => {
+    storage = storageOf(which);
+    const tag = randomUUID().slice(0, 8);
+    [carol, dave, erin, frank, lib] = [`carol${tag}`, `dave${tag}`, `erin${tag}`, `frank${tag}`, `recipes-${tag}`];
+    for (const name of [carol, dave, erin, frank]) await register(name, ago(60));
+    await put(dave);
+    await put(erin);
+    uses = await app(carol, lib, ago(30));
+    expect(await load(lib, uses)).toBe(dave);
+  });
+
+  it('asks when the next account uninstalls and installs its own again before the first load', async () => {
+    await uninstall(dave);
+    await uninstall(erin);
+    await put(erin);
+    expect(await questions(carol)).toEqual([]);
+    expect(await load(lib, uses)).toBe('404');
+    await allow(carol, erin);
+    expect(await load(lib, uses)).toBe(erin);
+  }, 60_000);
+
+  it('asks for the same after an erasure of the first holder', async () => {
+    await eraseOwner(storage, NODE, dave, config);
+    await uninstall(erin);
+    await put(erin);
+    expect(await load(lib, uses)).toBe('404');
+    await allow(carol, erin);
+    expect(await load(lib, uses)).toBe(erin);
+  }, 60_000);
+
+  it('asks when an account that was not allowed comes back after a third one answered', async () => {
+    await put(frank);
+    await uninstall(dave);
+    expect(await load(lib, uses)).toBe('404');
+    await uninstall(erin);
+    expect(await load(lib, uses)).toBe('404');
+    await put(erin);
+    expect(await load(lib)).toBe(erin);
+    expect(await load(lib, uses)).toBe('404');
+  }, 60_000);
+
+  it('asks about the first holder for an app made while the next account answered', async () => {
+    await uninstall(dave);
+    expect(await load(lib)).toBe(erin);
+    const later = await app(carol, lib, new Date().toISOString());
+    expect(await load(lib, later)).toBe(erin);
+    await put(dave);
+    expect(await load(lib, later)).toBe('404');
+    // KEPT: the app that loaded his library has it back.
+    expect(await load(lib, uses)).toBe(dave);
+    await until(async () => (await holdersAsked()).length > 0, 'the question about dave');
+    expect(await holdersAsked()).toEqual([dave]);
+  }, 60_000);
+
+  it('KEPT: an account the app owner allowed, and the first holder, come back with no new question', async () => {
+    await uninstall(dave);
+    expect(await load(lib, uses)).toBe('404');
+    await allow(carol, erin);
+    expect(await load(lib, uses)).toBe(erin);
+    await uninstall(erin);
+    await put(erin);
+    expect(await load(lib, uses)).toBe(erin);
+    await uninstall(erin);
+    await put(dave);
+    expect(await load(lib, uses)).toBe(dave);
+    expect(await holdersAsked()).toEqual([erin]);
+  }, 60_000);
+
+  it('KEPT: an app that moved to another owner has the first holder\'s library back, and waits for the next account\'s', async () => {
+    await uninstall(dave);
+    expect(await load(lib, uses)).toBe('404');
+    const moved = uses.replace(carol, frank);
+    await moveAppInHolderChanges(storage, config, uses, moved);
+    expect(await load(lib, moved)).toBe('404');
+    await put(dave);
+    expect(await load(lib, moved)).toBe(dave);
+  }, 60_000);
+
+  it('no record of the node names an account after its erasure, and the app owner is still asked', async () => {
+    const exact = await app(carol, own(dave), ago(30));
+    await eraseOwner(storage, NODE, dave, config);
+    expect(await load(lib, uses)).toBe('404');
+    await register(dave, new Date().toISOString());
+    await put(dave);
+    expect(await load(own(dave), exact)).toBe('404');
+    expect((await naming(dave)).length).toBeGreaterThan(0);
+    await eraseOwner(storage, NODE, dave, config);
+    expect(await naming(dave)).toEqual([]);
+    // The question about erin stands, and the erasure of the account it is about ends with the next one asked.
+    expect(await load(lib, uses)).toBe('404');
+    expect(await holdersAsked()).toContain(erin);
+    expect((await naming(erin)).length).toBeGreaterThan(0);
+    await put(frank);
+    await eraseOwner(storage, NODE, erin, config);
+    expect(await naming(erin)).toEqual([]);
+    expect(await load(lib)).toBe(frank);
+    expect(await load(lib, uses)).toBe('404');
+    await until(async () => (await holdersAsked()).includes(frank), 'the question about frank');
+  }, 60_000);
+
+  it('KEPT: the erasure of an account whose library an app had loaded keeps the wait of the other apps', async () => {
+    const hers = await app(frank, lib, ago(30));
+    await uninstall(dave);
+    expect(await load(lib, uses)).toBe('404');
+    await until(async () => (await holdersAsked()).length > 0, 'the question about erin');
+    expect((await naming(dave)).length).toBeGreaterThan(0);
+    await eraseOwner(storage, NODE, dave, config);
+    await eraseOwner(storage, NODE, frank, config);
+    expect([...await naming(dave), ...await naming(frank)]).toEqual([]);
+    expect(hers).toContain(frank);
+    expect(await load(lib, uses)).toBe('404');
+    await allow(carol, erin);
+    expect(await load(lib, uses)).toBe(erin);
   }, 60_000);
 });
