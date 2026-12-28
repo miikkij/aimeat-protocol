@@ -30,6 +30,7 @@
  * @usage  pnpm check:ai-disclosure          (exit 1 on any violation)
  *         pnpm check:ai-disclosure --list   (print what each assertion currently protects)
  * @version-history
+ *   2026-12-28 — services/component/internal/kept-part.ts is a named act: it stores deleted app versions again.
  *   v1.9.5 — 2026-12-27 — The two imports of openrouter.ts it reads are found in services/ai/ too,
  *     where the file moved.
  *   2026-12-27 — The SQLite predicate is read from the function publiclyLinked(), as the Postgres one is.
@@ -611,6 +612,9 @@ const CREATE_APP_DISTINCT_ACTS: Record<string, string> = {
     + 'spam the feed with history.',
   'src/services/component/registrar.ts':
     'Node-internal seeding of built-in components at boot, with no principal to attribute to.',
+  'src/services/component/internal/kept-part.ts':
+    'A package update that the node refused stores the versions it had deleted again, each row as it '
+    + 'was read, its provenance and access included. Nothing new is published and nothing is announced.',
 };
 
 function checkOnePublishPath(): void {

@@ -30038,9 +30038,7 @@
         "done": "{moved} archivos movidos. Quedan {remaining}.",
         "failedCount": "No se pudieron mover {n} archivos. Se quedan donde estaban y puedes seguir abriéndolos. Inténtalo más tarde.",
         "tooLarge": "{n} archivos se quedaron donde estaban, porque este servidor no acepta archivos tan grandes. Puedes seguir abriéndolos. Para vaciar el almacenamiento, muévelos a otro almacenamiento o elimínalos.",
-        "tooLargeFile": "Tamaño: {size}, límite: {max}",
-        "overQuota": "{n} archivos se quedaron donde estaban, porque no caben en tu cuota de almacenamiento de este servidor. Puedes seguir abriéndolos. Para moverlos también, elimina del servidor archivos que no necesites o pide a un operador una cuota mayor.",
-        "overQuotaFile": "Tamaño: {size}, libre: {free}"
+        "tooLargeFile": "Tamaño: {size}, límite: {max}"
       },
       "connect": {
         "title": "Conectar un almacenamiento",

@@ -30038,9 +30038,7 @@
         "done": "{moved} tiedostoa siirretty. {remaining} jäljellä.",
         "failedCount": "{n} tiedostoa ei voitu siirtää. Ne jäävät entiseen paikkaansa, ja voit edelleen avata ne. Yritä myöhemmin uudelleen.",
         "tooLarge": "{n} tiedostoa jäi entiseen paikkaansa, koska tämä palvelin ei ota vastaan niin suuria tiedostoja. Voit edelleen avata ne. Jos haluat tyhjentää tallennustilan, siirrä ne toiseen tallennustilaan tai poista ne.",
-        "tooLargeFile": "Koko: {size}, raja: {max}",
-        "overQuota": "{n} tiedostoa jäi entiseen paikkaansa, koska ne eivät mahdu tallennuskiintiöösi tällä palvelimella. Voit edelleen avata ne. Jos haluat siirtää nekin, poista palvelimelta tiedostoja, joita et tarvitse, tai pyydä ylläpitäjältä suurempaa kiintiötä.",
-        "overQuotaFile": "Koko: {size}, vapaana: {free}"
+        "tooLargeFile": "Koko: {size}, raja: {max}"
       },
       "connect": {
         "title": "Yhdistä tallennustila",

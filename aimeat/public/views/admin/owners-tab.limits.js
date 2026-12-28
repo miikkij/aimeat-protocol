@@ -71,6 +71,10 @@ export function OwnerLimitsDialog({ row, onClose, onSaved }) {
     } catch (e) { setFailed(e.message); } finally { setBusy(false); }
   }
 
+  // The warning stands under its own field, where the operator types: at the foot of the dialog it is out of sight.
+  const takesAll = Object.fromEntries((view ? limitsThatTakeAll(view.limits, typed) : [])
+    .map((w) => [w.name, L(`takesAll.${w.name}`, { total: num(w.total) })]));
+
   return html`
     <${Modal} open=${true} onClose=${onClose} size="lg" title=${L('title', { name })}
       footer=${html`
@@ -82,14 +86,15 @@ export function OwnerLimitsDialog({ row, onClose, onSaved }) {
         ${view ? html`
           <${Fields} cols=${2}>
             ${Object.entries(view.limits).map(([key, limit]) => html`
-              <${TextField} key=${key} id=${fieldId(key)} size="short" inputMode="decimal" label=${L(`name.${key}`)}
-                value=${typed[key] ?? (limit.own === null ? '' : String(limit.own))}
-                hint=${nodeWords(key, limit.node)}
-                message=${errors[key] ? { text: L('range', { min: num(limit.min), max: num(limit.max) }), error: true } : undefined}
-                onInput=${(v) => setTyped((was) => ({ ...was, [key]: v }))} />`)}
+              <${Stack} key=${key}>
+                <${TextField} id=${fieldId(key)} size="short" inputMode="decimal" label=${L(`name.${key}`)}
+                  value=${typed[key] ?? (limit.own === null ? '' : String(limit.own))}
+                  hint=${nodeWords(key, limit.node)}
+                  message=${errors[key] ? { text: L('range', { min: num(limit.min), max: num(limit.max) }), error: true } : undefined}
+                  onInput=${(v) => setTyped((was) => ({ ...was, [key]: v }))} />
+                ${takesAll[key] ? html`<${Note} kind="state" tone="attention">${takesAll[key]}<//>` : null}
+              <//>`)}
           <//>
-          ${limitsThatTakeAll(view.limits, typed).map((w) => html`
-            <${Note} key=${w.name} kind="state" tone="attention">${L(`takesAll.${w.name}`, { total: num(w.total) })}<//>`)}
           ${view.quota_per_account ? null : html`<${Note} kind="hint">${L('eachAlone')}<//>`}
           <${Note} kind="hint">${L('zero')}<//>
           <${Note} kind="hint">${L('smaller')}<//>

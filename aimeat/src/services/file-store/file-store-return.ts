@@ -30,7 +30,7 @@
  * @usage const r = await returnUntakenFiles({ storage, config });
  * @version-history
  *   v1.2.1 — 2026-12-28 — The quota is the account's own number when the operator gave it one, as at an
- *     upload (security review portion 87). The count is in internal/quota-room.ts, for a person's own move too.
+ *     upload (security review portion 87). The count is in internal/quota-room.ts.
  *   v1.2.0 — 2026-12-27 — With quota.per_account the room in the database is the whole account's
  *     (services/quota-record/account-scope.ts; consumer accounts phase 5).
  *   v1.1.0 — 2026-12-26 — Each store has its own turn, and a run has a limit (approved after security

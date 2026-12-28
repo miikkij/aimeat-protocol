@@ -32,6 +32,7 @@ import { localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.
 import { companyAtAddress } from '../../utils/company-served.js';
 import { appAudience } from '../app-access/access.js';
 import { isActiveFederationConsent } from '../catalogue/directory.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { pageNeedsSignIn } from '../page/access.js';
 import { portfolioConfigInForce } from '../portfolio-record/config.js';
 import { agentHiddenFrom, contactOrCoMember, ownOrOperator, type AgentAsker } from './agent.js';
@@ -79,7 +80,7 @@ export async function accountHiddenFrom(
   const holder = `${localAccountName(account)}@${config.nodeId}`;
   if (who && config.membersSeeEachOther === true && localAccountOf(ownerGhiiOf(who.principal))) return false;
   if (who && await ownOrOperator(storage, config.nodeId, holder, who)) return false;
-  const agents = await storage.getAgentsByOwner(localAccountName(holder));
+  const agents = await loadOwnerAgents(storage, localAccountName(holder));
   if (who && await contactOrCoMember(storage, config.nodeId, holder, [holder, ...agents.map(a => a.gaii)], who)) return false;
   return !(await hasSomethingPublic(storage, config, holder, agents));
 }

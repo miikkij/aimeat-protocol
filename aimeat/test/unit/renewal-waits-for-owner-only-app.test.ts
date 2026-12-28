@@ -65,12 +65,13 @@ describe('a renewal while only the owner opens the app', () => {
       const until = await endsIn(key, 1);
       await openTo('owner');
 
+      const asked = Date.now();
       expect(await run()).toEqual([expect.objectContaining({ result: 'skipped' })]);
       expect(charged()).toBe(0);
       expect(await record(key)).toMatchObject({ active_until: until, auto_renew: true, renewal_waits: { who: 'app', period: until } });
       const seen = (await listSubscriptions(shop.storage, BOB))[0]!;
       expect(seen).toMatchObject({ active: true, active_until: until, renewal_waits: { for: 'app' } });
-      expect(Date.now() - Date.parse(seen.renewal_waits!.since)).toBeLessThan(60_000);
+      expect(Date.parse(seen.renewal_waits!.since)).toBeGreaterThanOrEqual(asked);
 
       // The next day: still nothing, and the wait says the same moment.
       await run();

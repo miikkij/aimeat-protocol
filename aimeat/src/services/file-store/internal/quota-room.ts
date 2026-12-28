@@ -10,7 +10,7 @@
  * @structure QuotaRoom · mbSetting · quotaRooms
  * @usage const room = await rooms.of(file.ownerGaii); … rooms.took(file.ownerGaii, file.size);
  * @version-history
- *   v1.0.0 — 2026-12-28 — Out of file-store-return.ts, for a person's own move too (security review portion 87).
+ *   v1.0.0 — 2026-12-28 — Out of file-store-return.ts, with the account's own number (security review portion 87).
  */
 import { fileBytesOf, quotaKeyOf } from '../../quota-record/account-scope.js';
 import { limitsFor } from '../../quota-record/own-limits.js';

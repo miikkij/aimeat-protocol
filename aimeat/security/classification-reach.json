@@ -1880,6 +1880,31 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Content for a model prompt passes useForAi in fetchComponentContentForAi; the other callers only hash it. 2026-12-26: the records read for a person's own view pass the caller's view (view.show) before any of them is returned."
     },
+    "src/services/component/internal/kept-part.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-28, the node's own read: a package update holds the installing owner's own records of the part it replaces and stores them again under the same owner and level when the new version is refused. Nothing is shown to a reader or sent to a model."
+    },
+    "src/services/component/internal/replaced-part.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Written 2026-12-28, the node's own read: the part's key list and each record's visibility fields, read so that a package update keeps a record at the level its owner gave it. No value is returned."
+    },
+    "src/services/component/replace-part.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-28, the node's own read: the visibility on the owner's own skill manifest, kept through a package update. No content is returned."
+    },
+    "src/services/known/account.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-28, the node's own read: whether the account listed itself in the member directory, a yes or no. No content is returned."
+    },
     "src/services/component/internal/memory-part-removal.ts": {
       "reads": {
         "getMemory": 1

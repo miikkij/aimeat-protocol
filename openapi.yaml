@@ -48326,7 +48326,7 @@ paths:
                                   description: The renewal waits because an account is deactivated, or because only its owner opens the app now.
                                   properties:
                                     for: { type: string, enum: [buyer, seller, app], description: "Whose account is deactivated, or `app`: only the app's owner opens the app." }
-                                    since: { type: string, format: date-time, description: When the account was deactivated; for `app`, when this renewal first waited. }
+                                    since: { type: string, format: date-time, description: "When the account was deactivated; for `app`, when this renewal first waited." }
                                 renewal_unknown: { type: boolean, description: "The payment provider has not said whether it charged this period's renewal; the node asks about the same charge again each day." }
                                 price_question:
                                   type: object
@@ -56152,10 +56152,7 @@ paths:
         while `remaining` is above 0. The node takes from a person's own store what an upload could
         bring it: into its database a file up to quota.storage_max_file_size_mb, into a store of its own
         one up to quota.storage_max_chunked_file_size_gb. A larger file stays where it is, `too_large`
-        names it, and `remaining` leaves it out. A file that comes from a person's own store counts toward
-        the storage quota of its account from then on: one the quota has no room for stays too,
-        `over_quota` names it with the bytes that were free (`max_bytes`), and `remaining` leaves it out.
-        Needs `storage:write`.
+        names it, and `remaining` leaves it out. Needs `storage:write`.
       tags: [Storage]
       security:
         - BearerAuth: []
@@ -56171,7 +56168,7 @@ paths:
                 direction: { type: string, enum: [own, home] }
                 limit: { type: integer, minimum: 1, maximum: 200 }
       responses:
-        '200': { description: 'to, moved, skipped, failed, remaining, and too_large and over_quota, each { count, files: [{ key, size, store, max_bytes }] } with the first 200 files that stay because the destination takes no file that large or the storage quota has no room' }
+        '200': { description: 'to, moved, skipped, failed, remaining, and too_large: { count, files: [{ key, size, store, max_bytes }] } with the first 200 files that stay because the destination takes no file that large' }
         '400': { description: "No target, or a malformed one" }
         '403': { description: A node store not open to everyone }
         '404': { description: No such store }
