@@ -433,7 +433,7 @@ export function modelApp(spec) {
 
   /** @type {any} */
   let picker = null;
-  /** While no place is chosen: the invitations, and the one place the person is in. @type {any} */
+  /** While no place is chosen: the invitations, and the places the person is in. @type {any} */
   let finder = null;
   const settled = function () { if (finder) { finder.destroy(); finder = null; } };
   const pickPlace = function () {
@@ -446,7 +446,7 @@ export function modelApp(spec) {
       if (news) { menu(); draw(); }
     } }));
   };
-  /** Somebody who was let in finds the place by itself, in place of making an empty one beside it. */
+  /** Somebody who was let in finds the place here, in place of making an empty one beside it. */
   const findPlace = async function () {
     const organism = /** @type {any} */ (window).AIMEAT.organism;
     if (placed || finder || await organism.recall(model.app)) return;
@@ -484,8 +484,17 @@ export function modelApp(spec) {
     draw();
   });
   const offHub = hub ? hub.on(menu) : null;
-  // The project one person had open is not the next person's.
-  const offPerson = many ? onPersonChange(function () { place = null; placed = false; waiting = 0; views.clear(); menu(); if (page) follow(); }) : null;
+  // The place one person had open is not the next person's; the choice itself starts over in the picker.
+  const offPerson = onPersonChange(function (now) {
+    place = null;
+    placed = false;
+    waiting = 0;
+    views.clear();
+    settled();
+    menu();
+    if (page) { if (many) follow(); else draw(); }
+    if (now && team && !many) findPlace().catch(chosenBad);
+  });
 
   return {
     app: frame, model: model, open: open, page: function () { return page; },
@@ -497,7 +506,7 @@ export function modelApp(spec) {
       settled();
       if (picker) picker.destroy();
       if (offHub) offHub();
-      if (offPerson) offPerson();
+      offPerson();
       if (hub) hub.destroy();
       if (guide) guide.destroy();
       frame.destroy();

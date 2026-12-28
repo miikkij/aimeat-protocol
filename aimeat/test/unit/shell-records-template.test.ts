@@ -17,7 +17,7 @@ import { parseAppModel, modelBlock, type AppModel } from '../../src/services/app
 import { modelReport } from '../../src/services/app/data-model-report.js';
 import { modelGap, onlyRead } from '../../src/services/app/internal/data-model-owed.js';
 import { undeclaredScopeNeeds, scanScopeNeeds } from '../../src/services/app/scope-needs.js';
-import { mapFromModel, modelAppInvites } from '../../src/services/data-map/data-map-from-model.js';
+import { mapFromModel, modelAppHandsOut, modelAppInvites, modelAppVisits } from '../../src/services/data-map/data-map-from-model.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
 import { toolsFromModel } from '../../src/services/app-model-tools/internal/tools.js';
 import { parseAppScopes } from '../../src/services/subdomain/protected-resource.js';
@@ -49,8 +49,10 @@ describe('the template shell-records', () => {
   it('asks for the rights it uses, and its data map has no finding', () => {
     expect(scanScopeNeeds([{ source: 'page', text: SHELL_RECORDS }], { publish: true }).map((n) => n.word)).toContain('organism:invite');
     expect(undeclaredScopeNeeds(SHELL_RECORDS).missing).toEqual([]);
-    const map = mapFromModel(model(), AT, { invites: modelAppInvites(SHELL_RECORDS, model(), parseAppScopes(SHELL_RECORDS)) });
+    const map = mapFromModel(model(), AT, { invites: modelAppInvites(SHELL_RECORDS, model(), parseAppScopes(SHELL_RECORDS)), visits: modelAppVisits(SHELL_RECORDS, model()), handsOut: modelAppHandsOut(SHELL_RECORDS, model()) });
     expect(map.machinery).toEqual(['invites-people']);
+    expect(map.held.at(-1)!.what).toBe(`${model().app}.visits`);
+    expect(map.leaves).toHaveLength(1);
     expect(checkMap(map, AT, parseAppScopes(SHELL_RECORDS)).findings).toEqual([]);
   });
 

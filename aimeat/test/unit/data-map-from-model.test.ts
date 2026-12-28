@@ -16,7 +16,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { readAppDataMap } from '../../src/services/data-map/data-map-store.js';
-import { mapFromModel, modelAppInvites, modelAppVisits, followsModel } from '../../src/services/data-map/data-map-from-model.js';
+import { mapFromModel, modelAppHandsOut, modelAppInvites, modelAppVisits, followsModel } from '../../src/services/data-map/data-map-from-model.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
 import type { AppModel } from '../../src/services/app-model/data-model.js';
 import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
@@ -61,13 +61,35 @@ describe('the data map made from the model', () => {
     const v2 = '<script src="/v1/libs/aimeat-atelier-2.js"></script>';
     const call = '<script>AIMEAT.atelier.modelApp({ title: "Lent" });</script>';
     expect(modelAppVisits(v2 + call, shared)).toBe(true);
-    expect(modelAppVisits(v2 + call.replace('{ title', '{ activity: false, title'), shared)).toBe(false);
+    expect(modelAppVisits(v2 + call.replace('{ title', '{ pages: { overview: { activity: false } }, title'), shared)).toBe(false);
     expect(modelAppVisits('<script src="/v1/libs/aimeat-atelier.js"></script>' + call, shared)).toBe(false);
     expect(modelAppVisits(v2 + call, model({ loan: kind('mine') }))).toBe(false);
     const map = mapFromModel(shared, AT, { visits: true });
     expect(map.held.at(-1)).toMatchObject({ what: 'lent-items.visits', readers: 'owner-only', personalData: 'yes' });
     expect(checkMap(map, AT).findings.map((f) => f.code).filter((c) => c !== 'DATAMAP_FORM_UNSTATED')).toEqual([]);
     expect(mapFromModel(shared, AT).held).toHaveLength(1);
+  });
+  it('keeps the row of the last visit when only other words say activity: false', () => {
+    const shared = model({ loan: kind('team', { writers: ['person', 'ai'] }) });
+    const v2 = (code: string) => '<script src="/v1/libs/aimeat-atelier-2.js"></script><script>' + code + ' AIMEAT.atelier.modelApp({ title: "Lent" });</script>';
+    expect(modelAppVisits(v2('// pages: { overview: { activity: false } }'), shared)).toBe(true);
+    expect(modelAppVisits(v2('const chart = { activity: false };'), shared)).toBe(true);
+    expect(modelAppVisits(v2('const pages = { overview: { above: draw, activity: false } };'), shared)).toBe(false);
+  });
+  it('says that a person hands records to an AI of their choice, where the page offers it', () => {
+    const take = { id: 'take', label: 'Take', from: 'open', to: 'doing', set: ['holder'] };
+    const task = (over = {}) => kind('team', { tools: ['list', 'move'], fields: { thing: { type: 'text', label: 'Thing' }, holder: { type: 'person', label: 'Holder' }, state: { type: 'choice', label: 'State', moves: [{ ...take, ...over }] } } });
+    const v2 = (code: string) => '<script src="/v1/libs/aimeat-atelier-2.js"></script><script>' + code + '</script>';
+    const call = 'AIMEAT.atelier.modelApp({ title: "Lent" });';
+    expect(modelAppHandsOut(v2(call), model({ task: task() }))).toBe(true);
+    expect(modelAppHandsOut(v2(call.replace('{ title', '{ pages: { ai: false }, title')), model({ task: task() }))).toBe(false);
+    expect(modelAppHandsOut(v2(call), model({ task: task({ by: 'person' }) }))).toBe(false);
+    expect(modelAppHandsOut(v2(call), model({ loan: kind('team') }))).toBe(false);
+    expect(modelAppHandsOut(v2(call).replace('atelier-2', 'atelier'), model({ task: task() }))).toBe(false);
+    const own = [{ what: 'A reminder', to: 'Mail', recallable: false }];
+    const map = mapFromModel({ ...model({ task: task() }), leaves: own }, AT, { handsOut: true });
+    expect(map.leaves).toMatchObject([own[0], { to: 'The service the person copies it to', recallable: false }]);
+    expect(mapFromModel({ ...model({ task: task() }), leaves: own }, AT).leaves).toEqual(own);
   });
   it('is written when there is no map or the last one was made so, never over one somebody wrote', () => {
     const made = mapFromModel(model({ loan: kind('mine') }), AT);

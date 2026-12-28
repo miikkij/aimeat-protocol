@@ -11,11 +11,13 @@
  *
  *   A MAP SOMEBODY WROTE IS NEVER REPLACED. A map made here is marked `fromModel`; the marker goes when
  *   aimeat_datamap_set writes the map, and from then on a publish leaves it alone.
- * @structure mapFromModel(model, at, { invites, visits }) · modelAppInvites(html, model, scopes) · modelAppVisits(html, model) · followsModel(map)
+ * @structure mapFromModel(model, at, { invites, visits, handsOut }) · modelAppInvites(html, model, scopes) · modelAppVisits(html, model) ·
+ *   modelAppHandsOut(html, model) · followsModel(map)
  * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
  * @version-history
  *   v1.6.0 — 2026-12-28 — An Atelier 2 app that tells what happened while the person was away keeps the time of their
- *     last visit, and the map has a row for it.
+ *     last visit, and the map has a row for it. The text its page "Start an AI" gives to an AI without a connection
+ *     holds records, and the map says so in what leaves.
  *   v1.5.0 — 2026-12-28 — What the app sends elsewhere is in the map when the model says it (`leaves`), an empty list too.
  *   v1.4.0 — 2026-12-28 — An app drawn with modelApp() that may invite says so in the map: its people page invites.
  *   v1.3.0 — 2026-12-26 — A kind with a memory key of its own, a kind in a place beside the main workspace, and the
@@ -26,7 +28,7 @@
  */
 import type { AppModel, ModelField, ModelKind, ModelStore, ModelText, ModelWriter } from '../app-model/data-model.js';
 import { isAtelier2 } from '../app-record/atelier-version.js';
-import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow } from '../data-map-record/data-map-types.js';
+import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow, type LeavesRow } from '../data-map-record/data-map-types.js';
 
 const wordsOf = (t: ModelText): string => (typeof t === 'string' ? t : t.en ?? Object.values(t)[0] ?? '');
 
@@ -88,6 +90,16 @@ export function modelAppInvites(html: string, model: AppModel, scopes: readonly 
     && scopes.some((s) => s === 'organism:invite' || s === 'organism:*');
 }
 
+/** Whether a match stands behind the start of a comment on its line. */
+const inComment = (html: string, at: number): boolean => /\/\/|\/\*|^\s*\*/.test(html.slice(Math.max(html.lastIndexOf('\n', at), html.lastIndexOf('>', at)) + 1, at));
+
+/** Whether the page says it in its code. What only a comment says counts as not said, so that a row is rather too many than missing. */
+const saysIt = (html: string, words: RegExp): boolean => [...html.matchAll(words)].some((m) => !inComment(html, m.index));
+
+const WITHOUT_ACTIVITY = /\boverview\s{0,8}:\s{0,8}\{[^{}]{0,400}\bactivity\s{0,8}:\s{0,8}false\b/g;
+const WITHOUT_AI = /\bai\s{0,8}:\s{0,8}false\b/g;
+const CALLS_MODEL_APP = /\.modelApp\s{0,8}\(/;
+
 /**
  * Whether the page keeps the time of the person's last visit: the overview of an Atelier 2 app says what has
  * happened since then (sdk-libs/atelier-2/activity.js), unless the app leaves that part out.
@@ -95,9 +107,25 @@ export function modelAppInvites(html: string, model: AppModel, scopes: readonly 
 export function modelAppVisits(html: string, model: AppModel): boolean {
   if (!isAtelier2(html)) return false;
   if (/\.activity\s{0,8}\(/.test(html)) return true;
-  return /\.modelApp\s{0,8}\(/.test(html) && !/\bactivity\s{0,8}:\s{0,8}false\b/.test(html)
+  return CALLS_MODEL_APP.test(html) && !saysIt(html, WITHOUT_ACTIVITY)
     && Object.values(model.kinds).some((k) => k.writers?.length);
 }
+
+/**
+ * Whether the page gives a person the text of a record for an AI that has no connection (sdk-libs/atelier-2/
+ * ai-start.js): it does so for a kind an AI works with, when a step of it makes the record somebody's.
+ */
+export function modelAppHandsOut(html: string, model: AppModel): boolean {
+  return isAtelier2(html) && CALLS_MODEL_APP.test(html) && !saysIt(html, WITHOUT_AI)
+    && Object.values(model.kinds).some((k) => k.tools?.length && Object.values(k.fields).some((f) => f.moves?.some((m) => m.by !== 'person' && m.set?.some((n) => k.fields[n]?.type === 'person'))));
+}
+
+/** The person copies the text out themselves: the app runs no model, so `to` names none (data-map-record/app-signals.ts reads it as one). */
+const HANDED_OUT: LeavesRow = {
+  what: 'The text a person copies to an AI without a connection: one record, and the names and texts of the others it needs',
+  to: 'The service the person copies it to',
+  recallable: false,
+};
 
 /** The row of the last visit: the person's own, and nobody else reads it. */
 const visitsRow = (app: string): DataMapRow => ({
@@ -115,7 +143,7 @@ const visitsRow = (app: string): DataMapRow => ({
   why: 'The app tells the person what has happened since they were last here.',
 });
 
-export function mapFromModel(model: AppModel, at: string, more: { invites?: boolean; visits?: boolean } = {}): DataMap {
+export function mapFromModel(model: AppModel, at: string, more: { invites?: boolean; visits?: boolean; handsOut?: boolean } = {}): DataMap {
   const kinds = Object.entries(model.kinds);
   const byExtension = kinds.some(([, k]) => k.store === 'app' || k.actions);
   return {
@@ -125,7 +153,7 @@ export function mapFromModel(model: AppModel, at: string, more: { invites?: bool
     form: formOf(model),
     arrangement: kinds.map(([, k]) => `${wordsOf(k.label)}: ${wordsOf(k.why)}`).join(' '),
     machinery: [...(byExtension ? ['extensions'] : []), ...(more.invites ? ['invites-people'] : [])],
-    leaves: model.leaves ?? [],
+    leaves: [...(model.leaves ?? []), ...(more.handsOut ? [HANDED_OUT] : [])],
     ...(model.leaves ? { leavesTold: true as const } : {}),
     held: [...kinds.map(([name, k]) => rowOf(model, name, k)), ...(more.visits ? [visitsRow(model.app)] : [])],
     elsewhere: [],

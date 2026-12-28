@@ -237,7 +237,7 @@ import { type AppArtifactFinding } from '../app-record/artifact-finding.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
 import { parseAppModel } from '../app-model/data-model.js';
 import { modelReport, type ModelReport } from './data-model-report.js';
-import { mapFromModel, modelAppInvites, modelAppVisits, followsModel } from '../data-map/data-map-from-model.js';
+import { mapFromModel, modelAppHandsOut, modelAppInvites, modelAppVisits, followsModel } from '../data-map/data-map-from-model.js';
 import { evaluateSpecCheck, type AppSpecCheck } from './internal/spec-gate.js';
 import { buildAtelierSpecToken } from '../builder/atelier-prompt.js';
 import { trackDriftFindings } from './internal/track-drift.js';
@@ -662,7 +662,7 @@ export async function publishApp(
     const at = new Date().toISOString();
     const appId = appDataMapId(filename);
     const existing = await readAppDataMap(storage, ownerGhii, appId);
-    if (modelDecl && !delegated && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at, { invites: modelAppInvites(html, modelDecl.model, parseAppScopes(html)), visits: modelAppVisits(html, modelDecl.model) });
+    if (modelDecl && !delegated && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at, { invites: modelAppInvites(html, modelDecl.model, parseAppScopes(html)), visits: modelAppVisits(html, modelDecl.model), handsOut: modelAppHandsOut(html, modelDecl.model) });
     dataMap = stampFor(modelMap ?? existing, appId, at, parseAppScopes(html));
     manifest.dataMap = dataMap;
   }

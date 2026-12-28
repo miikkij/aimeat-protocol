@@ -7,6 +7,8 @@
  *   their own in its place. Another field, another value of an object and a form of Atelier 1 save as before
  *   (sdk-libs/data/model-guarded.js, sdk-libs/atelier/model-form.js).
  * @version-history
+ *   v1.1.0 — 2026-12-28 — Two fields that met are told one after the other, one language at a time, and a record
+ *     deleted meanwhile is not made again.
  *   v1.0.0 — 2026-12-28 — Initial (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +26,7 @@ const BLOCK = { app: 'shed', what: 'x', usedFor: 'y', kinds: { thing: {
   label: 'Thing', store: 'mine', why: 'x', title: 'name',
   fields: {
     name: { type: 'text', label: 'Name', required: true }, about: { type: 'longtext', label: 'About' },
+    note: { type: 'text', label: 'Note', languages: ['en', 'fi'] },
     size: { type: 'object', label: 'Size', fields: { wide: { type: 'number', label: 'Wide' }, high: { type: 'number', label: 'High' } } },
   },
 } } };
@@ -100,6 +103,42 @@ describe('a form of Atelier 2 whose field somebody else changed meanwhile', () =
     expect(stored().about).toBe('Text of Carol');
     expect(said(h)).toContain('Text of Carol');
     f.destroy();
+  });
+
+  it('tells of each of two fields before it is replaced', async () => {
+    const { h, f } = await opened(2);
+    elsewhere({ name: 'Name of Alice', about: 'Text of Alice' });
+    f.setValues({ name: 'Name of Bob', about: 'Text of Bob' });
+    await submit(f);
+    expect(said(h)).toContain('Name of Alice');
+    await submit(f);
+    expect(said(h)).toContain('Text of Alice');
+    expect(stored()).toMatchObject({ name: 'Name of Alice', about: 'Text of Alice' });
+    await submit(f);
+    expect(stored()).toMatchObject({ name: 'Name of Bob', about: 'Text of Bob' });
+    f.destroy();
+  });
+
+  it('tells of each language of a text before it is replaced', async () => {
+    const col = await things();
+    const seen = { ...col.get('t1') };
+    elsewhere({ note: { en: 'Alice en', fi: 'Alice fi' } });
+    const save = (from: any) => col.save({ id: 't1', note: { en: 'Bob en', fi: 'Bob fi' } }, { change: true, seen: from }).then(() => null, (e: any) => e);
+    const first = await save(seen);
+    expect(first).toMatchObject({ code: 'FIELD_CHANGED', message: expect.stringContaining('EN: Alice en') });
+    const second = await save(first.seen);
+    expect(second).toMatchObject({ code: 'FIELD_CHANGED', message: expect.stringContaining('FI: Alice fi') });
+    expect(await save(second.seen)).toBeNull();
+    expect(stored().note).toEqual({ en: 'Bob en', fi: 'Bob fi' });
+  });
+
+  it('does not make a record again that somebody deleted, also when the page knows it is gone', async () => {
+    const col = await things();
+    const seen = { ...col.get('t1') };
+    node = { value: { items: {} }, version: node.version + 1 };
+    await col.load();
+    await expect(col.save({ id: 't1', name: 'Mine' }, { change: true, seen })).rejects.toMatchObject({ code: 'RECORD_GONE' });
+    expect(node.value.items).toEqual({});
   });
 
   it('stores another field at once and keeps what the other one wrote', async () => {

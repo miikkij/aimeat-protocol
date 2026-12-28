@@ -524,6 +524,7 @@ export class Collection {
     const id = own.id;
     if (this.store.guarded && (this.asks || this.store.whole || (by && (by.as || by.step || by.seen)) || Object.keys(own.rec).some((n) => (this.raw.fields[n] || {}).moves))) return this.saveGuarded(id, own.rec, by, own.isNew);
     const old = own.isNew ? undefined : this.stored.get(id);
+    if (by && by.seen && !own.isNew && !old) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
     const change = this.change(id, own.rec, Array.from(this.stored.values()).filter(function (r) { return !own.isNew || String(r.id) !== id; }), by);
     // A store of the app's own reads no newest record, so what this page last read is what is compared.
     const late = by && by.seen && old ? writtenMeanwhile(this, by.seen, toView(old, this.fields), this.dated(own.rec)) : null;

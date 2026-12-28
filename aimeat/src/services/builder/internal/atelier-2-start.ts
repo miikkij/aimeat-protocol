@@ -75,7 +75,7 @@ Do not copy another app on this node as your start. Most of them were made befor
 - **A state with a name** is a condition: \`"late": { "label": "Late", "tone": "err", "when": { "due": { "before": "today" }, "state": ["open", "doing"] } }\`. With the tone \`err\` or \`warn\` it is on the overview and a filter. Days are counted from \`today\` (\`today+7\`), moments from \`now\` (\`now-4h\`). A maker who has gone quiet is one too: \`shell-records\` asks at \`take\` when the next word comes, and lets another go on after that.
 - **\`tools\`** of a kind: \`list\`, \`save\`, \`move\`, \`remove\`, \`propose\`. Give what people and AIs both keep up \`list\`, \`save\` and \`move\`. A kind that AIs may only suggest changes to (rules, decisions of a person) has \`list\` and \`propose\`: what they propose waits for a person.
 - **\`writers\`**: \`["person", "ai", "agent"]\` on every kind an AI writes to; each record then keeps who wrote and changed it, and the overview tells what happened.
-- **\`leaves\`**, beside \`kinds\`: what the app sends to another service, one row each \`{ "what", "to", "recallable" }\`.
+- **\`leaves\`**, beside \`kinds\`: what the app sends to another service, one row each \`{ "what", "to", "recallable" }\`. The text a person copies from "Start an AI" is added to the app's data map by itself.
 - The page asks for the rights it uses in \`aimeat-scopes\`: for a group \`memory:read memory:write memory:delete organism:read organism:write organism:invite\`, for each person's own \`memory:*\` words alone, and \`organism:rows\` with \`"rows": true\` (hundreds of records and more).
 
 More on each, and what is rarer (texts in several languages, lines inside a record, places, row tables, imports): \`build-app-atelier-2/details\`.

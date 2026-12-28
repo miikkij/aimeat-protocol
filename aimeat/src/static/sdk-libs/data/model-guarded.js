@@ -5,9 +5,13 @@
  *
  *   WHAT THE PERSON HAD SEEN. A save that says `seen`, the record as it was when they began to write, is refused
  *   when somebody else changed one of the same values after that: the answer says who, and what it now says, and
- *   carries the `seen` of a save that puts their own in its place. Without `seen` the later save wins.
+ *   carries the `seen` of a save that puts their own in its place. It says one value at a time, and only that one is
+ *   seen by the next save, so nothing is replaced that the person was not told of. A record that somebody deleted
+ *   meanwhile is not made again. Without `seen` the later save wins.
  * @structure saveGuarded(col, id, rec, by, isNew) · writtenMeanwhile(col, seen, newest, rec)
  * @version-history
+ *   v1.2.0 — 2026-12-28 — Each of several values that met is told before it is replaced, a text in several languages
+ *     one language at a time; a record deleted meanwhile is not made again.
  *   v1.1.0 — 2026-12-28 — `seen`: a value somebody else changed meanwhile is not replaced unawares.
  *   v1.0.0 — 2026-12-28 — Moved out of model.js; a step somebody else took first is refused (model-me.js).
  */
@@ -16,6 +20,9 @@ import { stepLost } from './model-me.js';
 
 const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a == null || a === '' ? null : a) === JSON.stringify(b == null || b === '' ? null : b);
 const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** How much of the other one's text the refusal shows: enough to take what one needs from it. */
+const TOLD = 4000;
 
 /** The value as seen, brought up to what stands now where both changed it; undefined when they did not meet. @param {any} def @param {any} seen @param {any} now @param {any} mine @returns {any} */
 function met(def, seen, now, mine) {
@@ -41,9 +48,17 @@ export function writtenMeanwhile(col, seen, newest, rec) {
   if (!field) return null;
   const origin = newest.origin || {};
   const who = String((origin.changed || origin).who || '').split('@')[0];
-  const text = String(col.text(newest, field) || say('unset'));
-  const words = say(who ? 'wroteBy' : 'wrote').replace('{who}', function () { return who; }).replace('{text}', function () { return text.length > 300 ? text.slice(0, 300) + '…' : text; });
-  return Object.assign(new Error(words), { code: 'FIELD_CHANGED', field: field, seen: Object.assign({}, seen, parts) });
+  let text = String(col.text(newest, field) || say('unset'));
+  let told = parts[field];
+  if (col.fields[field].languages && isObject(told) && isObject(newest[field])) {
+    // The page shows one language, so the message names the one it tells of and leaves the others for the next save.
+    const was = isObject(seen[field]) ? seen[field] : {};
+    const lang = Object.keys(told).find(function (k) { return !same(told[k], was[k]); }) || Object.keys(told)[0];
+    text = lang.toUpperCase() + ': ' + String(newest[field][lang] || say('unset'));
+    told = Object.assign({}, was, { [lang]: told[lang] });
+  }
+  const words = say(who ? 'wroteBy' : 'wrote').replace('{who}', function () { return who; }).replace('{text}', function () { return text.length > TOLD ? text.slice(0, TOLD) + '…' : text; });
+  return Object.assign(new Error(words), { code: 'FIELD_CHANGED', field: field, seen: Object.assign({}, seen, { [field]: told }) });
 }
 
 /** @param {any} col @param {string} id @param {any} rec @param {any} by @param {boolean} [isNew] */
@@ -55,10 +70,12 @@ export async function saveGuarded(col, id, rec, by, isNew) {
   let patch = null;
   /** @type {any} */
   let next = null;
+  /** The record was there when the person began to write, also when this page has let it go since. */
+  const wasThere = !!old || (!isNew && !!(by && by.seen));
   const here = col.sameTurn();
   const rows = await col.byServer(/** @type {any} */ (col.store).guarded(id, (/** @type {any[]} */ now) => {
-    const newest = old && now.find(function (r) { return String(r.id) === id; });
-    if (old && !newest) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
+    const newest = wasThere && now.find(function (r) { return String(r.id) === id; });
+    if (wasThere && !newest) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
     const taken = shown && newest ? stepLost(col, shown, toView(newest, col.fields), rec, by && by.step) : null;
     if (taken && here()) {
       // The person sees what stands now, and the step they pressed is gone from it.
