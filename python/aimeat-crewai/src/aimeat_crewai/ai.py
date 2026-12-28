@@ -28,7 +28,7 @@ after the ``openai/`` prefix as the body's ``model``. No trailing ``/v1`` and no
 variable is needed.
 
 Changelog:
-  unreleased -- 2026-12-26 -- A `node_llm()` object asks for the address and the credential before each
+  0.45.4 -- 2026-12-26 -- A `node_llm()` object asks for the address and the credential before each
     call. It kept the ones it was made with, so after a serve daemon restart it sent the crew's prompts
     to the old port (security review portion 83).
 """

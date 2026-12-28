@@ -56,7 +56,7 @@ Changelog:
     ledger missed most calls of an agent that works through tools (one agent, 2026-12-12..20: 52 calls
     in the ledger, 133 in the runtime's own count). The "tool_call" crewai emits after running a
     function itself carries no usage and is still skipped.
-  unreleased -- 2026-12-26 -- The rows follow the local serve daemon to a new address, also when the
+  0.45.4 -- 2026-12-26 -- The rows follow the local serve daemon to a new address, also when the
     crew's first model call comes after the daemon was started again (security review portion 83).
 """
 from __future__ import annotations

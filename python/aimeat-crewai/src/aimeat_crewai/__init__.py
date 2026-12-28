@@ -26,9 +26,9 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
-  unreleased -- 2026-12-26 -- A pid in serve.json that a process of another user now holds is no serve
+  0.45.4 -- 2026-12-26 -- A pid in serve.json that a process of another user now holds is no serve
     daemon: the probe and the daemon route send it no secret (secaudit 2026-12 p74).
-  unreleased -- 2026-12-26 -- Security review portion 83: a crew and a `node_llm()` follow the local serve
+  0.45.4 -- 2026-12-26 -- Security review portion 83: a crew and a `node_llm()` follow the local serve
     daemon to a new address, one failing task does not stop the round, `read_answers()` returns the newest answer and
     `answered_by`, function tools name their owner, and `.aimeat/` is private and kept out of git.
   0.45.3 -- 2026-12-21 -- A contract agent's start costs less: the daemon reads a workspace's
@@ -308,7 +308,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.45.3"
+__version__ = "0.45.4"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",

@@ -3,7 +3,9 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
-## Unreleased
+## 0.45.4 - 2026-12-28
+
+Works with the nodes 0.45.3 worked with, and with AIMEAT 5.0.0.
 
 - **Your crew sends the daemon's secret only to your own daemon.** When the connector daemon stopped
   without removing its `serve.json`, another user on the same computer could get the same process

@@ -14,7 +14,7 @@ This is the second half of the AIMEAT-CrewAI integration story:
     them up automatically.
 
 Changelog:
-  unreleased -- 2026-12-26 -- Security review portion 83. A builder that raises on one task or one
+  0.45.4 -- 2026-12-26 -- Security review portion 83. A builder that raises on one task or one
     inbox message fails that one: it was called outside the try, so it ended every cycle and nothing
     behind it was worked. A message whose run fails is run three times per process, not in every
     cycle. A direct message's task carries the node's `content_risk` mark and says what it means.
@@ -37,21 +37,21 @@ Changelog:
     (liaison_handle.py). A cycle with no work loads none, and a builder marked `@lazy_liaison`
     gets a handle and loads it only when it builds a Crew. A load that fails ends the daemon with
     the load's exception, after the clean shutdown; a worker's load that fails fails its task.
-  unreleased -- 2026-11-25 -- The default tool list carries `aimeat_knowledge_create`, loaded when
+  0.45.4 -- 2026-11-25 -- The default tool list carries `aimeat_knowledge_create`, loaded when
     offered: a crew creates a knowledge package with its entries in one call.
   0.41.1 -- 2026-11-12 -- PROPOSE plans a queued task only when it carries no live plan
     (`_tasks_needing_plan`). A queued task with a plan waits for the owner's OK; a spawned worker
     starts with an empty `proposed_ids`, so it planned such a task again at every start: a model
     call each time, and on a node built before 2026-11-13 a repeated notice to the owner.
-  unreleased -- 2026-11-08 -- secaudit2026nov08b round 15: both liaisons get `agent_identity`, so
+  0.45.4 -- 2026-11-08 -- secaudit2026nov08b round 15: both liaisons get `agent_identity`, so
     the offers publish tool picks its credential by the agent's full identity. A bare name another
     owner's agent carries in the same home no longer picks that owner's stored token.
-  unreleased -- 2026-11-04 -- codebase analysis 2026-11-03, item A14: a task the owner paused (or sent
+  0.45.4 -- 2026-11-04 -- codebase analysis 2026-11-03, item A14: a task the owner paused (or sent
     back to planning) between the poll and the kickoff is held, not cancelled. It is not failed and
     not added to done_ids, so the daemon runs it when the owner starts it again; before, it never ran
     again until the process restarted. Only an ended status (done, failed, declined) or a cancel
     marker cancels (`_pre_kickoff_check`, `_gate_before_kickoff`).
-  unreleased -- 2026-10-31 -- A dm.inbound wake marked readable false (an agent without messages:read,
+  0.45.4 -- 2026-10-31 -- A dm.inbound wake marked readable false (an agent without messages:read,
     node 4.2, secaudit2026oct31w2 round 10) starts no crew run; the daemon prints one line. A caller's
     on_dm still gets the event.
   0.33.0 -- 2026-10-11 -- The owner can stop an agent (a node built after 2026-10-11), and the daemon knows. The

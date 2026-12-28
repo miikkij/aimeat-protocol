@@ -23,7 +23,7 @@ uses). Mirrors the node contract in aimeat/src/models/message-schemas.ts (the no
 mismatch).
 
 Changelog:
-  unreleased -- 2026-12-26 -- read_answers() returns the newest answer: it took the node's list for
+  0.45.4 -- 2026-12-26 -- read_answers() returns the newest answer: it took the node's list for
     oldest first and returned the oldest one. The result says who answered (`answered_by`), and the
     argument of that name takes one person's answers only. answers_from_dm() returns the answer its
     event announces. ask() returns both ids for a question sent into a group. ServeClient follows the

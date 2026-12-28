@@ -25,7 +25,7 @@ can tell a load failure from a crew that crashed, and raise it to its caller as
 the startup load did before 0.45.0.
 
 Changelog:
-  unreleased -- 2026-12-26 -- `close()` always lets the next `get()` load again (security review portion 83).
+  0.45.4 -- 2026-12-26 -- `close()` always lets the next `get()` load again (security review portion 83).
   0.45.0 -- 2026-12-20 -- New.
 """
 from __future__ import annotations

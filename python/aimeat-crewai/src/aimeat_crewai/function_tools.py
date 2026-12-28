@@ -37,7 +37,7 @@ The agent's own owner's function keeps ``call_<name>``, and the other one become
 ``call_<owner>_<name>``. Every description starts with the owner's name.
 
 Changelog:
-  unreleased -- 2026-12-26 -- Two functions no longer get one tool name, and a description names the
+  0.45.4 -- 2026-12-26 -- Two functions no longer get one tool name, and a description names the
     function's owner. A function in ``only`` is read by its id, and ``functions`` reads every page:
     both read one page of 100, which other owners' newer functions could fill (security review
     portion 83).

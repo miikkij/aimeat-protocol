@@ -12,7 +12,7 @@ Before each call it reads serve.json and checks that the process the file names 
 daemon who it is only when the address changed. crewai-free.
 
 Changelog:
-  unreleased -- 2026-12-26 -- New (security review portion 83).
+  0.45.4 -- 2026-12-26 -- New (security review portion 83).
 """
 from __future__ import annotations
 

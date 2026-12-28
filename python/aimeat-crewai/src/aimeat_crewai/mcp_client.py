@@ -34,11 +34,11 @@ This module returns dictionaries (for HTTP/SSE/serve) or
 `create_liaison_agent()`.
 
 Changelog:
-  unreleased -- 2026-12-26 -- A pid in serve.json that belongs to another user's process is no daemon:
+  0.45.4 -- 2026-12-26 -- A pid in serve.json that belongs to another user's process is no daemon:
     `ensure_serve()` and `credentials.daemon_route()` read `_pid_alive_as_this_user()`, so neither the
     probe nor a call sends the secret to that pid's port (secaudit 2026-12 p74, F-c208855c23).
     `_pid_alive()` still counts it as alive.
-  unreleased -- 2026-12-26 -- On Windows a command name that the current folder and PATH both hold
+  0.45.4 -- 2026-12-26 -- On Windows a command name that the current folder and PATH both hold
     starts the program on PATH, and cmd.exe is started by its full path (`_resolve_windows_command`).
     The daemon start prepares the connector home as the connector does (`paths.prepare_home`).
     `running_daemon()` reads where a daemon that runs now listens (security review portion 83).

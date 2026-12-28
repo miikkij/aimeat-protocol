@@ -14,7 +14,7 @@ Resolution (directory-scoped -- mirrors the Node connector's getConfigDir in
 Set ``AIMEAT_HOME=~/.aimeat`` to restore the previous global behaviour.
 
 Changelog:
-  unreleased -- 2026-12-26 -- ``prepare_home()``, ``private_dir()`` and ``append_private_text()``: what
+  0.45.4 -- 2026-12-26 -- ``prepare_home()``, ``private_dir()`` and ``append_private_text()``: what
     this package writes into the home is for its own account only and stays out of git, as the Node
     connector's ``prepareConnectorHome`` does (aimeat/src/cli/connect/home-dir.ts; security review
     portion 83).
