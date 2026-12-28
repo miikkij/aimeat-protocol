@@ -30,6 +30,8 @@
  *   R12 A newer version: the daily round tells it once, a fetch keeps the receipt and the maker's count, a
  *      project that may fetch by itself does, and a changed licence waits until the caller accepts it.
  * @version-history
+ *   v1.4.2 — 2026-12-28 — The node's operator is an account of its own, and a stranger at a private
+ *     organism gets the answer of a missing one.
  *   v1.4.1 — 2026-12-25 — R10 and R12: the answer has the document's address.
  *   v1.4.0 — 2026-12-24 — R12.
  *   v1.3.0 — 2026-12-24 — R11.
@@ -37,7 +39,7 @@
  *   v1.1.0 — 2026-12-24 — R9.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
-// Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=reuse
+// Run: cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=reuse
 
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
@@ -72,7 +74,7 @@ async function until<T>(what: string, read: () => Promise<T | undefined | false>
 
 const stamp = Date.now() % 10_000_000;
 type Person = { name: string; token: string };
-let alice: Person, bob: Person, carol: Person, dave: Person;
+let operator: Person, alice: Person, bob: Person, carol: Person, dave: Person;
 let agent: McpAgent, reader: McpAgent, s: McpSession, r: McpSession;
 const WEATHER = `sademaara${stamp}`, PRICES = `cityprices${stamp}`, NC = `ncprices${stamp}`, NONE = `bareprices${stamp}`, HIDDEN = `hiddenprices${stamp}`, SOLD = `soldrain${stamp}`;
 const WORD = `kortteli${stamp}`;
@@ -93,6 +95,9 @@ const noticesOf = async (who: Person): Promise<Body[]> => (await call('/v1/notif
 console.log('\n=== AIMEAT content reuse E2E ===\n');
 
 await test('Setup: four people, Bob\'s agent with the words it needs and one with memory:read alone', async () => {
+    // The first account of an empty node is its operator, who may know of every organism. It registers alone
+    // and first, so none of the four is the operator, whichever of them is written first.
+    operator = await registerOwner(BASE, `reuop${stamp}`);
     [alice, bob, carol, dave] = await Promise.all(['a', 'b', 'c', 'd'].map(l => registerOwner(BASE, `reu${l}${stamp}`)));
     agent = await makeAgent(BASE, bob, ['memory:read', 'memory:write', 'storage:read', 'storage:write', 'exchange:write']);
     reader = await makeAgent(BASE, bob, ['memory:read']);
@@ -534,7 +539,9 @@ await test('R10 another account, a package the members may not read, and somethi
     assert(before.split(',').length === 2, `two documents stand: ${before}`);
     const body = { id: `pkg:${alice.name}/${WEATHER}`, organism_id: org, ws, purpose: 'x' };
     const carolTry = await call('/v1/reuse/imports', { token: carol.token, body });
-    assert(carolTry.status === 403, `carol: ${show(carolTry)}`);
+    assert(carolTry.status === 404 && codeOf(carolTry) === 'NOT_FOUND', `carol: ${show(carolTry)}`);
+    const missing = await call('/v1/reuse/imports', { token: carol.token, body: { ...body, organism_id: crypto.randomUUID() } });
+    assert(missing.status === 404 && missing.body.error.message === carolTry.body.error.message, `a private organism reads as a missing one: ${show(missing)}`);
     assert((await call('/v1/reuse/uses', { token: carol.token })).body.data.total === 0, 'the refusal left a receipt');
     const own = `mine-${stamp}`;
     assert((await publish(bob, own, 'Only mine', 'CC0-1.0', 'private')).status === 201, 'own');
@@ -681,11 +688,9 @@ const newTrams = async (value: number, licence = 'CC-BY-4.0') => {
 const myTrams = async (): Promise<Body[]> => ((await call('/v1/reuse/uses?limit=500', { token: bob.token })).body.data.uses as Body[]).filter(u => u.material.id === trams());
 const tramUses = async (): Promise<Body> => ((await call('/v1/reuse/users', { token: alice.token })).body.data.materials as Body[]).find(x => x.material === trams())!;
 const versionNotices = async () => (await noticesOf(bob)).filter(n => n.type === 'reuse_new_version' && JSON.stringify(n).includes('Tram lines'));
-let operator = '';
-/** The daily round, started by the operator: the first account of the emptied database. */
+/** The daily round, started by the operator. */
 const dailyRound = async () => {
-    for (const p of operator ? [] : [alice, bob, carol, dave]) if ((await call('/v1/admin/scheduler/jobs', { token: p.token })).status === 200) operator = p.token;
-    const run = await call('/v1/admin/scheduler/jobs/core:reuse-daily/trigger', { token: operator, method: 'POST' });
+    const run = await call('/v1/admin/scheduler/jobs/core:reuse-daily/trigger', { token: operator.token, method: 'POST' });
     assert(run.status === 200, `the daily round: ${show(run)}`);
 };
 let tramReceipt = '';
