@@ -81,9 +81,8 @@ export interface KnowledgeSharing {
    */
   toll_morsels: number;
   /**
-   * DEPRECATED name of toll_morsels, accepted on a write with the Deprecation headers and stored as
-   * toll_morsels; refused from MORSEL_PRICE_NAMES_REMOVED_IN (services/morsel/toll-morsels-names.ts). A
-   * manifest stored before 4.0.0 may still hold it, and the knowledge routes answer it as toll_morsels.
+   * The 3.x name of toll_morsels. A write that sends it is refused (services/morsel/toll-morsels-names.ts).
+   * A manifest stored before 5.0.0 may still hold it, and the knowledge routes answer it as toll_morsels.
    */
   morsel_price?: number;
 }

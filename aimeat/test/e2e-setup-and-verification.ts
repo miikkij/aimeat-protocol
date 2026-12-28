@@ -785,7 +785,7 @@ try {
             method: 'POST', headers: authed(plainToken),
             body: JSON.stringify({
                 data_pattern: 'receipts.*', recipient: `ghii:${OP}@${NODE_ID}`,
-                purpose: 'so there is a consent to write a receipt for', scope: 'private',
+                purpose: 'so there is a consent to write a receipt for', scope: 'local',
             }),
         });
         assert(grant.status === 201, `consent ${grant.status}: ${JSON.stringify(grant.body.error)}`);

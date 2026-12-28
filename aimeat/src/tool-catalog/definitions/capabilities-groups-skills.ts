@@ -107,7 +107,7 @@
  */
 
 import { FLAG_REASONS, FLAG_TARGET_TYPES, OVERVIEW_SECTIONS } from '../../models/tool-input-vocabulary.js';
-import { CONSENT_REACH_INPUTS } from '../../utils/consent-reach.js';
+import { CONSENT_REACHES } from '../../utils/consent-reach.js';
 import { INPUT_LIMITS, documentText } from '../../models/input-limits.js';
 import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
@@ -301,7 +301,7 @@ export const capabilitiesGroupsSkillsTools = [
         surfaces: ['admin'],
         input: {
             target_gaii: { type: 'string', required: true, description: 'Recipient GAII, "*", a party (party:<owner>/<name>@<node>), or prefixed identifier (organism.x, ghii:, domain:, node:).' },
-            scope: { type: 'string', description: 'The reach: local, federation or auth (private and dmz are older names for local). Omit for the node default.', zod: z.enum(CONSENT_REACH_INPUTS) },
+            scope: { type: 'string', description: 'The reach: local, federation or auth. Omit for local, the default.', zod: z.enum(CONSENT_REACHES) },
             data_pattern: { type: 'string', required: true, description: 'Glob pattern for data keys (e.g. "profile.*").' },
             purpose: { type: 'string', required: true, description: 'Human-readable purpose for this consent.' },
             ttl_hours: { type: 'number', description: 'Expiry in hours from now (omit for indefinite; a share to a party gets the node\'s longest share).' },

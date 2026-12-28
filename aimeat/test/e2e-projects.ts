@@ -69,7 +69,7 @@ async function grantWorkspaceConsent(token: string, orgId: string) {
       data_pattern: `organism.${orgId}.**`,
       recipient: `organism.${orgId}`,
       purpose: 'project workspace',
-      scope: 'private',
+      scope: 'local',
     }),
   });
   assert(status === 201, `consent ${status}: ${JSON.stringify(body)}`);

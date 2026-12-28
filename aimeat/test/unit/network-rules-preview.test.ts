@@ -8,20 +8,16 @@
  *   removal release and says so.
  * @usage cd aimeat && pnpm exec vitest run test/unit/network-rules-preview.test.ts
  * @version-history
+ *   2026-12-28 — A publish without a digest is refused on every node; the test of the version before is gone.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 47).
  */
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 
 vi.mock('../../src/utils/logger.js', async (original) => ({
   ...await original<typeof import('../../src/utils/logger.js')>(),
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-let version = '4.10.0';
-vi.mock('../../src/utils/version.js', async (original) => ({
-  ...await original<typeof import('../../src/utils/version.js')>(), getSoftwareVersion: () => version,
-}));
-
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
@@ -30,7 +26,6 @@ import { getHubNetwork, issueCredential, publishRoles } from '../../src/services
 import { createNetworkOp, previewRulesOp, publishRolesOp, publishRulesOp, type NetworkDeps } from '../../src/services/federation-admin/network-operations.js';
 import { writeRoleRows } from '../../src/services/federation-admin/internal/roles-organism.js';
 import { defaultRoles, type NetworkRole } from '../../src/services/federation/network/documents.js';
-import { PUBLISH_WITHOUT_DIGEST_REMOVED_IN } from '../../src/config/federation.js';
 
 const SQLITE_PATH = `./test/.network-preview-${process.pid}.db`;
 let storage: Storage;
@@ -47,7 +42,6 @@ beforeAll(async () => {
     verificationLevel: 0, totpEnabled: false, createdAt, updatedAt: createdAt });
   deps = { storage, config: { nodeId: 'aimeat-unit-prev-hub', baseUrl: 'https://hub.test', federationTimeoutMs: 100 }, peers: new Map() } as never;
 }, 60_000);
-afterEach(() => { version = '4.10.0'; });
 afterAll(async () => {
   await (storage as unknown as { close?: () => void | Promise<void> }).close?.();
   for (const s of ['', '-wal', '-shm']) if (existsSync(SQLITE_PATH + s)) { try { rmSync(SQLITE_PATH + s); } catch { /* scratch */ } }
@@ -121,7 +115,6 @@ describe('a publish that names the digest', () => {
     const seen = await preview(id);
     const out = await publishRulesOp(deps, { network: id, digest: seen.digest });
     expect(out).toMatchObject({ ok: true, network: { rules_version: 2 }, changes: seen.changes });
-    expect(out).not.toHaveProperty('deprecated');
     expect((await published(id)).roles.find(r => r.id === 'lahettilas')?.ttl_days).toBe(9);
     expect((await preview(id)).changes).toEqual([]);
   });
@@ -151,24 +144,15 @@ describe('a publish that names the digest', () => {
 });
 
 describe('a publish without a digest', () => {
-  it('publishes as before and says when it stops', async () => {
+  it('is refused, and nothing is published', async () => {
     const id = await network();
     await edit(id, roles => roles.map(r => (r.id === 'lahettilas' ? { ...r, ttl_days: 9 } : r)));
-    expect(await publishRulesOp(deps, { network: id })).toMatchObject({
-      ok: true, network: { rules_version: 2 }, changes: [{ role: 'lahettilas' }], deprecated: { removed_in: PUBLISH_WITHOUT_DIGEST_REMOVED_IN },
-    });
-  });
-
-  it('is refused from the removal release, and nothing is published', async () => {
-    const id = await network();
-    version = PUBLISH_WITHOUT_DIGEST_REMOVED_IN;
     expect(await publishRulesOp(deps, { network: id })).toMatchObject({ ok: false, status: 400, code: 'DIGEST_REQUIRED' });
     expect((await published(id)).rulesVersion).toBe(1);
   });
 
   it('roles sent in the call itself need no digest', async () => {
     const id = await network();
-    version = PUBLISH_WITHOUT_DIGEST_REMOVED_IN;
     expect(await publishRolesOp(deps, { network: id, roles: defaultRoles() })).toMatchObject({ ok: true, network: { rules_version: 2 } });
   });
 });

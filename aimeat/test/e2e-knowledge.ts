@@ -6,6 +6,7 @@
  *   cloning, reviews, organism-member consent resolution, contributed packages, the pacing amount's
  *   name, and the Federation switch of a package (a consent to everyone opens no private entry).
  * @version-history
+ *   2026-12-28 — sharing.morsel_price is 400 MORSEL_PRICE_REMOVED on the import and the memory write (node 5.0.0).
  *   2026-12-25 — The templates and the identities are asserted, where any answer passed.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-11-28 — The F2 to F9 steps below moved to test/e2e-knowledge-package-rules.ts, so this suite
@@ -126,7 +127,7 @@ await test('Import a valid knowledge package', async () => {
           { key: 'private-notes', title: 'Private Notes', visibility: 'private' },
         ],
         links: [],
-        sharing: { catalog_listed: true, allow_clone: true, morsel_price: 0 },
+        sharing: { catalog_listed: true, allow_clone: true, toll_morsels: 0 },
       },
       entry_data: {
         findings: { title: 'Main Findings', summary: 'Test findings', findings: ['fact 1'] },
@@ -150,7 +151,7 @@ await test('GET /v1/knowledge/tab folds owner packages + consents', async () => 
         content_type: 'research', tags: ['owner-composite'], language: 'en', maturity: 'published',
         synthesis: { level: 'assisted', description: 'x' }, references: [],
         entries: [{ key: 'e1', title: 'E1', visibility: 'public' }], links: [],
-        sharing: { catalog_listed: false, allow_clone: false, morsel_price: 0 },
+        sharing: { catalog_listed: false, allow_clone: false, toll_morsels: 0 },
       },
       entry_data: { e1: { title: 'E1', body: 'x' } },
     }),
@@ -198,7 +199,7 @@ await test('Create and list memory links', async () => {
         language: 'en', maturity: 'draft',
         synthesis: { level: 'original', description: 'User created' },
         references: [], entries: [{ key: 'content', title: 'Content', visibility: 'public' }],
-        links: [], sharing: { catalog_listed: false, allow_clone: false, morsel_price: 0 },
+        links: [], sharing: { catalog_listed: false, allow_clone: false, toll_morsels: 0 },
       },
       entry_data: { content: { title: 'Content', description: 'Test' } },
     }),
@@ -302,7 +303,7 @@ await test('Import a public package for discovery', async () => {
         references: [],
         entries: [{ key: 'data', title: 'Test Data', visibility: 'public' }],
         links: [],
-        sharing: { catalog_listed: true, allow_clone: true, morsel_price: 0 },
+        sharing: { catalog_listed: true, allow_clone: true, toll_morsels: 0 },
       },
       entry_data: { data: { title: 'Test Data', summary: 'Discoverable content' } },
     }),
@@ -534,7 +535,7 @@ await test('Owner-1 grants consent to the organism (analysis.*)', async () => {
   const headers = { Authorization: `Bearer ${agentToken}` };
   const { status, body } = await json('/v1/consent', {
     method: 'POST', headers,
-    body: JSON.stringify({ data_pattern: 'analysis.*', recipient: `organism.${organismId}`, purpose: 'organism knowledge sharing', scope: 'private' }),
+    body: JSON.stringify({ data_pattern: 'analysis.*', recipient: `organism.${organismId}`, purpose: 'organism knowledge sharing', scope: 'local' }),
   });
   assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
   const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'analysis.*');
@@ -595,7 +596,7 @@ await test('Owner-1 imports a non-catalog (owner-visibility) package', async () 
         language: 'en', maturity: 'published',
         synthesis: { level: 'original', description: 'member-only package' },
         references: [], entries: [{ key: 'data', title: 'Data', visibility: 'owner' }],
-        links: [], sharing: { catalog_listed: false, allow_clone: false, morsel_price: 0 },
+        links: [], sharing: { catalog_listed: false, allow_clone: false, toll_morsels: 0 },
       },
       entry_data: { data: { title: 'Data', summary: 'org-only content' } },
     }),
@@ -694,9 +695,8 @@ await test('A banned former member neither lists nor contributes → 403 NOT_MEM
   assert(contribute.status === 403 && contribute.body?.error?.code === 'NOT_MEMBER', `banned contribute: ${contribute.status} ${JSON.stringify(contribute.body?.error)}`);
 });
 
-// ─── The pacing amount's name: sharing.toll_morsels, sharing.morsel_price deprecated ───
-// Ruling decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll: the same on 3.x and
-// 4.0.0 (only 5.0.0 refuses the old name, which the unit test toll-morsels-names.test.ts covers).
+// ─── The pacing amount's name: sharing.toll_morsels; sharing.morsel_price is refused ───
+// Ruling decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll; node 5.0.0 refuses the old name.
 console.log('\nPacing amount name (toll_morsels)');
 
 const tollPackage = (name: string, sharing: Record<string, unknown>) => JSON.stringify({
@@ -708,10 +708,6 @@ const tollPackage = (name: string, sharing: Record<string, unknown>) => JSON.str
     sharing,
   },
 });
-const knowledgeMorselPriceUses = async (): Promise<number> => {
-  const { body } = await json('/v1/stats', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  return Number(body?.data?.deprecated_use_by_type?.knowledge_morsel_price ?? 0);
-};
 const sharingOf = async (packageId: string): Promise<Record<string, unknown>> => {
   const { status, body } = await json(`/v1/knowledge/${packageId}`, { headers: { Authorization: `Bearer ${agentToken}` } });
   assert(status === 200, `GET manifest ${status}: ${JSON.stringify(body).slice(0, 200)}`);
@@ -719,7 +715,6 @@ const sharingOf = async (packageId: string): Promise<Record<string, unknown>> =>
 };
 
 await test('sharing.toll_morsels is taken without a Deprecation header and read back under the same name', async () => {
-  const before = await knowledgeMorselPriceUses();
   const res = await json('/v1/knowledge/import', {
     method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
     body: tollPackage('Toll new name', { catalog_listed: false, allow_clone: false, toll_morsels: 0 }),
@@ -728,29 +723,21 @@ await test('sharing.toll_morsels is taken without a Deprecation header and read 
   assert(res.headers.get('deprecation') === null, `no Deprecation header expected, got ${res.headers.get('deprecation')}`);
   const sharing = await sharingOf(res.body.data.package_id);
   assert(sharing.toll_morsels === 0 && !('morsel_price' in sharing), `sharing: ${JSON.stringify(sharing)}`);
-  assert(await knowledgeMorselPriceUses() === before, 'the new name must not be counted as a deprecated use');
 });
 
-await test('sharing.morsel_price is still taken, with Deprecation and X-AIMEAT-Removed-In 5.0.0, counted, and stored as toll_morsels', async () => {
-  const before = await knowledgeMorselPriceUses();
-  const res = await json('/v1/knowledge/import', {
-    method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
-    body: tollPackage('Toll old name', { catalog_listed: false, allow_clone: false, morsel_price: 0 }),
-  });
-  assert(res.status === 201, `status ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`);
-  assert(res.headers.get('deprecation') === 'true', `Deprecation: ${res.headers.get('deprecation')}`);
-  assert(res.headers.get('x-aimeat-removed-in') === '5.0.0', `X-AIMEAT-Removed-In: ${res.headers.get('x-aimeat-removed-in')}`);
-  const sharing = await sharingOf(res.body.data.package_id);
-  assert(sharing.toll_morsels === 0 && !('morsel_price' in sharing), `sharing: ${JSON.stringify(sharing)}`);
-  assert(await knowledgeMorselPriceUses() === before + 1, 'knowledge_morsel_price should count one use');
-});
-
-await test('sharing.toll_morsels and sharing.morsel_price that disagree are 400 TOLL_MORSELS_MISMATCH', async () => {
-  const res = await json('/v1/knowledge/import', {
-    method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
-    body: tollPackage('Toll mismatch', { catalog_listed: false, allow_clone: false, toll_morsels: 0, morsel_price: 5 }),
-  });
-  assert(res.status === 400 && res.body?.error?.code === 'TOLL_MORSELS_MISMATCH', `${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`);
+await test('sharing.morsel_price is 400 MORSEL_PRICE_REMOVED on the import and on a manifest written as memory, and nothing is stored', async () => {
+  const headers = { Authorization: `Bearer ${agentToken}` };
+  const manifests = async () => (await json('/v1/memory?prefix=packages/&tags=knowledge-package', { headers })).body.data.items.length as number;
+  const before = await manifests();
+  for (const sharing of [{ morsel_price: 0 }, { toll_morsels: 0, morsel_price: 0 }]) {
+    const res = await json('/v1/knowledge/import', { method: 'POST', headers, body: tollPackage('Toll old name', { catalog_listed: false, allow_clone: false, ...sharing }) });
+    assert(res.status === 400 && res.body?.error?.code === 'MORSEL_PRICE_REMOVED' && res.body.error.message.includes('sharing.toll_morsels'), `${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`);
+  }
+  const { package: pkg } = JSON.parse(tollPackage('Toll old name', { catalog_listed: false, allow_clone: false, morsel_price: 0 }));
+  const key = 'packages/toll-old-name/manifest';
+  const written = await json('/v1/memory', { method: 'POST', headers, body: JSON.stringify({ key, value: pkg, visibility: 'private', tags: ['knowledge-package'] }) });
+  assert(written.status === 400 && written.body?.error?.code === 'MORSEL_PRICE_REMOVED', `memory ${written.status}: ${JSON.stringify(written.body).slice(0, 300)}`);
+  assert(await manifests() === before, 'a refused write stored a manifest');
 });
 
 // ─── The Federation switch of a knowledge package (guide audit 2026-11-08, k1-federation) ───

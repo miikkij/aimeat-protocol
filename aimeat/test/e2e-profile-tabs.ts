@@ -538,7 +538,7 @@ await test('POST /v1/knowledge/import — full manifest format', async () => {
                 language: 'en',
                 tags: ['e2e'],
                 synthesis: { level: 'original', description: 'Test' },
-                sharing: { catalog_listed: false, allow_clone: false, morsel_price: 0 },
+                sharing: { catalog_listed: false, allow_clone: false, toll_morsels: 0 },
                 entries: [
                     { key: 'doc-1', title: 'Document One', value: 'Full manifest entry', visibility: 'private' },
                 ],
@@ -579,7 +579,7 @@ await test('POST /v1/knowledge/import — import clonable package', async () => 
                 language: 'en',
                 tags: ['e2e', 'clonable'],
                 synthesis: { level: 'original', description: 'Clonable test' },
-                sharing: { catalog_listed: true, allow_clone: true, morsel_price: 0 },
+                sharing: { catalog_listed: true, allow_clone: true, toll_morsels: 0 },
                 entries: [
                     { key: 'clone-entry', title: 'Clone Me', value: 'This should be cloneable', visibility: 'public' },
                 ],
@@ -619,7 +619,7 @@ await test('POST /v1/knowledge/:id/clone — clone with allow_clone=false should
         method: 'POST',
         body: JSON.stringify({ package: { type: 'knowledge-package', name: 'E2E No Clone', version: '1.0.0', author: ownerName,
             content_type: 'research', language: 'en', tags: ['e2e', 'no-clone'], synthesis: { level: 'original', description: 'No clone' },
-            sharing: { catalog_listed: true, allow_clone: false, morsel_price: 0 },
+            sharing: { catalog_listed: true, allow_clone: false, toll_morsels: 0 },
             entries: [{ key: 'noclone-entry', title: 'Keep', value: 'Not cloneable', visibility: 'public' }] }, overrides: {} }),
     });
     const nonClonableId = imp.body.data?.package_id || '';
@@ -821,7 +821,7 @@ await test('POST /v1/consent — grant consent', async () => {
             data_pattern: 'test/*',
             recipient: 'someone@node',
             purpose: 'E2E testing',
-            scope: 'private',
+            scope: 'local',
         }),
     });
     assert(body.ok === true, `grant: ${JSON.stringify(body.error)}`);
@@ -862,7 +862,7 @@ let bulkConsentId2 = '';
 await test('POST /v1/consent — grant consent for bulk revoke 1', async () => {
     const { body } = await authJson('/v1/consent', agentToken, {
         method: 'POST',
-        body: JSON.stringify({ data_pattern: 'bulk-test-1/*', recipient: 'bulk1@node', purpose: 'Bulk revoke test', scope: 'private' }),
+        body: JSON.stringify({ data_pattern: 'bulk-test-1/*', recipient: 'bulk1@node', purpose: 'Bulk revoke test', scope: 'local' }),
     });
     assert(body.ok === true, `grant bulk 1: ${JSON.stringify(body.error)}`);
     bulkConsentId1 = body.data?.consent_id || body.data?.id || '';
@@ -871,7 +871,7 @@ await test('POST /v1/consent — grant consent for bulk revoke 1', async () => {
 await test('POST /v1/consent — grant consent for bulk revoke 2', async () => {
     const { body } = await authJson('/v1/consent', agentToken, {
         method: 'POST',
-        body: JSON.stringify({ data_pattern: 'bulk-test-2/*', recipient: 'bulk2@node', purpose: 'Bulk revoke test', scope: 'private' }),
+        body: JSON.stringify({ data_pattern: 'bulk-test-2/*', recipient: 'bulk2@node', purpose: 'Bulk revoke test', scope: 'local' }),
     });
     assert(body.ok === true, `grant bulk 2: ${JSON.stringify(body.error)}`);
     bulkConsentId2 = body.data?.consent_id || body.data?.id || '';

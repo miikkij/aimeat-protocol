@@ -98,7 +98,7 @@ import { refusalMessage } from '/js/refusal-words.js';
 const ENTRY_LIMIT = 20;
 const ROWS_PAGE = 50;
 const FIRST_TRAIL = 12;
-const EMPTY_FORM = { open: false, whoKind: 'contact', who: '', what: 'ws', orgId: '', wsId: '', key: '', may: 'read', why: '', scope: 'private', untilKind: 'never', until: '' };
+const EMPTY_FORM = { open: false, whoKind: 'contact', who: '', what: 'ws', orgId: '', wsId: '', key: '', may: 'read', why: '', scope: 'local', untilKind: 'never', until: '' };
 const BUCKET_PAGE = 20;
 const FOLD_AT = 3;
 /** The reader's own midnights, ISO: the start of today and of yesterday. */

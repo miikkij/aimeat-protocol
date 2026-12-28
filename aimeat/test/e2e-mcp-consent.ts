@@ -344,7 +344,7 @@ await test('6b. A consent OPENS a private read of the agent\'s own record, and r
 
     const granted = await mcpRpc('tools/call', {
         name: 'aimeat_consent_grant',
-        arguments: { target_gaii: readerGhii, scope: 'private', data_pattern: 'profile.*', purpose: 'read-through probe' },
+        arguments: { target_gaii: readerGhii, scope: 'local', data_pattern: 'profile.*', purpose: 'read-through probe' },
     }, 1041);
     const grant = JSON.parse(granted.body.result.content[0].text);
     assert(typeof grant.consent_id === 'string', `grant: ${JSON.stringify(grant)}`);
@@ -437,7 +437,7 @@ await test('7. aimeat_consent_grant without ttl_hours creates indefinite consent
         name: 'aimeat_consent_grant',
         arguments: {
             target_gaii: `${agentGaii}`,
-            scope: 'private',
+            scope: 'local',
             data_pattern: 'notes.*',
             purpose: 'Indefinite consent test',
         },

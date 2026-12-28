@@ -19,6 +19,7 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-28 — Node 5.0.0: the buyer's side of a hold refuses commerce:sell alone.
  *   2026-12-26 — Opening and completing a checkout take an optional idempotency_key (commerce/checkout-key.ts;
  *     security review portion U4).
  *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
@@ -125,7 +126,6 @@ import { readPsp, readPspStatus, changePsp, setInvoiceAcceptImmediate, type PspR
 import { getEncryptionKey } from '../services/encryption.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { denyScope403 } from '../auth/deny.js';
-import { noteDeprecatedUse, removedFrom } from '../services/telemetry/deprecation.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
 import { readAppTools } from '../services/app-tools/read.js';
 import { validateBody } from '../models/schemas.js';
@@ -139,7 +139,7 @@ import { cardPageOpenerOf } from '../commerce/card-page-opener.js';
 import { settleBeforeCardPage } from '../commerce/session-card-page.js';
 import { listSubscriptions, cancelSubscription, readSubscription } from '../commerce/subscriptions.js';
 import { cartAsMeant, extensionAsMeant } from '../commerce/cart-extension-names.js';
-import { appCheckoutReach, checkoutSpendRefusal, notOwnMessage, CHECKOUT_SCOPES, HOLD_BUYING_WORD_REQUIRED_IN, NOT_OWN_CODE, type CartLine } from '../commerce/app-checkout-reach.js';
+import { appCheckoutReach, checkoutSpendRefusal, notOwnMessage, CHECKOUT_SCOPES, NOT_OWN_CODE, type CartLine } from '../commerce/app-checkout-reach.js';
 
 
 /**
@@ -606,22 +606,14 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   /**
-   * A hold commits the buyer's money, so the buyer's side asks a buying word (CHECKOUT_SCOPES). These
-   * routes asked commerce:sell for both sides before 2026-12-22: an agent that holds only that word
-   * still passes, with the Deprecation headers, until HOLD_BUYING_WORD_REQUIRED_IN. False: refused here.
+   * A hold commits the buyer's money, so the buyer's side asks a buying word (CHECKOUT_SCOPES), and
+   * commerce:sell alone is not one. False: refused here.
    */
   function mayActAsBuyer(req: Request, res: Response): boolean {
     const caller = callerOf(req, config.nodeId, storage);
     if (caller.inPerson || CHECKOUT_SCOPES.some((w) => caller.has(w))) return true;
-    if (removedFrom(HOLD_BUYING_WORD_REQUIRED_IN)) {
-      denyScope403(req, res, [...CHECKOUT_SCOPES], `One of these scopes is required: ${CHECKOUT_SCOPES.join(', ')}`, undefined, true);
-      return false;
-    }
-    noteDeprecatedUse({
-      kind: 'hold_placed_with_commerce_sell', removedIn: HOLD_BUYING_WORD_REQUIRED_IN,
-      notice: `${req.method} /v1/commerce/holds was called for the buyer with commerce:sell and without commerce:buy. The call was allowed.`,
-    }, { principal: caller.principal });
-    return true;
+    denyScope403(req, res, [...CHECKOUT_SCOPES], `One of these scopes is required: ${CHECKOUT_SCOPES.join(', ')}`, undefined, true);
+    return false;
   }
 
   // POST /v1/commerce/holds — authorize money on the buyer's instrument toward one seller.

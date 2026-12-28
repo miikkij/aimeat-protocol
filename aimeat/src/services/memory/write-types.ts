@@ -228,14 +228,14 @@ export type MemoryWriteResult =
             | 'ODPS_FIELD_TOO_LONG' | 'ODPS_ADDRESS_NOT_WEB'
             // An agent's offers with a new signal over SIGNAL_LIMITS (utils/signal-limits.ts).
             | 'INVALID_OFFERS'
-            // The same source carrying the old morsel price on a node at 4.0.0 or later.
+            // The same source carrying the old morsel price, or a knowledge package manifest with
+            // sharing.morsel_price.
             | 'MORSEL_PRICE_REMOVED'
             // An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take
             // exponential time (utils/schema-pattern.ts, legacy-pacing-write.ts).
             | 'SCHEMA_PATTERN_UNSAFE'
-            // A knowledge package manifest whose sharing.toll_morsels and deprecated
-            // sharing.morsel_price disagree, or whose amount is not a number of at least 0.
-            | 'TOLL_MORSELS_MISMATCH' | 'INVALID_INPUT'
+            // A knowledge package manifest whose sharing.toll_morsels is not a number of at least 0.
+            | 'INVALID_INPUT'
             // A write of an agent's live crew definition that changes its browser site list, not by
             // the owner in person (QA audit F07b-02).
             | 'OWNER_APPROVES_SITES'

@@ -125,7 +125,7 @@ describe('knowledge and learned pitfalls pass the classification reader', () => 
     const manifest = (name: string, entries: string[]) => ({
       type: 'knowledge-package', name, content_type: 'notes', tags: [], author: 'bob', version: '1.0.0',
       entries: entries.map(key => ({ key, title: key, visibility: 'public' })),
-      sharing: { catalog_listed: true, allow_clone: true, morsel_price: 0 },
+      sharing: { catalog_listed: true, allow_clone: true, toll_morsels: 0 },
     });
 
     it('the MCP get and list tools hide a hidden manifest and a hidden entry from the agent', async () => {

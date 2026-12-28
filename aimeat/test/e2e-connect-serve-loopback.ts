@@ -510,7 +510,7 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
   //    granted through it.
   const granted = await json(loopbackBase, '/local/call/aimeat_consent_grant', {
     method: 'POST',
-    body: JSON.stringify({ target_gaii: grantee, scope: 'private', data_pattern: `loopback.${stamp}.*`, purpose: 'dead-door probe' }),
+    body: JSON.stringify({ target_gaii: grantee, scope: 'local', data_pattern: `loopback.${stamp}.*`, purpose: 'dead-door probe' }),
   });
   assert(granted.status === 200 && granted.body.ok !== false, `consent_grant: ${granted.status} ${JSON.stringify(granted.body).slice(0, 300)}`);
   const consentId = (granted.body.data?.consent?.id ?? granted.body.data?.id) as string;

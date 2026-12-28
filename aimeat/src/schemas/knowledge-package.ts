@@ -128,8 +128,9 @@ export const ManifestSchema = {
     sharing: {
       type: 'object',
       required: ['catalog_listed', 'allow_clone'],
-      // The pacing amount, under its 4.0.0 name or the deprecated 3.x one; either satisfies the
-      // requirement. The import routes store it as toll_morsels (services/morsel/toll-morsels-names.ts).
+      // The pacing amount. A manifest stored before 5.0.0 may hold it under its 3.x name, and this
+      // schema reads those too; a write that sends the 3.x name is refused before it
+      // (services/morsel/toll-morsels-names.ts).
       anyOf: [{ required: ['toll_morsels'] }, { required: ['morsel_price'] }],
       properties: {
         catalog_listed: { type: 'boolean' },

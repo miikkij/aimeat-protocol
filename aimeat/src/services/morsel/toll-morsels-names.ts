@@ -8,53 +8,43 @@
  *
  *   One rule for both, on every route that writes them:
  *     - `toll_morsels` alone: taken as it is.
- *     - the old name alone: taken, stored as `toll_morsels`, and counted as a deprecated use
- *       (deprecated_use_by_type: knowledge_morsel_price, capability_cost_morsels) with the Deprecation
- *       headers on the response. From MORSEL_PRICE_NAMES_REMOVED_IN (config/pacing.ts) it is refused
- *       with 400 MORSEL_PRICE_REMOVED.
- *     - both names: they must say the same amount, or 400 TOLL_MORSELS_MISMATCH; the old name still
- *       counts as used.
- *     - the amount, under either name, is a number of at least 0, or 400 INVALID_INPUT.
- *   The stored object never carries the old name. Reads of a row stored before the rename go through
- *   utils/toll-name.ts.
+ *     - the old name, alone or beside the new one: refused with 400 MORSEL_PRICE_REMOVED, which names
+ *       the new one (MORSEL_PRICE_NAMES_REMOVED_IN in config/pacing.ts).
+ *     - the amount is a number of at least 0, or 400 INVALID_INPUT.
+ *   Reads of a row stored before the rename go through utils/toll-name.ts and answer the new name.
  *
- *   The generic memory routes take a manifest under `packages/{id}/manifest` as the person wrote it
- *   and do not rename inside it; services/morsel/legacy-pacing-write.ts counts the old name there and refuses
- *   a mismatch with the same codes, and the knowledge routes answer the manifest under the new name.
- * @structure TollNameRefusal · normalizeKnowledgeSharing · normalizeCapabilityCost · presentKnowledgeManifest
+ *   The generic memory routes refuse a manifest under `packages/{id}/manifest` that holds the old name
+ *   with the same code (services/morsel/legacy-pacing-write.ts).
+ * @structure TollNameRefusal · checkKnowledgeSharing · checkCapabilityCost · presentKnowledgeManifest
  * @usage
- *   const sharing = normalizeKnowledgeSharing(pkg.sharing);
- *   if (!sharing.ok) return res.status(sharing.status).json(error(nodeId, sharing.code, sharing.message));
- *   pkg.sharing = sharing.value;
+ *   const refused = checkKnowledgeSharing(pkg.sharing);
+ *   if (refused) return res.status(refused.status).json(error(nodeId, refused.code, refused.message));
  * @version-history
+ *   v2.0.0 — 2026-12-28 — Node 5.0.0: the old names are refused. The code that stored them under the new
+ *     name, the counters and TOLL_MORSELS_MISMATCH are gone, so the two functions check and change nothing.
  *   v1.1.0 — 2026-11-28 — presentKnowledgeManifest leaves out an entry line's `value` (secaudit2026nov26 F4).
  *   v1.0.0 — 2026-10-13 — Initial (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
  */
 import { MORSEL_PRICE_NAMES_REMOVED_IN } from '../../config/pacing.js';
 import { TOLL_MORSELS, tollNameOnRead } from '../../utils/toll-name.js';
-import { noteDeprecatedUse, removedFrom } from '../telemetry/deprecation.js';
 
 /** Why a write with a pacing amount was refused. */
 export interface TollNameRefusal {
   ok: false;
   status: 400;
-  code: 'MORSEL_PRICE_REMOVED' | 'TOLL_MORSELS_MISMATCH' | 'INVALID_INPUT';
+  code: 'MORSEL_PRICE_REMOVED' | 'INVALID_INPUT';
   message: string;
 }
-
-type TollNameResult<T> = { ok: true; value: T } | TollNameRefusal;
 
 interface RenamedField {
   /** The 3.x key inside the object. */
   oldKey: string;
   /** Where the object sits, for the messages: `sharing` or `cost`. */
   parent: string;
-  /** The deprecated_use counter kind. */
-  kind: string;
 }
 
-const KNOWLEDGE_SHARING: RenamedField = { oldKey: 'morsel_price', parent: 'sharing', kind: 'knowledge_morsel_price' };
-const CAPABILITY_COST: RenamedField = { oldKey: 'morsels', parent: 'cost', kind: 'capability_cost_morsels' };
+const KNOWLEDGE_SHARING: RenamedField = { oldKey: 'morsel_price', parent: 'sharing' };
+const CAPABILITY_COST: RenamedField = { oldKey: 'morsels', parent: 'cost' };
 
 const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
@@ -63,47 +53,31 @@ function refuse(code: TollNameRefusal['code'], message: string): TollNameRefusal
 }
 
 /**
- * The object as it is stored: `toll_morsels` and never the old key. Anything that is not a plain
- * object is left to the caller's own validation and comes back unchanged.
+ * The refusal for an object that names the pacing amount by its old key or gives a bad amount, or
+ * null. Anything that is not a plain object is left to the caller's own validation.
  */
-function normalizeTollName<T>(obj: T, field: RenamedField, version?: string): TollNameResult<T> {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: true, value: obj };
+function tollNameRefusal(obj: unknown, field: RenamedField): TollNameRefusal | null {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
   const rec = obj as Record<string, unknown>;
-  const oldPath = `${field.parent}.${field.oldKey}`;
   const newPath = `${field.parent}.${TOLL_MORSELS}`;
-  const hasNew = rec[TOLL_MORSELS] !== undefined;
-  if (hasNew && !isAmount(rec[TOLL_MORSELS])) {
+  if (rec[field.oldKey] !== undefined) {
+    return refuse('MORSEL_PRICE_REMOVED',
+      `${field.parent}.${field.oldKey} was removed in ${MORSEL_PRICE_NAMES_REMOVED_IN}: a morsel is pacing, not a price. Send ${newPath}.`);
+  }
+  if (rec[TOLL_MORSELS] !== undefined && !isAmount(rec[TOLL_MORSELS])) {
     return refuse('INVALID_INPUT', `${newPath} is the pacing amount in whole morsels per use: a number of at least 0.`);
   }
-  if (rec[field.oldKey] === undefined) return { ok: true, value: obj };
-
-  if (removedFrom(MORSEL_PRICE_NAMES_REMOVED_IN, version)) {
-    return refuse('MORSEL_PRICE_REMOVED',
-      `${oldPath} was removed in ${MORSEL_PRICE_NAMES_REMOVED_IN}: a morsel is pacing, not a price. Send ${newPath}.`);
-  }
-  const old = rec[field.oldKey];
-  if (!isAmount(old)) {
-    return refuse('INVALID_INPUT', `${oldPath} (the old name of ${newPath}) is a number of at least 0.`);
-  }
-  if (hasNew && rec[TOLL_MORSELS] !== old) {
-    return refuse('TOLL_MORSELS_MISMATCH',
-      `${newPath} is ${String(rec[TOLL_MORSELS])} and ${oldPath} is ${String(old)}. They are two names for one pacing amount: send ${newPath} only.`);
-  }
-  noteDeprecatedUse({
-    kind: field.kind, removedIn: MORSEL_PRICE_NAMES_REMOVED_IN, successor: newPath,
-    notice: `A write named the pacing amount ${oldPath}; it is stored as ${newPath}.`,
-  });
-  return { ok: true, value: tollNameOnRead(obj, field.oldKey) };
+  return null;
 }
 
-/** A knowledge package's `sharing` as it is stored. */
-export function normalizeKnowledgeSharing<T>(sharing: T, version?: string): TollNameResult<T> {
-  return normalizeTollName(sharing, KNOWLEDGE_SHARING, version);
+/** Why a knowledge package's `sharing` is refused on a write, or null. */
+export function checkKnowledgeSharing(sharing: unknown): TollNameRefusal | null {
+  return tollNameRefusal(sharing, KNOWLEDGE_SHARING);
 }
 
-/** A capability's `cost` as it is stored. */
-export function normalizeCapabilityCost<T>(cost: T, version?: string): TollNameResult<T> {
-  return normalizeTollName(cost, CAPABILITY_COST, version);
+/** Why a capability's `cost` is refused on a write, or null. */
+export function checkCapabilityCost(cost: unknown): TollNameRefusal | null {
+  return tollNameRefusal(cost, CAPABILITY_COST);
 }
 
 /**

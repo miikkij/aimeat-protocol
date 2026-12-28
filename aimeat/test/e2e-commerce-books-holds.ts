@@ -6,8 +6,7 @@
  *   1. The seller's books: a sale and Stripe's report of the same payment are one income, two partial
  *      refunds are booked by their own parts, and an invoice is paid by its own amount only.
  *   2. Holds: an agent of the buyer places and releases one with commerce:buy, one with commerce:sell
- *      still may with the Deprecation header, one with neither may not, and the seller's side asks
- *      commerce:sell. The same hold asked again is the open one. Test money never stands in for a live
+ *      alone or with neither may not, and the seller's side asks commerce:sell. The same hold asked again is the open one. Test money never stands in for a live
  *      card key, and a test hold is not in the books.
  *   3. The product feed: every seller comes in turns, and a cut answer says so and names the next page.
  *   4. The ACP and UCP checkouts take the words /v1/commerce takes: an app with contract:spend buys.
@@ -15,6 +14,8 @@
  * @structure setup · books · holds · feed · app checkouts · credentials
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-commerce-books-holds
  * @version-history
+ *   2026-12-28 — 5: commerce:sell alone is refused for the buyer since node 5.0.0, on the placing and on the
+ *     release; until then it passed with the Deprecation header, and the test asserted that. 6 has a hold of its own.
  *   2026-12-24 — 2b: a full refund ends an order's undelivered task. 11: the Stripe address answers a seller
  *     without Stripe as a wrong signature, 401; it asserted 404 (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (F-6169e0f1d7, F-656d7eb6b7, F-1d38fe6068, F-a44ea9e59e, F-3ff974ab6d, C9;
@@ -163,7 +164,7 @@ await test('3. a payment of another sum leaves the invoice open and tells the se
 
 console.log('\nHolds');
 
-const words = { buyer: await makeAgent(BASE, bob, ['commerce:buy', 'wallet:read']), old: await makeAgent(BASE, bob, ['commerce:sell', 'wallet:read']), none: await makeAgent(BASE, bob, ['memory:read', 'wallet:read']) };
+const words = { buyer: await makeAgent(BASE, bob, ['commerce:buy', 'wallet:read']), sell: await makeAgent(BASE, bob, ['commerce:sell', 'wallet:read']), none: await makeAgent(BASE, bob, ['memory:read', 'wallet:read']) };
 const hold = (token: string, reference: string, amount = 1_000_000) => send('POST', '/v1/commerce/holds', token,
     { seller: alice.name, amount, currency: 'EUR', purpose: 'bid', reference, payment: { handler: 'test.money', instrument: `pm_bh_hold_${TAG}` } });
 const holds = async (): Promise<Body[]> => (await json('/v1/commerce/holds?limit=200', { headers: auth(bob.token) })).body.data.holds;
@@ -171,7 +172,7 @@ const holds = async (): Promise<Body[]> => (await json('/v1/commerce/holds?limit
 await test('4. an agent with commerce:buy places a hold within its limit and releases it', async () => {
     const early = await hold(words.buyer.token, 'early');
     expectRefusal(early, 403, 'PURCHASE_LIMIT_NOT_SET');
-    for (const a of [words.buyer, words.old]) {
+    for (const a of [words.buyer, words.sell]) {
         const set = await send('PUT', `/v1/agents/${a.name}/purchase-limit`, bob.token, { currency: 'EUR', per_day: 10 });
         assert(set.status === 200, `limit ${set.status}: ${JSON.stringify(set.body.error)}`);
     }
@@ -185,16 +186,18 @@ await test('4. an agent with commerce:buy places a hold within its limit and rel
     assert((await holds()).find(h => h.id === r.body.data.hold.id)?.status === 'released', 'the owner reads it released');
 });
 
-await test('5. an agent with commerce:sell alone still places one, with the Deprecation header; one with neither word is refused', async () => {
-    const old = await hold(words.old.token, 'old');
-    assert(old.status === 201 && old.headers.get('deprecation') === 'true', `old word: ${old.status} ${old.headers.get('deprecation')} ${JSON.stringify(old.body.error)}`);
-    const none = await hold(words.none.token, 'none');
-    expectRefusal(none, 403, 'SCOPE_DENIED');
-    assert(!(await holds()).some(h => h.reference === 'none'), 'the refused hold is not stored');
+await test('5. an agent of the buyer with commerce:sell alone, or with neither word, places none and releases none', async () => {
+    expectRefusal(await hold(words.sell.token, 'sell-only'), 403, 'SCOPE_DENIED');
+    expectRefusal(await hold(words.none.token, 'none'), 403, 'SCOPE_DENIED');
+    assert(!(await holds()).some(h => h.reference === 'none' || h.reference === 'sell-only'), 'the refused holds are not stored');
+    const own = await hold(bob.token, 'toward-alice');
+    assert(own.status === 201, `bob's own hold ${own.status}: ${JSON.stringify(own.body.error)}`);
+    expectRefusal(await send('POST', `/v1/commerce/holds/${own.body.data.hold.id}/release`, words.sell.token), 403, 'SCOPE_DENIED');
+    assert((await holds()).find(h => h.reference === 'toward-alice')?.status === 'held', 'the refused release left it held');
 });
 
 await test('6. the seller\'s agent releases a hold placed toward it with commerce:sell, not with commerce:buy', async () => {
-    const id = (await holds()).find(h => h.reference === 'old')!.id as string;
+    const id = (await holds()).find(h => h.reference === 'toward-alice')!.id as string;
     const buys = await makeAgent(BASE, alice, ['commerce:buy']);
     const sells = await makeAgent(BASE, alice, ['commerce:sell']);
     expectRefusal(await send('POST', `/v1/commerce/holds/${id}/release`, buys.token), 403, 'SCOPE_DENIED');

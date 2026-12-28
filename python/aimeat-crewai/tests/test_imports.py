@@ -37,14 +37,16 @@ def test_stdio_params_builds_with_defaults() -> None:
     """stdio_params should be callable with no args (uses primary agent).
 
     On Windows hosts where `aimeat` is installed as an npm .cmd/.bat shim,
-    `_resolve_windows_command` wraps it as `cmd.exe /c aimeat` (the stdio MCP
-    client cannot CreateProcess a shim directly) -- accept both forms.
+    `_resolve_windows_command` wraps it as `cmd.exe /c aimeat`, with the full
+    path of cmd.exe (the stdio MCP client cannot CreateProcess a shim directly) --
+    accept both forms.
     """
     from aimeat_crewai import stdio_params
 
     p = stdio_params()
-    if p.command == "cmd.exe":
-        assert p.args[:2] == ["/c", "aimeat"]
+    if p.command.lower().endswith("cmd.exe"):
+        assert p.args[0] == "/c"
+        assert "aimeat" in p.args[1]
     else:
         assert p.command == "aimeat"
     assert "connect" in p.args and "serve" in p.args

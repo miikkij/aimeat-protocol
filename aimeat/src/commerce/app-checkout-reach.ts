@@ -21,13 +21,13 @@
  *   A line of any other kind still needs a checkout word, so it is refused SCOPE_DENIED as before.
  *
  *   An app holding contract:spend, an agent and the person in person are not changed here.
- * @structure CHECKOUT_SCOPES · HOLD_BUYING_WORD_REQUIRED_IN · CartLine · CartReach · cartReach (pure) · sameApp (pure) · appCheckoutReach · checkoutSpendRefusal ·
+ * @structure CHECKOUT_SCOPES · CartLine · CartReach · cartReach (pure) · sameApp (pure) · appCheckoutReach · checkoutSpendRefusal ·
  *   NOT_OWN_CODE · notOwnMessage
  * @usage
  *   const reach = await appCheckoutReach(storage, req.auth!.app_grant, items); // { kind: 'own' } | ...
  *   const refused = await checkoutSpendRefusal(storage, caller, session, handlerId); if (refused) throw refused;
  * @version-history
- *   2026-12-23 — HOLD_BUYING_WORD_REQUIRED_IN: the release that ends commerce:sell on the buyer's side of a hold.
+ *   2026-12-28 — HOLD_BUYING_WORD_REQUIRED_IN is gone: from node 5.0.0 the buyer's side of a hold asks a checkout word.
  *   2026-12-22 — CHECKOUT_SCOPES, moved here from routes/commerce.ts: ACP and UCP ask it too.
  *   v1.1.0 — 2026-11-27 — A `membership` line of the app's own member plan, and the cancel of its
  *     renewal, are the app's own product too (commerce/membership-sale.ts).
@@ -49,13 +49,6 @@ import { appIdOfMembershipExt } from './membership-sale.js';
  * leaves only at completion, which asks contract:spend of an app and its per-app ceiling.
  */
 export const CHECKOUT_SCOPES = ['commerce:buy', 'contract:spend'] as const;
-
-/**
- * The release from which a hold is placed, and released by its buyer, with a checkout word only. Until
- * then an agent that holds commerce:sell alone, the word those routes asked before 2026-12-22, is let
- * through with the Deprecation headers (routes/commerce.ts).
- */
-export const HOLD_BUYING_WORD_REQUIRED_IN = '5.0.0';
 
 /** A checkout line as a request sends it and as a session stores it: only the two fields read here. */
 export interface CartLine { kind?: string; app?: string }

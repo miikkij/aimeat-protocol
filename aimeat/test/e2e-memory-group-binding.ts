@@ -345,7 +345,7 @@ async function main() {
                 type: 'knowledge-package', name: `Binding ${stamp}`, version: '1.0.0', author: A.name, content_type: 'research',
                 tags: ['binding'], language: 'en', maturity: 'published', synthesis: { level: 'original', description: 'Test' }, references: [],
                 entries: [{ key: 'notes', title: 'Notes', visibility: 'group' }, { key: 'open', title: 'Open', visibility: 'public' }],
-                links: [], sharing: { catalog_listed: true, allow_clone: true, morsel_price: 0 },
+                links: [], sharing: { catalog_listed: true, allow_clone: true, toll_morsels: 0 },
             },
             entry_data: { notes: { title: 'Notes', body: 'text' }, open: { title: 'Open', body: 'text' } },
         });

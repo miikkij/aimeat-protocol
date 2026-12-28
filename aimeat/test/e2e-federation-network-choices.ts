@@ -28,6 +28,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-choices
  * @version-history
+ *   2026-12-28 — A publish without a digest is refused (node 5.0.0); the test asserted that it passed.
  *   2026-12-26 — A stranger's choice, accept and refuse answer 404 NOT_FOUND, as for no agreement; a member
  *     of the network's organism still reads NOT_THE_DECIDER.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 47).
@@ -219,17 +220,19 @@ try {
     const staleCli = await onCli('aimeat_federation_network', { action: 'publish_rules', network: NET_A, digest: first.body.data.digest });
     assert(staleCli.isError && staleCli.text.startsWith('RULES_CHANGED'), `the CLI handler passes the digest on: ${staleCli.text.slice(0, 200)}`);
     const done = await onCli('aimeat_federation_network', { action: 'publish_rules', network: NET_A, digest: second.data.digest });
-    assert(!done.isError && !done.data.deprecated, `published by its digest: ${done.text.slice(0, 300)}`);
+    assert(!done.isError, `published by its digest: ${done.text.slice(0, 300)}`);
     const after = await hubOf(K, NET_A);
     const now = after.roles.find((r: any) => r.id === 'sisainen');
     assert(after.rules_version === before + 1 && now.ttl_days === 20 && now.name === 'Internal', `K holds the new rules: ${JSON.stringify(now)}`);
   });
 
-  await test('Rules: a publish with no digest publishes as before and says when that ends', async () => {
+  await test('Rules: a publish with no digest is refused on REST and MCP, and publishes nothing', async () => {
     const before = (await hubOf(K, NET_A)).rules_version;
     const r = await call(K, 'POST', `/v1/federation/networks/${NET_A}/publish`);
-    assert(r.status === 200 && /^\d+\.\d+\.\d+$/.test(r.body.data.deprecated?.removed_in ?? ''), `published, with the version that ends it: ${said(r)}`);
-    assert((await hubOf(K, NET_A)).rules_version === before + 1, 'the next version is in force');
+    assert(r.status === 400 && r.body.error?.code === 'DIGEST_REQUIRED', `refused: ${said(r)}`);
+    const mcp = await callTool(ai, 'aimeat_federation_network', { action: 'publish_rules', network: NET_A });
+    assert(mcp.isError && mcp.text.includes('DIGEST_REQUIRED'), `MCP refuses it too: ${mcp.text.slice(0, 200)}`);
+    assert((await hubOf(K, NET_A)).rules_version === before, 'the rules in force are the same');
   });
 
   await test('A withdrawal as always: W comes back through the open role with no code', async () => {

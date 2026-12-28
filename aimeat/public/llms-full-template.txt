@@ -1523,8 +1523,8 @@ Only fetch entries whose titles match what you actually need.
   "sharing": { "catalog_listed": true, "allow_clone": true, "license": "CC-BY-4.0", "toll_morsels": 0 }
 }
 ```
-`sharing.toll_morsels` is the pacing amount in morsels, never a price. Its old name `morsel_price` is
-still accepted in 4.x with a Deprecation header and stored as `toll_morsels`; 5.0.0 refuses it.
+`sharing.toll_morsels` is the pacing amount in morsels, never a price. Its old name `morsel_price`
+is refused since node 5.0.0 (400 `MORSEL_PRICE_REMOVED`).
 
 - **content_type**: idea, research, plan, dataset, document, tutorial, collection, article, story, fiction, guide
 - **synthesis.level**: original (human wrote it), assisted (AI organized), synthesized (AI combined sources), ai-generated

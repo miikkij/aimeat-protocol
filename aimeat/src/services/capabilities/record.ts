@@ -35,6 +35,7 @@
  *   const out = await createCapability({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-28 — Node 5.0.0: the 3.x name cost.morsels is refused (400 MORSEL_PRICE_REMOVED).
  *   2026-12-25 — A capability is stored only while the account of its owner stands, 410 ACCOUNT_GONE; a call
  *     whose caller's account was erased while it ran leaves no line in the call log, and its answer stays
  *     (services/account/late-write.ts; security review portion 60).
@@ -92,7 +93,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { AccountGoneError, accountsNow, type AccountsNow } from '../account/late-write.js';
-import { normalizeCapabilityCost } from '../morsel/toll-morsels-names.js';
+import { checkCapabilityCost } from '../morsel/toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
 import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from '../capabilities-record/reach.js';
 import { capabilityUnknownTo } from './capability-for.js';
@@ -426,10 +427,10 @@ export async function createCapability(
     const source = normaliseSource(input.source);
     if (!source.ok) return source;
 
-    // The pacing amount is cost.toll_morsels; the 3.x name cost.morsels is taken, counted and
-    // stored under the new name (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
-    const cost = normalizeCapabilityCost(input.cost);
-    if (!cost.ok) return cost;
+    // The pacing amount is cost.toll_morsels; the 3.x name cost.morsels is refused with the new name
+    // (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
+    const costRefused = checkCapabilityCost(input.cost);
+    if (costRefused) return costRefused;
 
     // Webhook policy, on the source and the webhook the record will actually carry. Nothing may be
     // read from `input.webhookUrl` below this line.
@@ -454,7 +455,7 @@ export async function createCapability(
             // there. The moderation rule can still override an 'active' request.
             status: moderatedStatus(config, input.visibility, caller.isOperator, input.status || 'draft'),
         },
-        { ...input, source: source.value, cost: cost.value, webhookUrl: webhookUrl.value },
+        { ...input, source: source.value, webhookUrl: webhookUrl.value },
     );
 
     try {
@@ -590,12 +591,9 @@ export async function updateCapability(
         if (refusal) return refusal;
     }
 
-    // The same rename as at create: a patched cost is stored as cost.toll_morsels.
-    if ('cost' in updates) {
-        const cost = normalizeCapabilityCost(updates.cost);
-        if (!cost.ok) return cost;
-        updates.cost = cost.value;
-    }
+    // The same check as at create: a patched cost names its amount toll_morsels.
+    const costRefused = checkCapabilityCost(updates.cost);
+    if (costRefused) return costRefused;
 
     // Making a capability PUBLIC is the same decision as creating a public one (secaudit2026oct22).
     // The policy was read at create and on a request to go active, so a private active capability

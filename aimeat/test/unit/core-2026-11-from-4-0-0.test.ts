@@ -18,6 +18,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/core-2026-11-from-4-0-0.test.ts
  * @version-history
  *   v1.3.0 — 2026-12-28 — Discovery states Core 2027-01 and accepts 2026-11 and 2026-12.
+ *   v1.4.0 — 2026-12-28 — The consent reaches `private` and `dmz` are refused (Core 2027-01, node 5.0.0).
  *   v1.2.0 — 2026-12-25 — The cases that ran the code as 3.26.1 are gone with the version comparisons.
  *   v1.1.0 — 2026-12-03 — Discovery states Core 2026-12, accepts 2026-11 and claims Post-quantum.
  *   v1.0.0 — 2026-10-12 — Initial (wish-core-2026-11-gaps-with-no-wish-consent-reach-local-discovery,
@@ -137,14 +138,19 @@ describe('consent reach (AUTHZ-18)', () => {
         expect(r.ok && r.value.scope).toBe('local');
     });
 
-    it('takes `local` and stores `private` and `dmz` as `local`', async () => {
-        for (const scope of ['local', 'private', 'dmz']) {
+    it('takes `local`, and refuses `private` and `dmz` with the word that replaced them (Core 2027-01)', async () => {
+        const taken = await grantConsent({ storage, config }, caller, consentInput('local'));
+        expect(taken.ok && taken.value.scope).toBe('local');
+        const before = (await storage.listConsents(GHII)).length;
+        for (const scope of ['private', 'dmz']) {
             const r = await grantConsent({ storage, config }, caller, consentInput(scope));
-            expect(r.ok && r.value.scope, scope).toBe('local');
+            expect(!r.ok && [r.status, r.code], scope).toEqual([400, 'INVALID_INPUT']);
+            expect(!r.ok && r.message, scope).toContain('send "local"');
         }
+        expect((await storage.listConsents(GHII)).length).toBe(before);
     });
 
-    it('answers a row stored as `private` or `dmz` before this change as `local`', async () => {
+    it('answers a row stored as `private` or `dmz` before 4.0.0 as `local`', async () => {
         const now = new Date().toISOString();
         for (const old of ['private', 'dmz']) {
             await storage.createConsent({ id: `legacy-${old}`, ownerGaii: GHII, dataPattern: `legacy.${old}.*`, recipient: '*', purpose: 'legacy', scope: old as never, expires: null, status: 'active', grantedAt: now, revokedAt: null });
@@ -153,7 +159,7 @@ describe('consent reach (AUTHZ-18)', () => {
         expect(rows.map(c => c.scope)).toEqual(['local', 'local']);
     });
 
-    it('refuses a reach that is not one of the five words', async () => {
+    it('refuses a reach that is not one of the three words', async () => {
         const r = await grantConsent({ storage, config }, caller, consentInput('everywhere'));
         expect(r.ok).toBe(false);
         expect(!r.ok && r.code).toBe('INVALID_INPUT');

@@ -101,7 +101,7 @@ C) The APPLY steps using EXISTING endpoints (no special routes):
    4. Read it all back with GET /v1/organisms/{id}/workspace.
 
 ═══ CONSENT (tell the user) ═══
-meta.*/shared.* reads and writes require the owner to have a connected agent holding an active consent grant: POST /v1/consent { data_pattern:"organism.{id}.**", recipient:"organism.{id}", purpose:"workspace", scope:"private" }. Writes to your own member.{owner}.* need no consent. A grant whose recipient is organism.{id} lets fellow members read the workspace.
+meta.*/shared.* reads and writes require the owner to have a connected agent holding an active consent grant: POST /v1/consent { data_pattern:"organism.{id}.**", recipient:"organism.{id}", purpose:"workspace", scope:"local" }. Writes to your own member.{owner}.* need no consent. A grant whose recipient is organism.{id} lets fellow members read the workspace.
 
 VALIDATE before you finalize: re-check the manifest against the required fields + enums above, and confirm the flow has no cycles and every stage.type is declared. If something does not fit the bounded grammar, it belongs in a field or a later phase — never invent a new edge kind.`,
     variables: ['node_url', 'owner_name'],

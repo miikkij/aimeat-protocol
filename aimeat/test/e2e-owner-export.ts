@@ -226,7 +226,7 @@ await test('A consent grant, which also writes the audit entry beside it', async
             data_pattern: 'export.*',
             recipient: `ghii:${OTHER}@${NODE_ID}`,
             purpose: 'so the export has a consent to carry',
-            scope: 'private',
+            scope: 'local',
         }),
     });
     assert(status === 201, `consent ${status}: ${JSON.stringify(body.error)}`);

@@ -26,6 +26,7 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network
  * @version-history
+ *   2026-12-28 — The publish of the edited row names the digest of its preview, which node 5.0.0 requires.
  *   v1.2.0 — 2026-12-14 — aimeat_federation_network create and roles over MCP, read back on K's REST list and the
  *     status action; a person's agent is refused the create and no network is left.
  *   v1.1.1 — 2026-12-14 — A's membership is read with getMembership: the record is keyed by hub and
@@ -107,7 +108,9 @@ try {
         const edit = await K.json(rowsPath, { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ row_id: 'sisainen', body: { name: 'Internal staff', tier: sisainen.tier, ttl_days: 20, connects_to: sisainen.connects_to, flags: sisainen.flags } }) });
         assert(edit.status === 200, `edit the role row: ${edit.status} ${JSON.stringify(edit.body)}`);
         assert((await status(K)).hub[0].rules_version === 1, 'an edit alone does not publish');
-        const pub = await K.json(`/v1/federation/networks/${NET}/publish`, { method: 'POST', headers: auth(K.ownerToken) });
+        const seen = await K.json(`/v1/federation/networks/${NET}/publish/preview`, { headers: auth(K.ownerToken) });
+        assert(seen.status === 200, `preview: ${seen.status} ${JSON.stringify(seen.body)}`);
+        const pub = await K.json(`/v1/federation/networks/${NET}/publish`, { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ digest: seen.body.data.digest }) });
         assert(pub.status === 200 && pub.body.data.network.rules_version === 2, `publish: ${pub.status} ${JSON.stringify(pub.body)}`);
         const after = pub.body.data.network.roles.find((r: any) => r.id === 'sisainen');
         assert(after.name === 'Internal staff' && after.ttl_days === 20, `the published role is the row: ${JSON.stringify(after)}`);

@@ -134,7 +134,7 @@ const knowledgeBody = (name: string, listed: boolean) => JSON.stringify({
     content_type: 'research', tags: ['pac'], language: 'en', maturity: 'published',
     synthesis: { level: 'original', description: 'pac synthesis' },
     references: [], entries: [{ key: 'findings', title: 'Findings', visibility: 'public' }], links: [],
-    sharing: { catalog_listed: listed, allow_clone: listed, morsel_price: 0 },
+    sharing: { catalog_listed: listed, allow_clone: listed, toll_morsels: 0 },
   },
   entry_data: { findings: { title: 'Findings', summary: 'x', findings: ['a'] } },
 });

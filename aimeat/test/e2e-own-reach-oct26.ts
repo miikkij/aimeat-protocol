@@ -295,7 +295,7 @@ await test('Setup: alice\'s agent imports a package; the operator reviews it wit
         type: 'knowledge-package', name: `Reach Pkg ${stamp}`, version: '1.0.0', author: alice.name, content_type: 'research',
         tags: ['reach'], language: 'en', maturity: 'published', synthesis: { level: 'assisted', description: 'x' }, references: [],
         entries: [{ key: 'e1', title: 'E1', visibility: 'public' }], links: [],
-        sharing: { catalog_listed: true, allow_clone: false, morsel_price: 0 },
+        sharing: { catalog_listed: true, allow_clone: false, toll_morsels: 0 },
     }, entry_data: { e1: { title: 'E1', body: 'x' } } });
     assert(imp.status === 201, `import: ${imp.status} ${JSON.stringify(imp.body?.error)}`);
     pkgId = imp.body.data.package_id;

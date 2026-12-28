@@ -86,7 +86,6 @@ import { z } from 'zod';
 import { annotationErrors } from '../utils/onto-context.js';
 import { lifetimeFormProblem } from '../utils/memory-lifetime.js';
 import { MEMORY_TAGS_MAX, MEMORY_TAG_LENGTH_MAX, RESTORED_TAGS_MAX, RESTORED_TAG_LENGTH_MAX } from '../utils/memory-tags.js';
-import { CONSENT_REACH_INPUTS } from '../utils/consent-reach.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
 import { INPUT_LIMITS, boundedJson } from './input-limits.js';
@@ -515,8 +514,9 @@ export const ConsentCreateSchema = z.object({
     data_pattern: z.string().min(1).max(256),
     recipient: z.string().min(1).max(256),
     purpose: z.string().min(1).max(512),
-    // The reach. Absent: the service stores the default, `local` (DEFAULT_CONSENT_REACH).
-    scope: z.enum(CONSENT_REACH_INPUTS).optional(),
+    // The reach. Absent: the service stores the default, `local` (DEFAULT_CONSENT_REACH). The service
+    // refuses any other value than the three, and says what replaced `private` and `dmz`.
+    scope: z.string().max(32).optional(),
     expires: z.string().datetime().nullable().optional().default(null),
     metadata: z.record(z.string(), z.unknown()).optional(),
     // What the recipient may do. Absent: read. Write is decided in services/place/roles.ts

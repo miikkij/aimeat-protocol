@@ -1,9 +1,8 @@
 # Upgrading a node
 
-How a node moves from one version to the next, what runs by itself, what to check afterwards, and
-what 4.0.0 deprecates for the next major release. A node still on 3.x reads
-[From 3.x to 4.0.0](#from-3x-to-400) as well: what 4.0.0 removed, and what an operator or a client
-changes before the move.
+How a node moves from one version to the next, what runs by itself, and what to check afterwards. A
+node on 4.x reads [From 4.x to 5.0.0](#from-4x-to-500): what 5.0.0 refuses, and what else changed. A
+node still on 3.x reads [From 3.x to 4.0.0](#from-3x-to-400) as well.
 
 ## Find out what is available
 
@@ -49,6 +48,94 @@ SQLite and on PostgreSQL.
 does not undo the database changes a newer one made, so going back without that backup is not
 supported. One case opens content: a version up to 4.9.0 does not know the app access `owner` and
 serves such an app to anyone with its address.
+
+## From 4.x to 5.0.0
+
+This section is for a node on 4.x. It covers everything after 4.9.0, the last 4.x release.
+
+### What 5.0.0 refuses
+
+| Old form | Use instead | In 4.x | From 5.0.0 |
+|---|---|---|---|
+| The consent reaches `private` and `dmz` (`POST /v1/consent`, `aimeat_consent_grant`) | `local`, which means the same: the recipient reads on this node | accepted with the Deprecation headers and stored as `local` | 400 `INVALID_INPUT`, and the message says `local` |
+| A knowledge package's `sharing.morsel_price` (`POST /v1/knowledge/import`, and a manifest written as memory under `packages/{id}/manifest`) | `sharing.toll_morsels` | accepted with the Deprecation headers; the import stored it as `toll_morsels` | 400 `MORSEL_PRICE_REMOVED` |
+| A capability's `cost.morsels` (`POST` and `PUT /v1/capabilities`) | `cost.toll_morsels` | the same | 400 `MORSEL_PRICE_REMOVED` |
+| An agent with `commerce:sell` and no buying permission that places a hold (a reservation of the buyer's money), or releases one for the buyer (`POST /v1/commerce/holds`, `POST /v1/commerce/holds/{id}/release`) | give the agent `commerce:buy` | allowed | 403 `SCOPE_DENIED`. The seller's own agent still releases a hold with `commerce:sell` |
+| Publishing a network's rules without naming what is published (`POST /v1/federation/networks/{id}/publish` with no body, `aimeat_federation_network` `publish_rules` with no `digest`) | read `GET /v1/federation/networks/{id}/publish/preview` (`preview_rules`), then publish with its `digest` | published what the rows said at that moment | 400 `DIGEST_REQUIRED` |
+
+Before the update, read `deprecated_use_by_type` in `GET /v1/stats`. A 4.x node counts there, since its
+last start, the uses of the first three rows: `consent_reach_alias`, `knowledge_morsel_price` and
+`capability_cost_morsels`. A client that a count names needs the new form. No 4.x release counted or
+announced the last two rows, so check them yourself: which of your agents place holds, and which
+script publishes the rules of a network.
+
+Stored data needs no change. A consent, a knowledge package or a capability stored under an old name
+is read under the new one.
+
+### What else changes in 5.0.0
+
+**An app no longer signs people in with a form of its own.** Sign-in and registration requests from an
+app's own address are refused with 403 `APP_ORIGIN_SIGN_IN`, so an app never holds a person's whole
+account session. An app calls `AIMEAT.auth.signIn()`, which opens the node's own sign-in window. For
+a node whose apps still have their own form, `AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE=false` allows those
+requests and logs each one while the apps are changed.
+
+**A person can connect the AIMEAT on their own computer to their account.** This is on by default. The
+computer opens the connection, and the person allows it in the browser. `AIMEAT_HOME_COMPUTERS_ENABLED=false`
+turns it off, and `AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT` (50) limits how many one account may connect.
+
+**A called extension keeps to its caller's permissions.** Since 2026-12-25 an extension gives an app, an
+agent, an ecosystem app or an access token no more than the direct routes do: `ctx.files.read` of a
+file that is not public and `ctx.datapackage.open` and `rows` of a private package ask `storage:read`,
+and `ctx.datapackage.publish` and `fail` ask `storage:write` and `memory:write`
+(`aimeat/src/services/extension/internal/caller-scope-ask.ts`). On its first start with this rule the node gives
+those words once to what used such an extension before it
+(`aimeat/src/services/scope-keep/caller-scope-keep.ts`):
+
+- a published app whose code, or a cortex library it loads, calls the extension by its name, or that
+  the usage records show calling it;
+- an agent, an ecosystem app or an access token that the usage records show calling it. The records
+  name the extension of a REST call since 2026-11-01, and of every call of another account's extension
+  over REST and MCP. For a call of the caller's own account over MCP, and for one made before the
+  records began, the node takes the extensions of the caller's own account;
+- an AI function whose body is an action of such an extension (`aimeat/src/services/ai-functions/caller-words-keep.ts`).
+  One that runs in its owner's name (`runAs` owner) gets the words itself, on each stored version. One
+  that runs as its caller needs the caller's own words, so each agent, ecosystem app or access token
+  recorded as having run it gets them. The records are the function's trace (its newest 200 runs of the
+  last 30 days) and the usage records.
+
+Each owner sees one line about it on the home page, and the operator sees one incident on the Security
+page. A word its owner removed is not given back, and nothing made later gets a word. That includes a new version of an AI
+function: its author names `storage:write` and `memory:write` in `runAs.ownerScopes`. An app whose code
+puts the extension's name together at run time, and that nobody used before the update, is not found: its
+author names the words in `aimeat-scopes`.
+
+**Changed behaviour: an action bought with `ctx.buy` does not use the buying account's private files.**
+The first start keeps nothing here (Jouni, 2026-12-25). The buying account is the account that installed
+the buying extension, never the person who uses the app. A bought action runs with no permission of that
+account (`aimeat/src/services/extension/internal/purchase.ts`), so since 2026-12-25 its `ctx.files.read` is refused
+for a file of the buying account that is not public, and its `ctx.datapackage.publish` and `fail` are
+refused in that account. Change the buying extension: it reads the file itself, in a run that its own
+account started (the owner, their agent or a schedule), and passes the content in the `input` of the
+purchase. The bought action returns its result, and the buying extension publishes the package.
+
+**A bought action reads the buyer's private files only with the buyer's permission.** In a run that
+`ctx.buy` started, `ctx.files.read` refuses the buying account's file that is not public. The seller's
+extension declares such files in `person_data` and reads them with `ctx.person.readFile` once the buying
+account allows it, or the buying extension reads the file itself and passes its content in the input.
+
+**A schema lock of an ordinary account governs that account's own records.** On the same start each such
+lock moves to the account that set it (`aimeat/src/services/schema-lock/move-to-accounts.ts`). A second
+account whose installed cortex shared the lock gets the same lock on its own records. An operator who
+removes or reads one account's lock names the account (`?account=`). One account holds at most 5000
+such locks. An account that has more when its locks move keeps that number as its limit, so its cortexes
+and packages update as before (`aimeat/src/services/schema-lock/limit.ts`). A refusal at the limit is 413
+`QUOTA_EXCEEDED`, and its message names the number of that account.
+
+**A private thing answers a stranger as a missing one.** A private organism, workspace, board, skill,
+group or package, and an unlisted app behind an access code, answers a caller who has no relation to it
+with 404 `NOT_FOUND`. In 4.x many of these answers were 403, so a client that reads 403 as "it exists,
+ask for access" now gets 404.
 
 ## From 3.x to 4.0.0
 
@@ -96,7 +183,7 @@ These are not removals, but each takes effect from 4.0.0.
 
 | What changes | From 4.0.0 | Before 4.0.0 | In the code |
 |---|---|---|---|
-| **A consent made without a reach** | it is `local`: the recipient reads on this node, and nothing is replicated because of it | it is `federation`. `local` is accepted already, and `private` and `dmz` are stored and answered as `local` (with the Deprecation headers; they are accepted through 4.x) | `DEFAULT_CONSENT_REACH` (`aimeat/src/utils/consent-reach.ts`) |
+| **A consent made without a reach** | it is `local`: the recipient reads on this node, and nothing is replicated because of it | it is `federation`. `local` is accepted already, and `private` and `dmz` are stored and answered as `local` (with the Deprecation headers; 5.0.0 refuses them) | `DEFAULT_CONSENT_REACH` (`aimeat/src/utils/consent-reach.ts`) |
 | **A plain-http peer address on a public node** | refused with 400 `PEER_HTTPS_REQUIRED`; a local node keeps plain http | taken, with the Deprecation headers | none; `peerUrlRefusal` (`aimeat/src/services/peer/url-policy.ts`) |
 | **`AIMEAT_AI_PROVENANCE=false` on a public node** | has no effect; the start-up check says it was refused. A local node keeps the switch | switches recording off, and the start-up check says it stops working in 4.0.0 | `aiProvenanceFromEnv` (`aimeat/src/config/ai-label.ts`) |
 | **Discovery** (`/.well-known/aimeat`, `GET /` `this_node`) | states `protocol_version` (the Core edition: `2027-01` from the first release after 4.9.0, `2026-12` from 4.6.0 to 4.9.0) and the Core profiles the node claims | leaves both out | `coreDiscoveryFields` (`aimeat/src/services/node-docs/core-discovery.ts`) |
@@ -141,54 +228,6 @@ way. Agents and ecosystem apps on such a node do not get it by themselves; give 
 settings when it reads workspace files. The fix in the app itself is to name `storage:read` in
 `aimeat-scopes`.
 
-**A called extension keeps to its caller's permissions.** Since 2026-12-25 an extension gives an app, an
-agent, an ecosystem app or an access token no more than the direct routes do: `ctx.files.read` of a
-file that is not public and `ctx.datapackage.open` and `rows` of a private package ask `storage:read`,
-and `ctx.datapackage.publish` and `fail` ask `storage:write` and `memory:write`
-(`aimeat/src/services/extension/internal/caller-scope-ask.ts`). On its first start with this rule the node gives
-those words once to what used such an extension before it
-(`aimeat/src/services/scope-keep/caller-scope-keep.ts`):
-
-- a published app whose code, or a cortex library it loads, calls the extension by its name, or that
-  the usage records show calling it;
-- an agent, an ecosystem app or an access token that the usage records show calling it. The records
-  name the extension of a REST call since 2026-11-01, and of every call of another account's extension
-  over REST and MCP. For a call of the caller's own account over MCP, and for one made before the
-  records began, the node takes the extensions of the caller's own account;
-- an AI function whose body is an action of such an extension (`aimeat/src/services/ai-functions/caller-words-keep.ts`).
-  One that runs in its owner's name (`runAs` owner) gets the words itself, on each stored version. One
-  that runs as its caller needs the caller's own words, so each agent, ecosystem app or access token
-  recorded as having run it gets them. The records are the function's trace (its newest 200 runs of the
-  last 30 days) and the usage records.
-
-It works like the steps above: one feed line per owner, one incident for the operator, a word its owner
-removed is not given back, and nothing made later gets a word. That includes a new version of an AI
-function: its author names `storage:write` and `memory:write` in `runAs.ownerScopes`. An app whose code
-puts the extension's name together at run time, and that nobody used before the update, is not found: its
-author names the words in `aimeat-scopes`.
-
-**Changed behaviour: an action bought with `ctx.buy` does not use the buying account's private files.**
-The first start keeps nothing here (Jouni, 2026-12-25). The buying account is the account that installed
-the buying extension, never the person who uses the app. A bought action runs with no permission of that
-account (`aimeat/src/services/extension/internal/purchase.ts`), so since 2026-12-25 its `ctx.files.read` is refused
-for a file of the buying account that is not public, and its `ctx.datapackage.publish` and `fail` are
-refused in that account. Change the buying extension: it reads the file itself, in a run that its own
-account started (the owner, their agent or a schedule), and passes the content in the `input` of the
-purchase. The bought action returns its result, and the buying extension publishes the package.
-
-**A bought action reads the buyer's private files only with the buyer's permission.** In a run that
-`ctx.buy` started, `ctx.files.read` refuses the buying account's file that is not public. The seller's
-extension declares such files in `person_data` and reads them with `ctx.person.readFile` once the buying
-account allows it, or the buying extension reads the file itself and passes its content in the input.
-
-**A schema lock of an ordinary account governs that account's own records.** On the same start each such
-lock moves to the account that set it (`aimeat/src/services/schema-lock/move-to-accounts.ts`). A second
-account whose installed cortex shared the lock gets the same lock on its own records. An operator who
-removes or reads one account's lock names the account (`?account=`). One account holds at most 5000
-such locks. An account that has more when its locks move keeps that number as its limit, so its cortexes
-and packages update as before (`aimeat/src/services/schema-lock/limit.ts`). A refusal at the limit is 413
-`QUOTA_EXCEEDED`, and its message names the number of that account.
-
 **An app published after the start keeps nothing.** Its publish answer includes a warning in
 `app_hints` (pitfall `undeclared-scope-words`) for each word its code needs and its `aimeat-scopes`
 does not name, with the line that needs it. Until the author adds the word, a signed-in visitor of that
@@ -201,28 +240,6 @@ Already removed before 4.0.0, and listed here because old guides still mention t
 routes, the one-time-key write routes, the Ed25519 owner key returned by registration as the way to
 sign in (see the first row), MongoDB and Prisma storage. The
 [feature list](../AIMEAT-Feature-List.md) has a section on what was removed and what replaced it.
-
-## What 4.0.0 deprecates for 5.0.0
-
-Two names made a morsel amount sound like a price. In 4.0.0 both are `toll_morsels`, the pacing
-amount. The old names still work through the 4.x releases, and 5.0.0 refuses them.
-
-| Old name | New name | In 4.x | From 5.0.0 |
-|---|---|---|---|
-| A knowledge package's `sharing.morsel_price` (`POST /v1/knowledge/import`, and a manifest written as memory under `packages/{id}/manifest`) | `sharing.toll_morsels` | accepted with `Deprecation: true` and `X-AIMEAT-Removed-In: 5.0.0`, counted in `GET /v1/stats` as `knowledge_morsel_price`, and stored as `toll_morsels` by the import | 400 `MORSEL_PRICE_REMOVED` |
-| A capability's `cost.morsels` (`POST` and `PUT /v1/capabilities`) | `cost.toll_morsels` | the same headers, counted as `capability_cost_morsels`, stored as `toll_morsels` | 400 `MORSEL_PRICE_REMOVED` |
-
-Both names in one request with different amounts are 400 `TOLL_MORSELS_MISMATCH`. A record stored with
-the old name before 4.0.0 is read as `toll_morsels`; nothing needs to be rewritten. The constant is
-`MORSEL_PRICE_NAMES_REMOVED_IN` in `aimeat/src/config/pacing.ts`.
-
-## What a 4.x release deprecates for 4.11.0
-
-| Old form | Use instead | Before 4.11.0 | From 4.11.0 |
-|---|---|---|---|
-| Publishing a network's rules without naming what is published (`POST /v1/federation/networks/{id}/publish` with no body, and `publish_rules` with no `digest`) | read `GET /v1/federation/networks/{id}/publish/preview` (`preview_rules`), then publish with its `digest` | publishes what the rows say at that moment, as before; the answer holds `deprecated`, a REST answer also has `Deprecation: true` and `X-AIMEAT-Removed-In: 4.11.0`, and the use is counted in `GET /v1/stats` as `network_publish_without_digest` | 400 `DIGEST_REQUIRED` |
-
-The constant is `PUBLISH_WITHOUT_DIGEST_REMOVED_IN` in `aimeat/src/config/federation.ts`.
 
 ## Protocol versions
 

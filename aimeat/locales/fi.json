@@ -47973,7 +47973,6 @@
   "refusal.TOKEN_EXPIRED": "Vahvistus on vanhentunut, koska se on voimassa vain muutaman minuutin. Aloita muutos alusta.",
   "refusal.TOKEN_INVALID": "Vahvistus ei vastaa tätä muutosta tai tätä kirjautumista. Aloita muutos alusta.",
   "refusal.TOKEN_USED": "Vahvistus on jo käytetty. Tee muutos uudelleen ja vahvista se.",
-  "refusal.TOLL_MORSELS_MISMATCH": "Kulutus annettiin kahdesti eri arvoilla. Anna se kerran ja yritä uudelleen.",
   "refusal.TOOL_LIST_TOO_LARGE": "Tämä MCP-palvelin tarjoaa pidemmän työkalulistan kuin tämä palvelin lukee. Pyydä sen tekijää tarjoamaan vähemmän työkaluja tai yhdistä toinen palvelin.",
   "refusal.TOO_FEW_PARTICIPANTS": "Keskusteluun tarvitaan lisää osallistujia. Lisää vähintään yksi henkilö.",
   "refusal.TOO_LARGE": "Tämä on suurempi kuin palvelin ottaa vastaan. Pienennä sitä ja yritä uudelleen.",

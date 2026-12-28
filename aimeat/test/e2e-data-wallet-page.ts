@@ -58,10 +58,10 @@ await test('The owner has a private key, an organism with a named workspace, and
   orgId = org.body.data.organism.id;
   const reg = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Coordination', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
   assert(reg.status === 201, `registry write ${reg.status}`);
-  const c1 = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'workspace-viewer', scope: 'private' }) });
+  const c1 = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'workspace-viewer', scope: 'local' }) });
   assert(c1.status === 201, `consent 1 ${c1.status}: ${JSON.stringify(c1.body.error)}`);
   wsConsentId = c1.body.data.id ?? c1.body.data.consent?.id;
-  const c2 = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: 'probe.dw.open.**', recipient: `ghii:${bGhii()}`, purpose: 'a test share', scope: 'private' }) });
+  const c2 = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: 'probe.dw.open.**', recipient: `ghii:${bGhii()}`, purpose: 'a test share', scope: 'local' }) });
   assert(c2.status === 201, `consent 2 ${c2.status}: ${JSON.stringify(c2.body.error)}`);
   openConsentId = c2.body.data.id ?? c2.body.data.consent?.id;
   assert(!!wsConsentId && !!openConsentId, 'consent ids');
@@ -211,7 +211,7 @@ await test('The guest joins the organism and, with a read permission only, canno
 });
 
 await test('Purpose text "workspace-contributor" grants no write (attack)', async () => {
-  const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'workspace-contributor', scope: 'private', expires: inThirtyDays() }) });
+  const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'workspace-contributor', scope: 'local', expires: inThirtyDays() }) });
   assert(c.status === 201, `consent ${c.status}: ${JSON.stringify(c.body.error)}`);
   roleGrants.push(c.body.data.id);
   assert(c.body.data.metadata?.wsRole !== 'contributor', `the purpose word stamped the role: ${JSON.stringify(c.body.data.metadata)}`);
@@ -222,7 +222,7 @@ await test('Purpose text "workspace-contributor" grants no write (attack)', asyn
 });
 
 await test('An explicit read-and-write grant with an end date gives write, and keeps its purpose (use)', async () => {
-  const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'Project Lighthouse until launch', role: 'write', scope: 'private', expires: inThirtyDays() }) });
+  const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'Project Lighthouse until launch', role: 'write', scope: 'local', expires: inThirtyDays() }) });
   assert(c.status === 201, `consent ${c.status}: ${JSON.stringify(c.body.error)}`);
   roleGrants.push(c.body.data.id);
   assert(c.body.data.purpose === 'Project Lighthouse until launch', `purpose saved: ${c.body.data.purpose}`);
@@ -242,7 +242,7 @@ await test('An explicit read-and-write grant with an end date gives write, and k
 });
 
 await test('A read grant gives no write', async () => {
-  const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'reads the plan', role: 'read', scope: 'private', expires: inThirtyDays() }) });
+  const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'reads the plan', role: 'read', scope: 'local', expires: inThirtyDays() }) });
   assert(c.status === 201, `consent ${c.status}: ${JSON.stringify(c.body.error)}`);
   roleGrants.push(c.body.data.id);
   const w = await bWrites('readonly');
@@ -256,7 +256,7 @@ await test('Write where no write check reads it is refused with the reason, and 
     { data_pattern: 'probe.dw.open.**', recipient: `ghii:${bGhii()}` },
     { data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `organism.${orgId}` },
   ]) {
-    const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ...body, purpose: 'x', role: 'write', scope: 'private' }) });
+    const c = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ...body, purpose: 'x', role: 'write', scope: 'local' }) });
     assert(c.status === 400 && c.body.error?.code === 'WRITE_NOT_SUPPORTED', `${body.data_pattern} → ${body.recipient}: ${c.status} ${JSON.stringify(c.body.error)}`);
   }
   const after = (await json('/v1/consent', { headers: auth(A.token) })).body.data;

@@ -117,9 +117,8 @@ const INLINE_NOT_KEPT: Record<string, string> = {
     // open the bookkeeping to every agent that sends mail. The refusal names it, and the owner gives it.
     'finance:read': 'an invoice is read only with it everywhere else: the owner gives it per agent, never a keep step',
     // routes/commerce.ts mayActAsBuyer: commerce:buy or contract:spend for the buyer's side of a hold. It
-    // refuses from HOLD_BUYING_WORD_REQUIRED_IN on, a later release than this step's, and commerce:sell
-    // alone passes until then.
-    '?...CHECKOUT_SCOPES': 'a hold is refused without a buying word from 5.0.0, after a deprecation of its own',
+    // refuses commerce:sell alone since node 5.0.0, a later release than this step's.
+    '?...CHECKOUT_SCOPES': 'a hold is refused without a buying word since 5.0.0, a release after this step',
 };
 const INLINE_CONSTANTS: Record<string, string> = {
     READ_THROUGH_SCOPE: 'connections:read-through',

@@ -2161,7 +2161,7 @@ await test('Consent — ghii: recipient creates successfully', async () => {
     const recipient = `ghii:${owner2Name}@${NODE_ID}`;
     const { status, body } = await json('/v1/consent', {
         method: 'POST', headers,
-        body: JSON.stringify({ data_pattern: 'consent-test.ghii.*', recipient, purpose: 'ghii recipient test', scope: 'private' }),
+        body: JSON.stringify({ data_pattern: 'consent-test.ghii.*', recipient, purpose: 'ghii recipient test', scope: 'local' }),
     });
     assert(status === 201 && body.data?.recipient === recipient, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
     const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'consent-test.ghii.*');
@@ -2172,7 +2172,7 @@ await test('Consent — domain: recipient creates successfully', async () => {
     const headers = { Authorization: `Bearer ${agentToken}` };
     const { status, body } = await json('/v1/consent', {
         method: 'POST', headers,
-        body: JSON.stringify({ data_pattern: 'consent-test.domain.*', recipient: 'domain:aimeat-*', purpose: 'domain recipient test', scope: 'private' }),
+        body: JSON.stringify({ data_pattern: 'consent-test.domain.*', recipient: 'domain:aimeat-*', purpose: 'domain recipient test', scope: 'local' }),
     });
     assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
     const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'consent-test.domain.*');
@@ -2183,7 +2183,7 @@ await test('Consent — node: recipient creates successfully', async () => {
     const headers = { Authorization: `Bearer ${agentToken}` };
     const { status, body } = await json('/v1/consent', {
         method: 'POST', headers,
-        body: JSON.stringify({ data_pattern: 'consent-test.node.*', recipient: `node:${NODE_ID}`, purpose: 'node recipient test', scope: 'private' }),
+        body: JSON.stringify({ data_pattern: 'consent-test.node.*', recipient: `node:${NODE_ID}`, purpose: 'node recipient test', scope: 'local' }),
     });
     assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
     const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'consent-test.node.*');
@@ -2391,7 +2391,7 @@ await test('Storage — private file accessible with consent + auth', async () =
             data_pattern: 'storage:consent-test-private.*',
             recipient: `ghii:${owner2Name}@${NODE_ID}`,
             purpose: 'storage consent test',
-            scope: 'private',
+            scope: 'local',
         }),
     });
     assert(cStatus === 201, `consent creation: ${cStatus}`);

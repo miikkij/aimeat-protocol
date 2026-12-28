@@ -87,7 +87,7 @@ await test('group members: added and removed through the dispatch, read back by 
 });
 
 await test('consent: granted through the dispatch, the owner reads its data_pattern, recipient and purpose', async () => {
-    const granted = await cli('aimeat_consent_grant', agentToken, { target_gaii: ownerGhii(), scope: 'private', data_pattern: `cli.${STAMP}.*`, purpose: 'dispatch probe' });
+    const granted = await cli('aimeat_consent_grant', agentToken, { target_gaii: ownerGhii(), scope: 'local', data_pattern: `cli.${STAMP}.*`, purpose: 'dispatch probe' });
     const consentId = (granted.data?.consent?.id ?? granted.data?.id) as string;
     assert(granted.ok === true && typeof consentId === 'string', `grant: ${short(granted)}`);
     const list = await json('/v1/consent?status=active', { headers: auth(A.token) });

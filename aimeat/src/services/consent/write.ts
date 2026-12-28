@@ -30,6 +30,7 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-28 — Node 5.0.0: the reaches `private` and `dmz` are refused; the message says `local`.
  *   2026-12-27 — accountConsentHolders starts its direct storage read first.
  *   2026-12-26 — revokeConsent answers 404 for a consent the caller has no relation to (known-to.ts).
  *   2026-12-25 — A consent is stored only while its giver's and its recipient's accounts are the ones they
@@ -115,10 +116,7 @@ import { accountsNow } from '../account/late-write.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson, isSameOwner, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { PERSON_PERMISSION_PURPOSE } from '../extension-record/person-space-key.js';
-import {
-    CONSENT_REACH_ALIAS_REMOVED_IN, CONSENT_REACH_INPUTS, consentReachOf, DEFAULT_CONSENT_REACH, isConsentReachAlias,
-} from '../../utils/consent-reach.js';
-import { noteDeprecatedUse, removedFrom } from '../telemetry/deprecation.js';
+import { consentReachOf, consentReachProblem, DEFAULT_CONSENT_REACH } from '../../utils/consent-reach.js';
 import { COLLECTION_METHOD_KEY } from '../consent-audit/mydata-receipt.js';
 import { notifyDirectoryChange } from '../catalogue/directory.js';
 import { callerFromAuth } from '../caller-context.js';
@@ -270,7 +268,7 @@ export interface ConsentGrantInput {
     purpose: string;
     /**
      * The reach as the caller sent it: `local`, `federation`, `auth`, or the deprecated `private` and
-     * `dmz`, which are stored as `local`. Absent: `local` (DEFAULT_CONSENT_REACH).
+     * `dmz`, which are refused. Absent: `local` (DEFAULT_CONSENT_REACH).
      */
     scope?: string;
     /** Absolute ISO expiry, or null for indefinite. */
@@ -442,20 +440,10 @@ export async function grantConsent(
         fileUnder = share.fileUnder;
         input = { ...input, scope: share.scope, expires: share.expires, metadata: share.metadata };
     }
-    // The reach (Core 2026-11 AUTHZ-18): one of three, the two older names stored as `local`, and the
-    // default `local`, so a consent made without a reach never makes a record replicable.
-    if (input.scope !== undefined && !(CONSENT_REACH_INPUTS as readonly string[]).includes(input.scope)) {
-        return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'scope (the reach) is "local", "federation" or "auth".' };
-    }
-    if (isConsentReachAlias(input.scope) && removedFrom(CONSENT_REACH_ALIAS_REMOVED_IN)) {
-        return { ok: false, status: 400, code: 'INVALID_INPUT', message: `The reach "${input.scope}" was removed in ${CONSENT_REACH_ALIAS_REMOVED_IN}; send "local".` };
-    }
-    if (isConsentReachAlias(input.scope)) {
-        noteDeprecatedUse({
-            kind: 'consent_reach_alias', removedIn: CONSENT_REACH_ALIAS_REMOVED_IN, successor: 'local',
-            notice: `A consent was granted with the reach "${input.scope}", an older name for "local"; it is stored as "local".`,
-        });
-    }
+    // The reach (Core 2027-01 AUTHZ-18): one of three, and the default `local`, so a consent made
+    // without a reach never makes a record replicable.
+    const reachProblem = input.scope === undefined ? null : consentReachProblem(input.scope);
+    if (reachProblem) return { ok: false, status: 400, code: 'INVALID_INPUT', message: reachProblem };
     const reach = input.scope === undefined ? DEFAULT_CONSENT_REACH : consentReachOf(input.scope);
 
     // What the recipient may do, from the explicit `role` and never from the purpose text, decided

@@ -199,7 +199,7 @@ async function run() {
     assert(note.status === 201, `B's record ${note.status}: ${JSON.stringify(note.body?.error)}`);
     const consent = await json('/v1/consent', {
         method: 'POST', headers: bearer(B.ownerToken),
-        body: JSON.stringify({ data_pattern: 'bnote.**', recipient: `organism.${orgId}`, purpose: 'agent access e2e', scope: 'private' }),
+        body: JSON.stringify({ data_pattern: 'bnote.**', recipient: `organism.${orgId}`, purpose: 'agent access e2e', scope: 'local' }),
     });
     assert(consent.status === 201, `consent ${consent.status}: ${JSON.stringify(consent.body?.error)}`);
     const readShared = (token: string) => json(`/v1/memory/${encodeURIComponent(bGhii)}/bnote.plan`, { headers: bearer(token) });

@@ -623,7 +623,7 @@ async function agentPackage(name: string): Promise<string> {
                 content_type: 'research', tags: ['door2'], language: 'en', maturity: 'published',
                 synthesis: { level: 'original', description: 'e2e' }, references: [],
                 entries: [{ key: 'data', title: 'Data', visibility: 'public' }], links: [],
-                sharing: { catalog_listed: true, allow_clone: true, morsel_price: 0 },
+                sharing: { catalog_listed: true, allow_clone: true, toll_morsels: 0 },
             },
             entry_data: { data: { title: 'Data', summary: name } },
         }),

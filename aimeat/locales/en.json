@@ -47021,7 +47021,6 @@
   "refusal.TOKEN_EXPIRED": "This confirmation has expired, because it lasts only a few minutes. Start the change again.",
   "refusal.TOKEN_INVALID": "This confirmation does not match this change or this sign-in. Start the change again.",
   "refusal.TOKEN_USED": "This confirmation was already used. Make the change again and confirm it.",
-  "refusal.TOLL_MORSELS_MISMATCH": "The pacing amount was given twice, with two different values. Give it once, then try again.",
   "refusal.TOOL_LIST_TOO_LARGE": "This MCP server offers a longer list of tools than this server reads. Ask its maker to offer fewer tools, or connect another server.",
   "refusal.TOO_FEW_PARTICIPANTS": "A conversation needs more participants. Add at least one person.",
   "refusal.TOO_LARGE": "This is larger than this server takes. Make it smaller, then try again.",

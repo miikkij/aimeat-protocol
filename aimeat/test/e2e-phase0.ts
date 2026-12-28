@@ -271,7 +271,7 @@ await test('POST /v1/consent \u2192 201, create consent grant', async () => {
         body: JSON.stringify({
             data_pattern: 'profile.*',
             recipient: '*',
-            scope: 'dmz',
+            scope: 'local',
             purpose: 'test-phase0',
         }),
     }));

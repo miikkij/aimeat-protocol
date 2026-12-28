@@ -763,7 +763,7 @@ console.log('\naimeat_knowledge_links');
                     content_type: 'research', tags: ['fadd'], language: 'en', maturity: 'published',
                     synthesis: { level: 'original', description: 'e2e' }, references: [],
                     entries: [{ key: 'data', title: 'Data', visibility: 'private' }], links: [],
-                    sharing: { catalog_listed: false, allow_clone: false, morsel_price: 0 },
+                    sharing: { catalog_listed: false, allow_clone: false, toll_morsels: 0 },
                 },
                 entry_data: { data: { title: 'Data', summary: name } },
             });

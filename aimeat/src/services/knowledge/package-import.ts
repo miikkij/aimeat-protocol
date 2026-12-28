@@ -30,6 +30,7 @@
  *   const out = await importKnowledgePackage({ storage, config }, callerOf(req, nodeId, storage), req.auth?.app, req.body);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message, undefined, out.details));
  * @version-history
+ *   2026-12-28 — Node 5.0.0: the 3.x name sharing.morsel_price is refused (400 MORSEL_PRICE_REMOVED).
  *   2026-12-23 — A package's `synthesis` is a statement the content itself carries (DeclaredProvenance.statedInContent),
  *     recorded for an app without provenance:write too (security review portion 38).
  *   2026-12-13 — overrides.organism_share grants through ensureConsentGranted (services/consent/write.ts):
@@ -58,7 +59,7 @@ import { provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai-pro
 import { parseDeclaredProvenanceInput } from '../ai/provenance-input.js';
 import { RECORD_SHORT_TEXT } from '../../tool-catalog/ai-provenance-schema.js';
 import { logger } from '../../utils/logger.js';
-import { normalizeKnowledgeSharing } from '../morsel/toll-morsels-names.js';
+import { checkKnowledgeSharing } from '../morsel/toll-morsels-names.js';
 import { knowledgePublishAsk, fileKnowledgeAsk } from './publish-ask.js';
 import { closedNodeLevel, closedNodeWarnings } from '../closed-node-level.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
@@ -137,11 +138,9 @@ export async function importKnowledgePackage(
       toll_morsels: 0,
     };
   }
-  // The pacing amount is sharing.toll_morsels; the 3.x name morsel_price is taken with the
-  // Deprecation headers, counted, and stored under the new name. Two names that disagree are 400.
-  const sharing = normalizeKnowledgeSharing(pkg.sharing);
-  if (!sharing.ok) return { ok: false, status: sharing.status, code: sharing.code, message: sharing.message };
-  pkg.sharing = sharing.value;
+  // The pacing amount is sharing.toll_morsels; the 3.x name morsel_price is refused with the new name.
+  const sharingRefused = checkKnowledgeSharing(pkg.sharing);
+  if (sharingRefused) return sharingRefused;
   if (!pkg.tags) pkg.tags = [];
   if (!pkg.language) pkg.language = 'en';
 

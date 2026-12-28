@@ -116,7 +116,7 @@ const MemberGrantBody = z.object({
   agreement: z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/).optional(),
 }).strict();
 
-/** POST /v1/federation/networks/:id/publish: no body, or the digest of the preview it was decided from. */
+/** POST /v1/federation/networks/:id/publish: the digest of the preview it was decided from. The service refuses a call without one (400 DIGEST_REQUIRED). */
 const PublishBody = z.object({ digest: z.string().max(INPUT_LIMITS.id).regex(/^[0-9a-f]{64}$/).optional() }).optional();
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };

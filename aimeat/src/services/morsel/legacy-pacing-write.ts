@@ -17,13 +17,14 @@
  *   if (legacy) return res.status(legacy.status).json(error(config.nodeId, legacy.code, legacy.message));
  *
  *   A knowledge package manifest (`packages/{id}/manifest`) is checked here too: its
- *   `sharing.morsel_price` is the deprecated name of `sharing.toll_morsels` (counted, refused only on a
- *   mismatch or from MORSEL_PRICE_NAMES_REMOVED_IN; services/morsel/toll-morsels-names.ts).
+ *   `sharing.morsel_price`, the old name of `sharing.toll_morsels`, is refused with the same code
+ *   (services/morsel/toll-morsels-names.ts).
  *
  *   An app tool manifest is also refused when a tool's inputSchema holds a pattern with a shape that
  *   can take exponential time (400 SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts): the routes that
  *   write the manifest are the ones listed above.
  * @version-history
+ *   2026-12-28 — Node 5.0.0: a knowledge package manifest with sharing.morsel_price is refused.
  *   2026-12-25 — The version question is gone: the old price is refused on every write.
  *   2026-12-17 — A tool manifest whose inputSchema holds an unsafe pattern is refused with
  *     SCHEMA_PATTERN_UNSAFE (secaudit 2026-12, portion 25, F-266b9b6454).
@@ -34,7 +35,7 @@
  */
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { legacyToolPriceRefusal } from '../../models/app-tool-schemas.js';
-import { normalizeKnowledgeSharing, type TollNameRefusal } from './toll-morsels-names.js';
+import { checkKnowledgeSharing, type TollNameRefusal } from './toll-morsels-names.js';
 import { schemaPatternRefusal, type SCHEMA_PATTERN_UNSAFE } from '../../utils/schema-pattern.js';
 
 export interface LegacyPacingWriteRefusal {
@@ -71,13 +72,8 @@ const record = (v: unknown): Record<string, unknown> | null =>
  */
 export function legacyPacingWriteRefusal(key: string, value: unknown): LegacyPacingWriteRefusal | null {
   // A knowledge package manifest written as plain memory (the MCP packager prompt writes it with
-  // aimeat_memory_write): its sharing.morsel_price is the deprecated name of sharing.toll_morsels.
-  // The value is stored as the person wrote it; the use is counted with the Deprecation headers, two
-  // names that disagree are refused, and MORSEL_PRICE_NAMES_REMOVED_IN refuses the old name.
-  if (/^packages\/[^/]+\/manifest$/.test(key)) {
-    const sharing = normalizeKnowledgeSharing(record(value)?.sharing);
-    return sharing.ok ? null : sharing;
-  }
+  // aimeat_memory_write): sharing.morsel_price is refused, and the message names sharing.toll_morsels.
+  if (/^packages\/[^/]+\/manifest$/.test(key)) return checkKnowledgeSharing(record(value)?.sharing);
   const isTools = /^apps\..+\.tools$/.test(key);
   const isOffers = /^agents\..+\.offers$/.test(key);
   if (isTools) {

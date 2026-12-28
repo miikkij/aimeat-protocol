@@ -68,8 +68,7 @@ const pub = await json('/v1/agents/vendor/offers', auth(seller.token, {
     }] }),
 }));
 assert(pub.status === 200, `offer ${pub.status}: ${JSON.stringify(pub.body.error)}`);
-// commerce:sell too: POST /v1/commerce/holds asks for it.
-const shopper = await agent(buyer.token, buyer.name, 'shopper', ['commerce:buy', 'commerce:sell', 'memory:read']);
+const shopper = await agent(buyer.token, buyer.name, 'shopper', ['commerce:buy', 'memory:read']);
 
 /** Open a 2 EUR session and complete it on the invoice rail, as `token`. */
 async function buy(token: string) {

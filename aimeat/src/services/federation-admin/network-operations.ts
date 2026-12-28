@@ -14,6 +14,8 @@
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   2026-12-28 — Node 5.0.0: a publish of the rules without the digest of its preview is refused
+ *     (400 DIGEST_REQUIRED).
  *   2026-12-23 — A membership shows documents_refused: the hub's documents this node did not take
  *     (security review portion 47).
  *   2026-12-23 — A withdrawal takes `rejoin` (any, or new_code: only a new code lets the server back), and
@@ -62,8 +64,6 @@ import { relayCounts } from '../federation/network/relay-hub.js';
 import { dropAllHeld } from '../federation/network/relay-hold.js';
 import { ROLE_CALL_RE } from '../federation/network/role-calls.js';
 import { changesInWords, rulesPreview, type RoleChange, type RulesPreview } from './internal/rules-preview.js';
-import { PUBLISH_WITHOUT_DIGEST_REMOVED_IN } from '../../config/federation.js';
-import { noteDeprecatedUse, removedFrom } from '../telemetry/deprecation.js';
 
 /**
  * A published rules version reaches the hub's own links to its members: each gets the relation its
@@ -290,17 +290,15 @@ export async function previewRulesOp(deps: NetworkDeps, input: { network: string
   return read.ok ? { ok: true, ...rulesPreview(read.net, read.roles) } : read;
 }
 
-/** What a publish without a digest answers until PUBLISH_WITHOUT_DIGEST_REMOVED_IN. */
-const WITHOUT_DIGEST = `A publish that names no digest signs what the rows say at that moment. From ${PUBLISH_WITHOUT_DIGEST_REMOVED_IN} it is refused: read the preview first, and send its digest.`;
-
 /**
- * Publish the roles the network's organism holds now as the next rules version. With the `digest` of a
- * preview exactly the roles it showed are signed, over the rules it compared them to; when either moved
- * since, nothing is published and the refusal carries the new difference.
+ * Publish the roles the network's organism holds now as the next rules version. The `digest` is that of
+ * a preview: exactly the roles it showed are signed, over the rules it compared them to. A call without
+ * one is refused, and when either moved since the preview, nothing is published and the refusal carries
+ * the new difference.
  */
 export async function publishRulesOp(
   deps: NetworkDeps, input: { network: string; digest?: string },
-): Promise<{ ok: true; network: ReturnType<typeof hubSummary>; changes: RoleChange[]; deprecated?: { removed_in: string; message: string } } | Refusal> {
+): Promise<{ ok: true; network: ReturnType<typeof hubSummary>; changes: RoleChange[] } | Refusal> {
   const read = await rolesToPublish(deps, input.network);
   if (!read.ok) return read;
   const { net, roles } = read;
@@ -309,22 +307,13 @@ export async function publishRulesOp(
     ...refuse(409, 'RULES_CHANGED', `The roles or the rules in force changed after that preview, so nothing was published. The difference now: ${changesInWords(now.changes)} Publish it with the digest ${now.digest}.`),
     details: { ...now },
   });
-  if (input.digest !== undefined && input.digest !== seen.digest) return moved(seen);
-  if (input.digest === undefined) {
-    if (removedFrom(PUBLISH_WITHOUT_DIGEST_REMOVED_IN)) return refuse(400, 'DIGEST_REQUIRED', 'A publish names the digest of the preview it was decided from. Read the preview first, and send its digest.');
-    noteDeprecatedUse({
-      kind: 'network_publish_without_digest', removedIn: PUBLISH_WITHOUT_DIGEST_REMOVED_IN, notice: 'The rules of a network were published without the digest of their preview.',
-      successor: `/v1/federation/networks/${encodeURIComponent(net.id)}/publish/preview`,
-    });
-  }
+  if (input.digest === undefined) return refuse(400, 'DIGEST_REQUIRED', 'A publish names the digest of the preview it was decided from. Read the preview first, and send its digest.');
+  if (input.digest !== seen.digest) return moved(seen);
   try {
-    const published = await publishRoles(deps.storage, deps.config, net.id, roles, input.digest === undefined ? undefined : net.rulesVersion);
+    const published = await publishRoles(deps.storage, deps.config, net.id, roles, net.rulesVersion);
     await applyRulesToHubLinks(deps, net, published);
     emitChange('federation');
-    return {
-      ok: true, network: hubSummary(published), changes: seen.changes,
-      ...(input.digest === undefined ? { deprecated: { removed_in: PUBLISH_WITHOUT_DIGEST_REMOVED_IN, message: WITHOUT_DIGEST } } : {}),
-    };
+    return { ok: true, network: hubSummary(published), changes: seen.changes };
   } catch (err) {
     // Other rules were published between the read above and the write.
     const now = err instanceof NetworkStoreError && err.code === 'RULES_CHANGED' ? await previewRulesOp(deps, input) : null;

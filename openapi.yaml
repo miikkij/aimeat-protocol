@@ -73,9 +73,12 @@ info:
     (audience: this node's MCP endpoint) on a REST route, which is refused with 401 `INVALID_TOKEN`
     and `WWW-Authenticate: Bearer error="invalid_token"` (the MCP endpoints keep taking it). Also from 4.0.0: a consent made
     without a reach is `local`, a public node takes only `https://` peer addresses, and a public node
-    records AI provenance whatever `AIMEAT_AI_PROVENANCE` says. Deprecated in 4.0.0 and removed in
-    5.0.0: `sharing.morsel_price` on a knowledge package and `cost.morsels` on a capability, the old
-    names of `toll_morsels`.
+    records AI provenance whatever `AIMEAT_AI_PROVENANCE` says. Removed in 5.0.0:
+    `sharing.morsel_price` on a knowledge package and `cost.morsels` on a capability, the old names of
+    `toll_morsels` (400 `MORSEL_PRICE_REMOVED`); the consent reaches `private` and `dmz`, the old names
+    of `local` (400 `INVALID_INPUT`); a hold placed or released for the buyer with `commerce:sell`
+    alone (403 `SCOPE_DENIED`); and the publish of a network's rules without the digest of its preview
+    (400 `DIGEST_REQUIRED`).
   version: 4.9.0
   x-aimeat-protocol: '2027-01'
   contact:
@@ -4710,14 +4713,13 @@ components:
           maxLength: 512
         scope:
           type: string
-          enum: [local, federation, auth, private, dmz]
+          enum: [local, federation, auth]
           description: >-
-            The reach (AIMEAT Core 2026-11 AUTHZ-18). `local`: the recipient reads matching records on
+            The reach (AIMEAT Core 2027-01 AUTHZ-18). `local`: the recipient reads matching records on
             this node. `federation`: as local, and matching records that are also public may be
             replicated to peers and listed in the directory. `auth`: another node may sign the person
-            in with the credentials this node holds. `private` and `dmz` are deprecated names for
-            `local`, stored and answered as `local` (the answer includes the Deprecation headers).
-            Absent: `local`.
+            in with the credentials this node holds. The older names `private` and `dmz` are
+            refused since node 5.0.0 (400 INVALID_INPUT, and the message says `local`). Absent: `local`.
         expires:
           type: string
           format: date-time
@@ -47230,8 +47232,8 @@ paths:
         named toward a seller with a live key is refused (409 PAYMENT_MISMATCH). A hold that moves no
         money (test money, or a Stripe test key) carries `test: true`, and its capture books nothing.
         The caller holds commerce:buy (or contract:spend for an app), and an agent's hold counts
-        toward its owner's daily purchase limit. An agent with commerce:sell only still passes, with
-        the Deprecation headers, until 5.0.0. The same hold asked again (seller, amount, currency,
+        toward its owner's daily purchase limit. commerce:sell alone is refused (403 SCOPE_DENIED,
+        since node 5.0.0). The same hold asked again (seller, amount, currency,
         purpose, reference and handler) answers the open one. When the payment provider does not
         answer, HOLD_OUTCOME_UNKNOWN: ask for the same hold again, and the node asks the provider
         about the same reservation.
@@ -47361,8 +47363,8 @@ paths:
       operationId: releaseCommerceHold
       summary: Release an open hold (buyer or seller)
       description: >-
-        The buyer's side asks commerce:buy (or contract:spend for an app; commerce:sell passes with the
-        Deprecation headers until 5.0.0), the seller's side commerce:sell. Answers 409 HOLD_BUSY while
+        The buyer's side asks commerce:buy (or contract:spend for an app), the seller's side
+        commerce:sell. Answers 409 HOLD_BUSY while
         another request captures or releases the same hold.
       tags: [Commerce]
       security:
@@ -79247,11 +79249,7 @@ paths:
         SCOPE_DENIED before anything is stored.
 
         `package.sharing.toll_morsels` is the pacing amount in morsels (always 0 today), never a price.
-        Its 3.x name `sharing.morsel_price` is still accepted: the response then includes
-        `Deprecation: true` and `X-AIMEAT-Removed-In: 5.0.0`, the use is counted in GET /v1/stats
-        (`deprecated_use_by_type.knowledge_morsel_price`), and the manifest is stored with
-        `toll_morsels`. Both names with different amounts are 400 TOLL_MORSELS_MISMATCH. From node
-        5.0.0 the old name is 400 MORSEL_PRICE_REMOVED.
+        Its 3.x name `sharing.morsel_price` is 400 MORSEL_PRICE_REMOVED since node 5.0.0.
 
         The manifest and every entry are written through the memory writer, so they answer to the
         memory ceilings (value size, key count, byte budget): the whole package is measured before the
@@ -79284,8 +79282,7 @@ paths:
                         allow_clone: { type: boolean }
                         audience: { type: string, pattern: '^(owner|members|public|organism:[A-Za-z0-9][A-Za-z0-9_-]{0,127})$', description: 'Who reads an unlisted package: owner (default), members (every account of this node) or organism:<id> (that organism''s active members; the writer must be one, else 400 NOT_ORGANISM_MEMBER and nothing is written). catalog_listed true is public. An entry''s visibility takes members and organism:<id> too.' }
                         license: { type: string }
-                        toll_morsels: { type: number, minimum: 0, description: The pacing amount in morsels. Required unless the deprecated morsel_price is sent. }
-                        morsel_price: { type: number, minimum: 0, deprecated: true, description: Deprecated name of toll_morsels; refused from node 5.0.0. }
+                        toll_morsels: { type: number, minimum: 0, description: The pacing amount in morsels. Required when sharing is sent. }
                 overrides: { type: object }
                 entry_data: { type: object }
                 ai_provenance:
@@ -80910,7 +80907,7 @@ paths:
 
   /v1/teams/{id}/proposals:
     get:
-      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '5.0.0' }
       operationId: teamProposals
       summary: What the caller's AI proposes to the team
       description: >-
@@ -80928,7 +80925,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: proposeToTeam
       summary: Propose matters to the team
       description: >-
@@ -80975,7 +80972,7 @@ paths:
 
   /v1/teams/{id}/proposals/accept:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: acceptTeamProposals
       summary: Write proposals into the team
       description: >-
@@ -81006,7 +81003,7 @@ paths:
 
   /v1/teams/{id}/proposals/dismiss:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: dismissTeamProposals
       summary: Leave proposals out
       description: >-
@@ -81036,7 +81033,7 @@ paths:
 
   /v1/teams/{id}/proposals/mode:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: setTeamProposalMode
       summary: Ask each time, or write directly
       description: >-
@@ -81065,7 +81062,7 @@ paths:
 
   /v1/teams/{id}/start-message:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: teamStartMessage
       summary: Send members a message that starts the shared work
       description: >-
@@ -81098,7 +81095,7 @@ paths:
 
   /v1/teams/{id}/start-message/weekly:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: setTeamStartWeekly
       summary: Send the start message once a week, or stop it
       description: >-
@@ -81130,7 +81127,7 @@ paths:
 
   /v1/teams/{id}/tools:
     get:
-      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '5.0.0' }
       operationId: teamTools
       summary: The apps a team uses
       description: >-
@@ -81156,7 +81153,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: changeTeamTools
       summary: Take an app into the team's use, or take it out
       description: >-
@@ -81192,7 +81189,7 @@ paths:
 
   /v1/organisms/{id}/ai-permission:
     get:
-      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '5.0.0' }
       operationId: aiPermission
       summary: Which AI may be given the material of an organism
       description: >-
@@ -81218,7 +81215,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: changeAiPermission
       summary: Write down which AI may be given the material, or take a permission away
       description: >-
@@ -81254,7 +81251,7 @@ paths:
 
   /v1/teams/{id}/unit:
     get:
-      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '5.0.0' }
       operationId: teamUnit
       summary: The unit a team belongs to, and the teams in it
       description: >-
@@ -81274,7 +81271,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: askTeamUnit
       summary: Ask a unit to take the team in
       description: >-
@@ -81306,7 +81303,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: leaveTeamUnit
       summary: Take the team out of its unit
       description: >-
@@ -81324,7 +81321,7 @@ paths:
 
   /v1/teams/{id}/unit/shares:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: setTeamUnitShares
       summary: Choose what the team shows its unit
       description: >-
@@ -81353,7 +81350,7 @@ paths:
 
   /v1/teams/{id}/unit/teams/{team}:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: answerTeamInUnit
       summary: Accept a team into the unit, or refuse it
       description: >-
@@ -81385,7 +81382,7 @@ paths:
 
   /v1/teams/{id}/unit/blockers:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: takeTeamBlocker
       summary: Take a team's blocker forward, or answer it
       description: >-
@@ -81420,7 +81417,7 @@ paths:
 
   /v1/teams/{id}/unit/for-teams:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: markDecisionForTeams
       summary: Ask the teams to adopt a decision of the unit
       description: >-
@@ -81451,7 +81448,7 @@ paths:
 
   /v1/teams/{id}/unit/decisions/{decision}:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: answerUnitDecision
       summary: Adopt a decision of the unit, or say why not
       description: >-
@@ -81484,7 +81481,7 @@ paths:
 
   /v1/teams/{id}/handovers:
     get:
-      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '5.0.0' }
       operationId: teamHandovers
       summary: The work that goes between a team and other teams
       description: >-
@@ -81507,7 +81504,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: sendTeamWork
       summary: Send work to another team
       description: >-
@@ -81558,7 +81555,7 @@ paths:
 
   /v1/teams/{id}/handovers/intake:
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: setTeamIntake
       summary: Say what work the team takes in, and on which terms
       description: >-
@@ -81591,7 +81588,7 @@ paths:
 
   /v1/teams/{id}/handovers/{handover}:
     get:
-      x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:read', enforcedIn: '5.0.0' }
       operationId: teamHandover
       summary: One work that went between teams, whole
       description: >-
@@ -81610,7 +81607,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
-      x-aimeat-scope: { word: 'organism:write', enforcedIn: '4.10.0' }
+      x-aimeat-scope: { word: 'organism:write', enforcedIn: '5.0.0' }
       operationId: actOnTeamHandover
       summary: Take a work, return it, mark it done, or withdraw it
       description: >-
@@ -83500,9 +83497,7 @@ paths:
         edit to a row changes nothing for the members until this is called. With the `digest` of GET
         /v1/federation/networks/{id}/publish/preview exactly what that preview showed is published, or
         nothing when the rows or the rules in force changed since (409 RULES_CHANGED). A publish without
-        a digest is deprecated: it publishes the rows as they are, says so in `deprecated` and in the
-        headers `Deprecation: true` and `X-AIMEAT-Removed-In: 4.11.0`, and is refused from version 4.11.0 on
-        (400 DIGEST_REQUIRED). The same as `aimeat_federation_network` with action `publish_rules`.
+        a digest is refused (400 DIGEST_REQUIRED, since node 5.0.0). The same as `aimeat_federation_network` with action `publish_rules`.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -83517,11 +83512,12 @@ paths:
           application/json:
             schema:
               type: object
+              required: [digest]
               properties:
                 digest: { type: string, pattern: '^[0-9a-f]{64}$', description: The digest of the preview the publish was decided from. }
       responses:
         '200':
-          description: '`network`: the network with its new `rules_version` and roles; `changes`: what the publish changed; `deprecated` when no digest was sent.'
+          description: '`network`: the network with its new `rules_version` and roles; `changes`: what the publish changed.'
           content:
             application/json:
               schema:
@@ -83538,13 +83534,8 @@ paths:
                             type: array
                             description: As in FederationRulesPreview.
                             items: { type: object }
-                          deprecated:
-                            type: object
-                            properties:
-                              removed_in: { type: string }
-                              message: { type: string }
         '400':
-          description: VALIDATION_ERROR — the rows are not a valid role list yet (the message names the row). Nothing is signed.
+          description: VALIDATION_ERROR — the rows are not a valid role list yet (the message names the row). DIGEST_REQUIRED — the body names no digest. Nothing is signed.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -91759,14 +91750,10 @@ paths:
                 cost:
                   type: object
                   description: >-
-                    The pacing amount per use, never a price. `morsels` is its deprecated 3.x name:
-                    accepted with `Deprecation: true` and `X-AIMEAT-Removed-In: 5.0.0`, counted in
-                    `deprecated_use_by_type.capability_cost_morsels`, and stored as `toll_morsels`.
-                    Both names with different amounts are 400 TOLL_MORSELS_MISMATCH; from node 5.0.0
-                    the old name is 400 MORSEL_PRICE_REMOVED. The same rule holds on PUT.
+                    The pacing amount per use, never a price. Its 3.x name `morsels` is 400
+                    MORSEL_PRICE_REMOVED since node 5.0.0. The same rule holds on PUT.
                   properties:
                     toll_morsels: { type: number, minimum: 0 }
-                    morsels: { type: number, minimum: 0, deprecated: true }
                     perUnit: { type: string }
                 function:
                   type: object

@@ -375,7 +375,7 @@ function secGrant(ctx) {
           options=${[['read', x('form.mayRead')], canWrite ? ['write', x('form.mayWrite')] : null].filter(Boolean)} />
         <${TextField} label=${x('form.why')} help="dataWallet.purpose" value=${f.why} placeholder=${x('form.whyPlaceholder')} onInput=${(v) => ctx.setForm({ why: v })} />
         <${Choice} label=${x('form.scope')} help="consent.scope" value=${f.scope} onChange=${(v) => ctx.setForm({ scope: v })}
-          options=${[['private', x('form.scopePrivate')], ['federation', x('form.scopeFederation')]]} />
+          options=${[['local', x('form.scopePrivate')], ['federation', x('form.scopeFederation')]]} />
         <${Field} label=${x('form.until')} help="dataWallet.until" group>
           ${opt(ctx, 'untilKind', x('form.until'), [['never', x('form.untilNever')], ['date', x('form.untilDate')]])}
           ${f.untilKind === 'date' ? html`<${TextField} type="date" ariaLabel=${x('form.untilDate')} value=${f.until} onInput=${(v) => ctx.setForm({ until: v })} />` : null}

@@ -14,12 +14,14 @@
  *   services/signed-node-request.ts), and AIMEAT_FEDERATION_RELAY_CLAIM and
  *   AIMEAT_FEDERATION_AUDIENCE_REQUIRED have no effect. The two rows stay in the config schema, which
  *   refuses the other value.
- * @structure PACKAGE_METADATA_SIGNATURE_PEER_FROM · HOME_SIGN_IN_PEER_FROM ·
- *   PUBLISH_WITHOUT_DIGEST_REMOVED_IN · FederationConfig · federationDefaults()
+ * @structure PACKAGE_METADATA_SIGNATURE_PEER_FROM · HOME_SIGN_IN_PEER_FROM · FederationConfig ·
+ *   federationDefaults()
  * @usage
  *   import { federationDefaults } from './federation.js';
  *   const config = { ...federationDefaults(), ... };
  * @version-history
+ *   2026-12-28 — PUBLISH_WITHOUT_DIGEST_REMOVED_IN is gone: from node 5.0.0 every publish of a network's
+ *     rules names the digest of its preview.
  *   2026-12-25 — The questions about this node's own version are gone, with their constants and the
  *     answers for an older node: the relay claim, the audience proof, the signed service summary, the
  *     signed package metadata and the closed password relay hold on every node of this release.
@@ -70,13 +72,6 @@ export const PACKAGE_METADATA_SIGNATURE_PEER_FROM = '4.2.1';
  * No peer of any version gets or gives a password (decision 2026-12-13, P5).
  */
 export const HOME_SIGN_IN_PEER_FROM = '4.7.0';
-
-/**
- * The release from which a network's rules are published only with the digest of the difference that was
- * looked at (network/operations.ts publishRulesOp). Before it, a publish without one signs what the rows
- * say at that moment, as earlier releases did, and its answer names this release (Jouni, 2026-12-23).
- */
-export const PUBLISH_WITHOUT_DIGEST_REMOVED_IN = '4.11.0';
 
 /**
  * Named here rather than picked from AimeatConfig, for the reason config/decide.ts gives: a type

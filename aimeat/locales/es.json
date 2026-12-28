@@ -47973,7 +47973,6 @@
   "refusal.TOKEN_EXPIRED": "Esta confirmación venció, porque dura solo unos minutos. Empieza el cambio de nuevo.",
   "refusal.TOKEN_INVALID": "Esta confirmación no corresponde a este cambio o a esta sesión. Empieza el cambio de nuevo.",
   "refusal.TOKEN_USED": "Esta confirmación ya se usó. Haz el cambio de nuevo y confírmalo.",
-  "refusal.TOLL_MORSELS_MISMATCH": "El ritmo se indicó dos veces, con dos valores distintos. Indícalo una sola vez y vuelve a intentarlo.",
   "refusal.TOOL_LIST_TOO_LARGE": "Este servidor MCP ofrece una lista de herramientas más larga de lo que este servidor lee. Pide a quien lo hizo que ofrezca menos herramientas o conecta otro servidor.",
   "refusal.TOO_FEW_PARTICIPANTS": "Una conversación necesita más participantes. Agrega al menos una persona.",
   "refusal.TOO_LARGE": "Esto es más grande de lo que acepta este servidor. Hazlo más pequeño y vuelve a intentarlo.",
