@@ -114,8 +114,12 @@ computer, signed in, on the page the computer gives them (`/v1/home-computers/ap
   the peer ends the join at both ends, and the person can join the computer again. To keep it out, suspend
   the peer (`PUT /v1/federation/peers/{nodeId}` with `status: suspended`) or ban it
   (`POST /v1/federation/trust-advisory`): it stays in the list as stopped, and joins again only after you
-  remove it there. A computer can take a new identifier, so deactivate the account to keep a person's
+  remove it there. The stop holds for the computer's key too, so a new identifier alone does not bring it back.
+  A new installation has a new identifier and a new key, so deactivate the account to keep a person's
   computers out for certain.
+- **What it relays and reports.** A request the computer sends on through this node (`POST /v1/federation/route`)
+  goes in the name of the account that joined it and uses that account's morsels; it cannot name anybody else.
+  A home computer sends no trust notices.
 - **Old messages.** A message that waited for an unknown node is not sent to a home computer that joins later
   with that node's identifier. The sender is told, and can send it again.
 - **Several processes.** The process that holds a computer's connection is the one that can reach it. A

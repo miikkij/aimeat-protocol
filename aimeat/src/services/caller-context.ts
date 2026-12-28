@@ -36,6 +36,7 @@
  *   principalCaller(principal) (re-exported from caller-facts.ts)
  * @usage const caller = callerFromAuth(req.auth!, config.nodeId, storage); if (!caller.has('memory:write')) …
  * @version-history
+ *   2026-12-28 — `relay`: the server that sent the call here (security review portion 89).
  *   v1.3.0 — 2026-12-26 — `app`: the app an app grant names (security review portion 79).
  *   v1.2.0 — 2026-11-28 — `anonymous`: kind 'anonymous' or the token POST /v1/auth/anonymous mints
  *     (isAnonymousPrincipal), for every site that refuses an anonymous caller; `kind` is unchanged
@@ -73,6 +74,8 @@ export interface CallerAuth {
     via?: string;
     /** The app an app grant names (`owner/file.html`). */
     app?: string;
+    /** The server that sent this call here for a member account or a connected home account (auth/jwt.ts). */
+    relay?: string;
 }
 
 export interface CallerContext {
@@ -105,6 +108,8 @@ export interface CallerContext {
     readonly asker: string;
     /** The app an app grant names, for an AI call made as that app (ai/caller-context.ts aiCallerFromCredential); absent otherwise. */
     readonly app?: string;
+    /** The server that sent this call here; such a call is not sent on to another one (federation-acts/forward.ts). Absent otherwise. */
+    readonly relay?: string;
     /** A session from another node (isForeignPrincipal). */
     readonly visitor: boolean;
     readonly roles: readonly string[];
@@ -144,6 +149,7 @@ export function callerFromAuth(auth: CallerAuth, nodeId: string, storage: Storag
         principal, owner, ownerGhii, kind, anonymous: kind === 'anonymous' || isAnonymousPrincipal(auth), inPerson, isPerson: inPerson,
         via: credentialVia(auth), reader: readerOf(auth), payer, asker,
         ...(auth.app ? { app: auth.app } : {}),
+        ...(auth.relay ? { relay: auth.relay } : {}),
         visitor: isForeignPrincipal(auth), roles, scopes,
         has: (word) => inPerson || scopeIsCovered(scopes, word),
         operator: (word) => {

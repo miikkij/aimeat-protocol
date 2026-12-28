@@ -5,6 +5,8 @@
  * @description Cross-node query routing — multi-hop relay with signed route manifest + routing-fee debit,
  *   GAII→node resolution, and cross-node work submission. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — What a person's home computer sends on goes in the name of the account that joined it, and
+ *     that account is paced for it (security review, portion 88).
  *   2026-12-26 — GET /v1/federation/resolve/:gaii answers 404 for an agent hidden from the caller
  *     (visibility.hide_unlisted_agents; services/known/agent.ts).
  *   2026-12-24 — A home computer is no relay hop.
@@ -204,7 +206,10 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
         // Where the route starts, the person is named by their full identity (resolveIdentity, their
         // GHII): a bare account name means nobody on the next node, or that node's own namesake. The
         // routing fee below is taken from the same identity.
-        const requesterGaii = req.relay ? req.relay.caller : resolveIdentity(req.auth!, config.nodeId);
+        //
+        // A person's home computer is no server an operator admitted: what it sends on goes in the name of
+        // the account here that joined it (services/federation/home-relay.ts), which also pays the pace below.
+        const requesterGaii = req.relay ? req.relay.account ?? req.relay.caller : resolveIdentity(req.auth!, config.nodeId);
 
         // The 1-morsel routing fee (routingFee, services/morsel/morsel.ts), ONLY on the node where the route
         // began.
@@ -214,12 +219,13 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
         // so a debit there has nothing to take from. Charging the relaying node's own operator
         // instead would make a node pay for carrying other people's traffic, which is the opposite
         // of what allowRouting lets an operator choose. Ruled 2026-09-17 with the relay-claim
-        // authentication.
+        // authentication. A home computer's relay has an account here, the one that joined it, and is
+        // paced on it like that person's own call.
         //
         // The fee is taken as the first call of the route goes out, after the checks that can refuse
         // it, and a balance that cannot cover it stops the route before anything is sent. It goes
         // back when no route is made: the target cannot be reached, or it answers with an error.
-        const fee = routingFee(storage, req.relay ? null : requesterGaii, {
+        const fee = routingFee(storage, req.relay ? req.relay.account ?? null : requesterGaii, {
             type: 'federation_routing', trackingCode: `relay:${relayPath}`,
         });
         const refuseForFee = () => res.status(402).json(error(config.nodeId, 'INSUFFICIENT_MORSELS',

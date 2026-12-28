@@ -45,6 +45,8 @@
  *   const headers = await buildRelayClaim(storage, config, { audience, method, path, caller });
  *   const check = await verifyRelayClaim({ storage, config, peers }, req.headers, req.method, req.originalUrl);
  * @version-history
+ *   2026-12-28 — A person's home computer names only its own accounts or the account that joined it, and that
+ *     account is on the result (home-relay.ts; security review, portion 88).
  *   v1.2.0 — 2026-12-23 — The claim covers the body and the hop count, and the peer's post-quantum signature is asked
  *     before the claim is spent (security review portion 46, F-374d6dbdd9, F-490f491028).
  *   v1.1.0 — 2026-09-24 — The claim is spent by its identity (relay, aud, jti) instead of the
@@ -57,6 +59,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { sign, verify } from '../../auth/keypair.js';
 import { gatePeer } from '../federation-record/peer-gate.js';
+import { isHomePeer } from '../federation-record/tiers.js';
+import { homeRelayAccount } from './home-relay.js';
 import { spendAssertionIdentity } from '../request/assertion-spend.js';
 
 /**
@@ -118,7 +122,8 @@ export interface RelayedRequest {
 }
 
 export type RelayVerifyResult =
-  | { ok: true; claim: RelayClaim; peer: PeerInfo }
+  /** `account`: for a person's home computer, the account here that joined it (home-relay.ts). */
+  | { ok: true; claim: RelayClaim; peer: PeerInfo; account?: string }
   | { ok: false; status: number; code: string; message: string };
 
 function refuse(status: number, code: string, message: string): RelayVerifyResult {
@@ -211,7 +216,8 @@ export function claimsToBeRelayed(headers: Record<string, string | string[] | un
  *   4. it matches the request it arrived on
  *   5. it is inside its window
  *   6. the signature verifies against the key this node has pinned for that peer
- *   7. the peer's own further check passes (its ML-DSA-65 signature, once its key is pinned)
+ *   7. the peer's own further check passes (its ML-DSA-65 signature, once its key is pinned), and a
+ *      person's home computer names only its own accounts or the account that joined it (home-relay.ts)
  *   8. only then is it spent, which is the step that makes it worth one call
  *
  * Every refusal is 403 and every code starts `RELAY_`, the post-quantum ones apart (`PQ_`, `REPLAYED`). Not 401: a 401 invites the caller to retry
@@ -305,6 +311,11 @@ export async function verifyRelayClaim(
   // 7. The peer's post-quantum signature, asked before the claim is spent. 403 like every refusal here.
   const pq = await request.peerRefusal?.(peer);
   if (pq) return refuse(403, pq.code, pq.message);
+  const account = isHomePeer(peer) ? await homeRelayAccount(deps.storage, peer, claim.caller) : undefined;
+  if (account === null) {
+    return refuse(403, 'RELAY_NOT_PERMITTED',
+      `${claim.relay} is a person's home computer here. It relays only for its own accounts and for the account that joined it, while that account is active. To relay for somebody else, use the AIMEAT where they have their account.`);
+  }
 
   // 8. Spent, and spent BEFORE the request is let through, so a failure downstream burns the claim
   //    rather than handing a replayable one back. The refusal says SPENT rather than invalid,
@@ -319,5 +330,5 @@ export async function verifyRelayClaim(
       'That relay claim has already been used. A claim is worth one forwarded request; sign a fresh one for the next.');
   }
 
-  return { ok: true, claim, peer };
+  return { ok: true, claim, peer, ...(account ? { account } : {}) };
 }

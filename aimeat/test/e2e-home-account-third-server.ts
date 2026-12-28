@@ -8,6 +8,7 @@
  *   priced in money; H, the home computer connected to her account on O.
  * @usage cd aimeat && node --env-file=.env.test.sqlite --import tsx test/e2e-home-account-third-server.ts
  * @version-history
+ *   v1.1.0 — 2026-12-28 — A search for material and a take stay on O too.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { randomBytes } from 'node:crypto';
@@ -167,6 +168,16 @@ try {
     expectRefusal(r, 404, 'NOT_FOUND');
     const own = await callTool(aliceAi, 'aimeat_workspace_read', { organism_id: orgOnX, ws, ids: ['plan'] });
     assert(own.text.includes(`Only on X ${stamp}`), `her own agent on O reads it: ${own.text.slice(0, 500)}`);
+  });
+
+  await test('material: a search and a take from H stay on O, which says so; alice\'s own agent on O still searches X', async () => {
+    const found = (await act('aimeat_reuse', { action: 'find', where: ['here', 'nodes'] })).body.data;
+    assert(found.ok === true && found.result.asked.map((a: any) => a.where).join() === O_ID, `only O was searched: ${JSON.stringify(found).slice(0, 700)}`);
+    assert(found.result.unreached.length === 1 && found.result.unreached[0].code === 'NOT_FORWARDED', `it says that no other server was asked: ${JSON.stringify(found.result.unreached)}`);
+    const taken = (await act('aimeat_reuse', { action: 'take', id: `pkg:${X.operator.name}@${X_ID}/prices`, purpose: 'The letter' })).body.data;
+    expectRefusal({ status: taken.status, body: taken }, 403, 'NOT_FORWARDED');
+    const own = await callTool(aliceAi, 'aimeat_reuse', { action: 'find', where: ['nodes'] });
+    assert(own.data.asked.map((a: any) => a.where).join() === X_ID, `her own agent on O searches X: ${own.text.slice(0, 500)}`);
   });
 } finally {
   await Promise.all([K, O, X, H].map(n => stopNodeProcess(n)));

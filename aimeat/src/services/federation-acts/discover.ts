@@ -15,12 +15,13 @@
  * @structure DISCOVER_NODE_MS · OtherServers · discoverOnMemberNodes()
  * @usage const other = await discoverOnMemberNodes(deps, caller, { q, type, scope, limit });
  * @version-history
+ *   2026-12-28 — A search that another server sent here asks no other node, whoever calls this (security review portion 89).
  *   v1.2.0 — 2026-12-28 — An `unreached` entry whose message the other node wrote says so (security review portion 87).
  *   v1.1.0 — 2026-12-23 — An entry's `node` is the server that answered, an address to press is this server's own,
  *     and long texts are cut (security review portion 46, F-836339cdaa).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
-import { forwardToolCall, type ForwardCaller, type ForwardDeps } from './forward.js';
+import { forwardToolCall, sentHereRefusal, type ForwardCaller, type ForwardDeps } from './forward.js';
 import { memberNodes } from '../federation/member-act/memberships.js';
 
 /** How long one node has to answer (decision V6). */
@@ -42,11 +43,11 @@ export interface OtherServers {
     refused_there?: true }>;
 }
 
-/** Ask the person's other nodes. Null when the person has none, or when the search is a map probe. */
+/** Ask the person's other nodes. Null when the person has none, when another server sent the search here, or when it is a map probe. */
 export async function discoverOnMemberNodes(
   deps: ForwardDeps, caller: ForwardCaller, input: Record<string, unknown>,
 ): Promise<OtherServers | null> {
-  if (input.mode === 'map') return null;
+  if (input.mode === 'map' || sentHereRefusal(caller)) return null;
   const nodes = (await memberNodes(deps.storage, caller.ownerGhii)).filter(n => n !== deps.config.nodeId);
   if (!nodes.length) return null;
   const limit = typeof input.limit === 'number' ? Math.min(Math.max(1, Math.floor(input.limit)), PER_NODE_LIMIT) : PER_NODE_LIMIT;

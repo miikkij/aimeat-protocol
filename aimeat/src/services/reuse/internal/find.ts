@@ -20,6 +20,7 @@
  * @structure FindInput · FindAnswer · findMaterial(deps, caller, input)
  * @usage const out = await findMaterial({ storage, config }, caller, { q: 'city prices, kaupunkien hinnat', uses: ['commercial'] });
  * @version-history
+ *   2026-12-28 — A search that another server sent here asks no third one and says so (security review portion 89).
  *   2026-12-26 — bestFirst ranks at most REUSE_FIND_PARTS_MAX distinct parts and reads each item's words
  *     once (security review portion 70, F-ff406441fb).
  *   v1.3.0 — 2026-12-24 — Folders shared from home computers, and `maker`: what one person shares.
@@ -28,7 +29,6 @@
  *   v1.1.0 — 2026-12-24 — A project's own imported copy is not a search result.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
-import { heldScopes } from '../../../auth/effective-scopes.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import type { CallerContext } from '../../caller-context.js';
@@ -37,7 +37,7 @@ import { allDatasetFacts, datasetLinks } from '../../datapackage/catalogue-facts
 import { visiblePackages, viewerOf, type VisiblePackage } from '../../datapackage/visible.js';
 import { prepareText, purposeQuery, rankByPurpose } from '../../text-match/purpose-match.js';
 import { DISCOVER_NODE_MS } from '../../federation-acts/discover.js';
-import { forwardingDeps, forwardToolCall, type ForwardCaller, type ForwardDeps } from '../../federation-acts/forward.js';
+import { forwardCallerOf, forwardingDeps, forwardToolCall, sentHereRefusal, type ForwardCaller, type ForwardDeps } from '../../federation-acts/forward.js';
 import { memberNodes } from '../../federation/member-act/memberships.js';
 import { CATALOGUE_LABELS, cataloguesOf, coversPlaces, searchCatalogue } from './catalogues.js';
 import { COPY_KEYWORD, cut, itemIdOn, REUSE_LIMITS, type ReuseDeps, type ReuseItem, type ReusePrice } from '../contract.js';
@@ -246,11 +246,15 @@ export async function findMaterial(deps: ReuseDeps, caller: CallerContext, input
     const places: Promise<Place>[] = [];
     if (where.has('here')) places.push(here(deps, caller, input).then(items => ({ where: deps.config.nodeId, items })));
 
-    // The person and their own agents only, as aimeat_discover: a call a home node forwarded asks no further.
+    // The person and their own agents only, as aimeat_discover. A search that another server sent here asks no
+    // further, and its answer says so without the names of the person's other servers.
     const fd = forwardingDeps(deps.config.nodeId);
-    if (where.has('nodes') && fd && !caller.visitor && (caller.kind === 'owner' || caller.kind === 'agent')) {
+    const sentHere = sentHereRefusal(caller);
+    if (where.has('nodes') && sentHere) {
+        places.push(Promise.resolve({ where: 'nodes', code: sentHere.code, message: `The other servers were not asked. ${sentHere.message}` }));
+    } else if (where.has('nodes') && fd && !caller.visitor && (caller.kind === 'owner' || caller.kind === 'agent')) {
         const nodes = (await memberNodes(deps.storage, caller.ownerGhii)).filter(n => n !== deps.config.nodeId);
-        const who: ForwardCaller = { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth) };
+        const who = forwardCallerOf(caller);
         for (const node of nodes) places.push(onNode(fd, who, node, { ...input, ...(q ? { q } : {}) }));
     }
     // A catalogue has publishers and no accounts.

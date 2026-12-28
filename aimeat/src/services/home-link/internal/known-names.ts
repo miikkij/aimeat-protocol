@@ -20,6 +20,7 @@
  * @structure nameKnownElsewhere(deps, nodeId, publicKey) · nameHeldHere(deps, nodeId, publicKey)
  * @usage const known = await nameKnownElsewhere(deps, r.node_id, r.public_key);
  * @version-history
+ *   2026-12-28 — `stopped`: the key of a peer the operator stopped (security review, portion 88).
  *   2026-12-26 — nameHeldHere; ids are compared without letter case (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
@@ -27,6 +28,7 @@ import type { AimeatConfig } from '../../../config.js';
 import { isPrivateHost } from '../../../config/private-host.js';
 import type { Storage } from '../../../storage/interface.js';
 import { listPendingPeers, removedByOperator } from '../../peer/origin.js';
+import { OPERATOR_PARKED, type PeerInfo } from '../../federation.js';
 import { getActiveBook } from '../../federation/book.js';
 import { liveMember } from '../../federation/network/relay-hub.js';
 import { networkKeysOf } from '../../federation/network/relay-send.js';
@@ -68,13 +70,16 @@ export async function nameKnownElsewhere(
  * Whether the id, or the key, is one this node holds for a server of its own past or present:
  * - `removed`: the operator removed that server and has not let it in again (removedByOperator);
  * - `accounts`: people of that server have member accounts here, which its node id manages;
+ * - `stopped`: the operator stopped a peer with the same key, so another id does not end the stop;
  * - `variant`: a peer, a waiting peer or this node has the id in another letter case.
  * An exact match with a peer is not asked here: that is the computer's own second approval.
  */
 export async function nameHeldHere(
-  deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId'>; peers: ReadonlyMap<string, unknown> }, nodeId: string, publicKey: string,
-): Promise<'removed' | 'accounts' | 'variant' | null> {
+  deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId'>; peers: ReadonlyMap<string, Pick<PeerInfo, 'publicKey' | 'status'>> }, nodeId: string, publicKey: string,
+): Promise<'removed' | 'stopped' | 'accounts' | 'variant' | null> {
   const { storage, config, peers } = deps;
+  // The stored rows too: another process of the node may have written the stop a moment ago.
+  if ([...peers.values(), ...await storage.listFederationPeers()].some(p => p.publicKey === publicKey && OPERATOR_PARKED.has(p.status))) return 'stopped';
   const same = (id: string): boolean => fold(id) === fold(nodeId);
   const removedIds = (await storage.listPeeringRequests('revoked')).map(r => r.fromNodeId).filter((id): id is string => !!id && same(id));
   for (const id of new Set([nodeId, ...removedIds])) {

@@ -22,6 +22,7 @@
  * @structure TakeInput · TakeOptions · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
  * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
  * @version-history
+ *   2026-12-28 — A call that another server sent here takes nothing from a third one (security review portion 89).
  *   2026-12-27 — A closed account's listing is no material to take (consumer accounts phase 5).
  *   2026-12-26 — A package the caller cannot open is looked for on sale among its owner's listings only
  *     (security review portion 70, F-cf4448a5aa).
@@ -30,7 +31,6 @@
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { randomUUID } from 'node:crypto';
-import { heldScopes } from '../../auth/effective-scopes.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import { allDatasetFacts, datasetLinks } from '../datapackage/catalogue-facts.js';
@@ -38,7 +38,7 @@ import { creditLine, termsOfLicence, usesNotGiven, type ReuseTerms, type ReuseUs
 import { openPackage } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
 import { getOffering, listOfferingsOf, type Offering } from '../exchange/market.js';
-import { forwardingDeps, forwardToolCall } from '../federation-acts/forward.js';
+import { forwardCallerOf, forwardingDeps, forwardToolCall, sentHereRefusal } from '../federation-acts/forward.js';
 import { contractForOffer, type StatedPrice } from './internal/buy.js';
 import { openCatalogueItem } from './internal/catalogues.js';
 import { countedAs, cut, itemIdOn, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
@@ -163,7 +163,10 @@ async function onOtherNode(
 ): Promise<ReuseResult<{ source: Source; credit: string }>> {
     const fd = forwardingDeps(deps.config.nodeId);
     if (!fd || (caller.kind !== 'owner' && caller.kind !== 'agent')) return refuse(403, 'NOT_FORWARDED', 'Only the person and their own agents take material from another server.');
-    const out = await forwardToolCall(fd, { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth) }, {
+    // Asked here too: the same code from a server means that it is from before this tool (below).
+    const sentHere = sentHereRefusal(caller);
+    if (sentHere) return refuse(sentHere.status, sentHere.code, sentHere.message);
+    const out = await forwardToolCall(fd, forwardCallerOf(caller), {
         node, tool: 'aimeat_reuse',
         input: {
             action: 'take', id: localItemId(id), purpose: input.purpose, ...(input.file ? { file: input.file } : {}), ...(input.work ? { work: input.work } : {}),

@@ -24,6 +24,7 @@
  * @structure relayGate(config, storage, peers) -> express.RequestHandler
  * @usage app.use(relayGate(config, storage, services.peers));
  * @version-history
+ *   2026-12-28 — `req.relay.account`: the account that joined the home computer a relay comes from.
  *   v1.5.0 — 2026-12-25 — The branch that let an unclaimed relay through on an older node is gone.
  *   v1.4.0 — 2026-12-23 — A relay from a peer whose ML-DSA-65 key is pinned needs that signature too, and the claim's
  *     body and hop count are held to the request (security review portion 46, F-490f491028, F-374d6dbdd9).
@@ -72,6 +73,8 @@ export interface VerifiedRelay {
   peer: string;
   /** The principal the relaying node was acting for, as signed in the claim. */
   caller: string;
+  /** For a person's home computer, the account here that joined it: a call that goes on goes in its name and is paced on it. */
+  account?: string;
 }
 
 declare global {
@@ -137,7 +140,10 @@ export function relayGate(
           return;
         }
         // What was proved, handed to the one route that may act on it (see VerifiedRelay above).
-        req.relay = { peer: check.peer.nodeId, caller: typeof check.claim.caller === 'string' ? check.claim.caller : '' };
+        req.relay = {
+          peer: check.peer.nodeId, caller: typeof check.claim.caller === 'string' ? check.claim.caller : '',
+          ...(check.account ? { account: check.account } : {}),
+        };
         // Remember that this peer can sign (once) and when it last did (at most every ten minutes).
         // Fire and forget: measuring a peer's capability must never fail the request it was measured
         // on, and the next valid claim writes it again if this one did not land.

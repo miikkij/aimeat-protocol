@@ -31,6 +31,8 @@
  * @structure memberActRefusal() · takeForwardedCall() · runMemberAct() · receiptQueryRefusal()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-28 — A home computer's call asks the person's permission again when its turn comes, and an account
+ *     with its full number of agents answers 409 AGENT_LIMIT with its words (security review portion 89).
  *   2026-12-24 — A home computer's call runs in the account that joined it, within the rights the person gave (home-link/account-access.ts).
  *   2026-12-23 — The usage row of a money charge has the time the receipt signs (security review portion 47, prover round 2).
  *   2026-12-23 — A call that can pace or charge runs once per request id and its receipt is kept for the home to ask
@@ -78,6 +80,7 @@ import { withoutPress } from './internal/consent.js';
 import { keepReceipt, takeCall } from '../federation/member-act/act-ledger.js';
 import { PACED_TOOLS, withLentHold } from '../federation/member-act/pacing.js';
 import { ensureRelayAgent, relayAgentName } from '../federation/member-act/relay-agent.js';
+import { AgentLimitError } from '../agent/agent-limit.js';
 import { NameNotReadyError } from '../agent/free-name.js';
 import { withMemberMoney } from '../federation/member-act/money.js';
 import { recordUsesFrom } from '../federation/member-act/use-from.js';
@@ -249,14 +252,27 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   const started = Date.now();
   const scopes = home ? homeAccountWords(home.rights, body.scopes) : narrowedScopes(body, peer);
   const relay = { name: relayAgentName(body.agent), gaii: buildGAII(relayAgentName(body.agent), account.name, config.nodeId) };
-  // A removed relay agent that is not all cleared makes no new one yet: the call is refused, and goes home signed.
+  // A removed relay agent that is not all cleared makes no new one yet, and an account with its full number of
+  // agents makes none: the call is refused with the reason, and goes home signed.
   const waits = await ensureRelayAgent(storage, config, { account: account.name, homeAgent: body.agent, homeNode: peer.nodeId, scopes,
     ...(home ? { description: `Acts here for ${body.agent}, from your home computer "${home.name}". To stop it, end the permission of that computer in the Data Wallet; removed here, it comes back with that agent's next request.` } : {}) })
-    .then(() => null, (err: unknown) => { if (err instanceof NameNotReadyError) return err; throw err; });
-  // Made when the call's turn comes, so a call that waited in the queue has its whole minute.
-  const tokenFor = () => issueJWT({
-    sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes: home ? wordsOfCall(body.tool, home.rights, scopes) : scopes, relay: peer.nodeId,
-  }, ACT_TOKEN_SECONDS);
+    .then(() => null, (err: unknown) => { if (err instanceof NameNotReadyError || err instanceof AgentLimitError) return err; throw err; });
+  // Run when the call's turn comes. The token is made here, so a call that waited in the queue has its whole
+  // minute. The person may have ended a home computer's permission, or turned a right off, while the call waited:
+  // it is asked again, and the token has the words of the rights as they are now.
+  let endedMeanwhile = false;
+  const runNow = async (): ReturnType<typeof invokeNodeCapability> => {
+    let words = scopes;
+    if (home) {
+      const at = await homeAccountFor(deps, peer, { ghii: body.ghii, created_at: body.ghii_created_at, tool: body.tool, input: body.input });
+      endedMeanwhile = !at.ok || at.home.ownerGhii !== account.ghii;
+      if (!at.ok) return at;
+      if (endedMeanwhile) return { ok: false, status: 403, code: 'HOME_ACCOUNT_NOT_CONNECTED', message: `This computer joined another account on ${config.nodeId} while the call waited, so the call was not run.` };
+      words = wordsOfCall(body.tool, at.home.rights, homeAccountWords(at.home.rights, body.scopes));
+    }
+    const bearer = await issueJWT({ sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes: words, relay: peer.nodeId }, ACT_TOKEN_SECONDS);
+    return invokeNodeCapability(config, { id: body.tool, input: body.input, bearer, agentName: relay.name, owner: account.name });
+  };
   // A hold the home sent is lent to the member account for the call, within the room the settlement
   // ceiling leaves that home today; what the call used goes in the receipt (federation phase A.2).
   const hold = body.pacing_hold ?? 0;
@@ -264,8 +280,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   const ran = waits
     ? { refused: true as const, status: waits.status, code: waits.code, message: waits.message }
     : await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id, ...(act.deadline !== undefined ? { deadline: act.deadline } : {}) },
-      () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null, noMoney: !!home },
-        async () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: await tokenFor(), agentName: relay.name, owner: account.name })));
+      () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null, noMoney: !!home }, runNow));
   const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
     ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
     : ran.result.result;
@@ -323,7 +338,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
       logger.warn('Where a forwarded call came from could not be recorded', { home: peer.nodeId, error: (err as Error).message });
     }
   }
-  if (home) {
+  if (home && !endedMeanwhile) {
     await noteHomeAccountUse({ storage }, home).catch(err => logger.warn('home-link: the last use of a home account could not be written', { error: (err as Error).message }));
   }
   logger.info(home ? 'A home computer\'s call ran in its person\'s account' : 'A forwarded call ran for a member account', { home: peer.nodeId, tool: body.tool, ok: out.ok, status });

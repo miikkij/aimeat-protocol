@@ -12,10 +12,11 @@
  *   dispatch call) and aimeat_discover's search of the person's other nodes (discover.ts) all call
  *   forwardToolCall().
  *
- *   WHAT THIS NODE CHECKS before anything leaves: the tool is one that is forwarded
- *   (tool-catalog/member-node.ts); the caller may use it here (its scopes cover the tool, as the MCP
- *   surface already asks); the other node is an active peer; and the person has let this node act
- *   for them there (consent.ts; without it 403 CONSENT_REQUIRED with the address where they allow it).
+ *   WHAT THIS NODE CHECKS before anything leaves: the call started here (one that another server sent
+ *   goes no further, Core FED-60); the tool is one that is forwarded (tool-catalog/member-node.ts); the
+ *   caller may use it here (its scopes cover the tool, as the MCP surface already asks); the other node
+ *   is an active peer; and the person has let this node act for them there (consent.ts; without it 403
+ *   CONSENT_REQUIRED with the address where they allow it).
  *   The other node checks everything again on its side (act.ts) and narrows the scopes further.
  *
  *   THE ANSWER keeps the other node's status and code for a refusal. The receipt it signs is checked
@@ -23,9 +24,11 @@
  *   surface `federation`, with this node's signature over the request and the other node's over the
  *   answer (V7). The member account's organisms there, which come with every answer, update the
  *   person's membership map (memberships.ts).
- * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
+ * @structure ForwardCaller · forwardCallerOf() · sentHereRefusal() · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-28 — A call that another server sent here is refused for every tool, in this one place (security
+ *     review portion 89).
  *   2026-12-28 — A refusal the other node wrote says so (`refused_there`), so the AI that reads it is told that
  *     the words are data (security review portion 87).
  *   2026-12-24 — An answer that comes after the account was erased, or its connection ended, writes nothing on the membership map.
@@ -51,6 +54,8 @@ import { PerNode } from '../../auth/node-auth.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { HOME_ACCOUNT_TOOLS, isForwardedTool } from '../../tool-catalog/member-node.js';
 import { scopeAllowsTool } from '../../tool-catalog/scopes.js';
+import { heldScopes } from '../../auth/effective-scopes.js';
+import type { CallerContext } from '../caller-context.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../caller-facts.js';
 import { logger } from '../../utils/logger.js';
@@ -70,7 +75,26 @@ import { workSpentToday } from '../federation/work/requester.js';
 export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }
 
 /** Who asks: the principal at home (an agent's GAII or the person's GHII), the person, and what it may do. */
-export interface ForwardCaller { principal: string; ownerGhii: string; scopes: readonly string[] }
+export interface ForwardCaller {
+  principal: string; ownerGhii: string; scopes: readonly string[];
+  /**
+   * The server that sent this call here, when one did (CallerContext.relay): it is not sent on. The token
+   * with this mark is made in act.ts and used in this process on the tools' own routes, never on an MCP session.
+   */
+  relay?: string;
+}
+
+/** The caller of a forwarded call from the request's caller. A service or a route builds it here, so no mark is left out. */
+export function forwardCallerOf(caller: Pick<CallerContext, 'principal' | 'ownerGhii' | 'auth' | 'relay'>): ForwardCaller {
+  // The person in person holds every word a person may hold (auth/effective-scopes.ts heldScopes).
+  return { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth), ...(caller.relay ? { relay: caller.relay } : {}) };
+}
+
+/** Why a call that another server sent here is not sent on: what it may do and use was decided for this server (Core FED-60). Null for any other call. */
+export function sentHereRefusal(caller: { relay?: string }): { status: 403; code: 'NOT_FORWARDED'; message: string } | null {
+  return caller.relay
+    ? { status: 403, code: 'NOT_FORWARDED', message: 'This call came from another server, so it runs here only and is not sent on to a third one.' } : null;
+}
 
 export interface ForwardRefusal {
   ok: false; status: number; code: string; message: string; details?: unknown; node: string;
@@ -131,6 +155,8 @@ export async function forwardToolCall(
   const { node, tool } = call;
   const { node: _drop, ...input } = call.input;
   void _drop;
+  const sentHere = sentHereRefusal(caller);
+  if (sentHere) return refusal(node, sentHere.status, sentHere.code, sentHere.message);
   if (!isForwardedTool(tool)) {
     return refusal(node, 400, 'NOT_FORWARDED', `${tool} works on this server only; it is not sent to another one.`);
   }

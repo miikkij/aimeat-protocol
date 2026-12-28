@@ -5,6 +5,7 @@
  * @description Federation catalogue sync (signed upsert of peer actions) + trust-advisory routes
  *   (warning/suspend/ban with tier demotion and peer purge). Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — A signed trust notice of a person's home computer is refused (security review, portion 88).
  *   2026-12-24 — A ban removes the peer through removePeer (services/federation/peer-remove.ts), as every
  *     other removal: its work is cancelled, its stored copies go, and a home computer's join ends.
  *   2026-12-23 — The catalogue sync's storing moved to services/federation/peer-actions.ts: a maximum
@@ -160,6 +161,13 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
         const body = (req.body ?? {}) as Record<string, unknown>;
         const { source_node, target_node, advisory_type, reason, evidence_hash, timestamp } = body as Record<string, string>;
         const { peer, signed, signature } = credentialOf(req, 'federation-peer');
+        // The list holds the word of the servers the operator has as peers. An account holder joined this
+        // one, so no notice is taken from it, as none is sent to it (services/federation/trust-notice.ts).
+        if (isHomePeer(peer)) {
+            res.status(403).json(error(config.nodeId, 'POLICY_DENIED',
+                'This node takes trust notices from servers, not from a person\'s home computer. Its person writes to this node\'s operators instead (support@operators).'));
+            return;
+        }
         const refusal = await audienceRefusal({
             signed, audience: body.audience, audienceSignature: body.audience_signature,
             publicKey: peer.publicKey, thisNodeId: config.nodeId,

@@ -27,6 +27,7 @@
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-28 — The refusal of a call that another server sent here is forward.ts's own (security review portion 89).
  *   2026-12-28 — A refusal whose message the other node wrote has details.refused_there (security review portion 87).
  *   2026-12-24 — POST /v1/federation/forward sends no call on that another server sent here.
  *   2026-12-24 — A membership notice about a connected home account makes this node ask how the permission stands (home-link/home-account.ts).
@@ -53,14 +54,13 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { validateBody } from '../../models/schemas.js';
 import { requireAuth } from '../../auth/middleware.js';
 import { callerOf } from '../../middleware/caller.js';
-import { heldScopes } from '../../auth/effective-scopes.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { logger } from '../../utils/logger.js';
 import { NODE_ID_SCHEMA } from '../../tool-catalog/member-node.js';
 import { actBodySchema, receiptQuerySchema } from '../../services/federation/member-act/wire.js';
 import { runMemberAct, takeForwardedCall } from '../../services/federation-acts/act.js';
 import { receiptOf } from '../../services/federation/member-act/act-ledger.js';
-import { forwardToolCall, nodeForCall } from '../../services/federation-acts/forward.js';
+import { forwardCallerOf, forwardToolCall, nodeForCall, sentHereRefusal } from '../../services/federation-acts/forward.js';
 import { isForwardedTool } from '../../tool-catalog/member-node.js';
 import { discoverOnMemberNodes } from '../../services/federation-acts/discover.js';
 import { recordMemberships, MAX_ORGANISMS_PER_NODE } from '../../services/federation/member-act/memberships.js';
@@ -86,7 +86,8 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
     // A person of this node or their own agent. A visitor's home is another node, and an app or an
     // ecosystem app acts on this node only. A call that another server sent here (`relay`) goes no
     // further: what it may do and pay was decided for this node (Core FED-60).
-    const sentHere = !!req.auth!.relay;
+    const who = forwardCallerOf(caller);
+    const sentHere = sentHereRefusal(who);
     const mayForward = !(sentHere || caller.visitor || caller.anonymous || (caller.kind !== 'owner' && caller.kind !== 'agent'));
     const { node: named, tool, input } = req.body as z.infer<typeof ForwardBody>;
     // No `node`: this node decides, as the node MCP does (nodeForCall: an organism this node does not
@@ -104,21 +105,17 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
       // aimeat_discover also asks the person's other nodes, as the node MCP adds them under
       // `other_servers` (member-act/discover.ts); the caller adds them to its own answer here.
       const other = mayForward && tool === 'aimeat_discover'
-        ? await discoverOnMemberNodes({ storage, config, peers }, { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(req.auth!) }, input)
+        ? await discoverOnMemberNodes({ storage, config, peers }, who, input)
         : null;
       res.json(success(config.nodeId, { forwarded: false, node: config.nodeId, ...(other ? { other_servers: other } : {}) }));
       return;
     }
     if (!mayForward) {
-      res.status(403).json(error(config.nodeId, 'NOT_FORWARDED', sentHere
-        ? 'This call came from another server, so it runs here only and is not sent on to a third one.'
-        : 'Only a person of this node, or their own agent, sends a call to another node from here.'));
+      res.status(403).json(error(config.nodeId, 'NOT_FORWARDED',
+        sentHere?.message ?? 'Only a person of this node, or their own agent, sends a call to another node from here.'));
       return;
     }
-    const out = await forwardToolCall({ storage, config, peers }, {
-      // The person in person holds every word a person may hold (auth/effective-scopes.ts heldScopes).
-      principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(req.auth!),
-    }, { node, tool, input });
+    const out = await forwardToolCall({ storage, config, peers }, who, { node, tool, input });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, {
         ...(out.details !== undefined ? (out.details as object) : {}), node: out.node, ...(out.refused_there ? { refused_there: true } : {}),

@@ -18,6 +18,8 @@
  * @structure approveHomeComputer · listHomeComputers · removeHomeComputer · endHomeComputer · forgetHomeComputersOf · settleHomePeers
  * @usage const out = await approveHomeComputer(deps, callerOf(req, …), body.request);
  * @version-history
+ *   2026-12-28 — A computer the operator stopped does not join under another node id with the same key
+ *     (security review, portion 88).
  *   2026-12-26 — The limit is 50 by default (Jouni, 2026-12-26).
  *   2026-12-26 — A computer does not join under the id or key of a server the operator removed, under the id
  *     of one whose people have accounts here, or under a known id in another letter case (security review,
@@ -97,10 +99,9 @@ async function join(deps: HubDeps, c: CallerContext, r: JoinRequest): Promise<Ou
   const store = homeComputers(storage);
   // The stored row too: another process of the node may have made it a moment ago.
   const existing = peers.get(r.node_id) ?? await storage.getFederationPeer(r.node_id);
+  const stopped = (): Refusal => refuse(403, 'STOPPED_BY_OPERATOR', 'The operator of this AIMEAT stopped this computer. It joins again when they allow it.');
   if (existing) {
-    if (isHomePeer(existing) && OPERATOR_PARKED.has(existing.status)) {
-      return refuse(403, 'STOPPED_BY_OPERATOR', 'The operator of this AIMEAT stopped this computer. It joins again when they allow it.');
-    }
+    if (isHomePeer(existing) && OPERATOR_PARKED.has(existing.status)) return stopped();
     // A stopped computer that its person removed, and the operator let go: it joins as a new one.
     const at = isHomePeer(existing) ? await homeComputerOfPeer(storage, existing) : null;
     if (!at || at.record || existing.publicKey !== r.public_key) return again(deps, c, r, existing);
@@ -108,6 +109,7 @@ async function join(deps: HubDeps, c: CallerContext, r: JoinRequest): Promise<Ou
   }
   if (await readPendingPeer(storage, r.node_id)) return refuse(409, 'ALREADY_PEER', `${r.node_id} is already waiting to be a peer of this AIMEAT. Its operator removes that first.`);
   const held = await nameHeldHere(deps, r.node_id, r.public_key);
+  if (held === 'stopped') return stopped();
   if (held === 'removed') return refuse(403, 'STOPPED_BY_OPERATOR', `The operator of this AIMEAT removed a server that had the identifier ${r.node_id} or the same key. The computer joins with an identifier and a key of its own, or the operator lets that server in again first.`);
   if (held === 'accounts') return refuse(409, 'ALREADY_PEER', `${r.node_id} is the identifier of a server whose people have accounts on this AIMEAT. The computer takes another identifier.`);
   if (held === 'variant') return refuse(409, 'ALREADY_PEER', `${r.node_id} differs only in letter case from an identifier this AIMEAT knows. The computer takes another identifier.`);

@@ -24,6 +24,8 @@
  *   import { pullPackage } from './package-pull.js';
  *   const out = await pullPackage({ storage, config, peers }, caller, { groupId, nodeId });
  * @version-history
+ *   2026-12-28 — A copy whose source is a peer under the pinned key is refreshed and checked at the peer
+ *     record's address, so a home computer that joined again is found (security review, portion 88).
  *   2026-12-26 — Nothing is pulled while the operator has packages turned off
  *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — An attestation without the metadata signature is refused with no version to ask; the
@@ -205,6 +207,16 @@ async function peerRemoved(storage: Storage, nodeId: string): Promise<boolean> {
     return !(await storage.getFederationPeer(nodeId));
 }
 
+/**
+ * The peer a pinned copy came from, when this node holds it as a peer under the pinned key. Its record has
+ * the address the source is at now: a home computer that left and joined again has a new one, and the one
+ * the copy pinned leads nowhere. Null for a node that is no peer, is stopped, or has another key.
+ */
+function peerOfPin(peers: Map<string, PeerInfo>, up: UpstreamRef): PeerInfo | null {
+    const gate = gatePeer(peers, up.node, 'shareCatalogue');
+    return gate.ok && gate.peer.publicKey === up.publicKey ? gate.peer : null;
+}
+
 /** A node's own public key, from the address every AIMEAT node publishes it at. */
 async function tofuKeyOf(baseUrl: string, timeoutMs: number): Promise<ResolvedSource | null> {
     const res = await safeFetch(`${stripTrailingSlashes(baseUrl)}/.well-known/aimeat`, {
@@ -319,7 +331,7 @@ export async function pullPackage(
             } else {
                 via = up.via;
             }
-            source = { nodeId: up.node, baseUrl: up.url, publicKey: up.publicKey };
+            source = { nodeId: up.node, baseUrl: peerOfPin(peers, up)?.url ?? up.url, publicKey: up.publicKey };
         }
     } else if (input.nodeId) {
         const gate = gatePeer(peers, input.nodeId, 'shareCatalogue');
@@ -615,7 +627,8 @@ export async function checkUpstream(
     // copy is asked at the peer record's address when the node it names is a peer here, as a pull
     // reaches it (pullPackage, fromUpstream), and otherwise without the signature: a public package
     // still answers.
-    const peer = up.publicKey ? null : [...deps.peers.values()].find(p => p.nodeId === up.node) ?? null;
+    // A pinned copy is asked at the peer record's address too, while that peer holds the pinned key.
+    const peer = up.publicKey ? peerOfPin(deps.peers, up) : [...deps.peers.values()].find(p => p.nodeId === up.node) ?? null;
     const signed = !!up.publicKey || !!peer;
     // A ZIP import stores the archive's own source_url here as is, so the strip must be linear.
     const base = stripTrailingSlashes(peer ? peer.url : up.url);

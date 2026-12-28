@@ -30,6 +30,7 @@
  *   const asked = await askPeerReplacement({ storage, config }, { inviteKey, invite, nodeId, nodeUrl, publicKey, held, message });
  *   const decided = await decidePeerReplacement({ storage, config, peers }, requestId, 'approve', decidedBy);
  * @version-history
+ *   2026-12-28 — A replaced home computer whose peer this process had not read yet leaves its person's list too.
  *   2026-12-24 — A home computer that is replaced is removed as one, with its connection and its account's record.
  *   v1.2.0 — 2026-12-23 — Allow on a network code lets the server show the code again and become a member; it
  *     made an ordinary peer with the whole tier (security review portion 47).
@@ -204,7 +205,11 @@ export async function decidePeerReplacement(
     if (!used.ok) return notOpen;
     // The same admission an invite makes at once (routes/federation-peer/introduce.ts), now that the
     // operator decided it for this node id.
-    if (held && isHomePeer(held)) await removePeer(deps, ask.nodeId, { emergency: true, reason: 'replaced' });
+    if (held && isHomePeer(held)) {
+        // Known only in the storage when another process took the join: removePeer reads the live list.
+        if (!peers.get(ask.nodeId)) peers.set(ask.nodeId, held as PeerInfo);
+        await removePeer(deps, ask.nodeId, { emergency: true, reason: 'replaced' });
+    }
     peers.delete(ask.nodeId);
     const now = new Date().toISOString();
     const tier = coerceTier(used.tier);

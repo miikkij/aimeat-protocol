@@ -18,12 +18,12 @@
  * @structure Watch · addWatch · listWatches · endWatch · meets(words, text) · metBy(parts, news) · tellWatchers · runReuseDaily
  * @usage await addWatch(deps, caller, { q: 'cycling counts, pyörälaskenta' });
  * @version-history
+ *   2026-12-28 — A search that another server sent here is saved on this server only (security review portion 89).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.1 — 2026-12-25 — The searches of a deactivated account wait.
  *   v1.0.0 — 2026-12-24 — Initial (tell me when it is found).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { heldScopes } from '../../auth/effective-scopes.js';
 import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -33,7 +33,7 @@ import type { CallerContext } from '../caller-context.js';
 import { usesNotGiven, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { purposeQuery, rankByPurpose } from '../text-match/purpose-match.js';
 import { emitChange } from '../event-bus.js';
-import { forwardingDeps, forwardToolCall } from '../federation-acts/forward.js';
+import { forwardCallerOf, forwardingDeps, forwardToolCall, sentHereRefusal } from '../federation-acts/forward.js';
 import { memberNodes } from '../federation/member-act/memberships.js';
 import { dropStaleFolders } from '../folder-share/lists.js';
 import { notify } from '../notify.js';
@@ -104,7 +104,8 @@ export async function addWatch(deps: ReuseDeps, caller: CallerContext, input: Wa
     emitChange('memory', caller.ownerGhii);
     return { ok: true, data: {
         watch: viewOf(watch), unreached: spread.unreached,
-        note: 'The person gets a notification when something that meets the words is shared here, and once a day about new datasets of the open data catalogues. Nobody else sees the search.',
+        note: 'The person gets a notification when something that meets the words is shared here, and once a day about new datasets of the open data catalogues. Nobody else sees the search.'
+            + (sentHereRefusal(caller) && (!input.where || input.where.includes('nodes')) ? ' This call came from another server, so the person\'s other servers were not asked to keep it.' : ''),
     } };
 }
 
@@ -120,9 +121,9 @@ async function change(deps: Store, ownerGhii: string, id: string, how: (w: Watch
 
 async function setElsewhere(deps: ReuseDeps, caller: CallerContext, watch: Watch): Promise<{ set: Watch['elsewhere']; unreached: string[] }> {
     const fd = forwardingDeps(deps.config.nodeId);
-    if (!fd || (caller.kind !== 'owner' && caller.kind !== 'agent')) return { set: [], unreached: [] };
+    if (!fd || sentHereRefusal(caller) || (caller.kind !== 'owner' && caller.kind !== 'agent')) return { set: [], unreached: [] };
     const nodes = (await memberNodes(deps.storage, caller.ownerGhii)).filter(n => n !== deps.config.nodeId);
-    const who = { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth) };
+    const who = forwardCallerOf(caller);
     const out = await Promise.all(nodes.map(async (node) => {
         const said = await forwardToolCall(fd, who, { node, tool: 'aimeat_reuse', input: {
             action: 'watch', q: watch.q, where: ['here'], ...(watch.uses.length ? { uses: watch.uses } : {}), ...(watch.free ? { free: true } : {}),
@@ -146,7 +147,7 @@ export async function endWatch(deps: ReuseDeps, caller: CallerContext, id: strin
     });
     if (!state.gone) return refuse(404, 'NOT_FOUND', 'The account has no saved search with this id. Action watches lists them.');
     const fd = state.gone.elsewhere.length ? forwardingDeps(deps.config.nodeId) : null;
-    const who = { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth) };
+    const who = forwardCallerOf(caller);
     const ended = fd ? await Promise.all(state.gone.elsewhere.map(async (e) => {
         const said = await forwardToolCall(fd, who, { node: e.node, tool: 'aimeat_reuse', input: { action: 'unwatch', watch: e.id } });
         return { node: e.node, ok: said.ok || said.code === 'NOT_FOUND' };
