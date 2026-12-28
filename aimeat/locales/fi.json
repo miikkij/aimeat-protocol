@@ -16506,7 +16506,7 @@
   "notiftext.flag_kind.ai_provenance": "tekoälyseloste",
   "notiftext.flag_kind.file": "tiedosto",
   "notiftext.flag_kind.skill": "taito",
-  "notiftext.flag_kind.message": "viesti",
+  "notiftext.flag_kind.message": "yksi kohde",
   "notiftext.flag_kind.extension": "laajennus",
   "notiftext.flag_kind.cortex": "cortex-kirjasto",
   "notiftext.flag_kind.data_package": "datapaketti",

@@ -8,7 +8,9 @@
  *   kinds.ts; the decision itself, the notice to the owner and the appeal are services/moderation/.
  *
  *   WHO SEES WHAT. Content anybody could read is open to every moderator. Private content is open to an
- *   operator, and to a moderator once somebody else with an account reported it. A message is open to neither until a
+ *   operator, and to a moderator while a report stands by somebody else with an account here who could read it
+ *   when they reported it (reporter-read.ts; Jouni, 2026-12-28). A dismissed report opens nothing, and one that
+ *   was acted on keeps the content open for the appeal. A message is open to neither until a
  *   person who received it reported it. What the node holds itself (moderation/accounts-behind.ts) is an
  *   operator's, whatever a report says, and another person's handover topic is shown to nobody. The answer to
  *   somebody who may not open it is that of content that does not exist.
@@ -19,6 +21,9 @@
  * @structure ContentAct · readContent() · readContentBytes() · decideContent()
  * @usage const out = await decideContent(deps, auth, { type: 'file', id, act: 'delete', reason });
  * @version-history
+ *   v1.2.0 — 2026-12-28 — A report opens private content to a moderator only when its reporter could read the
+ *     content, and not once it is dismissed; the records the node's services keep are an operator's also when
+ *     they are public (security review portion 85, A-9 and D-2).
  *   v1.1.0 — 2026-12-28 — Security review portion 85: what the node holds itself is an operator's (A-1), a value
  *     is shown as on the operator's memory page (A-2), a deletion is in the owner's history when it is made
  *     (A-10), `show` withdraws every decision and names what still hides the content (H-5), and an extension or
@@ -27,20 +32,22 @@
  */
 import type { FlagRecord } from '../../storage/interface.js';
 import { FLAG_REASONS, FLAG_TARGET_TYPES } from '../../models/tool-input-vocabulary.js';
-import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
+import { localAccountOf, resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { isServiceNamespace } from '../../utils/service-namespace.js';
 import { emitChange } from '../event-bus.js';
 import { accountsBehind } from '../moderation/accounts-behind.js';
 import { isComponent, severalHolders, targetNamed } from '../moderation/component-target.js';
 import { isVisitorReport, reporterAccount, reportsThatHide, type FlagReason } from '../moderation/flags.js';
 import { liftDecision, recordDecision } from '../moderation/decision.js';
-import { outsideModerator, reasonProblem, type ModerationAuth, type Refusal } from '../moderation/review.js';
+import { NODE_REPORTER, outsideModerator, reasonProblem, type ModerationAuth, type Refusal } from '../moderation/review.js';
 import { moderatorCheck } from '../moderation/staff.js';
 import { actionProviders, withNode, type Target, type TargetType } from '../moderation/target.js';
 import { decisionHides } from '../moderation/tell-owner.js';
 import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { deleteAppAsStaff, hideApp } from './app-acts.js';
 import { KINDS, type Found, type RawBytes, type ReviewDeps } from './kinds.js';
+import { reporterCouldRead } from './reporter-read.js';
 
 export const CONTENT_ACTS = ['hide', 'show', 'delete'] as const;
 export type ContentAct = typeof CONTENT_ACTS[number];
@@ -51,7 +58,20 @@ interface Opened { staff: Staff; target: Target; found: Found; flags: FlagRecord
 
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
-const NOT_OPEN = 'No such content, or it is private and nobody reported it. A moderator opens private content only when somebody else with an account here reported it, and a message only when a person who received it did.';
+const NOT_OPEN = 'No such content, or it is private and no report opens it. A moderator opens private content only while a report on it stands by somebody else with an account here who could read it, and a message only when a person who received it reported it. An operator opens the rest.';
+
+/**
+ * Does a report on private content open it to this moderator? One that is dismissed does not, nor one without
+ * an account, by the node itself or by an account of another node. A moderator's own report opens nothing
+ * either: it would be a key to every private record on the node, and a report without an account may be theirs.
+ */
+async function opensContent(deps: ReviewDeps, staff: Staff, target: Target, f: FlagRecord): Promise<boolean> {
+    if (f.status === 'dismissed' || isVisitorReport(f)) return false;
+    const reporter = localAccountOf(reporterAccount(f.flaggedBy, deps.config.nodeId));
+    if (!reporter || reporter === NODE_REPORTER || reporter === staff.name) return false;
+    // A flag from before the mark is asked about now.
+    return f.reporterCouldRead ?? reporterCouldRead(deps, target, f.flaggedBy);
+}
 
 const isType = (type: unknown): type is TargetType => (FLAG_TARGET_TYPES as readonly unknown[]).includes(type);
 
@@ -83,12 +103,14 @@ async function open(deps: ReviewDeps, auth: ModerationAuth, type: unknown, id: u
     const flags = (await Promise.all(ids.map(one => storage.getFlagsByTarget(target.type, one)))).flat()
         // A report under another name of a component, known to be about somebody else's, is not about this one.
         .filter(f => f.targetId === target.id || !isComponent(type) || !f.contentOwner || f.contentOwner === found.owner);
-    // A moderator's own report opens nothing: it would be a key to every private record on the node. A report
-    // without an account opens nothing to them either, because the moderator may have sent it.
-    const reported = flags.some(f => !isVisitorReport(f) && localAccountName(reporterAccount(f.flaggedBy, config.nodeId)) !== staff.name);
+    // What the node's services keep about a person is no content, whatever visibility it was stored with.
+    if (!staff.operator && type === 'memory' && isServiceNamespace(row.owner ?? '')) return refuse(404, 'NOT_FOUND', NOT_OPEN);
     if (!found.open && !staff.operator) {
         // What the node holds itself is the operator's, whatever a report says.
-        if (!reported || (await accountsBehind(storage, target, found.owner, config.nodeId)).node) return refuse(404, 'NOT_FOUND', NOT_OPEN);
+        if ((await accountsBehind(storage, target, found.owner, config.nodeId)).node) return refuse(404, 'NOT_FOUND', NOT_OPEN);
+        let opened = false;
+        for (const f of flags) if ((opened = await opensContent(deps, staff, target, f))) break;
+        if (!opened) return refuse(404, 'NOT_FOUND', NOT_OPEN);
     }
     return { ok: true, opened: { staff, target, found, flags, ids } };
 }

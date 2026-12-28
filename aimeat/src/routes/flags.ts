@@ -10,6 +10,8 @@
  *   - flagsRouter(config, storage): POST /v1/flags plus flag listing/review routes
  *
  * @version-history
+ *   2026-12-28 — POST /v1/flags runs services/content-review/report.ts, which keeps whether the reporter could read
+ *     the target; the summary of a message answers as for a target nobody reported (security review portion 85, A-9 and A-8).
  *   2026-12-28 — The summary finds the reports on an extension or a cortex by any of its names (security review portion 85, H-2).
  *   2026-12-27 — The summary's `hidden` follows the rule the board hide enforces: a moderator's decision, or the count of reporters (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
@@ -35,6 +37,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { requireModerator } from '../auth/operator-gate.js';
+import { reportContent } from '../services/content-review/report.js';
 import { targetNamed } from '../services/moderation/component-target.js';
 import { tellStaffOfReport } from '../services/moderation/tell-staff.js';
 import { listFlagsForReview, reviewFlag, pageOf } from '../services/moderation/review.js';
@@ -44,7 +47,6 @@ import { emitChange } from '../services/event-bus.js';
 import { FlagCreateSchema, validateBody } from '../models/schemas.js';
 import {
     FLAG_TARGET_TYPES,
-    createModerationFlag,
     resolveOrganismForFlag,
     countingFlags,
     hiddenByFlags,
@@ -59,11 +61,12 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
 
     // ── POST /v1/flags — Create a flag (auth required) ──
     // validateBody rejects a malformed body with the zod detail an HTTP client expects; everything
-    // the flag itself decides is in createModerationFlag, which the MCP tool calls too.
+    // the flag itself decides is in reportContent, which the MCP tool calls too. Its answer leaves out what
+    // is for the review alone: whose content it is, and whether the reporter could read it.
     router.post('/v1/flags', requireAuth(), requireScope('social:write'), validateBody(FlagCreateSchema, config.nodeId), async (req, res) => {
         const { targetType, targetId, reason, description } = req.body ?? {};
 
-        const out = await createModerationFlag({ storage, config }, req.auth!.sub, {
+        const out = await reportContent({ storage, config }, req.auth!.sub, {
             targetType, targetId, reason, description,
         });
         if (!out.ok) {
@@ -72,8 +75,7 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
         }
 
         void tellStaffOfReport({ storage, config });
-        // Whose content it is, is for the review. The reporter knows only what they reported.
-        res.status(201).json(success(config.nodeId, { ...out.flag, contentOwner: undefined, hidden: out.hidden }, [
+        res.status(201).json(success(config.nodeId, { ...out.flag, hidden: out.hidden }, [
             { description: 'View flag summary for this target', method: 'GET', url: `/v1/flags/summary/${targetType}/${targetId}` },
             ...(out.hidden ? [{ description: 'Appeal this flag', method: 'POST', url: `/v1/flags/${out.flag.id}/appeal` }] : []),
         ]));
@@ -94,7 +96,8 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
         // Reports are stored by one form of the id (services/moderation/target.ts); an older one by the form it came in.
         const { id: oneForm } = await targetNamed(storage, targetType, targetId, config, { name: null });
         const storedAs = oneForm !== targetId && await storage.getFlagSummary(targetType, oneForm) ? oneForm : targetId;
-        const summary = await storage.getFlagSummary(targetType, storedAs);
+        // A message's sender knows its id, so a report on a message is not said here: only its receiver can have made it.
+        const summary = targetType === 'message' ? null : await storage.getFlagSummary(targetType, storedAs);
 
         if (!summary) {
             res.json(success(config.nodeId, {

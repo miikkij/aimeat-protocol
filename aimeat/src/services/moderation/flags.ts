@@ -44,6 +44,8 @@
  *   const out = await createModerationFlag({ storage, config }, flaggedBy, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-28 — createModerationFlag keeps on the flag whether the reporter could read the target, asked of the
+ *     caller's `couldRead` (security review portion 85, A-9).
  *   2026-12-28 — Security review portion 85: a report on an extension or a cortex is stored by its stored name,
  *     whichever of its names was given, and a name that several have is refused with their full names (H-2);
  *     a report on a bare memory key looks up no owner (A-7); reportsThatHide (H-5, H-9).
@@ -178,8 +180,10 @@ export async function createModerationFlag(
      * `staff`: the node's own decision (services/moderation/decision.ts), which an organism's flag setting does
      * not stop, and whose target the caller has resolved. `contentOwner`: whose content it was, when it is
      * deleted already. `unclear`: the id names several things, so the report has no owner until a moderator says which.
+     * `couldRead`: can the reporter read the target now (services/content-review/report.ts)? Its answer is kept on
+     * the flag, for the review alone.
      */
-    opts: { staff?: boolean; contentOwner?: string; unclear?: boolean } = {},
+    opts: { staff?: boolean; contentOwner?: string; unclear?: boolean; couldRead?: (target: { type: FlagTargetType; id: string }) => Promise<boolean> } = {},
 ): Promise<FlagCreateResult> {
     const { storage, config } = deps;
 
@@ -258,6 +262,11 @@ export async function createModerationFlag(
         // appeal needs one, and not for every report.
         const noOwner = opts.unclear || (targetType === 'memory' && !targetId.includes('::'));
         const contentOwner = opts.contentOwner ?? (noOwner ? null : await getContentOwner(storage, targetType, targetId, config.nodeId));
+        // The report is stored whatever this answers: without a mark the review asks again when it opens the content.
+        const reporterCouldRead = await opts.couldRead?.({ type: targetType as FlagTargetType, id: targetId }).catch((err: unknown) => {
+            logger.warn('moderation: whether a reporter can read the target could not be asked', { target: `${targetType}:${targetId}`.slice(0, 200), error: String(err) });
+            return undefined;
+        });
         return storage.createFlag({
             id: `flag-${randomBytes(8).toString('hex')}`,
             targetType: targetType as FlagRecord['targetType'],
@@ -268,6 +277,7 @@ export async function createModerationFlag(
             status: 'active',
             createdAt: new Date().toISOString(),
             ...(contentOwner ? { contentOwner } : {}),
+            ...(reporterCouldRead === undefined ? {} : { reporterCouldRead }),
         });
     });
     if ('ok' in taken) return taken;

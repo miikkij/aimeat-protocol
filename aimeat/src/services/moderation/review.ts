@@ -20,17 +20,21 @@
  *   (services/archive/archive.ts archiveRoleOf); an agent attached to the organism decides nothing. What the
  *   operator decided against the content, only the operator changes (standsByOperator). On content of
  *   their own account an organism's admin does not change what somebody else decided, and decides a
- *   report that nobody else decided (decidedByAnotherOnOwnContent).
+ *   report that nobody else decided (decidedByAnotherOnOwnContent). THE ACCOUNT THAT MADE A DECISION DOES NOT
+ *   DECIDE ITS APPEAL (decidedByCaller, 403 ANOTHER_DECIDES), in person or through an agent. An operator does
+ *   when nobody else at the node may, and the answer says so in `ownDecision` (Jouni, 2026-12-28).
  *
  *   A MISSING ID AND ONE THE CALLER MAY NOT ACT ON HAVE ONE ANSWER (404 NOT_FOUND, flagNotFound and
  *   appealNotFound), so nobody learns from an id that somebody's content was flagged. The message says
  *   who may act, in both cases, for a caller who expected to be allowed.
  * @structure ModerationAuth · Refusal · listFlagsForReview · reasonProblem · standsByOperator ·
- *   decidedByAnotherOnOwnContent · reviewFlag · appealFlag · listAppealsFor · reviewAppeal
+ *   decidedByAnotherOnOwnContent · decidedByCaller · reviewFlag · appealFlag · listAppealsFor · reviewAppeal
  * @usage
  *   const out = await reviewAppeal({ storage, config }, req.auth!, id, { decision, note });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.8.0 — 2026-12-28 — The account that made a decision does not decide its appeal, and the same decision once
+ *     more keeps who made it (security review portion 85, A-4).
  *   v1.7.0 — 2026-12-28 — Security review portion 85. outsideModerator asks the accounts behind the content, and
  *     what the node holds itself is the operator's (A-1, A-6). A decision made after an appeal can be appealed
  *     (A-3); the owner is told of a deletion after a hide (A-5); a moderator files no appeal for somebody else
@@ -64,15 +68,15 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { FlagRecord, Storage } from '../../storage/interface.js';
-import { resolveIdentity, isForeignPrincipal, ownerGhiiOf } from '../../utils/gaii.js';
+import type { FlagRecord, OrganismRecord, Storage } from '../../storage/interface.js';
+import { resolveIdentity, isForeignPrincipal, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { logger } from '../../utils/logger.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { archiveRoleOf } from '../archive-record/state.js';
 import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { isNodeAccount } from '../audience.js';
-import { accountsBehind } from './accounts-behind.js';
+import { accountsBehind, type BehindTarget } from './accounts-behind.js';
 import { isComponent, severalHolders, targetNamed, type NamedTarget } from './component-target.js';
 import { resolveOrganismForFlag, inAppealOrder, isVisitorReport, reporterAccount } from './flags.js';
 import { isAnOrganismNamespace, recordWriter } from '../place/own-namespace.js';
@@ -153,6 +157,13 @@ async function standsByOperator(storage: Storage, flag: FlagRecord): Promise<boo
     return appeal?.status === 'upheld' && await isStaffAccount(storage, appeal.reviewedBy);
 }
 
+/** Is this content a moderator's to decide about, whichever moderator it is: neither the node's own nor an operator's? */
+async function forModerators(storage: Storage, behind: BehindTarget): Promise<boolean> {
+    if (behind.node) return false;
+    for (const name of behind.accounts) if (isOperatorAccount(await storage.getOwner(name))) return false;
+    return true;
+}
+
 /**
  * What a moderator does not decide: their own content, an operator's, and what the node holds itself. Whoever
  * runs the node decides those, so the role cannot be used to clear the moderator's own content, to act against
@@ -164,10 +175,7 @@ export async function outsideModerator(
 ): Promise<Refusal | null> {
     if (staff.operator) return null;
     const behind = await accountsBehind(storage, target, contentOwner, config.nodeId);
-    let theirs = !behind.node;
-    for (const name of theirs ? behind.accounts : []) {
-        if (name === staff.name || isOperatorAccount(await storage.getOwner(name))) { theirs = false; break; }
-    }
+    const theirs = !behind.accounts.includes(staff.name) && await forModerators(storage, behind);
     return theirs ? null : refuse(403, 'OPERATOR_DECIDES', 'A moderator does not decide about their own content, about an operator\'s or about what the node holds itself. An operator of this node decides this one.');
 }
 
@@ -210,6 +218,46 @@ async function decidedByAnotherOnOwnContent(deps: Deps, flag: FlagRecord, auth: 
     if (flag.status !== 'active') return byAnother(flag.reviewedBy);
     const appeal = await storage.getAppealByFlagId(flag.id);
     return appeal?.status === 'upheld' && byAnother(appeal.reviewedBy);
+}
+
+/** How many staff accounts of one role are read, and how many names one refusal gives. */
+const STAFF_READ = 200;
+const NAMES_GIVEN = 5;
+const nameList = (names: string[]): string => names.slice(0, NAMES_GIVEN).join(', ') + (names.length > NAMES_GIVEN ? ` and ${names.length - NAMES_GIVEN} more` : '');
+
+const OWN_DECISION = 'You decided the appeal of your own decision, because this node has no other operator or moderator who may decide it.';
+const WITHDRAW = 'You can still withdraw the decision yourself: dismiss the flag.';
+
+/**
+ * Whether an appeal waits for somebody else, because the caller's account made the decision it is about
+ * (Jouni, 2026-12-28). Null: the caller did not make it. `own`: the caller did, and decides all the same, as an
+ * operator of a node where nobody else may. A refusal names who can decide: the operators and moderators for one
+ * of them, and the organism's other admins for an admin, who is not told who runs the node.
+ */
+async function decidedByCaller(
+    deps: Deps, auth: ModerationAuth, flag: FlagRecord, staff: Awaited<ReturnType<typeof moderatorCheck>>, organism: OrganismRecord | null,
+): Promise<Refusal | { own: true } | null> {
+    const { storage, config } = deps;
+    const caller = reporterAccount(resolveIdentity(auth, config.nodeId), config.nodeId);
+    if (flag.status !== 'actioned' || !flag.reviewedBy || reporterAccount(flag.reviewedBy, config.nodeId) !== caller) return null;
+    const another = (who: string): Refusal => refuse(403, 'ANOTHER_DECIDES', `You made the decision that this appeal is about, so somebody else decides the appeal: ${who}. ${WITHDRAW}`);
+    if (!staff.ok) {
+        const writer = await contentAccount(storage, flag, config.nodeId);
+        const admins = organism ? [...new Set([organism.creatorGhii, ...organism.admins].filter(Boolean).map(a => reporterAccount(a, config.nodeId)))] : [];
+        const others = admins.filter(a => a !== caller && a !== writer).map(a => localAccountOf(a) ?? a);
+        return another(others.length ? `another admin of the organism (${nameList(others)}) or an operator of this node` : 'an operator of this node');
+    }
+    const owner = flag.contentOwner ?? await getContentOwner(storage, flag.targetType, flag.targetId, config.nodeId);
+    const behind = await accountsBehind(storage, { type: flag.targetType, id: flag.targetId }, owner, config.nodeId);
+    const free = (name: string): boolean => name !== staff.name && !behind.accounts.includes(name);
+    const operators = (await storage.listOperatorNames({ limit: STAFF_READ })).filter(free);
+    const moderators = await forModerators(storage, behind)
+        ? (await storage.listOperatorNames({ limit: STAFF_READ, role: 'moderator' })).filter(name => free(name) && !operators.includes(name)) : [];
+    if (!operators.length && !moderators.length) return staff.operator ? { own: true } : another('an operator of this node');
+    return another([
+        ...(operators.length ? [`an operator of this node (${nameList(operators)})`] : []),
+        ...(moderators.length ? [`a moderator (${nameList(moderators)})`] : []),
+    ].join(' or '));
 }
 
 /**
@@ -291,12 +339,15 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
         && (existing.status !== 'actioned' || effect === 'deleted' || (effect === 'stopped' && reviewNote !== (existing.reviewNote ?? undefined)));
     // The time of the decision that stands, which an appeal is about (appealFlag).
     const reviewedAt = newStatus === 'actioned' && !newToOwner && existing.reviewedAt ? existing.reviewedAt : new Date().toISOString();
+    // And who made it, who does not decide that appeal (decidedByCaller). The node's decision after an
+    // organism's admin's is a decision of its own.
+    const reviewedAs = isOperator ? 'node' : 'organism';
+    const reviewedBy = newStatus === 'actioned' && !newToOwner && existing.reviewedBy && existing.reviewedAs === reviewedAs ? existing.reviewedBy : auth.sub;
     // Written only on the status read above: of two decisions at once, one holds, and the other is
     // refused and tells nobody (security review portion 61a, coherence C2). A later decision reads the
     // status the earlier one wrote, so a flag can still be decided again.
     const updated = await storage.updateFlag(id, {
-        status: newStatus as typeof VALID_REVIEW_STATUSES[number], reviewedBy: auth.sub, reviewedAt, reviewNote,
-        reviewedAs: isOperator ? 'node' : 'organism',
+        status: newStatus as typeof VALID_REVIEW_STATUSES[number], reviewedBy, reviewedAt, reviewNote, reviewedAs,
         ...(contentOwner && !existing.contentOwner ? { contentOwner } : {}),
         ...(targetId !== existing.targetId ? { targetId } : {}),
     }, existing.status);
@@ -448,6 +499,7 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
     const staff = await moderatorCheck(storage, auth);
     const isOperator = staff.ok;
     let isOrganismAdmin = false;
+    let organism: OrganismRecord | null = null;
     const appealed = await storage.getFlag(appeal.flagId);
     const flag = isOperator ? null : appealed;
     if (!isOperator) {
@@ -456,7 +508,7 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
             const memoryKey = keyParts.join('::');
             const orgMatch = memoryKey.match(/^organism\.([^.]+)\./);
             if (orgMatch) {
-                const organism = await storage.getOrganism(orgMatch[1]);
+                organism = await storage.getOrganism(orgMatch[1]);
                 if (organism) {
                     const role = await archiveRoleOf(storage, organism, { principal: resolveIdentity(auth, config.nodeId), ownerName: auth.owner });
                     isOrganismAdmin = role === 'creator' || role === 'admin';
@@ -476,6 +528,8 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
     }
     if (flag && await standsByOperator(storage, flag)) return refuse(403, 'FORBIDDEN', OPERATOR_DECIDED);
     if (flag && await decidedByAnotherOnOwnContent(deps, flag, auth)) return refuse(403, 'FORBIDDEN', SOMEONE_ELSE_DECIDED);
+    const mine = appealed ? await decidedByCaller(deps, auth, appealed, staff, organism) : null;
+    if (mine && 'code' in mine) return mine;
 
     const now = new Date().toISOString();
     const reviewer = auth.sub;
@@ -524,5 +578,5 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
     await tellAppellant(deps, updated, decided, stillHeldBy);
     // If "upheld", the flag stays active (content remains hidden)
     const relatedFlag = await storage.getFlag(appeal.flagId);
-    return { ok: true as const, appeal: { ...updated, ...(stillHeldBy.length ? { stillHeldBy } : {}) }, relatedFlag };
+    return { ok: true as const, appeal: { ...updated, ...(stillHeldBy.length ? { stillHeldBy } : {}), ...(mine ? { ownDecision: OWN_DECISION } : {}) }, relatedFlag };
 }

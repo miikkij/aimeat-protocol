@@ -15,7 +15,10 @@
  *
  *   Nothing is written on the content, so opening an account restores exactly what was there. What the
  *   members of one organism shared among themselves is not taken from them: only what is open to
- *   anyone, or to every account of the node, asks this.
+ *   anyone, or to every account of the node, asks this. So an app opened to one organism and a file of
+ *   one of its workspaces stay for its members, an organism is hidden only when all its owners are
+ *   closed, and an account that wrote on a closed account's public board goes on reading it
+ *   (Jouni, 2026-12-28).
  *
  *   THE COPY. A public list asks for hundreds of records, so the answer comes from memory
  *   (storage/withheld-state.ts). A process that closes an account or decides a flag reads it again at
@@ -26,6 +29,8 @@
  *   await startWithheldSync(storage, config); // at boot
  *   await refreshWithheld();                  // after an account closed or a flag was decided
  * @version-history
+ *   2026-12-28 — The header says what stays for an organism's members and for a board's writers
+ *     (security review portion 85, B-2, B-3, B-4, C-4).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, rows 1 and 2).
  */
 import type { AimeatConfig } from '../../config.js';

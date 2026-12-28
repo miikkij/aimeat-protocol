@@ -9,6 +9,9 @@
  *   moderation-target-names.test.ts.
  * @usage const k = await moderationKit(storageOf(which)); await k.report(k.bob, 'memory', id);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — `report` is one by somebody who could read the target, because a report by anybody
+ *     else opens nothing to a moderator (portion 85, A-9). onlyStaffOf and `person`, because who else may decide
+ *     an appeal is asked of the node's staff (A-4). No assertion changed.
  *   v1.0.0 — 2026-12-28 — Initial (security review portion 85).
  */
 import { randomUUID } from 'node:crypto';
@@ -26,6 +29,17 @@ export const at = (who: ModerationAuth): string => `${who.owner}@${NODE}`;
 /** Let the clock move on, so two moments of one test are two times in the store. */
 export const tick = (): Promise<void> => new Promise(r => { setTimeout(r, 5); });
 
+/**
+ * The operators and moderators of this test alone. The tests of a file share one storage, so the staff of the
+ * tests before stay in it, and who else may decide an appeal would depend on the order of the tests.
+ */
+export function onlyStaffOf(s: TestStorage, names: () => string[]): void {
+  s.listOperatorNames = async ({ limit, role = 'operator' }) => {
+    const accounts = await Promise.all(names().map(name => s.getOwner(name)));
+    return accounts.filter(a => a && !a.disabledAt && a.roles.includes(role)).map(a => a!.name).sort().slice(0, limit);
+  };
+}
+
 export interface Notice { type: string; title: string; body: string }
 
 export async function moderationKit(s: TestStorage, settings: Partial<AimeatConfig> = {}) {
@@ -37,9 +51,12 @@ export async function moderationKit(s: TestStorage, settings: Partial<AimeatConf
   const deps = { storage: s, config, closeMcpSessions: () => 0 };
   const tag = randomUUID().slice(0, 6);
   const made = new Date().toISOString();
+  const people: string[] = [];
+  onlyStaffOf(s, () => people);
 
   const person = async (who: string, ...roles: string[]): Promise<ModerationAuth> => {
     const name = `${who}${tag}`;
+    people.push(name);
     await s.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner', ...roles], createdAt: made });
     await s.createGHII({ username: name, nodeId: NODE, ghii: `${name}@${NODE}`, displayName: name, ownerName: name, verificationLevel: 0, totpEnabled: false, createdAt: made, updatedAt: made } as never);
     return { sub: name, owner: name, roles: ['owner', ...roles] };
@@ -73,8 +90,9 @@ export async function moderationKit(s: TestStorage, settings: Partial<AimeatConf
     return id;
   };
 
+  /** A report by somebody who could read the target. moderation-reporter-could-read.test.ts asks the real gates. */
   const report = async (who: ModerationAuth, type: string, id: string): Promise<FlagRecord> => {
-    const out = await createModerationFlag(deps, who.sub, { targetType: type, targetId: id, reason: 'spam' });
+    const out = await createModerationFlag(deps, who.sub, { targetType: type, targetId: id, reason: 'spam' }, { couldRead: async () => true });
     if (!out.ok) throw new Error(`${out.code}: ${out.message}`);
     return out.flag;
   };
@@ -84,6 +102,6 @@ export async function moderationKit(s: TestStorage, settings: Partial<AimeatConf
   const told = async (who: ModerationAuth): Promise<Notice[]> =>
     (await s.listMemory(at(who), { prefix: 'notif.' })).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(r => r.value as Notice);
 
-  return { s, config, deps, tag, alice, bob, carol, dave, erin, remember, extension, cortex, organism, report, open, decide, told };
+  return { s, config, deps, tag, person, alice, bob, carol, dave, erin, remember, extension, cortex, organism, report, open, decide, told };
 }
 export type ModerationKit = Awaited<ReturnType<typeof moderationKit>>;

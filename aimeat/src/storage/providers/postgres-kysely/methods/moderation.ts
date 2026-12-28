@@ -7,6 +7,7 @@
  *   against the same tables. Covers flag CRUD + per-target summary aggregation, the appeal ledger, and
  *   the match lifecycle (create/get/list/update + expiry cleanup + per-profile cleanup).
  * @version-history
+ *   2026-12-28 — A flag's reporterCouldRead (migration 0209; security review portion 85, A-9).
  *   2026-12-28 — listAppealsFiledBy, and an account erasure takes the appeals of an agent removed since
  *     (security review portion 85, A-3 and H-7).
  *   2026-12-28 — updateFlag writes `targetId`, as SQLite does: the reports about an app follow it to its new
@@ -37,6 +38,7 @@ function toFlag(r: Selectable<Flag>): FlagRecord {
     reviewedBy: r.reviewedBy ?? undefined, reviewedAt: isoU(r.reviewedAt), createdAt: iso(r.createdAt),
     ...(r.reviewNote ? { reviewNote: r.reviewNote } : {}), ...(r.reviewedAs ? { reviewedAs: r.reviewedAs as FlagRecord['reviewedAs'] } : {}),
     ...(r.contentOwner ? { contentOwner: r.contentOwner } : {}),
+    ...(r.reporterCouldRead == null ? {} : { reporterCouldRead: r.reporterCouldRead }),
   };
 }
 function toAppeal(r: Selectable<Appeal>): AppealRecord {
@@ -69,6 +71,7 @@ export const moderationMethods = {
     await this.db.insertInto('Flag').values({
       id: r.id, targetType: r.targetType, targetId: r.targetId, flaggedBy: r.flaggedBy, reason: r.reason,
       description: r.description ?? null, status: r.status, contentOwner: r.contentOwner ?? null, createdAt: new Date(r.createdAt),
+      reporterCouldRead: r.reporterCouldRead ?? null,
     }).execute();
     return r;
   },

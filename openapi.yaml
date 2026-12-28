@@ -5120,6 +5120,9 @@ components:
         contentOwner:
           type: string
           description: Whose content it was when the flag was made. Only the review answers it, never the answer to the reporter.
+        reporterCouldRead:
+          type: boolean
+          description: Whether the reporter could read the content when they reported it; only then does the report open private content to a moderator. Only the review answers it, never the answer to the reporter. Absent on a flag from before 2026-12-28.
         createdAt:
           type: string
           format: date-time
@@ -5362,6 +5365,9 @@ components:
         invitedBy:
           type: string
           description: Bare owner name of the inviter (invited/added memberships)
+        addedDirectly:
+          type: boolean
+          description: True when `invitedBy` added the person directly, without asking them. Absent on every other membership and on one from before this field. An invitation the person accepts later takes it off.
         invitedWorkspaces:
           type: array
           description: Workspace grants chosen at invite time (status 'invited' only) — applied on accept, then cleared.
@@ -43990,6 +43996,10 @@ paths:
         for a signed-in caller. `allowed_gaiis`, the names a shared board is open to, is there for the
         board's owner and the owner's agents and apps, for those on the list, and for the node's
         operator; the answer to every other caller does not have the field.
+
+        On a node with `moderation.hide_closed_content` on, the public board of a closed account is listed
+        only for an account with a post or a reply on it (in person or through its agents and apps). That
+        entry has the board's id in place of its name, no description and no owner, and it takes no posts.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -44016,7 +44026,9 @@ paths:
         `/v1/provenance/{id}` too — provenance visibility follows the content it describes.
 
 
-        A board that does not exist answers 404 NOT_FOUND, as a post to it does.
+        A board that does not exist answers 404 NOT_FOUND, as a post to it does. So does the public board
+        of a closed account on a node with `moderation.hide_closed_content` on, except to an account with
+        a post or a reply on it, which goes on reading the others' posts there.
       tags: [Boards]
       parameters:
         - name: boardId
@@ -44075,6 +44087,8 @@ paths:
         record also rides `meta.provenance`, the `AI-Disclosure` header and
         `Link: rel="ai-provenance"`. Read under the rules of the posts list, content risk marks included.
         A reply reads as the post it answers: 404 when that post is gone, 403 HIDDEN when it is hidden.
+        When that post is removed because its author's account is closed or a moderator decided against
+        it, the account that wrote the reply still reads its own reply, with `parent_removed: true`.
       tags: [Boards]
       parameters:
         - name: boardId
@@ -44241,7 +44255,9 @@ paths:
         with every replier's standing. Reads under the board's read rule, so a public board needs no
         auth. A reply flags have hidden is left out for everyone but its author and the board's keeper,
         and the replies under a post the caller may not read are refused as that post is. One page at a
-        time: `cursor` in the answer means more replies follow.
+        time: `cursor` in the answer means more replies follow. `postId` can name the caller's own reply
+        to a post that was removed (its author's account is closed, or a moderator decided against it):
+        the answer is then `parent_removed: true`, that reply in `post`, and no `replies`.
       tags: [Boards]
       parameters:
         - name: boardId
@@ -56554,7 +56570,8 @@ paths:
         ACCESS_DENIED for an account the app does not open for, 403 ACCESS_CODE_REQUIRED when the
         code is missing or wrong, 404 for an unknown or hidden app, 409 PACED_APP for an app taken
         through the store. An app that is hidden only because its owner's account is closed opens for
-        an account that holds a licence for it.
+        an account that holds a licence for it and, when it is opened to one organism, for that
+        organism's active members.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -68691,7 +68708,8 @@ paths:
       description: |
         Get a summary of flags for a specific target resource. Public endpoint
         (no auth required). Returns total flags, breakdown by reason, and
-        timestamp of the latest flag.
+        timestamp of the latest flag. A message (`message`) always answers as unreported, because only
+        its receiver can report it.
       tags: [Flags]
       parameters:
         - name: targetType
@@ -68727,11 +68745,13 @@ paths:
       description: |
         What the content holds, whose it is, whether anybody could read it, the reports on it and in
         `acts` what the caller may decide. A moderator opens private content only when somebody else with
-        an account here reported it; a report made without an account does not open it to them. An action is
+        an account here, who could read it at the time, reported it and the report is not dismissed; any
+        other report leaves it to an operator. An action is
         named `<provider>::<action id>`: its id alone answers 409 SEVERAL_PROVIDERS, with the names, when
         several providers have a public action of that id. The short name of an extension or a cortex answers
         409 SEVERAL_HOLDERS, with the full names, when several accounts have one of that name. What the node
-        holds itself is opened by an operator only, unless anybody could read it. A message opens only when a person who received it reported it. The answer to
+        holds itself is opened by an operator only, unless anybody could read it, and a service namespace
+        (`svc:`) by an operator only. A message opens only when a person who received it reported it. The answer to
         anything else is 404, the answer of content that does not exist. Opening private content is written
         in the owner's own account; reading a reported message is not, because it would tell the sender who
         reported it. MCP: aimeat_admin_content.
@@ -69742,6 +69762,9 @@ paths:
         /v1/organisms/{id}/invitations instead when the person should approve joining first.
         409 ALREADY_MEMBER / BANNED on a conflicting membership state. Counts with the people
         the account invites by name (setting rate_limits.invite_name); over it, 429 RATE_LIMITED says when to try again.
+        On a node with message limits (messages.new_people_per_day, messages.one_until_accepted), the add is not the
+        person's acceptance of messages from the account that added them: that account's first message waits as a
+        request, and a group conversation invites the person. An accepted invitation is an acceptance.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -73810,7 +73833,10 @@ paths:
         organism get 404 NOT_FOUND, the answer of an appeal that does not exist. An organism's
         creator or admin gets 403 FORBIDDEN when the operator actioned the flag: that appeal is the
         operator's to decide. They get it too when the content is their own account's and somebody
-        else decided the flag: another admin or the operator decides that appeal. An appeal already decided answers 409
+        else decided the flag: another admin or the operator decides that appeal.
+        The account that made the decision does not decide its appeal, in person or through an agent: 403
+        ANOTHER_DECIDES, and the message names who can. An operator does decide it when the node has no
+        other operator or moderator who may, and the answer says so in `ownDecision`. An appeal already decided answers 409
         ALREADY_REVIEWED, and so does an overturn when the flag was decided again at the same moment;
         the appeal then stays pending. When other flags still hide the content after an overturn, the
         answer lists them in `stillHeldBy`, and the person who appealed is told so.
@@ -73855,6 +73881,7 @@ paths:
                           - type: object
                             properties:
                               stillHeldBy: { type: array, items: { type: string }, description: The other flags that still hide the content after an overturn. Left out when none does }
+                              ownDecision: { type: string, description: "Says that the operator decided the appeal of their own decision, because nobody else on the node may. Left out otherwise" }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -78024,6 +78051,8 @@ paths:
         Called from a published app (an app session, or a page whose Origin or Referer is the app's), a
         bare name is read for the app's owner, for every visitor and without a sign-in: the owner's own
         `<owner>/<name>` when the app was first published after it was installed, else the bare record.
+        With the setting `extensions.component_names` at `own` and no bare record, it is the owner's own
+        whenever that was installed, and the visitor's only when the owner has none.
         An uninstall followed by an install of the same name by the same account keeps the first date.
         The page address only chooses the extension; it gives no right to call it.
 
@@ -82633,6 +82662,10 @@ paths:
         account holder in person: an app grant (whose identity is its owner's GHII) or an agent
         without the scope, which the access decision admits, gets 403 SCOPE_DENIED.
         Supports wildcard keys with path separators.
+
+        On a node with `moderation.hide_closed_content` on, a public file of a closed account answers 404.
+        One that belongs to an organism (stored for one of its workspaces, or under its `organism.<id>.`
+        keys) stays open to a signed-in reader who may read that workspace or organism.
 
         A data package's own file under `datapkg/` (its `latest.json`, a version's
         `datapackage.json`, a resource CSV the descriptor names) is read on the package's audience,
@@ -96032,8 +96065,9 @@ paths:
       description: >-
         Opens a group conversation with the people (and agents) named in `members` and sends its first
         message. Members have accounts on this node. A member whose contact book already accepts the caller's
-        account, a co-member of an organism nobody joins on their own, and a colleague on a node whose
-        members see each other join at once; anybody else is INVITED and sees nothing of the group until they accept
+        account, a co-member of an organism nobody joins on their own (with the message limits on, not one the
+        caller's account added to it directly), and a colleague on a node whose members see each other join at once;
+        anybody else is INVITED and sees nothing of the group until they accept
         (POST /v1/messages/groups/{conversationId}/invitation). Each name comes back in `members` with
         `result` added, invited, or refused with `code` (INVALID_IDENTITY, NOT_FOUND,
         CROSS_NODE_UNSUPPORTED, BLOCKED, and INVITED_TOO_OFTEN when the caller's account invited that

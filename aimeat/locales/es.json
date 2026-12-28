@@ -16506,7 +16506,7 @@
   "notiftext.flag_kind.ai_provenance": "una declaración de IA",
   "notiftext.flag_kind.file": "un archivo",
   "notiftext.flag_kind.skill": "una habilidad",
-  "notiftext.flag_kind.message": "un mensaje",
+  "notiftext.flag_kind.message": "un elemento",
   "notiftext.flag_kind.extension": "una extensión",
   "notiftext.flag_kind.cortex": "una biblioteca cortex",
   "notiftext.flag_kind.data_package": "un paquete de datos",

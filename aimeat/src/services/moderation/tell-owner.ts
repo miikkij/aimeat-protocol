@@ -9,9 +9,15 @@
  *   The words are the person's own language (locales, notiftext.flag_* and notiftext.appeal_*). On a node
  *   with moderation.binding_decisions on, the decision also goes by mail, because the act then holds
  *   against the person's own account. Nothing here throws: the decision is made already.
+ *
+ *   A REPORTED MESSAGE has one reader, so a notice about it names who reported it. Its sender is told nothing
+ *   while the decision changes nothing for them, and otherwise neither that it is a message nor which one
+ *   (Jouni, 2026-12-28).
  * @structure DecisionEffect · decisionHides() · tellContentOwner() · tellAppellant()
  * @usage await tellContentOwner({ storage, config }, flag, 'hidden');
  * @version-history
+ *   v1.2.0 — 2026-12-28 — The sender of a reported message is told nothing of a decision that changes nothing for
+ *     them, and no notice names the message (security review portion 85, A-8).
  *   v1.1.0 — 2026-12-28 — An accepted appeal names the other decisions that still stand against the content
  *     (security review portion 85, H-9).
  *   v1.0.0 — 2026-12-27 — Initial: moved from review.ts, with the effect of the decision, the moderator's reason,
@@ -61,18 +67,22 @@ async function tell(deps: Deps, ghii: string, type: string, i18n: { key: string;
 
 /** Tell the owner of flagged content what was decided against it, why, and how to appeal. */
 export async function tellContentOwner(deps: Deps, flag: Pick<FlagRecord, 'id' | 'targetType' | 'targetId' | 'reason' | 'reviewNote' | 'contentOwner'>, effect: DecisionEffect): Promise<void> {
+    const message = flag.targetType === 'message';
+    if (message && effect === 'noted') return;
     try {
         const owner = flag.contentOwner ?? await getContentOwner(deps.storage, flag.targetType, flag.targetId, deps.config.nodeId);
         if (!owner) return;
         const ghii = ownerGhiiOf(owner);
         const t = createT(await recipientLocale(deps.storage, ghii));
+        // The word for a message is a general one in every language: "one item".
         const kind = t(`notiftext.flag_kind.${flag.targetType}`);
+        const target = message ? 'content' : flag.targetType;
         const reason = flag.reviewNote || t(`notiftext.flag_reason.${flag.reason}`);
         await tell(deps, ghii, 'flag_actioned',
-            { key: `flag_${effect}`, vars: { kind, reason, flag: flag.id, target: flag.targetType } },
+            { key: `flag_${effect}`, vars: { kind, reason, flag: flag.id, target } },
             {
                 title: 'A moderator acted on your content',
-                body: `Your content (${flag.targetType.replace('_', ' ')}) ${EFFECT_WORDS[effect]}. The reason: ${reason}. You can appeal once, in your own words: ask your AI to appeal flag ${flag.id}, or POST /v1/flags/${flag.id}/appeal.`,
+                body: `Your content (${message ? 'one item' : target.replace('_', ' ')}) ${EFFECT_WORDS[effect]}. The reason: ${reason}. You can appeal once, in your own words: ask your AI to appeal flag ${flag.id}, or POST /v1/flags/${flag.id}/appeal.`,
             });
     } catch (err) {
         logger.warn('moderation: the content owner could not be told of a decision', { flag: flag.id, error: String(err) });

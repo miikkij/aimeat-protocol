@@ -9,6 +9,8 @@
  *   appeals the operator's decision and the operator decides that. On real storage, both providers.
  * @usage cd aimeat && pnpm exec vitest run test/unit/moderation-operator-decision.test.ts   (DATABASE_URL adds PostgreSQL)
  * @version-history
+ *   2026-12-28 — The node's staff is this test's own, because an operator decides the appeal of their own decision
+ *     only when nobody else may (portion 85, A-4). No assertion changed.
  *   2026-12-27 — The writer of the content no longer changes another admin's decision (security review portion 72/73, 72-2).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 72, F-ce18dfd800).
  */
@@ -20,6 +22,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { appealFlag, reviewAppeal, reviewFlag, type ModerationAuth } from '../../src/services/moderation/review.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { holdFirst, twoProviders, type TestStorage } from './erasure-test-kit.js';
+import { onlyStaffOf } from './moderation-test-kit.js';
 
 requirePostgresWhenAsked('moderation-operator-decision');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
@@ -36,6 +39,7 @@ describe.each(names)('%s', (which) => {
   beforeEach(async () => {
     setThisNodeId(NODE);
     s = storageOf(which);
+    onlyStaffOf(s, () => [carol.owner, alice.owner, dave.owner]);
     const tag = randomUUID().slice(0, 6);
     const at = new Date().toISOString();
     [carol, alice, dave] = await Promise.all(['carol', 'alice', 'dave'].map(async (who): Promise<ModerationAuth> => {

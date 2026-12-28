@@ -210,8 +210,10 @@ a reason and holds, and anybody can report content without an account.
 
 - Give the role to a person: tell your AI "make alice a moderator" (`aimeat_admin_moderator_set`), or call
   `POST /v1/admin/roles/grant` with `{ "owner": "alice", "role": "moderator" }`. A moderator reads the
-  reports, and reads, hides and deletes content, everything of one account included. A moderator reaches no
-  settings, and only the operator closes or erases an account.
+  reports, and reads, hides and deletes content. Private content opens to a moderator only when a person who
+  could read it reported it; an operator opens the rest. A moderator reaches no settings, and only the operator
+  closes or erases an account.
+- Name two people, or be ready to decide appeals yourself: whoever made a decision does not decide its appeal.
 - Open an app, open its information panel and press "Report this app". The page `/v1/report` opens with the
   address filled in. Send the report. The operator and each moderator get a notification.
 - Ask your AI for the open reports (`aimeat_admin_flags`), read the content

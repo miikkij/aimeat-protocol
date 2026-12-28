@@ -15721,7 +15721,7 @@
   "notiftext.flag_kind.ai_provenance": "an AI statement",
   "notiftext.flag_kind.file": "a file",
   "notiftext.flag_kind.skill": "a skill",
-  "notiftext.flag_kind.message": "a message",
+  "notiftext.flag_kind.message": "one item",
   "notiftext.flag_kind.extension": "an extension",
   "notiftext.flag_kind.cortex": "a cortex library",
   "notiftext.flag_kind.data_package": "a data package",

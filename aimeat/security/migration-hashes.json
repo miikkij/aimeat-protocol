@@ -204,6 +204,8 @@
     "0204_storage_file_size_bytes.sql": "a63bee54cc927f82a4ecf59ab9323937fca494050246c3c18ea3916188784ddc",
     "0205_schema_lock_bytes.sql": "414e733c4aa0358569719760fc3816345f0afd3bbf3564c6a21dba50db80259d",
     "0206_company_smtp_unprotected.sql": "8abcadc62b46d22091747cb4114d84839de812d009cb873df81b4486c8fe79ec",
-    "0207_flag_review_note.sql": "b74612bf63d470b61ba7d77ad1eb3add1065ce3a976621a97d32f57da47c043b"
+    "0207_flag_review_note.sql": "b74612bf63d470b61ba7d77ad1eb3add1065ce3a976621a97d32f57da47c043b",
+    "0208_membership_added_directly.sql": "1f11dd7a67ebcf0996ac89763d58b6c9486302688d9598d44bfb151ceaf40158",
+    "0209_flag_reporter_could_read.sql": "a23e3f3d151abe265653a71b3b1236c0c73b23864893c1ff6ad927e0d8901f7b"
   }
 }

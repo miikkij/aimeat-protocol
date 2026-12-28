@@ -8,6 +8,7 @@
  * @structure moderationMethods
  * @usage Object.assign(SqliteStorage.prototype, moderationMethods) in ../index.ts
  * @version-history
+ *   2026-12-28 — A flag's reporterCouldRead, as Postgres migration 0209 (security review portion 85, A-9).
  *   2026-12-28 — listAppealsFiledBy, and an account erasure takes the appeals of an agent removed since
  *     (security review portion 85, A-3 and H-7).
  *   2026-12-28 — getAppealByFlagId answers the newest appeal: a later decision on the flag can be appealed too
@@ -59,12 +60,13 @@ export const moderationMethods = {
 
   async createFlag(this: SqliteStorage, record: FlagRecord): Promise<FlagRecord> {
     this.db.prepare(
-      `INSERT INTO flags (id, targetType, targetId, flaggedBy, reason, description, status, reviewedBy, reviewedAt, createdAt, contentOwner)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO flags (id, targetType, targetId, flaggedBy, reason, description, status, reviewedBy, reviewedAt, createdAt, contentOwner, reporterCouldRead)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.targetType, record.targetId, record.flaggedBy,
       record.reason, record.description ?? null, record.status,
       record.reviewedBy ?? null, record.reviewedAt ?? null, record.createdAt, record.contentOwner ?? null,
+      record.reporterCouldRead === undefined ? null : Number(record.reporterCouldRead),
     );
     return record;
   },
@@ -175,6 +177,7 @@ export const moderationMethods = {
     if (row.reviewedAt) record.reviewedAt = row.reviewedAt as string;
     if (row.reviewNote) record.reviewNote = row.reviewNote as string;
     if (row.contentOwner) record.contentOwner = row.contentOwner as string;
+    if (row.reporterCouldRead != null) record.reporterCouldRead = row.reporterCouldRead === 1;
     if (row.reviewedAs) record.reviewedAs = row.reviewedAs as FlagRecord['reviewedAs'];
     return record;
   },

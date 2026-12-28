@@ -13,6 +13,8 @@
  *   and, when DATABASE_URL is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/moderation-decided-once.test.ts
  * @version-history
+ *   2026-12-28 — Setup: the appealed decision is made by the operator who does not decide the appeal (security
+ *     review portion 85, A-4). No assertion changed.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 61a, coherence C2).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -125,6 +127,8 @@ describe.each(names)('%s', (which) => {
     expect(await reviewFlag(deps(), carol, flagId, 'dismissed')).toMatchObject({ ok: true });
     expect(await reviewFlag(deps(), dave, flagId, 'actioned')).toMatchObject({ ok: true });
     expect((await s.getFlag(flagId))?.status).toBe('actioned');
+    // The decision that is appealed is carol's, because dave decides the appeal below and nobody decides that of their own.
+    for (const again of ['dismissed', 'actioned']) await reviewFlag(deps(), carol, flagId, again);
 
     const appealed = await appealFlag(deps(), carol, flagId, 'it is not spam');
     expect(appealed.ok).toBe(true);

@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-28 -- An appeal is not decided by who made the decision (security review portion 85, A-4).
  *   2026-12-28 -- The incident app_grant_words_repaired and its two decisions (security review portion 86).
  *   2026-12-27 -- Moderation: opening and deciding content, and the moderator role (consumer accounts phase 5).
  *   2026-12-26 -- The incident of the rows an earlier account of a name left (Jouni, 2026-12-26).
@@ -605,7 +606,8 @@ first, and write the reason for the person who reads it. An operator or a modera
 an agent with \`operator:moderate\` (\`operator:admin\` covers it). \`aimeat_admin_moderator_set\` gives an
 account the moderator role or takes it away (operator only). The content owner appeals with \`aimeat_flag_appeal\`;
 \`aimeat_appeals\` lists the appeals your owner decides (every one for an operator, an organism's for
-its creator or an admin) and \`aimeat_appeal_review\` upholds or overturns one. Ask before you decide.
+its creator or an admin) and \`aimeat_appeal_review\` upholds or overturns one. An appeal of your
+owner's own decision is somebody else's to decide, and the refusal names who can. Ask before you decide.
 
 **Limits of one account.** \`aimeat_admin_account_limits\` shows how much one account may hold and use
 (memory, files, agents, schedules, extensions, apps, new people in a day, AI per month) and which of the

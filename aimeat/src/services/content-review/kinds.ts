@@ -8,7 +8,8 @@
  *
  *   `open` says whether anybody, or every account of the node, could read it, by the rule of the kind's own
  *   address: an app with a code or a pace, a private organism, a page that is off are not open. Content that
- *   is not open is shown to a moderator only when somebody reported it, and its owner reads that (decide.ts).
+ *   is not open is shown to a moderator only while a report by somebody who could read it stands, and its owner
+ *   reads that (decide.ts).
  *
  *   A MESSAGE is read from the mailbox of a person who reported it, never from the sender's, so a message
  *   nobody reported cannot be found here by its id.
@@ -18,6 +19,7 @@
  * @structure Found · RawBytes · KINDS
  * @usage const found = await KINDS[type]?.find({ storage, config, closeMcpSessions }, id, auth);
  * @version-history
+ *   2026-12-28 — The header states which report opens private content (security review portion 85, A-9).
  *   v1.1.0 — 2026-12-28 — A memory value and a knowledge manifest are shown as on the operator's memory page:
  *     another person's handover topic is not, and a secret in a record is masked (security review portion 85, A-2).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, row 7).

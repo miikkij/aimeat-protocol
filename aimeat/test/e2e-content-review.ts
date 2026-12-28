@@ -5,11 +5,15 @@
  * @description A report about anything, and a moderator who opens the content and decides. A person without
  *   an account reports by address and learns nothing from the answer; a person who received a message
  *   reports it, and nobody else can. An operator or a moderator opens one piece of content of every kind,
- *   private content only when somebody else with an account reported it, and deletes it: it is gone for
+ *   private content only when somebody who could read it reported it, and deletes it: it is gone for
  *   everybody, its owner reads why, and the next holder of nothing is told that it existed. A decision
  *   reaches the one thing it names: another person's action of the same id stays.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-content-review
  * @version-history
+ *   2026-12-28 -- CHANGED ASSERTION, by a decision (Jouni, 2026-12-28; security review portion 85, A-9): a report by
+ *     somebody who could not read the private file opens it to no moderator, where it did before. What follows from
+ *     it: bob may read the private record and is a member of the organism before his report opens them, and an
+ *     operator opens the two apps that he cannot. New: a shared private file, open until the report is dismissed.
  *   2026-12-27 -- A report without an account opens nothing private to a moderator; an app only its owner opens
  *     and a private organism are private content; one id for one action and one post.
  *   2026-12-27 -- Initial (consumer accounts phase 5, rows 6 and 7).
@@ -151,7 +155,20 @@ await test('private content: the operator opens it and alice reads that; the mod
     assert(seen.status === 200 && data(seen).content.text === w.word && data(seen).open === false, short(seen));
     assert((await events(alice)).includes(`own/${w.S}.txt`), 'alice cannot read that an operator opened her private file');
     await flag(bob, 'file', ids.secretFile!);
-    assert((await look(carol, 'file', ids.secretFile!)).status === 200, 'a reported private file stays closed to the moderator');
+    assert((await look(carol, 'file', ids.secretFile!)).status === 404, 'a report by somebody who could not read the file opens it to the moderator');
+});
+/** alice lets bob read what this pattern names. */
+const share = (dataPattern: string) => w.post('/v1/consent', alice, { data_pattern: dataPattern, recipient: `${w.bob.name}@${w.nodeId}`, purpose: 'reading together', scope: 'local' });
+await test('a private file that alice shares with bob: his report opens it to the moderator, until the report is dismissed', async () => {
+    const key = `shared/${w.S}.txt`, id = await file(key, 'private');
+    await share(`storage:${key}`);
+    const report = data(await flag(bob, 'file', id));
+    assert(!('reporterCouldRead' in report), `the reporter reads the node's own mark: ${JSON.stringify(report)}`);
+    const seen = await look(carol, 'file', id);
+    assert(seen.status === 200 && data(seen).content.text === w.word, `bob's report does not open it: ${short(seen)}`);
+    await w.post(`/v1/flags/${report.id}`, carol, { status: 'dismissed' }, 'PUT');
+    const after = await look(carol, 'file', id);
+    assert(after.status === 404 && !after.text.includes(w.word), `a dismissed report still opens it: ${short(after)}`);
 });
 await test('a report without an account, which the moderator may have sent, opens nothing private to the moderator', async () => {
     // Phase 1 reported this record twice without an account.
@@ -159,6 +176,7 @@ await test('a report without an account, which the moderator may have sent, open
     assert(r.status === 404 && !r.text.includes(w.word), `a visitor's report opened a private record: ${short(r)}`);
     const seen = await look(op, 'memory', ids.secretMemory!);
     assert(seen.status === 200 && data(seen).reports.length >= 2, `the operator does not see the reports: ${short(seen)}`);
+    await share(`own.${w.S}`);
     await flag(bob, 'memory', ids.secretMemory!);
     const now = await look(carol, 'memory', ids.secretMemory!);
     assert(now.status === 200 && now.text.includes(w.word), `bob's report does not open it: ${short(now)}`);
@@ -177,8 +195,11 @@ await test('an app only alice opens, one behind a code and a private organism ar
             const bytes = await w.get(`/v1/moderation/content/file?type=app&id=${enc(id)}`, carol);
             assert(bytes.status === 404 && !bytes.text.includes(w.word), `the bytes of ${id}: ${short(bytes)}`);
         }
+        // Bob is a member of the organism; the two apps he cannot open, so his report leaves them to an operator.
+        if (type === 'organism') await w.post(`/v1/organisms/${id}/members`, alice, { ghii: w.bob.name, role: 'member' });
         await flag(bob, type, id);
-        const seen = await look(carol, type, id);
+        if (type === 'app') assert((await look(carol, type, id)).status === 404, `${id}: a report by somebody who cannot open it opens it to the moderator`);
+        const seen = await look(type === 'app' ? op : carol, type, id);
         assert(seen.status === 200 && data(seen).open === false && seen.text.includes(w.word), `${id} after bob's report: ${short(seen)}`);
         assert((await events(alice)).includes(id), `alice cannot read that ${id} was opened`);
     }

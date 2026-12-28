@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description MCP flags tool registration. Provides 1 tool for content moderation
  *   (reporting content for review). No resource — flag status is read-only and
- *   operator-managed. The write itself is services/moderation/flags.ts, which POST /v1/flags
+ *   operator-managed. The write itself is services/content-review/report.ts, which POST /v1/flags
  *   calls as well; this file declares the tool and renders its answer.
  *
  *   The moderation review sits beside it (registerModerationReviewTools): the operator's flag list
@@ -18,6 +18,8 @@
  *   import { registerFlagsTools } from './flags.js';
  *   registerFlagsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-28 — aimeat_flag_report runs services/content-review/report.ts, which keeps whether the reporter could
+ *     read the target (security review portion 85, A-9).
  *   2026-12-27 — The flag list opens for a moderator too, and a decision takes its reason (consumer accounts phase 5).
  *   v1.4.0 — 2026-11-19 — registerModerationReviewTools: the moderation review on MCP (feature audit
  *     2026-11-19, 4.4 item 3).
@@ -39,7 +41,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { createModerationFlag } from '../services/moderation/flags.js';
+import { reportContent } from '../services/content-review/report.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { toolError } from './tool-error.js';
@@ -179,7 +181,7 @@ export function registerFlagsTools(
             annotations: annotationsFor('aimeat_flag_report'),
         },
         async ({ target_type, target_id, reason, description }) => {
-            const out = await createModerationFlag({ storage, config }, agentGaii, {
+            const out = await reportContent({ storage, config }, agentGaii, {
                 targetType: target_type,
                 targetId: target_id,
                 reason,
