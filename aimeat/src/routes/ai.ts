@@ -22,6 +22,8 @@
  *   import { aiRouter } from './routes/ai.js';
  *   app.use(aiRouter(config, storage));
  * @version-history
+ *   2026-12-28 — /transcribe answers another app's name with 403 APP_ID_MISMATCH and its details again; since
+ *     the change below it was REQUEST_ERROR.
  *   2026-12-28 — A stored file of /complete, /transcribe and /image is read for the models that will really
  *     answer, and the call is held to the ones the file allows (services/ai/call-models.ts; security review
  *     portion 89).
@@ -362,6 +364,8 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         const r = e as AiCompletionError;
         return res.status(r.status).json(error(config.nodeId, r.code, r.message));
       }
+      let appId: string | undefined;
+      try { appId = voiceAppId(req, app_id); } catch (e) { return sendAiFailure(res, e, 'POST /v1/ai/transcribe'); }
 
       let audio: { data: Buffer; mime: string; filename: string };
       let limit: AiCallLimitMark | undefined;
@@ -372,7 +376,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       // exactly as /v1/ai/complete does (services/caller-facts.ts payerOfPrincipal).
       const { payer, agent } = callerOf(req, config.nodeId, storage).payer;
       const call = {
-        model, appId: voiceAppId(req, app_id), ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId),
+        model, appId, ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId),
         ...(typeof provider === 'string' && provider ? { provider } : {}),
         ...(typeof fallback === 'boolean' ? { fallback } : {}),
         ...(role ? { role } : {}),

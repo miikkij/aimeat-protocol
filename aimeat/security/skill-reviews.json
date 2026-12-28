@@ -489,7 +489,7 @@
         "aimeat/src/routes/ai-providers.ts",
         "aimeat/src/services/ai/routing.ts"
       ],
-      "digest": "sha256:155c4da6c6dcf91c678031ba"
+      "digest": "sha256:b728fa9f8233301cd9654a88"
     },
     "node:aimeat-ai-model-policy": {
       "reviewedOn": "2026-12-27",
@@ -1030,7 +1030,7 @@
       "aimeat/src/services/workflow/lifecycle.ts": "91eaebef9d04a2af"
     },
     "node:configure-routing": {
-      "aimeat/src/routes/ai.ts": "d7193f1415d4a69e",
+      "aimeat/src/routes/ai.ts": "49b89fbcbbe1bb2c",
       "aimeat/src/routes/ai-providers.ts": "76e7200239a2d1f1",
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287"
     },
