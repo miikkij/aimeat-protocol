@@ -24,6 +24,7 @@
  *   if (gate.kind === 'refused') return res.status(gate.status).json(error(nodeId, gate.code, gate.message));
  *   if (appSaleRefused(app)) throw new CommerceError('APP_NOT_FOUND', 404, …);
  * @version-history
+ *   2026-12-28 — Comment only: a renewal waits while only the owner opens the app (security review portion 87).
  *   2026-12-26 — An app only its owner opens sells nothing new, and is a missing one to a buyer.
  *   2026-12-16 — appSaleRefused: an app the operator hid opens no new sale of its products, memberships
  *     or tools; renewals and purchases opened before the hide go on (C2, F-8caf6a103a). A wrong access
@@ -77,7 +78,8 @@ export async function appPurchaseGate(
  * account, the checkout's membership and app-tool lines, the routes that list what the app sells, and
  * the owner's shopping feed). Nothing passes it: a sale has no owner or
  * operator caller to exempt. A sale already made (a renewal, a purchase opened before the app was
- * closed and completed after it) does not ask it. Each path answers with its own missing-app refusal.
+ * closed and completed after it) does not ask it. A renewal has a rule of its own: while only the owner
+ * opens the app it waits and charges nobody (commerce/subscriptions.ts). Each path answers with its own missing-app refusal.
  */
 export function appSaleRefused(app: Pick<AppRecord, 'operatorHidden' | 'access'> | null | undefined): boolean {
   return !!app?.operatorHidden || appIsOwnerOnly(app);

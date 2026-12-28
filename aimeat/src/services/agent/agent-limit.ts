@@ -21,24 +21,29 @@
  *   ASKED TWICE. agentLimitRefusal() before a code path writes anything, and storeNewAgent() again in the
  *   transaction of the write, under a lock of the account: two requests can both pass the first question at
  *   the last free place, and the hold accountsNow() takes on the account is a shared one on PostgreSQL.
- * @structure AGENT_LIMIT · AgentLimitError · countedAgents() · agentLimitRefusal() · agentsLimitRefusal() · storeNewAgent()
+ * @structure AGENT_LIMIT · AgentLimitError · countedAgents() · agentLimitRefusal() · agentsLimitRefusal() ·
+ *   storeNewAgent() · storeApprovedAgent()
  * @usage
  *   const full = await agentLimitRefusal({ storage, config }, { owner, name });
  *   if (full) return refuse(full.status, full.code, full.message);
  *   const agent = await storeNewAgent({ storage, config }, account, record);   // throws AgentLimitError
  * @version-history
+ *   v1.0.1 — 2026-12-28 — storeNewAgent takes back the note of the default permissions when it stores no
+ *     agent, so the next approval of the name gives them; storeApprovedAgent is the part the app agent of a
+ *     verified address shares (security review portion 87).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 6).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
-import type { AccountsNow } from '../account/late-write.js';
+import { AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { isAnchor } from '../agent-record/anchor.js';
 import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 import { serviceNameRefusal } from '../operator-services-record/service-key.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { limitsFor } from '../quota-record/own-limits.js';
+import { undoPlaceDefault } from './place-agent-scopes.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Named = Pick<AgentRecord, 'name' | 'tags'>;
@@ -106,13 +111,36 @@ export async function agentLimitRefusal(
   };
 }
 
-/** Store a new agent while its account stands and has room for it. Throws AccountGoneError or AgentLimitError, with nothing stored. */
-export function storeNewAgent(deps: Deps, account: AccountsNow, agent: AgentRecord): Promise<AgentRecord> {
-  return account.write(async () => {
+/**
+ * Store a new agent while its account stands and has room for it. Throws AccountGoneError or
+ * AgentLimitError, with nothing stored and no note of its default permissions (storeApprovedAgent).
+ */
+export async function storeNewAgent(deps: Deps, account: AccountsNow, agent: AgentRecord): Promise<AgentRecord> {
+  return storeApprovedAgent(deps, account, agent, async () => {
     const { agentsMaxPerAccount } = await limitsFor(deps, `${agent.owner}@${deps.config.nodeId}`);
     if (agentsMaxPerAccount > 0) await deps.storage.lockAppSpaceWrites(`agents:${agent.owner}`);
     const full = await agentLimitRefusal(deps, agent);
     if (full) throw new AgentLimitError(full.message);
-    return deps.storage.createAgent(agent);
   });
+}
+
+/**
+ * Store an agent whose approval noted that it had the node's default permissions (place-agent-scopes.ts
+ * applyPlaceDefault), while its account stands. `room` is asked in the same transaction. When nothing is
+ * stored, the note is taken back once the transaction is over: the next approval of the name gives them.
+ * The note of an agent that exists stays. The app agent of a verified address, which no limit counts, is
+ * stored with this alone (routes/ghii/web-verify.ts).
+ */
+export async function storeApprovedAgent(deps: Deps, account: AccountsNow, agent: AgentRecord, room?: () => Promise<void>): Promise<AgentRecord> {
+  try {
+    return await account.write(async () => {
+      await room?.();
+      return deps.storage.createAgent(agent);
+    });
+  } catch (err) {
+    if ((err instanceof AgentLimitError || err instanceof AccountGoneError) && !await deps.storage.getAgent(agent.gaii)) {
+      await undoPlaceDefault(deps.storage, deps.config, agent.gaii);
+    }
+    throw err;
+  }
 }

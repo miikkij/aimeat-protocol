@@ -14,6 +14,7 @@
  * @structure fileStoreTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-28 — aimeat_file_store_move says that a file over the storage quota stays (`over_quota`; portion 87).
  *   2026-12-27 — aimeat_admin_file_store_move says the same of a move into the database, and that a caller goes
  *     on until `next` is null (security review portion 59, decision 2).
  *   2026-12-26 — aimeat_file_store_move says that a file over the upload limit stays (`too_large`;
@@ -97,7 +98,7 @@ export const fileStoreTools = [
     },
     {
         name: 'aimeat_file_store_move',
-        description: 'Move up to `limit` of the person\'s files (theirs and their agents\'). `to` is a store they may choose ("own:<name>", "node:<name>", see `choices` in aimeat_file_store_get) or "home", where the node keeps files. `from` narrows to the files of one place ("own:<name>", "node:<name>" or "database"); without it, "home" moves every file in their own stores, and a store moves every file not yet in it. Each file keeps its name, visibility and links. Answers moved, skipped, failed (with the reason per file) and remaining; call again while remaining is above 0. A move back to the node holds the size limit of an upload: a larger file stays in its store, and `too_large` names it with its size and the limit. `direction` "own" or "home" is the older form of `to`. Same as POST /v1/file-store/move.',
+        description: 'Move up to `limit` of the person\'s files (theirs and their agents\'). `to` is a store they may choose ("own:<name>", "node:<name>", see `choices` in aimeat_file_store_get) or "home", where the node keeps files. `from` narrows to the files of one place ("own:<name>", "node:<name>" or "database"); without it, "home" moves every file in their own stores, and a store moves every file not yet in it. Each file keeps its name, visibility and links. Answers moved, skipped, failed (with the reason per file) and remaining; call again while remaining is above 0. A move back to the node holds the size limit of an upload: a larger file stays in its store, and `too_large` names it with its size and the limit. It asks the storage quota too: a file the quota has no room for stays, and `over_quota` names it with the bytes that were free (`max_bytes`). `direction` "own" or "home" is the older form of `to`. Same as POST /v1/file-store/move.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Move Files between Stores', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

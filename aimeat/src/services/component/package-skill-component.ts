@@ -42,6 +42,7 @@
  *   const comps = await boundSkillComponents(storage, ownerGhii, `app:${owner}/${filename}`, filename);
  *   const out = await registerSkillComponent(storage, { config, owner, ownerGaii, ... });
  * @version-history
+ *   2026-12-28 — Comment only: where an update restores the skill's visibility (security review portion 87).
  *   v1.3.1 — 2026-12-27 — The publish names who installs (`writer`), so a person's own install makes room in
  *     their bin as their other writes do (security review portion 72, item 10; change-prover).
  *   v1.3.0 — 2026-12-14 — skillOrganismRequestOf: a component may ask that its skill be visible to the
@@ -266,7 +267,7 @@ export async function registerSkillComponent(
             // A package carries a skill its author may have published under the older rules; the
             // installer gets it with the standard's issues named, never a refused install.
             standard: 'warn',
-            // A new skill is the owner's alone; an update keeps whatever visibility the owner gave it.
+            // A new skill is the owner's alone; a package update gives it back the visibility the owner gave it (replace-part.ts).
             // One that asks for its organism is shared by the set install once the organism exists
             // (set-skills.ts), never here: the organism is made after the packages.
             ...(existing ? {} : { visibility: 'owner' as const }),

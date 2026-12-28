@@ -25,6 +25,8 @@
  *   const standing = await nodeKeyStanding(storage, config, gaii);
  *   if (!standing.mayPay) { … the free model for a call that named none, or refuse with standing.message … }
  * @version-history
+ *   v1.12.1 — 2026-12-28 — On a node with a monthly amount, an account whose own amount is 0 and a visitor
+ *     from another node have no allowance on an environment-key provider either (security review portion 87).
  *   v1.12.0 — 2026-12-27 — ai.node_key_account_monthly_usd: an amount per calendar month, used before the
  *     allowance; an account can have an amount of its own (consumer accounts phase 6).
  *   v1.11.1 — 2026-12-22 — nodeKeyStanding `readOnly`: asked without granting the starter (security review
@@ -359,10 +361,12 @@ function parseNodeDay(v: unknown): NodeDay {
  * pass the limit by what they cost together; the limit stops the next call, not one in flight.
  *
  * For `key: 'provider'` (OperatorKey) the same allowance and the same mode decide, with one
- * difference: on a node that gives nobody an allowance (no starter, none granted to this account, and
- * the mode is 'refuse') the key is open, because there the operator set the provider for the node's
- * people and no allowance exists that could be spent. Until 2026-12-22 these keys asked nothing, so
- * an account with a spent allowance kept spending them (security review portion 31, F-dcb0509f9a).
+ * difference: on a node that gives nobody an allowance (no starter and no monthly amount, none granted
+ * to this account, and the mode is 'refuse') the key is open, because there the operator set the provider
+ * for the node's people and no allowance exists that could be spent. On a node that gives a monthly
+ * amount, an account whose own amount is 0 has none, on this key as on the node's. Until 2026-12-22
+ * these keys asked nothing, so an account with a spent allowance kept spending them (security review
+ * portion 31, F-dcb0509f9a).
  * `key: 'decide-test'` is answered the same way, so on such a node a person can still ask whether the
  * node's decision key works.
  *
@@ -381,7 +385,9 @@ export async function nodeKeyStanding(
   const rec: AllowanceView = readOnly
     ? { ...await storedAllowance(storage, config, gaii) ?? empty(), monthly_usd: await monthlyUsdOf(storage, config, gaii) }
     : await readAllowance(storage, config, gaii);
-  if ((key === 'provider' || key === 'decide-test') && !(rec.granted_usd > 0) && !(rec.monthly_usd > 0) && config.aiNodeKeyWhenSpent !== 'limits') {
+  // `config` holds the node's own amount: an account whose amount is 0, or a visitor, on a node that gives one has none left.
+  const nodeGivesNothing = !(config.aiNodeKeyAccountMonthlyUsd > 0) && config.aiNodeKeyWhenSpent !== 'limits';
+  if ((key === 'provider' || key === 'decide-test') && nodeGivesNothing && !(rec.granted_usd > 0) && !(rec.monthly_usd > 0)) {
     return { remainingUsd: 0, mayPay: true, unlimited: true };
   }
   const remaining = remainingOf(rec);

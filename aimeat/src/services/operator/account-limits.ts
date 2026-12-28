@@ -22,9 +22,15 @@
  *
  *   AN ACCOUNT THAT IS ERASED MEANWHILE gets no limits: the write is made only while the account that was
  *   read at the start stands (account/late-write.ts), or the next holder of the name would have them.
- * @structure AccountLimit · AccountLimitsView · accountLimitsView · setAccountLimits
+ *
+ *   ONE ACCOUNT AND THE WHOLE NODE. While the node-wide number of extensions or cortexes is automatic
+ *   (quota/install-quotas.ts), it does not grow with one account's own number. The answer has a warning when
+ *   that number reaches the node-wide one, because then the account can use it up and nobody else can
+ *   install. The number is stored all the same: the operator decides (Jouni, 2026-12-28).
+ * @structure AccountLimit · AccountLimitWarning · AccountLimitsView · accountLimitsView · setAccountLimits
  * @usage const r = await setAccountLimits({ config, storage }, actor, 'alice', { agents: 40, files_mb: null });
  * @version-history
+ *   v1.1.0 — 2026-12-28 — `warnings`, and `node_wide` on extensions and cortexes while that number is automatic.
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 6).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -36,21 +42,28 @@ import {
   OWN_LIMITS, OWN_LIMITS_KEY, forgetOwnLimits, ownLimitRecords, ownLimitTakes, ownLimitsOf,
   type OwnLimitName, type OwnLimits,
 } from '../quota-record/own-limits.js';
-import { cortexPerOwner } from '../quota/install-quotas.js';
+import { automaticNodeWideLimit, cortexPerOwner } from '../quota/install-quotas.js';
 import { invalidateOwnerUsage } from '../usage/summary.js';
+import { createT } from '../../i18n.js';
 
 interface Deps { config: AimeatConfig; storage: Storage }
 
 /**
  * One limit of an account: the node's number, the account's own when it has one, and the one that is in
  * force. `node` and `effective` are null where the node's setting gives an account no limit (cortexes beside
- * a node-wide number).
+ * a node-wide number). `node_wide` is how many all accounts together can have now, only on extensions and
+ * cortexes and only while the node counts that number itself.
  */
-export interface AccountLimit { setting: string; node: number | null; own: number | null; effective: number | null; min: number; max: number }
+export interface AccountLimit { setting: string; node: number | null; own: number | null; effective: number | null; min: number; max: number; node_wide?: number }
+
+/** The account's own number of `limit` reaches the node-wide one, so the account can use that up. */
+export interface AccountLimitWarning { code: 'USES_UP_NODE_WIDE_LIMIT'; limit: 'extensions' | 'cortexes'; node_wide: number; message: string }
 
 export interface AccountLimitsView {
   owner: string;
   limits: Record<OwnLimitName, AccountLimit>;
+  /** Empty when there is nothing to warn of. */
+  warnings: AccountLimitWarning[];
   /** Whether memory, memory keys and files are one quota for the whole account, or one for each of its principals. */
   quota_per_account: boolean;
   /** Who set the account's own numbers last, and when. Null when the account never had any. */
@@ -77,7 +90,18 @@ export async function accountLimitsView(deps: Deps, owner: string): Promise<Acco
     const node = Number.isFinite(setTo) ? setTo : null;
     return [name, { setting, node, own, effective: own ?? node, min, max }];
   })) as Record<OwnLimitName, AccountLimit>;
-  return { ok: true, view: { owner, limits, quota_per_account: config.quotaPerAccount === true, set_by: record?.set_by || null, set_at: record?.set_at || null } };
+  const warnings: AccountLimitWarning[] = [];
+  for (const name of ['extensions', 'cortexes'] as const) {
+    const total = await automaticNodeWideLimit(deps, name);
+    if (total === null) continue;
+    limits[name].node_wide = total;
+    const { own } = limits[name];
+    if (own === null || own < total) continue;
+    // The dialog shows the same words in the operator's language; its texts take {total}, and createT fills {{total}} only.
+    const message = createT('en')(`accountLimits.takesAll.${name}`).replaceAll('{total}', String(total));
+    warnings.push({ code: 'USES_UP_NODE_WIDE_LIMIT', limit: name, node_wide: total, message });
+  }
+  return { ok: true, view: { owner, limits, warnings, quota_per_account: config.quotaPerAccount === true, set_by: record?.set_by || null, set_at: record?.set_at || null } };
 }
 
 /** Why these changes are not taken, or null. */

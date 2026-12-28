@@ -20,6 +20,7 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-28 — A cortex part is registered when no other change of that cortex runs (partInTurn; portion 87, C-4).
  *   2026-12-28 — A part a moderator decided against stays switched off: its schedules and @activate jobs do
  *     not run, and the answer's warnings name the decision (security review portion 85, H-1).
  *   2026-12-27 — A skill the package holds is published as the session that installs it, for the room
@@ -141,6 +142,7 @@ import {
     fetchComponentContent,
     computeHash,
 } from '../../component/registrar.js';
+import { partInTurn } from '../../component/replace-part.js';
 import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../component-memory/package-memory-component.js';
 import { operatorServiceWholeRefusal } from '../../operator-services/write-fence.js';
 import { componentCollision } from '../../component-memory/package-component-collisions.js';
@@ -667,11 +669,11 @@ export async function installPackage(
         const planned = plannedComponents.find(p => p.componentId === comp.id)!;
         const registeredAs = planned.registeredAs;
 
-        const result = await registerComponent(storage, {
+        const result = await partInTurn({ storage, config }, [comp.type], registeredAs, () => registerComponent(storage, {
             ...registrationOf(comp, registeredAs, false),
             urlRewrites: { cortexNames: cortexNameMap, extensionNames: extensionNameMap },
             ...(configFor.has(comp.id) ? { configValues: configFor.get(comp.id) } : {}),
-        });
+        }));
 
         if (result.success && result.skipped) {
             // The owner's own skill of that name stays; this install neither records nor removes it.

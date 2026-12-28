@@ -20,6 +20,8 @@
  * @structure readExtensionSource · tableOfFile · tableRefusal · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-28 — An extension source reads whom it acts for before it takes a run slot, so a failed read
+ *     no longer keeps the slot until the node restarts (security review portion 87).
  *   2026-12-26 — A table file is read in its account's turn (security review, portion 80).
  *   2026-12-24 — A file source reads the whole table, up to the node's limits (table-file). A sheet ended
  *     at 2 000 rows or 200 kB and nothing said so. A semicolon CSV and a Windows one read as written.
@@ -79,6 +81,10 @@ const now = () => new Date().toISOString();
 export async function readExtensionSource(call: SourceCall): Promise<ResolvedSource> {
     const { deps, caller, spec } = call;
     needWord(call, 'ext:invoke');
+    // An agent's or an ecosystem app's build reads as that principal, as its direct call of the action
+    // does; a definition saved before the rule keeps the owner's reach (coherence review C2). Read before
+    // the slot is taken: a read that fails holds no slot.
+    const actsFor = await unattendedActsFor(deps.storage, deps.config.nodeId, { kind: caller.kind, id: caller.principal }, call.savedAt);
     // The run takes a slot of the node's run pool on the owner's share, as POST /v1/ext and the AI
     // provider do (run-slots.ts); a build waits for one rather than failing half-way, at most one run's
     // wall clock (coherence review portion 26, C3).
@@ -86,9 +92,6 @@ export async function readExtensionSource(call: SourceCall): Promise<ResolvedSou
         maxWaitMs: extensionWallClockMs({ timeoutMs: deps.config.extensionTimeoutMs }),
     });
     if (!slot.ok) throw sourceError(spec, slot.code, slot.message, 503);
-    // An agent's or an ecosystem app's build reads as that principal, as its direct call of the action
-    // does; a definition saved before the rule keeps the owner's reach (coherence review C2).
-    const actsFor = await unattendedActsFor(deps.storage, deps.config.nodeId, { kind: caller.kind, id: caller.principal }, call.savedAt);
     let result: unknown;
     let labelSources: ContentLabelTarget[];
     let reads: RunRead[];

@@ -6,6 +6,8 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — An app agent that was not stored, its account erased meanwhile, leaves no note of its default
+ *     permissions (services/agent/agent-limit.ts storeApprovedAgent; security review portion 87).
  *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — The typed name is read by utils/login-identifier.ts readAccountName; the answers are
  *     unchanged (security review portion 76, coherence C9).
@@ -153,6 +155,7 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { agentListingTags } from '../../services/content-defaults.js';
+import { storeApprovedAgent } from '../../services/agent/agent-limit.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { endAgentCredentials } from '../../services/agent/credential-cut.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
@@ -254,7 +257,7 @@ async function appAgentWithFreshKey(
     // Both callers asked before they spent the code or the link (appAgentHeld); an agent removed since is asked here.
     await holdNameFree({ storage, config }, gaii);
     const defaultScopes = await applyPlaceDefault(storage, config, gaii, [...config.defaultAgentScopes]);
-    const agent = await account.write(() => storage.createAgent({
+    const agent = await storeApprovedAgent({ storage, config }, account, {
         name: 'app',
         owner: ownerName,
         gaii,
@@ -270,7 +273,7 @@ async function appAgentWithFreshKey(
         // Tagged `unlisted` when new agents are listed nowhere (visibility.agent_listed_default, plan V5.8).
         ...agentListingTags(config),
         ...newAgentClearance(config),
-    }));
+    });
     return { agent, privateKey: keys.privateKey, publicKey: keys.publicKey };
 }
 

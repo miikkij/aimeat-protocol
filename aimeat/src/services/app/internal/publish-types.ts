@@ -8,13 +8,15 @@
  * @structure RequestedManifest · PublishAppInput · PublishAppRefusal
  * @usage import type { PublishAppInput } from '../publish.js';
  * @version-history
+ *   2026-12-28 — PublishAppInput.replaced: the row of the app a package update puts this version in the place
+ *     of; and who passes enforceQuota (security review portion 87).
  *   2026-12-25 — PublishAppInput.accounts: the owner's account as a caller read it before its own wait
  *     (security review portion 60, the account hold).
  *   v1.2.0 — 2026-11-26 — PublishAppInput.source `rollback`.
  *   v1.1.0 — 2026-10-27 — PublishAppInput.publishingApp, the app whose grant publishes (secaudit2026oct26).
  *   v1.0.0 — 2026-10-25 — Moved unchanged from services/app-publish.ts.
  */
-import type { AppManifest, AppProtection } from '../../../storage/interface.js';
+import type { AppManifest, AppProtection, AppRecord } from '../../../storage/interface.js';
 import type { AccountsNow } from '../../account/late-write.js';
 import type { DeclaredProvenance } from '../../ai-provenance/provenance.js';
 import type { PublishAsk } from '../../publish-requests/ask.js';
@@ -94,8 +96,18 @@ export interface PublishAppInput {
   specAck?: string;
   /** The owner's account, read by a caller that waited before this call (an upload's body, a package's earlier components). Absent: read when publishApp starts. */
   accounts?: AccountsNow;
-  /** A NEW app counts against the per-owner quota. Always on; the parameter exists for tests. */
+  /**
+   * A NEW app counts against the per-owner quota. On when absent. A package update passes false for an app it
+   * replaces: it deleted the installed one before this call, so the account gets no app more
+   * (component/registrar.ts `replaces`).
+   */
   enforceQuota?: boolean;
+  /**
+   * The live row of the app a package update deleted a moment ago, to put this version in its place
+   * (component/replace-part.ts). With no stored row to publish on, the version keeps from this one what a
+   * republish keeps from the live row: who may open and see the app, the operator's columns, the owner's settings.
+   */
+  replaced?: AppRecord;
 }
 
 /** A refusal the door turns into its own error envelope. */

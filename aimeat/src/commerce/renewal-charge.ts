@@ -14,7 +14,8 @@
  *   buyer's card is not charged (Jouni, 2026-12-22). Such a renewal WAITS: nothing is charged, the paid
  *   period runs to its own date, and the wait is kept on the record. When the account is active again
  *   within RENEWAL_WAIT_DAYS after that date, the next daily run renews and the new period starts that
- *   day. After it the subscription has ended, and it can be bought again.
+ *   day. After it the subscription has ended, and it can be bought again. A subscription waits the same way
+ *   while only its owner opens the app it is for (commerce/subscriptions.ts; Jouni, 2026-12-28).
  *
  *   AN UNKNOWN ANSWER. When the provider does not say whether it charged (PossiblePaymentError), the
  *   payment is recorded for the seller and the operator, the subscription keeps what it has, and the
@@ -36,6 +37,8 @@
  *   const paid = await chargeRenewal(ctx, { handler, reference, amount, currency, periodDays, saved, seller, buyerGhii, agent, pending, noted, again, about });
  *   if (paid.outcome !== 'charged') …   // charged: the caller deletes the note (dropRenewalNote)
  * @version-history
+ *   v1.2.2 — 2026-12-28 — RenewalWait.who `app`: a subscription's renewal waits for an app only its owner opens
+ *     (security review portion 87).
  *   v1.2.1 — 2026-12-25 — chargeRenewal takes the payment's accounts (payment-accounts.ts), so an unanswered
  *     charge is recorded under no erased seller.
  *   v1.2.0 — 2026-12-23 — The charge is noted before it is asked for: a run that stopped before the agent's limit
@@ -64,13 +67,16 @@ import { localAccountName } from '../utils/gaii.js';
 const DAY_MS = 86_400_000;
 /** How many days before the end of a paid period its renewal is charged. */
 export const RENEW_DAYS_BEFORE = 3;
-/** How long after the end of the paid period a renewal that waited for a closed account may still be made. */
+/** How long after the end of the paid period a renewal that waited (RenewalWait) may still be made. */
 export const RENEWAL_WAIT_DAYS = 30;
 /** How long after the end of the paid period a charge with an unknown outcome is still asked about. */
 export const PENDING_DAYS = 3;
 
-/** A renewal that waits because an account is deactivated: which period, whose account, since when. */
-export interface RenewalWait { period: string; who: 'buyer' | 'seller'; since: string; at: string }
+/**
+ * A renewal that waits: which period, for whose deactivated account, or for the app (`app`) that only its
+ * owner opens (commerce/subscriptions.ts), and since when. For the app that is when a renewal first met it.
+ */
+export interface RenewalWait { period: string; who: 'buyer' | 'seller' | 'app'; since: string; at: string }
 /** A renewal charge the provider did not answer about: what was asked, so that the same is asked again. */
 export interface PendingRenewal { reference: string; amount: number; currency: string; period_days: number; charge_key: string; at: string }
 /**

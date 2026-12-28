@@ -21,6 +21,8 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   2026-12-28 — The answer to `open_to: owner` says how many paid memberships wait (Jouni, 2026-12-28;
+ *     security review portion 87).
  *   2026-12-27 — A change that makes the app public opens the tool list that waits since its removal (./removed-app-tools.ts).
  *   2026-12-27 — A setting that closes the app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-26 — A code, and an access that opens the app for some, take the capability rows of the tools
@@ -62,6 +64,8 @@ import { recordAppAudit, type AppAuditAction } from '../app-audit/audit.js';
 import { emitChange } from '../event-bus.js';
 import { parseAppAccessInput, appIsOwnerOnly } from '../app-access/access.js';
 import { appAccessOf, type AppAccess } from '../app-record/access-facts.js';
+import { listMembers } from '../app-members/members.js';
+import { RENEWAL_WAIT_DAYS } from '../../commerce/renewal-charge.js';
 import { settleOwnerOnlyRecords } from './owner-only-records.js';
 import { appIsPublic } from './publish-gate.js';
 import { openWaitingTools } from './removed-app-tools.js';
@@ -191,6 +195,26 @@ function accessNote(store: string | null): string {
             + ' and another account that asks for it is told that there is no such app. It is not sold, and nobody else calls its tools, while this setting is on.';
     }
     return 'Only the members of the organism can open the app. Others are asked to sign in, and are refused if they are not members.';
+}
+
+/**
+ * What becomes of the memberships sold before, when only the owner opens the app: the ones this node renews
+ * wait without a charge (commerce/subscriptions.ts waitOf), and the ones the owner's own Stripe renews are
+ * stopped there. Empty when nobody pays for a membership that renews.
+ */
+async function renewingMembersNote(storage: Storage, appId: string): Promise<string> {
+    const renewing = (await listMembers(storage, appId)).filter(m => m.paid?.renews);
+    const outside = renewing.filter(m => m.paid?.stripeSubscription).length;
+    const here = renewing.length - outside;
+    const said: string[] = [];
+    if (here > 0) {
+        said.push(`${here} paid ${here === 1 ? 'membership waits' : 'memberships wait'}: each runs to the end of its paid period, no card is charged,`
+            + ` and the renewal is made when you open the app again, at the latest ${RENEWAL_WAIT_DAYS} days after that end.`);
+    }
+    if (outside > 0) {
+        said.push(`${outside} ${outside === 1 ? 'membership renews' : 'memberships renew'} on your own Stripe account and are charged there until you pause them there.`);
+    }
+    return said.length ? ` ${said.join(' ')}` : '';
 }
 
 /**
@@ -417,7 +441,7 @@ export async function applyOwnerSettingsUpdate(
         const store = settings.access.store;
         await storage.setAppAccess(ownerGaii, filename, store);
         await audit('access', { to: store ?? 'anyone' });
-        notes.push(accessNote(store));
+        notes.push(accessNote(store) + (store === 'owner' ? await renewingMembersNote(storage, `${before.ownerName}/${filename}`) : ''));
         // The listings, capabilities and sale records of an app only its owner opens leave public reach,
         // and come back with the app. Closing it a second time runs this again, for a write that failed.
         if (store === 'owner' || appIsOwnerOnly(before)) await settleOwnerOnlyRecords(storage, ownerGaii, before, store === 'owner');

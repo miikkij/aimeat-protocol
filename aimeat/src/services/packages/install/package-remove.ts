@@ -35,6 +35,7 @@
  *   const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, id, { removeComponents: true });
  *   const left = await takeBackParts({ storage, config }, ownerGhii, { groupId, instanceId }, registered);
  * @version-history
+ *   2026-12-28 — A cortex part is removed when no other change of that cortex runs (partInTurn; portion 87, C-4).
  *   2026-12-27 — The tool list of a removed app leaves public reach and its listings end (closeToolsOfRemovedApps).
  *   2026-12-27 — The data map of a removed app goes with the parts of its package.
  *   2026-12-27 — A company's public facts stay for a caller without company:write, and the answer names them
@@ -54,6 +55,7 @@ import { removeAppDataMap, removeAppLeftovers } from '../../app/delete-sweep.js'
 import { closeToolsOfRemovedApps } from '../../app/removed-app-tools.js';
 import { companyFactsWriteRefusal } from '../../company/company-facts-key.js';
 import { deleteComponent } from '../../component/registrar.js';
+import { partInTurn } from '../../component/replace-part.js';
 import { emitChange } from '../../event-bus.js';
 import { forgetApproval } from './package-approvals.js';
 import { dependentsOf } from './package-dependencies.js';
@@ -156,7 +158,7 @@ export async function takeBackParts(
     const left: string[] = [];
     const binnedBefore = new Set(opts.accountGone ? (await storage.listDeletedMemory(ownerGhii)).map(m => m.key) : []);
     for (const part of [...parts].reverse()) {
-        if (!await deleteComponent(storage, part.type, part.registeredAs, ownerGhii, { config, ...pkg })) left.push(part.registeredAs);
+        if (!await partInTurn(deps, [part.type], part.registeredAs, () => deleteComponent(storage, part.type, part.registeredAs, ownerGhii, { config, ...pkg }))) left.push(part.registeredAs);
         if (part.type === 'app') await removeAppLeftovers(storage, config, { ownerName: localAccountName(ownerGhii), ownerGhii, filename: part.registeredAs });
     }
     if (opts.accountGone) {
@@ -174,7 +176,7 @@ async function removeComponentsOf(
     const pkgRef = { config: deps.config, groupId: instance.packageGroupId, instanceId: instance.id, mayRemove };
     let removed = 0;
     for (const ic of reversed) {
-        if (await deleteComponent(deps.storage, ic.type, ic.registeredAs, ownerGhii, pkgRef)) removed++;
+        if (await partInTurn(deps, [ic.type], ic.registeredAs, () => deleteComponent(deps.storage, ic.type, ic.registeredAs, ownerGhii, pkgRef))) removed++;
         // Its public data map states where an app keeps data, and that app is gone. A map that cannot be
         // removed does not stop the removal of the parts after it.
         if (ic.type === 'app') {

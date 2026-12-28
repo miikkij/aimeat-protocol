@@ -23,8 +23,10 @@
  *
  *   Content: the definition as JSON, in the shape aimeat_capabilities_create takes in `function`.
  * @structure FUNCTION_TAG_PREFIX · functionComponentName · functionComponentProblems · registerFunctionComponent ·
- *   fetchFunctionComponentContent · deleteFunctionComponent
+ *   fetchFunctionComponentContent · deleteFunctionComponent · joinFunctionComponent
  * @version-history
+ *   2026-12-28 — joinFunctionComponent: an install whose update failed uses its copy again
+ *     (internal/kept-part.ts; security review portion 87).
  *   2026-12-25 — registerFunctionComponent takes the installing account as the install read it
  *     (services/account/late-write.ts; security review portion 60).
  *   v1.2.0 — 2026-12-12 — A copy carries each install that uses it (`install:<instance id>`): a second install, or one that lost a race, joins it, a
@@ -156,6 +158,12 @@ export async function fetchFunctionComponentContent(storage: Storage, name: stri
   const cur = rec?.versions.find(v => v.version === rec.current)?.def;
   if (!cur) return null;
   return JSON.stringify({ ...cur, tags: cur.tags.filter(t => !t.startsWith(FUNCTION_TAG_PREFIX) && !t.startsWith(INSTALL_TAG_PREFIX)) });
+}
+
+/** This install uses the package's copy again, after deleteFunctionComponent took it off. */
+export async function joinFunctionComponent(storage: Storage, ownerGaii: string, name: string, pkg: { groupId: string; instanceId: string }): Promise<void> {
+  const rec = await readFunction(storage, ownerGaii, name);
+  if (rec && isPackageCopy(rec, pkg) && !currentTags(rec).includes(installTag(pkg))) await setInstallTag(storage, ownerGaii, name, installTag(pkg), true);
 }
 
 /**

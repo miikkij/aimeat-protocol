@@ -15,6 +15,13 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-28 — `replacedPart`: the part an update puts in the place of the installed one keeps what its owner
+ *     set: an app's audience, a CSM's visibility, a closed record, an extension or cortex switched off
+ *     (internal/replaced-part.ts). A cortex whose parts are public keeps its own visibility too (portion 87).
+ *   2026-12-28 — A cortex records the structure locks it set before it writes its prompts, so a registration
+ *     that fails there takes them back, and when it wrote each private prompt (partsWrittenAt; portion 87, C-2, C-4).
+ *   2026-12-28 — `replaces`: a part an update puts in the place of the one it deleted is not counted as a
+ *     new one, so an account over its limit keeps its part (security review portion 87).
  *   2026-12-28 — An extension or cortex part under a name a moderator decided against is stored switched off,
  *     and the result says so (`heldByDecision`; services/moderation/install-hold.ts; security review portion 85, H-1).
  *   2026-12-27 — validateComponentContent is in content-check.ts.
@@ -142,13 +149,14 @@ import { putProgramMap } from '../compliance/data-map-access.js';
 import { installPackageAppTools } from './package-app-tools.js';
 import { forgetDependencies, appRef } from '../dependency-map.js';
 import { removeCortex } from '../cortex/lifecycle.js';
-import { newCortexMark, partsPlace, storePackagePrompts } from '../cortex/parts.js';
+import { newCortexMark, partsPlace, storePackagePrompts, writtenKey } from '../cortex/parts.js';
 import { schemaLocksOf } from '../cortex/activation.js';
 import { lockRoom } from '../place/lock-room.js';
 import { accountLockLimit, accountLockMax, SchemaLockLimitError } from '../schema-lock/limit.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { storeCortexPartLocks } from './internal/cortex-part-locks.js';
 import { deleteMemoryPart, type MayRemove } from './internal/memory-part-removal.js';
+import { recordLevel, switchedOff, type ReplacedPart } from './internal/replaced-part.js';
 import { shelfRefusal } from '../cortex-record/library.js';
 import { holdAppLabels } from '../subdomain/held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
@@ -274,7 +282,15 @@ export interface ComponentRegistrationInput {
    * both, and one whose parts are public keeps them public whatever cortex.private_parts says now
    * (services/cortex/parts.ts). Absent on an install.
    */
-  replacedCortex?: Pick<CortexExtensionRecord, 'visibility' | 'partsFollowVisibility'>;
+  replacedCortex?: Pick<CortexExtensionRecord, 'visibility' | 'partsFollowVisibility' | 'status'>;
+  /** What the owner set on the part this replaces, for the new version to keep (internal/replaced-part.ts). */
+  replacedPart?: ReplacedPart;
+  /**
+   * A part of this type was stored under `registeredAs` and this same update deleted it, so the
+   * registration adds nothing and asks no limit on how many the account or the node holds. A dry run
+   * leaves it out: the part is still there and is found by its name.
+   */
+  replaces?: boolean;
   /**
    * URL rewrites applied to app HTML content at install time. Built by the
    * installer from already-registered cortex/extension components in the same
@@ -343,7 +359,7 @@ export async function registerComponent(
         const serviceObj = definition.service as Record<string, unknown> | undefined;
         const serviceType = (serviceObj?.type as string) ?? 'other';
         if (input.dryRun) break;
-        // csm.default_visibility, as POST /v1/csm without one; the name has the installer's prefix (registeredNameFor).
+        // csm.default_visibility, as POST /v1/csm without one, or what the replaced CSM had; the name has the installer's prefix (registeredNameFor).
         await accounts.write(() => storage.createCsm({
           name: registeredAs,
           definition,
@@ -352,7 +368,7 @@ export async function registerComponent(
           registeredBy: owner,
           registeredAt: now,
           updatedAt: now,
-          visibility: csmVisibilityDefault(config),
+          visibility: input.replacedPart?.csm?.visibility ?? csmVisibilityDefault(config),
         }));
         break;
       }
@@ -400,7 +416,7 @@ export async function registerComponent(
         // a migration's replacement of the owner's own component adds nothing. A package install
         // created extensions past both ceilings, and the node's ceiling then refused every other
         // account's ordinary install (security review portion 29, F-3a2878c7f4).
-        if (!(await storage.getExtension(registeredAs))) {
+        if (!input.replaces && !(await storage.getExtension(registeredAs))) {
           // The real run reserves the name it writes, so two installs at the last place cannot both
           // take it (quota/install-quotas.ts, F-5b86eef8f8); a dry run reserves nothing.
           const overQuota = await extensionInstallRefusal({ storage, config }, owner, (input.lockCaller ?? ownerLockCaller(owner, ownerGaii)).isOperator,
@@ -420,15 +436,18 @@ export async function registerComponent(
         // The install role applies here as on every /v1/extensions door: an account that may not install
         // extension code gets it switched off, waiting for an operator (extension-code-hold.ts; round 8c).
         const roleHeld = (await installRoleRefusal(storage, config, owner)) !== null;
+        const was = input.replacedPart?.extension;
+        const ownerOff = switchedOff(was);
         const created = await accounts.write(() => storage.createExtension({
           ...built.record,
           config: roleHeld ? { ...extConfig, [EXTENSION_CODE_HOLD_KEY]: 'pending' } : extConfig,
           name: registeredAs,
           description: built.record.description || label,
           // A package component is live as soon as its package is installed; there is no separate
-          // activate step in that flow.
-          status: roleHeld || heldByDecision ? 'inactive' : 'active',
-          ...(roleHeld || heldByDecision ? {} : { activatedAt: new Date().toISOString() }),
+          // activate step in that flow. An update leaves one its owner switched off as it is.
+          status: roleHeld || heldByDecision || ownerOff ? 'inactive' : 'active',
+          ...(ownerOff ? { activatedAt: was?.activatedAt } : roleHeld || heldByDecision ? {} : { activatedAt: new Date().toISOString() }),
+          ...(was?.unattendedReadAuthority ? { unattendedReadAuthority: was.unattendedReadAuthority } : {}),
           ...(input.codeWriter ? { installedByPrincipal: input.codeWriter } : {}),
         }));
         await aggregateExtensionNow(config, storage, registeredAs); // its tools answer when the install does
@@ -489,7 +508,7 @@ export async function registerComponent(
         if (shelf) return { success: false, componentId, registeredAs, error: `${shelf.code}: ${shelf.message}` };
         // The node-wide and per-owner cortex ceilings a direct install asks (quota/install-quotas.ts), for a
         // new name only (security review portion 29, F-3a2878c7f4).
-        const cortexQuota = await cortexInstallRefusal({ storage, config }, !(await storage.getCortexExtension(registeredAs)),
+        const cortexQuota = await cortexInstallRefusal({ storage, config }, !input.replaces && !(await storage.getCortexExtension(registeredAs)),
           { owner, isOperator: lockCaller.isOperator }, input.dryRun ? {} : { reserve: registeredAs });
         if (cortexQuota) return ceilingRefused(componentId, registeredAs, cortexQuota);
 
@@ -497,7 +516,8 @@ export async function registerComponent(
         // For whom the prompts are written: everybody, or by the cortex's visibility (cortex/parts.ts).
         const previous = input.replacedCortex;
         const marked = !!(previous ?? newCortexMark(input.config)).partsFollowVisibility;
-        const visibility = marked && previous ? previous.visibility : 'private';
+        const visibility = previous?.visibility ?? 'private';
+        const off = !!heldByDecision || previous?.status === 'inactive'; // an update leaves one its owner switched off as it is
         const place = partsPlace({ installedBy: owner, visibility, partsFollowVisibility: marked },
           { gaii: ownerGaii, identity: ownerGaii }, input.config.nodeId);
         if (place.level === 'owner') artifacts.partsHolders = [place.owner];
@@ -511,10 +531,10 @@ export async function registerComponent(
           author: (metadata.author as string) ?? owner,
           tags: (metadata.tags as string[]) ?? [],
           labels: {},
-          status: heldByDecision ? 'inactive' : 'active',
+          status: off ? 'inactive' : 'active',
           visibility,
           ...(marked ? { partsFollowVisibility: true } : {}),
-          ...(heldByDecision ? {} : { activatedAt: now }),
+          ...(off ? {} : { activatedAt: now }),
           installedAt: now,
           installedBy: owner,
           manifest: manifestStr,
@@ -538,8 +558,8 @@ export async function registerComponent(
           await accounts.write(() => storage.setCortexLibFile(registeredAs, libName, rewrittenLib));
         }
 
-        // Switched off by a decision: its locks and prompts are written when it is activated (cortex/lifecycle.ts).
-        if (heldByDecision) break;
+        // Switched off, by a decision or its owner: its locks and prompts are written when it is activated (cortex/lifecycle.ts).
+        if (off) break;
 
         // Auto-activate: process components that need native registration. The structure locks first, all
         // of them or none.
@@ -553,8 +573,11 @@ export async function registerComponent(
           return noRoom(locked ?? accountLockLimit(await accountLockMax(storage, input.config.nodeId, owner)));
         }
         artifacts.schemaKeys.push(...locked);
+        if (locked.length > 0) await storage.updateCortexExtension(registeredAs, { activationArtifacts: artifacts });
         artifacts.promptKeys.push(...await storePackagePrompts(storage, registeredAs, cortexComponents, place, now));
-        if (artifacts.schemaKeys.length + artifacts.promptKeys.length > 0) {
+        if (artifacts.promptKeys.length > 0) {
+          // As an activation notes it, so a prompt its account wrote since is seen (cortex/parts.ts).
+          if (place.level === 'owner') artifacts.partsWrittenAt = Object.fromEntries(artifacts.promptKeys.map(key => [writtenKey(place.owner, key), now]));
           await storage.updateCortexExtension(registeredAs, { activationArtifacts: artifacts });
         }
         break;
@@ -603,10 +626,11 @@ export async function registerComponent(
         // them here would be the drift this file's own comment above already names.
         const published = await publishApp(storage, input.config, {
             ...(input.dryRun ? { dryRun: true as const } : {}), accounts,
+          ...(input.replaces ? { enforceQuota: false } : {}), replaced: input.replacedPart?.app, // the update deleted this app a moment ago
           ownerName: owner,
           ownerGhii: ownerGaii,
           callerGaii: input.callerGaii ?? ownerGaii,
-          publishGate: null, // the install is the owner's act (install requests); the app keeps the new-app defaults
+          publishGate: null, // the install is the owner's act (install requests); the app keeps the new-app defaults, an update what it had
           filename: registeredAs,
           data: Buffer.from(rewritten, 'utf-8'),
           mimeType: 'text/html',
@@ -726,7 +750,7 @@ export async function registerComponent(
             key: memKey,
             ownerGaii,
             value: entry.value,
-            visibility: (entry.visibility as 'private' | 'owner' | 'public') ?? 'private',
+            ...recordLevel(input.replacedPart?.closedRecords?.get(memKey), (entry.visibility as 'private' | 'owner' | 'public') ?? 'private'),
             // The package's tag marks the record as this package's, so another install of it may
             // rewrite it and nothing else may (package-component-collisions.ts).
             tags: [...(entry.tags ?? ['package-installed']), ...(groupId ? [packageTag(groupId)] : [])],
@@ -765,7 +789,7 @@ export async function registerComponent(
           key: memKey,
           ownerGaii,
           value,
-          visibility: 'public',
+          ...recordLevel(input.replacedPart?.closedRecords?.get(memKey), 'public'),
           tags: ['translation', 'package-installed'],
           ttlHours: null,
           version: 1,

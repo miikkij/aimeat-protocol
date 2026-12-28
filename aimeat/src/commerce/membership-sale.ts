@@ -36,6 +36,8 @@
  *   registerSellableResolver(membershipSellableResolver());
  *   registerSubscriptionSource('membership', membershipSource);
  * @version-history
+ *   2026-12-28 — A membership's renewal waits while only the app's owner opens it (SoldRole.ownerOnly; Jouni,
+ *     2026-12-28; security review portion 87).
  *   2026-12-23 — A purchase after a refund does not carry the refunded payments; a purchase is one
  *     transaction, so one that fails leaves what the person held before it, and one whose answer was lost
  *     after the commit is not given back (security review portion 43).
@@ -76,6 +78,7 @@ import { emitChange } from '../services/event-bus.js';
 import { UNCHANGED } from '../services/record-cas.js';
 import { logger } from '../utils/logger.js';
 import { appSaleRefused } from '../services/app-access/purchase-gate.js';
+import { appIsOwnerOnly } from '../services/app-access/access.js';
 
 const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
@@ -100,14 +103,17 @@ export interface SoldRole {
   /** The role as a subscription plan: what the renewal charges and extends by. */
   plan: SubscriptionPlan;
   sellerGhii: string;
+  /** Only the app's owner opens it now: a renewal waits (read with `madeSale`; nothing new is sold then). */
+  ownerOnly: boolean;
 }
 
 /**
  * The role `role` of the app `appRef` (`owner/file.html`, or `owner/file`) as its owner sells it now,
  * or the refusal: 404 APP_NOT_FOUND, 404 ROLE_NOT_FOR_SALE (no price on this node's checkout, or no period).
- * An app the operator hid answers APP_NOT_FOUND to a new sale (services/app-access/purchase-gate.ts
- * appSaleRefused); `opts.madeSale` reads it for a sale already made, the renewal of a membership and the
- * completion of a purchase opened before the hide, which go on.
+ * An app the operator hid, and one only its owner opens, answers APP_NOT_FOUND to a new sale
+ * (services/app-access/purchase-gate.ts appSaleRefused); `opts.madeSale` reads it for a sale already made:
+ * the completion of a purchase opened before that, and the renewal of a membership, which goes on for an
+ * app the operator hid and waits while `ownerOnly` (Jouni, 2026-12-28).
  */
 export async function readSoldRole(
   storage: Storage, config: AimeatConfig, appRef: string, role: string, opts: { madeSale?: boolean } = {},
@@ -131,7 +137,7 @@ export async function readSoldRole(
   }
   const title = `${appDisplayName(filename)} · ${role}`;
   return {
-    appId, owner, filename, role, days, sellerGhii: ownerGhii,
+    appId, owner, filename, role, days, sellerGhii: ownerGhii, ownerOnly: appIsOwnerOnly(app),
     sale: { ...sale, amount: sale.amount, currency: sale.currency },
     plan: { id: role, title, amount: sale.amount, currency: sale.currency, period_days: days },
   };
@@ -354,9 +360,10 @@ export const membershipSource: SubscriptionSource = {
     // Nor one the owner has given the role with no end since: a paid period would shorten it.
     if (!row.expiresAt) return null;
     try {
-      // A renewal is a sale already made: it goes on after an operator hid the app.
+      // A renewal is a sale already made: it goes on after an operator hid the app, and waits while only
+      // the app's owner opens it.
       const sold = await readSoldRole(storage, config, sub.app, sub.role, { madeSale: true });
-      return { plan: sold.plan, sellerOwner: sold.owner };
+      return { plan: sold.plan, sellerOwner: sold.owner, ownerOnly: sold.ownerOnly };
     } catch (err) {
       // The role is no longer sold, or the app is gone: nothing to renew. Anything else is a fault.
       if (err instanceof CommerceError && (err.code === 'ROLE_NOT_FOR_SALE' || err.code === 'APP_NOT_FOUND')) return null;

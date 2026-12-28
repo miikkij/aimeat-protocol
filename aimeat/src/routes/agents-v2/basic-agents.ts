@@ -36,6 +36,8 @@
  * @structure registerBasicAgentsRoutes(router, config, storage)
  * @usage registerBasicAgentsRoutes(router, config, storage);
  * @version-history
+ *   2026-12-28 — A basic agent whose place another approval took during the press is skipped too,
+ *     agent_limit, and the ones made before it get their definitions (security review portion 87).
  *   2026-12-27 — A basic agent past the account's number of agents is skipped, agent_limit (consumer accounts phase 6).
  *   2026-12-25 — Each agent is stored while its account stands (services/account/late-write.ts; security
  *     review portion 58, F-041e263869).
@@ -66,7 +68,7 @@
  */
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { AgentRecord, Storage } from '../../storage/interface.js';
 import { requireAuth, requireOwnerPrincipal, requireScope } from '../../auth/middleware.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -88,7 +90,7 @@ import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
-import { agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
+import { AgentLimitError, agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
 
 // The capability name and the wait live with the sequence that uses them
 // (services/agent/enrolment-offer.ts). Re-exported here because the migration route imported them
@@ -230,7 +232,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
       // The owner's press approves the agent, so on a store place it gets the place's default now
       // (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
       const defaultScopes = await applyPlaceDefault(storage, config, gaii, template.scopes);
-      await storeNewAgent({ storage, config }, account, {
+      const agent: AgentRecord = {
         name: template.name,
         owner,
         gaii,
@@ -257,7 +259,15 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
         // The creation ledger: a person pressed a button on their own account.
         registeredBy: owner,
         approvedByPat: viaPat,
-      });
+      };
+      try {
+        await storeNewAgent({ storage, config }, account, agent);
+      } catch (err) {
+        if (!(err instanceof AgentLimitError)) throw err;
+        // Another approval took the last place since the question above: the agents already made go on.
+        skipped.push({ name: template.name, reason: 'agent_limit' });
+        continue;
+      }
       fireHook(config, storage, 'post_agent_registration', { gaii, owner, via: 'basic_agents' });
       created.push(template.name);
       toEnrol.push(template.name);

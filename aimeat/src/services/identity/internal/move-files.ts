@@ -15,12 +15,14 @@
  *
  *   A file only a workspace or an organism reads is that place's: it is not sent and not removed. A
  *   file of the person's own that a shared place's record shows moves, and the old copy stays there.
- * @structure FILE_PAGE_BYTES · filesPage(deps, move, body) · pageBudget(principals, quotaMb) · pullFiles(deps, peer, move, ownerOf) ·
+ * @structure FILE_PAGE_BYTES · filesPage(deps, move, body) · pageBudget(principals, quotaMb) · quotaForMove(deps, move, which) · pullFiles(deps, peer, move, ownerOf) ·
  *   staysOf(page) · purgeMovedFiles(deps, owners, until, keep, inUse)
  * @usage
  *   const page = await filesPage(deps, move, msg.body);              // the old home
  *   const counts = await pullFiles(deps, peer, move, ownerOf);       // the new home
  * @version-history
+ *   2026-12-28 — The bound on the pages counts from the account's own quota when the operator gave it a
+ *     larger one (quotaForMove; security review portion 87).
  *   2026-12-25 — A file that is at the new home already under that key stays, and the moved one is named with
  *     its reason (security review, decisions of portions 53 and 54).
  *   2026-12-25 — No file is left for an account that was erased during the copy (security review portion 53, change-prover).
@@ -36,6 +38,7 @@ import { logger } from '../../../utils/logger.js';
 import { writeStorageFile } from '../../stored-files/write.js';
 import { isPipelineFileKey } from '../../stored-files/own-files.js';
 import { closedNodeLevel } from '../../closed-node-level.js';
+import { limitsFor } from '../../quota-record/own-limits.js';
 import { NOT_MOVED_SHOWN, assertMoving, type MoveDeps, type MoveIn, type MoveOut, type NotMoved } from '../../identity-record/move-store.js';
 import { fileStays } from './moved-record.js';
 import { sendMove } from '../../identity-record/move-wire.js';
@@ -132,6 +135,14 @@ export function pageBudget(principals: number, quotaMb: number): { ask(cursor: o
   };
 }
 
+/**
+ * The quota pageBudget counts from: the number the operator gave the person's account here, and never
+ * less than the node's, so an account that was given less still brings what fits it.
+ */
+export async function quotaForMove(deps: MoveDeps, move: MoveIn, which: 'memoryQuotaMb' | 'storageQuotaMb'): Promise<number> {
+  return Math.max(deps.config[which], (await limitsFor(deps, move.ghii))[which]);
+}
+
 /** The new home: take every page of files and write each file once it is whole. */
 export async function pullFiles(
   deps: MoveDeps, peer: PeerInfo, move: MoveIn, ownerOf: ReadonlyMap<string, string>, running: () => Promise<void> = async () => undefined,
@@ -139,7 +150,7 @@ export async function pullFiles(
   let cursor: FileCursor | null = { source: 0, after: null, key: null, offset: 0 };
   let files = 0;
   const largest = deps.config.storageMaxFileSizeMb * 1024 * 1024;
-  const budget = pageBudget(ownerOf.size, deps.config.storageQuotaMb);
+  const budget = pageBudget(ownerOf.size, await quotaForMove(deps, move, 'storageQuotaMb'));
   const refused = new Map<string, NotMoved>();
   const stays: NotMoved[] = [];
   const refuse = (owner: string, key: string, why: 'refused' | 'held' = 'refused'): void => { refused.set(`${owner} ${key}`, { owner, key, kind: 'file', why }); };

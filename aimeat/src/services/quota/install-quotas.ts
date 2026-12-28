@@ -16,6 +16,7 @@
  *   - extensionInstallRefusal() — the node-wide and per-owner extension ceilings
  *   - appQuotaRefusal() — the per-owner published-app ceiling
  *   - cortexInstallRefusal() — the node-wide and per-owner cortex ceilings
+ *   - automaticNodeWideLimit() — the node-wide number while it is automatic, or null
  *   - releaseInstallReservation() — free a reserved name whose install failed, was rolled back or
  *     uninstalled
  *   - releaseOwnerReservations() — free every place an erased account reserved
@@ -31,6 +32,8 @@
  *   const refusal = await extensionInstallRefusal({ storage, config }, ownerName, isOperator, { reserve: name });
  *   if (refusal) return fail(refusal.message);
  * @version-history
+ *   2026-12-28 — automaticNodeWideLimit: the node-wide number in force while nobody set it, for the
+ *     operator's warning beside one account's own number.
  *   2026-12-27 — An account can have limits of its own; the node-wide ones stay the node's (consumer accounts phase 6).
  *   2026-12-26 — A limit nobody set is -1 (AUTOMATIC), and 0 refuses every new install, as it did. Beside a
  *     node-wide number the operator set, one account has no cortex limit of its own unless the operator
@@ -139,7 +142,7 @@ export async function extensionInstallRefusal(
     const { storage, config } = deps;
     // A count needs no script (security review portion 27, C5).
     const installed = (await storage.listExtensions({ lean: true })).filter(e => !isNodeSeedLock(e.installedBy));
-    const nodeWide = await nodeWideLimit(storage, config.extensionMaxInstalled, EXTENSION_NODE_FLOOR, config.maxExtensionsPerOwner);
+    const nodeWide = await nodeWideOf(deps, 'extensions');
     const { maxExtensionsPerOwner } = await limitsFor(deps, `${ownerName}@${config.nodeId}`);
     const refusal = (bound: boolean) => (reserved: Reservations): QuotaRefusal | null => {
         // By name: a reserved name already installed is one extension, not two.
@@ -214,6 +217,19 @@ export const cortexPerOwner = (config: Pick<AimeatConfig, 'maxCortexPerOwner' | 
     return config.cortexMaxInstalled === AUTOMATIC ? CORTEX_PER_OWNER : Infinity;
 };
 
+type NodeWideDeps = { storage: Pick<Storage, 'countOwners'>; config: AimeatConfig };
+
+/** The node-wide number of extensions or cortexes in force now. */
+const nodeWideOf = ({ storage, config }: NodeWideDeps, kind: 'extensions' | 'cortexes'): Promise<number> => (kind === 'extensions'
+    ? nodeWideLimit(storage, config.extensionMaxInstalled, EXTENSION_NODE_FLOOR, config.maxExtensionsPerOwner)
+    : nodeWideLimit(storage, config.cortexMaxInstalled, CORTEX_NODE_FLOOR, cortexPerOwner(config)));
+
+/** The same number while it is automatic; null when the operator set the node-wide number. */
+export async function automaticNodeWideLimit(deps: NodeWideDeps, kind: 'extensions' | 'cortexes'): Promise<number | null> {
+    const set = kind === 'extensions' ? deps.config.extensionMaxInstalled : deps.config.cortexMaxInstalled;
+    return set === AUTOMATIC ? nodeWideOf(deps, kind) : null;
+}
+
 /**
  * May `who` install one more cortex? Replacing an existing one adds nothing, so pass `isNew`.
  *
@@ -231,7 +247,7 @@ export async function cortexInstallRefusal(
     if (!isNew) return null;
     const installed = (await storage.listCortexExtensions({ lean: true })).filter(c => !isNodeSeedLock(c.installedBy));
     const perOwner = cortexPerOwner(await limitsFor(deps, `${who.owner}@${config.nodeId}`));
-    const nodeWide = await nodeWideLimit(storage, config.cortexMaxInstalled, CORTEX_NODE_FLOOR, cortexPerOwner(config));
+    const nodeWide = await nodeWideOf(deps, 'cortexes');
     const refusal = (bound: boolean) => (reserved: Reservations): QuotaRefusal | null => {
         const all = new Set(installed.map(c => c.name));
         const mine = new Set(installed.filter(c => c.installedBy === who.owner).map(c => c.name));

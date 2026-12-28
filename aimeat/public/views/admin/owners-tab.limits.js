@@ -4,10 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description The dialog where the operator reads and sets the limits of one account
  *   (GET and PUT /v1/admin/owners/:name/limits). An empty field means the server's setting, which stands
- *   under the field; a number is this account's own. Only the changed fields are sent.
+ *   under the field; a number is this account's own. Only the changed fields are sent. A number with which
+ *   this account can use up the server's whole number of extensions or cortexes gets a warning while it is typed.
  * @structure OwnerLimitsDialog({ row, onClose, onSaved })
  * @usage <${OwnerLimitsDialog} row=${limiting} onClose=${() => setLimiting(null)} onSaved=${saved} />
  * @version-history
+ *   v1.1.0 — 2026-12-28 — The warning about the server's whole number of extensions or cortexes.
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 6).
  */
 import { h } from 'preact';
@@ -24,7 +26,7 @@ import { TextField } from '/components/TextField.js';
 import { Note } from '/components/Note.js';
 import { Stack } from '/components/Layout.js';
 import { num } from './shared.js';
-import { limitChanges, ZERO_IS_NO_LIMIT } from './owners-tab.limits.model.js';
+import { limitChanges, limitsThatTakeAll, ZERO_IS_NO_LIMIT } from './owners-tab.limits.model.js';
 
 const L = (key, params) => t('accountLimits.' + key, params);
 
@@ -86,6 +88,8 @@ export function OwnerLimitsDialog({ row, onClose, onSaved }) {
                 message=${errors[key] ? { text: L('range', { min: num(limit.min), max: num(limit.max) }), error: true } : undefined}
                 onInput=${(v) => setTyped((was) => ({ ...was, [key]: v }))} />`)}
           <//>
+          ${limitsThatTakeAll(view.limits, typed).map((w) => html`
+            <${Note} key=${w.name} kind="state" tone="attention">${L(`takesAll.${w.name}`, { total: num(w.total) })}<//>`)}
           ${view.quota_per_account ? null : html`<${Note} kind="hint">${L('eachAlone')}<//>`}
           <${Note} kind="hint">${L('zero')}<//>
           <${Note} kind="hint">${L('smaller')}<//>

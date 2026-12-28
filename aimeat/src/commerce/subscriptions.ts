@@ -29,9 +29,10 @@
  *   the seller as an undelivered payment and never charged again. Both sides are told of a renewal. An
  *   extension plan's renewal books the operator's fee as its first period does (Jouni, 2026-12-22).
  *
- *   A RENEWAL THAT CANNOT BE MADE NOW: it waits while the seller's or the buyer's account is deactivated,
- *   and one the provider did not answer about is asked about again (commerce/renewal-charge.ts). The paid
- *   period runs to its own date meanwhile.
+ *   A RENEWAL THAT CANNOT BE MADE NOW: it waits while the seller's or the buyer's account is deactivated
+ *   and while only its owner opens the app that the membership is for or that the plan's extension serves
+ *   (Jouni, 2026-12-28), and one the provider did not answer about is asked about again
+ *   (commerce/renewal-charge.ts). The paid period runs to its own date meanwhile.
  *
  *   A TEST PAYMENT marks the time it adds (`test_from`), and that time gives no right while the seller
  *   takes real money (commerce/test-payment.ts; Jouni, 2026-12-22).
@@ -43,6 +44,8 @@
  *   subscriptionSellableResolver · activeSubscriptions · listSubscriptions · cancelSubscription ·
  *   runSubscriptionRenewals · renewalPossible · allowRaisedPrice
  * @version-history
+ *   2026-12-28 — A renewal waits, and charges nothing, while only the app's owner opens the app (waitOf;
+ *     security review portion 87).
  *   2026-12-28 — A line whose extension was read already sells that one's plan (sellable-resolvers.ts extensionOfLine).
  *   2026-12-27 — A plan of a closed account opens no new sale (consumer accounts phase 5).
  *   2026-12-26 — A renewal's income is written in the renewal's own transaction (security review portion U3).
@@ -98,7 +101,7 @@
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-5).
  */
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { AppRecord, ExtensionRecord, Storage } from '../storage/interface.js';
 import { releaseAgentPurchase } from './agent-purchase-limit.js';
 import {
   buyerAccountOf, chargeRenewal, closedAccountOf, renewalDue, tellSellerOfRenewal, unnotedClaim, type PendingRenewal, type RenewalClaim, type RenewalWait,
@@ -118,6 +121,7 @@ import { getPaymentHandler, listPaymentHandlers } from './payment-handlers.js';
 import { integerMicros, percentFee, formatMoneyMajor } from './money.js';
 import { resolveGatedAppRef } from '../services/extension-access/members-only.js';
 import { appSaleRefused } from '../services/app-access/purchase-gate.js';
+import { appIsOwnerOnly } from '../services/app-access/access.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { isSameAccount } from '../utils/same-account.js';
@@ -198,7 +202,7 @@ export interface SubscriptionRecord {
    * undelivered-payment record under the same reference.
    */
   unsettled_renewal?: { reference: string; tracking_code: string; at: string };
-  /** The renewal waits for a deactivated account, or the provider did not say whether it charged (renewal-charge.ts). */
+  /** The renewal waits (a deactivated account, an app only its owner opens), or the provider did not say whether it charged (renewal-charge.ts). */
   renewal_waits?: RenewalWait;
   pending_renewal?: PendingRenewal;
   updated_at: string;
@@ -212,8 +216,11 @@ const subKey = (ext: string, plan: string): string => `${SUBSCRIPTION_PREFIX}${e
  * and the same for every source; a source answers what the plan is now and who sells it.
  */
 export interface SubscriptionSource {
-  /** The plan as its seller offers it now, and the seller's account; null when it is no longer offered. */
-  offer(storage: Storage, config: AimeatConfig, sub: SubscriptionRecord): Promise<{ plan: SubscriptionPlan; sellerOwner: string } | null>;
+  /**
+   * The plan as its seller offers it now, and the seller's account; null when it is no longer offered.
+   * `ownerOnly`: only its owner opens the app the plan is for, so a renewal waits.
+   */
+  offer(storage: Storage, config: AimeatConfig, sub: SubscriptionRecord): Promise<OfferedPlan | null>;
   /** Storage calls only: runs in the renewal's transaction, after the period was extended. */
   extended?(storage: Storage, sub: SubscriptionRecord): Promise<void>;
   /** After a renewal that came when the paid period had ended already (a wait, an unanswered charge). */
@@ -224,6 +231,17 @@ export interface SubscriptionSource {
   feeFree?: boolean;
 }
 
+/** What a source answers about a plan (SubscriptionSource.offer). */
+export interface OfferedPlan { plan: SubscriptionPlan; sellerOwner: string; ownerOnly: boolean }
+
+/** The app the extension serves (services/extension-access/members-only.ts), as its name and its record; null when it serves none. */
+async function appServedBy(storage: Storage, config: AimeatConfig, ext: ExtensionRecord): Promise<{ ref: string; app: AppRecord | null } | null> {
+  const ref = await resolveGatedAppRef(storage, ext);
+  if (!ref) return null;
+  const [appOwner = '', filename = ''] = ref.split('/');
+  return { ref, app: await storage.getApp(await resolveGhii(storage, appOwner, config), filename) };
+}
+
 /** An extension's plan, sold by the extension's installer (the source this file began with). */
 const extensionSource: SubscriptionSource = {
   async offer(storage, config, sub) {
@@ -231,7 +249,8 @@ const extensionSource: SubscriptionSource = {
     const ext = await storage.getExtension(sub.ext);
     if (ext && await extensionOff(storage, config, ext)) return null;
     // An extension of the same name that another account installed since is not what the buyer subscribed to.
-    return plan && ext && ext.status === 'active' && isSameAccount(ext.installedBy, sub.seller_ghii) ? { plan, sellerOwner: ext.installedBy } : null;
+    if (!plan || !ext || ext.status !== 'active' || !isSameAccount(ext.installedBy, sub.seller_ghii)) return null;
+    return { plan, sellerOwner: ext.installedBy, ownerOnly: appIsOwnerOnly((await appServedBy(storage, config, ext))?.app) };
   },
 };
 
@@ -322,15 +341,11 @@ export function subscriptionSellableResolver(): SellableResolver {
       if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
       // The plan is read, and the subscription kept, under the stored name: what the extension's runs read.
       const extName = ext.name;
-      // An app the operator hid opens no new sale, and the plan of the extension that serves it is one
-      // (Jouni, 2026-12-22). A subscription that runs goes on and renews: its source does not ask this.
-      const appRef = await resolveGatedAppRef(storage, ext);
-      if (appRef) {
-        const [appOwner = '', filename = ''] = appRef.split('/');
-        if (appSaleRefused(await storage.getApp(await resolveGhii(storage, appOwner, config), filename))) {
-          throw new CommerceError('APP_NOT_FOUND', 404, `No app ${appRef} on this node.`);
-        }
-      }
+      // An app the operator hid, or one only its owner opens, opens no new sale, and the plan of the
+      // extension that serves it is one (Jouni, 2026-12-22). A subscription that runs goes on and renews
+      // after the operator's hiding, and its renewal waits while only the owner opens the app (waitOf).
+      const served = await appServedBy(storage, config, ext);
+      if (served && appSaleRefused(served.app)) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${served.ref} on this node.`);
       const plan = await readPlan(storage, extName, planId);
       if (!plan) throw new CommerceError('PLAN_NOT_FOUND', 404, `"${extName}" offers no subscription "${planId}"`);
       const currency = ref.currency && ref.currency !== 'morsel' ? ref.currency : plan.currency;
@@ -432,8 +447,9 @@ export async function listSubscriptions(storage: Storage, ownerGhii: string, now
       // Bought with a test payment; `reason` when that is why it does not run (commerce/test-payment.ts).
       ...(v.test_from ? { test: true } : {}),
       ...(until !== v.active_until && Date.parse(v.active_until) > now && Date.parse(until) <= now ? { reason: TEST_PURCHASE } : {}),
-      // Its renewal waits: an account is deactivated (whose, and since when), or the provider has not said
-      // whether it charged the card (commerce/renewal-charge.ts).
+      // Its renewal waits: an account is deactivated (whose, and since when), or only its owner opens the
+      // app (`app`, and since when the renewal waits for it), or the provider has not said whether it
+      // charged the card (commerce/renewal-charge.ts).
       ...(v.auto_renew && v.renewal_waits?.period === v.active_until ? { renewal_waits: { for: v.renewal_waits.who, since: v.renewal_waits.since } } : {}),
       ...(v.pending_renewal?.reference === renewalReference(v) ? { renewal_unknown: true } : {}),
       // A raised price this period's renewal asked the buyer about (subscription-price-ask.ts).
@@ -486,8 +502,9 @@ const leftRenewals = (storage: Storage, config: AimeatConfig): LeftRenewalHooks 
   async stillDue(note, now) {
     const sub = await readRecord(storage, note.buyer_ghii, note.of.ext!, note.of.plan!);
     if (!sub || renewalReference(sub) !== note.reference || sub.last_order === note.reference || !renewalPossible(sub, now)) return false;
-    // Nothing renews while the plan is not offered or an account is closed, and the money does not wait for that.
-    return !!(await sourceOf(sub).offer(storage, config, sub)) && !(await closedAccountOf(storage, { buyer: note.buyer_ghii, sellerGhii: note.seller_ghii }));
+    // Nothing renews while the plan is not offered or the renewal waits, and the money does not wait for that.
+    const offered = await sourceOf(sub).offer(storage, config, sub);
+    return !!offered && !(await waitOf(storage, sub, offered, note.seller_ghii));
   },
   async given(note, trackingCode) {
     return !!(await readRecord(storage, note.buyer_ghii, note.of.ext!, note.of.plan!))?.charges?.includes(trackingCode);
@@ -602,6 +619,19 @@ export async function allowRaisedPrice(
   return { ok: true, ...out };
 }
 
+/**
+ * What a renewal waits for, or null: a deactivated account (renewal-charge.ts), or the app the subscription
+ * is for, while only its owner opens it. The wait for an app says since when this period's renewal waits.
+ */
+async function waitOf(
+  storage: Storage, sub: SubscriptionRecord, offered: OfferedPlan, sellerGhii: string,
+): Promise<Pick<RenewalWait, 'who' | 'since'> | null> {
+  const closed = await closedAccountOf(storage, { buyer: sub.buyer_ghii, sellerGhii });
+  if (closed || !offered.ownerOnly) return closed;
+  const before = sub.renewal_waits?.period === sub.active_until && sub.renewal_waits.who === 'app' ? sub.renewal_waits.since : null;
+  return { who: 'app', since: before ?? new Date().toISOString() };
+}
+
 /** `now` is when the run began, and `clock` the present moment, which a run of many renewals reaches later. */
 async function renewOne(
   storage: Storage, config: AimeatConfig, sub: SubscriptionRecord, reference: string, now = Date.now(), clock = now,
@@ -622,15 +652,15 @@ async function renewOne(
   const handler = getPaymentHandler(sub.kept_payment!.handler);
   if (!handler?.chargeSaved) return { result: 'skipped', detail: `handler ${sub.kept_payment!.handler} cannot charge a kept card` };
   const sellerGhii = `${sellerOwner}@${config.nodeId}`;
-  // Nothing is sold for a deactivated seller, and a deactivated buyer's card is not charged: the renewal
-  // waits, and the paid period runs to its own date (renewal-charge.ts).
-  const closed = await closedAccountOf(storage, { buyer: sub.buyer_ghii, sellerGhii });
-  if (closed) {
-    if (sub.renewal_waits?.period !== sub.active_until || sub.renewal_waits.who !== closed.who) {
+  // Nothing is sold for a deactivated seller, a deactivated buyer's card is not charged, and nobody pays for
+  // an app they cannot open: the renewal waits, and the paid period runs to its own date (renewal-charge.ts).
+  const wait = await waitOf(storage, sub, offered, sellerGhii);
+  if (wait) {
+    if (sub.renewal_waits?.period !== sub.active_until || sub.renewal_waits.who !== wait.who) {
       await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => (cur && cur.active_until === sub.active_until
-        ? { ...cur, renewal_waits: { period: cur.active_until, ...closed, at: new Date().toISOString() }, updated_at: new Date().toISOString() } : UNCHANGED), { tag: SUBSCRIPTION_ACTION });
+        ? { ...cur, renewal_waits: { period: cur.active_until, ...wait, at: new Date().toISOString() }, updated_at: new Date().toISOString() } : UNCHANGED), { tag: SUBSCRIPTION_ACTION });
     }
-    return { result: 'skipped', detail: `waits: the ${closed.who}'s account was deactivated on ${closed.since}` };
+    return { result: 'skipped', detail: wait.who === 'app' ? 'waits: only the app\'s owner opens the app' : `waits: the ${wait.who}'s account was deactivated on ${wait.since}` };
   }
   // A subscription bought with a test payment gives no right while the seller takes real money, so it is
   // not renewed either: the kept card is a test card.

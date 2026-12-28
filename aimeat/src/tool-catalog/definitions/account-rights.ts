@@ -11,6 +11,8 @@
  * @structure accountRightsTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-28 — aimeat_subscription_list says that a renewal waits for an app only its owner opens
+ *     (security review portion 87).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-22 — aimeat_subscription_list says what a waiting renewal, an unanswered charge and a test
  *     payment are (security review portion 34, C4, C10).
@@ -38,7 +40,7 @@ export const accountRightsTools = [
     },
     {
         name: 'aimeat_subscription_list',
-        description: 'Your owner\'s subscriptions to plans that extensions offer (a creator\'s or a studio\'s monthly plan, for example), running and ended: the plan, its price, when it runs until, and whether it renews on the kept card. renewal_waits says whose deactivated account the renewal waits for, renewal_unknown that the payment provider has not answered yet, and reason TEST_PURCHASE that a test payment paid it and the seller takes real money now. To subscribe, open a checkout with an item { kind: "subscription", app: <extension>, tool: <plan id> } (aimeat_checkout_open). A membership of an app that its owner sells is listed here too (kind "membership", with app and role): buy one with an item { kind: "membership", app: "<owner>/<app file>", tool: "<role>" }; GET /v1/apps/<owner>/<file>/membership names the roles for sale and their price.',
+        description: 'Your owner\'s subscriptions to plans that extensions offer (a creator\'s or a studio\'s monthly plan, for example), running and ended: the plan, its price, when it runs until, and whether it renews on the kept card. renewal_waits says whose deactivated account the renewal waits for, or "app" when only its owner opens the app now, renewal_unknown that the payment provider has not answered yet, and reason TEST_PURCHASE that a test payment paid it and the seller takes real money now. To subscribe, open a checkout with an item { kind: "subscription", app: <extension>, tool: <plan id> } (aimeat_checkout_open). A membership of an app that its owner sells is listed here too (kind "membership", with app and role): buy one with an item { kind: "membership", app: "<owner>/<app file>", tool: "<role>" }; GET /v1/apps/<owner>/<file>/membership names the roles for sale and their price.',
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Subscriptions', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

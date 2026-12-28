@@ -22,13 +22,20 @@
  *   3. A FAILED REGISTRATION WAS RECORDED AS A SUCCESS. `if (!result.success) {}` was an empty
  *      block, and the component was written into the instance either way — so a refused component
  *      left the instance claiming to hold something that is not there, with the old copy already
- *      deleted. A failure now keeps the previous entry and is reported.
+ *      deleted. After a failure the old version is put back as it was (component/replace-part.ts), the
+ *      previous entry stays, and the failure is reported.
  * @structure MigrationAction · MigrationRequest · MigrateOutcome · PackageMigrateResult ·
  *   applyInstanceMigration(deps, caller, input)
  * @usage
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-28 — What the owner set on a part since the install stays through its update: who may open or read
+ *     it, and that it is switched off (component/replace-part.ts; security review portion 87).
+ *   2026-12-28 — A part whose new version could not be registered is put back as it was, and a cortex part is
+ *     changed when no other change of that cortex runs (component/replace-part.ts; portion 87, C-2, C-4).
+ *   2026-12-28 — An extension, a cortex or an app that was there when the update replaced it is not counted as
+ *     a new one, so an account over its limit no longer loses it (security review portion 87).
  *   2026-12-28 — The answer's warnings name a part that stays switched off by a moderator's decision
  *     (registrar.ts heldByDecision; security review portion 85, H-1).
  *   2026-12-27 — An extension's own limits are held to those of the account it is updated on (consumer accounts phase 6).
@@ -124,8 +131,9 @@ import type {
     PackageInstanceRecord, ExtensionRecord,
 } from '../../../../storage/interface.js';
 import {
-    registerComponent, deleteComponent, computeHash, type ComponentRegistrationResult,
+    registerComponent, computeHash, type ComponentRegistrationResult,
 } from '../../../component/registrar.js';
+import { partInTurn, replacePart } from '../../../component/replace-part.js';
 import { registeredNameFor, codeWriterOf } from '../package-install.js';
 import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../../component-memory/package-memory-component.js';
 import { operatorServiceWholeRefusal } from '../../../operator-services/write-fence.js';
@@ -142,13 +150,10 @@ import { accountsNow, ACCOUNT_GONE, AccountGoneError, type AccountsNow } from '.
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import { serialByKey } from '../../../../utils/serial-by-key.js';
 import { emitChange } from '../../../event-bus.js';
-import { carryFirstUseKeep, keepsPreAuditFirstUse } from '../../../extension/first-use-keep.js';
 import { purchaseRefusal } from '../../sale/package-account-entitlement.js';
 import { packageVisibleTo } from '../../compose/package-read.js';
 import type { ExtensionCodeAwaiting } from '../package-install.js';
 import { packageLockCaller } from '../../../component/package-schema-lock.js';
-import { schemaLocksOf } from '../../../cortex/activation.js';
-import { operatorNodeWideLocks } from '../../../schema-lock/place.js';
 import { installPackage } from '../package-install.js';
 import { recordsCallerMayRemove, takeBackParts } from '../package-remove.js';
 import {
@@ -170,7 +175,7 @@ export interface MigrateOutcome {
     updatedComponents: string[];
     newComponents: string[];
     skippedComponents: string[];
-    /** A component whose registration was refused. Its previous copy is left in place. */
+    /** A component whose registration failed. `error` says so when its old version stays, as it was. */
     failedComponents: { componentId: string; error: string }[];
     newVersion: string;
     /** A skill left out because the owner has one of that name (package-skill-component.ts), and a record of the old version that stayed. */
@@ -623,29 +628,16 @@ async function migrateNow(
                 const newContent = action.content ?? targetComp?.content ?? '';
                 const registeredAs = nameFor(compId, type);
 
-                // Safe to delete first ONLY because the loop above already ran this registration
-                // dry and every one of them passed. The delete has to come first: createCsm and its
-                // siblings throw NAME_TAKEN rather than overwrite.
-                // An extension's config is the owner's (the install config, secrets included), so it is
-                // read before the delete and carried into the replacement.
-                const previousExtension = existing?.type === 'extension' ? await storage.getExtension(registeredAs) : null;
-                const previousConfig = previousExtension?.config;
-                // Nor are the operator's node-wide structure locks there to be read after the delete.
-                const previousCortex = existing?.type === 'cortex' ? await storage.getCortexExtension(registeredAs) : null;
-                const nodeWideLocks = previousCortex
-                    ? await operatorNodeWideLocks(storage, config.nodeId, owner, schemaLocksOf(previousCortex)) : undefined;
-                if (existing) await deleteComponent(storage, existing.type, registeredAs, ownerGhii, pkgRef);
-
-                const result = await registerComponent(storage, {
-                    ...(previousConfig ? { previousConfig } : {}),
-                    ...(nodeWideLocks ? { nodeWideLocks } : {}),
-                    ...(previousCortex ? { replacedCortex: previousCortex } : {}),
+                // The loop above already ran this registration dry, so a refusal it can foresee never
+                // reaches the delete in replacePart. After any other failure the old version is put back.
+                const installedContent = installedPkg?.components.find(c => c.id === compId)?.content;
+                const { result, stays } = await replacePart({ storage, config }, { existing, pkg: pkgRef, installedContent, input: {
                     config, accounts,
                     componentId: compId,
                     type,
                     registeredAs,
                     content: newContent,
-                    odpsFrom: odpsFrom(action.content, targetComp, previousExtension),
+                    odpsFrom: odpsFrom(action.content, targetComp, null),
                     label: targetComp?.label ?? compId,
                     owner,
                     ownerGaii: ownerGhii,
@@ -658,7 +650,7 @@ async function migrateNow(
                     codeWriter: codeWriterOf(caller),
                     urlRewrites,
                     packageContext,
-                });
+                } });
 
                 if (result.skipped) {
                     // The owner's own skill of that name: left as it is, and no longer this instance's.
@@ -668,22 +660,20 @@ async function migrateNow(
                 }
                 if (result.refusal?.code === ACCOUNT_GONE) return accountGone(result.refusal);
                 if (!result.success) {
-                    // The old copy was already deleted, so there is nothing to keep; saying so is the
-                    // only honest answer, and the instance keeps no entry claiming it is there.
-                    failedComponents.push({ componentId: compId, error: result.error ?? 'registration failed' });
+                    const why = result.error ?? 'registration failed';
+                    if (stays && existing) {
+                        newInstalledComponents.push({ ...existing });
+                        failedComponents.push({ componentId: compId, error: `${why}. The part stays in its old version, as it was. To try this part again, apply the update with the action "replace" for it.` });
+                        break;
+                    }
+                    // The old copy is gone and could not be put back, so the instance keeps no entry
+                    // claiming it is there.
+                    failedComponents.push({ componentId: compId, error: why });
                     if (existing?.type === 'app') await closeToolsOfRemovedApps(storage, config, ownerGhii, [registeredAs]);
                     break;
                 }
                 registered.push({ type, registeredAs });
                 noteHeld(compId, result);
-
-                // A reinstall of byte-identical extension code keeps the old-code first-use mark the
-                // replaced record carried; changed code does not (services/extension/first-use-keep.ts).
-                if (previousExtension && keepsPreAuditFirstUse(previousExtension.config)) {
-                    const fresh = await storage.getExtension(registeredAs);
-                    const kept = fresh ? carryFirstUseKeep(fresh.config ?? {}, fresh.actions, previousExtension) : null;
-                    if (fresh && kept && keepsPreAuditFirstUse(kept)) await storage.updateExtension(registeredAs, { config: kept });
-                }
 
                 newInstalledComponents.push({
                     componentId: compId,
@@ -701,7 +691,7 @@ async function migrateNow(
                 if (!targetComp) break;
                 const registeredAs = nameFor(compId, targetComp.type);
 
-                const result = await registerComponent(storage, {
+                const result = await partInTurn({ storage, config }, [targetComp.type], registeredAs, () => registerComponent(storage, {
                     config, accounts,
                     componentId: compId,
                     type: targetComp.type,
@@ -720,7 +710,7 @@ async function migrateNow(
                     codeWriter: codeWriterOf(caller),
                     urlRewrites,
                     packageContext,
-                });
+                }));
 
                 if (result.skipped) {
                     warnings.push(result.skipped);

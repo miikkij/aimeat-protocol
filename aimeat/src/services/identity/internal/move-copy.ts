@@ -19,6 +19,8 @@
  * @structure agentsMovedHere(log, ghii) · startCopy(deps, move, pairs) · resumeCopies(deps)
  * @usage void startCopy(deps, move, agentsMovedHere(log, move.ghii));
  * @version-history
+ *   2026-12-28 — The bound on the pages counts from the account's own memory quota when the operator gave
+ *     it a larger one (security review portion 87).
  *   2026-12-26 — The room of a moved record is asked with its key (services/quota/room.ts).
  *   2026-12-25 — A file held here already is named as such, and the record says what the old home keeps
  *     (security review, decisions of portions 53 and 54).
@@ -45,7 +47,7 @@ import type { PersonLog, PersonLogEntry } from '../../identity-record/person-log
 import { storedHomeLog } from '../../identity-record/person-store.js';
 import { COPY_STALE_MS, KEPT_BACK_MAX, NOT_MOVED_SHOWN, MoveStoppedError, assertMoving, getMoveIn, listMoveIns, putMoveIn, type KeptBack, type MoveDeps, type MoveIn, type NotMoved, type PeerTold } from '../../identity-record/move-store.js';
 import { sendMove } from '../../identity-record/move-wire.js';
-import { pageBudget, pullFiles, staysOf } from './move-files.js';
+import { pageBudget, pullFiles, quotaForMove, staysOf } from './move-files.js';
 import { movedRecordFields, movedRecordRefusal } from './moved-record.js';
 import { isMadeByPerson, takeMade, type MadeThing } from './moved-made.js';
 import { leftFrom } from '../../identity-record/move-left.js';
@@ -133,7 +135,7 @@ async function pullAll(deps: MoveDeps, move: MoveIn, pairs: AgentMove[]): Promis
     said = Date.now();
     await putMoveIn(deps.storage, move.person_id, cur => (cur && cur.request_id === move.request_id ? { ...cur, copy_at: new Date().toISOString() } : UNCHANGED));
   };
-  const budget = pageBudget(ownerOf.size, deps.config.memoryQuotaMb);
+  const budget = pageBudget(ownerOf.size, await quotaForMove(deps, move, 'memoryQuotaMb'));
   const notMoved: NotMoved[] = [];
   const stays: NotMoved[] = [];
   const made: MadeThing[] = [];

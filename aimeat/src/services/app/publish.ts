@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-28 — An app a package update puts in the place of the one it deleted keeps what a republish keeps
+ *     (`replaced`; security review portion 87).
  *   2026-12-28 — A new app whose data model is only read, on a page that saves, is refused with what to write; an app
  *     whose live version is one already is not (internal/data-model-owed.ts).
  *   2026-12-27 — A new app that keeps data declares its data model or says why it has none: the first publish
@@ -470,7 +472,9 @@ export async function publishApp(
   const specCheck = evaluateSpecCheck(config, { specToken: input.specToken, specAck: input.specAck });
 
   const live = isUpdate ? await storage.getApp(ownerGhii, filename) : null;
-  const prev = live?.manifest;
+  // The row this version keeps the settings of: the live one, or the one a package update deleted for it.
+  const before = live ?? input.replaced ?? null;
+  const prev = before?.manifest;
   // A call that names no display version takes the one the page's head names (aimeat-app-version);
   // with neither, a label carried over changed bytes is said in the warnings (services/app/internal/version-label.ts).
   const fromPage = isHtml && requested.version === undefined && input.source !== 'package-install'
@@ -674,8 +678,8 @@ export async function publishApp(
   // A first publish the node's defaults make public waits for the owner when the gate asks (V4).
   // Before it, the defaults are narrowed to the app's label's audience cap (plan doc-mvdipuyqraas, L3.5).
   // A republish that removes the code asks the cap and the gate the settings route asks (F-373b133daf).
-  const gated = live
-    ? await gateRepublishExposure({ storage, config }, live, publishExposure(config, live, input.accessCode), input.publishGate, callerGaii)
+  const gated = before
+    ? await gateRepublishExposure({ storage, config }, before, publishExposure(config, before, input.accessCode), input.publishGate, callerGaii)
     : await firstStoreExposure({ storage, config }, ownerGhii, filename, input.accessCode, input.publishGate);
   if ('refusal' in gated) return gated;
   // What this publish stores; replaced field by field from the row read at the write (publish-carry.ts).
@@ -727,7 +731,7 @@ export async function publishApp(
   // publish asks the same: an app that took the name meanwhile is not overwritten (F-f324b0eba6).
   let changed = null as 'left' | 'arrived' | null;
   // The stored hide only, as the new row carries it (publish-carry.ts carriedOperatorState).
-  let operatorHidden = !!live?.operatorHidden && !live.withheld;
+  let operatorHidden = !!before?.operatorHidden && !before.withheld;
   // The accounts are held first, before the app's write lock, and inside this transaction, so a
   // lost deadlock is not run a second time over the manifest it changed.
   await storage.transaction(() => accounts.write(() => writer.write(async () => {
@@ -765,7 +769,7 @@ export async function publishApp(
       size: data.length,
       data,
       ...exposure,
-      ...carriedOperatorState(latest ?? live),
+      ...carriedOperatorState(latest ?? before),
       createdAt: new Date().toISOString(),
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
